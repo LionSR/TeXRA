@@ -6,6 +6,7 @@
  */
 
 import {
+  type Cause,
   Clock,
   Context,
   Duration,
@@ -27,7 +28,6 @@ import {
 } from '@texra-ai/llm';
 
 import { saveModelIOIfEnabled } from '@agent/debug/debugMessageSaver';
-import { withLogChannel } from '@logger/effectLog';
 import { logContextManagementEvent, logRunError } from '@agent/trace/traceLogs';
 import {
   ModelAccess,
@@ -65,7 +65,7 @@ import { rootRunOf, runViewOf } from '@shared/session/sessionView';
 import type { RunState } from '@shared/session/runState';
 import { UsageLog } from '@shared/usageLog';
 
-import { resendDelayMs, resendWaitMessage } from './resend';
+import { resending } from './resend';
 import { RunRegistry } from './runRegistry';
 import { AgentRun } from './run/AgentRun';
 import { callModel, type ModelCallResult } from './run/modelCall';
@@ -86,8 +86,6 @@ import {
 import { providerMessages } from './providerMessages';
 import { dispatchFact, localCallsOf } from './run/tools';
 import type { SessionServices } from './rootLaunch';
-
-const CHANNEL = 'ModelInvoker';
 
 const EMPTY_RESPONSE_ERROR_MESSAGE =
   'Model response was empty or aborted; this may indicate a server issue or network problem.';
@@ -127,11 +125,6 @@ export type InvokeError = CellError | StateReadFailed | DatabaseReadFailed;
 
 /** What one attempt reads: its files, and its run's session. */
 type AttemptServices = FileSystem.FileSystem | SessionServices;
-
-/** The step after a failed attempt: another attempt (`retry`, or `unchain`,
- *  which also drops the continuation the vendor no longer holds), or the
- *  end of the turn (`stop`). */
-type StepAfterFailure = 'retry' | 'unchain' | 'stop';
 
 export class ModelInvoker extends Context.Service<
   ModelInvoker,
@@ -480,113 +473,135 @@ export const modelInvokerLayer = (): Layer.Layer<
         },
       );
 
+      /** End the turn on `error`, logged: a used-up plan's with the reset
+       *  its reply left out, where its quota is known. */
+      const endTurn = Effect.fn('ModelInvoker.endTurn')(function* (
+        kind: 'failed' | 'retired',
+        state: RunState,
+        error: ModelError,
+        bound: BoundModel,
+      ): Effect.fn.Return<InvocationOutcome> {
+        const stated = modelFailureOf(error, bound.config.provider);
+        const used = usedUpPlanOf(stated);
+        const failure =
+          used !== undefined && used.resetAt === undefined
+            ? {
+                ...stated,
+                quota: {
+                  plan: used.plan,
+                  resetAt: yield* access.planResetAt(used.plan),
+                },
+              }
+            : stated;
+        yield* logRunError(logger, { kind: 'model', failure }, error);
+        return { kind, state, error: failure };
+      });
+
+      /**
+       * What a failed attempt means for its turn. One whose operation the
+       * provider had accepted ends it and retires the operation: the work it
+       * watched was billed, so it is not resubmitted unasked. Any other is
+       * the attempt's failure, which may be resent.
+       */
+      const failedAttempt = Effect.fnUntraced(function* (
+        cell: RunCell,
+        ref: InvocationRef,
+        bound: BoundModel,
+        cause: Cause.Cause<ModelError | InvokeError>,
+      ): Effect.fn.Return<
+        InvocationOutcome,
+        ModelError | InvokeError,
+        AttemptServices
+      > {
+        const failed = readCause(runId, cause);
+        switch (failed.kind) {
+          case 'interrupted':
+            return yield* Effect.interrupt;
+          case 'refused':
+            return yield* failed.rejection;
+          case 'defect':
+            return yield* Effect.die(failed.defect);
+          case 'error':
+            if (!(failed.error instanceof ModelError))
+              return yield* failed.error;
+        }
+        // A send can commit acceptance before retrieval fails. Row decoding
+        // copies the ref, so match the invocation and attempt by value.
+        const { accepted } = yield* cell.current;
+        return Equal.equals(accepted?.invocation, ref)
+          ? yield* endTurn(
+              'retired',
+              yield* retireBackground(cell, ref),
+              failed.error,
+              bound,
+            )
+          : yield* failed.error;
+      });
+
       /**
        * Drive one turn to its response or its end: observe the accepted
-       * operation a resume finds, else send; when an attempt fails, decide in
-       * memory what follows it. A failed observation retires its operation
-       * (the work it watched was billed, so it is not resubmitted unasked)
-       * and ends the turn; resuming the run sends it anew.
+       * operation a resume finds, else send, and send again while a failure
+       * may pass and the budget lasts.
        */
       const invoke = Effect.fn('ModelInvoker.invoke')(function* (
         cell: RunCell,
         request: InvokeRequest | AcceptedOperation,
       ): Effect.fn.Return<InvocationOutcome, InvokeError, AttemptServices> {
         const bound = yield* ScopedRef.get(run.model);
-        const observing = 'operation' in request;
-        let ref = observing
-          ? request.invocation
-          : { invocationId: crypto.randomUUID(), attempt: 1 };
+        const invocationId = crypto.randomUUID();
+        let attempt = 0;
         let allowContinuation = bound.acceptsContinuation;
-        let retried = 0;
-        for (;;) {
-          const tried = yield* Effect.exit(
-            observing
-              ? observeAccepted(cell, bound, request)
-              : attemptOnce(cell, ref, request, bound, allowContinuation),
+        const send = Effect.suspend(() => {
+          if ('operation' in request)
+            return Effect.catchCause(
+              observeAccepted(cell, bound, request),
+              (cause) => failedAttempt(cell, request.invocation, bound, cause),
+            );
+          attempt += 1;
+          const ref = { invocationId, attempt };
+          return Effect.catchCause(
+            attemptOnce(cell, ref, request, bound, allowContinuation),
+            (cause) => failedAttempt(cell, ref, bound, cause),
           );
-          if (Exit.isSuccess(tried)) return tried.value;
-          const failed = readCause(runId, tried.cause);
-          switch (failed.kind) {
-            case 'interrupted':
-              return yield* Effect.interrupt;
-            case 'refused':
-              return yield* failed.rejection;
-            case 'defect':
-              return yield* Effect.die(failed.defect);
-            case 'error':
-              if (!(failed.error instanceof ModelError))
-                return yield* failed.error;
-          }
-          const { error } = failed;
-          // A send can commit acceptance before retrieval fails. Row decoding
-          // copies the ref, so match the invocation and attempt by value.
-          const state = yield* cell.current;
-          const accepted = Equal.equals(state.accepted?.invocation, ref);
-          // A lost chain is resent once without its continuation, outside
-          // the budget; a failure llm says may pass is resent while the budget
-          // lasts. A failed observation always ends the turn.
-          const next: StepAfterFailure =
-            !accepted && allowContinuation && error.kind === 'continuation-gone'
-              ? 'unchain'
-              : !accepted && error.retryable && retried < bound.automaticRetries
-                ? 'retry'
-                : 'stop';
-          if (next === 'stop') {
-            const finalState = accepted
-              ? yield* retireBackground(cell, ref)
-              : state;
-            const stated = modelFailureOf(error, bound.config.provider);
-            const used = usedUpPlanOf(stated);
-            // A plan's reply can say it ran out and not until when.
-            const failure =
-              used !== undefined && used.resetAt === undefined
-                ? {
-                    ...stated,
-                    quota: {
-                      plan: used.plan,
-                      resetAt: yield* access.planResetAt(used.plan),
-                    },
-                  }
-                : stated;
-            yield* logRunError(logger, { kind: 'model', failure }, error);
-            return {
-              kind: accepted ? 'retired' : 'failed',
-              state: finalState,
-              error: failure,
-            };
-          }
-          // The pause before an automatic resend, unchained or not.
-          const delayMs = yield* resendDelayMs(error, retried + 1);
-          if (next === 'unchain') {
-            // For this turn only: a turn that fails after it leaves the lost
-            // continuation on the rows, and the next turn's first send finds
-            // it gone again and unchains, as this one did.
-            allowContinuation = false;
-            logger.warn(
-              `Chained response gone (${error.message}); retrying once with the full transcript.`,
-            );
-          } else {
-            retried += 1;
-            yield* Effect.logDebug(resendWaitMessage(delayMs)).pipe(
-              Effect.annotateLogs({ data: error.message }),
-              withLogChannel(CHANNEL),
-            );
-          }
-          const pause = Effect.sleep(delayMs);
-          yield* next === 'retry'
-            ? runs.retrying(
-                {
-                  runId,
-                  failure: modelFailureOf(error, bound.config.provider),
-                  attempt: retried,
-                  of: bound.automaticRetries,
-                  at: (yield* Clock.currentTimeMillis) + Math.round(delayMs),
-                },
-                pause,
-              )
-            : pause;
-          ref = { ...ref, attempt: ref.attempt + 1 };
-        }
+        });
+        // A lost chain is sent once more without its continuation, at once
+        // and outside the budget. For this turn only: a turn that fails after
+        // it leaves the lost continuation on the rows, and the next turn's
+        // first send finds it gone again and unchains, as this one did.
+        const sendUnchained = Effect.catch(send, (error) => {
+          if (
+            !(error instanceof ModelError) ||
+            error.kind !== 'continuation-gone' ||
+            !allowContinuation
+          )
+            return Effect.fail(error);
+          allowContinuation = false;
+          logger.warn(
+            `Chained response gone (${error.message}); retrying once with the full transcript.`,
+          );
+          return send;
+        });
+        return yield* resending(
+          sendUnchained,
+          bound.automaticRetries,
+          ({ error, ...retry }, pause) =>
+            runs.retrying(
+              {
+                ...retry,
+                runId,
+                failure: modelFailureOf(error, bound.config.provider),
+              },
+              pause,
+            ),
+        ).pipe(
+          Effect.catch((error) =>
+            error instanceof ModelError
+              ? Effect.flatMap(cell.current, (state) =>
+                  endTurn('failed', state, error, bound),
+                )
+              : Effect.fail(error),
+          ),
+        );
       });
 
       /** A call on the run's binding whose caller records what it answered. */

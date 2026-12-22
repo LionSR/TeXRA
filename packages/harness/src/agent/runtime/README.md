@@ -94,7 +94,7 @@ file, so `npm run gate:docs` fails when one moves.
 - **Per-run and per-call services**: [`FollowUps`](FollowUps.ts) (pending
   follow-up input, consumed one batch at a time);
   [`ModelInvoker`](ModelInvoker.ts) (the one caller of the llm `Model`);
-  [`resend`](resend.ts) (the pause before a call's automatic resend);
+  [`resend`](resend.ts) (a model call's automatic resends);
   [`RunCall`](RunCall.ts) and
   [`ToolServices`](ToolServices.ts) (one tool invocation's capabilities).
 - **Child runs**: [`processRun`](processRun.ts) (a process child: the one

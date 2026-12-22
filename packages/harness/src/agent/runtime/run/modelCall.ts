@@ -8,7 +8,7 @@
  * subscription token the provider rejects is llm's to renew, inside the
  * request.
  */
-import { Duration, Effect, Schedule } from 'effect';
+import { Duration, Effect } from 'effect';
 import {
   completedTurn,
   type ModelError,
@@ -17,7 +17,7 @@ import {
 } from '@texra-ai/llm';
 
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import { resendDelayMs, resendWaitMessage } from '@agent/runtime/resend';
+import { resending } from '@agent/runtime/resend';
 import type { SettingsStores } from '@shared/config/settings';
 import type { TokenUsageStats } from '@shared/schemas';
 import { UsageLog } from '@shared/usageLog';
@@ -51,7 +51,6 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
 ): Effect.fn.Return<ModelCallResult, ModelError, UsageLog> {
   const usageLog = yield* UsageLog;
   const { bound } = call;
-  const retries = call.retries ?? bound.automaticRetries;
   const attempt = Effect.fn('modelCall.attempt')(function* () {
     const prepared = yield* bound.model.prepareTurn(call.request);
     if (prepared.mode !== 'foreground')
@@ -74,19 +73,5 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
     );
     return { turn, usage };
   });
-  return yield* attempt().pipe(
-    Effect.retry(
-      Schedule.recurs(retries).pipe(
-        Schedule.setInputType<ModelError>(),
-        Schedule.while(({ input }) => input.retryable),
-        // Only a failure the check above resends reaches the wait, so the
-        // line is never said for a call that ends.
-        Schedule.modifyDelay(({ input, attempt }) =>
-          Effect.tap(resendDelayMs(input, attempt), (delayMs) =>
-            Effect.logDebug(resendWaitMessage(delayMs)),
-          ),
-        ),
-      ),
-    ),
-  );
+  return yield* resending(attempt(), call.retries ?? bound.automaticRetries);
 });
