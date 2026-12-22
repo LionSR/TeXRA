@@ -14,7 +14,14 @@
   align-items: center;
   gap: var(--wa-space-s);
   min-width: 0;
-  padding: 0 var(--wa-space-s);
+  /* Clear of the window buttons Windows and Linux draw over the header, on
+     whichever side they stand. */
+  padding: 0
+    max(
+      var(--wa-space-s),
+      calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+    )
+    0 max(var(--wa-space-s), env(titlebar-area-x, 0px));
   background: var(--wa-color-surface-lowered);
   border-bottom: var(--border-thin) solid var(--color-border);
   -webkit-app-region: drag;
