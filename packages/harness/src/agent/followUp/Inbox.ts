@@ -164,7 +164,7 @@ export function runMessages(
         let { from } = item;
         // A host-delivered report can name a run from a different
         // project. A matching local id would link to the wrong task.
-        if (from.kind === 'run' && !('delivery' in item)) {
+        if (from.kind === 'run' && !from.elsewhere && !('delivery' in item)) {
           const sender = view.record(from.runId)?.start;
           from = {
             ...from,

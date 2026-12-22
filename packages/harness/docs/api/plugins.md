@@ -726,6 +726,9 @@ interface ExternalTurn {
   /** What the turn is asked: the task's instruction, or the messages sent
    *  to it since its last turn. */
   readonly prompt: string;
+  /** The same as a person reads it, without the envelopes that address a
+   *  message to a model: what a report repeats to say what it answers. */
+  readonly asked: string;
   /** The run's model string, as its configuration names it. */
   readonly model: string;
   /** The run's last report as stored (its `run.report`), null before its

@@ -32,6 +32,11 @@ export const FollowUpSenderSchema = Schema.Union([
     /** A link requires the sender's identity when the message was sent.
      *  A source known only by name can still be displayed. */
     uid: Schema.optional(Schema.String.check(Schema.isUUID())),
+    /** Set when the sender is a run of another project: that project's
+     *  folder and the sender's name there. Its id names no run here. */
+    elsewhere: Schema.optional(
+      Schema.Struct({ project: Schema.String, label: Schema.String }),
+    ),
   }),
   /** The run itself, earlier: a note it arranged to read at a later time
    *  (the `wake` tool). The row is queued when the run asks and is not read

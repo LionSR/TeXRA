@@ -2,16 +2,24 @@
  *  Plugins see the public call through `ToolContext`. */
 import { Context, type Deferred, Effect } from 'effect';
 
+import type { Inbox } from '@agent/followUp/Inbox';
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import { type ToolDefinition, type ToolResultPayload } from '@shared/schemas';
 import type { SessionRoots } from '@platform/rootedFs';
-import type { SessionViewAccess } from '@shared/session/runHistory';
+import type {
+  Approvals,
+  SessionLog,
+  SessionViewAccess,
+} from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { ToolContext, type ToolContextShape } from '@tools/core/ToolTypes';
 
+import type { Interactions } from './HostInteractions';
 import type { ProjectTools } from './loop/step';
 import type { InvokeError } from './ModelInvoker';
+import type { PeerSessions } from './peerSessions';
 import type { SessionServices } from './rootLaunch';
+import type { RunRegistry } from './runRegistry';
 import type { PluginToolServices } from './ToolServices';
 import type { AgentRunShape } from './run/AgentRun';
 
@@ -137,10 +145,19 @@ export class RunCall extends Context.Service<RunCall, RunCallShape>()(
   '@texra-ai/worldline/agent/RunCall',
 ) {}
 
-type ToolSession = SessionRoots | SessionViewAccess | ProjectTools;
+type ToolSession =
+  | SessionRoots
+  | SessionViewAccess
+  | SessionLog
+  | ProjectTools
+  | RunRegistry
+  | Inbox
+  | Approvals
+  | Interactions
+  | PeerSessions;
 
 /** A built-in usable on both native and external turns may also read
- * the project, its view and the active plugins' services. */
+ * the project, its runs and their input, and the other open projects. */
 export const inToolSession = <A, E, R>(
   body: (call: ToolContextShape) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, Exclude<R, ToolSession> | ToolContext> =>

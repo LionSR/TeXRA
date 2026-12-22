@@ -424,10 +424,11 @@ function runTurn(
         `The Antigravity CLI speaks Agent Client Protocol version ${protocolVersion}; TeXRA speaks version ${ACP_VERSION}. Update TeXRA or the CLI.`,
       );
     }
-    const { mcp } = launch;
-    if (mcp && !agentCapabilities?.mcpCapabilities?.http)
-      return yield* new ToolError(
-        'This Antigravity CLI cannot connect to TeXRA tools over HTTP. Update agy.',
+    const http = agentCapabilities?.mcpCapabilities?.http === true;
+    const mcp = http ? launch.mcp : undefined;
+    if (launch.mcp && !mcp)
+      logger.warn(
+        `This Antigravity CLI cannot connect to TeXRA over HTTP, so it works without these TeXRA tools: ${launch.mcp.tools.join(', ')}. Update agy to use them.`,
       );
     const session = yield* ask(
       launch.sessionId === undefined ? 'session/new' : 'session/resume',
