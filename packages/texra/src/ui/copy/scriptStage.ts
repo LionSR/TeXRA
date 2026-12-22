@@ -20,22 +20,25 @@ import {
   REQUEST_ASK,
 } from '@ui/copy/requestCards';
 import {
+  runStatusLabel,
   runStatusLook,
   sectionCountLabel,
   type StatusLook,
 } from '@ui/copy/runStatus';
 
+/** A call's status in one word: a run's own word wherever a run has the
+ *  same status. */
 export const SCRIPT_CALL_STATUS_LABEL = Object.freeze({
   queued: 'Queued',
-  running: 'Running',
-  interrupted: 'Interrupted',
-  completed: 'Completed',
+  running: runStatusLabel('running'),
+  interrupted: runStatusLabel('interrupted'),
+  completed: runStatusLabel('completed'),
   reused: 'Reused',
   skipped: 'Skipped',
-  cancelled: 'Cancelled',
-  failed: 'Failed',
+  cancelled: runStatusLabel('cancelled'),
+  failed: runStatusLabel('failed'),
   'not run': 'Not run',
-} as const satisfies Record<ScriptCallStatus, string>);
+} satisfies Record<ScriptCallStatus, string>);
 
 /** How each call status is painted. A queued call has not started and a
  *  reused one ran nothing this time, so neither shows its tone's glyph. */
