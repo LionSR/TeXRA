@@ -48,10 +48,6 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
     this.writeDraft({ ...this.draft, answers });
   }
 
-  protected override get notePrompt(): string {
-    return 'What should the agent do instead?';
-  }
-
   protected override submitPrimary(): void {
     this.submitAnswers();
   }

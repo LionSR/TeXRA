@@ -79,8 +79,8 @@ export type CliPlatformServices = {
   /**
    * The process session over those roots, opened by the first step that
    * runs this Effect (a headless `run`, a chat no service serves) and the
-   * same session for every later one. `auth`, `doctor`, `models`, `skills`,
-   * `tools` and `init` never run it, so a storage root nothing can write to
+   * same session for every later one. `auth`, `doctor`, `models` and
+   * `skills` never run it, so a storage root nothing can write to
    * fails a command only when it asks for a transcript.
    */
   readonly session: Effect.Effect<LocalSession, SessionOpenError>;

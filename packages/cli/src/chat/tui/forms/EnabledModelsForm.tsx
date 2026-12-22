@@ -2,8 +2,6 @@
 // and the lead-model picker. Distinct from `/model`, which only chooses the
 // active model among those already enabled and runnable.
 
-import { Effect } from 'effect';
-
 import { joinFacts } from '@texra-ai/worldline/schemas';
 
 import { setModelEnabled } from '@texra-ai/worldline/host';
@@ -41,16 +39,7 @@ export function EnabledModelsForm(
     <AsyncListForm<readonly EnableableModelRow[], EnableableModelRow>
       title={joinFacts(['/config', MODEL_LIST_LABEL])}
       loadingLabel="Loading models…"
-      load={() =>
-        // The enabled models first, then by label.
-        Effect.map(enableableModelRows(roots), ({ rows }) =>
-          rows.toSorted(
-            (a, b) =>
-              Number(b.enabled) - Number(a.enabled) ||
-              a.label.localeCompare(b.label),
-          ),
-        )
-      }
+      load={() => enableableModelRows(roots)}
       list={(models) => ({
         items: {
           values: models,

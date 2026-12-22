@@ -59,15 +59,6 @@ const MIN_HEADER_PREVIEW = 4;
 // so one pathological line can't blow past the budget it was bounded by.
 const OUTPUT_LINE_MAX_CHARS = 2000;
 
-// Preview elides long bodies in live and finalized rows. Only
-// the transcript reader includes output withheld from the tool card.
-type ToolDisplayMode = 'preview' | 'reader';
-
-interface DisplayLineOptions {
-  readonly mode?: ToolDisplayMode;
-  readonly width?: number;
-}
-
 /** One styled fragment of a tool row. */
 interface ToolDisplaySpan {
   readonly text: string;
@@ -224,17 +215,17 @@ function sectionLines(section: ToolSection, elide: boolean): readonly string[] {
  * A file body (`file` language) and every labeled section carry content
  * of their own and always paint. A script's source is the exception: the card
  * names its title and shows its returned value, while the source stays in the
- * Ctrl-T reader (the reader mode), as on the other hosts, whose script card is
+ * Ctrl-T reader (`elide` off), as on the other hosts, whose script card is
  * collapsed until opened.
  */
 function isHeaderRedundantSection(
   section: ToolSection,
   model: ToolRow['model'],
-  mode: ToolDisplayMode,
+  elide: boolean,
 ): boolean {
   if (
     model.kind === 'script' &&
-    mode !== 'reader' &&
+    elide &&
     section.kind === 'code' &&
     section.label === ''
   )
@@ -287,22 +278,22 @@ function patchGroupsFromSections(
 
 interface ToolLayout {
   groups?: readonly InlinePatchGroup[];
-  preview?: readonly ToolDisplayLine[];
   fitted?: {
     readonly width: number;
     readonly lines: readonly ToolDisplayLine[];
   };
 }
 
+/** The card at `width`, long bodies elided; without a width, everything it
+ *  holds, for the reader to wrap. */
 function buildStyledLines(
   toolRow: ToolRow,
-  mode: ToolDisplayMode,
   width: number | undefined,
   layout: ToolLayout,
 ): readonly ToolDisplayLine[] {
   const { model } = toolRow;
   const { output } = model;
-  const elide = mode === 'preview';
+  const elide = width !== undefined;
   const compact = elide && isScriptCall(toolRow);
   const indent = compact ? SCRIPT_CALL_INDENT : '';
   const look = toolRowLook(model);
@@ -356,7 +347,7 @@ function buildStyledLines(
           lines: wrapDiffDisplayLines(lines, width - PATCH_PREVIEW_INDENT),
         }));
   const sectionRows = model.sections.flatMap((section) =>
-    isHeaderRedundantSection(section, model, mode)
+    isHeaderRedundantSection(section, model, elide)
       ? []
       : // Section values are producer text too (paths, ids); a CR
         // in one opens a row rather than moving the cursor.
@@ -417,33 +408,27 @@ const styledLinesCache = new WeakMap<ToolRow, ToolLayout>();
 
 export function toolUseStyledLines(
   toolRow: ToolRow,
-  { width, mode = 'preview' }: DisplayLineOptions = {},
+  width?: number,
 ): readonly ToolDisplayLine[] {
   let layout = styledLinesCache.get(toolRow);
   if (!layout) {
     layout = {};
     styledLinesCache.set(toolRow, layout);
   }
-  if (mode === 'reader') return buildStyledLines(toolRow, mode, width, layout);
-  if (width === undefined) {
-    return (layout.preview ??= buildStyledLines(toolRow, mode, width, layout));
-  }
+  if (width === undefined) return buildStyledLines(toolRow, width, layout);
   if (layout.fitted?.width !== width) {
-    layout.fitted = {
-      width,
-      lines: buildStyledLines(toolRow, mode, width, layout),
-    };
+    layout.fitted = { width, lines: buildStyledLines(toolRow, width, layout) };
   }
   return layout.fitted.lines;
 }
 
-/** Plain-text projection of the same styled lines, for row budgeting, static
- *  row counting, and ctrl+t full-output printing. */
+/** The same lines as plain text: at `width` for row budgeting and static row
+ *  counting, or without one in full, for the Ctrl-T reader. */
 export function toolUseDisplayLines(
   toolRow: ToolRow,
-  options?: DisplayLineOptions,
+  width?: number,
 ): readonly string[] {
-  const lines = toolUseStyledLines(toolRow, options).flatMap((line) =>
+  const lines = toolUseStyledLines(toolRow, width).flatMap((line) =>
     line.kind === 'block'
       ? cornerBlock(line.lines)
       : line.kind === 'patch'
@@ -456,7 +441,7 @@ export function toolUseDisplayLines(
   // A file link or edit preview can stand in for the result on a card.
   // The reader includes that result in full.
   const { output } = toolRow.model;
-  if (options?.mode === 'reader' && output.kind === 'withheld') {
+  if (width === undefined && output.kind === 'withheld') {
     lines.push('Full output:');
     for (const line of elidedTextLines(output.text, false)) lines.push(line);
   }
@@ -467,8 +452,8 @@ export function toolUseDisplayLines(
  *  that geometry from the same display-line model used by row budgeting. */
 export function toolUseMarginBottomRows(
   toolRow: ToolRow,
-  width?: number,
+  width: number,
 ): 0 | 1 {
   // A patch contributes at least its file label beneath the header.
-  return toolUseStyledLines(toolRow, { width }).length > 1 ? 1 : 0;
+  return toolUseStyledLines(toolRow, width).length > 1 ? 1 : 0;
 }

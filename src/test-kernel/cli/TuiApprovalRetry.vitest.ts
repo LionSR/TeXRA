@@ -18,7 +18,6 @@ import { currentApproval } from '@cli/chat/tui/state/approvalQueue';
 import { scopeRunner } from '@cli/chat/scopeRunner';
 import { bindSessionView } from '@cli/chat/tui/state/sessionView';
 import { startChat, rootRunId } from '@cli/chat/tui/state/cliState';
-import { createTuiHostInteractions } from '@cli/chat/tui/state/subscribeApprovals';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import {
   holdTestRun,
@@ -60,10 +59,9 @@ const cancelOpenRequests = Effect.gen(function* () {
 });
 
 /**
- * Attach the TUI presentation host for one test, in a fresh conversation,
- * until its scope closes, over the host's own settings. It answers nothing
- * on its own: it stages what a request needs before it can be shown. The
- * scope's close detaches it and cancels the requests left open.
+ * Attach a presentation host for one test, in a fresh conversation, until
+ * its scope closes, over the host's own settings. The scope's close detaches
+ * it and cancels the requests left open.
  */
 const tui = Effect.gen(function* () {
   // A fresh conversation: the chat's root decides where this file's runs
@@ -72,17 +70,14 @@ const tui = Effect.gen(function* () {
   yield* setTestApprovalPolicy('ask');
   const session = yield* testSessionHandle;
   yield* Effect.addFinalizer(() => cancelOpenRequests);
-  const interactions = createTuiHostInteractions({
-    requests: yield* TestSession,
-    chat: scopeRunner(yield* SessionGraph.runtime, yield* Effect.scope),
+  yield* attachInteractions(Context.get(session, Interactions), {
+    emit: () => undefined,
   });
-  yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));
-  yield* attachInteractions(Context.get(session, Interactions), interactions);
 });
 
 const runId = Schema.decodeUnknownSync(RunIdSchema)('0000ba5e');
 
-/** Ask through the protocol the TUI host answers: a request of the run the
+/** Ask through the protocol the surface answers: a request of the run the
  *  session view lists, answered by the decision a surface gives. A command
  *  is the shell's, which the run's command grant answers. */
 const openRequest = Effect.gen(function* () {

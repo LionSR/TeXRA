@@ -4,9 +4,6 @@
 /** Floor for modal/transcript content widths so wrapping never collapses to 0. */
 const MIN_MODAL_CONTENT_WIDTH = 20;
 
-export function clampModalWidth(
-  width: number,
-  min: number = MIN_MODAL_CONTENT_WIDTH,
-): number {
-  return Math.max(min, width);
+export function clampModalWidth(width: number): number {
+  return Math.max(MIN_MODAL_CONTENT_WIDTH, width);
 }

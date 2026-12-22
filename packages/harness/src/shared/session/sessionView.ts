@@ -407,7 +407,7 @@ export const AgentRunListingEntrySchema = Schema.Struct({
   /** Whether the run continues in this process (`continuationOf`),
    *  whatever its outcome: `continues` for a finished conversation, which
    *  takes another message, as for an interrupted run; `finished` for a
-   *  program whose result is in; `blocked` with why its rows cannot be
+   *  program, which runs once; `blocked` with why its rows cannot be
    *  continued in this build (they could not be read, or they hold a fact of a plugin this process does not
    *  load). Ownership and loadability are decided when the run is opened. */
   continuation: Schema.Union([

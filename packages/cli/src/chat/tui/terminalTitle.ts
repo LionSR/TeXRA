@@ -58,7 +58,7 @@ const terminalTitleState = computed((): SessionTitleState => {
     : 'idle';
 });
 
-interface TerminalTitleController {
+export interface TerminalTitleController {
   /** Show the idle title and stop following the TUI's state. */
   readonly suspend: () => void;
   /** Follow the TUI's state again. */

@@ -72,15 +72,12 @@ const completionCommand = Command.make(
     ),
 ).pipe(Command.withDescription('Print shell completion script'));
 
-/** The root's own flags: what bare `texra` passes to the chat it starts. */
-const ROOT_CONFIG = chatConfig;
-
 /**
- * Bare `texra`: an interactive chat where `texra chat` would run, the root
- * help otherwise.
+ * Bare `texra`: an interactive chat where `texra chat` would run, with its
+ * flags, the root help otherwise.
  */
 const startChatOrHelp = Effect.fn('startChatOrHelp')(function* (
-  input: Command.Command.Config.Infer<typeof ROOT_CONFIG>,
+  input: Command.Command.Config.Infer<typeof chatConfig>,
 ) {
   const globalArgs = yield* readCliGlobalArgs(input);
   if (!isInteractiveCli(globalArgs, readCliAmbientState())) {
@@ -89,7 +86,7 @@ const startChatOrHelp = Effect.fn('startChatOrHelp')(function* (
   return yield* selectCliCommand('chat', chatOptions)(input);
 });
 
-const rootCommand = Command.make('texra', ROOT_CONFIG, startChatOrHelp).pipe(
+const rootCommand = Command.make('texra', chatConfig, startChatOrHelp).pipe(
   Command.withDescription(
     `TeXRA CLI: open a new research direction with many models, in the terminal. Learn more: ${TEXRA_SITE_URL}`,
   ),

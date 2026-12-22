@@ -198,8 +198,7 @@ export class RunConversation extends LitElement {
         >${runNoticeText(run) ?? explanation}</span
       >
       ${
-        // The task's one Resume (an interrupted task, a workflow from its
-        // saved outputs, a stopped background script: `runActions`).
+        // The one Resume of an interrupted conversation.
         run.actions.includes('resume')
           ? renderLabeledActionButton({
               id: 'resumeRunBtn',

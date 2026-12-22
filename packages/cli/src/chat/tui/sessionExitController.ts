@@ -1,7 +1,7 @@
 // Signal handling and exit choreography for the chat TUI: the SIGINT/SIGTERM/
-// SIGHUP/SIGTSTP/SIGCONT policy, the double-tap-to-exit confirmation, and the
-// cause-aware teardown. Terminal state itself belongs to the `TuiTerminal`
-// this controller is handed.
+// SIGHUP policy, the double-tap-to-exit confirmation, and the
+// cause-aware teardown. The terminal state itself belongs to
+// `acquireTuiTerminal`, whose release this controller is handed.
 //
 // Every exit path enters `leave`, which decides the chat's exit once
 // (`TuiSession.exited`) and does the synchronous part: a signal restores the
@@ -33,10 +33,6 @@ import {
   holdSignals,
   type SignalPolicy,
 } from '@cli/runtime/platform/processSignals';
-import {
-  supportsTerminalJobControl,
-  type TuiTerminal,
-} from '@cli/tui/terminalCleanup';
 
 import {
   startChat,
@@ -84,8 +80,8 @@ interface SessionExitControllerContext {
    *  hold lasts through the whole exit and never outlives the process's
    *  platform. */
   readonly untilShutdown: ScopeRunner;
-  /** The TUI's hold on the terminal, suspended, resumed and released here. */
-  readonly terminal: TuiTerminal;
+  /** Restore the terminal for the shell (`acquireTuiTerminal`). */
+  readonly releaseTerminal: () => void;
   /** The process runtime whose services the exit drain runs over: the exit
    *  is its own root program, off every scope it closes. */
   readonly runtime: ProcessRuntime;
@@ -98,8 +94,6 @@ interface SessionExitControllerContext {
   readonly getApprovalPolicy: () => ApprovalPolicy;
   /** Materialize buffered trace chunks and drain queued publications. */
   readonly flushArtifacts: Effect.Effect<void, Error>;
-  /** Repaint the TUI from a known origin after a `fg`/SIGCONT resume. */
-  readonly repaintAfterTerminalResume: () => void;
   /** Stop the active run (its `run.stop` row): Ctrl-C on a running turn.
    *  No exit path stops a run: the process's exit leaves it as it stands. */
   readonly interruptActive: () => void;
@@ -109,8 +103,6 @@ interface SessionExitControllerContext {
 interface SessionExitController {
   /** SIGINT / Ctrl-C handler: the first stops a turn, the second leaves. */
   readonly handleSigint: () => void;
-  /** SIGTSTP / Ctrl-Z handler (restore terminal, then SIGSTOP). */
-  readonly handleSigtstp: () => void;
   /** Leave gracefully unless an exit was already decided (`/exit`, a
    *  second Ctrl-C, Ink ending): the one exit's result, with
    *  the code the chat ends with. */
@@ -138,7 +130,6 @@ export function createSessionExitController(
   // regenerable display state; replacing it must not change whether that
   // second Ctrl-C confirms the exit the first one asked for.
   const confirmation = ctx.chat.sync(FiberHandle.make<void>());
-  const terminalJobControlSupported = supportsTerminalJobControl();
   // Persist the reopen hint to native scrollback: the session's root run,
   // through which its children resume too, read as the hint prints, so a
   // launch the drain waited for names its run. The view (for the task's
@@ -210,7 +201,7 @@ export function createSessionExitController(
         return { disposalFailure, held: idle || working, working };
       }),
     );
-    ctx.terminal.release();
+    ctx.releaseTerminal();
     // The code the chat ends with, read before the fresh chat state below
     // drops its root: a turn the exit cut reports as interrupted.
     const exitCode = working ? CliExitCode.Interrupted : session.exitCode;
@@ -252,7 +243,7 @@ export function createSessionExitController(
     clearTransientNotice();
     ink.unmount();
     if (cause.kind === 'signal') {
-      ctx.terminal.release();
+      ctx.releaseTerminal();
       printResumeHintOnExit(listing.get());
     }
     return (session.exited = runCliExit(exitProgram(cause)));
@@ -287,41 +278,17 @@ export function createSessionExitController(
   const handleTermSignal = (exitCode: number) => (): void => {
     void leave({ kind: 'signal', exitCode });
   };
-  // Suspend/resume (Ctrl-Z / `kill -TSTP` / `fg`). Raw mode keeps the tty
-  // driver from ever turning ^Z into a signal, so App's unified useInput
-  // routes the parsed Ctrl-Z here explicitly; external SIGTSTP lands in the
-  // same handler. Restore the terminal for the shell before stopping, then
-  // stop with SIGSTOP — this handler replaced the default stop action, so
-  // re-raising SIGTSTP would just recurse.
-  const handleSigtstp = (): void => {
-    if (!terminalJobControlSupported) return;
-    ctx.terminal.suspend();
-    process.kill(process.pid, 'SIGSTOP');
-  };
-  // After `fg`, repaint from a known origin: the shell prompt and `fg` echo
-  // have polluted the screen, so the same clear-and-reprint path as a width
-  // change is the only safe redraw.
-  const handleSigcont = (): void => {
-    ctx.terminal.resume();
-    ctx.repaintAfterTerminalResume();
-  };
-
   // The newest holder answers, so this policy is the sole owner until
   // `leave` releases it.
   const policy: SignalPolicy = {
     SIGINT: handleSigint,
     SIGTERM: handleTermSignal(SIGNAL_EXIT_CODE.SIGTERM),
     SIGHUP: handleTermSignal(SIGNAL_EXIT_CODE.SIGHUP),
-    ...(terminalJobControlSupported && {
-      SIGTSTP: handleSigtstp,
-      SIGCONT: handleSigcont,
-    }),
   };
   const releaseSignals = hold(policy);
 
   return {
     handleSigint,
-    handleSigtstp,
     exit: () => leave({ kind: 'graceful' }),
   };
 }

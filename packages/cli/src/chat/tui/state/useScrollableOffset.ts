@@ -1,19 +1,12 @@
 import { Number as Num } from 'effect';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useInput } from 'ink';
-
-function clampOffset(offset: number, maxScrollOffset: number): number {
-  return Num.clamp(offset, {
-    minimum: 0,
-    maximum: Math.max(0, maxScrollOffset),
-  });
-}
 
 /**
  * Scroll offset for a bounded modal region (approval diffs, command previews,
- * delegation prompts). Keeps the offset within [0, maxScrollOffset] — also
- * re-clamping when the bound shrinks on resize — and binds ↑/↓ and
- * PgUp/PgDn while there is anything to scroll.
+ * delegation prompts, transcripts). Keeps the offset within
+ * [0, maxScrollOffset], also when a resize shrinks the bound, and binds ↑/↓
+ * and PgUp/PgDn while there is anything to scroll.
  */
 export function useScrollableOffset({
   active = true,
@@ -25,35 +18,29 @@ export function useScrollableOffset({
   /** Release the key bindings while another surface owns ↑/↓ (e.g. a
    *  feedback text input); the offset itself is retained. */
   readonly active?: boolean;
-  /** Row shown initially and restored whenever `resetKey` changes. */
+  /** Row shown initially and restored whenever `resetKey` changes.
+   *  `Infinity` is the end, which the region then follows as rows arrive
+   *  until the user scrolls up. */
   readonly initialOffset?: number;
   readonly maxScrollOffset: number;
   readonly pageRows: number;
   /** Return to `initialOffset` whenever this changes (e.g. new content). */
   readonly resetKey?: unknown;
 }): { scrollOffset: number; scrollable: boolean } {
-  const initialOffsetRef = useRef(initialOffset);
-  const maxScrollOffsetRef = useRef(maxScrollOffset);
-  initialOffsetRef.current = initialOffset;
-  maxScrollOffsetRef.current = maxScrollOffset;
-  const [scrollOffset, setScrollOffset] = useState(() =>
-    clampOffset(initialOffset, maxScrollOffset),
-  );
+  // Held unclamped, so an offset at `Infinity` stays at a moving end.
+  const [held, setHeld] = useState(initialOffset);
   const scrollable = maxScrollOffset > 0;
 
   function scrollBy(delta: number): void {
-    setScrollOffset((current) => clampOffset(current + delta, maxScrollOffset));
+    setHeld((current) => {
+      const next = Math.min(current, maxScrollOffset) + delta;
+      return next >= maxScrollOffset && initialOffset === Infinity
+        ? Infinity
+        : Num.clamp(next, { minimum: 0, maximum: maxScrollOffset });
+    });
   }
 
-  useEffect(() => {
-    setScrollOffset((current) => clampOffset(current, maxScrollOffset));
-  }, [maxScrollOffset]);
-
-  useEffect(() => {
-    setScrollOffset(
-      clampOffset(initialOffsetRef.current, maxScrollOffsetRef.current),
-    );
-  }, [resetKey]);
+  useEffect(() => setHeld(initialOffset), [resetKey]);
 
   useInput(
     (_input, key) => {
@@ -65,5 +52,8 @@ export function useScrollableOffset({
     { isActive: scrollable && active },
   );
 
-  return { scrollOffset, scrollable };
+  return {
+    scrollOffset: Math.min(held, Math.max(0, maxScrollOffset)),
+    scrollable,
+  };
 }

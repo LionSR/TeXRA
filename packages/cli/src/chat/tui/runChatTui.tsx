@@ -141,7 +141,6 @@ export async function runChat(
       const services = yield* cliPlatform;
       const { service } = services;
       const link = Result.getOrUndefined(service);
-      const served = link !== undefined;
       // Where this chat's runs run: the service's session, or this one.
       const runSession = yield* services.runSession;
       // Said once the view is bound, which the transcript rows need.
@@ -234,7 +233,6 @@ export async function runChat(
         services,
         runSession,
         link,
-        runsElsewhere: served,
         defaults,
         inputHistory,
         terminalCaps,
@@ -253,7 +251,6 @@ export async function runChat(
     services,
     attach,
     runSession,
-    runsElsewhere,
     link,
     defaults,
     inputHistory,
@@ -324,7 +321,7 @@ export async function runChat(
   // bridged into a signal, its transcript tier subscribed for the runs this
   // terminal paints. Bound before anything reads the view: the terminal
   // title below derives its attention state from it on install.
-  const session = new TuiSession(runsElsewhere);
+  const session = new TuiSession(link !== undefined);
   // A dead session view (`view.changes` failing) is the end of this session: the
   // composer closes on the reason, Ctrl-C still exits, and the exit is a
   // failure on every exit path (`TuiSession.exitCode` reads the failure).
@@ -363,10 +360,8 @@ export async function runChat(
   // multi-session workflow hard to navigate: show project and attention state.
   // The terminal outlives session subscriptions: only the exit controller
   // releases it, and its `exit` hook covers every other death.
-  const terminal = acquireTuiTerminal({
-    kittyKeyboard: terminalCaps.kittyKeyboard,
-    title: installTerminalTitleUpdates(context.cwd),
-  });
+  const title = installTerminalTitleUpdates(context.cwd);
+  const releaseTerminal = acquireTuiTerminal(title.suspend);
   onChatClose(announceForegroundApprovals());
   // The terminal renders the bound view. Keep its painted runs in that
   // view for the chat's scope, replacing the set in place on focus changes.
@@ -390,7 +385,7 @@ export async function runChat(
     // The run's loop answers in this process; the service checks the
     // switch against the run when it is asked.
     const runId = rootRunId.get();
-    if (runId === undefined || runsElsewhere) return Effect.undefined;
+    if (runId === undefined || link !== undefined) return Effect.undefined;
     return Effect.flatMap(
       services.session,
       (local) =>
@@ -507,7 +502,7 @@ export async function runChat(
           }}
           scrollback={scrollback}
           onCtrlC={() => exitController.handleSigint()}
-          onSuspend={() => exitController.handleSigtstp()}
+          title={title}
           history={inputHistory}
         />
       </ChatProcessProvider>
@@ -535,10 +530,6 @@ export async function runChat(
       // plain Enter stays a legacy `\r`, and Ink pops the protocol on unmount.
       kittyKeyboard: {
         mode: terminalCaps.kittyKeyboard ? 'enabled' : 'disabled',
-        // Pin the flags rather than relying on Ink's default: the SIGCONT
-        // re-push in terminalCleanup re-arms exactly this set, so the two
-        // must not drift apart.
-        flags: ['disambiguateEscapeCodes'],
       },
     },
   );
@@ -556,7 +547,7 @@ export async function runChat(
     chatScope,
     chat,
     untilShutdown,
-    terminal,
+    releaseTerminal,
     runtime,
     leaveProcess: services.leave,
     submitted: chatController.submitted,
@@ -565,7 +556,7 @@ export async function runChat(
     // process's (the service's publisher is its own), drained before
     // shutdown within the close budget; one that does not drain is said on
     // stderr.
-    flushArtifacts: (runsElsewhere
+    flushArtifacts: (link !== undefined
       ? Effect.void
       : Effect.flatMap(services.session, (local) => local.drained)
     ).pipe(
@@ -579,7 +570,6 @@ export async function runChat(
           ),
       }),
     ),
-    repaintAfterTerminalResume: restartScrollback,
     interruptActive: () => chatController.stop(),
   });
 

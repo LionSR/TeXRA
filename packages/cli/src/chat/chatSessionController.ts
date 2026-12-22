@@ -32,7 +32,6 @@ import {
   type AgentConfig,
   type AgentConfigPayload,
   generateRunId,
-  programOf,
   RUN_OUTCOME,
   type RunId,
   acceptsFollowUp,
@@ -50,7 +49,10 @@ import { resumeRun } from '@texra/controllers/session/runActionPolicy';
 import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
 import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
-import type { RequestRejection } from '@texra/controllers/session/hostCallFailure';
+import {
+  isRequestRejection,
+  type RequestRejection,
+} from '@texra/controllers/session/hostCallFailure';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { selectChatModel } from './tui/commands/handlers/slashContext';
 import type { ScopeRunner } from './scopeRunner';
@@ -77,7 +79,7 @@ import {
 import { listing, sessionView } from './tui/state/sessionView';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import {
-  createTuiHostInteractions,
+  followTuiPreviews,
   presentInTranscript,
 } from './tui/state/subscribeApprovals';
 import { chatOf, SELECTED_TASK_GONE } from '@texra/shared/session/surface';
@@ -91,7 +93,6 @@ import {
   reportRequestDefect,
 } from './tui/state/transcript';
 import type { ApprovalPolicy } from '@texra-ai/worldline/schemas';
-import type { SessionRequests } from './tui/state/approvalQueue';
 import {
   EMPTY_DRAFT,
   type SubmittedDraft,
@@ -101,7 +102,6 @@ import {
 } from './tui/input/draftAttachments';
 import type { ModelConnection } from './tui/modelConnection';
 import type { SettingsStores } from '@texra-ai/worldline/plugins';
-import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 
 // ---------------------------------------------------------------------------
 // Controller
@@ -141,9 +141,8 @@ export interface ChatSessionController {
    */
   resume(id: RunId): Effect.Effect<void, Error, ProcessServices>;
 
-  /** Resume a task beside the chat (a program run, `/resume all`'s
-   *  interrupted ones): it joins the agent list, and the chat keeps its own
-   *  conversation. A failed launch is shown here; a rejection is the
+  /** Resume a task beside the chat (`/resume all`'s interrupted ones): it
+   *  joins the agent list, and the chat keeps its own conversation. A failed launch is shown here; a rejection is the
    *  caller's to word. */
   resumeTask(id: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
 
@@ -241,11 +240,10 @@ export function createChatSessionController(
     draft,
     modelConnection,
   } = init;
-  const requests: SessionRequests = runSession;
   /** Issue one request to the session's runtime and read its Effect result
    *  as the response: the rejection text, or undefined on success. */
   const request = (req: RuntimeCommand): Effect.Effect<string | undefined> =>
-    requests.request(req).pipe(
+    runSession.request(req).pipe(
       Effect.match({
         onFailure: requestErrorText,
         onSuccess: () => undefined,
@@ -295,26 +293,20 @@ export function createChatSessionController(
     });
 
   // One interaction host for the chat session's lifetime, as the extension
-  // and desktop attach theirs. The session routes every request to its last
-  // attachment, so a background child of an earlier turn keeps an answerable
-  // approval path after its root finalizes, with no per-turn generation.
-  const interactions = createTuiHostInteractions({
-    requests: runSession,
-    chat,
-  });
-  // Attached to the chat's session for its lifetime: here, its requests'
-  // host; in the service, one of its project's windows, whose notices its
-  // tasks raise here.
-  // The attachment closes after the interactions are disposed.
-  chat.sync(
-    Effect.gen(function* () {
-      const attached = yield* Scope.fork(chat.scope);
-      yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));
-      yield* init
-        .attach(interactions)
-        .pipe(Scope.provide(attached), Effect.forkScoped);
-    }),
+  // and desktop attach theirs. The session routes every notice to its last
+  // attachment, so a background child of an earlier turn still reaches the
+  // chat after its root finalizes. In the service it is one of the project's
+  // windows, whose notices its tasks raise here.
+  chat.fork(
+    init
+      .attach({
+        emit: (event, payload) => {
+          presentInTranscript[event](payload);
+        },
+      })
+      .pipe(Scope.provide(chat.scope)),
   );
+  chat.fork(followTuiPreviews(runSession));
 
   // The terminal's binding of the hosts' one run-action body. A run is
   // taken up by the path that launched it (the root launch adopts its run;
@@ -324,8 +316,6 @@ export function createChatSessionController(
     present: notices,
     launched: () => Effect.void,
   });
-  const resumeTask: ChatSessionController['resumeTask'] = (id) =>
-    runActions.resume(id);
 
   // -----------------------------------------------------------------------
   // The root launch
@@ -480,23 +470,6 @@ export function createChatSessionController(
           yield* endWithout(CliExitCode.Usage);
           return;
         }
-        // A program run takes no chat: it resumes beside this one, as
-        // `/resume all` resumes it, and joins the agent list.
-        if (programOf(setup.config) !== null) {
-          appendLocalNotice(`Resuming program run ${id}. Tab lists it.`);
-          yield* endWithout(CliExitCode.Success);
-          // Owned by the process's shutdown scope, as the chat's own
-          // resume is: an exit interrupts a resume still on its way.
-          yield* Effect.forkIn(
-            resumeTask(id).pipe(
-              Effect.catch((rejection) =>
-                Effect.sync(() => appendLocalRequestRejection(rejection, id)),
-              ),
-            ),
-            untilShutdown.scope,
-          );
-          return;
-        }
         const oneShot = oneShotResumeNotice(
           init.invocation,
           id,
@@ -508,6 +481,14 @@ export function createChatSessionController(
           yield* endWithout(CliExitCode.Usage);
           return;
         }
+
+        // The run keeps its model, so one that cannot run is said here with
+        // what to do, as `texra resume` says it.
+        if (!runCodingAgent(setup.identity))
+          yield* selectChatModel(stores, {
+            model: setup.config.model,
+            reason: 'explicit-override',
+          });
 
         // An idle CLI thread resumes on its next message. Opening it here
         // just adopts the conversation, without spending a model turn.
@@ -688,7 +669,7 @@ export function createChatSessionController(
     // request that committed is always followed by its notice.
     return yield* Effect.uninterruptible(
       Effect.gen(function* () {
-        const outcome = yield* requests
+        const outcome = yield* runSession
           .request({
             kind: 'followUp.send',
             runId: target,
@@ -717,7 +698,7 @@ export function createChatSessionController(
         const { followUpId } = outcome.value;
         if (followUpId !== undefined) keepSentDraft(followUpId, message);
         // Only this chat's message can continue its root. The session
-        // also resumes other tasks beside it, including programs.
+        // also resumes other tasks beside it.
         if (
           continuing &&
           (!wasHeld || outcome.value.status === 'queued') &&
@@ -882,7 +863,7 @@ export function createChatSessionController(
 
   return {
     resume,
-    resumeTask,
+    resumeTask: runActions.resume,
     stop,
     takeBack,
     submit,
