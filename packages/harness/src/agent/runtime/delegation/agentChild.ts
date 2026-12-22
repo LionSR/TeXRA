@@ -9,7 +9,8 @@
  * with the same notice when its parent resumes (`leftoverChildren.ts`).
  *
  * A script's awaited call may also be answered by a completed call before
- * it with the same prompt, options and file bytes (`reusable`).
+ * it with the same prompt, options and file bytes, and for a program the
+ * same code (`reusable`).
  *
  * The call that waits for a child holds the wait to the time limit the call
  * named (`withinTime`). A spend cap is not the call's: it is recorded on the
@@ -30,17 +31,21 @@ import {
 } from 'effect';
 
 // Local imports
+import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
+import { readRunReport } from '@agent/storage/runOwnership';
 import {
   RUN_OUTCOME,
   RunEndSchema,
+  SKIPPED_RESULT_NAME,
   ToolError,
   type ToolResult,
 } from '@shared/schemas';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { requireRun, runViewOf } from '@shared/session/sessionView';
-import { errorResult, type ToolAnswer } from '@tools/core/result';
+import { errorResult, executed, type ToolAnswer } from '@tools/core/result';
 import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
+import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 // Local file imports
@@ -165,7 +170,7 @@ export function failedResult(
 }
 
 /** The bytes behind a script call's files, hashed for its reuse key. */
-export const fingerprint = Effect.fn('agent.fingerprint')(function* (
+const fingerprint = Effect.fn('agent.fingerprint')(function* (
   paths: readonly (readonly string[])[],
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -192,6 +197,19 @@ export const fingerprint = Effect.fn('agent.fingerprint')(function* (
   return hash.digest('hex');
 });
 
+/**
+ * The key a script's awaited call is reused under: what its child is and
+ * is handed (`launch`) and the bytes of the files it names. The call's
+ * limits are no part of it: a completed result answers the call under any
+ * of them, and reusing it spends nothing.
+ */
+export const reuseKey = Effect.fn('agent.reuseKey')(function* (
+  launch: Readonly<Record<string, unknown>>,
+  files: readonly (readonly string[])[],
+) {
+  return sha256({ ...launch, files: yield* fingerprint(files) });
+});
+
 /** The key of the reuse keys a script's calls claimed
  *  (`ScriptScope.shared`). */
 const AgentKeys = Context.Service<Deferred.Deferred<Set<string>>>(
@@ -202,12 +220,17 @@ const AgentKeys = Context.Service<Deferred.Deferred<Set<string>>>(
  * A completed call in the reuse scope whose key is `key`, or a rejection when
  * one of this same script holds it: two calls of one script that would
  * answer the same must say how they differ (`id`). Read from the runs'
- * `tool.result` rows; only an executed result carries a key.
+ * `tool.result` rows; only an executed result carries a key. A program's
+ * result is also a rejection when the revision its child ran is not the
+ * one a new child would run (`revision`, read only once a result is found):
+ * returning it would answer with other code, and running the program again
+ * unasked could repeat its writes.
  */
-export const reusable = Effect.fn('agent.reusable')(function* (
+export const reusable = Effect.fn('agent.reusable')(function* <E, R>(
   call: RunToolCall,
   script: ScriptScope,
   key: string,
+  revision: Effect.Effect<string | undefined, E, R>,
 ) {
   const claimed = yield* script.shared(
     AgentKeys,
@@ -238,6 +261,11 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   if (origin?.result.status !== 'executed') return null;
   const { result } = origin;
   const from = result.reusedFrom ?? origin.callId;
+  if (result.revision !== (yield* revision))
+    return errorResult(
+      `Call ${from} ran this program with other code than it has now, so its result is stale. Give this call a new \`id\` to run the program again.`,
+      { name: 'StaleResult' },
+    );
   const { value } = result;
   const reused = {
     ...result,
@@ -256,4 +284,66 @@ export const reusable = Effect.fn('agent.reusable')(function* (
   // cast: a reused result is a child call's own, its value written to
   // `ChildReturnsSchema` when it was made.
   return reused as ChildAnswer;
+});
+
+/** What an ended child becomes for its call: the report its end stored,
+ *  the envelope its parent's model reads (a program's read through its
+ *  registered result), or the error a script's `await` throws for it. A
+ *  completed child's result carries what a later call may reuse it under
+ *  (`reusable`): its key and, for a program, the revision the child ran. */
+export const childResult = Effect.fn('agent.childResult')(function* (
+  call: RunToolCall,
+  agentName: string,
+  { runId, result }: ChildRunEnd,
+  reuse: { readonly key: string; readonly revision?: string } | undefined,
+) {
+  const views = yield* SessionViewAccess;
+  const view = yield* views.latest;
+  const facts = views.record(runId) ?? null;
+  if (result.outcome !== RUN_OUTCOME.COMPLETED) {
+    const message = yield* unfinishedChildMessage(
+      runId,
+      agentName,
+      result,
+      facts?.stop?.reason,
+    );
+    if (message === null)
+      return errorResult(
+        `The agent run ${runId} for '${agentName}' was stopped, so this call was skipped.`,
+        {
+          name: SKIPPED_RESULT_NAME,
+          summary: `Skipped '${agentName}'`,
+        },
+      );
+    return result.outcome === RUN_OUTCOME.CANCELLED
+      ? errorResult(message, {
+          name: 'BudgetExceeded',
+          summary: `'${agentName}' reached its cap`,
+        })
+      : errorResult(message, {
+          name: 'AgentFailed',
+          summary: `'${agentName}' failed`,
+        });
+  }
+  // A child's end commits its report with its `run.end`: a completed child
+  // with none is a defect.
+  const report = yield* readRunReport(facts);
+  if (report === null)
+    return yield* Effect.die(
+      new Error(`The agent run ${runId} completed without a report.`),
+    );
+  return {
+    ...executed(report, `'${agentName}' finished`),
+    value: {
+      ...result.output,
+      runId,
+      outcome: result.outcome,
+      cost: requireRun(view, runId).treeUsage.cost,
+      spent: requireRun(view, call.run.runId).treeUsage.cost,
+    },
+    ...(reuse !== undefined && {
+      reuseKey: reuse.key,
+      ...(reuse.revision !== undefined && { revision: reuse.revision }),
+    }),
+  };
 });

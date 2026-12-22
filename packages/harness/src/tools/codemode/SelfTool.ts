@@ -28,16 +28,17 @@ import {
   type ScriptScope,
 } from '@agent/runtime/RunCall';
 import { readAgentConfig } from '@agent/storage/runOwnership';
-import { childModel, childResult } from '@agent/runtime/delegation/AgentTool';
 import {
   ChildResultSchema,
   childOutputSchema,
+  childResult,
   countLaunch,
   failedResult,
   printSubagentProgress,
   withinTime,
 } from '@agent/runtime/delegation/agentChild';
 import { executeSubagentInBand } from '@agent/runtime/delegation/childLaunch';
+import { childModel } from '@agent/runtime/delegation/delegationAvailability';
 import {
   CHILD_FIELDS,
   rejectUnusableWorkingDirectory,

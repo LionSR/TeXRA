@@ -52,7 +52,7 @@ When your instructions list a project memory folder, writing \`${PROGRAMS_DIRECT
 
 In a script, \`await program(name, opts)\` waits for the result. ${CHILD_TIMING}
 
-\`cost\` covers the program and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS}`;
+\`cost\` covers the program and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS} A script's completed call is reused for the same name, arguments and files while the program's code is unchanged; once it changed, the call rejects with \`StaleResult\` and a new \`id\` runs the program again.`;
 
 export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
   defineTool({
