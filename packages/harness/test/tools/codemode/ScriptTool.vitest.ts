@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { Schema } from 'effect';
 
 // Local imports - tools
-import { ScriptTool } from '@tools/codemode/ScriptTool';
+import { ScriptTool } from '@builtins/codemode/ScriptTool';
 
 describe('ScriptTool.describe', () => {
   it('declares an object branch’s own fields beside its allOf parts', () => {

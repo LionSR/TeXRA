@@ -29,7 +29,7 @@ import {
   sessionHandleOf,
   TestSession,
 } from '@test/support/testKernel';
-import { EditFileTool } from '@tools/EditTool';
+import { EditFileTool } from '@builtins/EditTool';
 
 // Local file imports
 import {

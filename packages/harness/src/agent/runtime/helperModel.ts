@@ -24,7 +24,7 @@ import type { TokenUsageStats } from '@shared/schemas';
 import { turnText } from '@shared/session/runFacts';
 import type { UsageLog } from '@shared/usageLog';
 
-import type { PlanQuotas } from './modelAccess/planQuotas';
+import type { PlanQuotas } from '@model/planQuotas';
 import { callModel } from './run/modelCall';
 import type { UsageAttribution } from './run/pricing';
 import type { HttpClient } from 'effect/http';

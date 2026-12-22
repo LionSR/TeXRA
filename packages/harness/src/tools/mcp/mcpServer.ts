@@ -42,7 +42,7 @@ import { ChildProcessSpawner } from 'effect/process';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { McpServerConfig } from '@common/plugins/mcpServers';
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';

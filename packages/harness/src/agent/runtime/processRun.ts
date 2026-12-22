@@ -21,10 +21,8 @@
  * what was queued, on the thread its last report names.
  */
 import { Clock, Context, Deferred, Effect, Exit, Option, Schema } from 'effect';
-import type { PlanRoute } from '@texra-ai/llm';
-import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
-import type { PlatformServices, PluginContext } from '@platform/processRuntime';
+import type { PluginContext } from '@platform/processRuntime';
 import { Inbox } from '@agent/followUp/Inbox';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { nameChild } from '@agent/runtime/agentNames';
@@ -42,19 +40,23 @@ import {
   RUN_LIFECYCLE_CHANNEL,
 } from '@agent/storage/runLifecycle';
 import { LaunchRefused } from '@common/errors/agentErrors';
-import type { PluginError } from '@common/plugins/pluginManifest';
 import { SessionRoots } from '@platform/workspaceRoots';
 import type { StateReadFailed } from '@shared/config/settings';
 import { ToolContext, type ToolEnv } from '@tools/core/ToolTypes';
 import { registeredAgent, switchedOff, ToolRegistry } from '@tools/toolTable';
 import { ToolAvailability } from '@tools/toolAvailability';
 import { convertToolSchema } from '@tools/core/toolSchema';
-import type { AgentTrace } from '@agent/trace/AgentTrace';
+import type { AgentTrace } from '@shared/session/agentTrace';
+import type {
+  ExternalTurn,
+  ProcessReport,
+  ProcessTurn,
+} from '@tools/externalAgent';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { logFailure } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { openTrace } from '@agent/trace/AgentTrace';
+import { openTrace } from '@shared/session/agentTrace';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import {
   exitFailure,
@@ -65,9 +67,7 @@ import {
   generateRunId,
   runEndErrorMessage,
   RUN_OUTCOME,
-  type ChildRunDelivery,
   externalAgentOf,
-  type ProcessExit,
   type RunId,
   type RunIdentity,
   type RunRecord,
@@ -95,35 +95,9 @@ import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
 import { callRequests, workAutoApproved } from './requests';
 import { asksApproval, HostCapabilities } from './agentToolResolution';
-import { PlanQuotas } from './modelAccess/planQuotas';
+import { PlanQuotas } from '@model/planQuotas';
 import { Interactions } from './HostInteractions';
 import { PeerSessions } from './peerSessions';
-
-/** What one process turn reports as it returns. */
-export interface ProcessReport {
-  /** The delivery its parent reads, typed. One that carries a failure
-   *  (`message`: an SDK's error result, reported without throwing) ends a
-   *  run with no exit of its own failed with it, still delivered. */
-  readonly report: ChildRunDelivery;
-  /** How a command exited, recorded on the run's `run.end`: a code other
-   *  than 0 ends the run failed, its report still delivered. */
-  readonly exit?: ProcessExit;
-  /** An agent's guess at the message the person sends next, recorded on
-   *  the `run.end` of a turn that completed. */
-  readonly suggestedFollowUp?: string;
-}
-
-/** A process run's one turn, built around the run's trace. `R` is what an
- *  external agent's turn reads of its own plugin's services. */
-export interface ProcessTurn<R = never> {
-  /** The turn: the whole process, its output on the trace, over the
-   *  process's services (a spawner, the filesystem). A stop interrupts it:
-   *  a foreign call takes its signal from that interruption
-   *  (`Effect.abortSignal`). */
-  readonly run: Effect.Effect<ProcessReport, Error, PlatformServices | R>;
-  /** The delivery of a turn that threw. */
-  readonly reportError: (error: Error) => ChildRunDelivery;
-}
 
 /**
  * A process child as the tool launching it describes it: how it reads
@@ -140,73 +114,6 @@ export interface ProcessChildLaunch {
     readonly runId: RunId;
   }) => ProcessTurn;
 }
-
-/** What an external agent's turn is given. */
-export interface ExternalTurn {
-  readonly logger: AgentTrace;
-  readonly runId: RunId;
-  /** What the turn is asked: the task's instruction, or the messages sent
-   *  to it since its last turn. */
-  readonly prompt: string;
-  /** The same as a person reads it, without the envelopes that address a
-   *  message to a model: what a report repeats to say what it answers. */
-  readonly asked: string;
-  /** The run's model string, as its configuration names it. */
-  readonly model: string;
-  /** The run's last report as stored (its `run.report`), null before its
-   *  first turn ended: where the agent reads the thread it continues. */
-  readonly previous: string | null;
-  /** Whether the run's work runs unasked (`workAutoApproved`). */
-  readonly autoApproved: boolean;
-  /** Where the run works, as a tool's call reads it. */
-  readonly env: ToolEnv;
-  /** The offered tools and their contributing plugins' prompt sections.
-   *  Read again on each call so a switch or a detached host revokes access. */
-  readonly tools: Effect.Effect<
-    {
-      readonly instructions: string;
-      readonly definitions: readonly {
-        readonly name: string;
-        readonly description?: string;
-        readonly inputSchema: Readonly<Record<string, unknown>>;
-        readonly call: (
-          input: unknown,
-        ) => Effect.Effect<string, Error, PlatformServices>;
-      }[];
-    },
-    StateReadFailed | PluginError
-  >;
-}
-
-/**
- * An agent outside the harness (a coding agent's CLI) that a plugin
- * registers by name (`Plugin.externalAgents`): a task started on it
- * (`StartOptionsSchema.externalAgent`) is answered by its turns in place of
- * the harness's loop, with its own model access, prompt and tools. `R` is
- * what its turn reads of its plugin's own services.
- */
-export interface ExternalAgent<R = never> {
-  readonly turn: (turn: ExternalTurn) => ProcessTurn<R>;
-  /** What is known now of the quota of the account the agent signs in
-   *  with, for an agent that can tell. It is read when someone asks (the
-   *  `resources` tool, for each agent whose plugin is on) and never on a
-   *  timer, so an agent that asks its CLI keeps the answer a while itself.
-   *  It runs in a tool's call, where the process's `PlanQuotas` is too. */
-  readonly quota?: Effect.Effect<AgentQuota, never, R | PlanQuotas>;
-}
-
-/** An external agent's account quota: the windows its account is metered
- *  by and when the least recent of them was learned, in epoch
- *  milliseconds, with the subscription plan that bills the same account
- *  when there is one (the two then draw on one quota); or why nothing is
- *  known. */
-export type AgentQuota =
-  | {
-      readonly at: number;
-      readonly windows: readonly PlanUsageWindow[];
-      readonly plan?: PlanRoute;
-    }
-  | { readonly unknown: string };
 
 /**
  * The run's terminal, from every exit of its turn (a stop landing

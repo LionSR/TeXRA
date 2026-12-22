@@ -16,7 +16,7 @@ import { readAgentConfig } from '@agent/storage/runOwnership';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
 import type { RunControls } from '@agent/runtime/runs';
-import type { RunServices } from '@agent/runtime/ToolServices';
+import type { RunServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { unknownModelSentence } from '@model/computeModelOptions';
 import { GlobalValues } from '@platform/processRuntime';

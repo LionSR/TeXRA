@@ -6,7 +6,7 @@
  * behind them are `sessionPrograms.ts`'s.
  */
 
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { ITool } from '@tools/core/ToolTypes';
 import type {
   HostInteractions,

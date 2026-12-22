@@ -20,8 +20,8 @@ import { FetchHttpClient, HttpClient } from 'effect/http';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
-import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
-import type { RunServices } from '@agent/runtime/ToolServices';
+import { PlanQuotas } from '@model/planQuotas';
+import type { RunServices } from '@tools/toolServices';
 import { LabelsRootRuns } from '@agent/runtime/sessionDescription';
 import { nativeCopiesDir } from '@common/plugins/installedPlugins';
 import { mcpConfigPathOf } from '@common/plugins/mcpServers';
@@ -78,6 +78,7 @@ import {
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { AppNamespace } from '@utils/system/appNamespace';
 
+import { NATIVE_PLUGIN_HOST } from './nativePluginHost.js';
 import { PluginsRefused } from './errors.js';
 import { sessionOf } from './sessionPrograms.js';
 import type { Composition, LocalSession } from './sessions.js';
@@ -324,11 +325,10 @@ function processServicesLayer(
   const appState =
     options.appState ??
     seeded(globalAppStateLayer(globalStorage, settings), options.plugins);
-  const catalog = toolCatalogLayer(
-    table,
-    mcpConfigPathOf(storageRoot),
-    nativeCopiesDir(globalStorage),
-  );
+  const catalog = toolCatalogLayer(table, mcpConfigPathOf(storageRoot), {
+    copies: nativeCopiesDir(globalStorage),
+    harness: NATIVE_PLUGIN_HOST,
+  });
   // Keep the global handle outside session `Layer.fresh`; open failure is fatal.
   const globalDatabase = globalDatabaseLayer(globalStorage).pipe(Layer.orDie);
   const services = Layer.mergeAll(

@@ -27,7 +27,7 @@ import { escapeText } from '@shared/utils/xmlEscape';
 import type { UsageLog } from '@shared/usageLog';
 import { descriptionRow } from '@shared/session/runFacts';
 import { usageAgentName } from './run/pricing';
-import type { PlanQuotas } from './modelAccess/planQuotas';
+import type { PlanQuotas } from '@model/planQuotas';
 import type { HttpClient } from 'effect/http';
 
 const CHANNEL = 'SessionDescription';

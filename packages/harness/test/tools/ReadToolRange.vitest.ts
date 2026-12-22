@@ -10,7 +10,7 @@ import {
   nativeToolTestLayer,
 } from '@test/support/nativeToolTestLayer';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
-import { ReadFileTool } from '@tools/ReadTool';
+import { ReadFileTool } from '@builtins/ReadTool';
 
 /** 10 lines: "line 1" … "line 10". */
 const SMALL = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n');

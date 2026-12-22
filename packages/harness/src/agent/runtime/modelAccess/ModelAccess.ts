@@ -38,7 +38,7 @@ import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { bindRoute } from './binding';
 import { acceptSwitch } from './routeDecision';
-import { PlanQuotas } from './planQuotas';
+import { PlanQuotas } from '@model/planQuotas';
 import type { Binding } from '@texra-ai/llm/node';
 import type { CallFailure } from '@common/errors/agentErrors';
 

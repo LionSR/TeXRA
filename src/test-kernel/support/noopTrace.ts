@@ -4,6 +4,6 @@
  */
 import { Effect } from 'effect';
 
-import { agentTrace } from '@agent/trace/AgentTrace';
+import { agentTrace } from '@shared/session/agentTrace';
 
 export const noopTrace = agentTrace(() => Effect.void);

@@ -28,7 +28,7 @@ import {
 
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import type { AgentTrace } from './AgentTrace';
+import type { AgentTrace } from '@shared/session/agentTrace';
 
 // ─── Error / progress / internal ────────────────────────────────────────
 

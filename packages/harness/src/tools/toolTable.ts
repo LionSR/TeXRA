@@ -22,7 +22,7 @@ import {
 
 // Local imports
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { AppSignals } from '@platform/appSignals';
 import type { AppState } from '@platform/interfaces';
 import type { PluginContext } from '@platform/processRuntime';

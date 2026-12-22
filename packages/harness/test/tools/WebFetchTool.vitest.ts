@@ -10,7 +10,7 @@ import { fetch as undiciFetch } from 'undici';
 
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { SessionGraph } from '@test/support/testKernel';
-import { WebFetchTool } from '@tools/web/WebFetchTool';
+import { WebFetchTool } from '@builtins/web/WebFetchTool';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 // The tool connects through undici's own `fetch`; the real one stays the
@@ -94,7 +94,7 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
       vi.stubEnv('HTTPS_PROXY', 'http://192.0.2.1:3128');
       vi.resetModules();
       const { WebFetchTool: proxied } = yield* Effect.promise(
-        () => import('@tools/web/WebFetchTool'),
+        () => import('@builtins/web/WebFetchTool'),
       );
 
       const error = yield* proxied

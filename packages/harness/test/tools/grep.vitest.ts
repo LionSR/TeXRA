@@ -15,7 +15,7 @@ import {
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
-import { GrepTool } from '@tools/grep';
+import { GrepTool } from '@builtins/grep';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 
 layer(SessionGraph.hosted)('GrepTool run', (it) => {

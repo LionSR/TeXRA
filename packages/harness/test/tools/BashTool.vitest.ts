@@ -35,7 +35,7 @@ import {
   testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
-import { BashTool } from '@tools/bash';
+import { BashTool } from '@builtins/bash';
 import { nodeFileServices } from '@utils/files/fsDurability';
 import type { ToolResult } from '@texra-ai/worldline/plugins';
 

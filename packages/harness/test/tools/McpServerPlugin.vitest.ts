@@ -43,7 +43,7 @@ import {
 } from '@test/support/scriptedRunLayers';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
-import { declarationOf } from '@tools/codemode/declarations';
+import { declarationOf } from '@tools/core/declarations';
 import { ToolCatalogOwner, toolCatalogLayer } from '@tools/liveTools';
 import { mcpPluginLoader } from '@tools/mcp/mcpConfig';
 import { toolTable } from '@tools/toolTable';
@@ -112,11 +112,10 @@ require('node:readline')
 
 /** The tool table over the MCP config in `dir`, read through the node FileSystem. */
 const mcpToolTableLayer = (dir: string) =>
-  toolCatalogLayer(
-    toolTable([]),
-    path.join(dir, 'mcp.json'),
-    path.join(dir, 'native'),
-  ).pipe(Layer.provide(nodePlatformLayer));
+  toolCatalogLayer(toolTable([]), path.join(dir, 'mcp.json'), {
+    copies: path.join(dir, 'native'),
+    harness: {},
+  }).pipe(Layer.provide(nodePlatformLayer));
 
 /** The tools a run declaring the fixture server is offered: its first step
  *  opened in `session` over a session catalog of the MCP tool table, held in

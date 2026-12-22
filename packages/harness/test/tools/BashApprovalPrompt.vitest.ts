@@ -16,7 +16,7 @@ import {
 } from '@test/support/sessionTestUtils';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
-import { PluginManagerTool } from '@tools/PluginManagerTool';
+import { PluginManagerTool } from '@builtins/PluginManagerTool';
 import { commandTool } from '@test/agent/progressTestUtils';
 
 /** Watch the requests in a scoped fiber, as a real host surface does. */

@@ -4,7 +4,7 @@ import { Cause, Effect, Exit, FileSystem, PlatformError } from 'effect';
 import { it } from '@effect/vitest';
 import { describe, expect } from 'vitest';
 
-import { getGitignoreMatcher } from '@tools/gitignore';
+import { getGitignoreMatcher } from '@builtins/gitignore';
 
 /** The workspace root each call names. */
 const WORKSPACE = '/workspace';

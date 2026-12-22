@@ -35,7 +35,7 @@ import { PeerSessions } from '@agent/runtime/peerSessions';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import type { RunServices } from '@agent/runtime/ToolServices';
+import type { RunServices } from '@tools/toolServices';
 import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 import { logFailure } from '@logger/effectLog';
 import { emitAppSignal } from '@platform/appSignals';

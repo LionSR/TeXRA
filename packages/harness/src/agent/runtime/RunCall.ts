@@ -20,7 +20,7 @@ import type { InvokeError } from './ModelInvoker';
 import type { PeerSessions } from './peerSessions';
 import type { SessionServices } from './rootLaunch';
 import type { RunRegistry } from './runRegistry';
-import type { PluginToolServices } from './ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { AgentRunShape } from './run/AgentRun';
 
 /** The program a `script` call runs, as its call's arguments carry it. */

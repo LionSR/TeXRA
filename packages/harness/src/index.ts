@@ -104,7 +104,7 @@ export type {
   StreamEndEvent,
   StreamStartEvent,
 } from '@shared/session/agentEvent';
-export { responseText } from '@agent/trace/AgentTrace';
+export { responseText } from '@shared/session/agentTrace';
 // `runEndErrorMessage` words a failed end's `error`.
 export { runEndErrorMessage, type RunEnd } from '@shared/schemas';
 

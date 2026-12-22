@@ -9,9 +9,11 @@ Folder-scoped addition to the root [AGENTS.md](../../AGENTS.md) for
 
 `HARNESS_LAYERS` in `oxlint.config.mts` lists the source directories lowest
 first, and lint enforces it: an import between directories points to a lower
-layer, and `agent/` and `tools/` are the one pair that may use each other. Lint
-also refuses runtime import cycles.
+layer. Lint also refuses runtime import cycles.
 
+- `tools/` is what a tool and a plugin are: the contract, the plugin table and
+  the process's catalog. `agent/` runs them. `builtins/` is the harness's own
+  tools, written against both, so nothing in `agent/` can name one.
 - `utils/` is host-agnostic, not browser-safe. A module in the closure of the
   `./schemas` or `./transcript` entry must stay browser-safe.
 - `shared/` holds wire contracts and UI-shared message types and takes no new

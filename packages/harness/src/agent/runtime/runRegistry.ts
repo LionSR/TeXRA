@@ -71,7 +71,7 @@ import { ensureError } from '@utils/errors/errorMessage';
 
 import { dieOfForeignInterrupt } from './causeReading';
 import type { LiveRun, RunControls } from './runs';
-import type { RunServices } from './ToolServices';
+import type { RunServices } from '@tools/toolServices';
 import type { SessionServices } from './rootLaunch';
 
 const CHANNEL = 'RunRegistry';

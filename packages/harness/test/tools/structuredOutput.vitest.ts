@@ -9,7 +9,7 @@ import { RunCall, type RunCallShape } from '@agent/runtime/RunCall';
 import {
   buildTerminalTool,
   normalizeStructuredOutputSchema,
-} from '@tools/structuredOutput';
+} from '@agent/runtime/structuredOutput';
 
 describe('normalizeStructuredOutputSchema', () => {
   it('rejects regex-bearing sandbox schemas before host compilation', () => {

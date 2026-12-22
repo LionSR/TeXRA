@@ -543,7 +543,7 @@ issues a call as its `tool.start`, with the card the call's tool states for
 its input read off the process's tool table
 (`controllers/session/databaseLayer.ts#shownOver`), and its `tool.result`
 as its `tool.end` (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
-(`agent/trace/AgentTrace.ts#openToolCard`).
+(`shared/session/agentTrace.ts#openToolCard`).
 
 A stream (`stream.start`, `stream.chunk`, `stream.end`) is transient: a
 model's thinking or answer as it arrives, or a running tool's output. It is
@@ -1186,7 +1186,7 @@ its title.
    guard and approval. The guard asks only for tools with a declared
    `command` or `requiresApproval: true`, or when a `PreToolUse` hook asks; a tool
    whose body opens its own request, such as a file edit's review
-   (`tools/approval/toolEditApproval.ts#requestToolEditApproval`), asks after
+   (`builtins/approval/toolEditApproval.ts#requestToolEditApproval`), asks after
    its intent committed (`agent/runtime/loop/toolGuard.ts#guardedToolCall`),
    so after a restart such a call settles as outcome unknown (section 9): the
    stated order is not universal.

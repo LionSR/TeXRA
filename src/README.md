@@ -20,7 +20,8 @@ CLI surfaces, and ships in nothing.
 | `agent/`       | The run loop and run services (`runtime/`), prompts, traces, storage. Start with [`agent/runtime/README.md`](../packages/harness/src/agent/runtime/README.md) |
 | `effect/`      | The SDK boundary: `processLayer`, `Sessions` and the typed session reads hosts hold                                                                           |
 | `controllers/` | The session layer the hosts and the app call into instead of driving `agent/` directly                                                                        |
-| `tools/`       | The tool engine and built-in plugins (bash and file tools, web, memory, multi-agent, codemode, MCP)                                                           |
+| `tools/`       | What a tool and a plugin are: the tool contract and schemas, the plugin table, the process's catalog, MCP and native plugins                                  |
+| `builtins/`    | The harness's own tools: bash and files, web, executions, delegation, codemode                                                                                |
 | `shared/`      | Wire contracts and message types (Effect schemas) and the host-neutral logic over them, including the transcript row model (`shared/transcript/`)             |
 | `platform/`    | Host port contracts (config, state, lifecycle, agent directories, secrets, workspace roots) and the process services, `AppSignals` among them                 |
 | `model/`       | Binding a run's model choice to the session's settings: route facts, picker options, reasoning levels. The catalog, routes and sign-in are `packages/llm`     |

@@ -60,7 +60,11 @@ import {
   type SessionTools,
   type ProcessCatalog,
 } from '@tools/sessionTools';
-import { importNatives, notLoaded } from '@tools/nativePlugins';
+import {
+  importNatives,
+  type NativeCode,
+  notLoaded,
+} from '@tools/nativePlugins';
 import {
   switchedOff,
   ToolCatalog,
@@ -110,14 +114,13 @@ export const ToolCatalogOwner = Context.Service<
  * `ToolRegistry` a reader outside any run reads: the MCP servers of
  * `mcpConfigPath` a run's declared tools name, and the installed plugins as
  * each step reads them (their native plugins loaded once, at the first
- * read), whose native code this process copies under `nativeCopies` to load
- * it. `AppState` holds the switches, the plugin install record and the key
+ * read), whose native code is loaded as `native` says. `AppState` holds the switches, the plugin install record and the key
  * MCP env values are digested under.
  */
 export const toolCatalogLayer = (
   table: ToolTable,
   mcpConfigPath: string,
-  nativeCopies: string,
+  native: NativeCode,
 ): Layer.Layer<
   ToolCatalog | ToolCatalogOwner | ToolRegistry,
   never,
@@ -227,7 +230,7 @@ export const toolCatalogLayer = (
           const found = yield* installed;
           const imported = yield* importNatives(
             found.plugins.map(({ source }) => source),
-            nativeCopies,
+            native,
           ).pipe(Scope.provide(nativeScope));
           const [holds, failed] = yield* holdNatives(
             imported.loaded,

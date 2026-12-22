@@ -9,7 +9,7 @@ import { outputOf } from '@test/support/toolResultFields';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { withTempDirEffect } from '@test/support/tempDirs';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
-import { GlobTool } from '@tools/glob';
+import { GlobTool } from '@builtins/glob';
 import type { PluginToolServices } from '@texra-ai/worldline/plugins';
 
 /**

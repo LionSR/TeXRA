@@ -10,7 +10,7 @@ import { expect } from 'vitest';
 import { approvedWriteConflict } from '@texra-ai/worldline/plugins';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
-import { writeApprovedContent } from '@tools/approval/approvedWrite';
+import { writeApprovedContent } from '@builtins/approval/approvedWrite';
 import { resolveToolPath } from '@tools/pathResolution';
 
 /** A host for the test's scope whose workspace holds `files`, and a tool

@@ -57,7 +57,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { Interactions } from '@agent/runtime/HostInteractions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
+import { PlanQuotas } from '@model/planQuotas';
 import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
 import { withForkFailureReporting } from '@platform/processRuntime';
 import type { CredentialStore } from '@texra-ai/llm';

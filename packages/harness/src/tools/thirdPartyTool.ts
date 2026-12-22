@@ -10,7 +10,7 @@
  */
 import { Duration, Effect } from 'effect';
 
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { ToolResult } from '@shared/schemas';
 import type { ITool } from '@tools/core/ToolTypes';
 import { errorResult } from '@tools/core/result';

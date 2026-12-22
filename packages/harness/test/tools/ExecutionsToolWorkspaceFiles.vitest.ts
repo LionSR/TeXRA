@@ -26,7 +26,7 @@ import {
   testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
-import { ExecutionsTool } from '@tools/ExecutionsTool';
+import { ExecutionsTool } from '@builtins/ExecutionsTool';
 
 const tempDirs = useTempDirs();
 

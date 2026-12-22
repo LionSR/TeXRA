@@ -4,7 +4,7 @@ import { FetchHttpClient } from 'effect/http';
 import { afterEach, expect, vi } from 'vitest';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
-import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
+import { PlanQuotas } from '@model/planQuotas';
 import { nodePlatformServices } from '@platform/defaults/nodeServices';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { FakeSecrets } from '@test/support/FakePlatform';

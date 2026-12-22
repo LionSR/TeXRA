@@ -22,7 +22,7 @@ import { RunCall, type RunCallShape } from '@agent/runtime/RunCall';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import type { AgentRunShape } from '@agent/runtime/run/AgentRun';
 import { ProjectTools, type OpenStep } from '@agent/runtime/loop/step';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { RunHistory } from '@shared/session/runHistory';
 import { freshRunState } from '@shared/session/runState';

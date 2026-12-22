@@ -1,5 +1,5 @@
 import { Effect, Context, type Scope, Stream } from 'effect';
-import { agentTrace } from '@agent/trace/AgentTrace';
+import { agentTrace } from '@shared/session/agentTrace';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import {

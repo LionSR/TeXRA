@@ -5,7 +5,7 @@ import { Effect } from 'effect';
 import { describe } from 'vitest';
 
 // Local imports
-import { parseEml } from '@tools/emlParser';
+import { parseEml } from '@builtins/emlParser';
 
 const HTML_ONLY_EML = `From: Alice <alice@example.com>
 To: Bob <bob@example.com>

@@ -14,8 +14,8 @@ import {
 } from 'effect';
 
 import type { ITool, ToolEnv } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import type { AgentTrace } from '@agent/trace/AgentTrace';
+import type { PluginToolServices } from '@tools/toolServices';
+import type { AgentTrace } from '@shared/session/agentTrace';
 import type { LaunchRefused } from '@common/errors/agentErrors';
 import type { StepToolInputs } from '@agent/runtime/agentToolResolution';
 import {
@@ -27,7 +27,7 @@ import { resolveChildRunConcurrencyBudget } from '@agent/runtime/childRunBudget'
 import type { AppState } from '@platform/interfaces';
 import { SessionRoots } from '@platform/workspaceRoots';
 import type { Secrets } from '@platform/secrets';
-import type { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
+import type { PlanQuotas } from '@model/planQuotas';
 import {
   type RunId,
   type AgentConfig,
@@ -40,7 +40,7 @@ import { readRunBinding } from '@agent/storage/runOwnership';
 import type { StateReadFailed } from '@shared/config/settings';
 import type { CallFailure } from '@common/errors/agentErrors';
 import type { Alongside } from '@shared/session/sessionEvents';
-import { buildTerminalTool } from '@tools/structuredOutput';
+import { buildTerminalTool } from '@agent/runtime/structuredOutput';
 import type { ToolRegistry } from '@tools/toolTable';
 import { ProjectTools, type OpenStep } from '../loop/step';
 import { scriptCallOf, type ScriptCall } from '../programRun';

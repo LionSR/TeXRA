@@ -27,8 +27,8 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import type { ExternalAgent } from '@agent/runtime/processRun';
+import type { PluginToolServices } from '@tools/toolServices';
+import type { ExternalAgent } from '@tools/externalAgent';
 import type { PlatformServices } from '@platform/processRuntime';
 import {
   type RunId,

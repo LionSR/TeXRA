@@ -28,7 +28,7 @@ import {
   type RequestDecision,
 } from '@shared/schemas';
 import { Approvals } from '@shared/session/runHistory';
-import { declineResult } from '@tools/approval/declineCopy';
+import { declineResult } from '@tools/core/declineCopy';
 import { errorResult } from '@tools/core/result';
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';

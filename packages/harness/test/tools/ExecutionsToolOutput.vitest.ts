@@ -39,8 +39,8 @@ import {
   testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
-import { ExecutionsTool } from '@tools/ExecutionsTool';
-import { BashTool } from '@tools/bash';
+import { ExecutionsTool } from '@builtins/ExecutionsTool';
+import { BashTool } from '@builtins/bash';
 import { nodeFileServices } from '@utils/files/fsDurability';
 
 const PARENT_RUN_ID = Schema.decodeUnknownSync(RunIdSchema)('ba5e00000001');

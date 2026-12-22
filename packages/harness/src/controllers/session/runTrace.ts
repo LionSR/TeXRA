@@ -6,7 +6,7 @@
  */
 import { Cause, Effect, Ref, Stream, Struct } from 'effect';
 
-import { runEventDraft } from '@agent/trace/AgentTrace';
+import { runEventDraft } from '@shared/session/agentTrace';
 import { withLogChannel } from '@logger/effectLog';
 import type { AgentEvent } from '@shared/session/agentEvent';
 import {

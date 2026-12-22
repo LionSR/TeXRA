@@ -38,7 +38,7 @@ export type { PlatformServices } from '@platform/processRuntime';
 // The run function a host callback starts Effect work with, owned by a scope.
 export { scopedFork, type ScopedFork } from '@platform/processRuntime';
 // What a run's program requires of the process, beneath `ProcessServices`.
-export type { RunServices } from '@agent/runtime/ToolServices';
+export type { RunServices } from '@tools/toolServices';
 // Storage maintenance under a storage root (the process's stores, which
 // plugins read too, are on `./plugins`).
 export {
@@ -67,10 +67,7 @@ export {
 // Model access outside a run: the user's key and endpoint (transcription).
 export { ownKeyCredential } from '@agent/runtime/modelAccess/credentials';
 // What the process knows of each subscription plan's quota.
-export {
-  PlanQuotas,
-  type PlanQuotasShape,
-} from '@agent/runtime/modelAccess/planQuotas';
+export { PlanQuotas, type PlanQuotasShape } from '@model/planQuotas';
 // The models a host offers: each visible model's option, the models a person
 // can enable, the enabled list and its writer, run-model precedence, the reasoning policy, the helper model.
 export {
@@ -135,7 +132,7 @@ export type { ConfiguredHook } from '@common/plugins/hookConfig';
 export type { HookEvent, InstalledPlugin } from '@shared/schemas';
 // The files a run left in its storage directory, under a session's storage
 // (the executions tool's listing, for a host that shows it outside a run).
-export { listRunGeneratedFiles } from '@tools/executions/runGeneratedFiles';
+export { listRunGeneratedFiles } from '@builtins/executions/runGeneratedFiles';
 // What a raised failure is, as a run's end records it, for a host that words
 // it (the route failure, `RouteUnavailable`, is on the root entry).
 export { classifyAgentError } from '@common/errors/failureVerdict';

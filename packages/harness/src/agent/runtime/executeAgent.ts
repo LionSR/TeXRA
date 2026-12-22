@@ -11,7 +11,7 @@
 import { Clock, ConfigProvider, Effect, Layer, Record, Ref } from 'effect';
 
 import { registrationRows, type EndError } from '@agent/storage/runLifecycle';
-import { openTrace, runEventDraft } from '@agent/trace/AgentTrace';
+import { openTrace, runEventDraft } from '@shared/session/agentTrace';
 import { withLogChannel } from '@logger/effectLog';
 import type { StoredAgentEvent } from '@shared/session/agentEvent';
 import {

@@ -23,7 +23,7 @@ import {
   type ToolDefinition,
   type ToolResult,
 } from '@shared/schemas';
-import { declineResult } from '@tools/approval/declineCopy';
+import { declineResult } from '@tools/core/declineCopy';
 import type { Approvals, CellError } from '@shared/session/runHistory';
 import type { HookAnswer } from '@shared/session/sessionApprovals';
 import { previewLabel } from '@utils/text/stringUtils';
@@ -32,7 +32,7 @@ import { Interactions } from '../HostInteractions';
 import { requestApproval } from '../requests';
 import { RunCall } from '../RunCall';
 import type { SessionServices } from '../rootLaunch';
-import type { PluginToolServices } from '../ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { ToolCallHooks } from './hooks';
 
 /** Ask about one call before its body starts: `undefined` once it is
