@@ -145,27 +145,19 @@ whichever provider API key is set, checking providers in this order: **DeepSeek
 
 The built-in defaults:
 
-| Provider  | Default model  |
-| --------- | -------------- |
-| DeepSeek  | `deepseekproT` |
-| Anthropic | `opus48T`      |
-| OpenAI    | `gpt55`        |
-| Google    | `gemini31p`    |
-| xAI       | `grok4`        |
-| Moonshot  | `kimi26T`      |
-| DashScope | `qwenplus`     |
-| MiniMax   | `minimaxM27`   |
-| GLM       | `glm51`        |
+| Provider  | Default model               |
+| --------- | --------------------------- |
+| DeepSeek  | `deepseek/deepseek-flash`   |
+| Anthropic | `anthropic/claude-opus-5-5` |
+| OpenAI    | `openai/gpt-6.2-sol`        |
+| Google    | `google/gemini-4-neon`      |
+| xAI       | `xai/grok-4.7`              |
+| Moonshot  | `moonshot/kimi-k3.1-pro`    |
+| DashScope | `dashscope/qwen4-max`       |
+| MiniMax   | `minimax/MiniMax-M4`        |
+| GLM       | `glm/glm-5.4`               |
 
-::: warning Defaults the current CLI does not accept
-The current CLI knows none of these short names and reports `Model not found`,
-so a review fails until the action's defaults are updated. Set
-`TEXRA_REVIEW_MODEL` to a current model such as `deepseek/deepseek-v4-pro`,
-or set `TEXRA_REVIEW_MODEL_DEFAULTS` to a map such as
-`{"xai":"xai/grok-4.7"}`, and pass the variable in the workflow file as
-described below. `texra models list --all` prints every model id and whether it
-can run.
-:::
+`texra models list --all` prints every model id and whether it can run.
 
 To override the default, add a repository **variable** under **Settings →
 Secrets and variables → Actions → Variables → New repository variable**.
@@ -173,12 +165,12 @@ Variables are plain, non-secret settings:
 
 - `TEXRA_REVIEW_MODEL`: pin one model id for every review, regardless of
   provider. Use a `provider/id` model reference, such as
-  `anthropic/claude-opus-5-6` (optionally with an `@effort` suffix; see
+  `anthropic/claude-fable-5-2` (optionally with an `@effort` suffix; see
   [AI models](./models.md)).
 - `TEXRA_REVIEW_MODEL_DEFAULTS`: JSON map from provider id to default model
   id, used when you want provider-specific defaults. Example:
-  `{"deepseek":"deepseek/deepseek-v4-pro","anthropic":"anthropic/claude-opus-5-6"}`. This explicitly opts
-  Anthropic reviews into Opus 5.6; the action's built-in default remains `opus48T`.
+  `{"deepseek":"deepseek/deepseek-v4-pro"}`. Providers you leave out keep the
+  default above.
 
 The workflow above does not pass either variable yet: the `model` input is
 present only as a commented-out line, and there is no `model-defaults` input.
@@ -236,8 +228,8 @@ checkout step.
 
 ## Pinning the TeXRA CLI version
 
-By default the workflow installs the latest published `texra` CLI on each run.
-To pin a specific version (for example, for reproducibility), add a
+By default each release of the action installs the `texra` CLI version it was
+tested with. To run another version, add a
 `texra-version` input to the review step. The workflow above includes it
 as a commented-out example; uncomment it and specify a version, or read it from
 a repository variable:
@@ -246,9 +238,9 @@ a repository variable:
 texra-version: ${{ vars.TEXRA_CLI_VERSION }}
 ```
 
-Then set `TEXRA_CLI_VERSION` to the version you want: a version number,
-`latest`, or empty for latest. `review@v2` runs `texra run`, so it needs
-`@texra-ai/cli` 0.41 or newer; don't pin an older version.
+Then set `TEXRA_CLI_VERSION` to a version number, or leave it empty for the
+tested one. `review@v2` needs a 1.0 CLI. To stay on TeXRA 0.40, use
+`review@v1`, which installs 0.40.10.
 
 ## Common controls
 
