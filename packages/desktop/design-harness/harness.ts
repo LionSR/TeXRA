@@ -1,5 +1,5 @@
 // Design harness: renders the proposed shell layouts with the real TeXRA
-// components (run-tabs, run-header, follow-up-input) and Web Awesome
+// components (run-tabs, run-header, session-composer) and Web Awesome
 // controls on fixture data. Its screenshots (shoot.mjs) feed the design canvas.
 import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
@@ -27,7 +27,6 @@ import { desktopScenes } from './scenes/desktop';
 import { extensionScenes } from './scenes/extension';
 import { settingsScenes } from './scenes/settings';
 import { siteScenes } from './scenes/site';
-// ── scenes ──────────────────────────────────────────────────────────────
 
 // ── styles for the harness chrome (tokens only; components bring their own) ──
 const style = html`<style>
@@ -39,20 +38,6 @@ const style = html`<style>
     padding: 24px;
     display: grid;
     place-items: start;
-  }
-
-  .ok {
-    color: var(--wa-color-success-on-quiet, #1a7f37);
-  }
-  .err {
-    color: var(--wa-color-danger-on-quiet, #a4381e);
-  }
-  .warn {
-    color: var(--wa-color-warning-on-quiet, #bf8700);
-  }
-  .run {
-    color: var(--wa-color-success-on-quiet, #1a7f37);
-    font-size: 8px;
   }
 
   /* extension frame: VS Code Light Modern surface, system font */
@@ -93,11 +78,6 @@ const style = html`<style>
     overflow: hidden;
   }
 
-  follow-up-input {
-    display: block;
-    padding: 0 8px 8px;
-  }
-
   /* desktop frame: the real shell classes from desktopShell.css */
   .h-desktop {
     display: grid;
@@ -109,22 +89,12 @@ const style = html`<style>
     color: var(--wa-color-text-normal);
     border: 1px solid var(--color-border);
   }
-  .h-desktop .shell-sidebar-brand {
-    padding-left: 12px;
-  }
 
   .h-conv-col {
     width: min(760px, 100%);
     margin: 0 auto;
     overflow: hidden;
     padding: 12px 0 0;
-  }
-  .h-conv-col .h-transcript {
-    padding: 12px 0;
-  }
-  .h-conv-col .h-tool {
-    font-size: 13px;
-    min-height: 34px;
   }
 
   .h-dock {
@@ -136,20 +106,8 @@ const style = html`<style>
     gap: 8px;
   }
 
-  .h-dock follow-up-input {
-    padding: 0;
-  }
-
   .h-ext-wide {
     width: 1100px;
-  }
-
-  .h-wide-col .h-body {
-    flex: 1 1 auto;
-  }
-
-  .h-conv-col .h-phases {
-    padding: 6px 0 0;
   }
 </style>`;
 
