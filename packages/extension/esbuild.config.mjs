@@ -22,7 +22,7 @@ const extensionConfig = {
   format: 'cjs',
   sourcemap: production ? false : 'linked',
   minify: production,
-  tsconfig: './tsconfig.json',
+  tsconfig: '../../tsconfig.json',
   external: [
     'vscode', // VS Code API - provided at runtime
     'fsevents', // macOS native module

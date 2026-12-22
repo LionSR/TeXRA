@@ -12,6 +12,9 @@ catalogs:
     '@anthropic-ai/claude-agent-sdk':
       specifier: ^0.3.354
       version: 0.3.354
+    '@awesome.me/webawesome':
+      specifier: ^3.16.0
+      version: 3.16.0
     '@effect/platform-node':
       specifier: 4.2.1
       version: 4.2.1
@@ -24,12 +27,21 @@ catalogs:
     '@jitl/quickjs-wasmfile-release-sync':
       specifier: 0.32.0
       version: 0.32.0
+    '@lit-labs/signals':
+      specifier: ^0.3.0
+      version: 0.3.0
     '@openai/codex-sdk':
       specifier: ^0.179.0
       version: 0.179.0
     '@typescript/native':
       specifier: npm:typescript@^7.0.2
       version: 7.0.2
+    '@xterm/addon-fit':
+      specifier: ^0.11.0
+      version: 0.11.0
+    '@xterm/xterm':
+      specifier: ^6.0.0
+      version: 6.0.0
     diff:
       specifier: ^9.0.0
       version: 9.0.0
@@ -54,15 +66,21 @@ catalogs:
     is-wsl:
       specifier: ^3.1.1
       version: 3.1.1
+    katex:
+      specifier: ^0.19.1
+      version: 0.19.1
+    lit:
+      specifier: ^3.3.3
+      version: 3.3.3
     lru-cache:
       specifier: ^11.6.3
       version: 11.6.3
+    markdown-it:
+      specifier: ^15.1.1
+      version: 15.1.1
     mime-types:
       specifier: ^3.0.1
       version: 3.0.2
-    openai:
-      specifier: ^7.80.0
-      version: 7.80.0
     pathe:
       specifier: ^2.0.3
       version: 2.0.3
@@ -75,6 +93,9 @@ catalogs:
     safe-stable-stringify:
       specifier: ^3.0.1
       version: 3.0.1
+    signal-polyfill:
+      specifier: ^0.2.3
+      version: 0.2.3
     turndown:
       specifier: ^7.2.5
       version: 7.2.5
@@ -87,6 +108,12 @@ catalogs:
     undici:
       specifier: ^8.14.1
       version: 8.14.1
+    vite:
+      specifier: ^8.4.4
+      version: 8.4.4
+    vitest:
+      specifier: ^5.1.2
+      version: 5.1.2
     which:
       specifier: ^7.0.0
       version: 7.0.0
@@ -117,7 +144,7 @@ importers:
         specifier: 'catalog:'
         version: 0.32.0
       '@lit-labs/signals':
-        specifier: ^0.3.0
+        specifier: 'catalog:'
         version: 0.3.0
       '@texra-ai/llm':
         specifier: workspace:*
@@ -149,9 +176,6 @@ importers:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0(@noble/hashes@2.2.0)
-      openai:
-        specifier: 'catalog:'
-        version: 7.80.0(google-auth-library@10.9.1(supports-color@11.0.0))(undici@8.14.1)(ws@8.23.4)(zod@4.6.5)
       oxfmt:
         specifier: 0.83.0
         version: 0.83.0
@@ -162,10 +186,10 @@ importers:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
       vite:
-        specifier: ^8.4.4
+        specifier: 'catalog:'
         version: 8.4.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)
       vitest:
-        specifier: ^5.1.2
+        specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.3.0(@noble/hashes@2.2.0))(vite@8.4.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1))
 
   packages/cli:
@@ -177,7 +201,7 @@ importers:
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(redis@6.2.1(@opentelemetry/api@1.9.1))
       '@lit-labs/signals':
-        specifier: ^0.3.0
+        specifier: 'catalog:'
         version: 0.3.0
       '@texra-ai/llm':
         specifier: workspace:*
@@ -189,7 +213,7 @@ importers:
         specifier: ^19.3.4
         version: 19.3.4
       '@typescript/native':
-        specifier: npm:typescript@^7.0.2
+        specifier: 'catalog:'
         version: typescript@7.0.2
       babel-plugin-react-compiler:
         specifier: ^1.0.0
@@ -207,16 +231,16 @@ importers:
         specifier: 'catalog:'
         version: 4.2.1
       esbuild:
-        specifier: ^0.28.2
+        specifier: 'catalog:'
         version: 0.28.2
       ink:
         specifier: ^8.0.0
         version: 8.0.0(patch_hash=8049f4e7b48c4263c7ac7f5e882dca003604d5af7a4cf84920c597ecb4e558d7)(@types/react@19.3.4)(react@19.3.1)
       lru-cache:
-        specifier: ^11.6.3
+        specifier: 'catalog:'
         version: 11.6.3
       markdown-it:
-        specifier: ^15.1.1
+        specifier: 'catalog:'
         version: 15.1.1
       react:
         specifier: ^19.3.1
@@ -230,9 +254,6 @@ importers:
       string-width:
         specifier: ^9.0.0
         version: 9.0.0
-      typescript:
-        specifier: npm:@typescript/typescript6@^6.0.2
-        version: '@typescript/typescript6@6.0.2'
       wrap-ansi:
         specifier: ^11.0.0
         version: 11.0.0
@@ -247,7 +268,7 @@ importers:
         version: 1.1.0
     devDependencies:
       '@awesome.me/webawesome':
-        specifier: ^3.16.0
+        specifier: 'catalog:'
         version: 3.16.0(@floating-ui/utils@0.2.12)(@types/node@22.20.5)(@types/react@19.3.4)
       '@fontsource-variable/geist':
         specifier: ^5.3.1
@@ -256,7 +277,7 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@lit-labs/signals':
-        specifier: ^0.3.0
+        specifier: 'catalog:'
         version: 0.3.0
       '@playwright/test':
         specifier: ^1.66.1
@@ -268,13 +289,13 @@ importers:
         specifier: workspace:*
         version: link:../harness
       '@typescript/native':
-        specifier: npm:typescript@^7.0.2
+        specifier: 'catalog:'
         version: typescript@7.0.2
       '@xterm/addon-fit':
-        specifier: ^0.11.0
+        specifier: 'catalog:'
         version: 0.11.0
       '@xterm/xterm':
-        specifier: ^6.0.0
+        specifier: 'catalog:'
         version: 6.0.0
       effect:
         specifier: 'catalog:'
@@ -286,22 +307,19 @@ importers:
         specifier: ^26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@11.0.0)
       esbuild:
-        specifier: ^0.28.2
+        specifier: 'catalog:'
         version: 0.28.2
       lit:
-        specifier: ^3.3.3
+        specifier: 'catalog:'
         version: 3.3.3
       monaco-editor:
         specifier: ^0.58.0
         version: 0.58.0
       signal-polyfill:
-        specifier: ^0.2.3
+        specifier: 'catalog:'
         version: 0.2.3
-      typescript:
-        specifier: npm:@typescript/typescript6@^6.0.2
-        version: '@typescript/typescript6@6.0.2'
       vite:
-        specifier: ^8.4.4
+        specifier: 'catalog:'
         version: 8.4.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)
       yaml:
         specifier: 'catalog:'
@@ -309,12 +327,6 @@ importers:
 
   packages/extension:
     devDependencies:
-      '@awesome.me/webawesome':
-        specifier: ^3.16.0
-        version: 3.16.0(@floating-ui/utils@0.2.12)(@types/node@22.20.5)(@types/react@19.3.4)
-      '@lit-labs/signals':
-        specifier: ^0.3.0
-        version: 0.3.0
       '@texra-ai/llm':
         specifier: workspace:*
         version: link:../llm
@@ -334,13 +346,10 @@ importers:
         specifier: 'catalog:'
         version: 4.2.1
       esbuild:
-        specifier: ^0.28.2
+        specifier: 'catalog:'
         version: 0.28.2
-      lit:
-        specifier: ^3.3.3
-        version: 3.3.3
       vite:
-        specifier: ^8.4.4
+        specifier: 'catalog:'
         version: 8.4.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)
 
   packages/harness:
@@ -465,7 +474,7 @@ importers:
         specifier: 7.80.0
         version: 7.80.0(google-auth-library@10.9.1(supports-color@11.0.0))(undici@8.14.1)(ws@8.23.4)(zod@4.6.5)
       vitest:
-        specifier: ^5.1.2
+        specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(jsdom@31.3.0(@noble/hashes@2.2.0))(vite@8.4.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1))
 
   packages/texra:
@@ -477,7 +486,7 @@ importers:
         specifier: 'catalog:'
         version: 0.3.354(@anthropic-ai/sdk@1.24.0(zod@4.6.5))(@modelcontextprotocol/sdk@1.30.0(supports-color@11.0.0)(zod@4.6.5))(zod@4.6.5)
       '@awesome.me/webawesome':
-        specifier: ^3.16.0
+        specifier: 'catalog:'
         version: 3.16.0(@floating-ui/utils@0.2.12)(@types/node@22.20.5)(@types/react@19.3.4)
       '@effect/platform-node':
         specifier: 'catalog:'
@@ -486,7 +495,7 @@ importers:
         specifier: ^7.3.1
         version: 7.3.1
       '@lit-labs/signals':
-        specifier: ^0.3.0
+        specifier: 'catalog:'
         version: 0.3.0
       '@observablehq/plot':
         specifier: ^0.6.19
@@ -501,10 +510,10 @@ importers:
         specifier: workspace:*
         version: link:../harness
       '@xterm/addon-fit':
-        specifier: ^0.11.0
+        specifier: 'catalog:'
         version: 0.11.0
       '@xterm/xterm':
-        specifier: ^6.0.0
+        specifier: 'catalog:'
         version: 6.0.0
       d3:
         specifier: ^7.9.0
@@ -525,16 +534,16 @@ importers:
         specifier: ^1.2.0
         version: 1.2.0
       katex:
-        specifier: ^0.19.1
+        specifier: 'catalog:'
         version: 0.19.1
       lit:
-        specifier: ^3.3.3
+        specifier: 'catalog:'
         version: 3.3.3
       lru-cache:
         specifier: 'catalog:'
         version: 11.6.3
       markdown-it:
-        specifier: ^15.1.1
+        specifier: 'catalog:'
         version: 15.1.1
       markdown-it-texmath:
         specifier: ^1.0.0
@@ -553,31 +562,28 @@ importers:
   packages/trace-viewer:
     devDependencies:
       '@awesome.me/webawesome':
-        specifier: ^3.16.0
+        specifier: 'catalog:'
         version: 3.16.0(@floating-ui/utils@0.2.12)(@types/node@22.20.5)(@types/react@19.3.4)
       '@lit-labs/signals':
-        specifier: ^0.3.0
+        specifier: 'catalog:'
         version: 0.3.0
       '@texra-ai/worldline':
         specifier: workspace:*
         version: link:../harness
       '@typescript/native':
-        specifier: npm:typescript@^7.0.2
+        specifier: 'catalog:'
         version: typescript@7.0.2
       katex:
-        specifier: ^0.19.1
+        specifier: 'catalog:'
         version: 0.19.1
       lit:
-        specifier: ^3.3.3
+        specifier: 'catalog:'
         version: 3.3.3
       signal-polyfill:
-        specifier: ^0.2.3
+        specifier: 'catalog:'
         version: 0.2.3
-      typescript:
-        specifier: npm:@typescript/typescript6@^6.0.2
-        version: '@typescript/typescript6@6.0.2'
       vite:
-        specifier: ^8.4.4
+        specifier: 'catalog:'
         version: 8.4.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(yaml@2.9.1)
       vite-plugin-singlefile:
         specifier: ^2.3.4
@@ -2762,10 +2768,6 @@ packages:
     resolution: {integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==}
     engines: {node: '>=0.12'}
 
-  entities@8.0.0:
-    resolution: {integrity: sha512-zwfzJecQ/Uej6tusMqwAqU/6KL2XaB2VZ2Jg54Je6ahNBGNH6Ek6g3jjNCF0fG9EWQKGZNddNjU5F1ZQn/sBnA==}
-    engines: {node: '>=20.19.0'}
-
   entities@8.1.0:
     resolution: {integrity: sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==}
     engines: {node: '>=20.19.0'}
@@ -3400,14 +3402,8 @@ packages:
   lit-element@4.2.2:
     resolution: {integrity: sha512-aFKhNToWxoyhkNDmWZwEva2SlQia+jfG0fjIWV//YeTaWrVnOxD89dPKfigCUspXFmjzOEUQpOkejH5Ly6sG0w==}
 
-  lit-html@3.3.2:
-    resolution: {integrity: sha512-Qy9hU88zcmaxBXcc10ZpdK7cOLXvXpRoBxERdtqV9QOrfpMZZ6pSYP91LhpPtap3sFMUiL7Tw2RImbe0Al2/kw==}
-
   lit-html@3.3.3:
     resolution: {integrity: sha512-el8M6jK2o3RXBnrSHX3ZKrsN8zEV63pSExTO1wYJz7QndGYZ8353e2a5PPX+qHe2aGayfnchQmkAojaWAREOIA==}
-
-  lit@3.3.2:
-    resolution: {integrity: sha512-NF9zbsP79l4ao2SNrH3NkfmFgN/hBYSQo90saIVI1o5GpjAdCPVstVzO1MrLOakHoEhYkrtRjPK6Ob521aoYWQ==}
 
   lit@3.3.3:
     resolution: {integrity: sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==}
@@ -5241,7 +5237,7 @@ snapshots:
 
   '@lit-labs/signals@0.3.0':
     dependencies:
-      lit: 3.3.2
+      lit: 3.3.3
       signal-polyfill: 0.2.3
 
   '@lit-labs/ssr-client@1.1.8':
@@ -6701,8 +6697,6 @@ snapshots:
 
   entities@6.0.1: {}
 
-  entities@8.0.0: {}
-
   entities@8.1.0: {}
 
   entities@9.0.0: {}
@@ -7390,27 +7384,17 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
       '@lit/reactive-element': 2.1.2
-      lit-html: 3.3.2
-
-  lit-html@3.3.2:
-    dependencies:
-      '@types/trusted-types': 2.0.7
+      lit-html: 3.3.3
 
   lit-html@3.3.3:
     dependencies:
       '@types/trusted-types': 2.0.7
 
-  lit@3.3.2:
-    dependencies:
-      '@lit/reactive-element': 2.1.2
-      lit-element: 4.2.2
-      lit-html: 3.3.2
-
   lit@3.3.3:
     dependencies:
       '@lit/reactive-element': 2.1.2
       lit-element: 4.2.2
-      lit-html: 3.3.2
+      lit-html: 3.3.3
 
   llm-zoo@4.13.0(effect@4.2.1):
     optionalDependencies:
@@ -7742,7 +7726,7 @@ snapshots:
 
   parse5@8.0.1:
     dependencies:
-      entities: 8.0.0
+      entities: 8.1.0
 
   parse5@8.1.1:
     dependencies:

@@ -5,10 +5,8 @@ resources/.DS_Store
 node_modules/**
 src/**
 .gitignore
-**/tsconfig.json
 esbuild.config.mjs
 vite.config.mts
-tsconfig.json
 **/*.map
 **/*.ts
 **/.vscode-test.*

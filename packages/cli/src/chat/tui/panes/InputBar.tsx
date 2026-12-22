@@ -10,6 +10,7 @@ import { Effect, SubscriptionRef } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { attachClipboardImage } from '@cli/chat/tui/input/clipboardImage';
+import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BORDERED_PANEL_CHROME_COLUMNS } from '@cli/tui/ui/BorderedPanel';
@@ -49,7 +50,10 @@ import {
   rootRunId,
   slashPaletteOpen,
 } from '../state/cliState';
-import { suggestedFollowUps } from '../state/sessionRunState';
+import {
+  earlierSuggestions,
+  suggestedFollowUps,
+} from '../state/sessionRunState';
 import { useSignal } from '../state/useSignal';
 import { useMountScope } from '../state/useMountScope';
 import { useSubscriptionRef } from '../state/useSubscriptionRef';
@@ -120,6 +124,9 @@ const INPUT_BAR_MAX_CONTENT_ROWS = 5;
 const INPUT_BAR_DECORATION_COLUMNS =
   BORDERED_PANEL_CHROME_COLUMNS + PROMPT_PREFIX_COLUMNS;
 
+/** The key that takes the message the empty input shows. */
+const SUGGESTION_KEY = '  → to use';
+
 export function InputBar(props: InputBarProps): React.JSX.Element {
   const {
     disabled,
@@ -135,6 +142,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   const value = useSubscriptionRef(mount, draftRef).text;
   const reverseSearchOpen = useSignal(reverseSearchOpenSignal);
   const conversationStarted = useSignal(rootRunId) !== undefined;
+  const [likeliest] = useSignal(suggestedFollowUps);
   const { columns } = useWindowSize();
   const commands = useSlashContext().commands;
   // Reads and writes go to the ref at once, so a keystroke chunk handled
@@ -173,10 +181,10 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       const previous = historyBrowseRef.current;
       const browse = previous?.applied === current ? previous : undefined;
       // The draft sits between the history above it and, while it is empty,
-      // the messages the agent expects next below it.
+      // the messages the agent expects next, then its earlier ones, below it.
       const suggested =
         (browse?.savedDraft ?? current).text === ''
-          ? suggestedFollowUps.get()
+          ? [...suggestedFollowUps.get(), ...earlierSuggestions.get()]
           : [];
       if (!browse && direction === -1 && current.text === '' && onTakeBack())
         return;
@@ -254,6 +262,8 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       if (isCtrlInput(input, key, 'r')) {
         reverseSearchOpenSignal.set(true);
       }
+      // The first step down from an empty draft: the message it shows.
+      if (key.rightArrow && readDraft().text === '') browseHistory(1);
     },
     { isActive: !disabled && keyboardActive },
   );
@@ -391,6 +401,13 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
 
   if (disabled && props.collapseWhenDisabled) return <></>;
 
+  let emptyInputText: string | undefined;
+  if (!conversationStarted)
+    emptyInputText = 'Ask about this project, or type / for commands';
+  else if (likeliest !== undefined)
+    // One row: the caret's cell, the message, and the key that takes it.
+    emptyInputText = `${truncateSummaryToWidth(likeliest, inputDisplayWidth - 1 - SUGGESTION_KEY.length)}${SUGGESTION_KEY}`;
+
   return (
     <Box flexDirection="column">
       {showPalette ? (
@@ -432,11 +449,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
           ) : (
             <TextInput
               value={value}
-              placeholder={
-                conversationStarted
-                  ? undefined
-                  : 'Ask about this project, or type / for commands'
-              }
+              placeholder={emptyInputText}
               focus={keyboardActive && !disabled && !reverseSearchOpen}
               onChange={setValue}
               layout={layout}

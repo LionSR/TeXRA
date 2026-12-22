@@ -24,86 +24,58 @@
         "./packages/texra/src/ui/*.ts",
         "./packages/texra/src/ui/*/index.ts"
       ],
-      "@texra/*": [
-        "./packages/texra/src/*",
-        "./packages/texra/src/*.ts",
-        "./packages/texra/src/*/index.ts"
-      ],
+      "@texra/*": ["./packages/texra/src/*", "./packages/texra/src/*.ts"],
       "@common/*": [
         "./packages/harness/src/common/*",
-        "./packages/harness/src/common/*.ts",
-        "./packages/harness/src/common/*/index.ts"
+        "./packages/harness/src/common/*.ts"
       ],
       "@agent/*": [
         "./packages/harness/src/agent/*",
-        "./packages/harness/src/agent/*.ts",
-        "./packages/harness/src/agent/*/index.ts"
+        "./packages/harness/src/agent/*.ts"
       ],
       "@frontend/*": [
         "./packages/extension/src/frontend/*",
-        "./packages/extension/src/frontend/*.ts",
-        "./packages/extension/src/frontend/*/index.ts"
+        "./packages/extension/src/frontend/*.ts"
       ],
       "@utils/*": [
         "./packages/harness/src/utils/*",
-        "./packages/harness/src/utils/*.ts",
-        "./packages/harness/src/utils/*/index.ts"
+        "./packages/harness/src/utils/*.ts"
       ],
       "@logger/*": [
         "./packages/harness/src/logger/*",
-        "./packages/harness/src/logger/*.ts",
-        "./packages/harness/src/logger/*/index.ts"
+        "./packages/harness/src/logger/*.ts"
       ],
       "@commands/*": [
         "./packages/extension/src/commands/*",
-        "./packages/extension/src/commands/*.ts",
-        "./packages/extension/src/commands/*/index.ts"
+        "./packages/extension/src/commands/*.ts"
       ],
       "@model/*": [
         "./packages/harness/src/model/*",
-        "./packages/harness/src/model/*.ts",
-        "./packages/harness/src/model/*/index.ts"
+        "./packages/harness/src/model/*.ts"
       ],
       "@skills/*": [
         "./packages/harness/src/skills/*",
-        "./packages/harness/src/skills/*.ts",
-        "./packages/harness/src/skills/*/index.ts"
+        "./packages/harness/src/skills/*.ts"
       ],
       "@progressView/*": [
         "./packages/extension/src/progressView/*",
-        "./packages/extension/src/progressView/*.ts",
-        "./packages/extension/src/progressView/*/index.ts"
+        "./packages/extension/src/progressView/*.ts"
       ],
       "@tools/*": [
         "./packages/harness/src/tools/*",
-        "./packages/harness/src/tools/*.ts",
-        "./packages/harness/src/tools/*/index.ts"
+        "./packages/harness/src/tools/*.ts"
       ],
       "@platform/*": [
         "./packages/harness/src/platform/*",
-        "./packages/harness/src/platform/*.ts",
-        "./packages/harness/src/platform/*/index.ts"
+        "./packages/harness/src/platform/*.ts"
       ],
       "@controllers/*": [
         "./packages/harness/src/controllers/*",
-        "./packages/harness/src/controllers/*.ts",
-        "./packages/harness/src/controllers/*/index.ts"
+        "./packages/harness/src/controllers/*.ts"
       ],
-      "@test/*": [
-        "./src/test-kernel/*",
-        "./src/test-kernel/*.ts",
-        "./src/test-kernel/*/index.ts"
-      ],
-      "@cli/*": [
-        "./packages/cli/src/*",
-        "./packages/cli/src/*.ts",
-        "./packages/cli/src/*/index.ts"
-      ],
-      "@desktop/*": [
-        "./packages/desktop/src/*",
-        "./packages/desktop/src/*.ts",
-        "./packages/desktop/src/*/index.ts"
-      ]
+      "@test/*": ["./src/test-kernel/*", "./src/test-kernel/*.ts"],
+      "@cli/*": ["./packages/cli/src/*", "./packages/cli/src/*.ts"],
+      "@desktop/*": ["./packages/desktop/src/*", "./packages/desktop/src/*.ts"]
     },
     "moduleResolution": "nodenext",
     "strict": true,

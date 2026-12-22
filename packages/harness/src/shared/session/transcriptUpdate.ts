@@ -278,6 +278,9 @@ function closeWindow(
 
 const isOpenStage = (stage: Stage): boolean => stage.end === null;
 
+/** The unsent suggestions a conversation keeps: what a menu can list. */
+const MAX_SUGGESTED = 20;
+
 /** Update the slots a committed row touches. A session paints them onto
  * its view. The conversation index needs the same boundaries and positions
  * before rendering any tool output. */
@@ -306,6 +309,12 @@ export function recordTranscriptEvent(
         d.touched = true;
       }
     }
+  } else if (event.type === 'followup.suggested') {
+    if (event.messages.length === 0) return d;
+    d.next.suggested = [
+      ...new Set([...event.messages, ...d.next.suggested]),
+    ].slice(0, MAX_SUGGESTED);
+    d.touched = true;
   } else if (isTranscriptEvent(event)) {
     record(d, event);
     const pending = d.ix.compactions;

@@ -122,20 +122,24 @@ Everything below is relative to 0.40.10.
   then, with no window open on macOS and Linux.
 - **Agents have names**: the label they were given, or a star's name such as Vega.
   Any agent can message another in the project, and the message appears in both
-  conversations as "Vega → reviewer".
+  conversations as "Vega → reviewer". Codex, Claude Code and Antigravity chats can
+  too.
 - **A subscription limit no longer ends the work.** The task says when the limit
   resets and continues by itself after it. Turn this off under **Settings → Agents →
   Advanced**.
 - **A failed model request says what went wrong and what to do.** You see each
   automatic retry count down. If the retries run out, **Try again**, or `/retry` in
   the terminal, goes on from the same point.
-- **It suggests what to send next.** When a turn ends, up to three messages appear.
-  Click one, press `Tab` for the first, or `↓` in the terminal; it fills your draft and
-  sends nothing. Each message you send costs at most one short extra request, and a long
-  conversation your provider has not cached gets none. Turn it off under **Settings → Agents →
-  Advanced**.
-  conversations as "Vega → reviewer". Codex, Claude Code and Antigravity chats can
-  too.
+- **It suggests what to send next.** When a turn ends, the empty input shows the message
+  you are likeliest to send, with up to two others beside it. `Tab` or `→` takes the
+  first (`→` in the terminal), a click takes any, and pointing at a long one shows all
+  of it. It fills your draft and sends nothing. The ones you did not send stay under the
+  light bulb beside the input, and behind `↓` in the terminal. When a proof or an answer
+  is harder to follow than it needs to be, it may offer to clean it up or look for a
+  simpler one. The model sees which of its suggestions you used, and offers fewer or
+  none when they are of no use. Each message you send costs at most one short extra
+  request, and a long conversation your provider has not cached gets none. Turn it off
+  under **Settings → Agents → Advanced**.
 - **Conversations in different open projects can message each other.** TeXRA asks you
   before each message, also under Auto-approve, and the answer comes back by itself.
 - **A message you send is read at the agent's next step.** Until then you can edit or

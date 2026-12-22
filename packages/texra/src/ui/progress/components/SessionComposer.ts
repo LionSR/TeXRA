@@ -13,8 +13,14 @@
  * polish, dictation, pickers, and pasted images, a `RuntimeCommand` for a
  * follow-up. It holds no draft of its own.
  */
-import type { Signal } from '@lit-labs/signals';
-import { css, html, nothing, type TemplateResult } from 'lit';
+import { computed, type Signal } from '@lit-labs/signals';
+import {
+  css,
+  html,
+  nothing,
+  type PropertyValues,
+  type TemplateResult,
+} from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { guard } from 'lit/directives/guard.js';
@@ -39,7 +45,6 @@ import {
   type Surface,
 } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { SUGGESTED_MESSAGES_TITLE } from '@ui/copy/suggestedMessages';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
   clipboardImageFiles,
@@ -53,13 +58,14 @@ import {
   nextImageNumber,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
-import { TexraElement } from '@ui/litBase';
+import { TexraSignalElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import {
   growingTextareaDeclarations,
   truncateDeclarations,
 } from '@ui/styles/controlStyles';
 import { fieldFocusDeclarations } from '@ui/styles/selectStyles';
+import { renderActionMenu } from '@ui/wa/actionMenu';
 import {
   renderChipTrigger,
   renderIconActionButton,
@@ -75,6 +81,7 @@ import {
   acceptsFollowUp,
   externalAgentOf,
   formatResultCount,
+  transcriptOf,
   type RunView,
   type RunId,
   type SessionView,
@@ -90,9 +97,9 @@ const pastedTextChip = (count: number, size: string): string =>
   `[Paste ${count} · ${size}]`;
 
 @customElement('session-composer')
-export class SessionComposer extends TexraElement {
+export class SessionComposer extends TexraSignalElement {
   static override styles = [
-    TexraElement.styles,
+    TexraSignalElement.styles,
     css`
       :host {
         display: block;
@@ -167,6 +174,93 @@ export class SessionComposer extends TexraElement {
       textarea::placeholder {
         color: var(--color-text-secondary);
       }
+
+      /* The likeliest message stands in the empty field, and the others take
+         the line the field keeps spare: nothing around the composer moves
+         when suggestions arrive or a person starts to type. */
+      .field {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        font-size: var(--font-size-reading);
+        line-height: var(--line-height-normal);
+      }
+      .field:has(.suggestions) {
+        min-height: calc(2lh + 2 * var(--wa-space-2xs));
+        align-content: space-between;
+      }
+      .field:has(.suggestions) textarea {
+        --textarea-min-height: calc(1lh + var(--wa-space-2xs));
+        padding-block-end: 0;
+      }
+      .suggestions {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: var(--wa-space-2xs);
+        min-width: 0;
+        padding-inline: var(--wa-space-2xs);
+      }
+      /* Half each, so that a long message does not squeeze a short one. */
+      .suggestions > wa-button {
+        max-width: calc(50% - var(--wa-space-2xs) / 2);
+      }
+      .suggestions > wa-button:only-of-type {
+        max-width: 100%;
+      }
+      .suggestions > wa-button::part(base) {
+        width: 100%;
+      }
+      .suggestions > wa-button::part(label) {
+        ${truncateDeclarations}
+      }
+      /* Centered on the message's first line. */
+      .suggestion-key {
+        --rise: calc(
+          var(--wa-space-2xs) + (1lh - var(--height-control-compact)) / 2
+        );
+        margin-block: var(--rise) calc(-1 * var(--rise));
+      }
+      /* Over the empty field, and not its placeholder: a browser cuts no
+         placeholder with an ellipsis. It takes the lines the field has; the
+         whole message shows on hover, and in the draft once taken. */
+      .draft {
+        display: grid;
+      }
+      .draft > * {
+        grid-area: 1 / 1;
+      }
+      .suggested-text {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        margin: var(--wa-space-2xs);
+        color: var(--color-text-secondary);
+        overflow-wrap: anywhere;
+        pointer-events: none;
+      }
+      .field:has(.suggestions) .suggested-text {
+        -webkit-line-clamp: 1;
+        margin-block-end: 0;
+      }
+      /* A message to read, not a name: wider, so it covers less above it. */
+      .field wa-tooltip {
+        --max-width: min(60ch, 90cqi);
+      }
+      .suggested wa-dropdown-item {
+        max-inline-size: min(60ch, 90cqi);
+        white-space: normal;
+      }
+      .suggestions,
+      .suggestion-key,
+      .suggested-text {
+        animation: suggestion-appear var(--transition-normal);
+      }
+      @keyframes suggestion-appear {
+        from {
+          opacity: 0;
+        }
+      }
       .composer:not(.is-compact) textarea {
         --textarea-max-height: clamp(var(--textarea-min-height), 32vh, 240px);
       }
@@ -233,6 +327,14 @@ export class SessionComposer extends TexraElement {
           --control-size: var(--height-control-compact);
         }
       }
+      @container (width <= 440px) {
+        .suggestions {
+          flex-wrap: wrap;
+        }
+        .suggestions > wa-button {
+          max-width: 100%;
+        }
+      }
     `,
   ];
 
@@ -245,6 +347,10 @@ export class SessionComposer extends TexraElement {
   @property({ attribute: false }) host: HostSnapshot | null = null;
 
   @state() private announcement = '';
+
+  /** What this conversation suggested and the person has not sent. A signal of
+   *  its own, so an answer streaming into the transcript renders nothing here. */
+  private unsent = computed((): readonly string[] => []);
 
   @query('textarea') private textArea?: HTMLTextAreaElement;
 
@@ -373,16 +479,16 @@ export class SessionComposer extends TexraElement {
       }
     }
     if (
-      event.key === 'Tab' &&
+      (event.key === 'Tab' || event.key === 'ArrowRight') &&
       !event.isComposing &&
       !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
     ) {
-      // Tab takes the first offered message into the empty draft, where it
-      // is edited or sent as any typed one; otherwise it moves focus on.
+      // Either takes the message the empty field shows. Otherwise Tab moves
+      // focus on and the arrow moves the caret.
       const [first] = this.suggestions;
       if (first === undefined || this.draft.text !== '') return;
       event.preventDefault();
-      this.setText(first);
+      this.takeSuggestion(first);
       return;
     }
     if (!isCommitEnter(event) || event.shiftKey) return;
@@ -635,28 +741,51 @@ export class SessionComposer extends TexraElement {
     </div>`;
   }
 
-  /** One button per message the agent expects next: it goes into the draft,
-   *  and the person sends it. */
-  private renderSuggestions(): TemplateResult | typeof nothing {
-    const { suggestions } = this;
-    if (suggestions.length === 0) return nothing;
-    return html`<div role="group" aria-label=${SUGGESTED_MESSAGES_TITLE}>
-      ${suggestions.map((message, index) =>
-        renderLabeledActionButton({
-          id: `suggestion-${index}`,
-          icon: 'reply',
-          text: message,
-          tooltip: message,
-          kind: 'ghost',
-          className: 'is-row',
-          onClick: () => {
-            this.setText(message);
-            this.textArea?.focus();
-          },
-        }),
-      )}
-    </div>`;
+  /** Put a suggested message in the draft, where the person edits or sends
+   *  it as any typed one. It takes the place of another suggestion, and
+   *  follows what the person wrote. */
+  private takeSuggestion(message: string): void {
+    const { draft } = this;
+    const written = this.unsent.get().includes(draft.text)
+      ? EMPTY_DRAFT
+      : draft;
+    this.setText(
+      this.fold(appendDraft(written, { ...EMPTY_DRAFT, text: message }).text),
+    );
+    this.textArea?.focus();
   }
+
+  /** The unsent suggestions the field does not show, the latest first: a
+   *  message leaves the field once the person writes or sends another. */
+  private renderUnsent(): TemplateResult | typeof nothing {
+    const shown = [...this.suggestions, this.draft.text];
+    const messages = this.unsent
+      .get()
+      .filter((message) => !shown.includes(message));
+    if (messages.length === 0) return nothing;
+    return renderActionMenu({
+      trigger: {
+        id: 'composer-suggested',
+        icon: 'lightbulb',
+        label: 'Suggested messages',
+      },
+      className: 'suggested',
+      placement: 'top-end',
+      items: messages.map((message) => ({
+        label: message,
+        focusesOwn: true,
+        activate: () => this.takeSuggestion(message),
+      })),
+    });
+  }
+
+  /** The hint repeats the suggested message, so it stays away while the field
+   *  shows all of it. */
+  private readonly showOnlyWhatIsCut = (event: Event): void => {
+    const shown = this.renderRoot.querySelector('.suggested-text');
+    if (shown === null || shown.scrollHeight <= shown.clientHeight)
+      event.preventDefault();
+  };
 
   /** Show the picture behind each reference. Removing its last occurrence
    *  from the text removes the picture. */
@@ -675,6 +804,16 @@ export class SessionComposer extends TexraElement {
     </wa-lightbox>`;
   }
 
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    const { snapshots, run } = this;
+    const moved = changed.has('run') && changed.get('run')?.id !== run?.id;
+    if (!moved && !changed.has('snapshots')) return;
+    this.unsent = computed(() => {
+      const view = snapshots?.get();
+      return (view && transcriptOf(view, run?.id)?.suggested) ?? [];
+    });
+  }
+
   override render(): TemplateResult | typeof nothing {
     const run = this.run;
     const compact = run !== null;
@@ -687,9 +826,11 @@ export class SessionComposer extends TexraElement {
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
     const sending = this.surface.sending.has(this.target);
-    const suggested = this.suggestions.length > 0;
-    let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
-    if (suggested) placeholder = 'Follow-up, or Tab for the first suggestion';
+    const { suggestions } = this;
+    const [likeliest] = text === '' ? suggestions : [];
+    const others = suggestions.filter(
+      (message) => message !== (likeliest ?? text),
+    );
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
@@ -704,7 +845,6 @@ export class SessionComposer extends TexraElement {
             ></queued-follow-ups>`
           : nothing
       }
-      ${this.renderSuggestions()}
       <div
         class=${classMap({
           composer: true,
@@ -715,32 +855,77 @@ export class SessionComposer extends TexraElement {
           >${compact ? 'Follow-up message' : 'Instruction'}</label
         >
         ${this.renderPastedImages()}
-        <textarea
-          id="composer-text"
-          name=${compact ? 'follow-up-message' : 'instruction'}
-          placeholder=${placeholder}
-          rows="2"
-          autocomplete="off"
-          spellcheck="true"
-          aria-describedby="composer-text-hint"
-          .value=${guard([run?.id, text], () => live(this.fold(text)))}
-          @input=${this.handleInput}
-          @keydown=${this.handleKeydown}
-          @paste=${this.handlePaste}
-        ></textarea>
+        <div class="field">
+          <div id="composer-draft" class="draft">
+            <textarea
+              id="composer-text"
+              name=${compact ? 'follow-up-message' : 'instruction'}
+              placeholder=${likeliest === undefined ? (compact ? 'Follow-up' : 'Ask TeXRA…') : ''}
+              rows="2"
+              autocomplete="off"
+              spellcheck="true"
+              aria-describedby="composer-text-hint"
+              .value=${guard([run?.id, text], () => live(this.fold(text)))}
+              @input=${this.handleInput}
+              @keydown=${this.handleKeydown}
+              @paste=${this.handlePaste}
+            ></textarea>
+            ${likeliest === undefined ? nothing : html`<div class="suggested-text" aria-hidden="true">${likeliest}</div>`}
+          </div>
+          ${
+            likeliest === undefined
+              ? nothing
+              : html`<wa-tooltip
+                    for="composer-draft"
+                    trigger="hover"
+                    @wa-show=${this.showOnlyWhatIsCut}
+                    >${likeliest}</wa-tooltip
+                  >
+                  ${renderLabeledActionButton({
+                    id: 'suggestion-likeliest',
+                    text: 'Tab',
+                    label: `Tab to use: ${likeliest}`,
+                    tooltip: 'Use this message',
+                    kind: 'secondary',
+                    className: 'suggestion-key is-compact is-quiet',
+                    onClick: () => this.takeSuggestion(likeliest),
+                  })}`
+          }
+          ${
+            others.length === 0
+              ? nothing
+              : html`<div
+                  class="suggestions"
+                  role="group"
+                  aria-label="Other suggested messages"
+                >
+                  ${others.map((message, index) =>
+                    renderLabeledActionButton({
+                      id: `suggestion-${index}`,
+                      text: message,
+                      tooltip: message,
+                      kind: 'secondary',
+                      className: 'is-compact is-quiet',
+                      onClick: () => this.takeSuggestion(message),
+                    }),
+                  )}
+                </div>`
+          }
+        </div>
         <div id="composer-text-hint" class="visually-hidden">
           Press Enter to send or Shift+Enter for a new line. Paste images to
           attach them. A long paste shows as one chip and is sent in full.
           ${
-            suggested
-              ? 'Suggested next messages are listed before the field. Press Tab in the empty field to use the first.'
-              : nothing
+            likeliest === undefined
+              ? nothing
+              : `Suggested message: ${likeliest} Press Tab or Right Arrow to use it.`
           }
         </div>
         <div class="row">
           ${this.renderChips()}
           <span class="tools"
-            >${renderIconActionButton({
+            >${this.renderUnsent()}
+            ${renderIconActionButton({
               id: 'composer-polish',
               icon: 'wand-magic-sparkles',
               label: 'Polish',

@@ -1053,7 +1053,9 @@ function applyEvent(u: Update, input: EventInput): boolean {
   const transcriptChanged =
     existing &&
     read !== 'listing' &&
-    (isTranscriptEvent(event) || standing !== null)
+    (isTranscriptEvent(event) ||
+      standing !== null ||
+      event.type === 'followup.suggested')
       ? applyTranscriptRow(u, existing.run, event)
       : false;
   const listingType = listingKeyOf(event);
@@ -1148,7 +1150,11 @@ function applyTranscriptRow(
   if (next === selected.content) return true;
   selected.content = next;
   (u.transcripts ??= new Map()).set(id, 'summary');
-  if (event.type !== 'run.description' && event.at > run.lastTimestamp) {
+  if (
+    event.type !== 'run.description' &&
+    event.type !== 'followup.suggested' &&
+    event.at > run.lastTimestamp
+  ) {
     const changed = ownCopy(u.owned, run, (held) => ({ ...held }));
     changed.lastTimestamp = event.at;
     if (changed !== run) setRun(u, changed);

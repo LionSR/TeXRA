@@ -7,12 +7,12 @@
     "packages/*"
   ],
   "scripts": {
-    "lint": "oxlint packages src",
-    "test": "vitest run --config vitest.config.mjs",
-    "test:changed": "vitest run --config vitest.config.mjs --changed",
-    "test:pure": "vitest run --config vitest.config.mjs --project pure",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:changed": "vitest run --changed",
+    "test:pure": "vitest run --project pure",
     "test:live": "vitest run --config packages/llm/vitest.live.config.mjs",
-    "test:watch": "vitest --config vitest.config.mjs",
+    "test:watch": "vitest",
     "desktop:build": "corepack pnpm --filter @texra/trace-viewer run build && corepack pnpm --filter @texra/desktop build",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
@@ -41,7 +41,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@jitl/quickjs-wasmfile-release-sync": "catalog:",
-    "@lit-labs/signals": "^0.3.0",
+    "@lit-labs/signals": "catalog:",
     "@texra-ai/worldline": "workspace:*",
     "@texra-ai/llm": "workspace:*",
     "@types/jsdom": "^30.0.0",
@@ -52,11 +52,10 @@
     "effect": "catalog:",
     "esbuild": "catalog:",
     "jsdom": "^31.3.0",
-    "openai": "catalog:",
     "oxfmt": "0.83.0",
     "oxlint": "1.97.0",
     "typescript": "catalog:",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

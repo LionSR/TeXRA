@@ -109,17 +109,18 @@ export function ConversationRegion({
   const queuedFollowUpPanelRows = foregroundOpen
     ? 0
     : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
-  // The suggestions leave the live text its rows in a short terminal, and a
-  // title alone is not worth one.
-  const suggestedRows = foregroundOpen
+  // The suggestions leave the live text its rows in a short terminal.
+  const suggestedPanelRows = foregroundOpen
     ? 0
-    : Math.min(
-        remaining -
-          queuedFollowUpPanelRows -
-          COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
-        suggestedFollowUpPanelRowCount(suggested),
+    : Math.max(
+        0,
+        Math.min(
+          remaining -
+            queuedFollowUpPanelRows -
+            COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
+          suggestedFollowUpPanelRowCount(suggested),
+        ),
       );
-  const suggestedPanelRows = suggestedRows > 1 ? suggestedRows : 0;
   const aboveQueue = remaining - queuedFollowUpPanelRows - suggestedPanelRows;
   // In a short terminal the root's scrollback leaves two rows for live text.
   // A foreground form keeps one transcript row when the terminal is tall enough.

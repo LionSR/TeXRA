@@ -93,6 +93,10 @@ const TranscriptViewSchema = Schema.Struct({
   /** The contiguous leading prefix of rows whose finalizing event has been
    *  applied: what an append-only scrollback may print. */
   finalRows: NonNegativeIntSchema,
+  /** The messages suggested in this conversation that the person has not
+   *  sent, the latest offer first: where they find one again once it has left
+   *  the input. */
+  suggested: Schema.Array(Schema.String),
 });
 /** A stream's transcript slice: what hosts paint. */
 export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
