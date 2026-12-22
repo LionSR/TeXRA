@@ -375,8 +375,15 @@ The private rows themselves are never sent to a renderer
   (`shared/schemas/runHistoryEvent.ts#ToolResultPayloadSchema`).
 - `tools.offered` (folded: yes): The step's offered tools, skills, system
   text and prompt context, when they changed
-  (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`). The opening
-  script declaration lists visible modules and launchable programs. Until
+  (`shared/schemas/offeredTools.ts#ToolsOfferedPayloadSchema`). Each plugin
+  prompt receives its own copy of the tool names. A throw or a non-string
+  result MUST fail the step before it records the offer. An empty string
+  contributes no section. A program or background script runs its call
+  without rendering plugin prompts. When a section changes or disappears, the update
+  withdraws its earlier opening line once before stating any new text. It
+  repeats every surviving section that shared that line
+  (`agent/prompt/PromptBuilder.ts#promptLines`).
+  The opening script declaration lists visible modules and launchable programs. Until
   compaction a change to those lists, including a revised program description,
   reaches the model in a system message after the cached prefix. The step
   reads module source for execution. The history keeps the listing the

@@ -49,6 +49,7 @@ import {
   type RegistrationError,
 } from '@agent/storage/runLifecycle';
 import { LaunchRefused } from '@common/errors/agentErrors';
+import type { PluginError } from '@common/plugins/pluginManifest';
 import { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
 import type { StateReadFailed } from '@shared/config/settings';
 import { ToolContext, type ToolEnv } from '@tools/core/ToolTypes';
@@ -178,7 +179,7 @@ export interface ExternalTurn {
         ) => Effect.Effect<string, Error, PlatformServices>;
       }[];
     },
-    StateReadFailed
+    StateReadFailed | PluginError
   >;
 }
 
@@ -603,7 +604,7 @@ const externalTools = Effect.fn('externalTools')(function* (
             ),
         );
     const definitions = active.map(({ exposed }) => exposed);
-    const sections = stepInstructions(
+    const sections = yield* stepInstructions(
       [...new Set(active.map(({ plugin }) => plugin))],
       [],
       null,

@@ -22,8 +22,9 @@
  * native plugin may not have: row kinds (a store reads them when it opens and
  * the rows outlive the plugin), a switch or a dependency probe (its switch
  * is its installed plugin's enable) and injected tools (its tools reach the
- * runs that take installed plugins' tools). A module that fails any of it, or throws, is withheld with the
- * reason; it never fails a step or another plugin.
+ * runs that take installed plugins' tools). A failure during import or
+ * validation withholds the module with its reason. A prompt runs later.
+ * `stepInstructions` checks the text it returns before recording the offer.
  *
  * The host, not the module, decides how its tools run ({@link hostRun}):
  * every call asks under the session's approval policy, as an MCP server's

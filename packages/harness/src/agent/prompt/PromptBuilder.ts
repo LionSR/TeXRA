@@ -1,8 +1,12 @@
+// Node imports
+import { isPromise } from 'node:util/types';
+
 // Third-party imports
 import { Effect, Equal, FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports - agent
+import { failPlugin, PluginError } from '@common/plugins/pluginManifest';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { PromptSections } from '@shared/schemas';
 import type { SkillCatalogEntry } from '@skills/runtimeSkills';
@@ -11,28 +15,49 @@ import type { PromptSection } from '@tools/toolTable';
 
 // Local imports - utilities
 import { type AgentsMdUnread, loadAgentsMd } from '@agent/prompt/agentsMd';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 import { buildWorkspaceInfoBlock } from './workspaceInfo';
 
 /**
  * The named sections after the recorded prompt, in order. Each step reads
  * them again so changes to settings, skills and plugins reach the next request.
  */
-export function stepInstructions(
+export const stepInstructions = Effect.fn('prompt.stepInstructions')(function* (
   plugins: readonly Pick<Plugin, 'id' | 'prompt'>[],
   skills: readonly SkillCatalogEntry[],
   memory: string | null,
-  ctx: Parameters<PromptSection>[0],
-): PromptSections['sections'] {
+  { offered, config }: Parameters<PromptSection>[0],
+): Effect.fn.Return<PromptSections['sections'], PluginError> {
   const sections: Record<string, string> = {};
   if (skills.length)
     sections.skills = `<available_skills>\nEach entry gives a skill's name, description, and the path to its SKILL.md instructions. Relative links in a skill resolve against its own directory.\n${skills.map(({ text }) => text).join('\n')}\n</available_skills>`;
   if (memory !== null) sections.memory = memory;
   for (const { id, prompt } of plugins) {
-    const text = prompt?.(ctx);
-    if (text) sections[`${id} plugin`] = text;
+    if (prompt === undefined) continue;
+    // A JavaScript plugin can keep or edit its arguments. The step records
+    // these names and the next plugin needs the same offer.
+    const text = yield* Effect.try({
+      try: () => {
+        const value: unknown = prompt({ offered: [...offered], config });
+        // An async prompt is invalid even if it never finishes. Handle its
+        // rejection before the fiber can yield or be interrupted.
+        if (isPromise(value)) void value.catch(() => undefined);
+        return value;
+      },
+      catch: (cause) =>
+        new PluginError({
+          message: `The prompt for ${id} failed: ${toErrorMessage(cause)}`,
+          cause,
+        }),
+    });
+    if (typeof text !== 'string')
+      return yield* failPlugin(
+        `The prompt for ${id} must return a string synchronously.`,
+      );
+    if (text !== '') sections[`${id} plugin`] = text;
   }
   return sections;
-}
+});
 
 // Keep the order in which the step lists the names.
 function namesOutside(names: readonly string[], other: readonly string[]) {

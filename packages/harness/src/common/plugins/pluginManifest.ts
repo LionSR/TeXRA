@@ -52,8 +52,8 @@ import {
   type McpServerConfig,
 } from './mcpServers';
 
-/** A plugin that cannot be read, installed or loaded; the message is for
- *  the user. */
+/** A failure reading, installing or loading a plugin or rendering its
+ *  prompt. The message is for the user. */
 export class PluginError extends Schema.TaggedError<PluginError>()(
   'PluginError',
   {

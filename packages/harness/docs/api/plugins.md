@@ -752,7 +752,7 @@ interface ExternalTurn {
         ) => Effect.Effect<string, Error, PlatformServices>;
       }[];
     },
-    StateReadFailed
+    StateReadFailed | PluginError
   >;
 }
 ```
@@ -1516,9 +1516,10 @@ interface Program {
 
 ## PromptSection
 
-A plugin's section of each request's system text, rendered from the tool
-names the request's step offers and its workspace configuration ('' for
-none).
+A plugin's section of each request's system text. Return a string
+synchronously, or `''` for no section. Each callback gets its own copy
+of the offered names. A throw or a non-string result fails the step
+before the run records the offer.
 
 ```ts
 type PromptSection = (ctx: {
