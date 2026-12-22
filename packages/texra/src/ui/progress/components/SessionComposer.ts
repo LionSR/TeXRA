@@ -58,6 +58,7 @@ import {
   nextImageNumber,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
+import { MAP_PROJECT_STEP } from '@ui/copy/nextSteps';
 import { TexraSignalElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import {
@@ -96,6 +97,15 @@ const LONG_PASTE = { lines: 10, characters: 1000 } as const;
  *  pastes of the same length differ. */
 const pastedTextChip = (count: number, size: string): string =>
   `[Paste ${count} · ${size}]`;
+
+/** The tasks a new task offers to continue. */
+const TASK_STEPS = 3;
+
+/** A message to send with one press, in `task` where it was offered there. */
+interface NextStep {
+  readonly text: string;
+  readonly task?: RunView;
+}
 
 @customElement('session-composer')
 export class SessionComposer extends TexraSignalElement {
@@ -218,6 +228,11 @@ export class SessionComposer extends TexraSignalElement {
         text-align: start;
         overflow-wrap: anywhere;
       }
+      .step-task {
+        display: block;
+        ${captionDeclarations}
+        ${truncateDeclarations}
+      }
       .step-send:disabled {
         color: var(--color-text-secondary);
         cursor: default;
@@ -303,6 +318,8 @@ export class SessionComposer extends TexraSignalElement {
 
   @property({ attribute: false }) run: RunView | null = null;
   @property({ attribute: false }) parent?: RunView;
+  /** The project's tasks, on the launcher. */
+  @property({ attribute: false }) tasks: readonly RunView[] = [];
   /** The session `run` is in; absent on the launcher. */
   @property({ attribute: false })
   snapshots?: Signal.State<SessionView | null>;
@@ -712,31 +729,85 @@ export class SessionComposer extends TexraSignalElement {
     this.textArea?.focus();
   }
 
-  /** What to do next, the step the agent recommends first. Choosing one sends
-   *  it; what the person has written stays in the field. */
-  private renderSteps(sending: boolean): TemplateResult | typeof nothing {
-    const steps = this.run?.suggestedFollowUps ?? [];
+  /** What to do next. A conversation offers its agent's steps, the one it
+   *  recommends first. A new task offers the step recommended in each of the
+   *  latest tasks, which continues there, and one that starts from nothing. */
+  private get steps(): readonly NextStep[] {
+    const { run, surface, host } = this;
+    if (run) return run.suggestedFollowUps.map((text) => ({ text }));
+    // A bot's tasks belong to the people who write to it.
+    if (!host || host.project.bot || surface.shown._tag === 'Proposal')
+      return [];
+    const steps: NextStep[] = this.tasks
+      .filter(acceptsFollowUp)
+      .toSorted((a, b) => b.lastTimestamp - a.lastTimestamp)
+      .flatMap((task) =>
+        task.suggestedFollowUps.slice(0, 1).map((text) => ({ text, task })),
+      )
+      .slice(0, TASK_STEPS);
+    // Only TeXRA's own agent keeps the project's memory.
+    return surface.launch.agent
+      ? steps
+      : [...steps, { text: MAP_PROJECT_STEP }];
+  }
+
+  private select(task: RunView): void {
+    this.dispatchEvent(
+      SessionUiEvents.surface({ kind: 'select', runId: task.id }),
+    );
+  }
+
+  /** Send a step, in its task when it has one, which opens. What the person
+   *  has written is not sent with it. */
+  private sendStep({ text, task }: NextStep): void {
+    if (task) this.select(task);
+    this.dispatchEvent(SessionUiEvents.submit(text));
+  }
+
+  private editStep({ text, task }: NextStep): void {
+    if (!task) {
+      this.takeStep(text);
+      return;
+    }
+    this.dispatchEvent(
+      SessionUiEvents.surface({
+        kind: 'draft',
+        runId: task.id,
+        patch: appendDraft(runDraft(this.surface, task.id), {
+          ...EMPTY_DRAFT,
+          text,
+        }),
+      }),
+    );
+    this.select(task);
+  }
+
+  private renderSteps(
+    steps: readonly NextStep[],
+    sending: boolean,
+  ): TemplateResult | typeof nothing {
     if (steps.length === 0) return nothing;
     const { text } = this.draft;
     return html`<ul class="steps" aria-label="Next steps">
       ${steps.map(
         (step, index) =>
           html`<li
-            class=${classMap({ step: true, 'is-current': step === text })}
+            class=${classMap({ step: true, 'is-current': step.text === text })}
           >
             <button
               type="button"
               class="step-send focus-ring-inset"
               ?disabled=${sending}
-              @click=${() => this.dispatchEvent(SessionUiEvents.submit(step))}
+              @click=${() => this.sendStep(step)}
             >
-              ${step}
+              ${step.text}
+              ${step.task ? html`<span class="step-task">${step.task.title}</span>` : nothing}
             </button>
             ${renderIconActionButton({
               id: `edit-step-${index}`,
               icon: ACTION_ICON.edit,
               label: 'Edit before sending',
-              onClick: () => this.takeStep(step),
+              onClick: () => this.editStep(step),
             })}
           </li>`,
       )}
@@ -803,9 +874,9 @@ export class SessionComposer extends TexraSignalElement {
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
     const sending = this.surface.sending.has(this.target);
-    const offers = run !== null && run.suggestedFollowUps.length > 0;
+    const { steps } = this;
     let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
-    if (offers) placeholder = 'Or write your own';
+    if (steps.length > 0) placeholder = 'Or write your own';
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
@@ -820,7 +891,7 @@ export class SessionComposer extends TexraSignalElement {
             ></queued-follow-ups>`
           : nothing
       }
-      ${this.renderSteps(sending)}
+      ${this.renderSteps(steps, sending)}
       <div
         class=${classMap({
           composer: true,
@@ -847,7 +918,7 @@ export class SessionComposer extends TexraSignalElement {
         <div id="composer-text-hint" class="visually-hidden">
           Press Enter to send or Shift+Enter for a new line. Paste images to
           attach them. A long paste shows as one chip and is sent in full.
-          ${offers ? 'Press Down Arrow to step through the next steps.' : nothing}
+          ${compact && steps.length > 0 ? 'Press Down Arrow to step through the next steps.' : nothing}
         </div>
         <div class="row">
           ${this.renderChips()}

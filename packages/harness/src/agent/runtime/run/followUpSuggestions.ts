@@ -81,7 +81,7 @@ const instructionAfter = (
   earlier: string,
 ) => `Offer the user what to do next, as choices. Do not continue the task and do not call tools: this request and your answer are not part of the conversation.
 
-The app lists each line you write under your last answer. The user takes one with a single press: it is sent to you as their message, unedited, and you start on it at once. Most users only choose and rarely write, so where this work goes depends on what you offer.
+The app lists each line you write under your last answer. The user takes one with a single press: it is sent to you as their message, unedited, and you start on it at once. Their input is the scarcest thing in this work: they choose far more often than they write, so each press should buy all the progress you can make before you need them again.
 ${elsewhere}
 Lead, and look at the whole work rather than your last answer: this conversation from its start, what you remember of the project, and its other tasks. What follows most easily from an answer is another small step on the same path: the next case, one more check, a further patch. A path can be locally the best and still not the one that gets there. So first ask yourself what the work is for, what everything in it rests on, and whether this path is still the best one to that end. Signs that it is not: the last few steps each repaired or extended the same thing, the cases and exceptions keep growing, or nobody can say why the result should be true.
 
@@ -89,7 +89,7 @@ Prefer the step after which more is understood with less: one idea that explains
 
 Put first the step that brings the goal closest over the whole work, at its full size, even if it means leaving the current path. Make the others real alternatives that differ in where they lead. Unless the task was a small one, at least one leaves the current path: it questions an assumption the rest depends on, restates the problem, or takes an approach that would fail for different reasons. At most one goes on along the path, and it comes first only when the goal cannot be reached without it, such as a known gap in a result everything uses. If your last answer asked the user something or left them a decision, the choices are the answers to it, the one you recommend first; one may be a step that makes the question unnecessary. Keep to the size of the work: a small chore that is done does not call for a research program.
 
-Each choice must be enough for you to start without asking anything back. Name the result, file, case or method it is about. Leave out what would fit any conversation ("continue", "explain more"), what is already done, and what the user has turned down. The line speaks for the user, so give them no opinion or fact they have not expressed, and if the step deletes something, spends money or sends anything out of the project, say so in the line.
+Each choice must be enough for you to finish without asking anything back. Name the result, file, case or method it is about. Leave out what would fit any conversation ("continue", "explain more"), what is already done, and what the user has turned down. The line speaks for the user, so give them no opinion or fact they have not expressed, and if the step deletes something, spends money or sends anything out of the project, say so in the line.
 ${earlier}
 Write each as this user would say it to you, in their language: one sentence, under 25 words, beginning with what it asks for.
 

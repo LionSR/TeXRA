@@ -13,11 +13,15 @@ import {
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { runOutcomeExitCode } from '@cli/runtime/headless/terminalStatus';
 import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
+import { SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import { Bot } from '@texra/tools/CoordinateTool';
+import { MAP_PROJECT_STEP } from '@ui/copy/nextSteps';
 
 import {
   chatField,
   rootRunId,
   selectedRunId,
+  sessionMeta,
   sessionViewFailure,
 } from './cliState';
 import { listing, sessionView } from './sessionView';
@@ -140,9 +144,23 @@ export const newestWaiting = computed(() =>
   waitingMessages(runOnScreen()).at(-1),
 );
 
-/** The next steps the run on screen offers: what ↓ steps through first. */
+/** The next steps the run on screen offers: what ↓ steps through first. Before
+ *  the first message, the one that starts from nothing: not in a setup or Bot
+ *  chat, which have work of their own, nor with a coding agent, which keeps
+ *  no project memory. */
 export const suggestedFollowUps = computed(
-  () => (runOnScreen()?.suggestedFollowUps ?? []).map(safeTerminalText),
+  () => {
+    const run = runOnScreen();
+    if (run) return run.suggestedFollowUps.map(safeTerminalText);
+    const { chat } = sessionMeta.get();
+    return rootRunId.get() === undefined &&
+      launchInFlight() === undefined &&
+      chat.tools.includes('write_file') &&
+      chat.label !== SETUP_AGENT_NAME &&
+      !Bot.declared(chat)
+      ? [MAP_PROJECT_STEP]
+      : [];
+  },
   { equals: Arr.makeEquivalence(Object.is) },
 );
 

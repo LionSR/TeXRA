@@ -14,8 +14,10 @@ The person follows the work and steps in. They do not supervise each step.
   answer. How it got there is one click away, and is then the work itself: the
   diff, the derivation, the source.
 - **The next step is a choice.** A finished turn lists what to do next, the step the
-  agent recommends first, and one press sends it. Writing a message is for what the
-  list misses.
+  agent recommends first, and one press sends it. A new task starts the same way: the
+  step recommended in each of the latest tasks, and one that maps the project. The
+  person's input is the slowest part of the work, so writing a message is for what
+  the list misses.
 - **Answer a person's questions**: what is running, what needs me, what finished,
   what it costs, which plan pays. A failure they must act on is shown where it
   happened. Autonomy has one vocabulary, Ask / Auto-approve, and the run header

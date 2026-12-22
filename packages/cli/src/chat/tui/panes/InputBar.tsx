@@ -397,7 +397,9 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
 
   let emptyInputText: string | undefined;
   if (!conversationStarted)
-    emptyInputText = 'Ask about this project, or type / for commands';
+    emptyInputText = offersSteps
+      ? 'Ask about this project, ↓ for the step above, / for commands'
+      : 'Ask about this project, or type / for commands';
   else if (offersSteps)
     emptyInputText = '↓ to choose a next step, or write your own';
 

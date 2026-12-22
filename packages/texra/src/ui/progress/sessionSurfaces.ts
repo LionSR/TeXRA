@@ -792,6 +792,20 @@ export function createSessionSurfaces(
       );
       return;
     }
+    if (step !== null) {
+      // The text and files in the form are the person's own task, not this one.
+      hostRequestFor(entry, {
+        kind: 'launch',
+        launch: {
+          ...surface.launch,
+          instruction: step,
+          mediaFiles: [],
+          skills: [],
+          chat: null,
+        },
+      });
+      return;
+    }
     if (!canSend(null, launchDraft(surface))) return;
     const launch = launchWithImages(surface);
     // Open on a proposal, the form approves it with the form's changes.

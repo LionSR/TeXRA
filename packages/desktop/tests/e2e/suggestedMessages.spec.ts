@@ -27,6 +27,7 @@ test('offers the next steps, and sends the one chosen', async ({
         suggestionsAsked.push(text);
         return `Check the case n = 2.\n${LONG}`;
       }
+      if (text.includes('Map this project')) return 'Mapped.';
       return text.includes('Write up') ? 'Written.' : 'The proof holds.';
     },
     { input_tokens: 900, output_tokens: 20, total_tokens: 920 },
@@ -99,6 +100,22 @@ test('offers the next steps, and sends the one chosen', async ({
     expect(suggestionsAsked[1]).toMatch(
       /You offered .*Check the case n = 2\..*They sent .*Write up the proof\./,
     );
+
+    // A new task offers the step recommended in the last one, which goes on
+    // there, and one that needs no earlier task.
+    await expect(offered).toBeVisible();
+    await showLauncher(launched);
+    const starts = form.getByRole('list', { name: 'Next steps' });
+    await page.screenshot({
+      path: test.info().outputPath('new-task-steps.png'),
+      animations: 'disabled',
+    });
+    await starts.getByRole('button', { name: 'Check the case n = 2.' }).click();
+    await expect(conversation.locator('user-message')).toHaveCount(4);
+    await showLauncher(launched);
+    await starts.getByRole('button', { name: /^Map this project/ }).click();
+    await expect(conversation).toContainText('Mapped.');
+    await expect(conversation.locator('user-message')).toHaveCount(1);
   } finally {
     server.close();
     server.closeAllConnections();
