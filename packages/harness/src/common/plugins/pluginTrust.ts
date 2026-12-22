@@ -114,6 +114,18 @@ const pluginSkillCount = (record: InstalledPlugin, plugin: ResolvedPlugin) =>
     { concurrency: 'unbounded' },
   ).pipe(Effect.map(Num.sumAll));
 
+/** Characters a surface breaks a line at, acts on, or reorders text by. */
+const UNSEEN = /[\p{Cc}\u2028-\u202e\u2066-\u2069]/gu;
+
+/** `text`, which a plugin wrote, with each such character written out: it
+ *  can neither hide a part of itself nor add a line to the review. */
+const spelledOut = (text: string): string =>
+  text.replaceAll(UNSEEN, (char) =>
+    char === '\n'
+      ? '\\n'
+      : `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+
 /** The capabilities a plugin declares, as the trust prompt lists them:
  *  what it runs as its digest read it (`runs`). */
 const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
@@ -199,7 +211,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   if (plugin.ignored.length > 0)
     lines.push(`Not loaded: ${plugin.ignored.join(', ')}`);
   lines.push(...plugin.warnings);
-  return lines;
+  return lines.map(spelledOut);
 });
 
 /** The recorded plugin `name` as it is now, with the trust it needs: the
@@ -233,9 +245,9 @@ export const enableAsRead = Effect.fn('enableAsRead')(function* <E, R>(
   if (!now.trusted) {
     const review: PluginTrustRequest = {
       plugin: record.name,
-      ...(key.version !== null && { version: key.version }),
+      ...(key.version !== null && { version: spelledOut(key.version) }),
       digest: key.digest,
-      path: record.path,
+      path: spelledOut(record.path),
       native: plugin.native !== null,
       review: yield* reviewLines(record, plugin, runs),
     };

@@ -171,11 +171,18 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
         );
 
         // Its manifest renamed, it keeps the name it was installed under:
-        // for its skills, its programs, and what the review calls them.
+        // for its skills, its programs, and what the review calls them. The
+        // review spells out what would add a line to it or hide text.
         yield* Effect.promise(async () => {
           await fs.writeFile(
             path.join(plugin, '.claude-plugin', 'plugin.json'),
-            JSON.stringify({ ...manifest, name: 'own' }),
+            JSON.stringify({
+              ...manifest,
+              name: 'own',
+              mcpServers: {
+                s: { command: 'sh', args: ['-c', 'x\nHooks: none \u001b[8m'] },
+              },
+            }),
           );
           await fs.mkdir(path.join(plugin, 'programs'));
           await fs.writeFile(
@@ -191,6 +198,7 @@ it.layer(nodePlatformLayer)('CLI skills runtime', (it) => {
           }),
         );
         expect(review).toContain('loaded as paper-protocol:<name>');
+        expect(review).toContain('sh -c x\\nHooks: none \\u001b[8m`');
         const [renamed] = yield* InstalledPlugins.list([], env);
         expect(renamed).toMatchObject({ programs: ['paper-protocol:edit'] });
 

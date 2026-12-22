@@ -125,7 +125,7 @@ function formatPluginUpdate(update: PluginUpdate): string {
  *  that takes no input (`--print`, CI, piped stdin), which
  *  shows the review and asks nothing. */
 const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
-  writeTextStderr(visibleControlText(formatPluginTrustSummary(review)));
+  writeTextStderr(formatPluginTrustSummary(review));
   if (context.mode !== 'interactive') {
     writeTextStderr(
       'Not asked: this run takes no input. Run the command in an interactive terminal to trust it.',
