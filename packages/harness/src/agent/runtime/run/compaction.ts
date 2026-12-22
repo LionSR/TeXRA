@@ -14,7 +14,7 @@
  * a compaction activity. The fork seed (`forkRun.ts`) is the one other
  * writer of a `context.edit`, as a run's first row.
  */
-import { Cause, Effect, Exit, Ref, ScopedRef } from 'effect';
+import { Effect, Exit, Ref, ScopedRef } from 'effect';
 import { hostedDeadline } from '@texra-ai/llm';
 
 import { startCompactionActivity } from '@agent/trace/traceLogs';
@@ -322,10 +322,6 @@ const compact = Effect.fn('compaction.compact')(function* (
     }),
   );
   if (Exit.isFailure(summarized)) {
-    if (Cause.hasInterrupts(summarized.cause)) {
-      yield* finish({ state: 'cancelled' });
-      return yield* Effect.interrupt;
-    }
     yield* finish({ state: 'failed' });
     yield* logger.warn(
       `Compaction failed, continuing with original messages: ${toErrorMessage(summarized.cause)}`,

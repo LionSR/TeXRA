@@ -66,7 +66,6 @@ const COMPACTION_ACTIVITY_LOG_TEXT: Record<
   started: 'Compacting conversation context',
   completed: 'Conversation context compaction completed',
   failed: 'Conversation context compaction failed',
-  cancelled: 'Conversation context compaction cancelled',
   skipped: 'Conversation context compaction skipped',
 };
 
