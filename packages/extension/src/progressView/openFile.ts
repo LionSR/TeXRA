@@ -3,6 +3,7 @@ import { Effect } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports
+import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 
@@ -29,3 +30,7 @@ export function openFile(absolutePath: string, line?: number) {
       : executeVscodeCommand('vscode.open', vscode.Uri.file(absolutePath));
   return Effect.asVoid(opened);
 }
+
+/** Open the folder itself in the system's file manager. */
+export const openDirectory = (directory: string) =>
+  vscodeOpener.openExternal(vscode.Uri.file(directory).toString());
