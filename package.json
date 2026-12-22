@@ -41,7 +41,7 @@
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@jitl/quickjs-wasmfile-release-sync": "catalog:",
-    "@lit-labs/signals": "^0.3.0",
+    "@lit-labs/signals": "catalog:",
     "@texra-ai/worldline": "workspace:*",
     "@texra-ai/llm": "workspace:*",
     "@types/jsdom": "^30.0.0",
@@ -52,11 +52,10 @@
     "effect": "catalog:",
     "esbuild": "catalog:",
     "jsdom": "^31.3.0",
-    "openai": "catalog:",
     "oxfmt": "0.83.0",
     "oxlint": "1.97.0",
     "typescript": "catalog:",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }
