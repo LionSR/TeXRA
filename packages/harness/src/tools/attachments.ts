@@ -9,7 +9,7 @@ import {
   fileReadFailure,
   type ToolPathResolution,
 } from '@tools/pathResolution';
-import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
+import { getMimeType, mediumOf } from '@utils/files/mimeUtils';
 import { formatBytes } from '@utils/text/stringUtils';
 
 /** The largest file read as an attachment or parsed as an email. */
@@ -49,7 +49,7 @@ export function buildBytesAttachment(
   protocol: typeof TurnProtocolSchema.Type,
 ): ToolFileAttachment {
   const limit = IMAGE_LIMITS[protocol].manyImageMaxDimension;
-  if (isImageMimeType(mimeType) && isOversizedImage(bytes, limit))
+  if (mediumOf(mimeType) === 'image' && isOversizedImage(bytes, limit))
     return {
       path,
       mimeType,

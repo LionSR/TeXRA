@@ -33,11 +33,7 @@ import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
 import { rowBlobs } from '@common/storage/textBlob';
 import { ensureError } from '@utils/errors/errorMessage';
 import { getBasename, getExtensionLowercase } from '@utils/core/pathBasics';
-import {
-  getMimeType,
-  isImageMimeType,
-  isMediaMimeType,
-} from '@utils/files/mimeUtils';
+import { getMimeType, mediumOf } from '@utils/files/mimeUtils';
 import {
   getBase64EncodedMedia,
   MediaConversionFailed,
@@ -148,23 +144,43 @@ function mediaRoute(
   mimeType: string,
   { config: { capabilities }, origin }: MediaModel,
 ): MediaRoute {
-  if (mimeType === 'application/pdf') {
-    if (!capabilities.supportsVision) return { as: 'none', what: 'documents' };
-    return { as: capabilities.supportsNativePdf ? 'document' : 'pages' };
+  switch (mediumOf(mimeType)) {
+    case 'pdf':
+      if (!capabilities.supportsVision)
+        return { as: 'none', what: 'documents' };
+      return { as: capabilities.supportsNativePdf ? 'document' : 'pages' };
+    case 'audio':
+      if (!capabilities.supportsNativeAudio)
+        return { as: 'none', what: 'audio' };
+      return takesAudioType(origin.protocol, mimeType)
+        ? { as: 'audio' }
+        : { as: 'none', what: `${mimeType} audio` };
+    case 'image':
+      if (!capabilities.supportsVision) return { as: 'none', what: 'images' };
+      return takesImageType(origin.protocol, mimeType)
+        ? { as: 'image' }
+        : { as: 'none', what: `${mimeType} images` };
+    case null:
+      return { as: 'none', what: `${mimeType} files` };
   }
-  if (mimeType.startsWith('audio/')) {
-    if (!capabilities.supportsNativeAudio) return { as: 'none', what: 'audio' };
-    return takesAudioType(origin.protocol, mimeType)
-      ? { as: 'audio' }
-      : { as: 'none', what: `${mimeType} audio` };
+}
+
+/** Whether some wire protocol takes a file of this type as itself: what a
+ *  message may attach, decided before its bytes are read. Whether a turn's
+ *  binding takes those bytes is asked when the turn is built. */
+function someProtocolTakes(mimeType: string): boolean {
+  const takenBy = (takes: typeof takesImageType) =>
+    TurnProtocolSchema.literals.some((protocol) => takes(protocol, mimeType));
+  switch (mediumOf(mimeType)) {
+    case 'pdf':
+      return true;
+    case 'audio':
+      return takenBy(takesAudioType);
+    case 'image':
+      return takenBy(takesImageType);
+    case null:
+      return false;
   }
-  if (isImageMimeType(mimeType)) {
-    if (!capabilities.supportsVision) return { as: 'none', what: 'images' };
-    return takesImageType(origin.protocol, mimeType)
-      ? { as: 'image' }
-      : { as: 'none', what: `${mimeType} images` };
-  }
-  return { as: 'none', what: `${mimeType} files` };
 }
 
 const notAccepted = (what: string) => `the model does not accept ${what}`;
@@ -190,7 +206,7 @@ const partsForFile = Effect.fn('mediaInput.file')(function* (
     parts: [skippedMediaPart(display, notAccepted(what))],
     kinds: [],
   });
-  if (!isMediaMimeType(mimeType)) {
+  if (mimeType === null || mediumOf(mimeType) === null) {
     const ext = getExtensionLowercase(path);
     return yield* new MediaConversionFailed({
       message: `Unsupported media file: ${display} (${ext || 'no extension'})`,
@@ -316,20 +332,7 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
             }),
         });
         const mimeType = getMimeType(path);
-        // What a stored attachment may be is decided by its type, before its
-        // bytes are read: some protocol takes it. Whether a turn's binding
-        // takes these bytes is asked when the turn is built.
-        if (
-          !isMediaMimeType(mimeType) ||
-          (mimeType.startsWith('audio/') &&
-            !TurnProtocolSchema.literals.some((protocol) =>
-              takesAudioType(protocol, mimeType),
-            )) ||
-          (isImageMimeType(mimeType) &&
-            !TurnProtocolSchema.literals.some((protocol) =>
-              takesImageType(protocol, mimeType),
-            ))
-        )
+        if (mimeType === null || !someProtocolTakes(mimeType))
           return yield* new MediaConversionFailed({
             message: `Unsupported media file: ${entry.path}`,
           });

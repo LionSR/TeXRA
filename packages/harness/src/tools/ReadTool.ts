@@ -26,7 +26,8 @@ import { hasExtension } from '@utils/core/pathBasics';
 import {
   getMimeType,
   isOfficeDocument,
-  isViewableImageMimeType,
+  mediumOf,
+  type Medium,
 } from '@utils/files/mimeUtils';
 
 // Local file imports
@@ -43,10 +44,8 @@ const ReadInputSchema = Schema.Struct({
 
 type ReadInput = typeof ReadInputSchema.Type;
 
-type AttachmentKind = 'pdf' | 'image' | 'audio';
-
 const ATTACHMENT_COPY: Record<
-  AttachmentKind,
+  Medium,
   {
     label: string;
     /** What the files of the kind are called, for the line-range note. */
@@ -98,9 +97,9 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
     return yield* new ToolError(
       `${displayPath} is an office document, which read_file cannot give a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
     );
-  const attachmentKind = getAttachmentConfig(resolved.absolute);
-  if (attachmentKind)
-    return yield* returnBinaryAttachment(input, attachmentKind, resolved);
+  const medium = mediumOf(getMimeType(resolved.absolute));
+  if (medium !== null)
+    return yield* returnBinaryAttachment(input, medium, resolved);
 
   const unreadable = fileReadFailure(displayPath);
   if (!hasExtension(resolved.absolute, '.eml'))
@@ -146,25 +145,6 @@ const read = Effect.fn('ReadFileTool.execute')(function* (
   };
 });
 
-function getAttachmentConfig(filePath: string): AttachmentKind | null {
-  // The type is read from the extension whatever its case.
-  const mimeType = getMimeType(filePath);
-
-  if (mimeType === 'application/pdf') {
-    return 'pdf';
-  }
-
-  if (isViewableImageMimeType(mimeType)) {
-    return 'image';
-  }
-
-  if (mimeType?.startsWith('audio/')) {
-    return 'audio';
-  }
-
-  return null;
-}
-
 /** The signatures every office format (`isOfficeDocument`) starts with:
  *  a zip (OOXML, OpenDocument, iWork), an OLE compound file (`.doc`, `.xls`,
  *  `.ppt`) or RTF's `{\\rtf`, also after a UTF-8 byte-order mark. */
@@ -197,7 +177,7 @@ const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
 const returnBinaryAttachment = Effect.fn('ReadFileTool.returnBinaryAttachment')(
   function* (
     input: ReadInput,
-    kind: AttachmentKind,
+    kind: Medium,
     resolved: ToolPathResolution,
   ): Effect.fn.Return<
     Extract<ToolResult, { status: 'executed' }>,
