@@ -157,7 +157,8 @@ export interface CurrentValues {
     keys: readonly K[],
     change: ValuesChange<K, T | undefined, A, E>,
   ) => Effect.Effect<A, E | DatabaseWriteFailed>;
-  /** Every row of a family, latest write first. */
+  /** Every row of a family, latest write first. One that no longer decodes
+   *  is logged and left out, so it does not hide the others. */
   readonly list: <T>(
     family: ValueFamily<T>,
   ) => Effect.Effect<
