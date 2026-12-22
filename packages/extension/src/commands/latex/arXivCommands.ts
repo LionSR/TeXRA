@@ -6,8 +6,8 @@ import * as vscode from 'vscode';
 
 // Local imports
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { inputBox, quickPick } from '@frontend/ui/dialogs';
+import { inputBox, vscodeUi } from '@frontend/hosts/VscodeUiHost';
+import { quickPick } from '@frontend/ui/dialogs';
 import {
   reportingFailure,
   showLoggedErrorMessage,
