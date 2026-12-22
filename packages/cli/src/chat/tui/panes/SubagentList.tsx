@@ -201,11 +201,10 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
       <Select
         activeValue={activeRunId && list.runs.get(activeRunId)}
         highlightedValue={selectedRow ?? null}
-        hotkeys={false}
+        arrowsOnly
         items={list.items}
         maxVisibleItems={contentRows}
         onCancel={props.onCancel}
-        wrap={false}
         onHighlightChange={(row) => {
           if (typeof row !== 'string') highlightChildListRun(row.run.id);
         }}

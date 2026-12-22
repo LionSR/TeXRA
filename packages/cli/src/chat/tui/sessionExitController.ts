@@ -251,7 +251,6 @@ export function createSessionExitController(
   const waitForSecondCtrlC = (): void => {
     const rootRunId = rootRunIdSignal.get();
     setTransientNotice('Press Ctrl-C again to exit', {
-      kind: 'exit',
       ...(rootRunId ? { resumeCommand: resumeCommand(rootRunId) } : {}),
       ttlMs: EXIT_CONFIRMATION_TTL_MS,
     });

@@ -131,15 +131,11 @@ export class RunTabs extends TexraElement {
   @property({ attribute: false }) runs!: Surface['runs'];
   @property({ attribute: false }) selected: RunId | null = null;
   @property() search = '';
-  /** Only top-level rows, no tree, for the Active-now strip. */
-  @property({ type: Boolean }) topLevelOnly = false;
-  /** Streams that need the user or are still running; `recent` is left
-   *  out. */
-  @property({ type: Boolean }) activeOnly = false;
-  /** Group headings (Waiting for input, Running, Interrupted, Recent). */
-  @property({ type: Boolean }) sections = false;
-  /** The desktop project list shows conversations and offers Delete. */
-  @property({ type: Boolean }) projectRail = false;
+  /** `sections`: every task as a tree under group headings (Waiting for
+   *  input, Running, Interrupted, Recent). `active`: the Active-now strip,
+   *  top-level rows alone, `recent` left out. `rail`: the desktop project
+   *  list, which shows conversations and offers Delete. */
+  @property() list!: 'sections' | 'active' | 'rail';
 
   private readonly ticker = new TickerController(this, 30_000);
 
@@ -179,8 +175,8 @@ export class RunTabs extends TexraElement {
   }
 
   private *listedChildren(run: RunView): Generator<RunView, void> {
-    if (this.topLevelOnly) return;
-    if (this.projectRail) {
+    if (this.list === 'active') return;
+    if (this.list === 'rail') {
       for (const child of desktopChildren(this.view, run))
         if (child.identity.kind === 'agent') yield child;
       return;
@@ -211,7 +207,7 @@ export class RunTabs extends TexraElement {
         unseen,
         expandable,
         expanded,
-        this.projectRail,
+        this.list === 'rail',
         ...(age ?? []),
       ],
       () => html`
@@ -222,7 +218,7 @@ export class RunTabs extends TexraElement {
           ?unseen=${unseen}
           ?expandable=${expandable}
           ?expanded=${expanded}
-          ?projectRail=${this.projectRail}
+          ?projectRail=${this.list === 'rail'}
         ></run-tab>
       `,
     );
@@ -247,7 +243,7 @@ export class RunTabs extends TexraElement {
     // Only the selected row's ancestors can hold it. A collapsed branch
     // still counts, but a branch excluded from this list does not.
     let shown = runViewOf(view, selected);
-    if (!this.topLevelOnly && shown) {
+    if (this.list !== 'active' && shown) {
       for (const parent of ancestorRuns(view, shown)) {
         if (shown.identity.kind === 'process') break;
         shown = parent;
@@ -255,7 +251,7 @@ export class RunTabs extends TexraElement {
     }
 
     let listed = topRuns(view);
-    if (this.activeOnly)
+    if (this.list === 'active')
       listed = listed.filter((run) => runSection(run) !== 'recent');
     if (search)
       listed = listed.filter((run) => this.matchesSearch(run, search));
@@ -264,7 +260,7 @@ export class RunTabs extends TexraElement {
       (run) => run.id,
       (run) =>
         html`<div
-          slot=${this.sections ? runSection(run) : (unsectionedSlot(run) ?? nothing)}
+          slot=${this.list === 'sections' ? runSection(run) : (unsectionedSlot(run) ?? nothing)}
           class=${run.id === shown?.id ? 'run-node holds-shown' : 'run-node'}
         >
           ${this.renderNode(run)}

@@ -18,7 +18,12 @@ import {
 } from './handlers/slashContext';
 import type { SlashFormProps } from './slashRegistry';
 
-type SelectionCompletion = 'afterAction' | 'beforeAction' | 'busy';
+/** When a selection closes its form: after its action, before it, or once a
+ *  frame titled `busyTitle` has shown the action through. */
+type SelectionCompletion<T> =
+  | 'afterAction'
+  | 'beforeAction'
+  | { readonly busyTitle: (value: T) => string };
 
 /** A slash form's failure, said in the transcript. */
 export const reportFormError = (error: unknown): void =>
@@ -35,26 +40,21 @@ export type FormAction<T> = (
 /**
  * Bind a slash form's selection to its action: it runs on the chat's
  * runner (a form may close before its action ends), a failure is said in the transcript, and it completes through the
- * form's done and persistence props. A picker passes only its action and
- * what it overrides.
+ * form's done and persistence props.
  */
 export function bindSelection<T>(
   context: SlashCommandContext,
   props: SlashFormProps,
   action: FormAction<T>,
-  overrides: {
-    readonly completion?: SelectionCompletion;
-    readonly busyTitle?: (value: T) => string;
-  } = {},
+  completion: SelectionCompletion<T> = 'afterAction',
 ): (value: T) => void {
   const { chat } = context;
   const { onDone, onPersist, echoOnPersist } = props;
-  const { completion = 'afterAction', busyTitle } = overrides;
   // Reporting is a step of the failure path, not a wait inside it.
   const reportError = (error: unknown): Effect.Effect<void> =>
     Effect.sync(() => reportFormError(error));
   return (value) => {
-    if (completion === 'busy') {
+    if (typeof completion === 'object') {
       // The submission token is the single owner of "is this submission still
       // live": a new chat starts with no `formProgress`, so a stale token can never
       // match the current progress.
@@ -73,10 +73,9 @@ export function bindSelection<T>(
       const cancel = (): void => {
         if (!currentProgress()) return;
         actionFiber.interruptUnsafe();
-        formProgress.set(undefined);
-        onDone();
+        close();
       };
-      const title = busyTitle?.(value) ?? 'Working';
+      const title = completion.busyTitle(value);
       const archiveCopyable = (): void => {
         const current = currentProgress();
         const copyable = current?.copyable;
@@ -95,7 +94,6 @@ export function bindSelection<T>(
         title,
         archiveCopyable,
         cancel,
-        dismiss: close,
       });
 
       const output: SlashCommandOutput = {
