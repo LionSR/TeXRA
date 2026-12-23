@@ -9,7 +9,7 @@ import { runStatusLabel } from '@ui/copy/runStatus';
  * is a few characters wide and competes with sibling tabs, so it gets the
  * brand mark and glyph markers; a native window title has room for words.
  */
-interface SessionTitleStyle {
+export interface SessionTitleStyle {
   /** Product name as rendered: compact mark or spelled-out name. */
   readonly brand: string;
   /** Placed between the brand and the project name. */
@@ -20,15 +20,9 @@ interface SessionTitleStyle {
   readonly marker: Record<SessionTitleState, string | undefined>;
 }
 
-// Deep-frozen: both styles cross a module boundary, and `readonly` alone is
-// compile-time only — a mutated `marker` here would retitle both hosts.
-export const TERMINAL_TAB_TITLE: SessionTitleStyle = Object.freeze({
-  brand: '{T}',
-  separator: '·',
-  markerSeparator: ' ',
-  marker: Object.freeze({ idle: undefined, running: '⠋', approval: '⚠' }),
-});
-
+// Deep-frozen: the style crosses a module boundary, and `readonly` alone is
+// compile-time only. The terminal's own style, with its glyphs, is the CLI's
+// (`terminalTitle.ts`).
 export const NATIVE_WINDOW_TITLE: SessionTitleStyle = Object.freeze({
   brand: 'TeXRA',
   separator: FACT_SEPARATOR,
