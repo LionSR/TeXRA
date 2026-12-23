@@ -114,10 +114,12 @@ describe('the Claude Code hooks protocol at our edge', () => {
     Effect.gen(function* () {
       const dir =
         yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      // The daemon runs outside `dir`: Windows removes no directory a process
+      // runs in.
       const hook = `
         require('node:child_process').spawn(
           process.execPath, ['-e', 'setTimeout(() => {}, 3000)'],
-          { detached: true, stdio: 'inherit' },
+          { detached: true, stdio: 'inherit', cwd: require('node:os').homedir() },
         ).unref();
         console.error('no rm here');
         process.exitCode = 2;

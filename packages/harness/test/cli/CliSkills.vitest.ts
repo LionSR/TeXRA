@@ -275,13 +275,16 @@ it.layer(
         );
       });
       yield* commit('first');
-      // An ssh remote served by this machine: git's command runs here.
+      // An ssh remote served by this machine: `repo`, whatever is asked for.
       vi.stubEnv('GIT_SSH_VARIANT', 'simple');
-      vi.stubEnv('GIT_SSH_COMMAND', `sh -c 'eval "$2"' ssh`);
+      vi.stubEnv(
+        'GIT_SSH_COMMAND',
+        `sh -c 'git upload-pack "$0"' '${repo.replaceAll('\\', '/')}'`,
+      );
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
 
       yield* InstalledPlugins.install(
-        { kind: 'git', url: `ssh://local${repo}` },
+        { kind: 'git', url: 'ssh://local/repo' },
         [],
         globalStorage,
       );
