@@ -2,6 +2,7 @@
 // sandbox host and its worker. This module holds numbers only, so the worker
 // bundle stays free of the host-side WASM bytes.
 
+/** All the memory a script's QuickJS may take, its own state included. */
 export const QUICKJS_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
 export const QUICKJS_STACK_LIMIT_BYTES = 1 * 1024 * 1024;
 /** Most operations one script may have outstanding at once. */

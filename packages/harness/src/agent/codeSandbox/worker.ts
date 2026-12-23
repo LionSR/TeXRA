@@ -19,6 +19,7 @@ import { WorkerRunnerPlatform } from 'effect/workers/WorkerRunner';
 import {
   type QuickJSContext,
   type QuickJSHandle,
+  type QuickJSSyncVariant,
   newQuickJSWASMModuleFromVariant,
   newVariant,
 } from 'quickjs-emscripten-core';
@@ -55,6 +56,45 @@ class SandboxWorkerFailed extends Schema.TaggedError<SandboxWorkerFailed>()(
 /** A QuickJS throw while the realm opens, carrying its own message. */
 const realmFailure = (cause: unknown): SandboxWorkerFailed =>
   new SandboxWorkerFailed({ message: ensureError(cause).message, cause });
+
+const WASM_PAGE_BYTES = 64 * 1024;
+/** The memory QuickJS is compiled to start with; it links to no less. */
+const QUICKJS_INITIAL_PAGES = 256;
+
+/**
+ * QuickJS in a memory that cannot grow past the script's heap limit. Its own
+ * limit (`memoryLimitBytes`) bounds nothing here: compiled to WebAssembly, it
+ * counts eight bytes for an allocation of any size.
+ */
+const quickJsVariant = (wasmModule: WebAssembly.Module): QuickJSSyncVariant => {
+  const variant = newVariant(quickJsReleaseVariant, {
+    wasmModule,
+    wasmMemory: new WebAssembly.Memory({
+      initial: QUICKJS_INITIAL_PAGES,
+      maximum: QUICKJS_MEMORY_LIMIT_BYTES / WASM_PAGE_BYTES,
+    }),
+  });
+  return {
+    ...variant,
+    importFFI: async () => {
+      const QuickJsFfi = await variant.importFFI();
+      return class extends QuickJsFfi {
+        constructor(module: ConstructorParameters<typeof QuickJsFfi>[0]) {
+          super(module);
+          // The bindings write the text they hand the realm at the address
+          // `_malloc` returns without looking at it. With no memory left that
+          // is 0, where QuickJS keeps its own data.
+          const malloc = module._malloc;
+          module._malloc = (size) => {
+            const address = malloc(size);
+            if (address === 0) throw outOfMemory();
+            return address;
+          };
+        }
+      };
+    },
+  };
+};
 
 /** What the script's source is wrapped in; it shares the first line. */
 const SCRIPT_PREFIX = '(async () => {';
@@ -97,9 +137,17 @@ function endFromThrown(thrown: unknown): ScriptEndWire {
     : { _tag: 'Threw', ...error };
 }
 
-/** QuickJS reports a hit memory limit only as this error. */
+/** QuickJS reports that an allocation failed only as this error. */
+const OUT_OF_MEMORY = { name: 'InternalError', message: 'out of memory' };
+
+const outOfMemory = (): Error =>
+  Object.assign(new Error(OUT_OF_MEMORY.message), { name: OUT_OF_MEMORY.name });
+
 function isOutOfMemory(thrown: { name: string; message: string }): boolean {
-  return thrown.name === 'InternalError' && thrown.message === 'out of memory';
+  return (
+    thrown.name === OUT_OF_MEMORY.name &&
+    thrown.message === OUT_OF_MEMORY.message
+  );
 }
 
 interface Realm {
@@ -115,10 +163,7 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
   input: WorkerInput,
 ): Effect.fn.Return<Realm, SandboxWorkerFailed, Scope.Scope> {
   const quickJs = yield* Effect.tryPromise({
-    try: () =>
-      newQuickJSWASMModuleFromVariant(
-        newVariant(quickJsReleaseVariant, { wasmModule: input.wasm }),
-      ),
+    try: () => newQuickJSWASMModuleFromVariant(quickJsVariant(input.wasm)),
     catch: realmFailure,
   });
   const interrupt = new Int32Array(input.interrupt);
@@ -129,7 +174,6 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
     Effect.try({
       try: () =>
         quickJs.newRuntime({
-          memoryLimitBytes: QUICKJS_MEMORY_LIMIT_BYTES,
           maxStackSizeBytes: QUICKJS_STACK_LIMIT_BYTES,
           interruptHandler: () => {
             if (Atomics.load(interrupt, 0) !== 0) return true;

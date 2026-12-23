@@ -19,6 +19,9 @@
 //    another given module does not resolve.
 // 8. A script passes the limit on its outstanding calls by changing the
 //    built-ins the limit is counted with.
+// 9. The heap limit counts allocations and not their size, so a script that
+//    holds long strings takes gigabytes; or a result that does not fit is
+//    written over the realm's own memory.
 
 import { it } from '@effect/vitest';
 import { Deferred, Effect } from 'effect';
@@ -152,6 +155,36 @@ it.layer(SandboxLayer, { excludeTestServices: true })('CodeSandbox', (it) => {
       expect(error).toMatchObject({
         _tag: 'ScriptFailed',
         message: expect.stringContaining('200ms CPU budget'),
+      });
+    }),
+  );
+
+  it.effect.each([
+    {
+      over: 'the strings it holds',
+      source: `const held = [];
+for (let i = 0; i < 200; i += 1) held.push('x'.repeat(1e6) + i);
+return held.length;`,
+    },
+    {
+      over: 'a result it is given',
+      source: 'return (await tools.read({})).length;',
+    },
+  ])('a script is held to its heap: $over', ({ source }) =>
+    Effect.gen(function* () {
+      const sandbox = yield* CodeSandbox;
+      const error = yield* sandbox
+        .run({
+          source,
+          tools: ['read'],
+          timeout: '20 seconds',
+          call: () =>
+            Effect.sync(() => ({ _tag: 'Value', value: 'x'.repeat(8e7) })),
+        })
+        .pipe(Effect.flip);
+      expect(error).toMatchObject({
+        _tag: 'ScriptFailed',
+        message: 'The script exceeded its 64 MiB heap.',
       });
     }),
   );
