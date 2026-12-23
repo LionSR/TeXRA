@@ -1,6 +1,6 @@
 /**
  * What the Tools dashboard shows of one Lean language server: the pool
- * derives the list from its map of servers by workspace root
+ * lists one line for each workspace root a run or a call holds
  * (`LeanLanguageServices.listServers`).
  */
 
