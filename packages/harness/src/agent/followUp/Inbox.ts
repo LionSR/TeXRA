@@ -13,6 +13,7 @@ import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   describeRejection,
   followUpKind,
+  refusedAfterStop,
   type ChildRunDelivery,
   type CommitOrdinal,
   type FollowUpSender,
@@ -34,7 +35,7 @@ import type {
   LogWriteError,
   SessionLogShape,
 } from '@shared/session/sessionLog';
-import { wakeNotes, type WakeNote } from './followUpMessages';
+import { wakeNotes } from './followUpMessages';
 
 const CLOSED = describeRejection({ kind: 'missing', record: 'run' });
 
@@ -259,10 +260,8 @@ export const queueMessage = Effect.fnUntraced(function* (
   if (!input?.start || input.inputClosed || !takesMessages(input.start))
     return yield* new Rejected({ reason: CLOSED });
   if (input.delivered) return [];
-  // A child report may wait for an explicit resume. A wake or a message
-  // from another run must not add work after the user stopped this run.
   const kind = followUpKind(item);
-  if (input.pausedAt !== null && (kind === 'note' || kind === 'message'))
+  if (input.pausedAt !== null && refusedAfterStop(kind))
     return yield* new Rejected({
       reason:
         "Its user stopped this run, and only the user's own message continues it.",
@@ -300,11 +299,6 @@ export const queueMessage = Effect.fnUntraced(function* (
     },
   ];
 });
-
-/** The rows that drop `notes` from `runId`'s queue unread, which a stop of
- *  the run commits for every note it has pending. */
-export const cancelWakeRows = (runId: RunId, notes: readonly WakeNote[]) =>
-  notes.map(({ id }) => consumedRow(runId, id, 'dropped'));
 
 /** Every run in the session receives messages through the same inbox. */
 export class Inbox extends Context.Service<

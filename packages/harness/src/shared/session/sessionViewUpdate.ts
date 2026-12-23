@@ -35,6 +35,9 @@ import {
   type DisplayRow,
   type TranscriptSubscription,
   factName,
+  followUpKind,
+  heldByStop,
+  type FollowUpKind,
 } from '@shared/schemas';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
@@ -245,13 +248,13 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       if (u.queues)
         for (const [work, queue] of u.queues) {
           const { pausedAt, end } = work.record;
-          const interruptedThrough = Math.max(
-            pausedAt ?? 0,
-            end && end.outcome !== 'completed' ? end.commit : 0,
-          );
+          const cutThrough =
+            end && end.outcome !== 'completed' ? end.commit : 0;
           const pending = [...queue.values()];
-          const queuedFollowUps = pending.map(({ commit, message }) =>
-            commit <= interruptedThrough
+          // What a person's Stop holds back waits for them, as a message
+          // queued before an end that did not complete does.
+          const queuedFollowUps = pending.map(({ commit, kind, message }) =>
+            commit <= cutThrough || heldByStop(kind, commit, pausedAt)
               ? { ...message, interrupted: true as const }
               : message,
           );
@@ -525,7 +528,10 @@ function updateTotals(u: Update, previous: SessionListing): void {
 // ---------------------------------------------------------------------------
 
 /** Pending display entries, indexed by delivery id in insertion order. */
-type PendingQueue = Map<string, { commit: number; message: QueuedMessage }>;
+type PendingQueue = Map<
+  string,
+  { commit: number; kind: FollowUpKind; message: QueuedMessage }
+>;
 
 /** What the updates keep for one run beside its `RunView`. */
 interface RunWork {
@@ -961,6 +967,7 @@ function applyRunEvent(
         const { media, skills } = 'text' in content ? content : {};
         queue.set(followUpId, {
           commit: event.commit,
+          kind: followUpKind(content),
           message: {
             followUpId,
             text: followUpDisplay(content),
