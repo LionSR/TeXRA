@@ -254,7 +254,12 @@ export const blobText = (
 ): Result.Result<string, string> =>
   blobs.get(digest) ?? Result.fail(`Blob ${digest} is missing`);
 
-const jsonObject = Schema.decodeUnknownSync(Schema.JsonObject);
+// `JSON.parse` made the value and the row's own schema checks its fields, so
+// only the outer shape is checked here. `Schema.JsonObject` would walk the
+// whole tree of every row a second time.
+const jsonObject = Schema.decodeUnknownSync(
+  Schema.Record(Schema.String, Schema.Unknown),
+);
 const readText = Schema.decodeUnknownSync(Schema.String);
 const readDigest = Schema.decodeUnknownSync(Sha256Schema);
 const readEvent = Schema.decodeUnknownResult(SessionRowSchema);
