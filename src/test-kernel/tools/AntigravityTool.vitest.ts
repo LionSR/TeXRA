@@ -8,6 +8,8 @@
  *   session id a later call continues with;
  * - a launch that was not auto-approved lets the agent run what it asked
  *   permission for;
+ * - an auto-approved launch cancels what the agent asked for and nobody is
+ *   told;
  * - a tool call first heard of as it ends stores its card's end twice;
  * - an empty session id is taken as a session to resume;
  * - a task Antigravity answers itself takes no second message, or answers
@@ -25,11 +27,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Context, Effect, Stream } from 'effect';
+import { Context, Effect, Schema, Stream } from 'effect';
 import { afterEach, assert, expect, vi } from 'vitest';
 
 import type { LocalSession } from '@texra-ai/worldline';
-import type { RunId } from '@shared/schemas';
+import { RunIdSchema, type RunId } from '@shared/schemas';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
 import { queueMessage } from '@agent/followUp/Inbox';
@@ -37,7 +39,10 @@ import {
   callTool,
   nativeToolTestLayer,
 } from '@test/support/nativeToolTestLayer';
-import { publishTestRunStart } from '@test/support/sessionTestUtils';
+import {
+  publishTestRunStart,
+  setTestApprovalPolicy,
+} from '@test/support/sessionTestUtils';
 import {
   failNextAppend,
   persistentTestSession,
@@ -157,6 +162,26 @@ if (args === 'usage --output-format json') {
   return () => fs.readFileSync(path.join(bin, 'calls'), 'utf8');
 };
 
+/** One call of the tool on `input`, its turn run to its end: the run it
+ *  started, the log that holds it, and what it reports. */
+const runTurn = Effect.fn('test.runTurn')(function* (input: object) {
+  const session = yield* persistentTestSession();
+  const parentId = yield* publishTestRunStart(session);
+  // Every session counts as busy: a call that claims one fails.
+  const result = yield* callTool(antigravityCli.tool, input).pipe(
+    Effect.provideService(AntigravitySessions, () => Effect.undefined),
+    Effect.provide(nativeToolTestLayer({ run: { session, runId: parentId } })),
+  );
+  const named = /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1];
+  const runId = Schema.decodeUnknownSync(RunIdSchema)(named);
+  yield* Context.get(session, RunRegistry).get(runId)?.drained ?? Effect.void;
+  const log = Context.get(session, SessionLog);
+  const report = yield* readRunReport(yield* log.facts(runId)).pipe(
+    Effect.provide(session),
+  );
+  return { runId, log, report };
+});
+
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'antigravity tool',
   (it) => {
@@ -210,37 +235,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             installFakeAgy();
-            const session = yield* persistentTestSession();
-            const parentId = yield* publishTestRunStart(session);
-            const result = yield* callTool(antigravityCli.tool, {
+            const { runId, log, report } = yield* runTurn({
               prompt: 'List the files.',
-            }).pipe(
-              Effect.provideService(
-                AntigravitySessions,
-                () => Effect.undefined,
-              ),
-              Effect.provide(
-                nativeToolTestLayer({
-                  run: { session, runId: parentId },
-                }),
-              ),
-            );
-            const runId = /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1];
-            expect(runId).toBeDefined();
-            const registry = Context.get(session, RunRegistry);
-            yield* registry.get(runId as never)?.drained ?? Effect.void;
-            const log = Context.get(session, SessionLog);
-            const facts = yield* log.facts(runId as never);
-            const report = yield* readRunReport(facts).pipe(
-              Effect.provide(session),
-            );
+            });
             expect(report).toContain('answered: no');
             expect(report).toContain('s-1');
             expect(report).toContain('Refused, as this launch was not');
-            const cards = yield* log.rows(runId as never, [
-              'tool.start',
-              'tool.end',
-            ]);
+            const cards = yield* log.rows(runId, ['tool.start', 'tool.end']);
             const step = cards.find(
               (row) =>
                 row.type === 'tool.start' &&
@@ -258,34 +259,22 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             installFakeAgy();
-            const session = yield* persistentTestSession();
-            const parentId = yield* publishTestRunStart(session);
-            // Every session counts as busy: a call that claims one fails.
-            const result = yield* callTool(antigravityCli.tool, {
+            const { report } = yield* runTurn({
               prompt: 'List the files.',
               session_id: '',
-            }).pipe(
-              Effect.provideService(
-                AntigravitySessions,
-                () => Effect.undefined,
-              ),
-              Effect.provide(
-                nativeToolTestLayer({
-                  run: { session, runId: parentId },
-                }),
-              ),
-            );
-            const runId = /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1];
-            expect(runId).toBeDefined();
-            const registry = Context.get(session, RunRegistry);
-            yield* registry.get(runId as never)?.drained ?? Effect.void;
-            const facts = yield* Context.get(session, SessionLog).facts(
-              runId as never,
-            );
-            const report = yield* readRunReport(facts).pipe(
-              Effect.provide(session),
-            );
+            });
             expect(report).toContain('answered: no, new session');
+          }),
+      );
+      it.effect.skipIf(process.platform === 'win32')(
+        'says so when an auto-approved launch cannot allow what the agent asks for',
+        () =>
+          Effect.gen(function* () {
+            yield* setTestApprovalPolicy('yolo');
+            installFakeAgy(FAKE_AGY.replace('allow_once', 'allow_always'));
+            const { report } = yield* runTurn({ prompt: 'List the files.' });
+            expect(report).toContain('answered: undefined');
+            expect(report).toContain('offered no way to allow it once');
           }),
       );
     });
