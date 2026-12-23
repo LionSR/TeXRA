@@ -193,7 +193,6 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
     inventory: Pick<StorageInventory, 'orphans' | 'asides'>,
   ) {
     const fs = yield* FileSystem.FileSystem;
-    const namespace = yield* AppNamespace;
     const fresh = yield* readStorageInventory(storageRoot);
     const listed = new Set([
       ...fresh.orphans.map(({ directory }) => directory),
@@ -219,11 +218,11 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
             message: `no longer listed in the inventory of ${storageRoot}; left in place`,
           };
         if (store) {
-          // Removing an orphan removes its entire directory. An older host may
-          // still hold its project database under the fixed pre-v1 filename,
-          // independent of the current global store's naming convention.
+          // Removing an orphan removes its entire directory. A different
+          // build may still hold one of the other SQLite files there.
+          const files = yield* fs.readDirectory(target);
           const open = yield* Effect.findFirst(
-            [storeFileName(namespace, 'project'), `${namespace}.db`],
+            files.filter((file) => file.endsWith('.db')),
             Effect.fnUntraced(function* (file) {
               return (
                 (yield* probeStore(fs, path.join(target, file))) === 'open'
