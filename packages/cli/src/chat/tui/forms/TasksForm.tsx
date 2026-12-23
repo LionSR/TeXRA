@@ -27,7 +27,7 @@ import type { ProjectRun } from '@texra-ai/worldline';
 import {
   EMPTY_TASK_LIST,
   SERVICE_TASK_MARK,
-  TASK_OPEN_ELSEWHERE,
+  TASK_VIEW_ONLY,
 } from '@ui/copy/nestedRuns';
 import { continuesLabel } from '@ui/copy/queuedMessages';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
@@ -223,9 +223,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const title = joinFacts([
     task.label,
     status,
-    ...(level.run?.controlledElsewhere
-      ? ['View only', TASK_OPEN_ELSEWHERE]
-      : []),
+    level.run?.controlledElsewhere && TASK_VIEW_ONLY,
   ]);
   // While a request is on screen its card owns Esc (reject or skip);
   // detaching waits until it is answered.
