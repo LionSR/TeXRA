@@ -26,9 +26,10 @@ const {
   },
 });
 const configuredOutfile = process.env.TEXRA_CLI_BUNDLE_OUTFILE?.trim();
+// A folder each: a build owns every chunk beside its entry.
 const outfile =
   configuredOutfile ||
-  (serve ? 'dist/bin/texra-serve.js' : 'dist/bin/texra.js');
+  (serve ? 'dist/serve/texra-serve.js' : 'dist/bin/texra.js');
 const outdir = path.dirname(outfile);
 const { name: entryName, ext } = path.parse(outfile);
 
