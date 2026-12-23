@@ -22,10 +22,7 @@
 import { Cause, Effect, Schedule, Scope, type Duration } from 'effect';
 import { FetchHttpClient, HttpClient, HttpClientError } from 'effect/http';
 
-import {
-  proxyAgent,
-  undiciFetchThrough,
-} from '@platform/defaults/longRunningModelTransport';
+import { serviceFetch } from '@platform/defaults/longRunningModelTransport';
 import { ToolError } from '@shared/schemas';
 import { randomizedExponentialBackoff } from '@utils/core/backoffSchedule';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -94,12 +91,10 @@ export const scopedClient = Effect.map(
  * proxy over the process's), as `web_fetch`'s do.
  */
 export const scopedOkClient = Effect.gen(function* () {
-  const agent = yield* proxyAgent('service', {});
-  const fetchThroughAgent: typeof fetch = (input, init) =>
-    undiciFetchThrough(agent, input, init);
+  const fetchService = yield* serviceFetch('service', {});
   return HttpClient.filterStatusOk(yield* scopedClient).pipe(
     HttpClient.transform((response) =>
-      Effect.provideService(response, FetchHttpClient.Fetch, fetchThroughAgent),
+      Effect.provideService(response, FetchHttpClient.Fetch, fetchService),
     ),
   );
 });

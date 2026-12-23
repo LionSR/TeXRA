@@ -14,12 +14,15 @@
  * fetch ({@link ModelFetch}) replaces this transport for every model request.
  */
 import { Context, Effect, Option } from 'effect';
+// The file, not the package's name: Bun answers `undici` itself, with a stub
+// that ignores the dispatcher, and with it the proxy policy, the timeouts and
+// `web_fetch`'s check of each address.
 import {
   type Dispatcher,
   EnvHttpProxyAgent,
   fetch as undiciFetch,
   setGlobalDispatcher,
-} from 'undici';
+} from 'undici/index.js';
 
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
@@ -27,6 +30,13 @@ import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 const MODEL_STREAM_INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 /** A synchronous reasoning turn may take this long before its headers. */
 const MODEL_RESPONSE_HEADERS_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * Whether this is Cloudflare's runtime, whose `node:tls` refuses every
+ * connection undici opens. Told by a global of its own: VS Code's extension
+ * host reports an error when `navigator` is read.
+ */
+const ON_CLOUDFLARE = 'WebSocketPair' in globalThis;
 
 /** The proxy policy of the work in hand, as undici's agent options name it. */
 interface ProxyPolicy {
@@ -82,7 +92,7 @@ export const proxyAgent = (
     return agent;
   });
 
-const modelAgent = proxyAgent('model', {
+const MODEL_TIMEOUTS = Object.freeze({
   headersTimeout: MODEL_RESPONSE_HEADERS_TIMEOUT_MS,
   bodyTimeout: MODEL_STREAM_INACTIVITY_TIMEOUT_MS,
 });
@@ -108,7 +118,7 @@ export const undiciFetchThrough = (
 ): Promise<Response> => domUndiciFetch(input, { ...init, dispatcher });
 
 /**
- * The fetch every model factory is constructed with. It is undici's own
+ * The fetch {@link serviceFetch} answers with. It is undici's own
  * `fetch`, not the global one: the global is the runtime's bundled undici
  * (Electron 44 ships 7.x), which rejects a dispatcher built by this
  * package's undici ("invalid onRequestStart method").
@@ -140,6 +150,20 @@ const fetchThrough =
   };
 
 /**
+ * The fetch for a service the code names (a model provider, a tool's own API):
+ * undici's under the work's proxy policy, or on Cloudflare the runtime's, which
+ * has no proxy and sets its own timeouts. An address a model chose never takes
+ * it, because the runtime's fetch has no resolver to check that address with.
+ */
+export const serviceFetch = (
+  ...agent: Parameters<typeof proxyAgent>
+): Effect.Effect<typeof fetch> =>
+  ON_CLOUDFLARE
+    ? // Called as a plain function: the runtime refuses any other `this`.
+      Effect.succeed((input, init) => fetch(input, init))
+    : Effect.map(proxyAgent(...agent), fetchThrough);
+
+/**
  * The fetch every model request of the process's runs goes through, when the
  * embedder supplies one: a fake model for a test or an example, a recording
  * or instrumented transport. Merge it beneath `Sessions.layer` (or
@@ -157,19 +181,18 @@ export class ModelFetch extends Context.Service<ModelFetch, typeof fetch>()(
 
 /**
  * The model fetch for the run's project: the embedder's {@link ModelFetch},
- * else the process's transport under the project's proxy policy
- * ({@link proxyAgent}).
+ * else the process's transport ({@link serviceFetch}).
  */
 export const runModelFetch = Effect.gen(function* () {
   const supplied = yield* Effect.serviceOption(ModelFetch);
   if (Option.isSome(supplied)) return supplied.value;
-  return fetchThrough(yield* modelAgent);
+  return yield* serviceFetch('model', MODEL_TIMEOUTS);
 });
 
 /** Send the rest of a host process's HTTP, which goes through the global
  *  `fetch`, through its model agent too: once as the process starts, and
  *  again whenever it adopts an environment that may name another proxy. */
 export const installProcessHttpDispatcher: Effect.Effect<void> = Effect.map(
-  modelAgent,
+  proxyAgent('model', MODEL_TIMEOUTS),
   setGlobalDispatcher,
 );

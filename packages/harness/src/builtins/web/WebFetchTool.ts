@@ -5,7 +5,7 @@ import { lookup } from 'node:dns';
 import { Duration, Effect, Result, Schema, Stream } from 'effect';
 import { FetchHttpClient, HttpClient, type HttpClientError } from 'effect/http';
 import ipaddr from 'ipaddr.js';
-import { parseMIMEType } from 'undici';
+import { parseMIMEType } from 'undici/index.js';
 
 // Local imports - core
 import {
