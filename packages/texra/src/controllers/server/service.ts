@@ -58,7 +58,7 @@ import {
 } from './protocol';
 
 import { HostWindows } from './hostWindows';
-import { Internal } from '@texra/shared/session/bridgeErrors';
+import { answerDefect } from '@texra/shared/session/bridgeErrors';
 
 /** The newest tasks shown together, with live tasks always included. */
 const TASK_LIST_LIMIT = 200;
@@ -316,16 +316,6 @@ export const runsAtWork = (session: LocalSession) => {
   );
 };
 
-/** A handler that died answers `Internal` under a reference the service
- *  log carries the cause under, as the session bridge does. */
-const internal = Effect.fn('handlers.internal')(function* (
-  cause: Cause.Cause<unknown>,
-) {
-  const ref = crypto.randomUUID();
-  yield* Effect.logError(`Service request ${ref} failed`, cause);
-  return new Internal({ ref });
-});
-
 /** The handlers of {@link TexraRpcs}, over the `projects` and the
  *  transport's `control`. */
 export const serviceHandlers = (
@@ -546,9 +536,7 @@ export const serviceHandlers = (
                   ),
                 );
               }),
-              Effect.catchDefect((defect) =>
-                internal(Cause.die(defect)).pipe(Effect.flatMap(Effect.fail)),
-              ),
+              Effect.catchDefect(answerDefect('Service request')),
             ),
           ),
         'task.start': ({ workspace, start }, { client }) => {

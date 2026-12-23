@@ -4,7 +4,7 @@
  * reached the runtime, and a handler that died has its cause in the host's
  * log, not on the wire.
  */
-import { Schema } from 'effect';
+import { Cause, Effect, Schema } from 'effect';
 
 import { RequestErrorSchema } from '@texra-ai/worldline/schemas';
 
@@ -18,6 +18,17 @@ export class Invalid extends Schema.TaggedError<Invalid>()('Invalid', {
 export class Internal extends Schema.TaggedError<Internal>()('Internal', {
   ref: Schema.String,
 }) {}
+
+/** A handler's defect as a bridge answers it: `Internal`, with the cause
+ *  logged under the reference the answer names. `request` says whose. */
+export const answerDefect =
+  (request: string) =>
+  (defect: unknown): Effect.Effect<never, Internal> => {
+    const ref = crypto.randomUUID();
+    return Effect.logError(`${request} ${ref} failed`, Cause.die(defect)).pipe(
+      Effect.andThen(Effect.fail(new Internal({ ref }))),
+    );
+  };
 
 /** A request's failure as a bridge answers it: the classes themselves. */
 export const BridgeErrorSchema = RequestErrorSchema.mapMembers((members) => [

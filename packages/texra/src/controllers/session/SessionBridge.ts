@@ -42,7 +42,6 @@ import {
   SESSION_CLOSE_DEADLINE_MS,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
@@ -59,7 +58,10 @@ import {
   hostAnswer,
   type HostCommandFailure,
 } from '@texra/controllers/session/hostCallFailure';
-import { Internal, type BridgeError } from '@texra/shared/session/bridgeErrors';
+import {
+  answerDefect,
+  type BridgeError,
+} from '@texra/shared/session/bridgeErrors';
 
 const CHANNEL = 'SessionBridge';
 
@@ -337,15 +339,11 @@ export class SessionBridge {
       this.requests,
       Effect.exit(
         work.pipe(
-          Effect.catchDefect((defect) => {
-            const ref = crypto.randomUUID();
-            return Effect.logError(
-              `Request ${ref} from port ${port} failed: ${toErrorMessage(defect)}`,
-            ).pipe(
+          Effect.catchDefect((defect) =>
+            answerDefect(`Port ${port}'s request`)(defect).pipe(
               withLogChannel(CHANNEL),
-              Effect.andThen(Effect.fail(new Internal({ ref }))),
-            );
-          }),
+            ),
+          ),
         ),
       ),
     ).pipe(Effect.flatMap(Fiber.join), Effect.flatten);
