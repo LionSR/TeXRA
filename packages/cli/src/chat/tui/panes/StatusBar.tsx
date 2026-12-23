@@ -230,7 +230,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,
-      selectionKillable: canStopChild(highlightedChild),
+      selectionStoppable: canStopChild(highlightedChild),
       selectionResumable: resumableRunId(highlightedChild) !== undefined,
     },
     shortcuts: {

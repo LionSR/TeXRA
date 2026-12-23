@@ -357,7 +357,7 @@ export class RunHeader extends TexraElement {
             ? renderIconActionButton({
                 id: 'stopStreamBtn',
                 icon: ACTION_ICON.stop,
-                label: 'Stop',
+                label: TASK_ACTIONS.stop,
                 onClick: () =>
                   this.dispatchEvent(SessionUiEvents.stopTask(run)),
               })

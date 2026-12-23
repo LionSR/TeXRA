@@ -141,6 +141,12 @@ export const TASK_ACTIONS = Object.freeze({
    *  deletes: "Delete task", "Delete agent". */
   delete: (run: Pick<RunView, 'parentId' | 'identity'>) =>
     `Delete ${runNoun(run)}`,
+  /** The header's button that stops the task on screen. */
+  stop: 'Stop',
+  /** A row's button, which names the run it stops: "Stop Draft review". */
+  stopNamed: (title: string) => `Stop ${title}`,
+  /** A script call's menu item for the agent the call started. */
+  stopAgent: 'Stop this agent',
   /** The header menu's clipboard item: the task's facts for a bug report. */
   copyDiagnostics: 'Copy diagnostics',
   /** A new task holding this conversation: the ended line and the header

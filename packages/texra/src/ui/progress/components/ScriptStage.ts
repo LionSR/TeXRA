@@ -21,7 +21,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import type { Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { TALK_TO_AGENT } from '@ui/copy/nestedRuns';
+import { TALK_TO_AGENT, TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { statusGlyph } from '@ui/copy/runStatus';
 import {
@@ -223,7 +223,7 @@ class ScriptStage extends LitElement {
         items: [
           {
             icon: ACTION_ICON.stop,
-            label: 'Stop this agent',
+            label: TASK_ACTIONS.stopAgent,
             activate: () => this.dispatchEvent(SessionUiEvents.stopTask(child)),
           },
         ],

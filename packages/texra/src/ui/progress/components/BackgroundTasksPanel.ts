@@ -47,7 +47,11 @@ import { statusMark } from '@ui/wa/statusIcons';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-import { agentNameBeside, dispatchSummary } from '@ui/copy/nestedRuns';
+import {
+  agentNameBeside,
+  dispatchSummary,
+  TASK_ACTIONS,
+} from '@ui/copy/nestedRuns';
 import { queuedInputLabel } from '@ui/copy/queuedMessages';
 import { relativeTimestamp } from '../formatters/timestampUtils';
 import {
@@ -366,7 +370,7 @@ export class BackgroundTasksPanel extends TexraElement {
             ? renderIconActionButton({
                 id: `stop-${child.id}`,
                 icon: ACTION_ICON.stop,
-                label: `Stop ${child.title}`,
+                label: TASK_ACTIONS.stopNamed(child.title),
                 onClick: () =>
                   this.dispatchEvent(SessionUiEvents.stopTask(child)),
               })

@@ -65,14 +65,14 @@ interface ConversationRegionProps {
   readonly scrollback: ChatScrollback;
   readonly foreground: ForegroundSurface | undefined;
   readonly onFocusSession: (runId: RunId) => void;
-  readonly onKillRun: (run: RunView) => void;
+  readonly onStopRun: (run: RunView) => void;
 }
 
 export function ConversationRegion({
   columns,
   inputBarVisible,
   onFocusSession,
-  onKillRun,
+  onStopRun,
   footer,
   foreground,
   rows,
@@ -225,7 +225,7 @@ export function ConversationRegion({
               contentRows={panelRows - 1}
               onCancel={() => focusChildList(false)}
               onFocusRun={onFocusSession}
-              onKillRun={onKillRun}
+              onStopRun={onStopRun}
               list={list}
               activeRunId={activeRunId}
             />
