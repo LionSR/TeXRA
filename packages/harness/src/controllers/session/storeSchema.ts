@@ -503,10 +503,14 @@ export const openStore = Effect.fnUntraced(function* <E, R>(
   if (!create || filename === IN_MEMORY_STORE || !isDamaged(first.cause))
     return yield* Effect.failCause(first.cause);
   const aside = `${filename}.corrupt-${yield* Clock.currentTimeMillis}`;
-  for (const suffix of STORE_FILE_SUFFIXES) {
-    if (yield* pathExists(fs, `${filename}${suffix}`))
-      yield* fs.rename(`${filename}${suffix}`, `${aside}${suffix}`);
-  }
+  // An interrupt cannot split the files: the next open creates a store at
+  // `filename`, and SQLite discards a WAL left behind there.
+  yield* Effect.gen(function* () {
+    for (const suffix of STORE_FILE_SUFFIXES) {
+      if (yield* pathExists(fs, `${filename}${suffix}`))
+        yield* fs.rename(`${filename}${suffix}`, `${aside}${suffix}`);
+    }
+  }).pipe(Effect.uninterruptible);
   yield* Effect.logWarning(
     `Session store ${path} is damaged; it was moved to ${aside} and a fresh store opened.`,
   ).pipe(withLogChannel(CHANNEL));
