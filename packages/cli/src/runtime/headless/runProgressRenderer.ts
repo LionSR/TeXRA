@@ -31,7 +31,7 @@ import {
   runStatus,
   runStatusLabel,
 } from '@ui/copy/runStatus';
-import { retryAttemptText } from '@ui/copy/modelRetry';
+import { retryingText } from '@ui/copy/modelRetry';
 
 import {
   safeTerminalText,
@@ -273,7 +273,7 @@ class RunProgressRenderer {
 function livePhaseText(root: RunView): string | undefined {
   if (root.standing.kind === 'created') return undefined;
   if (root.retrying !== null)
-    return safeTerminalText(`Retrying ${retryAttemptText(root.retrying)}`);
+    return safeTerminalText(retryingText(root.retrying));
   if (root.standing.kind === 'running') {
     // A description is a model's or a person's text: a line break or a
     // control sequence in it would move the cursor off the status row.

@@ -17,13 +17,13 @@ import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 /** The one label of sending a failed turn again. */
 export const TRY_AGAIN = 'Try again';
 
-/** Which retry comes next and why, as a line without a clock says it. */
-export const retryAttemptText = ({
-  attempt,
-  of,
-  failure,
-}: NonNullable<RunView['retrying']>): string =>
-  `(attempt ${attempt} of ${of}): ${modelFailureReason(failure)}`;
+/** Which retry comes next and why: `Retrying in 5s (attempt 2 of 3): …`,
+ *  `when` is the countdown, on a line that has a clock. */
+export const retryingText = (
+  { attempt, of, failure }: NonNullable<RunView['retrying']>,
+  when?: string,
+): string =>
+  `Retrying ${when === undefined ? '' : `${when} `}(attempt ${attempt} of ${of}): ${modelFailureReason(failure)}`;
 
 /** What happens next, and how it is painted. */
 interface RetryNotice extends StatusLook {
@@ -43,7 +43,7 @@ export function retryNotice(
     return {
       tone: 'warning',
       glyph: 'clock',
-      text: `Retrying ${when} ${retryAttemptText(retrying)}`,
+      text: retryingText(retrying, when),
     };
   }
   if (standing.kind !== 'waiting' || standing.failed === undefined)
