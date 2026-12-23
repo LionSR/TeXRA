@@ -169,8 +169,13 @@ store's (`GLOBAL_SCHEMA`).
   (`packages/harness/src/shared/session/storeDriver.ts`): files, or a Durable
   Object, which refuses `BEGIN`, `SAVEPOINT` and most `PRAGMA`s. A setting of the
   file belongs in `packages/harness/src/platform/defaults/fileStore.ts`, never in
-  a statement a layer above it runs. After changing the DDL or a driver, run
+  a statement a layer above it runs. After changing the DDL, a driver or the
+  HTTP transport, run
   `corepack pnpm --filter @texra-ai/worldline run example:packed --runtimes`.
+- Many Durable Objects share one JavaScript process, and the platform fails a
+  fiber that one object's code resumes for another. State that fibers wait on
+  belongs to a service, not to a module, unless its key is a path: each object
+  has paths of its own.
 
 ## Tool input schemas
 

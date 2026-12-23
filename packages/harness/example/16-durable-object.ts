@@ -1,76 +1,58 @@
 /**
- * Example 16 — a session in a Cloudflare Durable Object.
+ * Example 16 — a project in a Cloudflare Durable Object.
  *
  * The object's own SQLite holds the run history (`durableObjectStore`), so a
- * later request finds it after the object was evicted or restarted. Give each
- * project an object of its own, open its session with `persistent: true`, and
- * set the `nodejs_compat` flag.
+ * run outlives the instance it began in. Cloudflare restarts an object with
+ * every deployment and whenever it moves one, without waiting for a run.
  *
- * Workers start no child process and compile no WebAssembly, so commands and
- * the `script` tool are unavailable; your own tools and the model work.
- * `_workerd.mjs` runs this file in `workerd`, the runtime Cloudflare uses.
+ * 1. `/start` sets an alarm, starts a run and answers while the run goes on.
+ * 2. `/runs` reads the same session: the object builds one `Sessions.layer`
+ *    and runs every request on it. A second one would be refused, because a
+ *    store has one holder.
+ * 3. The alarm looks at the runs every half minute. That keeps an object with
+ *    a run in memory, and on a new instance it resumes the run the last one
+ *    left: a tool that finished is not called again.
+ *
+ * Give each project an object of its own, open its session with
+ * `persistent: true`, and list the plugins that work there. Workers start no
+ * child process and compile no WebAssembly, so leave out `codemode` (with it
+ * the model is sent `script` alone) and `fileOps`, whose files would last only
+ * as long as the instance.
+ *
+ * `wrangler.jsonc` is its configuration. `_workerd.mjs` runs it in `workerd`,
+ * the runtime Cloudflare uses, and answers in the provider's place. This
+ * example lets anyone in: check who is calling before you deploy one.
  */
-import { Effect, Layer, Stream } from 'effect';
-import { responseText, Sessions } from '@texra-ai/worldline';
-import { harnessBuiltins } from '@texra-ai/worldline/builtins';
+import { Effect, ManagedRuntime, Schema } from 'effect';
+import { Sessions } from '@texra-ai/worldline';
 import {
   durableObjectStore,
   type DurableObjectStorage,
 } from '@texra-ai/worldline/cloudflare';
+import { nodePlatform } from '@texra-ai/worldline/node';
+import {
+  definePlugin,
+  defineTool,
+  executed,
+} from '@texra-ai/worldline/plugins';
+import {
+  isInterrupted,
+  isLive,
+  settingsCatalog,
+} from '@texra-ai/worldline/schemas';
 
 import { checkStoreDriver } from './_stores.ts';
-import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
-export class ProjectObject {
-  readonly #storage: DurableObjectStorage;
-
-  constructor(ctx: { readonly storage: DurableObjectStorage }) {
-    this.#storage = ctx.storage;
-  }
-
-  async fetch(request: Request): Promise<Response> {
-    const store = durableObjectStore(this.#storage);
-    if (new URL(request.url).pathname === '/check') {
-      await Effect.runPromise(
-        checkStoreDriver('/check').pipe(Effect.provide(store)),
-      );
-      return new Response('the driver holds what Worldline relies on');
-    }
-
-    const { platform, route } = await makeExampleWorkspace(
-      [{ text: 'Kept in a Durable Object.' }],
-      '/tmp',
-      store,
-    );
-    const program = Effect.gen(function* () {
-      const sessions = yield* Sessions;
-      const session = yield* sessions.open(platform.roots, {
-        persistent: true,
-      });
-      const before = yield* session.listRuns();
-      const run = yield* session.start({
-        label: 'writer',
-        system: 'Answer in one sentence.',
-        tools: [],
-        instruction: 'Where is this kept?',
-        model: route.model,
-      });
-      const text = yield* Stream.mkString(run.events.pipe(responseText));
-      const { outcome } = yield* run.result;
-      return `${text} (${outcome}, after ${before.length} earlier runs)`;
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        Sessions.layer({
-          platform,
-          plugins: harnessBuiltins,
-          client: EXAMPLE_CLIENT,
-        }).pipe(Layer.provideMerge(route.transport)),
-      ),
-    );
-    return new Response(await Effect.runPromise(program));
-  }
-}
+const countWords = defineTool({
+  name: 'count_words',
+  description: 'Count the words of a text.',
+  schema: Schema.Struct({ text: Schema.String }),
+  execute: ({ text }) =>
+    Effect.sync(() => {
+      const words = text.split(/\s+/).filter(Boolean).length;
+      return executed(`${words} words`, `Counted ${words} words`);
+    }),
+});
 
 interface Env {
   readonly PROJECTS: {
@@ -79,11 +61,123 @@ interface Env {
       readonly fetch: (request: Request) => Promise<Response>;
     };
   };
+  /** How long after one look at the runs the next one is. */
+  readonly HEARTBEAT_MS: number;
+}
+
+/** The part of the platform's `DurableObjectState` this example uses. */
+interface ObjectState {
+  readonly id: { readonly toString: () => string };
+  readonly storage: DurableObjectStorage & {
+    readonly setAlarm: (time: number) => Promise<void>;
+  };
+  readonly abort: (reason: string) => void;
+}
+
+export class ProjectObject {
+  readonly #ctx: ObjectState;
+  readonly #env: Env;
+  readonly #openSession;
+  readonly #runtime;
+
+  constructor(ctx: ObjectState, env: Env) {
+    this.#ctx = ctx;
+    this.#env = env;
+    // A path of its own: objects can share one JavaScript process.
+    const home = `/tmp/${ctx.id}`;
+    const platform = nodePlatform({
+      storageDir: `${home}/.agents`,
+      workspaceDir: home,
+      settings: settingsCatalog({ namespace: 'example-app', rows: [] }),
+      store: durableObjectStore(ctx.storage),
+    });
+    this.#runtime = ManagedRuntime.make(
+      Sessions.layer({
+        platform,
+        plugins: [definePlugin({ id: 'words', tools: [countWords] })],
+        client: { name: 'Example App', id: 'example-app' },
+      }),
+    );
+    this.#openSession = Effect.flatMap(Sessions, (sessions) =>
+      sessions.open(platform.roots, { persistent: true }),
+    );
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    const openSession = this.#openSession;
+    switch (pathname) {
+      case '/start': {
+        // First, so that nothing can end the run before it is set.
+        await this.#lookAgain();
+        const start = Effect.gen(function* () {
+          const session = yield* openSession;
+          const run = yield* session.start({
+            label: 'editor',
+            system: 'Answer in one sentence.',
+            tools: ['count_words'],
+            instruction: 'How long is my abstract? "We prove a sharp bound."',
+            model: 'anthropic/claude-sonnet-5-6',
+          });
+          return run.runId;
+        });
+        return Response.json({
+          started: await this.#runtime.runPromise(start),
+        });
+      }
+      case '/runs': {
+        const read = Effect.gen(function* () {
+          const session = yield* openSession;
+          return yield* Effect.forEach(yield* session.listRuns(), (run) =>
+            Effect.map(session.records.readConversation(run.id), (nodes) => ({
+              standing: run.standing.kind,
+              toolCalls: nodes.filter(({ kind }) => kind === 'tool-call')
+                .length,
+              answer: nodes.findLast(({ kind }) => kind === 'assistant-text'),
+            })),
+          );
+        });
+        return Response.json(await this.#runtime.runPromise(read));
+      }
+      // The two below are for `_workerd.mjs`.
+      case '/check':
+        await Effect.runPromise(
+          checkStoreDriver('/check').pipe(
+            Effect.provide(durableObjectStore(this.#ctx.storage)),
+          ),
+        );
+        return Response.json('the driver holds what Worldline relies on');
+      case '/abort':
+        this.#ctx.abort('ended mid-run');
+        return new Response();
+      default:
+        return new Response('Not found', { status: 404 });
+    }
+  }
+
+  /** The platform calls this at the time `setAlarm` gave, on a new instance
+   *  if the last one is gone. */
+  async alarm(): Promise<void> {
+    const openSession = this.#openSession;
+    const look = Effect.gen(function* () {
+      const session = yield* openSession;
+      const runs = yield* session.listRuns();
+      const interrupted = runs.filter(isInterrupted);
+      for (const run of interrupted) yield* session.resume(run.id);
+      return interrupted.length > 0 || runs.some(isLive);
+    });
+    if (await this.#runtime.runPromise(look)) await this.#lookAgain();
+  }
+
+  #lookAgain(): Promise<void> {
+    return this.#ctx.storage.setAlarm(Date.now() + this.#env.HEARTBEAT_MS);
+  }
 }
 
 export default {
+  /** One object per project, named here by the host. */
   fetch: (request: Request, { PROJECTS }: Env): Promise<Response> =>
-    PROJECTS.get(PROJECTS.idFromName(new URL(request.url).pathname)).fetch(
+    PROJECTS.get(PROJECTS.idFromName(new URL(request.url).hostname)).fetch(
       request,
     ),
 };

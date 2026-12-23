@@ -1149,7 +1149,9 @@ its title.
   `#'refuses a store of a newer schema and changes nothing'`;
   every driver: `packages/harness/example/_stores.ts#checkStoreDriver`, run on
   Node, on Bun and in a Durable Object by
-  `packages/harness/scripts/example-packed.mjs`
+  `packages/harness/scripts/example-packed.mjs`;
+  a run whose Durable Object ends mid-run, resumed by the next instance:
+  `packages/harness/example/_workerd.mjs`
 - **2.2 envelope**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'assigns a dense seq per aggregate and one commit order across them'`,
   `#'reopens at the committed ordinal and never reuses one'`,

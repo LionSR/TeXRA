@@ -1,64 +1,96 @@
 // Runs `16-durable-object.ts` in `workerd`, the runtime behind Cloudflare
-// Workers, through Miniflare: bundled as a deployment is, once, then again
-// after a restart, which must find the first run in the object's storage.
-import { rmSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+// Workers, bundled and served by wrangler as a deployment is. Two projects run
+// at once in one JavaScript process. Each is ended while it waits on the
+// model, and its alarm alone finishes the run.
+import { deepStrictEqual, rejects, strictEqual } from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 
-import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import { createTestHarness } from 'wrangler';
 
-const bundle = await build({
-  entryPoints: ['16-durable-object.ts'],
-  bundle: true,
-  write: false,
-  format: 'esm',
-  platform: 'node',
-  conditions: ['workerd'],
-  // `_support.ts` imports it under Bun alone.
-  external: ['@texra-ai/worldline/bun'],
-  logLevel: 'error',
-  // A bundled CommonJS dependency's `require` of a Node built-in.
-  banner: {
-    js: "import { createRequire } from 'node:module'; const require = createRequire('/');",
-  },
-});
-const storage = mkdtempSync(join(tmpdir(), 'texra-durable-object-'));
+import { formatAnthropicSse } from './_support.ts';
 
-/** What a fresh `workerd` over the same storage answers to `path`. */
-async function ask(path) {
-  const miniflare = new Miniflare({
-    modules: [
-      {
-        type: 'ESModule',
-        path: 'index.mjs',
-        contents: bundle.outputFiles[0].text,
-      },
-    ],
-    compatibilityDate: '2026-07-01',
-    compatibilityFlags: ['nodejs_compat'],
-    durableObjects: {
-      PROJECTS: { className: 'ProjectObject', useSQLite: true },
-    },
-    durableObjectsPersist: storage,
+const PROJECTS = ['paper', 'thesis'];
+const eachProject = (step) => Promise.all(PROJECTS.map(step));
+
+/** Whether the objects have been ended. Until then the model stays silent
+ *  once it has the tool's result. */
+let ended = false;
+
+// The harness sends what the Worker fetches through here, so this answers in
+// the provider's place.
+globalThis.fetch = async (input, init) => {
+  const request = new Request(input, init);
+  strictEqual(request.url, 'https://api.anthropic.com/v1/messages');
+  const counted = (await request.text()).includes('5 words');
+  if (counted && !ended) return new Promise(() => {});
+  const turn = counted
+    ? { text: 'The abstract has five words.' }
+    : {
+        toolCalls: [
+          { name: 'count_words', input: { text: 'We prove a sharp bound.' } },
+        ],
+      };
+  return new Response(formatAnthropicSse(turn, counted ? 1 : 0), {
+    headers: { 'content-type': 'text/event-stream' },
   });
-  try {
-    const response = await miniflare.dispatchFetch(`http://example${path}`);
-    const text = await response.text();
-    if (!response.ok) throw new Error(`${path}: ${response.status} ${text}`);
-    return text;
-  } finally {
-    await miniflare.dispose();
+};
+
+const server = createTestHarness({
+  workers: [
+    {
+      configPath: './wrangler.jsonc',
+      vars: { HEARTBEAT_MS: 500 },
+      secrets: { ANTHROPIC_API_KEY: 'example-test-key' },
+    },
+  ],
+});
+
+/** What the object of `project` answers to `path`. */
+async function ask(project, path) {
+  const response = await server.fetch(`http://${project}${path}`);
+  const text = await response.text();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${text}`);
+  return JSON.parse(text);
+}
+
+/** Ask for the project's runs until its one run is as `expected`. */
+async function runBecomes(project, expected) {
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    const runs = await ask(project, '/runs');
+    try {
+      deepStrictEqual(runs, [expected]);
+      console.log(`[16] ${project}: ${JSON.stringify(expected)}`);
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      await sleep(100);
+    }
   }
 }
 
-for (const [path, expected] of [
-  ['/check', 'the driver holds what Worldline relies on'],
-  ['/project', 'Kept in a Durable Object. (completed, after 0 earlier runs)'],
-  ['/project', 'Kept in a Durable Object. (completed, after 1 earlier runs)'],
-]) {
-  const answer = await ask(path);
-  if (answer !== expected) throw new Error(`${path} answered: ${answer}`);
-  console.log(`[16] ${answer}`);
+try {
+  await server.listen();
+  console.log(`[16] ${await ask('checks', '/check')}`);
+  await eachProject((project) => ask(project, '/start'));
+  await eachProject((project) =>
+    runBecomes(project, { standing: 'running', toolCalls: 1 }),
+  );
+  // The request that ends an object fails with it.
+  await eachProject((project) =>
+    rejects(server.fetch(`http://${project}/abort`), /ended mid-run/),
+  );
+  ended = true;
+  await eachProject((project) =>
+    runBecomes(project, {
+      standing: 'ended',
+      toolCalls: 1,
+      answer: { kind: 'assistant-text', text: 'The abstract has five words.' },
+    }),
+  );
+} catch (error) {
+  server.debug();
+  throw error;
+} finally {
+  await server.close();
 }
-rmSync(storage, { force: true, recursive: true });

@@ -8,14 +8,13 @@
  *
  * 1. Runs `checkStoreDriver` on this runtime's driver: what Worldline relies
  *    on from every driver. Point it at yours.
- * 2. Checks what a driver over files adds: a project's store has one holder,
- *    and a damaged one is moved aside, not overwritten.
+ * 2. Checks what a driver over files adds: a damaged store is moved aside, not
+ *    overwritten.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
-import { isSqlError } from 'effect/sql/SqlError';
 import { StoreDriver, type StoreLocation } from '@texra-ai/worldline';
 
 import { checkStoreDriver, holds, prepareItems } from './_stores.ts';
@@ -34,18 +33,7 @@ const program = Effect.gen(function* () {
     name: 'files.db',
     create: true,
   };
-  yield* Effect.scoped(
-    Effect.gen(function* () {
-      yield* driver.open(project, prepareItems);
-      const second = yield* Effect.flip(driver.open(project, prepareItems));
-      yield* holds(
-        'a project store that is open refuses a second holder',
-        isSqlError(second) && second.reason._tag === 'LockTimeoutError',
-      );
-    }),
-  );
-  console.log('[15] an open project store has one holder');
-
+  yield* Effect.scoped(driver.open(project, prepareItems));
   writeFileSync(join(project.directory, project.name), 'not a database');
   const { movedAside } = yield* Effect.scoped(
     driver.open(project, prepareItems),

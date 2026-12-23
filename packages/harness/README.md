@@ -113,7 +113,7 @@ return judge.response;
 
 - It is version 0.x, so the API and the stored format can still change.
 - It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later.
-- Under Bun 1.4 or later, install `@effect/sql-sqlite-bun` and pass `nodePlatform` the `store` from `@texra-ai/worldline/bun`. In a Cloudflare Durable Object, install `@effect/sql-sqlite-do` and pass the one from `@texra-ai/worldline/cloudflare`: commands and the `script` tool do not run there. [Two examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) show both, and how to check a store of your own.
+- It also runs [on Bun and in a Cloudflare Durable Object](https://texra.ai/api/runtimes), where an agent has no commands and no `script`.
 - One process can have a project open at a time.
 - A session is saved only when you open it with `persistent: true`. Without it, runs stay in memory and end with your program.
 - It keeps its data in `storageDir` and leaves your other files alone.

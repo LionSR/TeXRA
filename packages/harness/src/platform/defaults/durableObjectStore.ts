@@ -1,21 +1,33 @@
 /**
  * Stores kept in a Cloudflare Durable Object's SQLite database.
  *
- * The object is the lock: the platform runs one instance of it, so nothing
- * else can hold or write its store. It has one database, which holds the
- * application's state and one project's history side by side (the two schemas
- * share only `current_value`, whose families differ), and no database in
- * memory.
+ * The platform runs one instance of an object, so no other process can hold or
+ * write its stores; within the instance, each store has one holder at a time
+ * (`HOLDERS`). The object has one database, which holds the application's
+ * state and one project's history side by side (the two schemas share only
+ * `current_value`, whose families differ), and no database in memory.
  */
 import * as SqliteClient from '@effect/sql-sqlite-do/SqliteClient';
-import { type Context, Effect, Exit, Layer, PlatformError } from 'effect';
+import {
+  Cause,
+  type Context,
+  Effect,
+  Exit,
+  Layer,
+  PlatformError,
+} from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
-import { classifySqliteError, SqlError } from 'effect/sql/SqlError';
+import {
+  classifySqliteError,
+  LockTimeoutError,
+  SqlError,
+} from 'effect/sql/SqlError';
 
 import {
   type OpenedStore,
   StoreCheckFailed,
   StoreDriver,
+  type StoreLocation,
   type StoreSql,
 } from '@shared/session/storeDriver';
 
@@ -35,11 +47,35 @@ export interface DurableObjectStorage {
 /** Thrown inside `transactionSync`, which rolls back on a throw alone. */
 const ROLL_BACK = new Error('The transaction was rolled back.');
 
+/** What `body` came to in the call that ran it. One that suspends is a
+ *  defect, and is interrupted there: resumed later, its statements would each
+ *  commit on their own, outside the transaction that was rolled back. */
+const runInTurn = <A, E, R>(
+  context: Context.Context<R>,
+  body: Effect.Effect<A, E, R>,
+): Exit.Exit<A, E> => {
+  const exit = Effect.runSyncExitWith(context)(body);
+  if (Exit.isFailure(exit))
+    for (const reason of exit.cause.reasons)
+      if (Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect))
+        reason.defect.fiber.interruptUnsafe();
+  return exit;
+};
+
+/** A callback of `afterCommit` cannot fail the transaction it follows, which
+ *  is committed, or keep the next one from running. */
+const runAfterCommit = (effect: Effect.Effect<void>): Effect.Effect<void> =>
+  Effect.ignoreCause(effect, {
+    log: 'Unhandled',
+    message: 'A callback of afterCommit failed',
+  });
+
 /**
  * Transactions through `transactionSync`, the one form the platform gives that
  * ends in the turn it began: it refuses `BEGIN` and `SAVEPOINT`, and the
- * `storage.transaction` Effect's client uses is asynchronous. A body that
- * suspends is a defect, and rolls back.
+ * `storage.transaction` Effect's client uses is asynchronous. As with that
+ * client, an interruption cannot come between a commit and what `afterCommit`
+ * registered for it.
  */
 function transactions(
   storage: DurableObjectStorage,
@@ -52,7 +88,7 @@ function transactions(
       Effect.contextWith((context: Context.Context<never>) => {
         const run = Effect.provideContext(effect, context as never);
         return Effect.suspend(() => {
-          if (level === null) return run;
+          if (level === null) return runAfterCommit(run);
           level.push(run);
           return Effect.void;
         });
@@ -66,7 +102,7 @@ function transactions(
           let exit: Exit.Exit<A, E> | undefined;
           try {
             storage.transactionSync(() => {
-              exit = Effect.runSyncExitWith(context)(body);
+              exit = runInTurn(context, body);
               if (Exit.isFailure(exit)) throw ROLL_BACK;
             });
           } catch (cause) {
@@ -89,11 +125,47 @@ function transactions(
             outer.push(...own);
             return exit;
           }
-          return Effect.andThen(Effect.all(own, { discard: true }), exit);
+          return Effect.andThen(
+            Effect.forEach(own, runAfterCommit, { discard: true }),
+            exit,
+          );
         }),
-      ),
+      ).pipe(Effect.uninterruptible),
   };
 }
+
+/**
+ * The kinds of store open on each object's storage. A project's store open
+ * twice would have two writers, each taking the other's live runs for
+ * interrupted ones, and the application's would not see the other's writes.
+ * SQLite's lock says so between the connections of a file; an object has one
+ * connection. An evicted object leaves nothing here: its next instance has a
+ * storage of its own.
+ */
+const HOLDERS = new WeakMap<DurableObjectStorage, Set<StoreLocation['kind']>>();
+
+/** Hold the store of `kind` until the scope closes; busy while it is held. */
+const hold = (storage: DurableObjectStorage, kind: StoreLocation['kind']) =>
+  Effect.acquireRelease(
+    Effect.suspend(() => {
+      const held = HOLDERS.get(storage) ?? new Set();
+      if (held.has(kind))
+        return Effect.fail(
+          new SqlError({
+            reason: new LockTimeoutError({
+              message: `This Durable Object already has its ${kind} store open`,
+              operation: 'open',
+              cause: new Error(
+                'Build one `Sessions.layer` for the object and run every request on it.',
+              ),
+            }),
+          }),
+        );
+      HOLDERS.set(storage, held.add(kind));
+      return Effect.succeed(held);
+    }),
+    (held) => Effect.sync(() => held.delete(kind)),
+  );
 
 /** The stores the object holds, one of each kind, by the directory each was
  *  opened under, and their schema stamps: a file keeps its stamp in
@@ -107,7 +179,7 @@ const STORES = `CREATE TABLE IF NOT EXISTS store (
 /**
  * The driver over one object's `ctx.storage`, which `nodePlatform` takes as
  * its `store`. Give the harness an object of its own: its tables have plain
- * names (`event`, `store`), and the platform refuses a value over 2 MB.
+ * names (`event`, `store`), and the platform refuses a value over 8 MB.
  */
 export const durableObjectStore = (
   storage: DurableObjectStorage,
@@ -132,6 +204,7 @@ export const durableObjectStore = (
                 'A Durable Object has no store in memory: open the session with `persistent: true`.',
             });
           const { kind, directory, create } = location;
+          yield* hold(storage, kind);
           yield* sql.unsafe(STORES);
           const stored = sql
             .unsafe<{ directory: string; version: number }>(

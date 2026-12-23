@@ -402,7 +402,7 @@ function sessionsLayer(
             Effect.map(withMap(openSession({ ...options, roots })), handle),
           close: (roots: WorkspaceRoots) => withMap(closeSession(roots)),
           closeAll,
-          list: Effect.map(ScopedCache.values(map), (entries) =>
+          list: Effect.map(ScopedCache.values(map.sessions), (entries) =>
             entries.map(({ context }) => handle(context)),
           ),
           projectRuns: (query: ProjectRunQuery = {}) =>

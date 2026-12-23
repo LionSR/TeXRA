@@ -3,7 +3,8 @@
  * and it fails with the first thing that does not hold. `15-store-drivers.ts`
  * runs it on Node and Bun, and `16-durable-object.ts` in a Durable Object.
  */
-import { Effect, PlatformError } from 'effect';
+import { Effect, PlatformError, References, Result } from 'effect';
+import { isSqlError } from 'effect/sql/SqlError';
 import {
   StoreDriver,
   type StoreClient,
@@ -15,13 +16,21 @@ export const holds = (what: string, ok: boolean): Effect.Effect<void> =>
   ok ? Effect.void : Effect.die(new Error(`The driver does not hold: ${what}`));
 
 /** One table and its stamp, created once. */
-export const prepareItems = Effect.fnUntraced(function* (client: StoreClient) {
-  if ((yield* client.stamp) === 7) return;
-  yield* client.sql.unsafe(
-    'CREATE TABLE item (id INTEGER PRIMARY KEY, name TEXT NOT NULL, data BLOB) STRICT',
-  );
-  yield* client.setStamp(7);
-});
+const prepareTable = (table: string) =>
+  Effect.fnUntraced(function* (client: StoreClient) {
+    if ((yield* client.stamp) === 7) return;
+    yield* client.sql.unsafe(
+      `CREATE TABLE ${table} (id INTEGER PRIMARY KEY, name TEXT NOT NULL, data BLOB) STRICT`,
+    );
+    yield* client.setStamp(7);
+  });
+export const prepareItems = prepareTable('item');
+/** A table of its own: a driver may keep a project's store and the global one
+ *  in one database, and Worldline's two schemas allow it. */
+const prepareNotes = prepareTable('note');
+
+const isBusy = (error: unknown): boolean =>
+  isSqlError(error) && error.reason._tag === 'LockTimeoutError';
 
 /** Check the driver in context with stores of its own under `directory`,
  *  where none may exist yet. */
@@ -116,6 +125,31 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
         'a statement SQLite refuses fails',
         duplicate._tag === 'Failure' && (yield* names) === 'kept,nested',
       );
+
+      const committed = yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* add(5, 'committed');
+            yield* sql.afterCommit(Effect.die(new Error('a failed callback')));
+            yield* after('next');
+          }),
+        )
+        .pipe(
+          Effect.exit,
+          Effect.provideService(References.MinimumLogLevel, 'None'),
+        );
+      yield* holds(
+        'a failed afterCommit callback fails neither the transaction nor the next callback',
+        committed._tag === 'Success' && ran.at(-1) === 'next',
+      );
+
+      const second = yield* driver
+        .open(project, prepareItems)
+        .pipe(Effect.scoped, Effect.flip);
+      yield* holds(
+        'an open project store refuses a second holder as busy',
+        isBusy(second),
+      );
     }),
   );
 
@@ -134,6 +168,36 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
       yield* holds(
         'a reopened store keeps its rows, and a blob reads back as a Uint8Array',
         row?.data instanceof Uint8Array && row.data.join() === blob.join(),
+      );
+    }),
+  );
+
+  const global: StoreLocation = {
+    kind: 'global',
+    directory: `${directory}/global`,
+    name: 'check-global.db',
+    create: true,
+  };
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const { sql, foreignWrites } = yield* driver.open(global, prepareNotes);
+      const other = yield* Effect.result(driver.open(global, prepareNotes));
+      if (foreignWrites === null)
+        return yield* holds(
+          'a global store that reports no foreign writes refuses a second holder as busy',
+          Result.isFailure(other) && isBusy(other.failure),
+        );
+      const before = yield* foreignWrites;
+      yield* sql.unsafe("INSERT INTO note VALUES (1, 'own', NULL)");
+      yield* holds(
+        'foreignWrites does not change with a write of its own',
+        (yield* foreignWrites) === before,
+      );
+      const { sql: foreign } = yield* Effect.fromResult(other);
+      yield* foreign.unsafe("INSERT INTO note VALUES (2, 'foreign', NULL)");
+      yield* holds(
+        'foreignWrites changes once another holder wrote',
+        (yield* foreignWrites) !== before,
       );
     }),
   );

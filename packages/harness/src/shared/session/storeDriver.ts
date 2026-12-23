@@ -18,7 +18,9 @@ import type { SqlClient } from 'effect/sql/SqlClient';
 import type { SessionStoreMovedAside } from './database';
 
 /** The part of Effect's SQL client the stores run on. `withTransaction`
- *  nests, and takes the write lock before its body's first statement. */
+ *  nests, and takes the write lock before its body's first statement. A
+ *  callback of `afterCommit` that fails is logged: the transaction it follows
+ *  is committed, and the next callback still runs. */
 export type StoreSql = Pick<
   SqlClient,
   'unsafe' | 'withTransaction' | 'afterCommit'
@@ -77,7 +79,10 @@ export class StoreDriver extends Context.Service<
     /**
      * Open the store at `location`, or a new one in memory that ends with the
      * scope, and bring it to its schema with `prepare`. A store another
-     * process holds fails as {@link isBusy}.
+     * process holds fails as {@link isBusy}, and so does a project's store
+     * already open in this one. A driver may keep both kinds in one database:
+     * the only table their schemas share is `current_value`, with different
+     * keys in each.
      */
     readonly open: <E>(
       location: StoreLocation | 'memory',

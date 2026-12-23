@@ -53,7 +53,10 @@ export interface ScriptedTurn {
   readonly refuse?: number;
 }
 
-function formatAnthropicSse(step: ScriptedTurn, turnIndex: number): string {
+export function formatAnthropicSse(
+  step: ScriptedTurn,
+  turnIndex: number,
+): string {
   const events: Array<Record<string, unknown>> = [
     {
       type: 'message_start',

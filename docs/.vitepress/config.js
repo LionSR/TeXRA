@@ -17,6 +17,7 @@ const apiSidebar = [
       { text: 'Live views', link: '/api/views-and-transcripts' },
       { text: 'Tools and scripts', link: '/api/plugins-and-codemode' },
       { text: 'Models', link: '/api/model-layer' },
+      { text: 'Bun and Cloudflare', link: '/api/runtimes' },
     ],
   },
   {

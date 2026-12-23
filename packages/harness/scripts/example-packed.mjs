@@ -7,10 +7,10 @@
 // `TEXRA_ACCEPTANCE_OUT` (by default a new directory in
 // `.agents/docs/evidence/<date>-harness-real-model/`). With `--runtimes`, the
 // ladder then runs again under Bun, and the Durable Object example in
-// `workerd`, both installed into the consumer alone. The consumer is a
-// temporary directory outside the repository: from inside it, Node and
-// TypeScript would walk up into the workspace's node_modules and find a
-// package or a type the tarballs do not declare.
+// `workerd` through wrangler, both installed into the consumer alone. The
+// consumer is a temporary directory outside the repository: from inside it,
+// Node and TypeScript would walk up into the workspace's node_modules and find
+// a package or a type the tarballs do not declare.
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
@@ -29,7 +29,7 @@ import { parseArgs } from 'node:util';
 import { packSdk } from './pack-sdk.mjs';
 
 /** What `--runtimes` runs the example on beside Node. */
-const RUNTIMES = ['bun@1.5.0', 'miniflare@4.20260730.0', 'esbuild@0.28.2'];
+const RUNTIMES = ['bun@1.5.0', 'wrangler@4.177.0'];
 
 const packageRoot = join(import.meta.dirname, '..');
 const {
@@ -65,7 +65,7 @@ const run = (command, args, cwd) => {
 
 const exampleDir = join(packageRoot, 'example');
 for (const file of readdirSync(exampleDir)) {
-  if (/\.(?:ts|mjs|json)$/.test(file)) {
+  if (/\.(?:ts|mjs|jsonc?)$/.test(file)) {
     copyFileSync(join(exampleDir, file), join(consumer, file));
   }
 }
@@ -136,6 +136,8 @@ if (acceptance) {
     );
     // `--bun` runs each `node` of the script as Bun.
     run('npx', ['bun', '--bun', 'run', 'start'], consumer);
+    run('npx', ['bun', '--bun', '_web-fetch.ts'], consumer);
+    process.env.WRANGLER_SEND_METRICS = 'false';
     run('npm', ['run', 'start:workerd'], consumer);
   }
 }

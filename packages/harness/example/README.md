@@ -55,10 +55,10 @@ Each run writes its evidence (`_evidence.ts`) to a new directory, `.agents/docs/
 
 ## How `scripts/example-packed.mjs` runs
 
-1. Copies `package.json`, `tsconfig.json`, `_support.ts`, `acceptance.ts` with `_evidence.ts`, `_stores.ts`, `_workerd.mjs` and `01-*.ts`..`16-*.ts` into a temporary directory outside the repository.
+1. Copies `package.json`, `tsconfig.json`, `wrangler.jsonc`, the examples and the files they share (`_*.ts`, `_workerd.mjs`, `acceptance.ts`) into a temporary directory outside the repository.
 2. Packs `@texra-ai/llm` and `@texra-ai/worldline` into that directory as `llm.tgz` and `harness.tgz` (`scripts/pack-sdk.mjs`; a release passes the pair it is about to publish instead), and `npm pack acme-notes/` as `acme-notes.tgz`.
 3. Runs `npm install --no-audit --no-fund` (plain `node_modules`, no workspace lockfile).
 4. Runs `tsc -p` with `strict: true`, `moduleResolution: "nodenext"`, and `skipLibCheck: false`.
-5. Runs `npm start` (executing `01` through `15` in order), or with `--acceptance` `node acceptance.ts`. With `--runtimes` it then installs Bun, Miniflare and esbuild into that directory, runs `01` through `15` again under Bun and `16` in `workerd`. It removes the temporary directory on success.
+5. Runs `npm start` (executing `01` through `15` in order), or with `--acceptance` `node acceptance.ts`. With `--runtimes` it then installs Bun and wrangler into that directory, runs `01` through `15` and `_web-fetch.ts` under Bun, and `16` in `workerd`. It removes the temporary directory on success.
 
 The repository's `npm run typecheck` also checks these files against the declarations the build writes, so a change that breaks an example fails before a push.
