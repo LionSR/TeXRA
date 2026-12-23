@@ -20,7 +20,7 @@
   "activationEvents": [
     "onStartupFinished"
   ],
-  "main": "./dist/extension.js",
+  "main": "./dist/extension.mjs",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,

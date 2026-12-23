@@ -1,27 +1,17 @@
 // Node imports
-import { createServer } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
 import { afterAll, beforeAll, expect, vi } from 'vitest';
 
-import { fetch as undiciFetch } from 'undici';
-
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { SessionGraph } from '@test/support/testKernel';
 import { WebFetchTool } from '@builtins/web/WebFetchTool';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
-// The tool connects through undici's own `fetch`; the real one stays the
-// default, and a test stubs one response.
-vi.mock('undici', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('undici')>();
-  return { ...actual, fetch: vi.fn(actual.fetch) };
-});
-
-// The dispatcher reads the proxy environment once, so clear what the shell
-// may export before the first fetch; a test that wants a proxy stubs its own.
+// Clear what the shell may export; a test that wants a proxy stubs its own.
 const PROXY_ENV = [
   'http_proxy',
   'HTTP_PROXY',
@@ -33,6 +23,24 @@ const PROXY_ENV = [
 function clearProxyEnv() {
   for (const name of PROXY_ENV) vi.stubEnv(name, undefined);
 }
+
+/**
+ * A local HTTP proxy that answers every request itself with `answer`; its
+ * URL. undici sends a plain http:// URL to an HTTP proxy in absolute form
+ * (`GET http://host/`), so no request leaves this machine.
+ */
+const servingProxy = Effect.fnUntraced(function* (answer: RequestListener) {
+  const proxy = createServer(answer);
+  yield* Effect.acquireRelease(
+    Effect.callback<void>((resume) => {
+      proxy.listen(0, '127.0.0.1', () => resume(Effect.void));
+    }),
+    () => Effect.sync(() => proxy.close()),
+  );
+  // cast: a server listening on a TCP port has an address record.
+  const { port } = proxy.address() as AddressInfo;
+  return `http://127.0.0.1:${port}`;
+});
 
 layer(SessionGraph.hosted)('WebFetchTool', (it) => {
   beforeAll(clearProxyEnv);
@@ -66,73 +74,69 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
 
   it.effect('rejects a redirect from a public host to a private address', () =>
     Effect.gen(function* () {
-      // The metadata address a cloud instance serves credentials from.
-      const fetchStub = vi.mocked(undiciFetch).mockClear();
-      fetchStub.mockResolvedValueOnce(
-        // cast: Node's global Response is undici's; only the declared types differ.
-        new Response(null, {
-          status: 302,
-          headers: { Location: 'http://169.254.169.254/latest/meta-data/' },
-        }) as unknown as Awaited<ReturnType<typeof undiciFetch>>,
-      );
+      const requested: (string | undefined)[] = [];
+      const HTTP_PROXY = yield* servingProxy((request, response) => {
+        requested.push(request.url);
+        // The metadata address a cloud instance serves credentials from.
+        response
+          .writeHead(302, {
+            Location: 'http://169.254.169.254/latest/meta-data/',
+          })
+          .end();
+      });
 
       const error = yield* WebFetchTool.call({
         url: 'http://93.184.216.34/',
-      }).pipe(Effect.flip, Effect.provide(nativeToolTestLayer()));
+      }).pipe(
+        Effect.flip,
+        Effect.provideService(ProjectEnvironment, { HTTP_PROXY }),
+        Effect.provide(nativeToolTestLayer()),
+      );
 
       expect(error.message).toMatch(/cannot fetch/i);
-      expect(fetchStub).toHaveBeenCalledTimes(1);
+      expect(requested).toEqual(['http://93.184.216.34/']);
     }),
   );
 
   // With only HTTPS_PROXY set, an http:// URL connects directly; the guard
-  // must hold on that path too. An agent reads the environment once, when it
-  // is built, and `HttpAgents` keeps it; a fresh module brings a fresh
-  // `HttpAgents` default, so the agent is built again under the stubbed proxy.
+  // must hold on that path too.
   it.effect('rejects localhost over a direct path while a proxy is set', () =>
     Effect.gen(function* () {
       vi.stubEnv('HTTPS_PROXY', 'http://192.0.2.1:3128');
-      vi.resetModules();
-      const { WebFetchTool: proxied } = yield* Effect.promise(
-        () => import('@builtins/web/WebFetchTool'),
-      );
 
-      const error = yield* proxied
-        .call({ url: 'http://localhost/' })
-        .pipe(Effect.flip, Effect.provide(nativeToolTestLayer()));
+      const error = yield* WebFetchTool.call({
+        url: 'http://localhost/',
+      }).pipe(Effect.flip, Effect.provide(nativeToolTestLayer()));
 
       expect(error.message).toMatch(/cannot fetch/i);
     }).pipe(Effect.ensuring(Effect.sync(clearProxyEnv))),
   );
 
   // A project's `.env` proxy carries its `web_fetch` traffic as it carries
-  // its model traffic. undici sends a plain http:// URL to an HTTP proxy in
-  // absolute form (`GET http://host/`), and the proxy answers it itself, so
-  // the page reaches the tool only through it.
-  it.effect('fetches through the proxy a project .env names', () =>
+  // its model traffic, and so does one the process's environment gains after
+  // its first request, as the service's does from the login shell.
+  it.effect.each([
+    { from: 'a project .env names', project: true },
+    { from: 'the environment gained after the first fetch', project: false },
+  ])('fetches through the proxy $from', ({ project }) =>
     Effect.gen(function* () {
-      const proxy = createServer((_request, response) => {
+      const HTTP_PROXY = yield* servingProxy((_request, response) => {
         response.setHeader('content-type', 'text/plain');
-        response.end('served by the project proxy');
+        response.end('served by the proxy');
       });
-      yield* Effect.acquireRelease(
-        Effect.callback<void>((resume) => {
-          proxy.listen(0, '127.0.0.1', () => resume(Effect.void));
-        }),
-        () => Effect.sync(() => proxy.close()),
-      );
-      const { port } = proxy.address() as AddressInfo;
+      if (!project) vi.stubEnv('HTTP_PROXY', HTTP_PROXY);
 
       const result = yield* WebFetchTool.call({
         url: 'http://93.184.216.34/',
       }).pipe(
-        Effect.provideService(ProjectEnvironment, {
-          HTTP_PROXY: `http://127.0.0.1:${port}`,
-        }),
+        Effect.provideService(
+          ProjectEnvironment,
+          project ? { HTTP_PROXY } : {},
+        ),
         Effect.provide(nativeToolTestLayer()),
       );
 
-      expect(JSON.stringify(result)).toContain('served by the project proxy');
-    }),
+      expect(JSON.stringify(result)).toContain('served by the proxy');
+    }).pipe(Effect.ensuring(Effect.sync(clearProxyEnv))),
   );
 });

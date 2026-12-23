@@ -54,7 +54,7 @@ import {
   type ToolEntry,
 } from '@tools/catalogEntries';
 
-import { acquireMcpServer, type LoadedPluginTools } from './mcpServer';
+import type { LoadedPluginTools } from './mcpServer';
 
 const McpConfigFileSchema = Schema.Struct({
   mcpServers: Schema.Record(Schema.String, Schema.Unknown),
@@ -259,7 +259,11 @@ export const projectServers = Effect.fnUntraced(function* (
   // pool, so the next holder starts it again.
   const servers: RcMap.RcMap<ServerKey, LoadedPluginTools> = yield* RcMap.make({
     lookup: (key: ServerKey) =>
-      acquireMcpServer(key.plugin.config).pipe(
+      // The MCP client and its protocol schemas load with the first server.
+      Effect.promise(() => import('./mcpServer.js')).pipe(
+        Effect.flatMap(({ acquireMcpServer }) =>
+          acquireMcpServer(key.plugin.config),
+        ),
         Effect.provideService(ChildProcessSpawner, spawner),
         Effect.tap(({ exited = Effect.never }) =>
           // Forked again in the pool's scope: the eviction can close the

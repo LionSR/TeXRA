@@ -225,7 +225,7 @@ const PermissionRequestSchema = Schema.Struct({
     Schema.Struct({ optionId: Schema.String, kind: Schema.String }),
   ),
 });
-const decodePermissionRequest = Schema.decodeUnknownOption(
+const decodePermissionRequest = Schema.decodeUnknownResult(
   PermissionRequestSchema,
 );
 
@@ -308,6 +308,7 @@ function runTurn(
     // An update names only the fields that changed, so each call's card is
     // built from everything said about it so far.
     const calls = new Map<string, ToolCallUpdate>();
+    // What the agent asked to do and was not let: a line of the result each.
     const refused: string[] = [];
 
     // The agent's one request: may it run this tool call.
@@ -316,8 +317,20 @@ function runTurn(
       params: unknown,
     ): Effect.fn.Return<Option.Option<unknown>> {
       if (method !== 'session/request_permission') return Option.none();
-      const request = Option.getOrUndefined(decodePermissionRequest(params));
-      const call = request?.toolCall;
+      const cancel = (reason: string) => {
+        refused.push(reason);
+        return Effect.as(
+          logger.warn(reason),
+          Option.some({ outcome: { outcome: 'cancelled' } }),
+        );
+      };
+      const request = decodePermissionRequest(params);
+      if (Result.isFailure(request))
+        return yield* cancel(
+          `Antigravity asked for permission in a form TeXRA cannot read, so the request was cancelled. ${request.failure.message}`,
+        );
+      const { toolCall: call, options } = request.success;
+      const title = call.title ?? 'a tool';
       const delegated =
         launch.mcp &&
         isMcpCall(call) &&
@@ -325,10 +338,13 @@ function runTurn(
         launch.mcp.tools.includes(call.rawInput.ToolName);
       const allowed = launch.autoApproved || delegated;
       const wanted = allowed ? 'allow_once' : 'reject_once';
-      const option = request?.options.find(({ kind }) => kind === wanted);
+      const option = options.find(({ kind }) => kind === wanted);
+      if (allowed && !option)
+        return yield* cancel(
+          `Antigravity asked to run "${title}" but offered no way to allow it once, so the request was cancelled.`,
+        );
       if (!allowed) {
-        const title = request?.toolCall.title ?? 'a tool';
-        refused.push(title);
+        refused.push(`Refused, as this launch was not auto-approved: ${title}`);
         yield* logger.warn(
           `Antigravity asked to run "${title}" and was refused: this launch was not auto-approved.`,
         );
@@ -522,9 +538,7 @@ function runTurn(
         ...(stopReason === 'end_turn'
           ? []
           : [`The turn stopped early: ${stopReason}.`]),
-        ...refused.map(
-          (title) => `Refused, as this launch was not auto-approved: ${title}`,
-        ),
+        ...refused,
       ],
     });
   }).pipe(Effect.scoped);

@@ -39,7 +39,11 @@ interface ElectronPlatformInitResult {
 
 export const initializeElectronPlatform = Effect.fn(
   'initializeElectronPlatform',
-)(function* (mainDir: string) {
+)(function* (
+  mainDir: string,
+  /** The user's login-shell variables, being read already. */
+  loginShell: Effect.Effect<Readonly<Record<string, string>>, Error>,
+) {
   // Desktop's memory/history/executions data root: shared with the CLI's
   // `~/.texra` so a workspace worked on from both hosts shows one history.
   const dataRoot = defaultNodeStorageRoot();
@@ -81,8 +85,9 @@ export const initializeElectronPlatform = Effect.fn(
     ProcessServices
   > = Effect.gen(function* () {
     // A Dock- or Finder-launched app inherits a minimal environment, so it
-    // reads the user's login shell first, before any command runs.
-    yield* adoptLoginShellEnvironment().pipe(
+    // takes the user's login shell's first, before any command runs.
+    yield* loginShell.pipe(
+      Effect.flatMap(adoptLoginShellEnvironment),
       Effect.catch((error) =>
         Effect.logWarning(
           `${error.message}; commands run with the PATH the app was started with, plus TeXRA's own tool directories`,

@@ -5,9 +5,8 @@
 // HTML, and a text-mode math engine would only obscure the source. `$…$`
 // blocks fall through as plain markdown text (dim).
 //
-// The fence highlighter delegates to `cli-highlight`, which uses the same
-// `highlight.js` grammars the webview already pulls — keeping fence rendering
-// consistent between hosts without dragging the HTML wrapper through.
+// The fence highlighter prints the spans `highlightSpans` marks, the ones the
+// webviews style, in terminal colors.
 //
 // Model text carries HTML now and then (`<strong>`, `<br>`, `<p>`, …). The
 // terminal prints text, never HTML, so unlike the webview it lets markdown-it
@@ -17,7 +16,6 @@
 
 import { Array as Arr, Number as Num } from 'effect';
 import Table from 'cli-table3';
-import { highlight, supportsLanguage } from 'cli-highlight';
 import { LRUCache } from 'lru-cache';
 import MarkdownIt, {
   type RendererRule,
@@ -26,7 +24,7 @@ import MarkdownIt, {
 } from 'markdown-it';
 import stringWidth from 'string-width';
 
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { highlightSpans } from '@ui/highlighting/highlightCode';
 import { colorer } from '@cli/runtime/terminal/style';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
@@ -74,25 +72,73 @@ function ansiMarkdownStyle(colorEnabled: boolean): AnsiMarkdownStyle {
   };
 }
 
+/** The color of each highlight.js class that has one; text in any other
+ *  keeps the color around it. */
+const TOKEN_FORMAT: Readonly<Record<string, Parameters<typeof colorer>[0]>> =
+  Object.freeze({
+    'hljs-keyword': 'blue',
+    'hljs-literal': 'blue',
+    'hljs-name': 'blue',
+    'hljs-title class_': 'blue',
+    'hljs-attr': 'cyan',
+    'hljs-built_in': 'cyan',
+    'hljs-type': 'cyan',
+    'hljs-title function_': 'yellow',
+    'hljs-number': 'green',
+    'hljs-comment': 'green',
+    'hljs-doctag': 'green',
+    'hljs-addition': 'green',
+    'hljs-string': 'red',
+    'hljs-regexp': 'red',
+    'hljs-deletion': 'red',
+    'hljs-meta': 'gray',
+    'hljs-tag': 'gray',
+    'hljs-emphasis': 'italic',
+    'hljs-strong': 'bold',
+    'hljs-link': 'underline',
+  });
+
+/** The parts of highlight.js's output: a span's start, its end, the text. */
+const SPAN_PARTS = /<span class="([^"]*)">|<\/span>|([^<]+)/g;
+/** The characters highlight.js escapes in that text. */
+const ESCAPED: Readonly<Record<string, string>> = Object.freeze({
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#x27;': "'",
+});
+
 function highlightForTui(
   code: string,
   lang: string,
   style: AnsiMarkdownStyle,
 ): string {
   const trimmed = code.replace(/\n+$/, '');
-  if (!style.enabled) return trimmed;
-  if (lang && supportsLanguage(lang)) {
-    try {
-      return highlight(trimmed, { language: lang, ignoreIllegals: true });
-    } catch (error) {
-      // The frame is the only surface the TUI has (its log sink is silent
-      // while Ink owns the screen), so the fallback carries its own notice.
-      return `${style.gray(trimmed)}\n${style.dim(
-        `[syntax highlighting failed for ${lang}; shown as plain text: ${toErrorMessage(error)}]`,
-      )}`;
+  const spans = style.enabled ? highlightSpans(trimmed, lang) : null;
+  if (spans === null) return style.gray(trimmed);
+  const plain = (text: string) => text;
+  const colors = [plain];
+  let out = '';
+  for (const [, token, text] of spans.matchAll(SPAN_PARTS)) {
+    const color = colors.at(-1) ?? plain;
+    if (text !== undefined)
+      // Each line on its own: a color left open would run into the gutter.
+      out += text
+        .replaceAll(
+          /&(?:amp|lt|gt|quot|#x27);/g,
+          (escaped) => ESCAPED[escaped] ?? escaped,
+        )
+        .split('\n')
+        .map((line) => (line === '' ? '' : color(line)))
+        .join('\n');
+    else if (token === undefined) colors.pop();
+    else {
+      const format = TOKEN_FORMAT[token];
+      colors.push(format === undefined ? color : colorer(format, true));
     }
   }
-  return style.gray(trimmed);
+  return out;
 }
 
 type ColumnAlign = 'left' | 'center' | 'right';

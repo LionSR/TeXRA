@@ -49,7 +49,7 @@ extraResources:
   - from: ../extension/serve
     to: serve
     filter:
-      - texra-serve.mjs
+      - '*.mjs'
 mac:
   category: public.app-category.productivity
   icon: build/icon.icns

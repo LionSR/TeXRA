@@ -30,6 +30,7 @@ import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewM
 import { THEORY_MODULES, THEORY_PROGRAMS } from './theory/programs';
 
 // Local file imports
+import type { InstallCommands } from './agentCli/availabilityProbes';
 import { CODING_AGENT_PLUGINS } from './agentCli/externalAgents';
 import { InlineCommentTool } from './comment/InlineCommentTool';
 import { DiagnosticsTool } from './DiagnosticsTool';
@@ -55,10 +56,13 @@ interface ToolPluginSetup {
    * The install and sign-in steps the card offers, in order: the guide, a
    * command the dashboard runs in a terminal to install the tool or sign
    * the user in, a VS Code extension (offered only where an editor is),
-   * the install page. A plugin whose install command depends on a probe
-   * declares this as a getter, so the probe runs when the card is read.
+   * the install page. An install step names its command for each platform;
+   * the page that shows the card picks this machine's.
    */
-  readonly actions: readonly ToolInstallAction[];
+  readonly actions: readonly (
+    | Exclude<ToolInstallAction, { kind: 'install' }>
+    | { readonly kind: 'install'; readonly commands: InstallCommands }
+  )[];
   readonly configNotes?: string;
 }
 

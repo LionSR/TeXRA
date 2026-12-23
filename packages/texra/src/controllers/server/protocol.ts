@@ -9,7 +9,8 @@
  * class its handler failed with.
  *
  * - `service.hello`: the handshake; a client compares `protocol` (the
- *   digest of the procedure shapes and project store format, {@link PROTOCOL})
+ *   digest of the procedure shapes and project store format,
+ *   {@link protocolDigest})
  *   with its own.
  * - `service.stop`: stop now (`drain: false`), or stop taking new work and
  *   exit once the running tasks end (`drain: true`, the upgrade path).
@@ -70,6 +71,7 @@ import {
   SessionViewInputSchema,
 } from '@texra-ai/worldline/transcript';
 import { Internal } from '@texra/shared/session/bridgeErrors';
+import { RelayedViewInputSchema } from '@texra/shared/session/sessionFrames';
 import { ExpectedFileSchema } from '@texra/controllers/session/projectFileWrite';
 import {
   HostCapabilitySchema,
@@ -97,7 +99,7 @@ export const WATCH_END_DEADLINE = '5 seconds';
 
 /** What `service.hello` and `texra service status` report. */
 export const ServiceInfoSchema = Schema.Struct({
-  /** The protocol the service speaks: {@link PROTOCOL}'s digest. */
+  /** The protocol the service speaks: {@link protocolDigest}. */
   protocol: Schema.NonEmptyString,
   /** The build that is serving: the package version. */
   version: Schema.String,
@@ -214,7 +216,7 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('task.watch', {
     // `workspace` names the project.
     payload: { workspace, subscribe: SessionSubscriptionSchema },
-    success: SessionViewInputSchema,
+    success: RelayedViewInputSchema,
     error: TaskFailed,
     stream: true,
   }),
@@ -330,10 +332,10 @@ const shapeOf = (rpc: Rpc.AnyWithProps): string => {
   return digest12(schemas.map((schema) => Schema.toJsonSchemaDocument(schema)));
 };
 
-/** Every procedure's shape: the service's, and the ones a window serves
- *  it over `host.attach` and `host.answer` (`window.<tag>`), whose messages
- *  those two carry as JSON. */
-const shapes: Readonly<Record<string, string>> = Object.freeze(
+/** Every procedure's shape by name: the service's, and the ones a window
+ *  serves it over `host.attach` and `host.answer` (`window.<tag>`), whose
+ *  messages those two carry as JSON. */
+export const procedureShapes = (): Readonly<Record<string, string>> =>
   Object.fromEntries([
     ...[...TexraRpcs.requests].map(
       ([tag, rpc]) => [tag, shapeOf(rpc)] as const,
@@ -341,29 +343,31 @@ const shapes: Readonly<Record<string, string>> = Object.freeze(
     ...[...WindowRpcs.requests].map(
       ([tag, rpc]) => [`window.${tag}`, shapeOf(rpc)] as const,
     ),
-  ]),
-);
+  ]);
+
+let digest: string | undefined;
 
 /**
- * The protocol's identity: `shapes`, each procedure's shape as the module
- * loads, and `digest`, the digest of the shapes and the project store format.
- * A client and a service
+ * The protocol's identity: the digest of {@link procedureShapes}, the view
+ * inputs `task.watch` relays unread and the project store format. A client
+ * and a service
  * with one digest speak the same protocol; with two, the newer build
  * retires the older (`isOlder`, `client.ts`), and a build that is neither
  * (a development build) restarts the service. `service.hello` and
  * `service.stop` keep their shapes across versions, so an older client can
  * still stop a newer service (`protocolStability.vitest.ts` pins them).
+ *
+ * Computed by the first hello, not at import: it walks every schema of the
+ * protocol, and most commands never reach the service.
  */
-export const PROTOCOL: {
-  readonly digest: string;
-  readonly shapes: Readonly<Record<string, string>>;
-} = Object.freeze({
-  // A service that understands the RPCs but writes a different project
-  // history must finish its tasks before the new host attaches.
-  digest: digest12([
+export const protocolDigest = (): string =>
+  (digest ??= digest12([
+    // A service that understands the RPCs but writes a different project
+    // history must finish its tasks before the new host attaches.
     PROJECT_STORE_FORMAT,
+    Schema.toJsonSchemaDocument(SessionViewInputSchema),
     // Code-unit order: the two ends of a link may run under different locales.
-    Object.entries(shapes).toSorted(([a], [b]) => Order.String(a, b)),
-  ]),
-  shapes,
-});
+    Object.entries(procedureShapes()).toSorted(([a], [b]) =>
+      Order.String(a, b),
+    ),
+  ]));

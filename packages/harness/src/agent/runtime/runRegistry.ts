@@ -68,6 +68,7 @@ import {
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { ensureError } from '@utils/errors/errorMessage';
+import { MachineEnvironmentReady } from '@utils/system/nodeWorkspace';
 
 import { dieOfForeignInterrupt } from './causeReading';
 import type { LiveRun, RunControls } from './runs';
@@ -592,12 +593,13 @@ const makeRuns = Effect.fnUntraced(function* ({
     );
 
   /**
-   * The run's fiber: the opening, interruptible, in the fiber's own scope;
-   * then the answer to its launcher and the run, interruptible, whose
-   * every exit reaches the run's end. A stop interrupts either: one that
-   * cuts the opening, or meets one that failed, ends the run on the rows
-   * the opening committed. An opening that did not succeed is this
-   * program's value, for {@link leave} to report once its resources close.
+   * The run's fiber: the opening, once this process has the person's
+   * environment, interruptible, in the fiber's own scope; then the answer to
+   * its launcher and the run, interruptible, whose every exit reaches the
+   * run's end. A stop interrupts either: one that cuts the opening, or meets
+   * one that failed, ends the run on the rows the opening committed. An
+   * opening that did not succeed is this program's value, for {@link leave}
+   * to report once its resources close.
    */
   const drive = <A, O, E>(
     live: Live,
@@ -605,7 +607,11 @@ const makeRuns = Effect.fnUntraced(function* ({
     answer: Deferred.Deferred<A, O | LaunchRejection>,
   ) =>
     Effect.gen(function* () {
-      const opened = yield* Effect.exit(Effect.interruptible(launch));
+      const opened = yield* Effect.exit(
+        Effect.interruptible(
+          Effect.andThen(Effect.flatten(MachineEnvironmentReady), launch),
+        ),
+      );
       if (Exit.isFailure(opened)) {
         // A stop already claimed leaves the end here. Every later one
         // finds this phase and commits the end itself.

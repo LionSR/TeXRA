@@ -12,7 +12,7 @@ import {
   proxyAgent,
   undiciFetchThrough,
 } from '@platform/defaults/longRunningModelTransport';
-import { ToolError } from '@shared/schemas';
+import { asToolError, ToolError } from '@shared/schemas';
 import {
   retryTransientFetch,
   scopedClient,
@@ -20,8 +20,7 @@ import {
 } from '@tools/timeouts';
 import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
-import { toErrorMessage } from '@utils/errors/errorMessage';
-import { createHtmlToMarkdown } from '@builtins/web/htmlToMarkdown';
+import { htmlToMarkdown } from '@builtins/web/htmlToMarkdown';
 import { formatBytes } from '@utils/text/stringUtils';
 import type { LookupFunction } from 'node:net';
 
@@ -269,8 +268,6 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
   ),
 );
 
-const turndown = createHtmlToMarkdown();
-
 const fetchAsMarkdown = Effect.fn('WebFetchTool.execute')(function* ({
   url,
 }: WebFetchInput) {
@@ -293,13 +290,7 @@ const fetchAsMarkdown = Effect.fn('WebFetchTool.execute')(function* ({
       : mediaType === 'text/html' || /[/+]xml$/.test(mediaType);
 
   const markdown = isMarkupContent
-    ? yield* Effect.try({
-        try: () => turndown.turndown(rawBody),
-        catch: (error) =>
-          new ToolError(
-            `Failed to convert HTML to Markdown: ${toErrorMessage(error)}`,
-          ),
-      })
+    ? yield* htmlToMarkdown(rawBody).pipe(Effect.mapError(asToolError))
     : rawBody;
 
   const cleaned = markdown.trim();

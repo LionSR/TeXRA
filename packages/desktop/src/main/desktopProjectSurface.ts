@@ -116,7 +116,7 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
           window: host.window,
           openExternal: previewHost.openExternal,
           notify: dialogs.notify,
-          spawn: desktopSpawner(runtime, owner, project.roots.workspace),
+          spawn: desktopSpawner(runtime, owner),
         }),
         roots: project.roots,
       }).pipe(

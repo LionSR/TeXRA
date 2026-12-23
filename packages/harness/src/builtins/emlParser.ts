@@ -1,10 +1,9 @@
 // Third-party imports
 import { Effect, Schema } from 'effect';
 import mime from 'mime-types';
-import PostalMime from 'postal-mime';
 
 // Local imports
-import { createHtmlToMarkdown } from '@builtins/web/htmlToMarkdown';
+import { htmlToMarkdown } from '@builtins/web/htmlToMarkdown';
 import { mediumOf } from '@utils/files/mimeUtils';
 
 import type { Address, Attachment, Email } from 'postal-mime';
@@ -31,13 +30,7 @@ interface AttachmentPartition {
   otherNames: string[];
 }
 
-const turndownService = createHtmlToMarkdown();
-
-/**
- * `postal-mime` rejected the message. It is a parser over a string this
- * process already holds, not a host port, so there is one reason and it
- * carries the library's own error.
- */
+/** The message, or its HTML body, could not be parsed. */
 class EmlParseFailed extends Schema.TaggedError<EmlParseFailed>()(
   'EmlParseFailed',
   {
@@ -61,7 +54,10 @@ export const parseEml = Effect.fn('parseEml')(function* (
   // the whole message as its body.
   const hasBom = rawEml[0] === 0xef && rawEml[1] === 0xbb && rawEml[2] === 0xbf;
   const email = yield* Effect.tryPromise({
-    try: () => PostalMime.parse(hasBom ? rawEml.subarray(3) : rawEml),
+    try: async () => {
+      const { default: PostalMime } = await import('postal-mime');
+      return PostalMime.parse(hasBom ? rawEml.subarray(3) : rawEml);
+    },
     catch: (cause) =>
       new EmlParseFailed({
         message: 'The .eml message could not be parsed.',
@@ -69,7 +65,16 @@ export const parseEml = Effect.fn('parseEml')(function* (
       }),
   });
   const partition = partitionAttachments(email.attachments);
-  const text = formatEmail(email, partition);
+  // Falls back to a Markdown conversion of the HTML body (preserving lists,
+  // links, and emphasis) when no text/plain part exists.
+  const body =
+    email.text ??
+    (yield* htmlToMarkdown(email.html ?? '').pipe(
+      Effect.mapError(
+        (cause) => new EmlParseFailed({ message: cause.message, cause }),
+      ),
+    ));
+  const text = formatEmail(email, body.trim(), partition);
   return { text, images: partition.images };
 });
 
@@ -79,6 +84,7 @@ export const parseEml = Effect.fn('parseEml')(function* (
 
 function formatEmail(
   email: Email,
+  body: string,
   { images, otherNames }: AttachmentPartition,
 ): string {
   const sections: string[] = [];
@@ -110,11 +116,6 @@ function formatEmail(
   }
 
   // -- Body -----------------------------------------------------------------
-  // Falls back to a Markdown conversion of the HTML body (preserving lists,
-  // links, and emphasis) when no text/plain part exists.
-  const body = (
-    email.text ?? turndownService.turndown(email.html ?? '')
-  ).trim();
   if (body) {
     sections.push(body);
   }

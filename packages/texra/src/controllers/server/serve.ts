@@ -433,6 +433,9 @@ export const serve = Effect.fn('server.serve')(function* (
   if (holder !== null)
     return yield* new ServiceAlreadyRunning({ info: holder });
   yield* Effect.addFinalizer(() => release);
+  // Tells whoever spawned this process, and still runs, that it listens
+  // (`spawnService`).
+  if (process.connected) process.disconnect();
   yield* Effect.logInfo(
     `TeXRA service ${BUILD_VERSION} listening on ${socket}`,
   ).pipe(withLogChannel(CHANNEL));

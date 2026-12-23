@@ -48,7 +48,7 @@ import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrit
 
 import {
   BUILD_VERSION,
-  PROTOCOL,
+  protocolDigest,
   HISTORY_REPLACED,
   TaskFailed,
   TexraRpcs,
@@ -368,7 +368,7 @@ export const serviceHandlers = (
         'service.hello': Effect.fn('handlers.service.hello')(function* () {
           const draining = yield* control.draining;
           return {
-            protocol: PROTOCOL.digest,
+            protocol: protocolDigest(),
             version: BUILD_VERSION,
             pid: process.pid,
             socket: control.socket,

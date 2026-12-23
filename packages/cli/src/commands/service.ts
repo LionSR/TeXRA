@@ -1,15 +1,26 @@
-import { Deferred, Effect, Exit, References } from 'effect';
+import { Deferred, Effect, Exit, Layer, References } from 'effect';
 import { Command, Flag } from 'effect/cli';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { formatResultCount } from '@texra-ai/worldline/schemas';
-import { setLogSink } from '@texra-ai/worldline/node';
+import {
+  MachineEnvironmentReady,
+  nodePlatformServices,
+  setLogSink,
+} from '@texra-ai/worldline/node';
 import { entryLine } from '@texra-ai/worldline/schemas';
 import { holdSignals } from '@cli/runtime/platform/processSignals';
 import { servicePaths } from '@texra/controllers/server/discovery';
 import { serve } from '@texra/controllers/server/serve';
-import { PROTOCOL, type ServiceInfo } from '@texra/controllers/server/protocol';
+import {
+  protocolDigest,
+  type ServiceInfo,
+} from '@texra/controllers/server/protocol';
 
-import { adoptLoginShellEnvironment } from '@texra/platform/defaults/loginShellEnvironment';
+import {
+  adoptLoginShellEnvironment,
+  readLoginShellEnvironment,
+} from '@texra/platform/defaults/loginShellEnvironment';
 
 import { CliInvocation, type CliContext } from '../runtime/platform/cliContext';
 import { linkCliService } from '../runtime/platform/cliService';
@@ -53,23 +64,45 @@ function installServiceLogSink(): void {
   });
 }
 
+/**
+ * What the service runs over: the process services, whose tasks and tool
+ * probes wait for the user's login-shell environment, so whoever started
+ * the service every window finds the same tools. Read once, when `runServe`
+ * asks for it; the service listens and answers reads meanwhile.
+ */
+const serviceLayer = (context: CliContext) =>
+  cliProcessLayer(context).pipe(
+    Layer.provideMerge(
+      Layer.effect(MachineEnvironmentReady)(
+        Effect.flatMap(ChildProcessSpawner, (spawner) =>
+          Effect.cached(
+            readLoginShellEnvironment.pipe(
+              Effect.flatMap(adoptLoginShellEnvironment),
+              Effect.catch((error) =>
+                Effect.logWarning(
+                  `${error.message}; tasks run with only HOME and the TEXRA_* settings the service was started with, so tools such as latexmk and git may not be found`,
+                ),
+              ),
+              Effect.provideService(ChildProcessSpawner, spawner),
+            ),
+          ),
+        ),
+      ).pipe(Layer.provide(nodePlatformServices)),
+    ),
+  );
+
 /** Serve until the service ends, closing every session it opened. */
 const runServe = Effect.fn('runServe')(function* (
   context: CliContext,
   idleSeconds: number,
 ) {
   installServiceLogSink();
-  // Whoever started it, the service runs with the user's login-shell
-  // environment, so every window finds the same tools.
-  yield* adoptLoginShellEnvironment().pipe(
-    Effect.catch((error) =>
-      Effect.logWarning(
-        `${error.message}; tasks run with only HOME and the TEXRA_* settings the service was started with, so tools such as latexmk and git may not be found`,
-      ),
-    ),
-  );
   const shutdown = yield* Deferred.make<void>();
   const served = Effect.gen(function* () {
+    // Its first reader, so no client's disconnect can interrupt the read.
+    yield* Effect.flatten(MachineEnvironmentReady).pipe(
+      Effect.forkScoped({ startImmediately: true }),
+    );
     const onSignal = () => Deferred.doneUnsafe(shutdown, Exit.void);
     yield* Effect.acquireRelease(
       Effect.sync(() => holdSignals({ SIGINT: onSignal, SIGTERM: onSignal })),
@@ -116,7 +149,7 @@ const runCommand = cliCommand('run', {
     ),
   },
   catchExitCode: CliExitCode.AgentError,
-  layer: cliProcessLayer,
+  layer: serviceLayer,
   run: (context, input) =>
     runServe(context, input.idleTimeout).pipe(
       // The service's log is read after the fact, so by default it keeps the
@@ -193,7 +226,7 @@ const restartCommand = cliCommand('restart', {
       Effect.gen(function* () {
         const link = yield* linkCliService(context.storageRoot, true);
         const client = yield* linkedClient(link);
-        return yield* client['service.hello']({ protocol: PROTOCOL.digest });
+        return yield* client['service.hello']({ protocol: protocolDigest() });
       }),
     );
     yield* emitStatus(info);

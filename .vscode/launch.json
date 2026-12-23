@@ -12,7 +12,7 @@
       "args": [
         "--extensionDevelopmentPath=${workspaceFolder}/packages/extension"
       ],
-      "outFiles": ["${workspaceFolder}/packages/extension/dist/**/*.js"],
+      "outFiles": ["${workspaceFolder}/packages/extension/dist/**/*.mjs"],
       "preLaunchTask": "${defaultBuildTask}"
     }
   ]

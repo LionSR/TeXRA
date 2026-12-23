@@ -28,8 +28,7 @@ const MODEL_STREAM_INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 /** A synchronous reasoning turn may take this long before its headers. */
 const MODEL_RESPONSE_HEADERS_TIMEOUT_MS = 10 * 60 * 1000;
 
-/** A project's proxy policy, as undici's agent options name it; a field
- *  left unset falls back to the process's environment. */
+/** The proxy policy of the work in hand, as undici's agent options name it. */
 interface ProxyPolicy {
   readonly httpProxy?: string;
   readonly httpsProxy?: string;
@@ -38,10 +37,8 @@ interface ProxyPolicy {
 
 /**
  * The undici agents this process's HTTP traffic goes through, by use and
- * proxy policy. An agent is built on first use, not at import (it reads the
- * environment when it is constructed, and an embedder may set it after
- * importing), and kept for the process, so a project's runs share its
- * pooled connections.
+ * proxy policy: built on first use and kept for the process, so a project's
+ * runs share its pooled connections.
  */
 const HttpAgents = Context.Reference<Map<string, Dispatcher>>(
   '@texra-ai/worldline/HttpAgents',
@@ -53,7 +50,9 @@ const HttpAgents = Context.Reference<Map<string, Dispatcher>>(
  * `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (either case) over the
  * process's, as every other project variable wins. The service holds many
  * projects, so the policy travels with the work rather than through
- * `process.env`. `options` are the use's own, the same for every policy.
+ * `process.env`; and a process may adopt its person's environment after its
+ * first request, so the policy is read each time. `options` are the use's
+ * own, the same for every policy.
  */
 export const proxyAgent = (
   use: 'model' | 'web' | 'service',
@@ -64,7 +63,10 @@ export const proxyAgent = (
     const project = yield* ProjectEnvironment;
     // Undici's own order: the lowercase name first.
     const named = (name: string) =>
-      project[name.toLowerCase()] ?? project[name];
+      project[name.toLowerCase()] ??
+      project[name] ??
+      process.env[name.toLowerCase()] ??
+      process.env[name];
     const proxy: ProxyPolicy = {
       httpProxy: named('HTTP_PROXY'),
       httpsProxy: named('HTTPS_PROXY'),
@@ -164,8 +166,9 @@ export const runModelFetch = Effect.gen(function* () {
   return fetchThrough(yield* modelAgent);
 });
 
-/** A host root's process-wide HTTP dispatcher: the process's model agent,
- *  globally. */
+/** Send the rest of a host process's HTTP, which goes through the global
+ *  `fetch`, through its model agent too: once as the process starts, and
+ *  again whenever it adopts an environment that may name another proxy. */
 export const installProcessHttpDispatcher: Effect.Effect<void> = Effect.map(
   modelAgent,
   setGlobalDispatcher,

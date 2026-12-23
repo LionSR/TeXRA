@@ -8,7 +8,6 @@ import {
 } from 'effect';
 import { Menu, type BrowserWindow, type Event } from 'electron';
 
-import { workspaceEnvironmentLayer } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 import { isFatalDesktopShutdownRequested } from './fatalStartupError.js';
@@ -24,23 +23,17 @@ import type { RunId } from '@texra-ai/worldline/schemas';
 export type DesktopSpawn<R = ProcessServices> = (
   program: Effect.Effect<void, never, R>,
   /** `startImmediately` runs the program's first synchronous steps in the
-   *  caller's (the environment layer builds synchronously), so a lane it
-   *  enters first is claimed in the order the callbacks fired. */
+   *  caller's, so a lane it enters first is claimed in the order the
+   *  callbacks fired. */
   options?: { readonly startImmediately?: boolean },
 ) => void;
 
 export function desktopSpawner<R>(
   runtime: ManagedRuntime.ManagedRuntime<R, never>,
   scope: Scope.Scope,
-  /** The project a surface serves: its programs (credential status, model
-   *  availability) see that project's `.env`, as its runs do. */
-  workspace?: string,
 ): DesktopSpawn<R> {
-  const env = workspaceEnvironmentLayer(workspace);
   return (program, options) => {
-    runtime.runFork(
-      Effect.forkIn(Effect.provide(program, env), scope, options),
-    );
+    runtime.runFork(Effect.forkIn(program, scope, options));
   };
 }
 

@@ -17,7 +17,7 @@ import {
 } from '@texra/controllers/server/discovery';
 import {
   BUILD_VERSION,
-  PROTOCOL,
+  protocolDigest,
   TexraRpcs,
 } from '@texra/controllers/server/protocol';
 
@@ -36,7 +36,7 @@ const fakeService = Effect.fn('fakeService')(function* (
   storageRoot: string,
   startedAt: number,
   scope: Scope.Scope,
-  protocol = PROTOCOL.digest,
+  protocol = protocolDigest(),
   onStop: Effect.Effect<void> = Effect.void,
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -152,7 +152,10 @@ describe('linkService', () => {
               storageRoot,
               start: Effect.sync(() => {
                 starts += 1;
-                return Effect.succeed('exited with code 1');
+                return {
+                  listening: Effect.void,
+                  crashed: Effect.succeed('exited with code 1'),
+                };
               }),
             },
             { startsService: true, waiting: () => Effect.void },
