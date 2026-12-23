@@ -15,9 +15,11 @@ import type {
   HostSnapshot,
 } from '@texra/shared/session/hostSnapshot';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { ageOf, formatRelativeTime } from '@ui/copy/format';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { HISTORY_SOURCE_NAMES } from '@ui/copy/onboarding';
 import { TexraSignalElement } from '@ui/litBase';
+import { TickerController } from '@ui/litControllers/TickerController';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
@@ -111,6 +113,8 @@ export class ProjectFinder extends TexraSignalElement {
   /** The found folders checked, by path. Unset until the user changes it:
    *  the suggested ones are then checked, or all when none is. */
   @state() private picked: ReadonlySet<string> | undefined;
+  /** The list's ages move on while it stays open. */
+  private readonly ticker = new TickerController(this, 30_000);
 
   private scan(): void {
     this.dispatchEvent(
@@ -233,7 +237,9 @@ export class ProjectFinder extends TexraSignalElement {
                   ${joinFacts([
                     project.sessions > 0 &&
                       formatResultCount(project.sessions, 'session'),
-                    project.lastActive,
+                    formatRelativeTime(
+                      ageOf(project.lastActiveMs, this.ticker.now),
+                    ),
                   ])}</span
                 >
                 <span class="project-path"><bdi>${project.path}</bdi></span>

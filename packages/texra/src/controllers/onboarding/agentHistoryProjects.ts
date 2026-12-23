@@ -33,7 +33,6 @@ import {
   type FoundProject,
   type HistorySource,
 } from '@texra/shared/session/hostSnapshot';
-import { formatRelativeTime, ageOf } from '@ui/copy/format';
 
 const CHANNEL = 'Agent History';
 
@@ -544,9 +543,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
                     name: projectName(folder),
                     sources: [...use.sources].toSorted(),
                     sessions: use.sessions,
-                    lastActive: formatRelativeTime(
-                      ageOf(use.lastActiveMs, now),
-                    ),
+                    lastActiveMs: use.lastActiveMs,
                     suggested:
                       now - use.lastActiveMs <= SUGGESTED_WITHIN_MS &&
                       (use.sources.has('orca') ||
