@@ -43,7 +43,7 @@ import {
   toolCallFacts,
 } from '@ui/copy/requestCards';
 import type { SlackButton } from '@cloud/slack';
-import { SlackFailed } from './relay.js';
+import { SlackFailed, SLACK_MESSAGE_LIMIT } from './relay.js';
 
 /** Only the pending requests of this Slack conversation, including its children. */
 export const requestsFor = (listing: SessionListing, root: RunId) =>
@@ -186,7 +186,7 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
   }
   offer(requestDeclineLabel(payload.kind), declineDecision(payload.kind));
   const text = lines.join('\n');
-  if (text.length > 35000) {
+  if (text.length > SLACK_MESSAGE_LIMIT) {
     // No approval of a command or edit the user could not read in full.
     buttons.length = 0;
     choices.clear();
