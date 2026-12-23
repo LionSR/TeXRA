@@ -17,7 +17,10 @@
 import { Clock, Effect, Exit, FileSystem, Scope } from 'effect';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { pathExists } from '@utils/files/fsEntryExists';
-import { PROJECT_STORE_FORMAT } from '@utils/system/appNamespace';
+import {
+  PROJECT_SCHEMA_VERSION,
+  PROJECT_STORE_FORMAT,
+} from '@utils/system/appNamespace';
 import {
   isDamaged,
   pragmaValue,
@@ -336,7 +339,7 @@ const PROJECT_ADDITIVE = [
 /** A project's store: its runs' events, their projections, and the
  *  project's own current values. */
 export const PROJECT_SCHEMA: StoreSchema = Object.freeze({
-  version: 109,
+  version: PROJECT_SCHEMA_VERSION,
   tables: Object.freeze(PROJECT_TABLES),
   additive: Object.freeze(PROJECT_ADDITIVE),
 });

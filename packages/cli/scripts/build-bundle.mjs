@@ -95,9 +95,8 @@ try {
     // esbuild lowers TSX after React Compiler has optimized components.
     plugins: [reactCompilerPlugin(), ...base.plugins],
     jsx: 'automatic',
-    banner: {
-      js: `#!/usr/bin/env node\n${esmCjsGlobalsBanner}`,
-    },
+    // Only launch.ts needs a shebang. A dependency may already supply its own.
+    banner: { js: esmCjsGlobalsBanner },
   });
 
   await chmod(outfile, 0o755);

@@ -20,8 +20,11 @@ Everything below is relative to 0.40.10.
 
 ### Before you upgrade
 
-- **Upgrading from an earlier preview?** Check your settings once. Git identity,
-  helper model, memory, provider addresses and regions, and the Kimi and GLM plan
+- **Upgrading from an earlier preview?** This preview starts a fresh task history
+  for each project. Earlier histories stay on disk in `texra.project-v1.db`. The
+  new build writes to `texra.project-v109.db`. Research files are unchanged.
+- **Check your settings once after an earlier preview.** Git identity, helper
+  model, memory, provider addresses and regions, and the Kimi and GLM plan
   switches are back at their defaults. TeXRA now keeps every setting in
   `config.json`.
 - **Your tasks start empty.** Conversations, app settings and remembered projects

@@ -563,7 +563,9 @@ describe('the session event table and its one publisher', () => {
         expect(opened, `cut at ${length} bytes`).toEqual({
           movedAside: {
             path: file,
-            aside: expect.stringMatching(/texra\.project-v1\.db\.corrupt-\d+$/),
+            aside: expect.stringMatching(
+              /texra\.project-v\d+\.db\.corrupt-\d+$/,
+            ),
           },
           commit: 0,
         });
@@ -725,6 +727,26 @@ describe('the session event table and its one publisher', () => {
       });
     },
   );
+
+  it.effect('starts beside the previous preview’s project history', () => {
+    const storage = workspace();
+    const previous = join(storage, 'texra.project-v1.db');
+    const raw = new DatabaseSync(previous);
+    try {
+      raw.exec('PRAGMA user_version = 108');
+    } finally {
+      raw.close();
+    }
+    const original = readFileSync(previous);
+    return Effect.gen(function* () {
+      const commit = yield* Effect.flatMap(
+        Database,
+        (db) => db.currentCommit,
+      ).pipe(Effect.provide(substrate(storage)));
+      expect(commit).toBe(0);
+      expect(readFileSync(previous)).toEqual(original);
+    });
+  });
 
   it.effect('refuses a store of a newer schema and changes nothing', () => {
     const storage = workspace();
