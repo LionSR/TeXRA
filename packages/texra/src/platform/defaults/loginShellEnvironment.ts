@@ -12,7 +12,10 @@ import { Duration, Effect, Schema, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import { IS_WINDOWS } from '@texra-ai/worldline/node';
+import {
+  installProcessHttpDispatcher,
+  IS_WINDOWS,
+} from '@texra-ai/worldline/node';
 import { ensureError, toErrorMessage } from '@texra-ai/worldline/schemas';
 
 /** What the shell prints before its environment, so profile noise ahead of
@@ -32,13 +35,15 @@ class LoginShellUnread extends Schema.TaggedError<LoginShellUnread>()(
  * login shell with nothing but the home directory, user name and system
  * PATH. Fails with
  * the reason when the shell does not answer, so the caller can say why it
- * runs without them.
+ * runs without them. Nothing is read on Windows, which has no login shell
+ * and hands every process the user's environment.
  */
-function loginShellEnvironment(): Effect.Effect<
+export const readLoginShellEnvironment: Effect.Effect<
   Readonly<Record<string, string>>,
   LoginShellUnread,
   ChildProcessSpawner
-> {
+> = Effect.suspend(() => {
+  if (IS_WINDOWS) return Effect.succeed({});
   // `userInfo` throws for an account with no passwd entry: that is this
   // read's failure, not the caller's crash.
   return Effect.try({
@@ -136,7 +141,7 @@ function loginShellEnvironment(): Effect.Effect<
         }),
     ),
   );
-}
+});
 
 /**
  * Add the login shell's variables to this process's environment, keeping
@@ -144,33 +149,23 @@ function loginShellEnvironment(): Effect.Effect<
  * `TEXRA_*` settings its starter passed), except PATH: a Dock-launched app
  * already has a minimal one, so the login shell's entries come first and
  * the process's own follow where the shell's lack them. Children this
- * process spawns inherit the result. Says once which PATH it runs with.
- * Does nothing on Windows, which has no login shell and hands every process
- * the user's environment.
+ * process spawns inherit the result, and its HTTP goes through the proxy the
+ * shell names. Says once which PATH it runs with.
  */
-export function adoptLoginShellEnvironment(): Effect.Effect<
-  void,
-  LoginShellUnread,
-  ChildProcessSpawner
-> {
-  if (IS_WINDOWS) return Effect.void;
-  return loginShellEnvironment().pipe(
-    Effect.flatMap((login) =>
-      Effect.suspend(() => {
-        for (const [name, value] of Object.entries(login))
-          if (process.env[name] === undefined) process.env[name] = value;
-        if (login.PATH !== undefined) {
-          const entries = login.PATH.split(delimiter);
-          const own = (process.env.PATH ?? '').split(delimiter);
-          process.env.PATH = [
-            ...entries,
-            ...own.filter((entry) => entry && !entries.includes(entry)),
-          ].join(delimiter);
-        }
-        return Effect.logInfo(
-          `Using the login shell's environment (PATH=${process.env.PATH ?? ''})`,
-        );
-      }),
-    ),
+export const adoptLoginShellEnvironment = Effect.fnUntraced(function* (
+  login: Readonly<Record<string, string>>,
+) {
+  for (const [name, value] of Object.entries(login))
+    if (process.env[name] === undefined) process.env[name] = value;
+  yield* installProcessHttpDispatcher;
+  if (login.PATH === undefined) return;
+  const entries = login.PATH.split(delimiter);
+  const own = (process.env.PATH ?? '').split(delimiter);
+  process.env.PATH = [
+    ...entries,
+    ...own.filter((entry) => entry && !entries.includes(entry)),
+  ].join(delimiter);
+  yield* Effect.logInfo(
+    `Using the login shell's environment (PATH=${process.env.PATH})`,
   );
-}
+});

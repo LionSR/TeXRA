@@ -51,7 +51,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import { threadClaimsLayer, type ClaimThread } from './agentCliSessionStores';
-import { openAgentMcp, type AgentMcp } from './agentMcp';
+import type { AgentMcp } from './agentMcp';
 
 /** How much of its prompt a delivery echoes. */
 const DELIVERY_PROMPT_MAX = 200;
@@ -314,6 +314,10 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
         resumeId: thread,
         claim: undefined,
         turn: Effect.gen(function* () {
+          // The MCP server and its protocol schemas load with the first turn.
+          const { openAgentMcp } = yield* Effect.promise(
+            () => import('./agentMcp.js'),
+          );
           const launch = yield* provider.prepare(
             provider.input({ prompt, model, thread }),
             env,

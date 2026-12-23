@@ -73,6 +73,8 @@ export {
   type ExecResult,
   type ExecuteCommandBaseOptions,
 } from '@utils/system/execUtils';
+export { MachineEnvironmentReady } from '@utils/system/nodeWorkspace';
+export { installProcessHttpDispatcher } from '@platform/defaults/longRunningModelTransport';
 // The PATH any other child gets, extended with the directories an app adds;
 // the home directory, logged at warn where none resolves, and another agent
 // tool's home folder under it; and whether a process id is running.

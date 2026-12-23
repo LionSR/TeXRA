@@ -26,6 +26,7 @@ import type {
   ToolDashboardItem,
   ToolInstallAction,
 } from '@texra/shared/settingsView/settingsViewMessages';
+import { preferredInstallCommand } from '@texra/tools/agentCli/availabilityProbes';
 import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import type { PluginCard, TexraPlugin } from '@texra/tools/registry';
 
@@ -35,6 +36,19 @@ import { SettingsRequestFailed } from './settingsHostBindings';
  *  table holds as listed; none for a plugin another list adds. */
 const cardOf = (plugin: TexraPlugin | undefined): PluginCard | undefined =>
   plugin?.dashboard;
+
+/** The steps `card` offers on this machine: its install command chosen. */
+const setupActions = (card: PluginCard) =>
+  Effect.forEach(
+    card.setup?.actions ?? [],
+    (action): Effect.Effect<ToolInstallAction> =>
+      action.kind === 'install'
+        ? Effect.map(preferredInstallCommand(action.commands), (command) => ({
+            kind: 'install',
+            command,
+          }))
+        : Effect.succeed(action),
+  );
 
 /**
  * The terminal command, and the terminal's name, of a tool-dashboard
@@ -52,7 +66,7 @@ export const toolTerminalCommand = Effect.fn('toolTerminalCommand')(function* (
     });
   const card = cardOf((yield* ToolRegistry).entries.get(toolId));
   if (card?.setup === undefined) return yield* noCommand('unknownTool');
-  const action = card.setup.actions.find(
+  const action = (yield* setupActions(card)).find(
     (each): each is Extract<ToolInstallAction, { kind: ToolCommandKind }> =>
       each.kind === commandKind,
   );
@@ -99,7 +113,7 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
     const result = found.get(plugin.id);
     if (result === undefined) continue;
     const { status, statusLabel, statusDetail } = result;
-    const { actions, configNotes } = card.setup ?? { actions: [] };
+    const actions = yield* setupActions(card);
     probed.push({
       ...item,
       setup: {
@@ -111,7 +125,7 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
         installActions: actions.filter(
           (action) => action.kind !== 'extension' || editor !== undefined,
         ),
-        configNotes,
+        configNotes: card.setup?.configNotes,
         statusDetail,
       },
     });
@@ -156,10 +170,10 @@ export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
 
 /** The roots a plugins page reads: the install record and switches in its
  *  global state, the managed plugins under its global storage, and its
- *  folder and configuration for the availability probes. */
+ *  folder. */
 export type PluginPageRoots = Pick<
   WorkspaceRoots,
-  'workspace' | 'config' | 'globalState' | 'globalStorage' | 'storageRoot'
+  'workspace' | 'globalState' | 'globalStorage' | 'storageRoot'
 >;
 
 /**

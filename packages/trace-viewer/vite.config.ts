@@ -2,9 +2,9 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
-// The shared aliases and dedupe list let the real Progress View Lit
-// components run outside VS Code, as in the desktop renderer.
-import { aliases, dedupe } from '../../scripts/aliases.mjs';
+// The shared module resolution lets the real Progress View Lit components
+// run outside VS Code, as in the desktop renderer.
+import { viteResolve } from '../../scripts/aliases.mjs';
 
 /**
  * Builds the trace viewer straight into the extension's resources (so the
@@ -38,8 +38,5 @@ export default defineConfig({
       input: resolve(import.meta.dirname, 'src/index.html'),
     },
   },
-  resolve: {
-    alias: aliases,
-    dedupe: [...dedupe],
-  },
+  resolve: viteResolve(),
 });

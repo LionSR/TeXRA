@@ -17,9 +17,8 @@ import { normalizeFilePath, toErrorMessage } from '@texra-ai/worldline/schemas';
 
 /**
  * Name a directory {@link commandDirs} had to skip. The directories are
- * computed synchronously, when the process layer is built or when an
- * install-command getter asks, with no fiber to log from, so this writes the
- * sink directly at computation time.
+ * computed synchronously, for the harness's `CommandDirs`, with no fiber to
+ * log from, so this writes the sink directly at computation time.
  */
 function warnSkippedDir(message: string): void {
   writeLogLine('platformPaths', message);

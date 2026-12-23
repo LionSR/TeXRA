@@ -37,6 +37,7 @@ import { seedDisabledTools } from '@shared/state/disabledTools';
 import type { Plugin } from '@tools/plugins';
 import { ToolCatalog, ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+import { MachineEnvironmentReady } from '@utils/system/nodeWorkspace';
 
 const CHANNEL = 'toolAvailability';
 
@@ -146,9 +147,13 @@ const make = Effect.gen(function* () {
     );
   };
 
-  /** One round of `workspace`: every plugin's probe, published. */
+  /** One round of `workspace`: every plugin's probe, once this process has
+   *  the person's environment, published. */
   const round = (workspace: string | undefined) =>
-    Effect.forEach(plugins, probe, { concurrency: 'unbounded' }).pipe(
+    Effect.flatten(MachineEnvironmentReady).pipe(
+      Effect.andThen(
+        Effect.forEach(plugins, probe, { concurrency: 'unbounded' }),
+      ),
       Effect.map((found) => found.flat()),
       Effect.tap((found) =>
         SubscriptionRef.update(results, (held) =>
