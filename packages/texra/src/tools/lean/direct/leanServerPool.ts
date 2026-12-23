@@ -1,39 +1,37 @@
 /**
  * The {@link LeanLanguageServices} over `lake env lean --server`, in every
- * host: every operation as an Effect over a `LayerMap` of
- * {@link LeanServer}s keyed by workspace root.
+ * host: every operation as an Effect over an `RcMap` of the roots in use,
+ * keyed by workspace root.
  *
- * The map builds a root's server on first use, serializes concurrent
- * first-touch requests for the same root onto one build, and counts the
- * references to it. A call holds one for its duration, and one more in the
- * scope the caller provides (its run's), so a server lives while a run that
- * used it lives or a call uses it, and stops when the last of them ends. A
- * server that crashed fails the call it was answering; the next call starts
- * another.
- * `restart_server` stops and restarts every root (each on its own, so one
- * failure does not interrupt a sibling); a spawn that hits a full file table
- * stops the other servers and retries once. Closing the layer's scope ends
- * the map and its servers. Nothing is spawned until a Lean tool is invoked.
+ * The map counts who holds a root: a call holds it for its duration, and
+ * once more in the scope the caller provides (its run's), so a root lives
+ * while a run that used it lives or a call uses it, and its server stops
+ * when the last of them ends. Which server serves the root is the root's
+ * own, decided under its lock: the first call starts one, and a call that
+ * finds it ended (a crash, a failed start, `stop_server`) starts another,
+ * once for every call that found it so. `restart_server` replaces every
+ * root's (each on its own, so one failure does not interrupt a sibling); a
+ * spawn that hits a full file table stops the other roots' servers and
+ * retries once. Closing the layer's scope ends the map and its servers.
+ * Nothing is spawned until a Lean tool is invoked.
  */
 
 import * as path from 'node:path';
 
 import {
-  Cause,
-  Context,
   Deferred,
   Effect,
-  Exit,
   FileSystem,
   Iterable,
   Layer,
-  LayerMap,
   Option,
   Predicate,
   RcMap,
   Result,
   Schema,
   Scope,
+  ScopedRef,
+  Semaphore,
 } from 'effect';
 
 import { ChildProcessSpawner } from 'effect/process';
@@ -46,7 +44,11 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import { runLakeCommand } from './lakeCommands';
-import { LeanServer, type LeanRequestError } from './leanServer';
+import {
+  makeLeanServer,
+  type LeanRequestError,
+  type LeanServer,
+} from './leanServer';
 import { LeanLanguageServices } from '../leanLanguageServices';
 import {
   LEAN_INSPECTIONS,
@@ -55,7 +57,7 @@ import {
   type LeanInspectionReply,
   type LeanProjectCommand,
 } from '../leanTypes';
-import { isLeanServerActive, type LeanServerInfo } from '../leanServerInfo';
+import type { LeanServerInfo } from '../leanServerInfo';
 
 const LOG_CHANNEL = 'lean.direct';
 
@@ -69,112 +71,149 @@ const LAKE_PROJECT_ARGS = {
   fetch_cache: ['exe', 'cache', 'get'],
 } satisfies Partial<Record<LeanProjectCommand, readonly string[]>>;
 
-/** A root the map holds, with its server's start once it has finished. */
-interface HeldRoot {
-  readonly root: string;
-  /** Absent while the server starts. */
-  readonly start?: Exit.Exit<Context.Context<LeanServer>, LeanFailed>;
-}
+/**
+ * What a held root's server is now: starting, started (it may have ended
+ * since), failed to start, or stopped by `stop_server`. Each but `started`
+ * is the root's dashboard line as it stands.
+ */
+type Current =
+  | { readonly status: 'starting' }
+  | { readonly status: 'stopped' }
+  | { readonly status: 'error'; readonly errorMessage: string }
+  | { readonly status: 'started'; readonly server: LeanServer };
 
-/** The started server of `held`, if its start succeeded. */
-const startedServer = ({ start }: HeldRoot) =>
-  start && Exit.isSuccess(start)
-    ? Context.get(start.value, LeanServer)
-    : undefined;
+const STARTING: Current = Object.freeze({ status: 'starting' });
+const STOPPED: Current = Object.freeze({ status: 'stopped' });
+
+/**
+ * A root while a run or a call holds it. `current` owns its server's scope:
+ * a replacement closes the server it replaces. Only a holder of `lock` reads
+ * whether the server still runs and replaces it, so two calls that meet an
+ * ended server start one between them.
+ */
+interface Slot {
+  readonly lock: Semaphore.Semaphore;
+  readonly current: ScopedRef.ScopedRef<Current>;
+}
 
 const make = Effect.fn('LeanServerPool.make')(function* () {
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  // No idle time-to-live: a server stops as soon as its last reference ends.
-  const servers = yield* LayerMap.make((root: string) =>
-    LeanServer.layer(root),
-  );
+  // No idle time-to-live: a root is let go as soon as its last holder ends.
+  const slots = yield* RcMap.make({
+    lookup: (_root: string): Effect.Effect<Slot, never, Scope.Scope> =>
+      Effect.all({
+        lock: Semaphore.make(1),
+        current: ScopedRef.make<Current>(() => STARTING),
+      }),
+  });
 
-  /** Every root the map holds now, read off the map itself. */
-  const heldRoots = Effect.suspend(() => {
-    const { state } = servers.rcMap;
+  /** Every root the map holds now, read without taking a reference. */
+  const heldSlots = Effect.suspend(() => {
+    const { state } = slots;
     if (state._tag === 'Closed') return Effect.succeed([]);
-    return Effect.forEach(
-      [...state.map],
-      ([root, entry]): Effect.Effect<HeldRoot> =>
-        Deferred.poll(entry.deferred).pipe(
-          Effect.flatMap(
-            Option.match({
-              onNone: () => Effect.succeed({ root }),
-              onSome: (start) =>
-                Effect.map(Effect.exit(start), (exit) => ({
-                  root,
-                  start: exit,
-                })),
-            }),
-          ),
-        ),
+    return Effect.forEach([...state.map], ([root, entry]) =>
+      Effect.map(Deferred.await(entry.deferred), (slot) => ({ root, slot })),
     );
   });
 
-  /** Drop the root from the map and stop its server now, if it started. */
-  const stop = (held: HeldRoot) =>
-    servers
-      .invalidate(held.root)
-      .pipe(Effect.andThen(startedServer(held)?.shutdown ?? Effect.void));
+  /** Set what the slot holds, closing the server it held. */
+  const set = (slot: Slot, next: Current) =>
+    ScopedRef.set(slot.current, Effect.succeed(next));
 
-  /** The map's server of the root, built on first use, held in the caller's
-   *  scope. */
-  const heldServer = (root: string) =>
-    servers.contextEffect(root).pipe(
-      Effect.map((context) => Context.get(context, LeanServer)),
-      // A failed build stays in the map otherwise.
-      Effect.tapError(() => servers.invalidate(root)),
+  /** Stop the slot's server now, whoever holds the root. */
+  const stop = (slot: Slot) => slot.lock.withPermit(set(slot, STOPPED));
+
+  /**
+   * The slot's running server, started when there is none: on first use,
+   * after a crash, a failed start or a stop, or on every call with
+   * `restart`. The server it replaces stops before the new one starts. A
+   * failed start stays the slot's line until the next attempt.
+   */
+  const serve = (root: string, slot: Slot, restart: boolean) =>
+    slot.lock.withPermit(
+      Effect.gen(function* () {
+        const current = yield* ScopedRef.get(slot.current);
+        if (
+          !restart &&
+          current.status === 'started' &&
+          (yield* current.server.info).status === 'running'
+        )
+          return current.server;
+        yield* set(slot, STARTING);
+        const start = makeLeanServer(root).pipe(
+          Effect.map((server): Current => ({ status: 'started', server })),
+          // A stopped run does not wait out the handshake.
+          Effect.interruptible,
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            spawner,
+          ),
+          Effect.provideService(FileSystem.FileSystem, fs),
+        );
+        yield* ScopedRef.set(slot.current, start).pipe(
+          Effect.tapError((error) =>
+            set(slot, { status: 'error', errorMessage: error.message }),
+          ),
+          Effect.onInterrupt(() => set(slot, STOPPED)),
+        );
+        // The lock is held, so the slot read back holds the start just made.
+        const started = yield* ScopedRef.get(slot.current);
+        if (started.status !== 'started')
+          return yield* Effect.die('the Lean server just started is gone');
+        return started.server;
+      }),
     );
 
-  /** The root's server, replaced when it ended since the last call. */
-  const serverFor = Effect.fnUntraced(function* (root: string) {
-    const server = yield* heldServer(root);
-    if (isLeanServerActive(yield* server.info)) return server;
-    yield* servers.invalidate(root);
-    return yield* heldServer(root);
+  /**
+   * The root's slot, held in the caller's scope and in `owner`: a root lives
+   * while a run that used it lives or a call uses it. Both references are
+   * to one slot, since the first keeps it in the map.
+   */
+  const hold = Effect.fn('LeanServerPool.hold')(function* (
+    root: string,
+    owner: Scope.Scope,
+  ) {
+    const slot = yield* RcMap.get(slots, root).pipe(Scope.provide(owner));
+    yield* RcMap.get(slots, root);
+    return slot;
   });
 
   /**
-   * The root's server. A spawn that finds the file table full stops the
-   * other started servers, whose descriptors that frees, and retries once.
+   * The root's running server, its slot held as `hold` holds it. A spawn
+   * that finds the file table full stops the other roots' servers, whose
+   * descriptors that frees, and retries once. Every call that starts a
+   * server comes through here, so a failed start carries the setup advice
+   * whatever the command.
    */
-  const acquire = Effect.fn('LeanServerPool.acquire')(function* (root: string) {
-    return yield* serverFor(root).pipe(
+  const lease = Effect.fn('LeanServerPool.lease')(function* (
+    root: string,
+    owner: Scope.Scope,
+    restart = false,
+  ) {
+    const slot = yield* hold(root, owner);
+    return yield* serve(root, slot, restart).pipe(
       Effect.catchIf(
         (error) => isFileTableExhausted(error),
         Effect.fnUntraced(function* (error: LeanFailed) {
-          const others = (yield* heldRoots).filter(
-            (held) => held.root !== root && startedServer(held),
+          const others = (yield* heldSlots).filter(
+            (held) =>
+              held.root !== root &&
+              ScopedRef.getUnsafe(held.slot.current).status === 'started',
           );
           if (others.length === 0) return yield* error;
           yield* Effect.logWarning(
             `Lean spawn hit a full file table; stopping other servers and retrying (${toErrorMessage(error)})`,
           ).pipe(withLogChannel(LOG_CHANNEL));
-          yield* Effect.forEach(others, stop, {
+          yield* Effect.forEach(others, (held) => stop(held.slot), {
             concurrency: 'unbounded',
             discard: true,
           });
-          return yield* serverFor(root);
+          return yield* serve(root, slot, false);
         }),
       ),
-    );
-  });
-
-  /**
-   * The root's server, held for the caller's scope and, once started, in
-   * `owner` too. `owner`'s reference is taken only after the start, so a
-   * failed start is released with the call. Every call that starts a server
-   * comes through here, so a failed start carries the setup advice whatever
-   * the command.
-   */
-  const lease = Effect.fn('LeanServerPool.lease')(function* (
-    root: string,
-    owner: Scope.Scope,
-  ) {
-    // A server that did not start says what to install: a missing toolchain
-    // is the usual cause.
-    const server = yield* acquire(root).pipe(
+      // A server that did not start says what to install: a missing
+      // toolchain is the usual cause.
       Effect.mapError(
         (error) =>
           new LeanFailed({
@@ -183,8 +222,6 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
           }),
       ),
     );
-    yield* RcMap.getOption(servers.rcMap, root).pipe(Scope.provide(owner));
-    return server;
   });
 
   const requireRoot = Effect.fn('LeanServerPool.requireRoot')(function* (
@@ -216,7 +253,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   const withServer = <A>(
     filePath: string,
     use: (
-      server: LeanServer['Service'],
+      server: LeanServer,
       absolute: string,
     ) => Effect.Effect<A, LeanRequestError>,
   ) =>
@@ -254,12 +291,13 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
         message: `No Lean project session active. Run a Lean tool against a file in your project first, then retry "${args.join(' ')}".`,
       });
     }
-    // Leased for the command's duration: a build is server activity.
+    // Held for the command's duration: a build is the root's activity. It
+    // needs no server, so it starts none.
     const results = yield* Effect.forEach(
       roots,
       (root) =>
         Effect.scoped(
-          lease(root, owner).pipe(
+          hold(root, owner).pipe(
             Effect.andThen(
               runLakeCommand(root, args).pipe(
                 Effect.provideService(
@@ -294,14 +332,12 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     'LeanServerPool.executeProjectCommand',
   )(function* (command: LeanProjectCommand) {
     const owner = yield* Scope.Scope;
-    // Project commands aren't tied to a file: they apply to every root whose
-    // server is starting or started.
-    const live = (yield* heldRoots).filter(
-      (held) => !held.start || Exit.isSuccess(held.start),
-    );
+    // Project commands aren't tied to a file: they apply to every root a run
+    // or a call holds.
+    const held = yield* heldSlots;
     switch (command) {
       case 'restart_server': {
-        if (live.length === 0) {
+        if (held.length === 0) {
           return yield* new LeanFailed({
             message: 'No Lean server running to restart.',
           });
@@ -309,18 +345,14 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
         // Every root gets its restart attempt: a failing respawn must not
         // interrupt a sibling's. The first failure is reported once all finish.
         const restarts = yield* Effect.all(
-          live.map((held) =>
-            stop(held).pipe(
-              Effect.andThen(Effect.scoped(lease(held.root, owner))),
-            ),
-          ),
+          held.map(({ root }) => Effect.scoped(lease(root, owner, true))),
           { concurrency: 'unbounded', mode: 'result' },
         );
         yield* Effect.fromResult(Result.all(restarts));
         return;
       }
       case 'stop_server':
-        yield* Effect.forEach(live, stop, {
+        yield* Effect.forEach(held, ({ slot }) => stop(slot), {
           concurrency: 'unbounded',
           discard: true,
         });
@@ -330,7 +362,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       case 'clean':
       case 'fetch_cache':
         yield* runLake(
-          live.map((held) => held.root),
+          held.map(({ root }) => root),
           owner,
           LAKE_PROJECT_ARGS[command],
         );
@@ -376,20 +408,12 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     );
   };
 
-  const listServers = Effect.flatMap(heldRoots, (held) =>
-    Effect.forEach(held, ({ root, start }): Effect.Effect<LeanServerInfo> => {
-      const base = { workspaceRoot: root };
-      if (!start) return Effect.succeed({ ...base, status: 'starting' });
-      return Exit.isSuccess(start)
-        ? Context.get(start.value, LeanServer).info
-        : Effect.succeed({
-            ...base,
-            status: 'error',
-            errorMessage: Option.match(Cause.findErrorOption(start.cause), {
-              onNone: () => 'The Lean server failed to start.',
-              onSome: (error) => error.message,
-            }),
-          });
+  const listServers = Effect.flatMap(heldSlots, (held) =>
+    Effect.forEach(held, ({ root, slot }): Effect.Effect<LeanServerInfo> => {
+      const current = ScopedRef.getUnsafe(slot.current);
+      return current.status === 'started'
+        ? current.server.info
+        : Effect.succeed({ workspaceRoot: root, ...current });
     }),
   );
 

@@ -1,10 +1,11 @@
 /**
- * One Lean LSP server per workspace root, as a scoped service.
+ * One Lean LSP server for a workspace root, alive for the scope it is made
+ * in.
  *
- * `LeanServer.layer(root)` spawns `lake env lean --server` from the
+ * `makeLeanServer(root)` spawns `lake env lean --server` from the
  * project root through the `ChildProcessSpawner`, runs the JSON-RPC pipeline
  * over the child's stdio, completes the `initialize` handshake racing the
- * process exit (a spawn failure or early death fails the layer with
+ * process exit (a spawn failure or early death fails the start with
  * {@link LeanFailed}, keeping the errno for the pool's file-table retry),
  * and handles `textDocument/didOpen` lazily on the first request that
  * touches a file. Diagnostics arrive via `publishDiagnostics` and are
@@ -26,12 +27,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   Clock,
-  Context,
   Deferred,
   Duration,
   Effect,
   FileSystem,
-  Layer,
   Option,
   type PlatformError,
   Result,
@@ -124,49 +123,34 @@ export type LeanRequestError =
   | JsonRpcRequestError
   | JsonRpcConnectionDisposed;
 
-/** A Lean server for one Lake root. Every file it takes is named by the
- *  absolute path the pool resolved. */
-export class LeanServer extends Context.Service<
-  LeanServer,
-  {
-    /** The server's line on the Tools dashboard. */
-    readonly info: Effect.Effect<LeanServerInfo>;
-    /**
-     * Run the shutdown protocol now, ahead of the scope's release (which
-     * then finds nothing left to do). Idempotent; concurrent callers join.
-     */
-    readonly shutdown: Effect.Effect<void>;
-    /**
-     * Open the file (if needed) and wait for Lean to elaborate it. `complete`
-     * is false when the wait ended first: the diagnostics are those so far.
-     */
-    readonly diagnostics: (
-      absolutePath: string,
-    ) => Effect.Effect<FetchDiagnosticsResult, LeanFileError>;
-    /**
-     * Open the file (if needed), wait for Lean to elaborate it, and send a
-     * position-scoped LSP request. Position requests like `$/lean/plainGoal`
-     * return stale data if the elaborator hasn't finished.
-     */
-    readonly requestElaborated: (
-      absolutePath: string,
-      line: number,
-      column: number,
-      method: string,
-    ) => Effect.Effect<unknown, LeanRequestError>;
-    /** Drop the cached open state and re-open with fresh contents. */
-    readonly restartFile: (
-      absolutePath: string,
-    ) => Effect.Effect<void, LeanFileError>;
-  }
->()('@texra-ai/texra/tools/LeanServer') {
-  static readonly layer = (
-    root: string,
-  ): Layer.Layer<
-    LeanServer,
-    LeanFailed,
-    ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
-  > => Layer.effect(LeanServer)(make(root));
+/** A Lean server for one Lake root, alive while the scope it was made in is
+ *  open. Every file it takes is named by the absolute path the pool
+ *  resolved. */
+export interface LeanServer {
+  /** The server's line on the Tools dashboard. */
+  readonly info: Effect.Effect<LeanServerInfo>;
+  /**
+   * Open the file (if needed) and wait for Lean to elaborate it. `complete`
+   * is false when the wait ended first: the diagnostics are those so far.
+   */
+  readonly diagnostics: (
+    absolutePath: string,
+  ) => Effect.Effect<FetchDiagnosticsResult, LeanFileError>;
+  /**
+   * Open the file (if needed), wait for Lean to elaborate it, and send a
+   * position-scoped LSP request. Position requests like `$/lean/plainGoal`
+   * return stale data if the elaborator hasn't finished.
+   */
+  readonly requestElaborated: (
+    absolutePath: string,
+    line: number,
+    column: number,
+    method: string,
+  ) => Effect.Effect<unknown, LeanRequestError>;
+  /** Drop the cached open state and re-open with fresh contents. */
+  readonly restartFile: (
+    absolutePath: string,
+  ) => Effect.Effect<void, LeanFileError>;
 }
 
 /** What Lean has said about the open version of a file. */
@@ -226,10 +210,10 @@ function describeEnd(
   };
 }
 
-const make = (
+export const makeLeanServer = (
   root: string,
 ): Effect.Effect<
-  LeanServer['Service'],
+  LeanServer,
   LeanFailed,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Scope.Scope
 > =>
@@ -395,7 +379,7 @@ const make = (
       );
     yield* rpc.notify('initialized', {});
 
-    const shutdown = yield* Effect.cached(
+    yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
         yield* Effect.logInfo(`Stopping Lean server at ${root}`).pipe(
           withLogChannel(LOG_CHANNEL),
@@ -428,9 +412,8 @@ const make = (
         // wait for it so a caller sees the server fully ended, bounded like
         // every other step of the protocol.
         yield* Effect.timeoutOption(ended, SHUTDOWN_TIMEOUT);
-      }).pipe(Effect.uninterruptible, Effect.withSpan('LeanServer.shutdown')),
+      }).pipe(Effect.withSpan('LeanServer.shutdown')),
     );
-    yield* Effect.addFinalizer(() => shutdown);
 
     /** The live connection, or `LeanSessionNotRunning`. */
     const requireRpc = Effect.gen(function* () {
@@ -580,13 +563,7 @@ const make = (
             }),
     );
 
-    return LeanServer.of({
-      info,
-      shutdown,
-      diagnostics,
-      requestElaborated,
-      restartFile,
-    });
+    return { info, diagnostics, requestElaborated, restartFile };
   }).pipe(Effect.withSpan('LeanServer.make'));
 
 const FROM_LSP_SEVERITY = { 1: 0, 2: 1, 3: 2, 4: 3 } as const;
