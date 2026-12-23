@@ -28,6 +28,7 @@ import {
   launchDraft,
   launchWithImages,
   loadSurface,
+  persistRunControls,
   persistSurface,
   PersistedSurfaceSchema,
   RunControlsSchema,
@@ -220,16 +221,10 @@ export function createSessionSurfaces(
     )
       options.storage.update(`surface:${entry.key}`, persistSurface(next));
     if (next.runs !== previous.runs) {
-      options.storage.update(`runControls:${entry.key}`, {
-        runs: [...next.runs].map(([id, run]) => [
-          id,
-          {
-            expanded: run.expanded,
-            groups: [...run.disclosures],
-            seen: run.seen,
-          },
-        ]),
-      } satisfies typeof RunControlsSchema.Type);
+      options.storage.update(
+        `runControls:${entry.key}`,
+        persistRunControls(next),
+      );
     }
   }
 

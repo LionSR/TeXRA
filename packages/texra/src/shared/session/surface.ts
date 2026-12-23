@@ -426,6 +426,22 @@ export function loadSurface(
   };
 }
 
+/** The persisted form of the run controls, `disclosures` stored as `groups`. */
+export function persistRunControls(
+  surface: Surface,
+): typeof RunControlsSchema.Type {
+  return {
+    runs: [...surface.runs].map(([id, run]) => [
+      id,
+      {
+        expanded: run.expanded,
+        groups: [...run.disclosures],
+        seen: run.seen,
+      },
+    ]),
+  };
+}
+
 /** The persisted form of a surface: interaction state only, Maps as entries.
  *  A proposal's form is not restored: it persists as the New-task form it
  *  replaced. */
