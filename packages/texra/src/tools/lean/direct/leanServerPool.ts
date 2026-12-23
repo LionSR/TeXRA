@@ -95,11 +95,13 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   // No idle time-to-live: a root is let go as soon as its last holder ends.
+  // A slot starts stopped: holding a root (a Lake command does only that)
+  // starts no server, and `serve` marks the slot starting when it starts one.
   const slots = yield* RcMap.make({
     lookup: (_root: string): Effect.Effect<Slot, never, Scope.Scope> =>
       Effect.all({
         lock: Semaphore.make(1),
-        current: ScopedRef.make<Current>(() => STARTING),
+        current: ScopedRef.make<Current>(() => STOPPED),
       }),
   });
 
