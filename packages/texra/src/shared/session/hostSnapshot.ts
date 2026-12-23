@@ -104,9 +104,9 @@ const FoundProjectSchema = Schema.Struct({
   sources: Schema.Array(HistorySourceSchema),
   /** 0 for a project only Orca lists, which keeps no session count. */
   sessions: Schema.Int,
-  /** When its last session was, worded when the history was read
-   *  ("3 days ago"). */
-  lastActive: Schema.String,
+  /** When its last session was, in epoch milliseconds; 0 when the history
+   *  dates none. */
+  lastActiveMs: Schema.Finite,
   /** Used recently, and more than once or as a project in Orca: the page
    *  checks it to begin with. */
   suggested: Schema.Boolean,

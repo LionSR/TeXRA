@@ -247,33 +247,27 @@ function firstRunHost(
 const found = (
   path: string,
   sessions: number,
-  lastActive: string,
+  daysAgo: number,
   sources: FoundProject['sources'],
 ): FoundProject => ({
   path,
   name: projectName(path),
   sources,
   sessions,
-  lastActive,
-  suggested: sessions >= 3 && !lastActive.includes('month'),
+  lastActiveMs: Date.now() - daysAgo * 86_400_000,
+  suggested: sessions >= 3 && daysAgo <= 30,
 });
 const FOUND_PROJECTS: FoundProject[] = [
-  found('/Users/ada/papers/tensor-network-bounds', 41, 'yesterday', [
+  found('/Users/ada/papers/tensor-network-bounds', 41, 1, [
     'claude-code',
     'codex',
   ]),
-  found('/Users/ada/papers/lattice-gauge-notes', 12, '6 days ago', [
-    'codex',
-    'orca',
+  found('/Users/ada/papers/lattice-gauge-notes', 12, 6, ['codex', 'orca']),
+  found('/Users/ada/code/dmrg-sweeps', 7, 21, ['claude-code']),
+  found('/Users/ada/teaching/qft-problem-sets', 2, 40, ['codex']),
+  found('/Users/ada/papers/archive/2024-entanglement-review', 9, 125, [
+    'claude-code',
   ]),
-  found('/Users/ada/code/dmrg-sweeps', 7, '3 weeks ago', ['claude-code']),
-  found('/Users/ada/teaching/qft-problem-sets', 2, 'last month', ['codex']),
-  found(
-    '/Users/ada/papers/archive/2024-entanglement-review',
-    9,
-    '4 months ago',
-    ['claude-code'],
-  ),
 ];
 
 /** A first run as the desktop reports it: no setup notices, and the folders
