@@ -392,7 +392,10 @@ The private rows themselves are never sent to a renderer
   compaction a change to those lists, including a revised program description,
   reaches the model in a system message after the cached prefix. The step
   reads module source for execution. The history keeps the listing the
-  model saw, with no copy of that source.
+  model saw, with no copy of that source. A response can launch only
+  plugin programs the step offered, even when reusing a result. A resumed
+  response can import only plugin modules its request listed. An agent's
+  own programs have a display limit that does not restrict calls.
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
 

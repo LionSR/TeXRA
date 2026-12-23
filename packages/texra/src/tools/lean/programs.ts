@@ -13,8 +13,6 @@
  * prompt.
  *
  * Each module is a file of `programs/`, built into this table as its text.
- * A step records the module sources it ran, so a resumed run replays the
- * program it started with.
  */
 import type { Program } from '@texra-ai/worldline/plugins';
 

@@ -40,6 +40,7 @@ import {
   Order,
   Schema,
   ScopedRef,
+  Struct,
 } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -73,6 +74,7 @@ import {
   runsScript,
   type OfferedTool,
   type PromptSections,
+  PromptSectionsSchema,
   SCRIPT_TOOL_NAME,
   ToolsOfferedPayloadSchema,
 } from '@shared/schemas';
@@ -194,10 +196,10 @@ const ownProgramsOf = (
 /** The modules a step's scripts may import, source by specifier: the
  *  pinned plugins' and the agent's own programs. */
 const scriptModules = (
-  pinned: Pick<ToolStep, 'modules'>,
+  modules: ToolStep['modules'],
   own: PluginPrograms,
 ): { readonly [specifier: string]: string } => ({
-  ...pinned.modules,
+  ...modules,
   ...Object.fromEntries(own.loaded.map(({ name, source }) => [name, source])),
 });
 
@@ -216,7 +218,7 @@ export const programRevision = Effect.fn('Step.programRevision')(function* (
     switchesOf(config, yield* ToolRegistry, yield* AppState),
   );
   return moduleRevision(
-    scriptModules(pinned, yield* ownProgramsOf(config, roots)),
+    scriptModules(pinned.modules, yield* ownProgramsOf(config, roots)),
   );
 }, Effect.scoped);
 
@@ -282,7 +284,32 @@ const openStep = Effect.fn('Step.open')(function* (
     const available = pinned.plugins.filter(
       ({ id }) => !resolved.unavailable.has(id),
     );
-    const modules = scripts ? scriptModules(pinned, own) : {};
+    let pluginModules = pinned.modules;
+    let pluginPrograms = programs
+      ? [
+          ...available.flatMap(({ programs = {} }) =>
+            Object.entries(programs).map(([name, { description }]) => ({
+              name,
+              description,
+            })),
+          ),
+          ...[...pinned.installed.values()].flatMap(
+            ({ plugin }) => plugin.programs.loaded,
+          ),
+        ]
+      : [];
+    // On restart a response still belongs to the request that made it.
+    // A plugin enabled since then can join the next request only.
+    if (state.accepted !== null || state.pendingResponse !== null) {
+      const shown =
+        state.offeredContext === null
+          ? undefined
+          : stored(state, state.offeredContext, PromptSectionsSchema).script;
+      pluginModules = Struct.pick(pluginModules, shown?.modules ?? []);
+      const names = new Set(shown?.programs.map(({ name }) => name));
+      pluginPrograms = pluginPrograms.filter(({ name }) => names.has(name));
+    }
+    const modules = scripts ? scriptModules(pluginModules, own) : {};
     // The listing names at most OWN_PROGRAMS_LISTED of the agent's own.
     const listedModules: string[] = [];
     let ownModules = 0;
@@ -296,18 +323,9 @@ const openStep = Effect.fn('Step.open')(function* (
     const script = {
       modules: listedModules,
       programs: programs
-        ? [
-            ...available.flatMap(({ programs = {} }) =>
-              Object.entries(programs).map(([name, { description }]) => ({
-                name,
-                description,
-              })),
-            ),
-            ...[...pinned.installed.values()].flatMap(
-              ({ plugin }) => plugin.programs.loaded,
-            ),
-            ...own.loaded.slice(0, OWN_PROGRAMS_LISTED),
-          ].map(({ name, description }) => ({ name, description }))
+        ? [...pluginPrograms, ...own.loaded.slice(0, OWN_PROGRAMS_LISTED)].map(
+            ({ name, description }) => ({ name, description }),
+          )
         : [],
     };
     const render = (describe: NonNullable<ITool['describe']>) => {

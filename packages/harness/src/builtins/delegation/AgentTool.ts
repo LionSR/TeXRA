@@ -11,7 +11,7 @@
  */
 
 // Third-party imports
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Result, Schema, ScopedRef } from 'effect';
 
 // Local imports
 import { nameChild } from '@agent/runtime/agentNames';
@@ -27,6 +27,7 @@ import {
   type AgentProposalRequest,
   programGrants,
   programOf,
+  programOrigin,
   AGENT_TOOL_NAME,
   generateRunId,
   ToolError,
@@ -214,6 +215,13 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   };
   if (launch.program !== null) {
     const { name, args } = launch.program;
+    // Registration and trust alone don't say what this step offered. Only
+    // the agent's own programs can be started beyond the displayed list.
+    if (programOrigin(name) !== 'own') {
+      const step = yield* ScopedRef.get(run.steps);
+      if (!step?.script?.programs.some((entry) => entry.name === name))
+        return errorResult(`Program '${name}' is not available in this step.`);
+    }
     const known = yield* Effect.result(
       programLaunch(name, args, call.env.roots),
     );
