@@ -170,8 +170,13 @@ store's (`GLOBAL_SCHEMA`).
   Object, which refuses `BEGIN`, `SAVEPOINT` and most `PRAGMA`s. A setting of the
   file belongs in `packages/harness/src/platform/defaults/fileStore.ts`, never in
   a statement a layer above it runs. Declare no constraint `DEFERRABLE`: one that
-  fails at the commit resets a Durable Object. After changing the DDL, a driver or the
-  HTTP transport, run
+  fails at the commit resets a Durable Object.
+- Where a script runs is the `ScriptThread` its `codemode` is given
+  (`packages/harness/src/agent/codeSandbox/scriptThread.ts`): a worker thread, or
+  the current one in a Durable Object. What holds for every script (its calls,
+  deadline and errors) belongs in `codeSandbox.ts` there, not in a thread. In a
+  Worker the clock stands still while code runs, so no limit there can read it.
+- After changing the DDL, a driver, the code sandbox or the HTTP transport, run
   `corepack pnpm --filter @texra-ai/worldline run example:packed --runtimes`.
 - Many Durable Objects share one JavaScript process, and the platform fails a
   fiber that one object's code resumes for another. State that fibers wait on

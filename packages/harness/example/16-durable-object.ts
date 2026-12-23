@@ -14,10 +14,10 @@
  *    left: a tool that finished is not called again.
  *
  * Give each project an object of its own, open its session with
- * `persistent: true`, and list the plugins that work there. Workers start no
- * child process and compile no WebAssembly, so leave out `codemode` (with it
- * the model is sent `script` alone) and `fileOps`, whose files would last only
- * as long as the instance.
+ * `persistent: true`, and list the plugins that work there. `codemode` comes
+ * from `@texra-ai/worldline/cloudflare`, whose scripts need no worker thread.
+ * Leave out `fileOps`: Workers start no child process, and its files would
+ * last only as long as the instance.
  *
  * `wrangler.jsonc` is its configuration. `_workerd.mjs` runs it in `workerd`,
  * the runtime Cloudflare uses, and answers in the provider's place. This
@@ -26,6 +26,7 @@
 import { Effect, ManagedRuntime, Schema } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import {
+  codemode,
   durableObjectStore,
   type DurableObjectStorage,
 } from '@texra-ai/worldline/cloudflare';
@@ -94,7 +95,7 @@ export class ProjectObject {
     this.#runtime = ManagedRuntime.make(
       Sessions.layer({
         platform,
-        plugins: [definePlugin({ id: 'words', tools: [countWords] })],
+        plugins: [definePlugin({ id: 'words', tools: [countWords] }), codemode],
         client: { name: 'Example App', id: 'example-app' },
       }),
     );
@@ -131,8 +132,9 @@ export class ProjectObject {
           return yield* Effect.forEach(yield* session.listRuns(), (run) =>
             Effect.map(session.records.readConversation(run.id), (nodes) => ({
               standing: run.standing.kind,
-              toolCalls: nodes.filter(({ kind }) => kind === 'tool-call')
-                .length,
+              calls: nodes.flatMap((node) =>
+                node.kind === 'tool-call' ? [node.name] : [],
+              ),
               answer: nodes.findLast(({ kind }) => kind === 'assistant-text'),
             })),
           );

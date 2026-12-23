@@ -140,6 +140,8 @@ const { metafile } = await build({
   bundle: true,
   entryPoints: runtimeFiles,
   format: 'esm',
+  // A file the package ships beside its bundles, for a Worker to import.
+  loader: { '.wasm': 'empty' },
   logLevel: 'silent',
   metafile: true,
   outdir: path.join(packageRoot, '.validate-artifacts'),

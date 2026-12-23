@@ -32,7 +32,7 @@ Give each project an object. Its runs are saved in the object's own database.
 <!-- prettier-ignore -->
 ```ts
 import { DurableObject } from 'cloudflare:workers';
-import { durableObjectStore } from '@texra-ai/worldline/cloudflare';
+import { codemode, durableObjectStore } from '@texra-ai/worldline/cloudflare';
 
 export class ProjectObject extends DurableObject {
   constructor(ctx, env) {
@@ -46,7 +46,7 @@ export class ProjectObject extends DurableObject {
     });
     // One for the object: every request runs on it.
     this.runtime = ManagedRuntime.make(
-      Sessions.layer({ platform, plugins: [myPlugin], client }),
+      Sessions.layer({ platform, plugins: [myPlugin, codemode], client }),
     );
   }
 }
@@ -85,16 +85,18 @@ If a run itself ends the object, for example by using all its memory, the alarm 
 
 | Works                                  | Does not                              |
 | -------------------------------------- | ------------------------------------- |
-| Your own tools                         | `codemode`: scripts                   |
-| `multiAgent`: agents that start agents | `fileOps`: commands and lasting files |
-| `web_search`                           | `web_fetch`                           |
-| `wake`, while the object is in memory  | Sessions in memory                    |
+| Your own tools                         | `fileOps`: commands and lasting files |
+| `codemode`: scripts                    | `web_fetch`                           |
+| `multiAgent`: agents that start agents | Sessions in memory                    |
+| `web_search`                           |                                       |
+| `wake`, while the object is in memory  |                                       |
 
-Do not pass `harnessBuiltins`. It includes `codemode`, and an agent that has `script` is offered nothing else.
+Take `codemode` from `@texra-ai/worldline/cloudflare`, as above. The one in `harnessBuiltins` runs each script on a thread of its own, which a Worker cannot start. So do not pass `harnessBuiltins` here.
 
 ### Limits
 
 - **One value can hold 8 MB** once compressed. A larger tool result ends the run with an error.
+- **A script can use 32 MB of memory.** All the objects in one JavaScript process share 128 MB. While a script computes, its object answers nothing else. While it waits for a tool or an agent, the object goes on as usual.
 - **A Worker must start within one second.** Worldline uses a large part of that. Measure yours with `npx wrangler check startup`.
 - **Use wrangler 4.159 or later.** The runtime in earlier versions cannot compress large results.
 

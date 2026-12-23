@@ -1,6 +1,6 @@
 // The code sandbox runs one script on a real worker thread, bundled the way
-// every host embeds it. Failure modes this suite guards, written before the
-// implementation:
+// every host embeds it, and on the current thread, as a Durable Object does.
+// Failure modes this suite guards, written before the implementation:
 //
 // 1. Settlement order leaks into issue numbering nondeterministically: under
 //    `Promise.all`, chained awaits and try/catch, the same delivery order must
@@ -24,16 +24,21 @@
 //    written over the realm's own memory.
 
 import { it } from '@effect/vitest';
-import { Deferred, Effect } from 'effect';
-import { expect } from 'vitest';
+import { Deferred, Effect, Layer } from 'effect';
+import { describe, expect } from 'vitest';
 
 import {
   CodeSandbox,
   type ScriptOp,
   type ScriptOpResult,
 } from '@agent/codeSandbox/codeSandbox';
+import { currentThread } from '@agent/codeSandbox/currentThread';
+import { workerThreads } from '@agent/codeSandbox/workerThreads';
 
-const SandboxLayer = CodeSandbox.layer;
+const compiledQuickJs = async () => {
+  const quickJs = await import('@jitl/quickjs-wasmfile-release-sync/wasm');
+  return WebAssembly.compile(Uint8Array.from(quickJs.default));
+};
 
 const ORDER_SCRIPT = `
 const left = tools.echo({ v: 'a' }).then((r) => tools.echo({ v: r.v + '1' }));
@@ -103,145 +108,158 @@ const runInOrder = (releaseOrder: ReadonlyArray<number>) =>
 
 // Live clock throughout: the deadlines under test are real time, and so is the
 // worker on the other side of them.
-it.layer(SandboxLayer, { excludeTestServices: true })('CodeSandbox', (it) => {
-  it.effect(
-    'numbers ops by the settlement order it is given, and only by that',
-    () =>
+describe.each([
+  { on: 'worker threads', thread: workerThreads, heap: '64 MiB' },
+  {
+    on: 'the current thread',
+    thread: currentThread(compiledQuickJs),
+    heap: '32 MiB',
+  },
+])('CodeSandbox on $on', ({ thread, heap }) => {
+  it.layer(CodeSandbox.layer.pipe(Layer.provide(thread)), {
+    excludeTestServices: true,
+  })((it) => {
+    it.effect(
+      'numbers ops by the settlement order it is given, and only by that',
+      () =>
+        Effect.gen(function* () {
+          const failFirst = yield* runInOrder([2, 1, 0, 3, 4]);
+          const again = yield* runInOrder([2, 1, 0, 3, 4]);
+          const inIssueOrder = yield* runInOrder([0, 1, 2, 3, 4]);
+
+          // An op carries the section the guest had entered when it issued it.
+          const issuedBefore = [
+            { seq: 0, name: 'echo', input: { v: 'a' }, section: null },
+            { seq: 1, name: 'echo', input: { v: 'b' }, section: null },
+            { seq: 2, name: 'fail', input: {}, section: 'Check' },
+          ];
+          expect(failFirst.ops).toEqual([
+            ...issuedBefore,
+            { seq: 3, name: 'echo', input: { v: 'b2' }, section: 'Check' },
+            { seq: 4, name: 'echo', input: { v: 'a1' }, section: 'Check' },
+          ]);
+          expect(again.ops).toEqual(failFirst.ops);
+          expect(inIssueOrder.ops).toEqual([
+            ...issuedBefore,
+            { seq: 3, name: 'echo', input: { v: 'a1' }, section: 'Check' },
+            { seq: 4, name: 'echo', input: { v: 'b2' }, section: 'Check' },
+          ]);
+          for (const run of [failFirst, again, inIssueOrder]) {
+            expect(run.result).toEqual({
+              l: 'a1',
+              r: 'b2',
+              caught: 'ToolFailed: nope',
+            });
+            expect(run.logs).toEqual(['caught ToolFailed: nope']);
+          }
+        }),
+    );
+
+    it.effect('a loop that never awaits trips the CPU budget', () =>
       Effect.gen(function* () {
-        const failFirst = yield* runInOrder([2, 1, 0, 3, 4]);
-        const again = yield* runInOrder([2, 1, 0, 3, 4]);
-        const inIssueOrder = yield* runInOrder([0, 1, 2, 3, 4]);
-
-        // An op carries the section the guest had entered when it issued it.
-        const issuedBefore = [
-          { seq: 0, name: 'echo', input: { v: 'a' }, section: null },
-          { seq: 1, name: 'echo', input: { v: 'b' }, section: null },
-          { seq: 2, name: 'fail', input: {}, section: 'Check' },
-        ];
-        expect(failFirst.ops).toEqual([
-          ...issuedBefore,
-          { seq: 3, name: 'echo', input: { v: 'b2' }, section: 'Check' },
-          { seq: 4, name: 'echo', input: { v: 'a1' }, section: 'Check' },
-        ]);
-        expect(again.ops).toEqual(failFirst.ops);
-        expect(inIssueOrder.ops).toEqual([
-          ...issuedBefore,
-          { seq: 3, name: 'echo', input: { v: 'a1' }, section: 'Check' },
-          { seq: 4, name: 'echo', input: { v: 'b2' }, section: 'Check' },
-        ]);
-        for (const run of [failFirst, again, inIssueOrder]) {
-          expect(run.result).toEqual({
-            l: 'a1',
-            r: 'b2',
-            caught: 'ToolFailed: nope',
-          });
-          expect(run.logs).toEqual(['caught ToolFailed: nope']);
-        }
+        const sandbox = yield* CodeSandbox;
+        const error = yield* sandbox
+          .run({
+            source: 'while (true) {}',
+            tools: [],
+            timeout: '1 minute',
+            cpuBudgetMs: 200,
+            call: () => Effect.never,
+          })
+          .pipe(Effect.flip);
+        expect(error).toMatchObject({
+          _tag: 'ScriptFailed',
+          message: expect.stringContaining('used its CPU budget'),
+        });
       }),
-  );
+    );
 
-  it.effect('a loop that never awaits trips the CPU budget', () =>
-    Effect.gen(function* () {
-      const sandbox = yield* CodeSandbox;
-      const error = yield* sandbox
-        .run({
-          source: 'while (true) {}',
-          tools: [],
-          timeout: '1 minute',
-          cpuBudgetMs: 200,
-          call: () => Effect.never,
-        })
-        .pipe(Effect.flip);
-      expect(error).toMatchObject({
-        _tag: 'ScriptFailed',
-        message: expect.stringContaining('200ms CPU budget'),
-      });
-    }),
-  );
-
-  it.effect.each([
-    {
-      over: 'the strings it holds',
-      source: `const held = [];
+    it.effect.each([
+      {
+        over: 'the strings it holds',
+        source: `const held = [];
 for (let i = 0; i < 200; i += 1) held.push('x'.repeat(1e6) + i);
 return held.length;`,
-    },
-    {
-      over: 'a result it is given',
-      source: 'return (await tools.read({})).length;',
-    },
-  ])('a script is held to its heap: $over', ({ source }) =>
-    Effect.gen(function* () {
-      const sandbox = yield* CodeSandbox;
-      const error = yield* sandbox
-        .run({
-          source,
-          tools: ['read'],
-          timeout: '20 seconds',
-          call: () =>
-            Effect.sync(() => ({ _tag: 'Value', value: 'x'.repeat(8e7) })),
-        })
-        .pipe(Effect.flip);
-      expect(error).toMatchObject({
-        _tag: 'ScriptFailed',
-        message: 'The script exceeded its 64 MiB heap.',
-      });
-    }),
-  );
+      },
+      {
+        over: 'a result it is given',
+        source: 'return (await tools.read({})).length;',
+      },
+    ])('a script is held to its heap: $over', ({ source }) =>
+      Effect.gen(function* () {
+        const sandbox = yield* CodeSandbox;
+        const error = yield* sandbox
+          .run({
+            source,
+            tools: ['read'],
+            timeout: '20 seconds',
+            call: () =>
+              Effect.sync(() => ({ _tag: 'Value', value: 'x'.repeat(8e7) })),
+          })
+          .pipe(Effect.flip);
+        expect(error).toMatchObject({
+          _tag: 'ScriptFailed',
+          message: `The script exceeded its ${heap} heap.`,
+        });
+      }),
+    );
 
-  it.effect('a script cannot raise the limit on its outstanding calls', () =>
-    Effect.gen(function* () {
-      const sandbox = yield* CodeSandbox;
-      const refused = yield* sandbox.run({
-        source: `
+    it.effect('a script cannot raise the limit on its outstanding calls', () =>
+      Effect.gen(function* () {
+        const sandbox = yield* CodeSandbox;
+        const refused = yield* sandbox.run({
+          source: `
 Object.defineProperty(Map.prototype, 'size', { get: () => 0 });
 const calls = Array.from({ length: 4097 }, () => tools.echo({}));
 return calls.at(-1).catch((error) => error.message);`,
-        tools: ['echo'],
-        timeout: '20 seconds',
-        call: () => Effect.never,
-      });
-      expect(refused).toBe('A script may have at most 4096 calls outstanding.');
-    }),
-  );
+          tools: ['echo'],
+          timeout: '20 seconds',
+          call: () => Effect.never,
+        });
+        expect(refused).toBe(
+          'A script may have at most 4096 calls outstanding.',
+        );
+      }),
+    );
 
-  it.effect(
-    'a script imports the modules it is given, and only those, by name',
-    () =>
-      Effect.gen(function* () {
-        const sandbox = yield* CodeSandbox;
-        const ops: ScriptOp[] = [];
-        const result = yield* sandbox.run({
-          source: `
+    it.effect(
+      'a script imports the modules it is given, and only those, by name',
+      () =>
+        Effect.gen(function* () {
+          const sandbox = yield* CodeSandbox;
+          const ops: ScriptOp[] = [];
+          const result = yield* sandbox.run({
+            source: `
 const { twice } = await import('builtIn:twice');
 let refused = null;
 for (const name of ['builtIn:nope', './echo']) {
   try { await import(name); } catch (error) { refused ??= error.message; }
 }
 return { twice: await twice('x'), refused };`,
-          tools: ['echo'],
-          modules: {
-            'builtIn:echo':
-              'export const echo = async (v) => (await tools.echo({ v })).v;',
-            'builtIn:twice':
-              "import { echo } from 'builtIn:echo';\nexport const twice = async (v) => echo(await echo(v + v));",
-          },
-          timeout: '20 seconds',
-          call: (op) =>
-            Effect.sync(() => {
-              ops.push(op);
-              return answer(op);
-            }),
-        });
-        expect(result).toEqual({
-          twice: 'xx',
-          refused:
-            'No module "builtIn:nope" is offered to this script; it may import "builtIn:echo", "builtIn:twice".',
-        });
-        expect(ops.map(({ name, input }) => [name, input])).toEqual([
-          ['echo', { v: 'xx' }],
-          ['echo', { v: 'xx' }],
-        ]);
-      }),
-  );
+            tools: ['echo'],
+            modules: {
+              'builtIn:echo':
+                'export const echo = async (v) => (await tools.echo({ v })).v;',
+              'builtIn:twice':
+                "import { echo } from 'builtIn:echo';\nexport const twice = async (v) => echo(await echo(v + v));",
+            },
+            timeout: '20 seconds',
+            call: (op) =>
+              Effect.sync(() => {
+                ops.push(op);
+                return answer(op);
+              }),
+          });
+          expect(result).toEqual({
+            twice: 'xx',
+            refused:
+              'No module "builtIn:nope" is offered to this script; it may import "builtIn:echo", "builtIn:twice".',
+          });
+          expect(ops.map(({ name, input }) => [name, input])).toEqual([
+            ['echo', { v: 'xx' }],
+            ['echo', { v: 'xx' }],
+          ]);
+        }),
+    );
+  });
 });

@@ -113,7 +113,7 @@ return judge.response;
 
 - It is version 0.x, so the API and the stored format can still change.
 - It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later.
-- It also runs [on Bun and in a Cloudflare Durable Object](https://texra.ai/api/runtimes), where an agent has no commands and no `script`.
+- It also runs [on Bun and in a Cloudflare Durable Object](https://texra.ai/api/runtimes), where an agent has no commands.
 - One process can have a project open at a time.
 - A session is saved only when you open it with `persistent: true`. Without it, runs stay in memory and end with your program.
 - It keeps its data in `storageDir` and leaves your other files alone.

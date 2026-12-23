@@ -11,6 +11,7 @@ import { Effect, Layer } from 'effect';
 import { expect } from 'vitest';
 
 import { CodeSandbox } from '@agent/codeSandbox/codeSandbox';
+import { workerThreads } from '@agent/codeSandbox/workerThreads';
 import {
   callTool,
   nativeToolTestLayer,
@@ -42,9 +43,15 @@ private axiom cheat : 1 + 1 = 2
 theorem two : 1 + 1 = 2 := cheat
 `;
 
-layer(Layer.merge(SessionGraph.hosted, CodeSandbox.layer), {
-  excludeTestServices: true,
-})('the prove program', (it) => {
+layer(
+  Layer.merge(
+    SessionGraph.hosted,
+    CodeSandbox.layer.pipe(Layer.provide(workerThreads)),
+  ),
+  {
+    excludeTestServices: true,
+  },
+)('the prove program', (it) => {
   // Lean's own wording: straight quotes once, backticks in current releases.
   it.effect.each(["declaration uses 'sorry'", 'declaration uses `sorry`'])(
     'counts a declaration left open: %s',
