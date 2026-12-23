@@ -209,25 +209,34 @@ test('draws the pages of an answer, which read the project and answer back', asy
   await expect(page.locator('user-message').last()).toContainText(sent);
 
   // A page that sends its own frame to a PDF on a server reaches nothing.
-  const pdfs = await launched.app.evaluateHandle(({ session }) => {
-    const asked: string[] = [];
-    session.defaultSession.webRequest.onBeforeRequest(
-      { urls: ['texra://pdf/*', 'file:///*'] },
-      ({ url }, callback) => {
-        asked.push(url);
-        callback({});
-      },
-    );
-    return asked;
-  });
+  const pdfs = await launched.app.evaluateHandle(
+    ({ BrowserWindow, session }) => {
+      const seen = { refused: [] as string[], asked: [] as string[] };
+      session.defaultSession.webRequest.onBeforeRequest(
+        { urls: ['texra://pdf/*', 'file:///*'] },
+        ({ url }, callback) => {
+          seen.asked.push(url);
+          callback({});
+        },
+      );
+      // After the app's own listener, so it sees what that one decided.
+      for (const { webContents } of BrowserWindow.getAllWindows())
+        webContents.on('will-frame-navigate', (event) => {
+          if (event.defaultPrevented) seen.refused.push(event.url);
+        });
+      return seen;
+    },
+  );
+  const elsewhere = 'texra://pdf/server.test/text.pdf';
   await file
     .frameLocator('iframe')
     .locator('#plot')
-    .evaluate(() => {
-      location.href = 'texra://pdf/server.test/text.pdf';
-    });
-  await setTimeout(500);
-  expect(await pdfs.jsonValue()).toEqual([]);
+    .evaluate((_plot, url) => {
+      location.href = url;
+    }, elsewhere);
+  await expect
+    .poll(() => pdfs.jsonValue())
+    .toEqual({ refused: [elsewhere], asked: [] });
 
   // No content policy covers WebRTC, and a frame of the page's own has it. The
   // browser ends the pages' process, which Playwright takes for the app's.
