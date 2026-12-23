@@ -42,6 +42,7 @@ import {
   RUN_GRANT_TONE,
   runStatus,
   sectionCountLabel,
+  waitingRequestNoun,
   type RunTone,
 } from '@ui/copy/runStatus';
 import {
@@ -59,14 +60,6 @@ import type {
   RunView,
   SessionListing,
 } from '@texra-ai/worldline/schemas';
-
-/** What the count of waiting requests names: approvals, questions, or both. */
-function waitingRequestNoun(kinds: readonly RequestKind[]): string {
-  if (!kinds.includes('userQuestion')) return 'approval';
-  return kinds.every((kind) => kind === 'userQuestion')
-    ? 'question'
-    : 'request';
-}
 
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
 
@@ -136,7 +129,7 @@ interface StatusBarChrome {
 interface StatusBarChildListInput {
   /** True while the persistent child list, rather than the input, owns keys. */
   readonly focused: boolean;
-  readonly selectionKillable: boolean;
+  readonly selectionStoppable: boolean;
   readonly selectionResumable: boolean;
 }
 
@@ -411,7 +404,7 @@ function statusBarKeyHints(
 }
 
 function childListKeyHints(
-  { selectionKillable, selectionResumable }: StatusBarChildListInput,
+  { selectionStoppable, selectionResumable }: StatusBarChildListInput,
   ctrlC: KeyHint,
   maxColumns: number,
 ): readonly KeyHint[] {
@@ -420,13 +413,13 @@ function childListKeyHints(
     action: selectionResumable ? 'resume' : 'focus',
   };
   const expand = { key: LEFT_RIGHT_KEYS, action: 'collapse/expand' };
-  const kill = selectionKillable ? { key: 'x', action: 'kill' } : undefined;
+  const stop = selectionStoppable ? { key: 'x', action: 'stop' } : undefined;
   const select = { key: UP_DOWN_KEYS, action: 'select' };
   const input = { key: 'Tab/Esc', action: 'input' };
   return fittingKeyHints(
     [
-      [select, enter, expand, kill, input, ctrlC],
-      selectionKillable && [select, kill, input, ctrlC],
+      [select, enter, expand, stop, input, ctrlC],
+      selectionStoppable && [select, stop, input, ctrlC],
       [enter, input, ctrlC],
       // The narrow row keeps the way back to input; Esc alone still fits.
       [enter, { key: 'Esc', action: 'input' }, ctrlC],

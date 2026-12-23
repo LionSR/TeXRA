@@ -170,7 +170,7 @@ interface SubagentListProps {
   readonly contentRows: number;
   readonly onCancel: () => void;
   readonly onFocusRun: (runId: RunId) => void;
-  readonly onKillRun: (run: RunView) => void;
+  readonly onStopRun: (run: RunView) => void;
   readonly list: SessionList;
 }
 
@@ -187,7 +187,7 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
       const next = key.rightArrow || (!key.leftArrow && !expanded);
       actOnSurface({ kind: 'expand', runId: run.id, expanded: next });
     } else if (input === 'x') {
-      if (canStopChild(run)) props.onKillRun(run);
+      if (canStopChild(run)) props.onStopRun(run);
     }
   });
   return (

@@ -128,12 +128,29 @@ export const AGENT_LIST = Object.freeze({
  *  list's row and the conversation's closing line both say it. */
 export const TASK_OPEN_ELSEWHERE = 'open in another TeXRA window or terminal';
 
+/** The same, as a fact beside a task the terminal shows but cannot drive:
+ *  the status bar's location and the attached task's title line. */
+export const TASK_VIEW_ONLY = `view only, ${TASK_OPEN_ELSEWHERE}`;
+
+/** The mark a terminal task list puts before a task the TeXRA service has
+ *  open, and the legend that explains it: `texra tasks list` and `/tasks`. */
+export const SERVICE_TASK_MARK = Object.freeze({
+  mark: '*',
+  legend: '* = open in the TeXRA service',
+});
+
 /** The task-level actions every host names the same way. */
 export const TASK_ACTIONS = Object.freeze({
   /** The header and row menus' destructive item, named for what it
    *  deletes: "Delete task", "Delete agent". */
   delete: (run: Pick<RunView, 'parentId' | 'identity'>) =>
     `Delete ${runNoun(run)}`,
+  /** The header's button that stops the task on screen. */
+  stop: 'Stop',
+  /** A row's button, which names the run it stops: "Stop Draft review". */
+  stopNamed: (title: string) => `Stop ${title}`,
+  /** A script call's menu item for the agent the call started. */
+  stopAgent: 'Stop this agent',
   /** The header menu's clipboard item: the task's facts for a bug report. */
   copyDiagnostics: 'Copy diagnostics',
   /** A new task holding this conversation: the ended line and the header

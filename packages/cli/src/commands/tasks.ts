@@ -20,7 +20,7 @@ import {
   requestOnService,
   type ServiceClient,
 } from '@texra/controllers/server/client';
-import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
+import { EMPTY_TASK_LIST, SERVICE_TASK_MARK } from '@ui/copy/nestedRuns';
 import { continuesLabel } from '@ui/copy/queuedMessages';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
@@ -101,7 +101,7 @@ function requestTask<R extends RuntimeCommand>(
 }
 
 function taskLine(task: ProjectRun): string {
-  const live = task.live ? '*' : ' ';
+  const live = task.live ? SERVICE_TASK_MARK.mark : ' ';
   // A title is a model's or a person's text: one line of it, no control
   // characters, as `texra history` prints a run's title.
   const label = collapseWhitespace(safeTerminalText(task.label));
@@ -111,8 +111,7 @@ function taskLine(task: ProjectRun): string {
 }
 
 const listCommand = cliCommand('list', {
-  description:
-    'List the tasks of every project, newest first (* = open in the TeXRA service)',
+  description: `List the tasks of every project, newest first (${SERVICE_TASK_MARK.legend})`,
   config: {},
   platform: { startsService: true },
   catchExitCode: CliExitCode.AgentError,

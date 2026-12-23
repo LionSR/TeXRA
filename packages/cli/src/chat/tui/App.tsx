@@ -626,7 +626,7 @@ export function App(props: AppProps): React.JSX.Element {
         foreground={foregroundSurface}
         rows={rows}
         onFocusSession={focusSession}
-        onKillRun={stopChild}
+        onStopRun={stopChild}
       />
     </ActiveDraftScope>
   );
