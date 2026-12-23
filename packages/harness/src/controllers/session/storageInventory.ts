@@ -3,51 +3,18 @@
  *  `StoreDriver` the process opens its stores with. */
 import * as path from 'node:path';
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
-import * as Reactivity from 'effect/reactivity/Reactivity';
-
 import { Effect, FileSystem, Number as Num, Option } from 'effect';
 
-import { asideCopies, isDamaged } from '@platform/defaults/fileStore';
+import { asideCopies, probeFile } from '@platform/defaults/fileStore';
 import {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
-import { isBusy } from '@shared/session/storeDriver';
 import { pathExists } from '@utils/files/fsEntryExists';
 import { AppNamespace } from '@utils/system/appNamespace';
 
 import { projectStores } from './projectDatabase';
 import { storeFileName } from './storeSchema';
-
-/** What is at a store's path, asked without creating it: no file
- *  (`absent`), a file another process holds open (its exclusive lock is
- *  refused: `open`), one that is no SQLite store at all (NOTADB, CORRUPT:
- *  `unreadable`), or a store nobody holds (`free`). */
-const probeStore = Effect.fn('probeStore')(function* (
-  fs: FileSystem.FileSystem,
-  filename: string,
-) {
-  if (!(yield* pathExists(fs, filename))) return 'absent' as const;
-  return yield* Effect.scoped(
-    Effect.flatMap(
-      SqliteClient.make({ filename, disableWAL: true, busyTimeout: 0 }),
-      (sql) =>
-        Effect.andThen(
-          sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
-          sql.unsafe('BEGIN EXCLUSIVE'),
-        ),
-    ),
-  ).pipe(
-    Effect.as('free' as const),
-    Effect.catchIf(isBusy, () => Effect.succeed('open' as const)),
-    Effect.catchCause((cause) =>
-      isDamaged(cause)
-        ? Effect.succeed('unreadable' as const)
-        : Effect.failCause(cause),
-    ),
-    Effect.provide(Reactivity.layer),
-  );
-});
 
 /**
  * What storage maintenance found under a storage root: the workspace stores
@@ -119,7 +86,8 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
         );
         const bytes = Num.sumAll(sizes);
         // A store whose database is not SQLite is still an orphan.
-        const unreadable = (yield* probeStore(fs, database)) === 'unreadable';
+        const unreadable =
+          (yield* probeFile(SqliteClient.make, database)) === 'unreadable';
         const why = `${root} no longer exists`;
         orphans.push({
           directory,
@@ -169,7 +137,9 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
     ): Effect.Effect<
       | { path: string; outcome: 'deleted' }
       | { path: string; outcome: 'kept' }
-      | { path: string; outcome: 'failed'; message: string }
+      | { path: string; outcome: 'failed'; message: string },
+      never,
+      FileSystem.FileSystem
     > =>
       Effect.gen(function* () {
         if (!listed.has(target))
@@ -186,7 +156,10 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
             files.filter((file) => file.endsWith('.db')),
             Effect.fnUntraced(function* (file) {
               return (
-                (yield* probeStore(fs, path.join(target, file))) === 'open'
+                (yield* probeFile(
+                  SqliteClient.make,
+                  path.join(target, file),
+                )) === 'open'
               );
             }),
           );

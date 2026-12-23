@@ -2,9 +2,10 @@
  * Stores kept as SQLite files: {@link fileStore} makes the
  * {@link StoreDriver} of a runtime from its SQLite client, and this module
  * owns everything true of the file: the settings a connection applies, the
- * lock a project's store is held under, the pages given back after a deletion,
- * and the damaged file an open moves aside (`.corrupt-<stamp>`), kept until a
- * storage prune deletes it.
+ * lock a project's store is held under and the question whether one is held
+ * ({@link probeFile}), the pages given back after a deletion, and the damaged
+ * file an open moves aside (`.corrupt-<stamp>`), kept until a storage prune
+ * deletes it.
  */
 import { basename, dirname, join } from 'node:path';
 import {
@@ -82,7 +83,7 @@ export const asideCopies = Effect.fnUntraced(function* (filename: string) {
  *  `SQLITE_CORRUPT` (11) or `SQLITE_NOTADB` (26), as a driver defect or in a
  *  classified failure's cause chain. Node names the code `errcode`, Bun
  *  `errno`. */
-export function isDamaged(cause: Cause.Cause<unknown>): boolean {
+function isDamaged(cause: Cause.Cause<unknown>): boolean {
   return cause.reasons.some((reason) => {
     if (reason._tag === 'Interrupt') return false;
     return causeChain(
@@ -178,6 +179,37 @@ const reclaim = Effect.fnUntraced(function* (sql: StoreSql) {
     if (now >= left) return;
     left = now;
   }
+});
+
+/** What is at a store's path, asked without creating it: no file
+ *  (`absent`), a file another process holds open (its exclusive lock is
+ *  refused: `open`), one that is no SQLite store at all (NOTADB, CORRUPT:
+ *  `unreadable`), or a store nobody holds (`free`). */
+export const probeFile = Effect.fn('probeFile')(function* (
+  connect: Connect,
+  filename: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  if (!(yield* pathExists(fs, filename))) return 'absent' as const;
+  return yield* Effect.scoped(
+    Effect.flatMap(
+      connect({ filename, disableWAL: true, busyTimeout: 0 }),
+      (sql) =>
+        Effect.andThen(
+          run(sql, 'PRAGMA locking_mode = EXCLUSIVE'),
+          run(sql, 'BEGIN EXCLUSIVE'),
+        ),
+    ),
+  ).pipe(
+    Effect.as('free' as const),
+    Effect.catchIf(isBusy, () => Effect.succeed('open' as const)),
+    Effect.catchCause((cause) =>
+      isDamaged(cause)
+        ? Effect.succeed('unreadable' as const)
+        : Effect.failCause(cause),
+    ),
+    Effect.provide(Reactivity.layer),
+  );
 });
 
 /** How long an open waits out another process's read of the same store: one
