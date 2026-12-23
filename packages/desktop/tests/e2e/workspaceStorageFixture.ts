@@ -1,9 +1,6 @@
-import { cpSync, existsSync, rmSync, mkdtempSync } from 'node:fs';
+import { cpSync, readdirSync, rmSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
-// Workspace imports
-import { PROJECT_STORE_FORMAT } from '@texra-ai/worldline/schemas';
 
 /** Remove a temporary E2E directory without hiding the primary assertion. */
 export function cleanupDirectory(path: string): void {
@@ -26,10 +23,9 @@ export async function withStoreCopy<A>(
 ): Promise<A> {
   const copy = mkdtempSync(join(tmpdir(), 'texra-e2e-store-copy-'));
   try {
-    const database = `texra.${PROJECT_STORE_FORMAT}.db`;
-    for (const name of [database, `${database}-wal`]) {
-      const file = join(storagePath, name);
-      if (existsSync(file)) cpSync(file, join(copy, name));
+    for (const name of readdirSync(storagePath)) {
+      if (/^texra\.project-v\d+\.db(-wal)?$/.test(name))
+        cpSync(join(storagePath, name), join(copy, name));
     }
     return await use(copy);
   } finally {
