@@ -241,7 +241,9 @@ async function launchTexraApp(
     .poll(() => app.windows().map((window) => window.url()), {
       timeout: 30_000,
     })
-    .toEqual([`${APP_ORIGIN}/index.html`]);
+    .toEqual([
+      new URL(env.ELECTRON_RENDERER_URL ?? `${APP_ORIGIN}/index.html`).href,
+    ]);
   const page = await app.firstWindow();
   const rendererErrors: string[] = [];
   page.on('console', (message) => {
