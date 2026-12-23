@@ -29,5 +29,5 @@ export default defineConfig({
       input: resolve(import.meta.dirname, 'src/renderer/index.html'),
     },
   },
-  resolve: viteResolve,
+  resolve: viteResolve(),
 });

@@ -48,10 +48,11 @@ export const aliases = Object.freeze(
 );
 
 /**
- * The `resolve` option of every Vite build: the aliases, and one copy of each
- * package that must not be, or need not be, in a page twice.
+ * The `resolve` option of every Vite build, built fresh for each: the
+ * aliases, and one copy of each package that must not be, or need not be, in
+ * a page twice.
  */
-export const viteResolve = {
+export const viteResolve = () => ({
   alias: [
     ...Object.entries(aliases).map(([find, replacement]) => ({
       find,
@@ -77,7 +78,7 @@ export const viteResolve = {
     'lit',
     'signal-polyfill',
   ],
-};
+});
 
 /**
  * Root directory of the project.

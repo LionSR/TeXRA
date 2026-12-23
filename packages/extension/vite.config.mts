@@ -60,6 +60,6 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    resolve: viteResolve,
+    resolve: viteResolve(),
   };
 });

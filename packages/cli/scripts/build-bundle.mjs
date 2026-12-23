@@ -2,7 +2,6 @@
 
 import console from 'node:console';
 import process from 'node:process';
-import { existsSync } from 'node:fs';
 import { chmod, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -50,10 +49,7 @@ try {
 
   const { engines, version } = manifest;
   const base = harnessBundleOptions();
-  // The chunks' names change with their contents, so an earlier build's stay.
-  for (const name of existsSync(outdir) ? await readdir(outdir) : [])
-    if (name.startsWith('chunk-')) await rm(path.join(outdir, name));
-  await build({
+  const { metafile } = await build({
     ...base,
     define: {
       ...base.define,
@@ -94,6 +90,7 @@ try {
     },
     minify: true,
     sourcemap: false,
+    metafile: true,
     legalComments: 'none',
     // esbuild lowers TSX after React Compiler has optimized components.
     plugins: [reactCompilerPlugin(), ...base.plugins],
@@ -104,6 +101,14 @@ try {
   });
 
   await chmod(outfile, 0o755);
+  // The chunks' names change with their contents, so an earlier build's stay.
+  // They go last: a build that fails leaves the one before it working.
+  const built = new Set(
+    Object.keys(metafile.outputs).map((file) => path.basename(file)),
+  );
+  for (const name of await readdir(outdir))
+    if (name.startsWith('chunk-') && !built.has(name))
+      await rm(path.join(outdir, name));
 } catch (err) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`[build-bundle] failed to build ${outfile}.`);

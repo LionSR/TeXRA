@@ -9,5 +9,5 @@ export default defineConfig({
     strictPort: true,
     fs: { allow: [resolve(import.meta.dirname, '../../..')] },
   },
-  resolve: viteResolve,
+  resolve: viteResolve(),
 });
