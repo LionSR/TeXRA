@@ -7,7 +7,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 
 export interface ResponsesRequest {
   readonly model: string;
@@ -122,18 +121,15 @@ export async function serveModel(
   return { server, url: `http://127.0.0.1:${port}` };
 }
 
-/** Send the profile's DeepSeek requests to `url`. Its database exists once a
- *  project is remembered in it. */
+/** Send the profile's DeepSeek requests to `url`: the endpoint a person sets,
+ *  in their own config file. */
 export function useModelAt(url: string, dataRoot: string): void {
-  const store = new DatabaseSync(
-    join(dataRoot, 'v1', 'global-storage', 'texra.db'),
+  const global = join(dataRoot, 'v1', 'global-storage');
+  mkdirSync(global, { recursive: true });
+  writeFileSync(
+    join(global, 'config.json'),
+    JSON.stringify({ 'texra.endpoint.deepseek.openai-responses': url }),
   );
-  store
-    .prepare(
-      "INSERT INTO current_value (family, key, value, at) VALUES ('app-state', 'texra.endpoint.deepseek.openai-responses', ?, 0)",
-    )
-    .run(JSON.stringify(url));
-  store.close();
   // A saved key: the service resumes an agent for its messages with it.
   const secrets = join(dataRoot, 'secrets');
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
