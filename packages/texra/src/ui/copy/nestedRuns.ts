@@ -128,6 +128,13 @@ export const AGENT_LIST = Object.freeze({
  *  list's row and the conversation's closing line both say it. */
 export const TASK_OPEN_ELSEWHERE = 'open in another TeXRA window or terminal';
 
+/** The mark a terminal task list puts before a task the TeXRA service has
+ *  open, and the legend that explains it: `texra tasks list` and `/tasks`. */
+export const SERVICE_TASK_MARK = Object.freeze({
+  mark: '*',
+  legend: '* = open in the TeXRA service',
+});
+
 /** The task-level actions every host names the same way. */
 export const TASK_ACTIONS = Object.freeze({
   /** The header and row menus' destructive item, named for what it
