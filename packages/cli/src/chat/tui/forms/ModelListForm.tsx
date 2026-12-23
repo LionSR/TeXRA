@@ -1,7 +1,7 @@
 // `/model` form. It loads the same registry used by `texra models list`, then
 // shows only the runnable entries. Before the first message it chooses the
-// root model; once a tool-use chat is waiting, it can switch the live
-// conversation to a compatible model for future turns. `←/→` adjusts the
+// root model; on a run, during a response or between turns, it switches the
+// conversation to a compatible model from its next model call. `←/→` adjusts the
 // highlighted model's reasoning effort inline.
 
 import { signal } from '@lit-labs/signals';
@@ -32,6 +32,7 @@ import {
   type GetModelSwitchDisabledReason,
 } from '@cli/runtime/models/modelAccess';
 import {
+  MODEL_SWITCH_WHILE_STARTING,
   chatModelOptions,
   type CliModelPick,
 } from '../commands/handlers/modelCommands';
@@ -232,7 +233,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
       description={
         props.selectable
           ? undefined
-          : 'Available models. Finish the active response before switching models.'
+          : `Available models. ${MODEL_SWITCH_WHILE_STARTING}`
       }
       emptyClosesOnEnter
       emptyMessage={formatCliNoRunnableModelsMessage(CHAT_KEY_RECOVERY)}
