@@ -322,7 +322,13 @@ function installOrigin(
       Effect.flatMap((commit) =>
         installFromRoot(
           staging,
-          { kind: 'git', url: origin.url, ref: origin.ref, commit },
+          {
+            kind: 'git',
+            url: origin.url,
+            // The store refuses a present `undefined`, which is not JSON.
+            ...(origin.ref !== undefined && { ref: origin.ref }),
+            commit,
+          },
           only,
           run,
           nested,
