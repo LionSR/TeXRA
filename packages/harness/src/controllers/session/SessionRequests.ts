@@ -200,13 +200,17 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   if (waiting === undefined) return yield* notWaiting(runId, runs);
   const reason = answerMismatch(waiting.request, decision, grant);
   if (reason) return yield* new Rejected({ reason });
-  if (grant != null)
-    yield* setPolicy(
-      { field: 'bypass', runId, bypass: grant, enabled: true },
-      requestId,
-    );
-  if (!(yield* approvals.answer(runId, requestId, decision)))
-    return yield* notWaiting(runId, runs);
+  const answer = approvals.answer(runId, requestId, decision);
+  // A window that disconnects interrupts its request. None between the two:
+  // the grant would be recorded and this request left waiting.
+  const answered =
+    grant == null
+      ? answer
+      : setPolicy(
+          { field: 'bypass', runId, bypass: grant, enabled: true },
+          requestId,
+        ).pipe(Effect.andThen(answer), Effect.uninterruptible);
+  if (!(yield* answered)) return yield* notWaiting(runId, runs);
   return done;
 });
 
