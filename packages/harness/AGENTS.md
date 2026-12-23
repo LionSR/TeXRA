@@ -86,7 +86,12 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
 - **A run's input queue is its own.** It opens its follow-up reader in its own
   scope (`claimFollowUps`), and a launch hands it nothing of the launcher's
   context but its `LaunchKeys`. Only the run's reader delivers a scheduled note,
-  once and no earlier than its due time.
+  once and no earlier than its due time. When a queued row is readable and
+  which rows a reader takes are decided once, in
+  `packages/harness/src/agent/followUp/FollowUpReader.ts`, and what a Stop
+  does to each kind of input in `AFTER_STOP`
+  (`packages/harness/src/shared/schemas/followUp.ts`). The inbox, the
+  session's resumes, the stop, the session view and every reader ask them.
 - **Model calls retry in memory**, through one loop (`resending`,
   `packages/harness/src/agent/runtime/resend.ts`), for a turn's call and a call
   off the rows alike. A failed attempt writes nothing, and a resume

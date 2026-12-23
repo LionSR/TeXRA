@@ -1,6 +1,12 @@
 /**
- * The session uses {@link needsWake} to decide when to resume a run. At
- * each step its reader selects the messages due from the durable queue.
+ * The rules of a run's input, and one run's reader. When a queued row is
+ * readable and which readable rows a reader takes at each point of its loop
+ * are decided here, and what a person's Stop does to each kind of input in
+ * `followUp.ts` (`heldByStop`), which the session view reads too: the inbox
+ * that accepts a send, the session that resumes a run for its input and the
+ * stop that ends a run ask these rules, and write none of their own.
+ *
+ * At each step the reader selects the messages due from the durable queue.
  * They remain there until the step commits the corresponding
  * `followup.consumed` rows with the message it constructed.
  *
@@ -11,7 +17,12 @@
  */
 import { Clock, Effect, Option, Stream, TxRef } from 'effect';
 
-import type { CommitOrdinal, RunId } from '@shared/schemas';
+import {
+  followUpKind,
+  heldByStop,
+  type CommitOrdinal,
+  type RunId,
+} from '@shared/schemas';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import { takesMessages, type InboxState } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
@@ -36,26 +47,20 @@ function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
 }
 
 /**
- * Whether the inbox holds a message that starts the run's reader. After a
- * Stop, only a newer user message can wake the run until its next activation.
- * Earlier messages stay in order for that reader.
+ * Whether the inbox holds a message that starts the run's reader: one
+ * readable now, of a run that takes messages, that a person's Stop does not
+ * hold back (`heldByStop`). Earlier messages stay in order for that reader.
  */
 export function needsWake(
   { start, inputClosed, pausedAt, followUps }: InboxState,
   now: number,
 ): boolean {
-  return (
-    !inputClosed &&
-    start !== null &&
-    takesMessages(start) &&
-    followUps.some((row) => {
-      const { kind } = row.content.from;
-      if (pausedAt !== null && (kind !== 'user' || row.commit <= pausedAt))
-        return false;
-      const due = wakeNoteOf(row)?.due;
-      return due === undefined || due <= now;
-    })
+  if (inputClosed || start === null || !takesMessages(start)) return false;
+  const waking = followUps.filter(
+    ({ content, commit }) =>
+      !heldByStop(followUpKind(content), commit, pausedAt),
   );
+  return readableMessages(waking, now).ready.length > 0;
 }
 
 /**
