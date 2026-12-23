@@ -38,6 +38,7 @@ import {
   Equivalence,
   type FileSystem,
   Order,
+  Record,
   Schema,
   ScopedRef,
   Struct,
@@ -56,8 +57,9 @@ import {
 import { subscriptionDeadline } from '@agent/runtime/modelAccess/ModelAccess';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { readDelegationTargets } from '@agent/runtime/delegation/delegationAvailability';
-import { moduleRevision } from '@agent/runtime/programRun';
+import { moduleRevision, programModule } from '@agent/runtime/programRun';
 import type { ITool } from '@tools/core/ToolTypes';
+import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import type { Plugin } from '@tools/plugins';
@@ -199,24 +201,37 @@ const scriptModules = (
   modules: ToolStep['modules'],
   own: PluginPrograms,
 ): { readonly [specifier: string]: string } => ({
-  ...modules,
+  ...Record.map(modules, ({ source }) => source),
   ...Object.fromEntries(own.loaded.map(({ name, source }) => [name, source])),
 });
 
 /**
- * The revision a step of a run on `config`, a program's, would hand its
- * script now: the digest of every module it could import, read as that
- * step reads them, with no import followed. The run is held to it
- * (`programOf(config).revision`), so a call that reuses the run's result
- * compares the code that ran with the code a new run would.
+ * The revision a program's child would run now: the digest of every
+ * module it could import, read as its step reads them. The child is
+ * held to it, so a call that reuses the result compares the code that
+ * ran with the code a new child would run.
  */
 export const programRevision = Effect.fn('Step.programRevision')(function* (
-  config: Pick<AgentConfig, 'script'>,
+  script: Extract<AgentConfig['script'], { kind: 'program' }>,
+  offered: OpenStep['script'],
 ) {
+  const config = { script };
   const roots = yield* SessionRoots;
   const pinned = yield* (yield* ProjectTools).pin(
     switchesOf(config, yield* ToolRegistry, yield* AppState),
   );
+  // Check the supplier on the same read as the child's code. The child
+  // has its own grants, so its full module set can differ from the parent's.
+  if (programOrigin(script.name) === 'installed') {
+    const expected = offered?.revisions?.[script.name];
+    if (
+      expected === undefined ||
+      pinned.modules[script.name]?.revision !== expected
+    )
+      return yield* new LaunchRefused({
+        message: `Program '${script.name}' changed since this step offered it. Try again on the next step.`,
+      });
+  }
   return moduleRevision(
     scriptModules(pinned.modules, yield* ownProgramsOf(config, roots)),
   );
@@ -288,9 +303,9 @@ const openStep = Effect.fn('Step.open')(function* (
     let pluginPrograms = programs
       ? [
           ...available.flatMap(({ programs = {} }) =>
-            Object.entries(programs).map(([name, { description }]) => ({
+            Object.entries(programs).map(([name, program]) => ({
+              ...program,
               name,
-              description,
             })),
           ),
           ...[...pinned.installed.values()].flatMap(
@@ -299,16 +314,34 @@ const openStep = Effect.fn('Step.open')(function* (
         ]
       : [];
     // On restart a response still belongs to the request that made it.
-    // A plugin enabled since then can join the next request only.
+    // A new name or revision can join the next request only.
     if (state.accepted !== null || state.pendingResponse !== null) {
       const shown =
         state.offeredContext === null
           ? undefined
           : stored(state, state.offeredContext, PromptSectionsSchema).script;
-      pluginModules = Struct.pick(pluginModules, shown?.modules ?? []);
+      const matches = (specifier: string) => {
+        const revision = shown?.revisions?.[specifier];
+        return (
+          revision !== undefined &&
+          pinned.modules[specifier]?.revision === revision
+        );
+      };
+      pluginModules = Struct.pick(
+        pinned.modules,
+        (shown?.modules ?? []).filter(matches),
+      );
       const names = new Set(shown?.programs.map(({ name }) => name));
-      pluginPrograms = pluginPrograms.filter(({ name }) => names.has(name));
+      pluginPrograms = pluginPrograms.filter(
+        ({ name }) => names.has(name) && matches(programModule(name)),
+      );
     }
+    // A program-only step needs the launch revisions but offers no imports.
+    if (!scripts)
+      pluginModules = Struct.pick(
+        pinned.modules,
+        pluginPrograms.map(({ name }) => programModule(name)),
+      );
     const modules = scripts ? scriptModules(pluginModules, own) : {};
     // The listing names at most OWN_PROGRAMS_LISTED of the agent's own.
     const listedModules: string[] = [];
@@ -322,6 +355,7 @@ const openStep = Effect.fn('Step.open')(function* (
     }
     const script = {
       modules: listedModules,
+      revisions: Record.map(pluginModules, ({ revision }) => revision),
       programs: programs
         ? [...pluginPrograms, ...own.loaded.slice(0, OWN_PROGRAMS_LISTED)].map(
             ({ name, description }) => ({ name, description }),

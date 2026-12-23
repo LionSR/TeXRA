@@ -30,7 +30,7 @@ import {
   programOrigin,
   AGENT_TOOL_NAME,
   generateRunId,
-  ToolError,
+  asToolError,
 } from '@shared/schemas';
 import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
@@ -174,20 +174,6 @@ export const launchChildAgent = (launch: ChildLaunch) =>
     Effect.withSpan('AgentTool.call'),
   );
 
-/** The revision a program's child would run now (`programRevision`): what
- *  the child of a result a call reuses must have run, and what a child a
- *  later call may reuse is held to. */
-const revisionNow = (script: ProgramScript) =>
-  programRevision({ script }).pipe(
-    Effect.mapError(
-      (error) =>
-        new ToolError(
-          `The modules of '${script.name}' could not be read: ${error.message}`,
-          { cause: error },
-        ),
-    ),
-  );
-
 const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   call: RunToolCall,
   launch: ChildLaunch,
@@ -196,6 +182,8 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const script = call.script ?? undefined;
   const { runId: parentId } = run;
   const { program } = launch;
+  const offered =
+    program === null ? undefined : (yield* ScopedRef.get(run.steps))?.script;
   // What the child is, decided once, the one place a chat and a program
   // differ in it. A program's child is the program's own run, named for it,
   // over the program's three lists; a name no plugin registers fails here,
@@ -217,11 +205,11 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     const { name, args } = launch.program;
     // Registration and trust alone don't say what this step offered. Only
     // the agent's own programs can be started beyond the displayed list.
-    if (programOrigin(name) !== 'own') {
-      const step = yield* ScopedRef.get(run.steps);
-      if (!step?.script?.programs.some((entry) => entry.name === name))
-        return errorResult(`Program '${name}' is not available in this step.`);
-    }
+    if (
+      programOrigin(name) !== 'own' &&
+      !offered?.programs.some((entry) => entry.name === name)
+    )
+      return errorResult(`Program '${name}' is not available in this step.`);
     const known = yield* Effect.result(
       programLaunch(name, args, call.env.roots),
     );
@@ -328,13 +316,15 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
           ),
         )
       : undefined;
+  // Read only on a reuse hit or after approval, never across the wait.
+  const revision =
+    agent.script === undefined
+      ? Effect.undefined
+      : programRevision(agent.script, offered).pipe(
+          Effect.mapError(asToolError),
+        );
   if (key !== undefined && script !== undefined) {
-    const reused = yield* reusable(
-      call,
-      script,
-      key,
-      agent.script === undefined ? Effect.undefined : revisionNow(agent.script),
-    );
+    const reused = yield* reusable(call, script, key, revision);
     if (reused !== null) return reused;
   }
 
@@ -380,12 +370,19 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   const { grants } = decided;
   let { config } = decided;
-  // A child whose result a later call may reuse runs the revision that call
-  // compares, or fails.
-  if (key !== undefined && agent.script !== undefined)
+  // After approval, hold a reusable child to the revision a later call
+  // compares. Even a background launch of an installed program must run
+  // the code checked against this step's trust decision.
+  if (
+    agent.script !== undefined &&
+    (key !== undefined || programOrigin(agent.script.name) === 'installed')
+  )
     config = {
       ...config,
-      script: { ...agent.script, revision: yield* revisionNow(agent.script) },
+      script: {
+        ...agent.script,
+        revision: yield* revision,
+      },
     };
   const runId = generateRunId();
   const registration = { name, grants, maxCostUsd: launch.maxCostUsd };

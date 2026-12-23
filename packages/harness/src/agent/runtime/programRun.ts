@@ -26,10 +26,13 @@ import {
   scriptModuleSpecifier,
   splitQualifiedName,
   type AgentConfig,
-  type ProgramOrigin,
 } from '@shared/schemas';
 import { ToolRegistry, type Program } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
+
+/** The module a named launch imports, also the key of its step's revision. */
+export const programModule = (name: string): string =>
+  programOrigin(name) === 'listed' ? scriptModuleSpecifier(name) : name;
 
 /**
  * The script a program's run makes: import the program's module (a
@@ -47,13 +50,7 @@ const programScript = (
   >,
 ): string =>
   `const { default: program } = await import(${JSON.stringify(
-    (
-      {
-        listed: scriptModuleSpecifier(name),
-        installed: name,
-        own: name,
-      } satisfies Record<ProgramOrigin, string>
-    )[programOrigin(name)],
+    programModule(name),
   )});
 return await program(${JSON.stringify(args)}, ${JSON.stringify({
     instruction: launch.instruction,
