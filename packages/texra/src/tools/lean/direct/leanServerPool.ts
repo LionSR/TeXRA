@@ -50,7 +50,6 @@ import {
   LEAN_INSPECTIONS,
   LeanFailed,
   type LeanInspection,
-  type LeanInspectionReply,
   type LeanProjectCommand,
 } from '../leanTypes';
 import type { LeanServerInfo } from '../leanServerInfo';
@@ -368,15 +367,22 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       server.requestElaborated(absolute, line, column, method),
     ).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(Schema.NullOr(reply))),
-      Effect.map((data): Result.Result<LeanInspectionReply<K>, string> =>
-        data
-          ? Result.succeed(data)
-          : Result.fail('Lean returned no data for this position.'),
-      ),
-      Effect.catch((error) =>
-        Effect.succeed<Result.Result<LeanInspectionReply<K>, string>>(
-          Result.fail(toErrorMessage(error)),
+      Effect.catchTag('SchemaError', (error) =>
+        Effect.fail(
+          new LeanFailed({
+            message: `Lean answered ${method} in an unexpected shape: ${error.message}`,
+            cause: error,
+          }),
         ),
+      ),
+      Effect.flatMap((data) =>
+        data
+          ? Effect.succeed(data)
+          : Effect.fail(
+              new LeanFailed({
+                message: 'Lean returned no data for this position.',
+              }),
+            ),
       ),
       Effect.withSpan('LeanServerPool.inspect', {
         attributes: { method },
