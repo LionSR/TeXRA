@@ -195,7 +195,8 @@ Everything below is relative to 0.40.10.
 #### SDK
 
 - **`@texra-ai/worldline` and `@texra-ai/llm` are published for the first time.** TeXRA
-  runs on [Worldline](https://texra.ai/worldline), and so can your own agents.
+  runs on [Worldline](https://texra.ai/worldline), and so can your own agents, on
+  Node, on Bun or in a Cloudflare Durable Object.
 
 ### Security and privacy
 

@@ -3,24 +3,11 @@
  * needs only the matching starts, their titles, the rows that determine
  * each run's current status and the messages each has yet to read.
  */
-import {
-  Cause,
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  RcMap,
-  Schema,
-} from 'effect';
+import { Context, Effect, Layer, Option, RcMap, Schema } from 'effect';
 
-import { logFailure, withLogChannel } from '@logger/effectLog';
+import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/workspaceRoots';
-import {
-  Database,
-  type DatabaseOpenFailed,
-  ProjectDatabases,
-} from '@shared/session/database';
+import { Database, ProjectDatabases } from '@shared/session/database';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   continuesAt,
@@ -32,37 +19,14 @@ import {
   type ProjectRunQuery,
 } from '@shared/session/sessionView';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
-import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
+import { meansAbsent } from '@utils/files/fsEntryExists';
 
 import { databaseLayer } from './databaseLayer';
 import { projectStores } from './projectDatabase';
-import { cannotOpen } from './storeAside';
 import { requiredRead } from './sessionViewLayer';
 import { listSessions } from './sessionLayer';
 
 const CHANNEL = 'sessionView';
-
-/** Whether this cold read failed because no store is there: its directory
- *  is gone, or SQLite could not open a file that does not exist. SQLite's
- *  CANTOPEN also names a store it may not open (permissions, a bad path),
- *  which stays the read's failure. */
-const absent = (
-  error: DatabaseOpenFailed,
-): Effect.Effect<boolean, never, FileSystem.FileSystem> => {
-  if (meansAbsent(error.cause)) return Effect.succeed(true);
-  if (!cannotOpen(Cause.fail(error))) return Effect.succeed(false);
-  return FileSystem.FileSystem.pipe(
-    Effect.flatMap((fs) => pathExists(fs, error.path)),
-    Effect.map((exists) => !exists),
-    // Unknown: the open's own failure stands.
-    Effect.catch((cause) =>
-      logFailure(
-        CHANNEL,
-        `Could not check whether ${error.path} exists`,
-      )(cause).pipe(Effect.as(false)),
-    ),
-  );
-};
 
 /** Read without creating stores. A damaged or inaccessible project is
  *  reported separately so the remaining projects are still available. */
@@ -108,10 +72,10 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
           };
         }).pipe(
           Effect.scoped,
-          Effect.catch((error) =>
-            Effect.flatMap(absent(error), (gone) =>
-              gone ? Effect.void : Effect.fail(error),
-            ),
+          // No store is there: its directory is gone, or it never had one.
+          Effect.catchIf(
+            (error) => meansAbsent(error.cause),
+            () => Effect.void,
           ),
           Effect.catchCause((cause) =>
             Effect.logWarning(

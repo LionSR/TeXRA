@@ -36,7 +36,6 @@ import {
   Effect,
   Exit,
   Fiber,
-  type FileSystem,
   Layer,
   PlatformError,
   Result,
@@ -72,6 +71,7 @@ import {
 import { SessionRowSchema } from '@shared/schemas';
 import { Database } from '@shared/session/database';
 import { SessionEvents, type Append } from '@shared/session/sessionEvents';
+import type { StoreDriver } from '@shared/session/storeDriver';
 import { ToolRegistry, toolTable } from '@tools/toolTable';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { runStart } from '@test/support/sessionRows';
@@ -174,7 +174,7 @@ const begun: SessionRowDraft = {
  *  `history` before the event log reads its anchor. */
 const graph = (
   history: readonly SessionRowDraft[],
-  store: Layer.Layer<Database, never, FileSystem.FileSystem> = databaseLayer(
+  store: Layer.Layer<Database, never, StoreDriver> = databaseLayer(
     'ephemeral',
   ).pipe(
     Layer.orDie,

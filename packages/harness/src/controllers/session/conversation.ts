@@ -49,7 +49,7 @@ import {
   displayParts,
   type RowReader,
 } from './rowReader';
-import { StoreCheckFailed } from './storeAside';
+import { StoreCheckFailed } from '@shared/session/storeDriver';
 import { THINKING_ROLE } from './storeSchema';
 import type { StoreConnection } from './storeConnection';
 

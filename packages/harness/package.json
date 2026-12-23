@@ -38,6 +38,8 @@
     "./builtins": "./src/builtins.ts",
     "./host": "./src/host.ts",
     "./node": "./src/node.ts",
+    "./bun": "./src/bun.ts",
+    "./cloudflare": "./src/cloudflare.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -72,6 +74,14 @@
         "types": "./dist/types/node.d.ts",
         "import": "./dist/node.js"
       },
+      "./bun": {
+        "types": "./dist/types/bun.d.ts",
+        "import": "./dist/bun.js"
+      },
+      "./cloudflare": {
+        "types": "./dist/types/cloudflare.d.ts",
+        "import": "./dist/cloudflare.js"
+      },
       "./package.json": "./package.json"
     }
   },
@@ -101,12 +111,24 @@
   },
   "peerDependencies": {
     "@effect/platform-node": "catalog:peers",
+    "@effect/sql-sqlite-bun": "catalog:peers",
+    "@effect/sql-sqlite-do": "catalog:peers",
     "@effect/sql-sqlite-node": "catalog:peers",
     "@texra-ai/llm": "workspace:^",
     "effect": "catalog:peers"
   },
+  "peerDependenciesMeta": {
+    "@effect/sql-sqlite-bun": {
+      "optional": true
+    },
+    "@effect/sql-sqlite-do": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
+    "@effect/sql-sqlite-bun": "catalog:",
+    "@effect/sql-sqlite-do": "catalog:",
     "@effect/sql-sqlite-node": "catalog:",
     "@jitl/quickjs-wasmfile-release-sync": "catalog:",
     "@texra-ai/llm": "workspace:*",

@@ -84,36 +84,45 @@ its kind is its `type` column.
 
 ## 2. The store
 
-### 2.1 One file per storage root
+### 2.1 One SQLite store per storage root
 
-The store is one SQLite file under the storage root, named for the app's
+The store is one SQLite database per storage root. Where it is kept is the
+process's `StoreDriver` (`shared/session/storeDriver.ts#StoreDriver`): SQLite
+files through Node (`platform/defaults/nodeStore.ts#nodeStore`) or Bun
+(`platform/defaults/bunStore.ts#bunStore`), a Cloudflare Durable Object's
+database (`platform/defaults/durableObjectStore.ts#durableObjectStore`), or an
+embedder's own. The tables, statements and transactions are the same on every
+driver. A driver MUST be synchronous: a transaction whose body awaits nothing
+finishes in the turn that began it (section 2.3).
+
+As a file, the store is under the storage root, named for the app's
 settings namespace: `<namespace>.project-v109.db` for projects and
 `<namespace>.db` for application state
 (`controllers/session/storeSchema.ts#storeFileName`). An ephemeral
 session runs the same schema in memory
-(`controllers/session/storeSchema.ts#IN_MEMORY_STORE`).
+(`platform/defaults/fileStore.ts#IN_MEMORY`).
 
 The project filename includes the physical schema version so that an incompatible
-build starts beside the previous history. A project store MUST carry schema version 109 in SQLite's `user_version`
+build starts beside the previous history. A project store MUST carry schema version 109 as its stamp, a file's `user_version`
 (`controllers/session/storeSchema.ts#PROJECT_SCHEMA`), and the global
 storage root's store, which holds current values and the input history and
 no event table, version 107 (`#GLOBAL_SCHEMA`). A process gives the
-schema to an unstamped file and MUST fail the open of a store stamped with a
+schema to an unstamped store and MUST fail the open of a store stamped with a
 schema other than its own, earlier or newer, writing nothing to it
-(`controllers/session/storeSchema.ts#checkStamps`). A file SQLite reports
+(`controllers/session/storeSchema.ts#checkStamp`). A file SQLite reports
 damaged at open SHALL be renamed, with its WAL and shared-memory files, to
 `<file>.corrupt-<ms>`, and a fresh store opened in its place
-(`controllers/session/storeSchema.ts#openStore`).
+(`platform/defaults/fileStore.ts#openFile`).
 
-A persistent store runs in WAL mode with `synchronous = NORMAL` and foreign keys
-on (`controllers/session/storeSchema.ts#prepareStore`). Every transaction the
-store runs MUST begin with `BEGIN IMMEDIATE`, so it holds the write lock from its
-first statement and never upgrades a read lock: it is the SQLite client's own
-transaction, which begins that way on a writable connection
+A store file runs in WAL mode with `synchronous = NORMAL` and foreign keys
+on (`platform/defaults/fileStore.ts#configure`). Every transaction the
+store runs MUST hold the write lock from its first statement and never upgrade a
+read lock: it is the driver's own transaction, which on a file begins with
+`BEGIN IMMEDIATE`
 (`controllers/session/storeConnection.ts#sql.withTransaction`). File maintenance
 runs outside these: the one-time `VACUUM` at setup and page reclaim in
 autocommit `incremental_vacuum` steps, neither of which writes a row
-(`controllers/session/storeSchema.ts#incrementalVacuum`, `#reclaimFreePages`).
+(`platform/defaults/fileStore.ts#incrementalVacuum`, `#reclaim`).
 
 ### 2.2 The event table and the envelope
 
@@ -860,11 +869,13 @@ route's own failure, which says how to sign in again
 ## 7. One process per project store
 
 There is no daemon and no claim. A project store is held by the one process
-that opened it, for its connection's life: the open takes
+that opened it, for its connection's life: the open of a file takes
 `locking_mode = EXCLUSIVE` and the first write lock, and a second opener is
 refused at once with `STORE_HELD_MESSAGE`, never waited for
 (`controllers/session/databaseLayer.ts#STORE_HELD_MESSAGE`,
-`#'PRAGMA locking_mode = EXCLUSIVE'`). The
+`platform/defaults/fileStore.ts#'PRAGMA locking_mode = EXCLUSIVE'`). A Durable
+Object is the lock itself: the platform runs one instance of it, and it holds
+one project. The
 holder is the store's one writer and one reader; a cold listing of a held
 project fails the same way (`controllers/session/projectRuns.ts`). The
 global store is shared across processes and holds values alone, served by
@@ -872,7 +883,8 @@ its own layer with no event machinery
 (`controllers/session/globalDatabaseLayer.ts#globalDatabaseLayer`); a change
 another process makes to it is seen through a 250 ms poll of SQLite's
 `data_version`
-(`controllers/session/globalDatabaseLayer.ts#'PRAGMA data_version'`).
+(`platform/defaults/fileStore.ts#data_version`), where the driver says another
+process can write (`shared/session/storeDriver.ts#foreignWrites`).
 A read of whether something changed (that poll, a values change feed) that
 keeps failing is retried for about a minute and then reported as a change,
 so its reader's own read meets the failure
@@ -1134,7 +1146,10 @@ its title.
 
 - **2.1 file and schema**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'moves a truncated store aside and opens a fresh one'`,
-  `#'refuses a store of a newer schema and changes nothing'`
+  `#'refuses a store of a newer schema and changes nothing'`;
+  every driver: `packages/harness/example/_stores.ts#checkStoreDriver`, run on
+  Node, on Bun and in a Durable Object by
+  `packages/harness/scripts/example-packed.mjs`
 - **2.2 envelope**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'assigns a dense seq per aggregate and one commit order across them'`,
   `#'reopens at the committed ordinal and never reuses one'`,
@@ -1167,7 +1182,10 @@ its title.
   whose tools run under the gate and deadline an MCP server's tool has
   (`common/plugins/nativeEntry.ts#NATIVE_ENTRY_FILE`,
   `tools/nativePlugins.ts#hostRun`).
-- **No second storage backend or dialect.** There is one SQLite store on purpose
+- **No second SQL dialect, and no asynchronous store.** A driver chooses where
+  the one SQLite database is kept (section 2.1). Postgres, or SQLite reached over
+  a network or through a worker, would need its own statements or a publisher
+  that awaits a commit
   (`.agents/docs/implemented/architecture/2026-08-01-architecture-rulings-ledger.md`,
   "Runs and history").
 - **Closed request kinds.** The request kinds of section 8.1 are fixed;

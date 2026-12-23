@@ -52,7 +52,9 @@ in [`refuted-candidates.md`](../../refuted-candidates.md).
   spelling of the run id.
 
 Refused shapes: a task scheduler or flow engine, an event bus ordered by
-registration, composition from YAML patches, JSONL storage or a second backend,
+registration, composition from YAML patches, JSONL storage, a second SQL dialect
+or an asynchronous store (where the one SQLite store is kept is a driver's,
+`packages/harness/src/shared/session/storeDriver.ts`),
 documents as a second owner of run state, streamed text as rows.
 
 ## Messages between runs
@@ -208,9 +210,9 @@ else is classified under §15 of the review checklist.
 
 ## Packages and state
 
-- **App → harness → llm, one way.** The harness names no app plugin. Execution
-  and storage ports wait for an embedder that needs them, as does a `./testing`
-  entry.
+- **App → harness → llm, one way.** The harness names no app plugin. An execution
+  port waits for an embedder that needs it, as does a `./testing` entry: the
+  checks a store driver must pass are an example (`packages/harness/example/_stores.ts`).
 - **A tool checks `working_directory` when it runs**, not in its schema, which cannot
   know the project.
 - **`config.json` is additive-only from 1.0.** A released key keeps its meaning.

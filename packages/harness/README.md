@@ -105,7 +105,7 @@ return judge.response;
 - **It is built on [Effect](https://effect.website).** Run agents side by side, set a deadline and handle each failure by name. The compiler tells you which ones you missed.
 - **It takes your tools.** [A tool](https://texra.ai/api/plugins-and-codemode) is one function with a typed input. Local MCP servers work too: list them in `mcp.json` in `storageDir`.
 - **It shows its work.** [Follow every agent live](https://texra.ai/api/views-and-transcripts) from a browser, an editor or a terminal.
-- **It tests without a key.** Answer the model requests from a script. [Thirteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
+- **It tests without a key.** Answer the model requests from a script. [Fifteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
 
 [TeXRA](https://texra.ai)'s desktop app, VS Code extension and terminal are all built on it.
 
@@ -113,6 +113,7 @@ return judge.response;
 
 - It is version 0.x, so the API and the stored format can still change.
 - It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later.
+- Under Bun 1.4 or later, install `@effect/sql-sqlite-bun` and pass `nodePlatform` the `store` from `@texra-ai/worldline/bun`. In a Cloudflare Durable Object, install `@effect/sql-sqlite-do` and pass the one from `@texra-ai/worldline/cloudflare`: commands and the `script` tool do not run there. [Two examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) show both, and how to check a store of your own.
 - One process can have a project open at a time.
 - A session is saved only when you open it with `persistent: true`. Without it, runs stay in memory and end with your program.
 - It keeps its data in `storageDir` and leaves your other files alone.

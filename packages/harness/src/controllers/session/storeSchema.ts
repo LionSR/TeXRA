@@ -1,36 +1,28 @@
 /**
- * The stores' physical schemas: their tables, columns, indexes and PRAGMAs,
- * the open sequence that brings a file to them, and each schema's `version`
- * in SQLite's `user_version`. A project store ({@link PROJECT_SCHEMA}) holds
- * the event tables and its own current values; the global store
- * ({@link GLOBAL_SCHEMA}) holds current values and the input history alone.
+ * The stores' physical schemas: their tables, columns and indexes, the step
+ * that brings a connected store to them, and each schema's `version`, which
+ * the store is stamped with (a file's `user_version`). A project store
+ * ({@link PROJECT_SCHEMA}) holds the event tables and its own current values;
+ * the global store ({@link GLOBAL_SCHEMA}) holds current values and the input
+ * history alone.
  *
  * The physical stamp identifies incompatible DDL. Row kinds carry their own
  * versions (`rowVersions.ts`), and `rowCodec.ts` skips a row at a version it does
- * not read. An unstamped file gets the schema. A file stamped with another
+ * not read. An unstamped store gets the schema. A store stamped with another
  * schema fails the open unchanged: an earlier one has no step to this one
- * (there is no migration), a later one is a newer build's. A file SQLite
- * reports damaged is renamed aside and a fresh store opened.
+ * (there is no migration), a later one is a newer build's.
  * The activation index selects two row kinds by name. Only the codec
  * interprets their versions and payloads.
  */
-import { Clock, Effect, Exit, FileSystem, Scope } from 'effect';
-import { logFailure, withLogChannel } from '@logger/effectLog';
-import { pathExists } from '@utils/files/fsEntryExists';
+import { Effect } from 'effect';
+import {
+  StoreCheckFailed,
+  type StoreClient,
+} from '@shared/session/storeDriver';
 import {
   PROJECT_SCHEMA_VERSION,
   PROJECT_STORE_FORMAT,
 } from '@utils/system/appNamespace';
-import {
-  isDamaged,
-  pragmaValue,
-  run,
-  STORE_FILE_SUFFIXES,
-  StoreCheckFailed,
-  type Sql,
-} from './storeAside';
-
-const CHANNEL = 'sessionDatabase';
 
 /** A store's file name under its storage root: a project's names the row
  *  format it holds, the global store's names none. */
@@ -344,173 +336,49 @@ export const PROJECT_SCHEMA: StoreSchema = Object.freeze({
   additive: Object.freeze(PROJECT_ADDITIVE),
 });
 
-const verifyPragma = Effect.fnUntraced(function* (
-  sql: Sql,
-  pragma: string,
-  expected: string | number,
-) {
-  const value = yield* pragmaValue(sql, pragma);
-  if (value !== expected)
-    return yield* new StoreCheckFailed({
-      message: `PRAGMA ${pragma} is ${String(value)}, not ${expected}`,
-    });
-});
-
-/** Give an empty file its `auto_vacuum` setting, which is fixed when the
- *  first page is written. Enabling WAL already wrote it, so one `VACUUM` of
- *  the empty file applies the setting. */
-const incrementalVacuum = Effect.fnUntraced(function* (sql: Sql) {
-  yield* run(sql, 'PRAGMA auto_vacuum = INCREMENTAL');
-  if ((yield* pragmaValue(sql, 'auto_vacuum')) !== 2) yield* run(sql, 'VACUUM');
-});
-
-/** Whether the file is already this build's store (false: an unstamped
- *  file, which the caller gives the schema). A newer build's schema and an
+/** Whether a store stamped `stored` is already this build's (false: an
+ *  unstamped one, which gets the schema). A newer build's schema and an
  *  earlier build's, which this build has no step from, fail the open. */
-const checkStamps = Effect.fnUntraced(function* (
-  sql: Sql,
+const checkStamp = (
+  stored: number,
   path: string,
   { version }: StoreSchema,
-) {
-  const stored = Number(yield* pragmaValue(sql, 'user_version'));
-  if (stored === version) return true;
-  if (stored === 0) return false;
-  return yield* new StoreCheckFailed({
-    message:
-      stored > version
-        ? `Session store ${path} has schema ${stored}, newer than this build's ${version}: a newer build opens it.`
-        : `Session store ${path} was written by an earlier build (schema ${stored}; this build writes ${version}) and this build keeps no compatibility with it; move it away to create a fresh store there.`,
+): Effect.Effect<boolean, StoreCheckFailed> => {
+  if (stored === version) return Effect.succeed(true);
+  if (stored === 0) return Effect.succeed(false);
+  return Effect.fail(
+    new StoreCheckFailed({
+      message:
+        stored > version
+          ? `Session store ${path} has schema ${stored}, newer than this build's ${version}: a newer build opens it.`
+          : `Session store ${path} was written by an earlier build (schema ${stored}; this build writes ${version}) and this build keeps no compatibility with it; move it away to create a fresh store there.`,
+    }),
+  );
+};
+
+/**
+ * Bring a connected store to `schema`: its tables and stamp on a new one, and
+ * what any build adds without a bump on every one. A new store gets its schema
+ * under the write lock, so a second process finds it stamped.
+ */
+export const applySchema = (path: string, schema: StoreSchema) =>
+  Effect.fnUntraced(function* ({ sql, stamp, setStamp }: StoreClient) {
+    const run = (statement: string) => sql.unsafe(statement);
+    const applyAdditions = Effect.forEach(schema.additive, run, {
+      discard: true,
+    });
+    const checked = Effect.flatMap(stamp, (stored) =>
+      checkStamp(stored, path, schema),
+    );
+    if (yield* checked) return yield* applyAdditions;
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        // Another process may have stamped the store while this one waited.
+        if (!(yield* checked)) {
+          for (const statement of schema.tables) yield* run(statement);
+          yield* setStamp(schema.version);
+        }
+        yield* applyAdditions;
+      }),
+    );
   });
-});
-
-/** The filename SQLite opens as a store held in memory, not in a file: it
- *  journals in memory, is never vacuumed and is never moved aside. */
-export const IN_MEMORY_STORE = ':memory:';
-
-/**
- * Bring an open connection to the store this build writes: pragmas, and the
- * schema stamped on a new file.
- *
- * The driver sets `busy_timeout` before enabling WAL, and that order is
- * load-bearing: `journal_mode = WAL` takes an exclusive lock, and at zero a
- * second process opening the same file lost appends to `SQLITE_BUSY`. Once the
- * store is ready the timeout drops to a 25 ms slice, and the global store,
- * the one store other processes write, retries a busy transaction on its own
- * fiber schedule instead of freezing the host thread in SQLite. `synchronous = NORMAL` is the WAL-safe setting: `FULL` cost
- * 1.4x to 1.8x, and `kill -9` mid-transaction lost nothing at `NORMAL`.
- *
- * A new file gets the schema under the write lock, which a second process
- * finds stamped.
- */
-const prepareStore = Effect.fnUntraced(function* (
-  sql: Sql,
-  path: string,
-  filename: string,
-  schema: StoreSchema,
-) {
-  const persistent = filename !== IN_MEMORY_STORE;
-  yield* run(sql, 'PRAGMA foreign_keys = ON');
-  yield* run(sql, 'PRAGMA synchronous = NORMAL');
-  yield* verifyPragma(sql, 'journal_mode', persistent ? 'wal' : 'memory');
-  yield* verifyPragma(sql, 'foreign_keys', 1);
-  const applyAdditions = Effect.forEach(
-    schema.additive,
-    (statement) => run(sql, statement),
-    { discard: true },
-  );
-  let initialized = false;
-  if (!(yield* checkStamps(sql, path, schema))) {
-    if (persistent) yield* incrementalVacuum(sql);
-    initialized = yield* Effect.gen(function* () {
-      // Another process may have stamped the file while this one waited.
-      if (yield* checkStamps(sql, path, schema)) return false;
-      for (const statement of schema.tables) yield* run(sql, statement);
-      yield* applyAdditions;
-      yield* run(sql, `PRAGMA user_version = ${schema.version}`);
-      return true;
-    }).pipe(sql.withTransaction);
-  }
-  if (!initialized) yield* applyAdditions;
-  if (persistent) {
-    yield* run(sql, 'PRAGMA journal_size_limit = 1048576');
-  }
-  yield* run(sql, 'PRAGMA busy_timeout = 25');
-});
-
-/** Pages one reclaim step frees at most: a few milliseconds of the lock. */
-const RECLAIM_PAGES = 256;
-
-/**
- * Give the pages a collection freed back to the filesystem, once it
- * commits, in autocommit steps of `incremental_vacuum(N)`, so another
- * fiber's write on this connection waits on one step, never the whole
- * reclaim (only a project store collects, and its holder is its one writer). A driver that
- * steps a statement to its end frees N pages a step, one that steps it once
- * frees one; either way the steps run until the freelist is empty or stops
- * shrinking. It is not interrupted, as the collection is not: a session that
- * closes first would leave the pages. A step that fails ends it, and the
- * next collection reclaims the rest.
- */
-export const reclaimFreePages = (sql: Sql, path: string) =>
-  Effect.gen(function* () {
-    const free = () =>
-      pragmaValue(sql, 'freelist_count').pipe(Effect.map(Number));
-    for (let left = yield* free(); left > 0;) {
-      yield* run(sql, `PRAGMA incremental_vacuum(${RECLAIM_PAGES})`);
-      const now = yield* free();
-      if (now >= left) return;
-      left = now;
-    }
-  }).pipe(
-    Effect.uninterruptible,
-    Effect.catch(
-      logFailure(
-        CHANNEL,
-        `Could not return the pages freed in ${path} to the filesystem; the next collection retries.`,
-      ),
-    ),
-  );
-
-/**
- * Open the store at `filename` through `connect` and bring it to `schema`. A file
- * SQLite reports damaged or not a database (`SQLITE_CORRUPT`,
- * `SQLITE_NOTADB`) at open is closed, moved aside with its WAL and
- * shared-memory files to `<file>.corrupt-<stamp>`, and a fresh store opens
- * in its place. Mid-session corruption fails its read instead: a file
- * another connection may hold is never moved while open.
- */
-export const openStore = Effect.fnUntraced(function* <E, R>(
-  connect: Effect.Effect<Sql, E, R | Scope.Scope>,
-  path: string,
-  filename: string,
-  schema: StoreSchema,
-  /** Whether this open may create the store. One that may not leaves a
-   *  damaged file where it is, for the open that can tell the person. */
-  create = true,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const outer = yield* Effect.scope;
-  // The first open in a scope of its own, which a failed open closes: the
-  // file is moved only while no connection of this process holds it.
-  const scope = yield* Scope.fork(outer, 'sequential');
-  const first = yield* connect.pipe(
-    Effect.tap((sql) => prepareStore(sql, path, filename, schema)),
-    Scope.provide(scope),
-    Effect.onError(() => Scope.close(scope, Exit.void)),
-    Effect.exit,
-  );
-  if (Exit.isSuccess(first)) return { sql: first.value, movedAside: null };
-  if (!create || filename === IN_MEMORY_STORE || !isDamaged(first.cause))
-    return yield* Effect.failCause(first.cause);
-  const aside = `${filename}.corrupt-${yield* Clock.currentTimeMillis}`;
-  for (const suffix of STORE_FILE_SUFFIXES) {
-    if (yield* pathExists(fs, `${filename}${suffix}`))
-      yield* fs.rename(`${filename}${suffix}`, `${aside}${suffix}`);
-  }
-  yield* Effect.logWarning(
-    `Session store ${path} is damaged; it was moved to ${aside} and a fresh store opened.`,
-  ).pipe(withLogChannel(CHANNEL));
-  const sql = yield* connect;
-  yield* prepareStore(sql, path, filename, schema);
-  return { sql, movedAside: { path, aside } };
-});

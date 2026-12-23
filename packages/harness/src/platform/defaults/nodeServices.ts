@@ -1,12 +1,12 @@
 /**
- * The Node standard-library services every process serves once: the
- * filesystem, path, and child-process spawner; and, last in this file, the
- * environment a project's work reads (`workspaceEnvironmentLayer`). A
- * composition root provides this layer to `processLayer`, which serves it to
- * every root's runtime, so a program that reads a file or
- * starts a child process takes the service from context instead of building a
- * Node layer of its own. Module paths, never the `@effect/platform-node`
- * barrel, so loading this pulls in only these three services.
+ * The Node services every process serves once: the filesystem, path,
+ * child-process spawner and the SQLite files its stores are kept in; and, last
+ * in this file, the environment a project's work reads
+ * (`workspaceEnvironmentLayer`). A composition root provides this layer to
+ * `processLayer`, which serves it to every root's runtime, so a program that
+ * reads a file or starts a child process takes the service from context instead
+ * of building a Node layer of its own. Module paths, never the `@effect/platform-node`
+ * barrel, so loading this pulls in only these services.
  *
  * The spawner is the pinned `@effect/platform-node` one under a supervisor
  * that adds two things it lacks:
@@ -92,6 +92,7 @@ import {
   makeHandle,
 } from 'effect/process/ChildProcessSpawner';
 import { withLogChannel } from '@logger/effectLog';
+import type { StoreDriver } from '@shared/session/storeDriver';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { IS_WINDOWS } from '@utils/system/platformPaths';
 import { nodeFileServices } from '@utils/files/fsDurability';
@@ -99,6 +100,8 @@ import { meansAbsent } from '@utils/files/fsEntryExists';
 import { ensureError } from '@utils/errors/errorMessage';
 import type * as ChildProcess from 'effect/process/ChildProcess';
 import type { PlatformError } from 'effect/PlatformError';
+
+import { nodeStore } from './nodeStore';
 
 const CHANNEL = 'ChildProcesses';
 
@@ -331,9 +334,10 @@ const supervisedSpawner = Layer.effect(
  *  supervised so a child that outlives its teardown budget is killed and
  *  reported. */
 export const nodePlatformServices: Layer.Layer<
-  FileSystem.FileSystem | Path.Path | ChildProcessSpawner
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner | StoreDriver
 > = supervisedSpawner.pipe(
   Layer.provide(NodeChildProcessSpawner.layer),
+  Layer.merge(nodeStore),
   Layer.provideMerge(nodeFileServices),
 );
 

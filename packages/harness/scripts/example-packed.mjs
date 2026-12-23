@@ -5,7 +5,9 @@
 // `acceptance.ts` instead of the ladder, against the real route
 // `TEXRA_EXAMPLE_MODEL` names, and writes its evidence under
 // `TEXRA_ACCEPTANCE_OUT` (by default a new directory in
-// `.agents/docs/evidence/<date>-harness-real-model/`). The consumer is a
+// `.agents/docs/evidence/<date>-harness-real-model/`). With `--runtimes`, the
+// ladder then runs again under Bun, and the Durable Object example in
+// `workerd`, both installed into the consumer alone. The consumer is a
 // temporary directory outside the repository: from inside it, Node and
 // TypeScript would walk up into the workspace's node_modules and find a
 // package or a type the tarballs do not declare.
@@ -26,13 +28,19 @@ import { parseArgs } from 'node:util';
 
 import { packSdk } from './pack-sdk.mjs';
 
+/** What `--runtimes` runs the example on beside Node. */
+const RUNTIMES = ['bun@1.5.0', 'miniflare@4.20260730.0', 'esbuild@0.28.2'];
+
 const packageRoot = join(import.meta.dirname, '..');
 const {
-  values: { acceptance },
+  values: { acceptance, runtimes },
   positionals: [packed],
 } = parseArgs({
   args: process.argv.slice(2).filter((arg) => arg !== '--'),
-  options: { acceptance: { type: 'boolean' } },
+  options: {
+    acceptance: { type: 'boolean' },
+    runtimes: { type: 'boolean' },
+  },
   allowPositionals: true,
 });
 const model = process.env.TEXRA_EXAMPLE_MODEL?.trim();
@@ -57,7 +65,7 @@ const run = (command, args, cwd) => {
 
 const exampleDir = join(packageRoot, 'example');
 for (const file of readdirSync(exampleDir)) {
-  if (file.endsWith('.ts') || file.endsWith('.json')) {
+  if (/\.(?:ts|mjs|json)$/.test(file)) {
     copyFileSync(join(exampleDir, file), join(consumer, file));
   }
 }
@@ -120,5 +128,15 @@ if (acceptance) {
   run(process.execPath, ['acceptance.ts'], consumer);
 } else {
   run('npm', ['start'], consumer);
+  if (runtimes) {
+    run(
+      'npm',
+      ['install', '--no-save', '--no-audit', '--no-fund', ...RUNTIMES],
+      consumer,
+    );
+    // `--bun` runs each `node` of the script as Bun.
+    run('npx', ['bun', '--bun', 'run', 'start'], consumer);
+    run('npm', ['run', 'start:workerd'], consumer);
+  }
 }
 rmSync(consumer, { force: true, recursive: true });

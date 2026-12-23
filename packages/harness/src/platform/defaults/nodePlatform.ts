@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 import process from 'node:process';
 
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 
 // Local imports - types
 import { SecretsFailed } from '@texra-ai/llm';
@@ -11,10 +11,12 @@ import type { CredentialStore } from '@texra-ai/llm';
 // Local imports - platform defaults
 import { MemoryConfigProvider } from '@platform/defaults/memoryConfigProvider';
 import { nodeWorkspaceRoots } from '@platform/defaults/nodeHost';
+import type { StoreDriver } from '@shared/session/storeDriver';
 import type { SettingsCatalog } from '@shared/state/stateSettings';
 import { canonicalizeWorkspaceRoot } from '@utils/system/nodeWorkspace';
 
 import type { AgentPlatform } from '../agentPlatform';
+import { nodePlatformServices } from './nodeServices';
 
 /** Filesystem locations used by the default Node platform. */
 export interface NodePlatformOptions {
@@ -32,6 +34,10 @@ export interface NodePlatformOptions {
    *  Its namespace names the app's store files and environment variables
    *  too, so the app chooses it. */
   readonly settings: SettingsCatalog;
+  /** Where the stores are kept, when not in files through `node:sqlite`:
+   *  `bunStore` from `./bun`, `durableObjectStore` from `./cloudflare`, or a
+   *  driver of the embedder's own. */
+  readonly store?: Layer.Layer<StoreDriver>;
 }
 
 const unpersisted = () =>
@@ -54,11 +60,14 @@ const unpersistedSecrets: CredentialStore = {
  * platform plus the workspace roots of `workspaceDir`.
  *
  * Configuration is process-local, while run history and application state use
- * the ordinary Node storage layout.
+ * the ordinary Node storage layout, or the `store` given.
  */
 export function nodePlatform(options: NodePlatformOptions): AgentPlatform {
   return {
     secrets: unpersistedSecrets,
+    services: options.store
+      ? Layer.merge(nodePlatformServices, options.store)
+      : nodePlatformServices,
     roots: nodeWorkspaceRoots({
       // Canonical: the storage directory and `roots.workspace` both key on
       // the physical root, as every other host's do.

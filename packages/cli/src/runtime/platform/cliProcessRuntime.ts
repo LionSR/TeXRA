@@ -7,8 +7,16 @@
  * projects; and only the Node services and the credential store for
  * `texra clone`, which must create nothing under the storage root.
  */
-import { Effect, Layer, ManagedRuntime } from 'effect';
+import {
+  Effect,
+  type FileSystem,
+  Layer,
+  ManagedRuntime,
+  type Path,
+} from 'effect';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
+import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import {
@@ -96,7 +104,13 @@ export function makeCliProcessRuntime(
  */
 export const cliSecretsLayer = (
   context: Pick<CliContext, 'minimumLogLevel' | 'storageRoot'>,
-) =>
+): Layer.Layer<
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner
+  | Secrets
+  | SubscriptionAccounts
+> =>
   Layer.mergeAll(
     nodePlatformServices,
     Secrets.layer(

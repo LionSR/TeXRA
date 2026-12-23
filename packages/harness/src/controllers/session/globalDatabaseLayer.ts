@@ -7,28 +7,19 @@
  * build (its open checks the store's stamp).
  */
 import { join } from 'node:path';
-import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
 import * as Reactivity from 'effect/reactivity/Reactivity';
-import {
-  Effect,
-  type FileSystem,
-  Layer,
-  Schedule,
-  Schema,
-  Stream,
-} from 'effect';
+import { Effect, Layer, Schedule, Schema, Stream } from 'effect';
 import {
   DatabaseOpenFailed,
   GlobalDatabase,
   INPUT_HISTORY_LIMIT,
   InputHistoryRecordSchema,
 } from '@shared/session/database';
+import { StoreDriver } from '@shared/session/storeDriver';
 import { AppNamespace } from '@utils/system/appNamespace';
 import { changeRead, currentValues } from './currentValues';
-import { storeFile } from './databaseLayer';
-import { mapDatabaseFailure } from './storeAside';
-import { storeConnection } from './storeConnection';
-import { GLOBAL_SCHEMA, openStore, storeFileName } from './storeSchema';
+import { mapDatabaseFailure, storeConnection } from './storeConnection';
+import { applySchema, GLOBAL_SCHEMA, storeFileName } from './storeSchema';
 
 /** Append an entry unless it repeats the latest; a row back when it did. */
 const APPEND_HISTORY = `INSERT INTO input_history (at, value)
@@ -41,17 +32,18 @@ const TRIM_HISTORY = `DELETE FROM input_history WHERE id NOT IN
 const decodeHistoryRecord = Schema.decodeUnknownSync(InputHistoryRecordSchema);
 
 /**
- * The process's handle on the global storage root: one connection and one
- * `data_version` poll for every application record of that root, closed with
- * the entry's runtime. Building it creates the directory, the file and the
- * poll fiber; an entry that must create none passes a refusing layer.
+ * The process's handle on the global storage root: one connection and, where
+ * another process can write, one poll for its writes, for every application
+ * record of that root, closed with the entry's runtime. Building it creates the
+ * store and the poll fiber; an entry that must create none passes a refusing
+ * layer.
  */
 export const globalDatabaseLayer = (
   storage: string,
 ): Layer.Layer<
   GlobalDatabase,
   DatabaseOpenFailed,
-  FileSystem.FileSystem | AppNamespace
+  StoreDriver | AppNamespace
 > =>
   Layer.effect(
     GlobalDatabase,
@@ -60,38 +52,30 @@ export const globalDatabaseLayer = (
       const path = join(storage, name);
       const openFailed = (cause: unknown) =>
         new DatabaseOpenFailed({ path, cause });
-      const filename = yield* storeFile(storage, name, true).pipe(
-        Effect.mapError(openFailed),
-      );
-      // The driver waits out another process's lock while the file is
-      // prepared; `openStore` then leaves a 25 ms slice, and the
-      // connection's retries wait on the fiber's schedule instead of inside
-      // SQLite.
-      const { sql, movedAside } = yield* openStore(
-        SqliteClient.make({ filename, busyTimeout: '5 seconds' }),
-        path,
-        filename,
-        GLOBAL_SCHEMA,
-      ).pipe(mapDatabaseFailure(openFailed));
+      const { sql, movedAside, foreignWrites } = yield* (yield* StoreDriver)
+        .open(
+          { kind: 'global', directory: storage, name, create: true },
+          applySchema(path, GLOBAL_SCHEMA),
+        )
+        .pipe(mapDatabaseFailure(openFailed));
       const store = storeConnection(sql, path, { shared: true });
       const { exec, execOne, query, transact } = store;
       const changes = yield* Reactivity.Reactivity;
-      // Only a different connection can change data_version. Check all
+      // The database says only that another process wrote to it. Check all
       // watched keys on that database, also if the poll fails.
-      yield* Effect.forkScoped(
-        Stream.fromEffectSchedule(
-          changeRead(
-            query(execOne('PRAGMA data_version', [])).pipe(
-              Effect.map((row) => row?.data_version),
+      if (foreignWrites !== null)
+        yield* Effect.forkScoped(
+          Stream.fromEffectSchedule(
+            changeRead(
+              query(foreignWrites),
+              'The global store change poll failed',
             ),
-            'The global store change poll failed',
+            Schedule.spaced('250 millis'),
+          ).pipe(
+            Stream.changes,
+            Stream.runForEach(() => changes.invalidate([path])),
           ),
-          Schedule.spaced('250 millis'),
-        ).pipe(
-          Stream.changes,
-          Stream.runForEach(() => changes.invalidate([path])),
-        ),
-      );
+        );
       return {
         movedAside,
         values: yield* currentValues(store),

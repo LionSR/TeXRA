@@ -18,7 +18,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Layer } from 'effect';
-import { ModelFetch, type AgentPlatform } from '@texra-ai/worldline';
+import {
+  ModelFetch,
+  type AgentPlatform,
+  type StoreDriver,
+} from '@texra-ai/worldline';
 import { nodePlatform } from '@texra-ai/worldline/node';
 import { settingsCatalog, type ExportNode } from '@texra-ai/worldline/schemas';
 
@@ -185,6 +189,12 @@ function scriptedFetch(
   };
 }
 
+/** Under Bun the examples keep their stores through Bun's own SQLite. */
+const runtimeStore =
+  'Bun' in globalThis
+    ? (await import('@texra-ai/worldline/bun')).bunStore
+    : undefined;
+
 /** The real route `TEXRA_EXAMPLE_MODEL` names, if any. */
 const realModel = process.env.TEXRA_EXAMPLE_MODEL?.trim() || undefined;
 
@@ -192,6 +202,8 @@ export async function makeExampleWorkspace(
   turns: readonly ScriptedTurn[] = [],
   /** An existing workspace to reuse, as a second process does. */
   existing?: string,
+  /** Where the stores are kept, when not in files. */
+  store: Layer.Layer<StoreDriver> | undefined = runtimeStore,
 ): Promise<{
   readonly workspace: string;
   readonly platform: AgentPlatform;
@@ -218,6 +230,7 @@ export async function makeExampleWorkspace(
     storageDir: join(workspace, 'storage'),
     workspaceDir: workspace,
     settings: settingsCatalog({ namespace: 'example-app', rows: [] }),
+    ...(store && { store }),
   });
   return {
     workspace,

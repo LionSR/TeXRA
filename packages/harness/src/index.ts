@@ -54,6 +54,16 @@ export type {
   ProjectRunQuery,
 } from './shared/session/sessionView.js';
 export type { AgentPlatform } from '@platform/agentPlatform';
+// Where a process keeps its stores: the port a driver of an embedder's own
+// implements, over any SQLite that answers in the calling turn.
+export {
+  StoreCheckFailed,
+  StoreDriver,
+  type OpenedStore,
+  type StoreClient,
+  type StoreLocation,
+  type StoreSql,
+} from './shared/session/storeDriver.js';
 export type { Composition } from './effect/sessions.js';
 export type { OpenOptions } from '@controllers/session/sessionOwners';
 // Where a composition's skills come from.

@@ -2,32 +2,20 @@
  * The persistence substrate: the run history's one write path (on the
  * connection `storeConnection.ts` builds), the aggregate lifecycle, deletion and
  * collection, and the reads. One database per storage root, never a
- * process singleton; a project store is held
- * exclusively by the one process that opened it (`locking_mode =
- * EXCLUSIVE`); an ephemeral session runs the same schema in SQLite memory,
- * and a failed file open is an error, never the ephemeral mode. The global
- * storage root's store is `globalDatabaseLayer.ts`'s. `storeSchema.ts` owns the DDL and the open
- * sequence; `rowCodec.ts` every stored shape, by the fact kinds the process's
- * plugins contribute (this module reads no payload); `projections` the
- * projectors and their upkeep, run in this module's transactions. This
- * module owns the envelope: the publish clock, and the `seq` and `commit`
- * ordinals, none of which a caller supplies.
+ * process singleton; a project store is held exclusively by the one process
+ * that opened it; an ephemeral session runs the same schema in SQLite memory,
+ * and a failed open is an error, never the ephemeral mode. The global
+ * storage root's store is `globalDatabaseLayer.ts`'s. Where a store is kept is
+ * the runtime's `StoreDriver`; `storeSchema.ts` owns the DDL; `rowCodec.ts`
+ * every stored shape, by the fact kinds the process's plugins contribute (this
+ * module reads no payload); `projections` the projectors and their upkeep, run
+ * in this module's transactions. This module owns the envelope: the publish
+ * clock, and the `seq` and `commit` ordinals, none of which a caller supplies.
  */
 import { join } from 'node:path';
-import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 import { isSqlError } from 'effect/sql/SqlError';
-import {
-  Clock,
-  Effect,
-  Exit,
-  FileSystem,
-  Layer,
-  Option,
-  Schedule,
-  Schema,
-  Stream,
-} from 'effect';
+import { Clock, Effect, Exit, Layer, Option, Schema, Stream } from 'effect';
 import {
   DISPLAY_ROW_TYPES,
   isDisplayRow,
@@ -51,6 +39,7 @@ import {
   recordAfter,
 } from '@shared/session/runRowReads';
 import type { RowOf } from '@shared/session/runRowsShape';
+import { logFailure } from '@logger/effectLog';
 import { InPublisherJob } from '@shared/session/sessionEvents';
 import {
   AggregateStateSchema,
@@ -60,6 +49,7 @@ import {
   type RunReads,
   type DatabaseReadFailed,
 } from '@shared/session/database';
+import { isBusy, StoreDriver } from '@shared/session/storeDriver';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { readCallInput } from '@agent/runtime/loop/toolGuard';
 import { AppNamespace } from '@utils/system/appNamespace';
@@ -97,33 +87,18 @@ import {
   rowReader,
   type CardInput,
 } from './rowReader';
-import { isBusy, mapDatabaseFailure } from './storeAside';
-import { storeConnection } from './storeConnection';
+import { mapDatabaseFailure, storeConnection } from './storeConnection';
 import {
-  IN_MEMORY_STORE,
+  applySchema,
   LIFECYCLE_ROWS,
-  openStore,
   PROJECT_SCHEMA,
-  reclaimFreePages,
   storeFileName,
 } from './storeSchema';
-/** The store file `name` under `storage`, by the directory's real path.
- *  SQLite makes only the file, so `create` makes the directory first. */
-export const storeFile = Effect.fn('storeFile')(function* (
-  storage: string,
-  name: string,
-  create: boolean,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  if (create) yield* fs.makeDirectory(storage, { recursive: true });
-  return join(yield* fs.realPath(storage), name);
-});
+
+const CHANNEL = 'sessionDatabase';
+
 /** A row or draft that contradicts the store's own protocol: a defect. */
 const invariant = (message: string) => Effect.die(new Error(message));
-/** How long an open waits out another process's read of the same store. */
-const READER_WAIT = Schedule.spaced('50 millis').pipe(
-  Schedule.upTo({ duration: '1 second' }),
-);
 
 /** Only a start can create a sequence. Only an existing open sequence
  *  can advance. The run's uid is generated once. */
@@ -293,13 +268,13 @@ export const databaseLayer = (
 ): Layer.Layer<
   Database,
   DatabaseOpenFailed,
-  FileSystem.FileSystem | ToolRegistry | AppNamespace
+  StoreDriver | ToolRegistry | AppNamespace
 > =>
   Layer.effect(
     Database,
     Effect.gen(function* () {
       const name = storeFileName(yield* AppNamespace, 'project');
-      const path = mode === 'ephemeral' ? IN_MEMORY_STORE : join(storage, name);
+      const path = mode === 'ephemeral' ? ':memory:' : join(storage, name);
       // A lock another process holds is its use of the store, not a fault.
       const openFailed = (cause: unknown): DatabaseOpenFailed =>
         isBusy(cause)
@@ -309,46 +284,19 @@ export const databaseLayer = (
               held: true,
             })
           : new DatabaseOpenFailed({ path, cause });
-      const create = mode !== 'existing';
-      // Another process that lists this project's runs holds its store for
-      // one read, so an open waits a moment before the store counts as held.
-      const waitForReader = <A, E, R>(open: Effect.Effect<A, E, R>) =>
-        create
-          ? Effect.retry(open, { schedule: READER_WAIT, while: isBusy })
-          : open;
-      // The store's directory is made unless the store must exist already.
-      const filename =
-        mode === 'ephemeral'
-          ? IN_MEMORY_STORE
-          : yield* storeFile(storage, name, create).pipe(
-              Effect.mapError(openFailed),
-            );
-      // A project store has one holder, this process, so the driver opens
-      // it with no busy wait: a lock another process holds refuses the open
-      // instead of waiting out the driver's timeout. The exclusive lock
-      // below waits at most the 25 ms slice `prepareStore` leaves set.
-      const { sql, movedAside } = yield* openStore(
-        SqliteClient.make({
-          filename: create
-            ? filename
-            : `file:${filename.replaceAll(/[%?#]/g, encodeURIComponent)}?mode=rw`,
-          disableWAL: mode === 'ephemeral',
-          busyTimeout: 0,
-        }),
-        path,
-        filename,
-        PROJECT_SCHEMA,
-        create,
-      ).pipe(waitForReader, mapDatabaseFailure(openFailed));
-      if (mode !== 'ephemeral')
-        // Taken once and kept for the connection's life: in exclusive mode
-        // SQLite releases no lock at a commit, so no other process reads or
-        // writes the store until it closes.
-        yield* Effect.all([
-          sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
-          sql.unsafe('BEGIN IMMEDIATE'),
-          sql.unsafe('COMMIT'),
-        ]).pipe(waitForReader, mapDatabaseFailure(openFailed));
+      const { sql, movedAside, reclaim } = yield* (yield* StoreDriver)
+        .open(
+          mode === 'ephemeral'
+            ? 'memory'
+            : {
+                kind: 'project',
+                directory: storage,
+                name,
+                create: mode === 'persistent',
+              },
+          applySchema(path, PROJECT_SCHEMA),
+        )
+        .pipe(mapDatabaseFailure(openFailed));
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
       const commitFromRows = ([row]: readonly SqlRow[]) =>
         row === undefined ? 0 : readOrdinal(row.seq);
@@ -986,7 +934,17 @@ export const databaseLayer = (
             // Filesystem promises cannot be undone by fiber interruption.
             yield* cleanup(removal.runIds).pipe(Effect.uninterruptible);
             yield* transact(exec(collectClosed, [...columns, removal.commit]));
-            yield* reclaimFreePages(sql, path);
+            // Not interrupted, as the collection is not: a session that closes
+            // first would leave the space.
+            yield* reclaim.pipe(
+              Effect.uninterruptible,
+              Effect.catch(
+                logFailure(
+                  CHANNEL,
+                  `Could not give back the space freed in ${path}; the next collection retries.`,
+                ),
+              ),
+            );
           }),
         },
         job: (body) =>

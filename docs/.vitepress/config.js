@@ -28,6 +28,8 @@ const apiSidebar = [
       { text: 'worldline/plugins', link: '/api/harness/plugins' },
       { text: 'worldline/builtins', link: '/api/harness/builtins' },
       { text: 'worldline/node', link: '/api/harness/node' },
+      { text: 'worldline/bun', link: '/api/harness/bun' },
+      { text: 'worldline/cloudflare', link: '/api/harness/cloudflare' },
       { text: 'worldline/host', link: '/api/harness/host' },
     ],
   },

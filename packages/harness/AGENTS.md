@@ -165,6 +165,12 @@ store's (`GLOBAL_SCHEMA`).
   only gains optional fields: raising its version makes every earlier
   conversation that holds such a row unreadable.
 - A file SQLite reports damaged is renamed aside and a fresh store opened.
+- Where a store is kept is the process's `StoreDriver`
+  (`packages/harness/src/shared/session/storeDriver.ts`): files, or a Durable
+  Object, which refuses `BEGIN`, `SAVEPOINT` and most `PRAGMA`s. A setting of the
+  file belongs in `packages/harness/src/platform/defaults/fileStore.ts`, never in
+  a statement a layer above it runs. After changing the DDL or a driver, run
+  `corepack pnpm --filter @texra-ai/worldline run example:packed --runtimes`.
 
 ## Tool input schemas
 

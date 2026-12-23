@@ -1,6 +1,6 @@
 # Examples
 
-Thirteen complete programs you can run without an API key. Each one gets its model answers from a script, so it costs nothing and gives the same result every time.
+Fifteen complete programs you can run without an API key. Each one gets its model answers from a script, so it costs nothing and gives the same result every time.
 
 ```bash
 git clone https://github.com/LionSR/TeXRA.git && cd TeXRA
@@ -8,7 +8,7 @@ corepack pnpm install
 corepack pnpm --filter @texra-ai/worldline run example:packed
 ```
 
-This runs all of them. To use one in your own project, copy the file and replace `makeExampleWorkspace` with your own [`nodePlatform`](https://texra.ai/api/).
+This runs `01` to `15`; add `--runtimes` to run them again under Bun, and `16` in Cloudflare's `workerd`. To use one in your own project, copy the file and replace `makeExampleWorkspace` with your own [`nodePlatform`](https://texra.ai/api/).
 
 | I want to                                  | Read                                                                   |
 | ------------------------------------------ | ---------------------------------------------------------------------- |
@@ -25,6 +25,8 @@ This runs all of them. To use one in your own project, copy the file and replace
 | Change the model of a run, or shorten it   | [`12-controls-on-a-resumed-run.ts`](./12-controls-on-a-resumed-run.ts) |
 | Handle a request the provider refuses      | [`13-failed-turn.ts`](./13-failed-turn.ts)                             |
 | Let an agent edit its own context          | [`14-context-edit.ts`](./14-context-edit.ts)                           |
+| Keep the stores somewhere else             | [`15-store-drivers.ts`](./15-store-drivers.ts)                         |
+| Run it in a Cloudflare Durable Object      | [`16-durable-object.ts`](./16-durable-object.ts)                       |
 
 To run `02` to `14` against a real model, set `TEXRA_EXAMPLE_MODEL`, for example to `anthropic/claude-sonnet-5-6`, and that provider's key. This costs money, and the checks on exact replies then fail.
 
@@ -53,10 +55,10 @@ Each run writes its evidence (`_evidence.ts`) to a new directory, `.agents/docs/
 
 ## How `scripts/example-packed.mjs` runs
 
-1. Copies `package.json`, `tsconfig.json`, `_support.ts`, `acceptance.ts` with `_evidence.ts`, and `01-*.ts`..`14-*.ts` into a temporary directory outside the repository.
+1. Copies `package.json`, `tsconfig.json`, `_support.ts`, `acceptance.ts` with `_evidence.ts`, `_stores.ts`, `_workerd.mjs` and `01-*.ts`..`16-*.ts` into a temporary directory outside the repository.
 2. Packs `@texra-ai/llm` and `@texra-ai/worldline` into that directory as `llm.tgz` and `harness.tgz` (`scripts/pack-sdk.mjs`; a release passes the pair it is about to publish instead), and `npm pack acme-notes/` as `acme-notes.tgz`.
 3. Runs `npm install --no-audit --no-fund` (plain `node_modules`, no workspace lockfile).
 4. Runs `tsc -p` with `strict: true`, `moduleResolution: "nodenext"`, and `skipLibCheck: false`.
-5. Runs `npm start` (executing `01` through `14` in order), or with `--acceptance` `node acceptance.ts`, and removes the temporary directory on success.
+5. Runs `npm start` (executing `01` through `15` in order), or with `--acceptance` `node acceptance.ts`. With `--runtimes` it then installs Bun, Miniflare and esbuild into that directory, runs `01` through `15` again under Bun and `16` in `workerd`. It removes the temporary directory on success.
 
 The repository's `npm run typecheck` also checks these files against the declarations the build writes, so a change that breaks an example fails before a push.

@@ -265,6 +265,8 @@ const CORE = [
   'packages/llm/src',
   'packages/harness/src/index.ts',
   'packages/harness/src/builtins.ts',
+  'packages/harness/src/bun.ts',
+  'packages/harness/src/cloudflare.ts',
   'packages/harness/src/host.ts',
   'packages/harness/src/node.ts',
   'packages/harness/src/plugins.ts',

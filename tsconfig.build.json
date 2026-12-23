@@ -9,6 +9,8 @@
   },
   "include": [
     "packages/harness/src/builtins.ts",
+    "packages/harness/src/bun.ts",
+    "packages/harness/src/cloudflare.ts",
     "packages/harness/src/index.ts",
     "packages/harness/src/host.ts",
     "packages/harness/src/node.ts",

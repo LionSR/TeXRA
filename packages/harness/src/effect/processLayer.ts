@@ -39,10 +39,7 @@ import {
 import { effectDiagnosticsLayer } from '@logger/effectDiagnostics';
 import { AppSignals } from '@shared/appSignals';
 import { installProcessHttpDispatcher } from '@platform/defaults/longRunningModelTransport';
-import {
-  nodePlatformServices,
-  workspaceEnvironmentLayer,
-} from '@platform/defaults/nodeServices';
+import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import { resolveGlobalStoragePath } from '@platform/defaults/workspaceStorage';
 import { AppState } from '@shared/config/settings';
 import { GlobalValues } from '@platform/processRuntime';
@@ -55,6 +52,7 @@ import {
   type SessionOpenError,
 } from '@shared/session/database';
 import type { ProjectRun, ProjectRunQuery } from '@shared/session/sessionView';
+import { StoreDriver } from '@shared/session/storeDriver';
 import type { SettingsCatalog } from '@shared/state/stateSettings';
 import { UsageLog } from '@shared/usageLog';
 import { HostSkillSources } from '@skills/runtimeSkills';
@@ -131,9 +129,13 @@ export interface ProcessLayerOptions {
   readonly skills?: HostSkillOptions;
 }
 
-/** The Node standard-library services a process is built over
+/** The runtime services a process is built over
  *  (`nodePlatformServices` in a host; a suite may script the spawner). */
-type NodeServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner;
+type RuntimeServices =
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner
+  | StoreDriver;
 
 /** The runtime a composition root makes over `processLayer`: the process
  *  services, and the `Sessions` that open and close its sessions. Its build
@@ -225,7 +227,7 @@ export class Sessions extends Context.Service<
       secrets: Secrets.layer(platform.secrets, client),
       // No logger of the harness's own: the embedder's logger layer,
       // level and tracer decide where the harness's lines go.
-    }).pipe(Layer.provide(nodePlatformServices));
+    }).pipe(Layer.provide(platform.services));
   }
 }
 
@@ -251,17 +253,18 @@ export class Sessions extends Context.Service<
  * helper model (its `run.description`): an extra model request per root run,
  * counted in the run's usage, which every host's run list shows.
  *
- * The filesystem, path and child-process spawner are a requirement, as the
- * model is: the root provides `nodePlatformServices`
+ * The filesystem, path, child-process spawner and store driver are a
+ * requirement, as the model is: the root provides `nodePlatformServices`
  * (`@texra-ai/worldline/node`) once, and every session and run of the process
- * reads the files and starts the children that layer gives it.
+ * reads the files, starts the children and keeps its history with what that
+ * layer gives it.
  */
 export function processLayer(
   options: ProcessLayerOptions,
 ): Layer.Layer<
   ProcessServices | Sessions,
   PluginsRefused,
-  FileSystem.FileSystem | Path.Path | ChildProcessSpawner
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner | StoreDriver
 > {
   // Labels are read from the runtime's own context, so they are merged
   // into this layer's output, not provided to the sessions' construction.
@@ -276,16 +279,21 @@ export function processLayer(
  *  root), which `processLayer` serves its `Sessions` over, with the
  *  catalog's owner its sessions take their tools from and the project stores
  *  its cold reads take; `processLayer`'s type serves none of them. The table
- *  is the one that composition validated. The filesystem, path and
- *  child-process spawner are whoever builds the layer's, served on to every
- *  session and run. */
+ *  is the one that composition validated. The filesystem, path,
+ *  child-process spawner and store driver are whoever builds the layer's,
+ *  served on to every session and run. */
 function processServicesLayer(
   options: ProcessLayerOptions,
   table: ToolTable,
 ): Layer.Layer<
-  RunServices | ToolCatalog | ToolCatalogOwner | SessionMap | ProjectDatabases,
+  | RunServices
+  | ToolCatalog
+  | ToolCatalogOwner
+  | SessionMap
+  | ProjectDatabases
+  | StoreDriver,
   never,
-  NodeServices
+  RuntimeServices
 > {
   const {
     storageRoot,
@@ -344,11 +352,16 @@ function processServicesLayer(
         minimumLogLevel ? effectDiagnosticsLayer(minimumLogLevel) : Layer.empty,
         FetchHttpClient.layer,
         Layer.succeed(HttpClient.TracerPropagationEnabled)(false), // no run trace ids to third parties
-        // The builder's filesystem, path and spawner, once per process.
+        // The builder's runtime services, once per process.
         Layer.effectContext(
           Effect.map(
-            Effect.context<NodeServices>(),
-            Context.pick(FileSystem.FileSystem, Path.Path, ChildProcessSpawner),
+            Effect.context<RuntimeServices>(),
+            Context.pick(
+              FileSystem.FileSystem,
+              Path.Path,
+              ChildProcessSpawner,
+              StoreDriver,
+            ),
           ),
         ),
         workspaceEnvironmentLayer(workspace),
@@ -361,7 +374,7 @@ function processServicesLayer(
 
 function sessionsLayer(
   options: ProcessLayerOptions,
-): Layer.Layer<ProcessServices | Sessions, PluginsRefused, NodeServices> {
+): Layer.Layer<ProcessServices | Sessions, PluginsRefused, RuntimeServices> {
   const sessions = (table: ToolTable) =>
     Layer.effect(
       Sessions,
@@ -369,13 +382,13 @@ function sessionsLayer(
         const stores = Context.pick(
           SessionMap,
           GlobalValues,
-          FileSystem.FileSystem,
+          StoreDriver,
           ProjectDatabases,
           ToolRegistry,
           AppNamespace,
         )(
           yield* Effect.context<
-            ProcessServices | SessionMap | ProjectDatabases
+            ProcessServices | SessionMap | ProjectDatabases | StoreDriver
           >(),
         );
         const map = Context.get(stores, SessionMap);

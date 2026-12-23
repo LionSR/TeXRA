@@ -61,7 +61,7 @@ import {
   type Blobs,
   type SqlRow,
 } from './rowCodec';
-import { StoreCheckFailed } from './storeAside';
+import { StoreCheckFailed } from '@shared/session/storeDriver';
 import type { StoreConnection } from './storeConnection';
 
 /** The maximum number of stored rows decoded at once by a paged read. */
