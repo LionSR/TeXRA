@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 /**
  * The first module of the CLI's bundle and of the background service's: what
  * has to happen before the program's own modules load, then the program. It
