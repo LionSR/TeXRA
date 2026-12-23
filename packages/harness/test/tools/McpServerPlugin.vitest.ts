@@ -61,14 +61,14 @@ const TEST_REVISION_KEY = Effect.succeed('00'.repeat(32));
  *  beside its pid file, and the last cancellation it receives. With
  *  `FIXTURE_MODE=old` it answers MCP 2025-06-18 whatever it is asked. With
  *  `FIXTURE_MODE=crash` a child of it writes the last of its stderr once it
- *  is gone. */
+ *  is gone (detached, or Windows would end it with its parent). */
 const FIXTURE_SERVER = `
 const fs = require('node:fs');
 fs.writeFileSync(process.argv[2], String(process.pid));
 if (process.env.FIXTURE_MODE === 'crash') {
   const last = require('node:child_process').spawn(process.execPath, ['-e',
     "process.stdin.on('end', () => console.error('fixture: out of memory')).resume()",
-  ], { stdio: ['pipe', 'ignore', 'inherit'] });
+  ], { detached: true, stdio: ['pipe', 'ignore', 'inherit'] });
   last.unref();
   last.stdin.unref();
 }
