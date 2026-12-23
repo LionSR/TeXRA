@@ -20,6 +20,11 @@ Everything below is relative to 0.40.10.
 
 ### Before you upgrade
 
+- **Upgrading from preview.12 or earlier?** This preview starts a fresh task
+  history for each project. Earlier histories stay on disk in
+  `texra.project-v1.db`. The new build writes to `texra.project-v109.db`.
+  Research files and global settings are unchanged.
+
 - **Your tasks start empty.** Conversations, app settings and remembered projects
   from 0.40 are not imported. They stay on disk, and your files and
   `.texra/config.json` are not changed. From 1.0 on, updates keep your history.

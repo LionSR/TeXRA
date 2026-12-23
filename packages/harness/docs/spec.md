@@ -85,12 +85,13 @@ its kind is its `type` column.
 ### 2.1 One file per storage root
 
 The store is one SQLite file under the storage root, named for the app's
-settings namespace: `<namespace>.project-v1.db` for projects and `<namespace>.db` for global settings
+settings namespace: `<namespace>.project-v109.db` for projects and `<namespace>.db` for global settings
 (`controllers/session/storeSchema.ts#storeFileName`). An ephemeral
 session runs the same schema in memory
 (`controllers/session/storeSchema.ts#IN_MEMORY_STORE`).
 
-A project store MUST carry schema version 109 in SQLite's `user_version`
+The project filename includes the physical schema version so that an incompatible
+build starts beside the previous history. A project store MUST carry schema version 109 in SQLite's `user_version`
 (`controllers/session/storeSchema.ts#PROJECT_SCHEMA`), and the global
 storage root's store, which holds current values and the input history and
 no event table, version 107 (`#GLOBAL_SCHEMA`). A process gives the
