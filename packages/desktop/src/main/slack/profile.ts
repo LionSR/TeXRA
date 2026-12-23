@@ -340,7 +340,9 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
   };
 }
 
-/** A slow browser or confirmation dialog cannot change a different connection. */
+/** A slow browser or confirmation dialog cannot change a different connection.
+ *  Uninterruptible: a window that closes during a disconnect must not leave
+ *  the credential and threads of a profile already gone. */
 export const changeSlack = Effect.fn('slack.change')(function* (
   before: SlackProfile | undefined,
   after: SlackProfile | undefined,
@@ -367,4 +369,4 @@ export const changeSlack = Effect.fn('slack.change')(function* (
         ] as const),
       );
   }
-});
+}, Effect.uninterruptible);
