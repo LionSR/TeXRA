@@ -277,3 +277,54 @@ jobs:
               --notes-file "$notes_file" \
               ${prerelease_flag:+"$prerelease_flag"}
           fi
+
+  verify-linux-preview:
+    name: Verify the installed Linux preview
+    if: ${{ !inputs.run_desktop_installers && !inputs.publish_desktop_release_artifacts }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 2af217d2f8999fb6e29de7195acfa34ed093c0c7
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - name: Fetch and verify the Linux packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/LionSR/TeXRA/actions/artifacts/17622665140/zip > linux.zip
+          echo "529d0c5bff899805cce62c1069f0ae9c2713c5108c5474686390a1e004e1f588  linux.zip" | sha256sum -c -
+          unzip -j linux.zip '*.deb' '*.AppImage'
+          sha256sum *.deb *.AppImage
+      - name: Prepare desktop dependencies
+        run: |
+          pnpm --filter @texra/desktop exec playwright install-deps chromium
+          mkdir -p packages/desktop/dist-packaged/linux-unpacked
+      - name: Install the Debian package, open a project and remove the package
+        run: |
+          deb=./TeXRA-1.0.0-preview.13-linux-amd64.deb
+          name=$(dpkg-deb -f "$deb" Package)
+          dpkg-deb -f "$deb" Package Version Architecture
+          sudo apt-get install -y "$deb"
+          binary=$(dpkg -L "$name" | grep -E '^/opt/.+/texra$')
+          test -x "$binary"
+          link=packages/desktop/dist-packaged/linux-unpacked/texra
+          ln -s "$binary" "$link"
+          xvfb-run -a node scripts/smoke-desktop-package.mjs
+          unlink "$link"
+          sudo apt-get remove -y "$name"
+          test ! -e "$binary"
+      - name: Open a project from the AppImage
+        if: ${{ !cancelled() }}
+        run: |
+          image="$PWD/TeXRA-1.0.0-preview.13-linux-x86_64.AppImage"
+          chmod +x "$image"
+          target=packages/desktop/dist-packaged/linux-unpacked/texra
+          if test -L "$target"; then unlink "$target"; fi
+          printf '#!/bin/sh\nexec "%s" --appimage-extract-and-run "$@"\n' "$image" > "$target"
+          chmod +x "$target"
+          xvfb-run -a node scripts/smoke-desktop-package.mjs
