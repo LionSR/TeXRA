@@ -169,7 +169,8 @@ store's (`GLOBAL_SCHEMA`).
   (`packages/harness/src/shared/session/storeDriver.ts`): files, or a Durable
   Object, which refuses `BEGIN`, `SAVEPOINT` and most `PRAGMA`s. A setting of the
   file belongs in `packages/harness/src/platform/defaults/fileStore.ts`, never in
-  a statement a layer above it runs. After changing the DDL, a driver or the
+  a statement a layer above it runs. Declare no constraint `DEFERRABLE`: one that
+  fails at the commit resets a Durable Object. After changing the DDL, a driver or the
   HTTP transport, run
   `corepack pnpm --filter @texra-ai/worldline run example:packed --runtimes`.
 - Many Durable Objects share one JavaScript process, and the platform fails a

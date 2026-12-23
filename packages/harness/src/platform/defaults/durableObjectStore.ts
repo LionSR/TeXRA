@@ -44,8 +44,15 @@ export interface DurableObjectStorage {
   readonly transactionSync: <T>(closure: () => T) => T;
 }
 
-/** Thrown inside `transactionSync`, which rolls back on a throw alone. */
-const ROLL_BACK = new Error('The transaction was rolled back.');
+/** Takes a failed body's exit out of `transactionSync`, which rolls back on a
+ *  throw alone. */
+class RolledBack<A, E> extends Error {
+  readonly exit: Exit.Exit<A, E>;
+  constructor(exit: Exit.Exit<A, E>) {
+    super('The transaction was rolled back.');
+    this.exit = exit;
+  }
+}
 
 /** What `body` came to in the call that ran it. One that suspends is a
  *  defect, and is interrupted there: resumed later, its statements would each
@@ -99,36 +106,33 @@ function transactions(
           const outer = level;
           const own: Effect.Effect<void>[] = [];
           level = own;
-          let exit: Exit.Exit<A, E> | undefined;
+          let committed: Exit.Exit<A, E>;
           try {
-            storage.transactionSync(() => {
-              exit = runInTurn(context, body);
-              if (Exit.isFailure(exit)) throw ROLL_BACK;
+            committed = storage.transactionSync(() => {
+              const exit = runInTurn(context, body);
+              if (Exit.isFailure(exit)) throw new RolledBack(exit);
+              return exit;
             });
-          } catch (cause) {
-            if (cause !== ROLL_BACK || exit === undefined)
-              return Effect.fail(
-                new SqlError({
-                  reason: classifySqliteError(cause, {
-                    message: 'Failed transaction',
-                    operation: 'transaction',
-                  }),
+          } catch (thrown) {
+            if (thrown instanceof RolledBack) return thrown.exit;
+            return Effect.fail(
+              new SqlError({
+                reason: classifySqliteError(thrown, {
+                  message: 'Failed transaction',
+                  operation: 'transaction',
                 }),
-              );
-            return exit;
+              }),
+            );
           } finally {
             level = outer;
           }
-          if (exit === undefined)
-            return Effect.die(new Error('transactionSync ran no transaction.'));
-          if (outer !== null) {
-            outer.push(...own);
-            return exit;
-          }
-          return Effect.andThen(
-            Effect.forEach(own, runAfterCommit, { discard: true }),
-            exit,
-          );
+          if (outer === null)
+            return Effect.andThen(
+              Effect.forEach(own, runAfterCommit, { discard: true }),
+              committed,
+            );
+          outer.push(...own);
+          return committed;
         }),
       ).pipe(Effect.uninterruptible),
   };

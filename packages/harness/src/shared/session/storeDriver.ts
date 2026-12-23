@@ -9,6 +9,10 @@
  * turn (`SessionEvents`), so a statement finishes in the call that runs it and
  * a transaction whose body awaits nothing finishes in the turn that began it.
  * A database reached over a network or through a worker cannot be a driver.
+ *
+ * A driver enforces foreign keys: a deletion reaches its rows by their
+ * cascades. No schema defers a constraint to the commit, because a Durable
+ * Object answers one that fails there by resetting itself, not with an error.
  */
 import { Context, type Effect, Schema, type Scope } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
