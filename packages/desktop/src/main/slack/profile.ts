@@ -28,7 +28,7 @@ import {
   botReviewLabels,
   type BotReview,
 } from '@texra/shared/session/botReview';
-import { SlackFailed, slackRelay } from './relay.js';
+import { SlackFailed, SLACK_MESSAGE_LIMIT, slackRelay } from './relay.js';
 
 export type SlackProfile = typeof Mailbox.Type;
 /** One connection per storage root, shared by the desktop and its windows. */
@@ -220,7 +220,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
           : `${title}\nTask: ${review.title}`;
     const text = `${detail}\n\n${review.instruction}`;
     const relay = yield* target.relay;
-    if (text.length > 35000) {
+    if (text.length > SLACK_MESSAGE_LIMIT) {
       yield* relay.reply(turn.event, 'Open TeXRA to review the full request.');
       return yield* local(review);
     }

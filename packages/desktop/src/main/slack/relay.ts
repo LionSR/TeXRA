@@ -21,6 +21,10 @@ import {
  * The computer presents only its own random mailbox credential. */
 export const SLACK_RELAY = `${CLOUD_FUNCTIONS}/slack`;
 
+/** Longest text Slack accepts in one message, kept under the 40000 hard cap.
+ * A message past it is truncated or replaced with a link to open the app. */
+export const SLACK_MESSAGE_LIMIT = 35000;
+
 /** Safe to display. Transport errors can hold the credential and message. */
 export class SlackFailed extends Schema.TaggedError<SlackFailed>()(
   'SlackFailed',

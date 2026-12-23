@@ -47,7 +47,12 @@ import {
   type DesktopProjectRegistry,
 } from '../desktopProjects.js';
 import type { DesktopWindows } from '../desktopWindows.js';
-import { SlackFailed, slackRelay, type SlackRelay } from './relay.js';
+import {
+  SlackFailed,
+  SLACK_MESSAGE_LIMIT,
+  slackRelay,
+  type SlackRelay,
+} from './relay.js';
 import {
   changeSlack,
   botHome,
@@ -258,7 +263,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
         const tasks = new Map<string, SlackButton>();
         const answer = headExcerpt(
           text || 'The task finished without a text reply.',
-          35000,
+          SLACK_MESSAGE_LIMIT,
         ).replace(
           /(?<![\w/-])(`?)([0-9a-f]{12})\1(?![\w/-])/gu,
           (original, _quote: string, id: string) => {
@@ -268,7 +273,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
             return `“${task.label.replace(/[\\*_`[\]<>]/gu, '\\$&')}”`;
           },
         );
-        return yield* finish(headExcerpt(answer, 35000), [
+        return yield* finish(headExcerpt(answer, SLACK_MESSAGE_LIMIT), [
           ...tasks.values(),
           ...files,
         ]);
