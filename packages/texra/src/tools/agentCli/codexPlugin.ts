@@ -13,7 +13,7 @@ import { codexAccountLine } from './cliAccounts';
 import { CODEX_ICONS, codexCli } from './codex';
 import { CODEX_DEFAULT_MODEL, codexModelOptions } from './codexConfig';
 import { findCodexBinaryPath } from './codexImport';
-import { CliBinaries, cliBinariesLayer } from './vendorPackages';
+import { CliBinaries } from './vendorPackages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
 /** A global npm install leaves Windows only shims TeXRA cannot spawn, so
@@ -34,7 +34,7 @@ export const codex = texraPlugin({
     ...codexCli.plugin,
     id: 'codex',
     // The binary found, kept while the plugin is on.
-    processLayer: cliBinariesLayer,
+    processLayer: CliBinaries.layer,
     // A binary lookup that errors (EACCES, EMFILE) stays on the error
     // channel, so the dashboard reports the check as failed rather than the
     // tool as not installed.

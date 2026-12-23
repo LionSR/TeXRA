@@ -12,10 +12,7 @@ import { Effect, type Scope } from 'effect';
 
 import { servableHelperModel } from '@agent/runtime/helperModelName';
 import type { CallFailure } from '@common/errors/agentErrors';
-import {
-  modelAccessLayer,
-  ModelAccess,
-} from '@agent/runtime/modelAccess/ModelAccess';
+import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
@@ -71,7 +68,10 @@ export const helperCall = Effect.fn('helperCall')(
     | SubscriptionAccounts
     | PlanQuotas
   > {
-    const access = yield* Effect.provide(ModelAccess, modelAccessLayer(config));
+    const access = yield* Effect.provide(
+      ModelAccess,
+      ModelAccess.layer(config),
+    );
     const modelId = yield* Effect.mapError(
       servableHelperModel(config, runModel),
       RouteUnavailable.of,

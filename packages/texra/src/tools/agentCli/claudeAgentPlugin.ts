@@ -20,7 +20,7 @@ import {
 } from './claudeAgent';
 import { claudeAccountLine } from './cliAccounts';
 import { findClaudeBinaryPath } from './claudeAgentImport';
-import { CliBinaries, cliBinariesLayer } from './vendorPackages';
+import { CliBinaries } from './vendorPackages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
 /** A global npm install leaves Windows only shims TeXRA cannot spawn, so
@@ -39,7 +39,7 @@ export const claudeAgent = texraPlugin({
     id: 'claude-code',
     // The binary found and what the CLI said of its account's quota, kept
     // while the plugin is on.
-    processLayer: Layer.merge(cliBinariesLayer, ClaudeAccountLimits.layer),
+    processLayer: Layer.merge(CliBinaries.layer, ClaudeAccountLimits.layer),
     availability: probeCliBinary({
       findBinary: findClaudeBinaryPath,
       binaryLabel: "Claude Code's native `claude` binary",

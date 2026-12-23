@@ -101,6 +101,10 @@ export interface BindRequest {
   readonly temperature?: number;
 }
 
+/** The settings one binding reads. */
+const settingsOf = (config: WorkspaceRoots['config']) =>
+  Effect.mapError(readModelSettings(config), RouteUnavailable.of);
+
 /** Model access for one project's runs. */
 export class ModelAccess extends Context.Service<
   ModelAccess,
@@ -124,72 +128,72 @@ export class ModelAccess extends Context.Service<
       account: string | undefined,
     ) => Effect.Effect<number | undefined>;
   }
->()('@texra-ai/worldline/ModelAccess') {}
-
-/** The settings one binding reads. */
-const settingsOf = (config: WorkspaceRoots['config']) =>
-  Effect.mapError(readModelSettings(config), RouteUnavailable.of);
-
-/**
- * Model access over a session's `config`, the process's application state,
- * {@link Secrets} and subscription accounts, for the project whose
- * environment is in force where the layer is built. Its requests' replies
- * tell the process's {@link PlanQuotas} what they say of a plan's quota.
- */
-export const modelAccessLayer = (
-  config: WorkspaceRoots['config'],
-): Layer.Layer<
-  ModelAccess,
-  never,
-  HttpClient.HttpClient | AppState | Secrets | SubscriptionAccounts | PlanQuotas
-> =>
-  Layer.effect(
+>()('@texra-ai/worldline/ModelAccess') {
+  /**
+   * Model access over a session's `config`, the process's application state,
+   * {@link Secrets} and subscription accounts, for the project whose
+   * environment is in force where the layer is built. Its requests' replies
+   * tell the process's {@link PlanQuotas} what they say of a plan's quota.
+   */
+  static readonly layer = (
+    config: WorkspaceRoots['config'],
+  ): Layer.Layer<
     ModelAccess,
-    Effect.gen(function* () {
-      const http = yield* HttpClient.HttpClient;
-      const env = yield* ConfigProvider.ConfigProvider;
-      const project = yield* ProjectEnvironment;
-      const state = yield* AppState;
-      const secrets = yield* Secrets;
-      const accounts = yield* SubscriptionAccounts;
-      const quotas = yield* PlanQuotas;
-      const inProject = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        effect.pipe(
-          Effect.provideService(HttpClient.HttpClient, http),
-          Effect.provideService(ConfigProvider.ConfigProvider, env),
-          Effect.provideService(ProjectEnvironment, project),
-          Effect.provideService(AppState, state),
-          Effect.provideService(Secrets, secrets),
-          Effect.provideService(SubscriptionAccounts, accounts),
-          Effect.provideService(PlanQuotas, quotas),
-        );
-      return {
-        bind: (request) => inProject(bindRoute(request, settingsOf(config))),
-        switchRejection: (modelId, current) => {
-          if (current.modelId === modelId) return Effect.succeed(null);
-          const selected = selectModel(modelId);
-          if (!selected) return Effect.succeed(unknownModelSentence(modelId));
-          return inProject(
-            Effect.flatMap(settingsOf(config), (settings) =>
-              acceptSwitch(selected, current.backend, settings),
-            ),
+    never,
+    | HttpClient.HttpClient
+    | AppState
+    | Secrets
+    | SubscriptionAccounts
+    | PlanQuotas
+  > =>
+    Layer.effect(
+      ModelAccess,
+      Effect.gen(function* () {
+        const http = yield* HttpClient.HttpClient;
+        const env = yield* ConfigProvider.ConfigProvider;
+        const project = yield* ProjectEnvironment;
+        const state = yield* AppState;
+        const secrets = yield* Secrets;
+        const accounts = yield* SubscriptionAccounts;
+        const quotas = yield* PlanQuotas;
+        const inProject = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+          effect.pipe(
+            Effect.provideService(HttpClient.HttpClient, http),
+            Effect.provideService(ConfigProvider.ConfigProvider, env),
+            Effect.provideService(ProjectEnvironment, project),
+            Effect.provideService(AppState, state),
+            Effect.provideService(Secrets, secrets),
+            Effect.provideService(SubscriptionAccounts, accounts),
+            Effect.provideService(PlanQuotas, quotas),
           );
-        },
-        planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
-          plan,
-          account,
-        ) {
-          yield* quotas.invalidate;
-          const usage = yield* quotas.read(plan, config, account);
-          if (usage === undefined || 'unknown' in usage) return undefined;
-          const now = yield* Clock.currentTimeMillis;
-          const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
-            percentUsed >= 100 && resetAt !== undefined && resetAt > now
-              ? [resetAt]
-              : [],
-          );
-          return resets.length > 0 ? Math.max(...resets) : undefined;
-        }, inProject),
-      };
-    }),
-  );
+        return {
+          bind: (request) => inProject(bindRoute(request, settingsOf(config))),
+          switchRejection: (modelId, current) => {
+            if (current.modelId === modelId) return Effect.succeed(null);
+            const selected = selectModel(modelId);
+            if (!selected) return Effect.succeed(unknownModelSentence(modelId));
+            return inProject(
+              Effect.flatMap(settingsOf(config), (settings) =>
+                acceptSwitch(selected, current.backend, settings),
+              ),
+            );
+          },
+          planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
+            plan,
+            account,
+          ) {
+            yield* quotas.invalidate;
+            const usage = yield* quotas.read(plan, config, account);
+            if (usage === undefined || 'unknown' in usage) return undefined;
+            const now = yield* Clock.currentTimeMillis;
+            const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
+              percentUsed >= 100 && resetAt !== undefined && resetAt > now
+                ? [resetAt]
+                : [],
+            );
+            return resets.length > 0 ? Math.max(...resets) : undefined;
+          }, inProject),
+        };
+      }),
+    );
+}
