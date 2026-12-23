@@ -70,9 +70,9 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
     ): DesktopSettingsIpcOptions['bindings'] => {
       const documentBinding = bindings.get(project.key);
       return {
-        // The window's dialogs behind the host-neutral port. The renderer
-        // overlay answers a prompt it could not deliver with "no answer", so
-        // `input` has no failure of its own; the native confirmation fails
+        // The window's dialogs behind the host-neutral port. A prompt the
+        // window closes or reloads under answers "no answer"; one the
+        // renderer could not show fails, as the native confirmation does
         // once the window it anchors to is gone.
         dialogs: {
           notify: dialogs.notify,
