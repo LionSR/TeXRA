@@ -3,7 +3,7 @@
  * `./direct/leanServerPool`, served as the Lean 4 plugin's process layer.
  */
 
-import { Context, type Effect, type Result, type Scope } from 'effect';
+import { Context, type Effect, type Scope } from 'effect';
 
 import type { LeanServerInfo } from './leanServerInfo';
 import type {
@@ -15,9 +15,8 @@ import type {
 } from './leanTypes';
 
 /**
- * The pool's operations, each run once by the native tool dispatcher. The
- * file and project operations fail with `LeanFailed`, whose message the tool
- * reports as its failure; `inspect` answers its failure as a `Result`.
+ * The pool's operations, each run once by the native tool dispatcher. Each
+ * fails with `LeanFailed`, whose message the tool reports as its failure.
  *
  * Every call requires the `Scope` the resources it starts stay held in: the
  * calling tool provides its run's scope, so a server the pool starts for a
@@ -35,19 +34,15 @@ interface LeanLanguageServicesShape {
   restartFile(filePath: string): Effect.Effect<void, LeanFailed, Scope.Scope>;
   /**
    * Ask the file's server, once Lean has elaborated the file, what `kind`
-   * shows at the 0-based position (`LEAN_INSPECTIONS`). A failure, or an
-   * answer with no data, is the result's message.
+   * shows at the 0-based position (`LEAN_INSPECTIONS`). An answer with no
+   * data fails too.
    */
   inspect<K extends LeanInspection>(
     kind: K,
     filePath: string,
     line: number,
     column: number,
-  ): Effect.Effect<
-    Result.Result<LeanInspectionReply<K>, string>,
-    never,
-    Scope.Scope
-  >;
+  ): Effect.Effect<LeanInspectionReply<K>, LeanFailed, Scope.Scope>;
   fetchDiagnosticsForFile(
     file: string,
   ): Effect.Effect<FetchDiagnosticsResult, LeanFailed, Scope.Scope>;
