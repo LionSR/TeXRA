@@ -37,6 +37,8 @@ export const SLACK: ValueFamily<SlackProfile> = Object.freeze({
   schema: Mailbox,
 });
 export const slackSecretKey = (id: string) => `slack.${id}`;
+/** A Slack channel id beginning with `D` is a direct message. */
+export const isDirectChannel = (channel: string) => channel.startsWith('D');
 
 const Thread = Schema.Struct({
   channel: Schema.NonEmptyString,
@@ -89,7 +91,7 @@ export const botHome = Effect.fn('desktop.botHome')(function* (
       .map((entry) => [entry.value.run.runId, entry]),
   );
   const direct = [...linked.values()]
-    .filter(({ value }) => value.channel.startsWith('D'))
+    .filter(({ value }) => isDirectChannel(value.channel))
     .toSorted((a, b) => b.value.run.createdAt - a.value.run.createdAt)[0];
   if (direct)
     return { run: selectedRunOf(view, direct.value.run), binding: direct };
@@ -294,7 +296,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
     const thread = conversation?.value;
     if (
       thread &&
-      !thread.channel.startsWith('D') &&
+      !isDirectChannel(thread.channel) &&
       request.action !== 'read' &&
       request.action !== 'image'
     )
@@ -323,7 +325,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
       (request.channel === 'current' || request.thread === 'current');
     return yield* (yield* target.relay).personal({
       event:
-        thread && (needsAddress || !thread.channel.startsWith('D'))
+        thread && (needsAddress || !isDirectChannel(thread.channel))
           ? (slackTurn(view, thread)?.event ?? thread.event)
           : null,
       request,

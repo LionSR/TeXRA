@@ -57,6 +57,7 @@ import {
   changeSlack,
   botHome,
   SLACK_SERVICE,
+  isDirectChannel,
   slackProfiles,
   slackThreads,
   slackTurn,
@@ -385,7 +386,7 @@ const receive = Effect.fn('slack.receive')(function* (
         id,
         'You’re connected to Bot. Ask a question here or mention @texra in a channel.',
       );
-    const direct = channel.startsWith('D');
+    const direct = isDirectChannel(channel);
     const session = yield* open;
     const { historyId } = session.view.current();
     if (!historyId) return yield* new SlackFailed({ message: expired });
