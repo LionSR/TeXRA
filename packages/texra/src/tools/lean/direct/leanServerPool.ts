@@ -44,11 +44,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import { runLakeCommand } from './lakeCommands';
-import {
-  makeLeanServer,
-  type LeanRequestError,
-  type LeanServer,
-} from './leanServer';
+import { makeLeanServer, type LeanServer } from './leanServer';
 import { LeanLanguageServices } from '../leanLanguageServices';
 import {
   LEAN_INSPECTIONS,
@@ -247,15 +243,11 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
 
   /**
    * Run `use` on the file's server with the file's resolved absolute path,
-   * held for the call and in the caller's scope. The server ending under
-   * the call (a stop or a crash) is worded here as `LeanFailed`.
+   * held for the call and in the caller's scope.
    */
   const withServer = <A>(
     filePath: string,
-    use: (
-      server: LeanServer,
-      absolute: string,
-    ) => Effect.Effect<A, LeanRequestError>,
+    use: (server: LeanServer, absolute: string) => Effect.Effect<A, LeanFailed>,
   ) =>
     Effect.gen(function* () {
       const owner = yield* Scope.Scope;
@@ -263,23 +255,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       return yield* Effect.scoped(
         Effect.flatMap(lease(root, owner), (server) => use(server, absolute)),
       );
-    }).pipe(
-      Effect.mapError((error) => {
-        switch (error._tag) {
-          case 'LeanFailed':
-            return error;
-          // The server's answer, not its end.
-          case 'JsonRpcRequestError':
-            return new LeanFailed({ message: error.message, cause: error });
-          case 'LeanSessionNotRunning':
-          case 'JsonRpcConnectionDisposed':
-            return new LeanFailed({
-              message: `The Lean server stopped: ${error.message}`,
-              cause: error,
-            });
-        }
-      }),
-    );
+    });
 
   const runLake = Effect.fn('LeanServerPool.runLake')(function* (
     roots: ReadonlyArray<string>,

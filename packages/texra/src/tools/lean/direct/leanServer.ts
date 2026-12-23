@@ -105,27 +105,11 @@ const DIAGNOSTICS_WAIT = Duration.millis(10_000);
 const DIAGNOSTICS_QUIET_WINDOW = Duration.millis(400);
 const STDERR_TAIL_LIMIT = 4096;
 
-/** No live server: already exited, or shut down. */
-class LeanSessionNotRunning extends Schema.TaggedError<LeanSessionNotRunning>()(
-  'LeanSessionNotRunning',
-  {},
-) {
-  override readonly message = 'Lean session is not running';
-}
-
-/** A call that opens a file and sends it only notifications. */
-type LeanFileError = LeanSessionNotRunning | LeanFailed;
-
-/** A call that also sends a request, which the server can refuse: the
- *  widest failure of a server's calls. */
-export type LeanRequestError =
-  | LeanFileError
-  | JsonRpcRequestError
-  | JsonRpcConnectionDisposed;
-
 /** A Lean server for one Lake root, alive while the scope it was made in is
  *  open. Every file it takes is named by the absolute path the pool
- *  resolved. */
+ *  resolved. Each call fails with `LeanFailed`, worded for the model: a
+ *  file it could not read, Lean's answer to a request, or the server's
+ *  end under the call. */
 export interface LeanServer {
   /** The server's line on the Tools dashboard. */
   readonly info: Effect.Effect<LeanServerInfo>;
@@ -135,7 +119,7 @@ export interface LeanServer {
    */
   readonly diagnostics: (
     absolutePath: string,
-  ) => Effect.Effect<FetchDiagnosticsResult, LeanFileError>;
+  ) => Effect.Effect<FetchDiagnosticsResult, LeanFailed>;
   /**
    * Open the file (if needed), wait for Lean to elaborate it, and send a
    * position-scoped LSP request. Position requests like `$/lean/plainGoal`
@@ -146,11 +130,11 @@ export interface LeanServer {
     line: number,
     column: number,
     method: string,
-  ) => Effect.Effect<unknown, LeanRequestError>;
+  ) => Effect.Effect<unknown, LeanFailed>;
   /** Drop the cached open state and re-open with fresh contents. */
   readonly restartFile: (
     absolutePath: string,
-  ) => Effect.Effect<void, LeanFileError>;
+  ) => Effect.Effect<void, LeanFailed>;
 }
 
 /** What Lean has said about the open version of a file. */
@@ -174,9 +158,26 @@ type ServerEnd =
       readonly cause?: unknown;
     };
 
-/** What a caller waiting on the server is told when it has ended. */
+/** Why the server ended, as the connection's close and a call read it. */
 function endMessage(end: ServerEnd): string {
-  return end.status === 'error' ? end.message : 'Lean server stopped';
+  return end.status === 'error' ? end.message : 'Server exited with code 0';
+}
+
+/** A call the server's end cut short or found already ended. */
+function stopped(reason: string, cause?: unknown): LeanFailed {
+  return new LeanFailed({
+    message: `The Lean server stopped: ${reason}`,
+    cause,
+  });
+}
+
+/** A request's failure: Lean's answer to it, or the connection's close. */
+function requestFailure(
+  error: JsonRpcRequestError | JsonRpcConnectionDisposed,
+): LeanFailed {
+  return error._tag === 'JsonRpcRequestError'
+    ? new LeanFailed({ message: error.message, cause: error })
+    : stopped(error.message, error);
 }
 
 function spawnFailure(error: PlatformError.PlatformError): LeanFailed {
@@ -333,15 +334,15 @@ export const makeLeanServer = (
     });
 
     const ended = Effect.map(Deferred.await(exited), describeEnd);
-    // The server ended before `initialize` completed. The cause is kept: the
-    // pool's file-table retry matches EMFILE/ENFILE on it.
-    const endedBeforeReady = ended.pipe(
+    // Fails once the server has ended. The cause is kept: the pool's
+    // file-table retry matches EMFILE/ENFILE on an end before `initialize`.
+    const serverEnded = ended.pipe(
       Effect.flatMap((end) =>
         Effect.fail(
-          new LeanFailed({
-            message: endMessage(end),
-            cause: end.status === 'error' ? end.cause : undefined,
-          }),
+          stopped(
+            endMessage(end),
+            end.status === 'error' ? end.cause : undefined,
+          ),
         ),
       ),
     );
@@ -361,7 +362,8 @@ export const makeLeanServer = (
         },
       })
       .pipe(
-        Effect.raceFirst(endedBeforeReady),
+        Effect.mapError(requestFailure),
+        Effect.raceFirst(serverEnded),
         Effect.timeoutOrElse({
           duration: HANDSHAKE_TIMEOUT,
           orElse: () =>
@@ -369,13 +371,6 @@ export const makeLeanServer = (
               new LeanFailed({ message: 'Lean LSP initialize timeout' }),
             ),
         }),
-        Effect.catchTag(
-          ['JsonRpcRequestError', 'JsonRpcConnectionDisposed'],
-          (error) =>
-            Effect.fail(
-              new LeanFailed({ message: error.message, cause: error }),
-            ),
-        ),
       );
     yield* rpc.notify('initialized', {});
 
@@ -415,11 +410,9 @@ export const makeLeanServer = (
       }).pipe(Effect.withSpan('LeanServer.shutdown')),
     );
 
-    /** The live connection, or `LeanSessionNotRunning`. */
+    /** The live connection, or the server's end. */
     const requireRpc = Effect.gen(function* () {
-      if (yield* Deferred.isDone(exited)) {
-        return yield* new LeanSessionNotRunning();
-      }
+      if (yield* Deferred.isDone(exited)) return yield* serverEnded;
       return rpc;
     });
 
@@ -485,11 +478,6 @@ export const makeLeanServer = (
       (effect, absolute) => effect.pipe(onFileLane(absolute)),
     );
 
-    /** Fails with `LeanSessionNotRunning` once the server has ended. */
-    const serverEnded = ended.pipe(
-      Effect.andThen(Effect.fail(new LeanSessionNotRunning())),
-    );
-
     /**
      * Read progress and diagnostics from one version. A completed file
      * needs no subscription. Otherwise each update, including a reopen,
@@ -539,10 +527,12 @@ export const makeLeanServer = (
         method: string,
       ) {
         const { live } = yield* openElaborated(absolute);
-        return yield* live.request(method, {
-          textDocument: { uri: pathToUri(absolute) },
-          position: { line, character: column },
-        });
+        return yield* live
+          .request(method, {
+            textDocument: { uri: pathToUri(absolute) },
+            position: { line, character: column },
+          })
+          .pipe(Effect.mapError(requestFailure));
       },
     );
 
