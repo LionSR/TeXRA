@@ -249,7 +249,7 @@ export const enableAsRead = Effect.fn('enableAsRead')(function* <E, R>(
     if (!(yield* confirm(review))) return 'declined' as const;
   }
   // One decision per plugin: trusting it now replaces the last one.
-  yield* updateInstalled(record.name, (found) => ({
+  yield* updateInstalled(record, (found) => ({
     ...found,
     enabled: true,
     trust: key,

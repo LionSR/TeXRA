@@ -5,7 +5,7 @@
 // taken.
 
 // Third-party imports
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Equal, Result, Schema } from 'effect';
 
 // Local imports - shared contracts
 import { InstalledPluginSchema, type InstalledPlugin } from '@shared/schemas';
@@ -90,18 +90,24 @@ export const namedInstalled = (
         Effect.fromResult(findInstalled(installed, name)),
       );
 
-/** Replace the recorded plugin named `name` with `update(found)`. */
+/** A trust review or fetch applies only to the installation it started
+ *  from. Disabling by name acts on the current installation directly. */
 export const updateInstalled = (
-  name: string,
+  target: InstalledPlugin | string,
   update: (found: InstalledPlugin) => InstalledPlugin,
 ) =>
-  modifyInstalled((current) =>
-    Result.map(
-      findInstalled(current, name),
-      (found) =>
-        [
-          current.map((entry) => (entry === found ? update(found) : entry)),
-          undefined,
-        ] as const,
-    ),
-  );
+  modifyInstalled((current) => {
+    const name = typeof target === 'string' ? target : target.name;
+    return Result.flatMap(findInstalled(current, name), (found) => {
+      if (typeof target !== 'string' && !Equal.equals(target, found))
+        return Result.fail(
+          new PluginRequestError({
+            message: `Plugin ${name} changed. Check the current installation and try again.`,
+          }),
+        );
+      return Result.succeed([
+        current.map((entry) => (entry === found ? update(found) : entry)),
+        undefined,
+      ] as const);
+    });
+  });
