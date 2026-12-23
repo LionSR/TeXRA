@@ -277,3 +277,46 @@ jobs:
               --notes-file "$notes_file" \
               ${prerelease_flag:+"$prerelease_flag"}
           fi
+
+  verify-windows-preview:
+    name: Verify the installed Windows preview
+    if: ${{ !inputs.run_desktop_installers && !inputs.publish_desktop_release_artifacts }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 2af217d2f8999fb6e29de7195acfa34ed093c0c7
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - uses: actions/download-artifact@v8
+        with:
+          run-id: 51234998341
+          name: texra-desktop-installers-Windows
+          github-token: ${{ github.token }}
+          path: installer
+      - name: Verify, install and open a project
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem installer -Filter '*.exe' -Recurse)
+          if ($files.Count -ne 1) { throw 'Expected one Windows installer' }
+          $exe = $files[0].FullName
+          $digest = (Get-FileHash $exe -Algorithm SHA256).Hash
+          Write-Host "Installer SHA256 $digest"
+          if ($digest -ne '701e5a799e77d6bece952fd17a87ba9116b4b9f6279c44de06abaa05d6c6fe3b') { throw 'Unexpected installer' }
+          Write-Host "Installer signature $((Get-AuthenticodeSignature $exe).Status)"
+          $target = Join-Path $PWD 'packages/desktop/dist-packaged/win-unpacked'
+          $install = Start-Process -FilePath $exe -ArgumentList "/S /D=$target" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exit code $($install.ExitCode)" }
+          $binary = Get-Item (Join-Path $target 'TeXRA.exe')
+          Write-Host "Installed version $($binary.VersionInfo.ProductVersion)"
+          node scripts/smoke-desktop-package.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Installed app failed to open the project' }
+          $uninstaller = Get-ChildItem $target -Filter 'Uninstall*.exe' | Select-Object -First 1
+          if (!$uninstaller) { throw 'Missing uninstaller' }
+          $remove = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($remove.ExitCode -ne 0 -or (Test-Path $binary.FullName)) { throw 'Uninstall failed' }
+          Write-Host 'Silent installation, project startup and uninstall passed.'
