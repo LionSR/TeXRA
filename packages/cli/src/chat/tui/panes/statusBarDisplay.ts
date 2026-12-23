@@ -42,6 +42,7 @@ import {
   RUN_GRANT_TONE,
   runStatus,
   sectionCountLabel,
+  waitingRequestNoun,
   type RunTone,
 } from '@ui/copy/runStatus';
 import {
@@ -59,14 +60,6 @@ import type {
   RunView,
   SessionListing,
 } from '@texra-ai/worldline/schemas';
-
-/** What the count of waiting requests names: approvals, questions, or both. */
-function waitingRequestNoun(kinds: readonly RequestKind[]): string {
-  if (!kinds.includes('userQuestion')) return 'approval';
-  return kinds.every((kind) => kind === 'userQuestion')
-    ? 'question'
-    : 'request';
-}
 
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
 

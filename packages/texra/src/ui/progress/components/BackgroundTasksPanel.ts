@@ -29,13 +29,17 @@ import {
   truncateSummary,
   turnStartedAt,
 } from '@texra-ai/worldline/schemas';
-import { stageChildIds } from '@texra-ai/worldline/transcript';
+import { requestsForRun, stageChildIds } from '@texra-ai/worldline/transcript';
 import type { RunSurface } from '@texra/shared/session/surface';
 import { desktopChildren } from '@ui/progress/desktopActivity';
 import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
-import { runStatus, WAITING_ON_USER } from '@ui/copy/runStatus';
+import {
+  runStatus,
+  WAITING_ON_USER,
+  waitingRequestNoun,
+} from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -340,7 +344,7 @@ export class BackgroundTasksPanel extends TexraElement {
     const queued = queuedInputLabel(child, this.side ? 'narrow' : 'long');
     const hint = joinFacts([name, child.title, status.word, queued, detail]);
     const indent = styleMap({ '--tree-depth': String(depth) });
-    const meta = renderClock(child, now);
+    const meta = renderClock(child, this.activity.view, now);
     const rowClass = this.side ? 'task-row summary-row' : 'task-row';
     const description = html`
       ${statusMark(status, 'task-icon')}
@@ -399,14 +403,22 @@ export class BackgroundTasksPanel extends TexraElement {
 }
 
 /**
- * The row's clock: "approval" while the child waits on the user, the live
- * elapsed while it runs (the host ticks), else when it was last active.
+ * The row's clock: what the child asks the user ("approval", "question")
+ * while it waits on them, the live elapsed while it runs (the host ticks),
+ * else when it was last active.
  */
-function renderClock(child: RunView, nowMs: number): TemplateResult {
+function renderClock(
+  child: RunView,
+  view: SessionListing,
+  nowMs: number,
+): TemplateResult {
   if (child.approval === 'own') {
+    const kinds = requestsForRun(view.requests, child.id).map(
+      (request) => request.payload.kind,
+    );
     return html`<span
       class="task-elapsed is-approval tone-${WAITING_ON_USER.tone}"
-      >approval</span
+      >${waitingRequestNoun(kinds)}</span
     >`;
   }
   const startedAt = turnStartedAt(child);
