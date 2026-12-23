@@ -2,7 +2,7 @@ import * as path from 'node:path';
 
 import { Effect, FileSystem } from 'effect';
 
-import type { AgentTrace } from '@agent/trace/AgentTrace';
+import type { AgentTrace } from '@shared/session/agentTrace';
 import { runDirUnder } from '@common/storage/storageLayout';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { InvocationRef, RunId } from '@shared/schemas';
@@ -56,7 +56,7 @@ export function saveModelIOIfEnabled({
     logger.error(`Failed to save ${objectType} object`, { data: error });
 
   return Effect.gen(function* () {
-    if (!(yield* Settings.get(roots, SAVE_MODEL_IO_SETTING))) return;
+    if (!Settings.get(roots.config, SAVE_MODEL_IO_SETTING)) return;
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(runDir, { recursive: true });
     yield* fs.writeFileString(filePath, JSON.stringify(object, null, 2));

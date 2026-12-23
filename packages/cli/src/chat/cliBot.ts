@@ -16,7 +16,6 @@ import { Sessions, type Session } from '@texra-ai/worldline';
 import { ToolAvailability } from '@texra-ai/worldline/host';
 import {
   AppState,
-  StateStores,
   ToolCatalog,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
@@ -57,7 +56,6 @@ export const cliBot = Effect.fn('cliBot')(function* (
     Path.Path,
     ChildProcessSpawner,
     AppState,
-    StateStores,
     ToolCatalog,
     ToolRegistry,
     ToolAvailability,
@@ -108,7 +106,6 @@ export const cliBot = Effect.fn('cliBot')(function* (
                   storageRoot,
                   root,
                   yield* global,
-                  link,
                   warn,
                 );
                 const { session } = yield* openProjectSession(roots, service);

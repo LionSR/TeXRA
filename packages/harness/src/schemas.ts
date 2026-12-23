@@ -21,6 +21,9 @@
  * - **Settings & trace export**: [`settingsCatalog`](#settingscatalog),
  *   the harness's setting rows ([`SettingRow`](#settingrow), each a
  *   [`StateKey`](#statekey)), [`TraceDocumentSchema`](#tracedocumentschema).
+ *
+ * No stability promise beyond the names above: the rest is what TeXRA's own
+ * views read, and it changes with them.
  */
 export { PROJECT_STORE_FORMAT } from '@utils/system/appNamespace';
 export type {
@@ -252,7 +255,6 @@ export {
   settingName,
   type SettingRow,
   type SettingsCatalog,
-  type SettingStore,
   type StateKey,
 } from '@shared/state/stateSettings';
 // Where a `ConfigProvider` (`./plugins`) writes.
@@ -362,6 +364,7 @@ export {
   FileFieldsSchema,
   type PluginTrustRequest,
   type RequestKind,
+  type ToolCallRequest,
   // Who answers a request: a person, or the run grant that answers it.
   type AnsweredBy,
   type ProposalFileFields,

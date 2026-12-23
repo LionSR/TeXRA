@@ -19,6 +19,7 @@ import {
   DatabaseAggregateClosed,
   type DatabaseReadFailed,
   DatabaseWriteFailed,
+  HistoryUnreadable,
 } from './database';
 import {
   RunHistoryInconsistent,
@@ -140,15 +141,16 @@ export const runStateAppend = (
 
 /**
  * Whether `error`, anywhere down its cause chain, says a run's stored rows
- * cannot be used: they decode but cannot be continued (they cannot be
- * applied, the history's rules refuse them, or their turns were recorded on
- * a protocol the run's binding no longer speaks), which no retry heals.
- * False for a failure that may pass (the disk). A row the store cannot
- * read is never one: the reader skips it.
+ * cannot be used: this build cannot read one, they cannot be applied, the
+ * history's rules refuse them, or their turns were recorded on a protocol
+ * the run's binding no longer speaks, which no retry heals. False for a
+ * failure that may pass (the disk).
  */
 export const unusableRows = (error: unknown): boolean =>
   causeChain(error).some(
-    (cause) => cause instanceof RunHistoryRefused && cause.reason !== undefined,
+    (cause) =>
+      cause instanceof HistoryUnreadable ||
+      (cause instanceof RunHistoryRefused && cause.reason !== undefined),
   );
 
 /** What a run cell's commits and re-reads fail with. */

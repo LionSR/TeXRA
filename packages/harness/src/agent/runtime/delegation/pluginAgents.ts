@@ -30,7 +30,6 @@ import {
   harnessToolOfClaudeTool,
 } from '@tools/claudeTools';
 import { withLogChannel } from '@logger/effectLog';
-import type { SettingsStores } from '@shared/config/settings';
 import { qualifiedName, splitQualifiedName, ToolError } from '@shared/schemas';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -179,10 +178,7 @@ export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
  * and web tools, and the injected and installed plugins' tools at each of
  * its steps, wherever it runs.
  */
-export const pluginAgent = Effect.fn('pluginAgent')(function* (
-  name: string,
-  stores: Pick<SettingsStores, 'globalState'>,
-) {
+export const pluginAgent = Effect.fn('pluginAgent')(function* (name: string) {
   const qualified = splitQualifiedName(name);
   if (qualified === undefined)
     return yield* new ToolError(
@@ -190,7 +186,7 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
     );
   // Only a miss needs the other plugins, for the list of available agents. Keep this lookup's results for that
   // list so that it reports exactly what the launch read.
-  const enabled = yield* enabledPluginSources(stores);
+  const enabled = yield* enabledPluginSources;
   if ('issue' in enabled)
     yield* Effect.logWarning(enabled.issue).pipe(
       withLogChannel('pluginAgents'),

@@ -18,7 +18,7 @@ import {
 } from '@agent/storage/runLifecycle';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   type CellError,
   SessionLog,
@@ -167,25 +167,15 @@ const reportAway = Effect.fn('reportAway')(function* (
  * reached ({@link endVerdict}) and the report they built from it: the
  * `run.end` commits in one transaction with everything the end decides
  * (`endRunRows`), the report's delivery among them; an end the store
- * refused fails the fiber once, logged, and the run reads as interrupted
- * at its next open. Uninterruptible: a stop lands before this or after its
+ * refused fails the fiber, which the registry logs as the run leaves, and the
+ * run reads as interrupted at its next open. Uninterruptible: a stop lands before this or after its
  * row, never inside.
  */
 export const commitEnd = Effect.fn('commitEnd')(function* (
   runId: RunId,
   ending: RunEnding,
 ): Effect.fn.Return<void, EndError, AgentRunServices> {
-  const ended = yield* endRunRows(runId, () => ending).pipe(
-    Effect.tapError((unsaved) =>
-      logFailure(
-        RUN_LIFECYCLE_CHANNEL,
-        `Run ${runId}: its end could not be saved`,
-      )({
-        runId,
-        error: unsaved,
-      }),
-    ),
-  );
+  const ended = yield* endRunRows(runId, () => ending);
   if (ended?.delivered.length)
     yield* (yield* RunRegistry).reported(runId, ended.delivered);
   if (ending.report) yield* reportAway(runId, ending.report, ended?.away ?? []);
@@ -202,10 +192,9 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
  * program runs in. It ends the run through {@link commitEnd}, its report
  * with the delivery to the runs it worked for in the end's transaction
  * (`childEndReport`), whether the flow returned one or died. A root that
- * died is also logged here; the session's presenter shows its failure from the
- * `run.end` row, and the fiber's exit does not
- * restate it: nobody joins a run's fiber, and its failure means only that
- * the end was not saved. Uninterruptible, as that end is.
+ * died is also logged here; the session's presenter shows its failure from
+ * the `run.end` row, and the fiber's exit does not restate it.
+ * Uninterruptible, as that end is.
  */
 export const endRun = Effect.fn('endRun')(function* <E>(
   ctx: RunLaunch,

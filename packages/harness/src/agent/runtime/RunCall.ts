@@ -5,7 +5,7 @@ import { Context, type Deferred, Effect } from 'effect';
 import type { Inbox } from '@agent/followUp/Inbox';
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import { type ToolDefinition, type ToolResultPayload } from '@shared/schemas';
-import type { SessionRoots } from '@platform/rootedFs';
+import type { SessionRoots } from '@platform/workspaceRoots';
 import type {
   Approvals,
   SessionLog,
@@ -20,7 +20,7 @@ import type { InvokeError } from './ModelInvoker';
 import type { PeerSessions } from './peerSessions';
 import type { SessionServices } from './rootLaunch';
 import type { RunRegistry } from './runRegistry';
-import type { PluginToolServices } from './ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { AgentRunShape } from './run/AgentRun';
 
 /** The program a `script` call runs, as its call's arguments carry it. */

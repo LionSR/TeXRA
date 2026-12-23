@@ -8,7 +8,9 @@
  * - its end says failed while its parent is delivered the turn's clean
  *   result, and no view shows the loss;
  * - a stopped process run whose cleanup failed reports that failure to its
- *   parent, as if the process had failed on its own.
+ *   parent, as if the process had failed on its own;
+ * - a turn its tool could not build leaves the registered run without an end,
+ *   and its parent waiting for a report.
  */
 import { layer } from '@effect/vitest';
 import { Context, Effect } from 'effect';
@@ -83,6 +85,38 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           // the turn's clean result.
           expect(report).toContain('<background-error');
           expect(report).toContain('Rows this run published were not written');
+        }),
+      );
+
+      it.effect('reports a turn that throws as it is built', () =>
+        Effect.gen(function* () {
+          const session = yield* persistentTestSession();
+          const parentId = yield* publishTestRunStart(session);
+          const runId = yield* launchProcessChild({
+            identity: { kind: 'process', tool: 'echo' },
+            config: { name: 'echo', instruction: 'echo done' },
+            description: 'Echo',
+            turn: () => {
+              throw new Error('No shell to run it.');
+            },
+          }).pipe(
+            Effect.provide(
+              nativeToolTestLayer({
+                run: { session, runId: parentId },
+              }),
+            ),
+          );
+          yield* (
+            Context.get(session, RunRegistry).get(runId)?.drained ?? Effect.void
+          );
+
+          const facts = yield* Context.get(session, SessionLog).facts(runId);
+          const [end, report] = yield* Effect.all([
+            readRunEnd(facts),
+            readRunReport(facts),
+          ]).pipe(Effect.provide(session));
+          expect(end).toMatchObject({ outcome: 'failed' });
+          expect(report).toContain('No shell to run it.');
         }),
       );
 

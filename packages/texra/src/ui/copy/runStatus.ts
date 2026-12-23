@@ -171,7 +171,6 @@ export const COMPACTION_ACTIVITY_TONE: Readonly<
   running: 'running',
   completed: 'success',
   failed: 'danger',
-  cancelled: 'neutral',
   skipped: 'neutral',
   interrupted: 'warning',
 });

@@ -32,13 +32,14 @@ import { RouteUnavailable } from '@common/errors/agentErrors';
 import { unknownModelSentence } from '@model/computeModelOptions';
 import { readModelSettings } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
-import type { SettingsStores } from '@shared/config/settings';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
+import { AppState } from '@shared/config/settings';
 import type { ModelBackend } from '@shared/schemas';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { bindRoute } from './binding';
 import { acceptSwitch } from './routeDecision';
-import { PlanQuotas } from './planQuotas';
+import { PlanQuotas } from '@model/planQuotas';
 import type { Binding } from '@texra-ai/llm/node';
 import type { CallFailure } from '@common/errors/agentErrors';
 
@@ -126,21 +127,21 @@ export class ModelAccess extends Context.Service<
 >()('@texra-ai/worldline/ModelAccess') {}
 
 /** The settings one binding reads. */
-const settingsOf = (stores: SettingsStores) =>
-  Effect.mapError(readModelSettings(stores), RouteUnavailable.of);
+const settingsOf = (config: WorkspaceRoots['config']) =>
+  Effect.mapError(readModelSettings(config), RouteUnavailable.of);
 
 /**
- * Model access over `stores` (a session's setting slots), the process
- * {@link Secrets} and its subscription accounts, for the project whose environment is in force where the
- * layer is built. Its requests' replies tell the process's
- * {@link PlanQuotas} what they say of a plan's quota.
+ * Model access over a session's `config`, the process's application state,
+ * {@link Secrets} and subscription accounts, for the project whose
+ * environment is in force where the layer is built. Its requests' replies
+ * tell the process's {@link PlanQuotas} what they say of a plan's quota.
  */
 export const modelAccessLayer = (
-  stores: SettingsStores,
+  config: WorkspaceRoots['config'],
 ): Layer.Layer<
   ModelAccess,
   never,
-  HttpClient.HttpClient | Secrets | SubscriptionAccounts | PlanQuotas
+  HttpClient.HttpClient | AppState | Secrets | SubscriptionAccounts | PlanQuotas
 > =>
   Layer.effect(
     ModelAccess,
@@ -148,6 +149,7 @@ export const modelAccessLayer = (
       const http = yield* HttpClient.HttpClient;
       const env = yield* ConfigProvider.ConfigProvider;
       const project = yield* ProjectEnvironment;
+      const state = yield* AppState;
       const secrets = yield* Secrets;
       const accounts = yield* SubscriptionAccounts;
       const quotas = yield* PlanQuotas;
@@ -156,18 +158,19 @@ export const modelAccessLayer = (
           Effect.provideService(HttpClient.HttpClient, http),
           Effect.provideService(ConfigProvider.ConfigProvider, env),
           Effect.provideService(ProjectEnvironment, project),
+          Effect.provideService(AppState, state),
           Effect.provideService(Secrets, secrets),
           Effect.provideService(SubscriptionAccounts, accounts),
           Effect.provideService(PlanQuotas, quotas),
         );
       return {
-        bind: (request) => inProject(bindRoute(request, settingsOf(stores))),
+        bind: (request) => inProject(bindRoute(request, settingsOf(config))),
         switchRejection: (modelId, current) => {
           if (current.modelId === modelId) return Effect.succeed(null);
           const selected = selectModel(modelId);
           if (!selected) return Effect.succeed(unknownModelSentence(modelId));
           return inProject(
-            Effect.flatMap(settingsOf(stores), (settings) =>
+            Effect.flatMap(settingsOf(config), (settings) =>
               acceptSwitch(selected, current.backend, settings),
             ),
           );
@@ -177,7 +180,7 @@ export const modelAccessLayer = (
           account,
         ) {
           yield* quotas.invalidate;
-          const usage = yield* quotas.read(plan, stores, account);
+          const usage = yield* quotas.read(plan, config, account);
           if (usage === undefined || 'unknown' in usage) return undefined;
           const now = yield* Clock.currentTimeMillis;
           const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>

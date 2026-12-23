@@ -62,7 +62,7 @@ export class SettingsViewProvider {
           openPath: (filePath) => openFile(filePath),
           openDirectory,
           signInSubscription: (providerId, account) =>
-            signInWithSubscription(roots, providerId, account),
+            signInWithSubscription(roots.config, providerId, account),
           runInTerminal: (name, command) =>
             Effect.sync(() => {
               const terminal = vscode.window.createTerminal({ name });

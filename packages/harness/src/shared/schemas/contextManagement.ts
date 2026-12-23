@@ -29,7 +29,7 @@ export type ContextManagementData = typeof ContextManagementDataSchema.Type;
 export const CompactionActivityDataSchema = Schema.Union([
   Schema.Struct({
     operationId: Schema.NonEmptyString,
-    state: Schema.Literals(['started', 'failed', 'cancelled', 'skipped']),
+    state: Schema.Literals(['started', 'failed', 'skipped']),
   }),
   Schema.Struct({
     operationId: Schema.NonEmptyString,

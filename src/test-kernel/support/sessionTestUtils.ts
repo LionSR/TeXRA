@@ -1,5 +1,5 @@
 import { Effect, Context, type Scope, Stream } from 'effect';
-import { agentTrace } from '@agent/trace/AgentTrace';
+import { agentTrace } from '@shared/session/agentTrace';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import {
@@ -79,15 +79,14 @@ export const holdTestRun = (
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     const runs = Context.get(session, RunRegistry);
-    yield* Effect.acquireRelease(
-      runs
-        .start(
-          runId,
-          Effect.succeed(openedRun(undefined, Effect.never, (exit) => exit)),
-        )
-        .pipe(Effect.orDie),
-      () => Effect.andThen(runs.interrupt(runId), runs.awaitDrained(runId)),
-    );
+    const { answer } = yield* Effect.acquireRelease(
+      runs.register(
+        runId,
+        Effect.succeed(openedRun(undefined, Effect.never, (exit) => exit)),
+      ),
+      ({ release }) => release,
+    ).pipe(Effect.orDie);
+    yield* Effect.orDie(answer);
     yield* Context.get(session, SessionViewAccess).reader.listings.pipe(
       Stream.takeUntil((view) => {
         const run = runViewOf(view, runId);

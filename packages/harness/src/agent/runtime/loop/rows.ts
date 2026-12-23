@@ -16,8 +16,8 @@ import {
   type RunInput,
   SCRIPT_CALL_ID,
   SCRIPT_TOOL_NAME,
+  type ModelMessagePayload,
 } from '@shared/schemas';
-import type { ModelMessagePayload } from '@shared/session/historyTurns';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import { dispatchFact } from '../run/tools';
 import { addressedMessages, type AppendedMessage } from '../providerMessages';

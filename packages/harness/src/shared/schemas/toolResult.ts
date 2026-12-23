@@ -9,8 +9,8 @@ import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 /** The fields every file attachment names: its path, type and description. */
 const FileReferenceFieldsSchema = Schema.Struct({
   /** The file's name as the tool shows it; never read back. */
-  path: Schema.String,
-  mimeType: Schema.String,
+  path: Schema.NonEmptyString,
+  mimeType: Schema.NonEmptyString,
   /** Optional human readable description */
   description: Schema.optional(Schema.String),
 });
@@ -246,18 +246,17 @@ export const asToolError = (cause: unknown): ToolError =>
 /** A `tool.result` row holds the address of the captured base64 text or
  *  the reason capture failed. Reading the history leaves the bytes in the
  *  session store. */
-export const FinishedAttachmentSchema = Schema.Struct({
-  path: Schema.NonEmptyString,
-  mimeType: Schema.NonEmptyString,
-  description: Schema.optional(Schema.String),
-  content: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal('stored'), digest: Sha256Schema }),
-    Schema.Struct({
-      kind: Schema.Literal('metadata-only'),
-      reason: Schema.NonEmptyString,
-    }),
-  ]),
-});
+export const FinishedAttachmentSchema = FileReferenceFieldsSchema.mapFields(
+  Struct.assign({
+    content: Schema.Union([
+      Schema.Struct({ kind: Schema.Literal('stored'), digest: Sha256Schema }),
+      Schema.Struct({
+        kind: Schema.Literal('metadata-only'),
+        reason: Schema.NonEmptyString,
+      }),
+    ]),
+  }),
+);
 
 /** A call's result as its `tool.result` row stores it, decoded from the
  *  tool's result: `files` keep their path, mimeType and description (the

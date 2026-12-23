@@ -215,7 +215,7 @@ export type CompactionActivityBlock = {
        *  for a summary. */
       readonly replaced?: number;
     }
-  | { readonly status: 'failed' | 'cancelled' | 'skipped' }
+  | { readonly status: 'failed' | 'skipped' }
 );
 
 const COMPACTION_ACTIVITY_LABEL: Record<CompactionActivityStatus, string> =
@@ -223,7 +223,6 @@ const COMPACTION_ACTIVITY_LABEL: Record<CompactionActivityStatus, string> =
     running: 'Compacting context…',
     completed: 'Context compacted',
     failed: 'Context compaction failed',
-    cancelled: 'Context compaction cancelled',
     skipped: 'Context compaction was not needed',
     interrupted: 'Context compaction interrupted',
   });

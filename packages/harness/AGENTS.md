@@ -9,9 +9,11 @@ Folder-scoped addition to the root [AGENTS.md](../../AGENTS.md) for
 
 `HARNESS_LAYERS` in `oxlint.config.mts` lists the source directories lowest
 first, and lint enforces it: an import between directories points to a lower
-layer, and `agent/` and `tools/` are the one pair that may use each other. Lint
-also refuses runtime import cycles.
+layer. Lint also refuses runtime import cycles.
 
+- `tools/` is what a tool and a plugin are: the contract, the plugin table and
+  the process's catalog. `agent/` runs them. `builtins/` is the harness's own
+  tools, written against both, so nothing in `agent/` can name one.
 - `utils/` is host-agnostic, not browser-safe. A module in the closure of the
   `./schemas` or `./transcript` entry must stay browser-safe.
 - `shared/` holds wire contracts and UI-shared message types and takes no new
@@ -25,21 +27,28 @@ also refuses runtime import cycles.
 - **Settings.** A setting is a row declared by its owner: the harness's in
   `packages/harness/src/shared/state/stateSettings.ts`, TeXRA's in
   `packages/texra/src/shared/settings/texraSettings.ts`, a plugin's in its own
-  module. Read and write with `Settings.get(stores, ROW)` / `.set` / `.reset`,
-  passing the row, never its key. Every row has a `title` and `description`; where
-  TeXRA shows it is in `packages/texra/src/shared/settings/settingSurfaces.ts`.
+  module. The config files alone store it. Read it with the synchronous
+  `Settings.get(config, ROW)` and write it with `.set` / `.reset`, passing the row,
+  never its key. Every row has a `title` and `description`; where TeXRA shows it is
+  in `packages/texra/src/shared/settings/settingSurfaces.ts`.
+- **Application state** is what the app remembers that is not a setting (the
+  switched-off tools, the installed plugins, the models shown): the `AppState`
+  service over the global SQLite store, through `Settings.state` / `.setState`.
 - **Keys** in code are relative to the catalog's `namespace`. `storedKey` adds it
   where a key is stored or shown, and `byStoredKey` looks one up.
 - **Scope.** The config provider alone decides which file answers. A
   `configTarget: 'global'` or `'local'` row ignores the project file, except that a
-  `projectMayOptOut` row takes a project's opt-out, never its opt-in.
+  `projectMayOptOut` row takes a project's opt-out, never its opt-in. With no
+  folder open only a `global` row can be written.
+- **Following a setting.** A read sees another process's edit; nothing announces it.
+  A write in this process emits `settingChanged` with the row's key.
 - **A write a settings UI can reach** goes through `applyStateSettingUpdate`
   (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which guards
   the open workspace and announces the consequences.
-- **Files.** Inside Effect use `WorkspaceFs` and `StorageFs` (`@platform/rootedFs`),
-  which refuse a path that escapes their root. Outside it, `@utils/files/workspaceFS`
-  and `@common/storage/storageLayout` take the root as an argument. The app discovers
-  files with `workspaceFiles`
+- **Files.** Read and write through the process `FileSystem` with absolute paths. A
+  path a model names is resolved by `resolveToolPath`, and a run's own files by
+  `@common/storage/storageLayout`, which takes the storage root as an argument. The
+  app discovers files with `workspaceFiles`
   (`packages/texra/src/common/files/workspaceFileListing.ts`).
 
 ## Agent execution
@@ -68,8 +77,8 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   `packages/harness/src/shared/schemas/runRecords.ts`, never the raw field.
 - **Services come from context**, provided once at the `executeAgent` boundary
   or captured by the session layer. No services bag.
-- **Write points are the contract.** The request context's blobs commit before a
-  billed request leaves the process; an accepted background operation's
+- **Write points are the contract.** What a step offers (`tools.offered` and its
+  blobs) commits before a billed request leaves the process; an accepted background operation's
   `accepted` row before it is observed; the `response` row before any tool
   dispatches; `tool.intent`, naming the call alone, as each call's body starts
   (after hooks, guard and approval); `tool.result` before the loop continues; a
@@ -150,9 +159,11 @@ store's (`GLOBAL_SCHEMA`).
   fails the open unchanged; there is no migration.
 - Row kinds carry their own versions
   (`packages/harness/src/shared/schemas/rowVersions.ts`), read only by the row
-  codec. A row this build cannot read is skipped with a warning, and its run
-  reads and resumes from the rest. Bump a kind's version when an older build's
-  row would read wrong; delete a kind outright.
+  codec. A row this build cannot read is skipped with a warning. Raise a kind's
+  version when an older build's row would read wrong; delete a kind outright.
+- From the first release on, a kind a run is rebuilt from (that file names them)
+  only gains optional fields: raising its version makes every earlier
+  conversation that holds such a row unreadable.
 - A file SQLite reports damaged is renamed aside and a fresh store opened.
 
 ## Tool input schemas

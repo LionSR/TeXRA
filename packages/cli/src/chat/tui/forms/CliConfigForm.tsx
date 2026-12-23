@@ -8,7 +8,7 @@
 // catalog drives the extension settings view and this panel without drift.
 
 import { Settings } from '@texra-ai/worldline/plugins';
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import { type ConfigTarget, joinFacts } from '@texra-ai/worldline/schemas';
 import { Effect, Result, Schema } from 'effect';
 import { useInput } from 'ink';
 import { useState } from 'react';
@@ -81,11 +81,12 @@ function settingEditKind(entry: TexraSettingRow): SettingEditKind {
   return settingValueKind(entry) ?? 'readonly';
 }
 
-const SLOT_SCOPE_LABEL: Readonly<Record<TexraSettingRow['slot'], string>> = {
-  config: 'config',
-  workspaceState: 'project',
-  repoState: 'repo',
-  globalState: 'global',
+/** Whose file a setting is written to, as the list says it: the project's
+ *  own, this user's for the project, or the user's for every project. */
+const TARGET_LABEL: Readonly<Record<ConfigTarget, string>> = {
+  workspace: 'project',
+  local: 'local',
+  global: 'global',
 };
 
 /** A setting's current value as the list shows it: an enum value by its
@@ -110,7 +111,7 @@ function buildConfigListItems(
       label: entry.title,
       description: joinFacts([
         valueText,
-        SLOT_SCOPE_LABEL[entry.slot],
+        TARGET_LABEL[entry.configTarget ?? 'workspace'],
         kind === 'readonly' && 'read-only',
       ]),
       disabled: kind === 'readonly',
@@ -380,20 +381,19 @@ export interface CliConfigFormProps {
 export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   const apiKeys = useAsyncResource({
-    load: () => providerKeyRows(roots),
+    load: () => providerKeyRows(roots.config),
     onError: props.onError,
   });
 
   const settings = useAsyncListForm<Record<string, unknown>>({
     load: () =>
-      Effect.map(
-        Effect.forEach(TEXRA_SETTINGS.cliRows, (entry) =>
-          Effect.map(
-            Settings.get(roots, entry),
-            (value) => [entry.key, value] as const,
-          ),
+      Effect.sync(() =>
+        Object.fromEntries(
+          TEXRA_SETTINGS.cliRows.map((entry) => [
+            entry.key,
+            Settings.get(roots.config, entry),
+          ]),
         ),
-        Object.fromEntries,
       ),
     onClose: props.onClose,
     onError: props.onError,

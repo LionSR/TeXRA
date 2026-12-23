@@ -50,12 +50,12 @@ const POLISH_PROMPT_PREFIX =
  * helper could not answer, formatted for the user.
  *
  * The helper model is resolved and bound against the requesting roots'
- * setting slots.
+ * settings.
  */
 export const polishTextWithAI = Effect.fn('polishTextWithAI')(
   function* (text: string, roots: WorkspaceRoots) {
     const { text: responseText } = yield* helperCall(
-      roots,
+      roots.config,
       { userPrompt: POLISH_PROMPT_PREFIX + text },
       // A draft polish serves no run and no agent category.
       { agentName: 'polish', runId: null },

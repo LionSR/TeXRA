@@ -21,7 +21,7 @@ import { claudeToolCall } from '@tools/claudeTools';
 import { interpretHookRun, type HookInput } from '@common/plugins/hookProtocol';
 import { pluginDataDir, runHook } from '@common/plugins/pluginHooks';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   runsScript,
   type HookEvent,

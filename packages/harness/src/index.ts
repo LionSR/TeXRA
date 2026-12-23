@@ -37,8 +37,7 @@
  * - [`@texra-ai/worldline/builtins`](./builtins): the built-in plugins
  *   (`harnessBuiltins`, or one by one).
  * - [`@texra-ai/worldline/plugins`](./plugins): what a tool or plugin is
- *   written with (`defineTool`, `definePlugin`, `ToolContext`, `Settings`,
- *   `WorkspaceFs`).
+ *   written with (`defineTool`, `definePlugin`, `ToolContext`, `Settings`).
  * - [`@texra-ai/worldline/node`](./node): `nodePlatform(options)` and Node.js
  *   filesystem, SQLite, and process building blocks.
  * - [`@texra-ai/worldline/host`](./host): what a full application host (TeXRA's
@@ -74,8 +73,10 @@ export type {
   SessionHost,
   StartInput,
 } from './effect/sessions.js';
+// Whether a string a program kept is the run id `session.resume` takes.
+export { isRunId } from '@shared/schemas';
 // What a session's methods take and hand out is on `./schemas`: a run's id
-// (`session.resume`), a display event (`view`), a stored conversation's
+// (`RunId`), a display event (`view`), a stored conversation's
 // nodes (`records.readConversation(runId)`), a request (`session.request`)
 // with the errors it is refused with, and the request an `ApprovalHandler`
 // is asked with and the decision it answers. A commit position and what
@@ -103,8 +104,9 @@ export type {
   StreamEndEvent,
   StreamStartEvent,
 } from '@shared/session/agentEvent';
-export { responseText } from '@agent/trace/AgentTrace';
-export type { RunEnd } from '@shared/schemas';
+export { responseText } from '@shared/session/agentTrace';
+// `runEndErrorMessage` words a failed end's `error`.
+export { runEndErrorMessage, type RunEnd } from '@shared/schemas';
 
 // A session's stored runs: their listing, records, and deletion.
 export type { HeldRun } from './effect/sessionReads.js';

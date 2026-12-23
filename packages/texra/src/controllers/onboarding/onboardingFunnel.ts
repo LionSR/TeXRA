@@ -43,6 +43,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import {
+  AppState,
   Settings,
   logFailure,
   type StateStore,
@@ -88,8 +89,10 @@ export function setFirstRunDone(
  * failed read or write is logged and never reaches the session.
  */
 export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
-  function* (session: Session): Effect.fn.Return<void, never, Scope.Scope> {
-    const state = session.roots.globalState;
+  function* (
+    session: Session,
+  ): Effect.fn.Return<void, never, Scope.Scope | AppState> {
+    const state = yield* AppState;
     const done = Settings.state(state, FIRST_RUN_DONE_KEY);
     const failed = logFailure(
       'onboarding',

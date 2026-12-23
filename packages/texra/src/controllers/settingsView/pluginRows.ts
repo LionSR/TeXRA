@@ -15,7 +15,6 @@ import {
   mcpConfigPathOf,
   readMcpConfig,
   type ExternalToolCheckResult,
-  type PluginEnv,
 } from '@texra-ai/worldline/host';
 import { ToolRegistry, ToolCatalog } from '@texra-ai/worldline/plugins';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
@@ -168,13 +167,9 @@ export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
   });
 });
 
-/** The roots a plugins page reads: the install record and switches in its
- *  global state, the managed plugins under its global storage, and its
- *  folder. */
-export type PluginPageRoots = Pick<
-  WorkspaceRoots,
-  'workspace' | 'globalState' | 'globalStorage' | 'storageRoot'
->;
+/** The roots a plugins page reads: the user's `mcp.json` under its storage
+ *  root, and its folder. */
+export type PluginPageRoots = Pick<WorkspaceRoots, 'workspace' | 'storageRoot'>;
 
 /**
  * Build the rows from the availability `results` the caller holds or
@@ -183,15 +178,15 @@ export type PluginPageRoots = Pick<
  * `mcpWarnings`.
  */
 export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
-  inputs: PluginEnv & Pick<WorkspaceRoots, 'storageRoot'>,
+  { storageRoot }: Pick<WorkspaceRoots, 'storageRoot'>,
   results: readonly ExternalToolCheckResult[],
 ) {
   // The three loads are independent.
   const [items, installed, mcp] = yield* Effect.all(
     [
       buildToolDashboardItems(results),
-      InstalledPlugins.list([], inputs),
-      readMcpConfig(mcpConfigPathOf(inputs.storageRoot)),
+      InstalledPlugins.list([]),
+      readMcpConfig(mcpConfigPathOf(storageRoot)),
     ],
     { concurrency: 'unbounded' },
   );

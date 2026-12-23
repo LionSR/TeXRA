@@ -17,7 +17,7 @@ import {
   nodeFileServices,
 } from '@texra-ai/worldline/node';
 import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { Approvals } from '@shared/session/runHistory';
 import {
   FakeHost,

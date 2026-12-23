@@ -34,7 +34,7 @@ import {
   ToolEditApprovalController,
   type ToolEditApprovalHost,
 } from '@texra/controllers/approval/ToolEditApprovalController';
-import { requestToolEditApproval } from '@tools/approval/toolEditApproval';
+import { requestToolEditApproval } from '@builtins/approval/toolEditApproval';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /**

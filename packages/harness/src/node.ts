@@ -11,7 +11,7 @@
  *   [`NodePlatformOptions`](#nodeplatformoptions) build an `AgentPlatform` from
  *   `storageDir`, `workspaceDir`, and `settings`.
  * - **Workspace roots & paths**:
- *   [`openNodeWorkspaceRoots`](#opennodeworkspaceroots),
+ *   [`nodeWorkspaceRoots`](#nodeworkspaceroots),
  *   [`canonicalizeWorkspaceRoot`](#canonicalizeworkspaceroot),
  *   [`workspaceRelativePath`](#workspacerelativepath),
  *   [`resolveGlobalStoragePath`](#resolveglobalstoragepath), and
@@ -27,6 +27,9 @@
  * - **Diagnostics**: [`setLogSink`](#setlogsink) and [`LogSink`](#logsink)
  *   name where the log entries go, and
  *   [`effectDiagnosticsLayer`](#effectdiagnosticslayer) at which level.
+ *
+ * No stability promise beyond the names above: the rest is what TeXRA's own
+ * hosts share, and it changes with them.
  */
 // The default platform of an SDK embedder.
 export {
@@ -40,7 +43,7 @@ export {
 // spawner), the canonical spelling of a workspace path, a path's
 // workspace-relative form, and the storage layout under a root.
 export {
-  openNodeWorkspaceRoots,
+  nodeWorkspaceRoots,
   type NodeWorkspaceRootsInit,
 } from '@platform/defaults/nodeHost';
 export { nodePlatformServices } from '@platform/defaults/nodeServices';
@@ -83,7 +86,6 @@ export {
   CommandDirs,
   commandPath,
   existsAtAbsolute,
-  expandHome,
   homeDirectory,
   HomeDirectoryUnresolved,
   IS_WINDOWS,
@@ -119,7 +121,7 @@ export { machineGit } from '@utils/system/git';
 // failures a probe reads as absent (`NotFound`, or a parent that is a file)
 // or a walk reads as an entry that went away (`listedEntryGone`).
 export {
-  readDirectoryTypedTolerant,
+  readDirectoryTyped,
   readEditorText,
   readNormalizedFile,
   writeEditorText,

@@ -33,7 +33,7 @@ layer(perTest, { buildPerTest: true })('shared setup capabilities', (it) => {
     () =>
       Effect.gen(function* () {
         const { chatGptSubscription: status } = yield* setupCredentialReport(
-          (yield* FakeHost).roots,
+          (yield* FakeHost).roots.config,
         );
 
         expect(status).toMatchObject({ signedIn: true });

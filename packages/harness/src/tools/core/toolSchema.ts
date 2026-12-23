@@ -137,7 +137,7 @@ function discriminatorOf(
  *   branch's struct ignores the keys it does not declare).
  */
 function flattenTopLevelUnion(schema: JSONSchemaObject): JSONSchemaObject {
-  if (schema.type === 'object') return schema;
+  if (schema.type === 'object') return plainObjectRoot(schema);
   const variants = schema.anyOf ?? schema.oneOf;
   if (
     variants === undefined ||
@@ -235,6 +235,75 @@ function flattenTopLevelUnion(schema: JSONSchemaObject): JSONSchemaObject {
   }
   if (schema.$defs !== undefined) flat.$defs = schema.$defs;
   return flat;
+}
+
+/** What a `$ref` into its own document names. */
+export const resolveRef = (root: unknown, ref: string): unknown =>
+  ref.startsWith('#/')
+    ? ref
+        .slice(2)
+        .split('/')
+        .reduce<unknown>(
+          (node, key) => (Predicate.isObject(node) ? node[key] : undefined),
+          root,
+        )
+    : undefined;
+
+/** An object schema's named fields and the ones it requires. */
+export const fieldsOf = (schema: Readonly<Record<string, unknown>>) => ({
+  properties: Predicate.isObject(schema.properties) ? schema.properties : {},
+  required: new Set(
+    Arr.isArray(schema.required)
+      ? schema.required.filter(Predicate.isString)
+      : [],
+  ),
+});
+
+/**
+ * An object root without the keywords those APIs reject beside it. A
+ * pre-built document writes "give `id` or `text`" as `anyOf: [{ required:
+ * ['id'] }, { required: ['text'] }]`: the fields its parts and branches add
+ * join the object's own, and its description says what the branches require.
+ * Its server validates the call against the whole schema.
+ */
+function plainObjectRoot(schema: JSONSchemaObject): JSONSchemaObject {
+  const { anyOf, oneOf, allOf, not: _not, enum: _enum, ...own } = schema;
+  const fields = (parts: unknown) =>
+    (Arr.isArray(parts) ? parts : []).map((part: unknown) => {
+      const target =
+        Predicate.isObject(part) && Predicate.isString(part.$ref)
+          ? resolveRef(schema, part.$ref)
+          : part;
+      return fieldsOf(Predicate.isObject(target) ? target : {});
+    });
+  const parts = [...fields(allOf), fieldsOf(own)];
+  const branches = fields(anyOf ?? oneOf);
+  const required = new Set(parts.flatMap((part) => [...part.required]));
+  const added = Map.groupBy(
+    branches.flatMap(({ properties }) => Object.entries(properties)),
+    ([name]) => name,
+  );
+  const choices = branches.map((branch) =>
+    [...branch.required].filter((name) => !required.has(name)),
+  );
+  const requires =
+    choices.length > 0 && choices.every((names) => names.length > 0)
+      ? `Requires ${choices.map((names) => names.join(' and ')).join(', or ')}.`
+      : undefined;
+  return {
+    ...own,
+    properties: Object.assign(
+      EffectRecord.fromIterableWith(added, ([name, copies]) => {
+        const shapes = distinct(copies.map(([, shape]) => shape));
+        return [name, shapes.length === 1 ? shapes[0] : { anyOf: shapes }];
+      }),
+      ...parts.map(({ properties }) => properties),
+    ),
+    ...(required.size > 0 ? { required: [...required] } : {}),
+    ...(requires === undefined
+      ? {}
+      : { description: [own.description, requires].filter(Boolean).join(' ') }),
+  };
 }
 
 /**

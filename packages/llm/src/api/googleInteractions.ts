@@ -323,9 +323,13 @@ const stepPart = Effect.fn('llm.google.stepPart')(function* (
   }
 });
 
+/** Google counts and bills thought tokens beside its output count. */
 const googleUsage = (usage: typeof WireUsageSchema.Type): TurnUsage => ({
   inputTokens: usage.total_input_tokens ?? null,
-  outputTokens: usage.total_output_tokens ?? null,
+  outputTokens:
+    usage.total_output_tokens == null && usage.total_thought_tokens == null
+      ? null
+      : (usage.total_output_tokens ?? 0) + (usage.total_thought_tokens ?? 0),
   totalTokens: usage.total_tokens ?? null,
   cachedInputTokens: usage.total_cached_tokens ?? null,
   cacheWriteTokens: null,

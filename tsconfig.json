@@ -61,6 +61,10 @@
         "./packages/extension/src/progressView/*",
         "./packages/extension/src/progressView/*.ts"
       ],
+      "@builtins/*": [
+        "./packages/harness/src/builtins/*",
+        "./packages/harness/src/builtins/*.ts"
+      ],
       "@tools/*": [
         "./packages/harness/src/tools/*",
         "./packages/harness/src/tools/*.ts"

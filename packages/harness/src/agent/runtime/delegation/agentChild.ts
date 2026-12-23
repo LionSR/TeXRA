@@ -40,7 +40,7 @@ import {
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { requireRun, runViewOf } from '@shared/session/sessionView';
 import { errorResult, type ToolAnswer } from '@tools/core/result';
-import { normalizeStructuredOutputSchema } from '@tools/structuredOutput';
+import { normalizeStructuredOutputSchema } from '@agent/runtime/structuredOutput';
 import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 

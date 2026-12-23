@@ -33,14 +33,13 @@ import {
 } from '@shared/schemas';
 
 // Local imports - plugin record, reading and digest
-import type { SettingsStores } from '@shared/config/settings';
+import type { AppState } from '@shared/config/settings';
 import { CommandDirs } from '@utils/system/platformPaths';
 import {
   findInstalled,
   namedInstalled,
   readInstalled,
   updateInstalled,
-  type PluginEnv,
 } from './installRecord';
 import { revisionKey, type McpServerConfig } from './mcpServers';
 import {
@@ -82,8 +81,7 @@ const readNow = Effect.fnUntraced(function* (
 type PluginNow = Effect.Success<ReturnType<typeof readNow>>;
 
 /** The per-install key env values are digested under, as a plugin error. */
-const envKeyOf = (stores: Pick<SettingsStores, 'globalState'>) =>
-  revisionKey(stores.globalState).pipe(Effect.mapError(ioError));
+const envKeyNow = Effect.mapError(revisionKey, ioError);
 
 /** Why a plugin with LSP servers is refused. */
 const codeRejection = (name: string, plugin: ResolvedPlugin) =>
@@ -114,6 +112,17 @@ const pluginSkillCount = (record: InstalledPlugin, plugin: ResolvedPlugin) =>
     { concurrency: 'unbounded' },
   ).pipe(Effect.map(Num.sumAll));
 
+/** Characters a surface breaks a line at, acts on, reorders text by or draws
+ *  nothing for. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu;
+
+/** `text`, which a plugin wrote, with each such character written out: it
+ *  can neither hide a part of itself nor add a line to the review. */
+const spelledOut = (text: string): string =>
+  text.replaceAll(UNSEEN, (char) =>
+    char === '\n' ? '\\n' : `\\u{${char.codePointAt(0)?.toString(16)}}`,
+  );
+
 /** The capabilities a plugin declares, as the trust prompt lists them:
  *  what it runs as its digest read it (`runs`). */
 const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
@@ -129,7 +138,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   if (runs.servers.length === 0) lines.push('MCP servers: none');
   else {
     lines.push(
-      'MCP servers (each runs as a process on this machine, its tools approved like shell commands):',
+      'MCP servers (each runs as a process on this machine, each call of its tools asks under your approval policy):',
     );
     for (const { server, external: files } of runs.servers) {
       lines.push(`  ${describeServer(plugin.name, server)}`);
@@ -156,7 +165,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
     lines.push(
       `Native code (${NATIVE_ENTRY_FILE}: ${plugin.native.description}): a module that runs inside this process, as you, with everything the process can reach (your files, the network, your credentials and every open session). It is not sandboxed. Each call of its tools asks under your approval policy, as an MCP server’s tool does, whatever the module declares; a call that fails, crashes or runs past its deadline fails alone. What it does outside an Effect cannot be contained: a loop that never yields, \`process.exit\` or a crash in a native addon stops this process.`,
       `  It contributes ${describeProvides(plugin.native.provides)}; a module that contributes anything else is not loaded.`,
-      '  Each TeXRA process loads native modules once. Restart it to apply later changes, even if you disable or remove the plugin.',
+      '  Each process of this app loads native modules once. Restart it to apply later changes, even if you disable or remove the plugin.',
     );
   const { unsupported } = plugin.hooks;
   if (runs.hooks.length === 0) lines.push('Hooks: none');
@@ -179,11 +188,11 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
           );
         else if (file.sha256 === null)
           lines.push(
-            `    names ${file.path}, outside the plugin, which does not exist now (creating it asks again)`,
+            `    names ${file.path}, not one of the plugin’s files, which does not exist now (creating it asks again)`,
           );
         else
           lines.push(
-            `    runs ${file.path}, outside the plugin (trusted by its content: an edit asks again)`,
+            `    runs ${file.path}, not one of the plugin’s files (trusted by its content: an edit asks again)`,
           );
       }
     }
@@ -199,19 +208,18 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   if (plugin.ignored.length > 0)
     lines.push(`Not loaded: ${plugin.ignored.join(', ')}`);
   lines.push(...plugin.warnings);
-  return lines;
+  return lines.map(spelledOut);
 });
 
 /** The recorded plugin `name` as it is now, with the trust it needs: the
  *  read an enable acts on (`enableAsRead`). A code plugin is refused. */
 export const readRecordedPlugin = Effect.fn('readRecordedPlugin')(function* (
   name: string,
-  env: PluginEnv,
 ) {
   const record = yield* Effect.fromResult(
-    findInstalled(yield* readInstalled(env), name),
+    findInstalled(yield* readInstalled, name),
   );
-  const now = yield* readNow(record, yield* envKeyOf(env));
+  const now = yield* readNow(record, yield* envKeyNow);
   if (now.plugin.code.length > 0)
     return yield* new PluginError({ message: codeRejection(name, now.plugin) });
   return now;
@@ -226,23 +234,22 @@ export const readRecordedPlugin = Effect.fn('readRecordedPlugin')(function* (
  */
 export const enableAsRead = Effect.fn('enableAsRead')(function* <E, R>(
   now: PluginNow,
-  env: PluginEnv,
   confirm: (review: PluginTrustRequest) => Effect.Effect<boolean, E, R>,
 ) {
   const { record, plugin, key, runs } = now;
   if (!now.trusted) {
     const review: PluginTrustRequest = {
       plugin: record.name,
-      ...(key.version !== null && { version: key.version }),
+      ...(key.version !== null && { version: spelledOut(key.version) }),
       digest: key.digest,
-      path: record.path,
+      path: spelledOut(record.path),
       native: plugin.native !== null,
       review: yield* reviewLines(record, plugin, runs),
     };
     if (!(yield* confirm(review))) return 'declined' as const;
   }
   // One decision per plugin: trusting it now replaces the last one.
-  yield* updateInstalled(env, record.name, (found) => ({
+  yield* updateInstalled(record.name, (found) => ({
     ...found,
     enabled: true,
     trust: key,
@@ -254,17 +261,14 @@ export const enableAsRead = Effect.fn('enableAsRead')(function* <E, R>(
  *  plugin is refused before anything is asked. */
 export const enablePlugin = <E, R>(
   name: string,
-  env: PluginEnv,
   confirm: (review: PluginTrustRequest) => Effect.Effect<boolean, E, R>,
 ) =>
-  Effect.flatMap(readRecordedPlugin(name, env), (now) =>
-    enableAsRead(now, env, confirm),
-  );
+  Effect.flatMap(readRecordedPlugin(name), (now) => enableAsRead(now, confirm));
 
 /** Disable a plugin, keeping its installation, pin and trust. A process
  *  that already loaded its native module keeps it until shutdown. */
-export const disablePlugin = (name: string, env: PluginEnv) =>
-  updateInstalled(env, name, (found) => ({ ...found, enabled: false }));
+export const disablePlugin = (name: string) =>
+  updateInstalled(name, (found) => ({ ...found, enabled: false }));
 
 /** One installed plugin as a listing reports it: read now, with what it
  *  carries and whether the user trusts it as it is, or unreadable, with
@@ -299,10 +303,9 @@ export type PluginListing =
  *  as a listing reports them now: only those are read and digested. */
 export const listPlugins = Effect.fn('listPlugins')(function* (
   names: readonly string[],
-  env: PluginEnv,
 ) {
-  const listed = yield* namedInstalled(yield* readInstalled(env), names);
-  const envKey = yield* envKeyOf(env);
+  const listed = yield* namedInstalled(yield* readInstalled, names);
+  const envKey = yield* envKeyNow;
   return yield* Effect.forEach(
     listed,
     (record): Effect.Effect<PluginListing, never, FileSystem.FileSystem> =>
@@ -364,48 +367,45 @@ interface InstalledPluginLoad {
  * Read the install record and the key once. Each enabled plugin's trust
  * check reads its files only when that plugin is needed.
  */
-export const enabledPluginSources = Effect.fn('enabledPluginSources')(
-  function* (stores: Pick<SettingsStores, 'globalState'>) {
-    const enabled = (yield* readInstalled(stores)).filter(
-      (record) => record.enabled,
-    );
-    if (enabled.length === 0) return { sources: [] };
-    const envKey = yield* envKeyOf(stores);
-    const sources = enabled.map((record) => ({
-      name: record.name,
-      load: Effect.map(Effect.result(readNow(record, envKey)), (read) => {
-        const withhold = (reason: string) =>
-          Result.fail({ plugin: record.name, reason });
-        if (Result.isFailure(read)) {
-          return withhold(
-            `Plugin ${record.name} is not loaded: ${read.failure.message}`,
-          );
-        }
-        const { plugin, key, trusted } = read.success;
-        if (plugin.code.length > 0) {
-          return withhold(codeRejection(record.name, plugin));
-        }
-        if (!trusted) {
-          let change = 'what it ships or runs changed since you trusted it';
-          if (record.trust === undefined)
-            change = 'it is enabled but was never trusted';
-          else if (record.trust.version !== key.version)
-            change = `its version changed (${record.trust.version ?? 'none'} -> ${key.version ?? 'none'}) since you trusted it`;
-          return withhold(
-            `Plugin ${record.name} is not loaded: ${change}. Enable it again to review it.`,
-          );
-        }
-        return Result.succeed({
-          record,
-          plugin,
-          trust: key,
-          envKey,
-        } satisfies LoadablePlugin);
-      }),
-    }));
-    return { sources };
-  },
-  Effect.catch((error: PluginError) =>
+export const enabledPluginSources = Effect.gen(function* () {
+  const enabled = (yield* readInstalled).filter((record) => record.enabled);
+  if (enabled.length === 0) return { sources: [] };
+  const envKey = yield* envKeyNow;
+  const sources = enabled.map((record) => ({
+    name: record.name,
+    load: Effect.map(Effect.result(readNow(record, envKey)), (read) => {
+      const withhold = (reason: string) =>
+        Result.fail({ plugin: record.name, reason });
+      if (Result.isFailure(read)) {
+        return withhold(
+          `Plugin ${record.name} is not loaded: ${read.failure.message}`,
+        );
+      }
+      const { plugin, key, trusted } = read.success;
+      if (plugin.code.length > 0) {
+        return withhold(codeRejection(record.name, plugin));
+      }
+      if (!trusted) {
+        let change = 'what it ships or runs changed since you trusted it';
+        if (record.trust === undefined)
+          change = 'it is enabled but was never trusted';
+        else if (record.trust.version !== key.version)
+          change = `its version changed (${record.trust.version ?? 'none'} -> ${key.version ?? 'none'}) since you trusted it`;
+        return withhold(
+          `Plugin ${record.name} is not loaded: ${change}. Enable it again to review it.`,
+        );
+      }
+      return Result.succeed({
+        record,
+        plugin,
+        trust: key,
+        envKey,
+      } satisfies LoadablePlugin);
+    }),
+  }));
+  return { sources };
+}).pipe(
+  Effect.catch((error) =>
     Effect.succeed({
       sources: [],
       issue: `No installed plugin is loaded: ${error.message}`,
@@ -415,20 +415,20 @@ export const enabledPluginSources = Effect.fn('enabledPluginSources')(
 
 /** Every enabled plugin that loads now and why any other is held back.
  *  An unreadable record loads nothing and says why. */
-export const readInstalledPluginLoad = Effect.fn('readInstalledPluginLoad')(
-  function* (
-    stores: Pick<SettingsStores, 'globalState'>,
-  ): Effect.fn.Return<InstalledPluginLoad, never, FileSystem.FileSystem> {
-    const enabled = yield* enabledPluginSources(stores);
-    if ('issue' in enabled)
-      return {
-        loadable: [],
-        withheld: [{ plugin: null, reason: enabled.issue }],
-      };
-    const reads = yield* Effect.forEach(enabled.sources, ({ load }) => load, {
-      concurrency: 4,
-    });
-    const [loadable, withheld] = Arr.separate(reads);
-    return { loadable, withheld };
-  },
-);
+export const readInstalledPluginLoad: Effect.Effect<
+  InstalledPluginLoad,
+  never,
+  AppState | FileSystem.FileSystem
+> = Effect.gen(function* () {
+  const enabled = yield* enabledPluginSources;
+  if ('issue' in enabled)
+    return {
+      loadable: [],
+      withheld: [{ plugin: null, reason: enabled.issue }],
+    };
+  const reads = yield* Effect.forEach(enabled.sources, ({ load }) => load, {
+    concurrency: 4,
+  });
+  const [loadable, withheld] = Arr.separate(reads);
+  return { loadable, withheld };
+}).pipe(Effect.withSpan('readInstalledPluginLoad'));

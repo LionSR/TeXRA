@@ -31,12 +31,7 @@ import {
   sweepStaleFiles,
   type PastedImageSaveFailed,
 } from '@texra/utils/files/pastedImageUtils';
-import {
-  Secrets,
-  withLogChannel,
-  type StorageFs,
-  AppState,
-} from '@texra-ai/worldline/plugins';
+import { Secrets, withLogChannel, AppState } from '@texra-ai/worldline/plugins';
 import { Cancelled, Rejected } from '@texra-ai/worldline/schemas';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -92,7 +87,6 @@ export class HostDraftRequests {
     | AppState
     | Secrets
     | FileSystem.FileSystem
-    | StorageFs
     | ChildProcessSpawner
     // The polish's helper call: its model, client, usage log and retry gate.
     | Effect.Services<ReturnType<typeof polishTextWithAI>>
@@ -106,6 +100,7 @@ export class HostDraftRequests {
         return {
           kind: 'savedImage',
           path: yield* savePastedImageBuffer(
+            roots,
             Buffer.from(request.base64, 'base64'),
             request.fileName,
           ),
@@ -180,7 +175,7 @@ export class HostDraftRequests {
       new Rejected({ reason: error.message });
     // Resolve once, before touching the microphone. Keep the credential
     // local to the take, out of the state shared by windows.
-    const credential = yield* ownKeyCredential(roots, 'openai').pipe(
+    const credential = yield* ownKeyCredential(roots.config, 'openai').pipe(
       Effect.mapError((error) =>
         error.missingApiKey
           ? new Rejected({

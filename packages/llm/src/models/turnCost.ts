@@ -5,7 +5,6 @@
  * final cost.
  */
 import {
-  ModelProvider,
   requestRates,
   type CacheWriteFactors,
   type ModelConfig,
@@ -82,7 +81,7 @@ function openaiCost(
   // The input rate is already in the standard cost; add what a write costs
   // above it.
   return (
-    standardCost(usage, rates, false) +
+    standardCost(usage, rates) +
     perMillion(
       provider.cacheWrite30mTokens,
       rates.inputPrice * (writeFactor(model, '30m') - 1),
@@ -97,23 +96,14 @@ function openaiCost(
 /**
  * Inclusive-cache cost: cached prompt tokens are a subset of the reported
  * input, billed at the input rate and rebated down to the model's cache
- * discount; reasoning tokens bill at the output rate on top of the output
- * count only where the provider reports them separately.
+ * discount.
  */
-function standardCost(
-  usage: TurnUsage,
-  rates: TurnRates,
-  reasoningBilledSeparately: boolean,
-): number {
+function standardCost(usage: TurnUsage, rates: TurnRates): number {
   const { inputPrice, outputPrice, cacheDiscountFactor } = rates;
   const cached = usage.cachedInputTokens ?? 0;
-  const reasoning = reasoningBilledSeparately
-    ? (usage.reasoningTokens ?? 0)
-    : 0;
   return (
     perMillion(usage.inputTokens ?? 0, inputPrice) +
-    perMillion(usage.outputTokens ?? 0, outputPrice) +
-    perMillion(reasoning, outputPrice) -
+    perMillion(usage.outputTokens ?? 0, outputPrice) -
     perMillion(cached, inputPrice * (1 - cacheDiscountFactor))
   );
 }
@@ -153,8 +143,7 @@ export function listCost(
   usage: TurnUsage,
   tier?: 'fast',
 ): number {
-  const inputTokens = usage.inputTokens ?? 0;
-  const rates = requestRates(model, inputTokens, { tier });
+  const rates = requestRates(model, usage.inputTokens ?? 0, { tier });
   const provider = usage.providerUsage;
   let cost: number;
   switch (provider?.kind) {
@@ -165,22 +154,8 @@ export function listCost(
       cost = openaiCost(model, usage, provider, rates);
       break;
     case 'xai':
-      cost = standardCost(usage, rates, true);
-      break;
     case undefined:
-      // Reasoning is part of the reported output everywhere but where a
-      // receipt's total counts it beside the output (xAI Responses without
-      // its cost field); there it bills on top. A Google turn never bills
-      // it on top.
-      cost = standardCost(
-        usage,
-        rates,
-        model.provider !== ModelProvider.GOOGLE &&
-          usage.reasoningTokens !== null &&
-          usage.reasoningTokens > 0 &&
-          usage.totalTokens ===
-            inputTokens + (usage.outputTokens ?? 0) + usage.reasoningTokens,
-      );
+      cost = standardCost(usage, rates);
       break;
   }
   return Math.max(0, cost);

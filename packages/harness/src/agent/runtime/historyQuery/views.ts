@@ -8,20 +8,8 @@
  */
 
 // Local imports
-import { HashMap } from 'effect';
-import {
-  runIdentityName,
-  type DisplayRow,
-  type FollowUpKind,
-  type RunId,
-} from '@shared/schemas';
-import {
-  outcomeOf,
-  runViewOf,
-  type RunView,
-  type SessionView,
-  type SessionListing,
-} from '@shared/session/sessionView';
+import { runIdentityName, type FollowUpKind } from '@shared/schemas';
+import { outcomeOf, type RunView } from '@shared/session/sessionView';
 import { headExcerpt } from '@utils/text/appendTail';
 
 /**
@@ -89,17 +77,41 @@ export const HISTORY_TABLES = Object.freeze({
   ] as const),
 });
 
+/** What a store table is called: the calls are read through a view of the
+ *  table's name, which says what an open call is ({@link openCalls}). */
+const STORED = Object.freeze({
+  runs: 'runs',
+  messages: 'messages',
+  tool_calls: 'stored_tool_calls',
+  model_calls: 'stored_model_calls',
+});
+
 /** A table's columns, `key` declared as its primary key; every other
  *  column holds the value it is given (no type affinity). */
 const table = (
-  name: 'runs' | 'tool_calls' | 'model_calls' | 'messages',
+  name: keyof typeof STORED,
   key: { readonly column: string; readonly type: 'TEXT' | 'INTEGER' },
 ) =>
-  `CREATE TABLE ${name} (${HISTORY_TABLES[name]
+  `CREATE TABLE ${STORED[name]} (${HISTORY_TABLES[name]
     .map((column) =>
       column === key.column ? `${column} ${key.type} PRIMARY KEY` : column,
     )
     .join(', ')});`;
+
+/** The calls of `name` as a query reads them. A call that began and has no
+ *  end is running while its run is live, and otherwise unknown: its body may
+ *  have run with nothing recorded. */
+const openCalls = (name: 'tool_calls' | 'model_calls') =>
+  `CREATE VIEW ${name} AS SELECT ${HISTORY_TABLES[name]
+    .map((column) =>
+      column === 'status'
+        ? `CASE WHEN status = 'running' AND NOT EXISTS
+             (SELECT 1 FROM runs WHERE id = run_id
+              AND runs.status IN ('running', 'waiting'))
+           THEN 'unknown' ELSE status END AS status`
+        : column,
+    )
+    .join(', ')} FROM ${STORED[name]};`;
 
 const RUN_TREE = `
 CREATE VIEW run_tree AS
@@ -113,8 +125,6 @@ WITH RECURSIVE tree(ancestor_id, id, depth) AS (
 SELECT ancestor_id, id, depth FROM tree;
 `;
 
-const OPEN_CALL = "status IN ('running', 'unknown')";
-
 /** Everything the store runs once, before the first row arrives. */
 export const HISTORY_SCHEMA_SQL = [
   // `runs` is keyed by id, which `run_tree` joins on at every step.
@@ -122,17 +132,11 @@ export const HISTORY_SCHEMA_SQL = [
   table('tool_calls', { column: 'position', type: 'INTEGER' }),
   table('model_calls', { column: 'position', type: 'INTEGER' }),
   table('messages', { column: 'position', type: 'INTEGER' }),
-  'CREATE INDEX tool_calls_call ON tool_calls(run_id, call_id);',
-  'CREATE INDEX model_calls_attempt ON model_calls(run_id, invocation_id, attempt);',
+  `CREATE INDEX tool_calls_call ON ${STORED.tool_calls}(run_id, call_id);`,
+  `CREATE INDEX model_calls_attempt ON ${STORED.model_calls}(run_id, invocation_id, attempt);`,
   'CREATE INDEX messages_recipient ON messages(recipient_id, message_id);',
-  // A new view can change only open calls. Leave completed history out of the scan.
-  `CREATE INDEX open_tools ON tool_calls(run_id) WHERE ${OPEN_CALL};`,
-  `CREATE INDEX open_models ON model_calls(run_id) WHERE ${OPEN_CALL};`,
-  `CREATE TRIGGER remove_calls AFTER DELETE ON runs BEGIN
-    DELETE FROM tool_calls WHERE run_id = OLD.id;
-    DELETE FROM model_calls WHERE run_id = OLD.id;
-    DELETE FROM messages WHERE recipient_id = OLD.id;
-  END;`,
+  openCalls('tool_calls'),
+  openCalls('model_calls'),
   RUN_TREE,
 ].join('\n');
 
@@ -180,13 +184,7 @@ export const cutJson = (value: unknown): string | null => {
 
 /** The row a call's intent and result update: its latest issue under that
  *  id in its run, as a provider may reuse a call id in a later turn. */
-const LATEST_CALL =
-  'SELECT max(position) FROM tool_calls WHERE run_id = :run_id AND call_id = :call_id';
-/** What an open call is: running while its run is live, otherwise its
- *  result is unknown (its body may have run with nothing recorded). */
-const OPEN_STATUS = `CASE WHEN EXISTS
-  (SELECT 1 FROM runs WHERE id = run_id AND status IN ('running', 'waiting'))
-  THEN 'running' ELSE 'unknown' END`;
+const LATEST_CALL = `SELECT max(position) FROM ${STORED.tool_calls} WHERE run_id = :run_id AND call_id = :call_id`;
 
 /** A value a history column holds. */
 type Value = string | number | null;
@@ -248,32 +246,30 @@ interface HistoryParams {
     readonly recipient_id: string;
     readonly message_id: string;
   };
-  readonly removeRun: { readonly run_id: string };
+  readonly clearRuns: Readonly<Record<never, never>>;
   readonly run: Readonly<Record<(typeof HISTORY_TABLES.runs)[number], Value>>;
-  readonly openTools: Readonly<Record<never, never>>;
-  readonly openModels: Readonly<Record<never, never>>;
 }
 
 /** The store's writes, by the name an append op carries: calls are added as
- *  their facts arrive, changed runs are written, and open calls are
- *  checked against the new status of their run. Each binds its `HistoryParams` by name. */
+ *  their facts arrive, and `runs` is written whole when the view changed.
+ *  Each binds its `HistoryParams` by name. */
 export const HISTORY_WRITE_SQL: Readonly<Record<keyof HistoryParams, string>> =
   Object.freeze({
-    toolCall: `INSERT INTO tool_calls
+    toolCall: `INSERT INTO ${STORED.tool_calls}
     (position, run_id, call_id, script_call_id, tool, input, status, issued_at)
     VALUES (:position, :run_id, :call_id, :script_call_id, :tool, :input,
     'pending', :issued_at)`,
-    toolStart: `UPDATE tool_calls SET status = 'running',
+    toolStart: `UPDATE ${STORED.tool_calls} SET status = 'running',
     started_at = :started_at WHERE position = (${LATEST_CALL})`,
-    toolEnd: `UPDATE tool_calls SET status = :status,
+    toolEnd: `UPDATE ${STORED.tool_calls} SET status = :status,
     output = :output, value = :value, error = :error, ended_at = :ended_at
     WHERE position = (${LATEST_CALL})`,
-    modelAttempt: `INSERT INTO model_calls
+    modelAttempt: `INSERT INTO ${STORED.model_calls}
     (run_id, invocation_id, attempt, model, status, started_at)
     SELECT :run_id, :invocation_id, :attempt, :model, 'running', :started_at
-    WHERE NOT EXISTS (SELECT 1 FROM model_calls WHERE run_id = :run_id
+    WHERE NOT EXISTS (SELECT 1 FROM ${STORED.model_calls} WHERE run_id = :run_id
       AND invocation_id = :invocation_id AND attempt = :attempt)`,
-    modelEnd: `UPDATE model_calls SET status = :status, output = :output,
+    modelEnd: `UPDATE ${STORED.model_calls} SET status = :status, output = :output,
     input_tokens = :input_tokens,
     output_tokens = :output_tokens, cost = :cost, ended_at = :ended_at
     WHERE run_id = :run_id AND invocation_id = :invocation_id
@@ -284,17 +280,9 @@ export const HISTORY_WRITE_SQL: Readonly<Record<keyof HistoryParams, string>> =
     :sent_at)`,
     messageTaken: `UPDATE messages SET status = :status, read_at = :read_at
     WHERE recipient_id = :recipient_id AND message_id = :message_id`,
-    removeRun: 'DELETE FROM runs WHERE id = :run_id',
+    clearRuns: 'DELETE FROM runs',
     run: `INSERT INTO runs (${HISTORY_TABLES.runs.join(', ')})
-    VALUES (${HISTORY_TABLES.runs.map((column) => `:${column}`).join(', ')})
-    ON CONFLICT(id) DO UPDATE SET ${HISTORY_TABLES.runs
-      .filter((column) => column !== 'id')
-      .map((column) => `${column} = excluded.${column}`)
-      .join(', ')}`,
-    openTools: `UPDATE tool_calls SET status = ${OPEN_STATUS}
-    WHERE ${OPEN_CALL}`,
-    openModels: `UPDATE model_calls SET status = ${OPEN_STATUS}
-    WHERE ${OPEN_CALL}`,
+    VALUES (${HISTORY_TABLES.runs.map((column) => `:${column}`).join(', ')})`,
   });
 
 /** One write: its `HISTORY_WRITE_SQL` statement and the values it binds. */
@@ -305,110 +293,29 @@ export type HistoryWrite = {
   };
 }[keyof HistoryParams];
 
-/** The positions the store's `tool_calls` rows are inserted at: one per
- *  issued call, so a provider's reused call id never shares one. */
-export interface CallPositions {
-  last: number;
-  readonly byRun: Map<string, Map<string, number>>;
-}
-
-/** What the history process already holds. */
-export interface HistoryProjection {
-  view?: Pick<SessionView, 'cursor'> & Pick<SessionListing, 'runs' | 'local'>;
-  readonly calls: CallPositions;
-}
-
-/** Delete old runs before writing a replacement's calls. Read parent
- * positions only after the new calls have been assigned theirs. */
-export function runWrites(
-  view: NonNullable<HistoryProjection['view']>,
-  store: HistoryProjection,
-  recent: readonly DisplayRow[] | undefined,
-) {
-  const previous = store.view;
-  const previousPosition = store.calls.last;
-  const { runs, local } = view;
-  const removals: HistoryWrite[] = [];
-  let touched: Set<RunId> | undefined;
-  if (previous && recent) {
-    // The publisher still holds every change since this store's last read.
-    // A card can reach a child whose start was already in the listing.
-    touched = new Set<RunId>();
-    const parents = new Set<RunId>();
-    for (const row of recent) {
-      touched.add(row.aggregateId);
-      if (row.type === 'run.removed') {
-        for (const id of row.runIds) {
-          touched.add(id);
-          // A surviving child is now a root.
-          for (const child of runViewOf(previous, id)?.childIds ?? [])
-            touched.add(child);
-        }
-      }
-      if (row.type === 'tool.start') parents.add(row.aggregateId);
-    }
-    for (const id of parents)
-      for (const child of runViewOf(view, id)?.childIds ?? [])
-        touched.add(child);
-    if (previous.local !== local) {
-      for (const id of previous.local.keys()) touched.add(id);
-      for (const id of local.keys()) touched.add(id);
-    }
-  }
-  let candidates: Iterable<RunView> = HashMap.values(runs);
-  if (previous) {
-    // A gap can contain a deletion the store has already collected.
-    const changed: RunView[] = [];
-    for (const id of touched ?? HashMap.keys(previous.runs)) {
-      const current = runViewOf(view, id);
-      const old = runViewOf(previous, id);
-      if (old && old.createdAt !== current?.createdAt) {
-        store.calls.byRun.delete(id);
-        removals.push({ statement: 'removeRun', params: { run_id: id } });
-      }
-      if (touched && current) changed.push(current);
-    }
-    if (touched) candidates = changed;
-  }
-  return {
-    removals,
-    *updates(): Generator<HistoryWrite> {
-      for (const run of candidates) {
-        const parentPosition =
-          run.parentId === null || run.launch?.card == null
-            ? null
-            : (store.calls.byRun.get(run.parentId)?.get(run.launch.card) ??
-              null);
-        // Even an unchanged view may now name a call issued since the previous
-        // query.
-        if (
-          runViewOf(previous, run.id) === run &&
-          (parentPosition ?? 0) <= previousPosition
-        )
-          continue;
-        // Every cell is cut as the store holds it: a run's texts may be long.
-        const params: HistoryParams['run'] = {
-          id: cutText(run.id),
-          parent_id: cutText(run.parentId),
-          parent_call_position: parentPosition,
-          kind: cutText(run.identity.kind),
-          name: cutText(runIdentityName(run.identity)),
-          model: cutText(run.modelLabel === null ? null : run.model),
-          description: cutText(run.description),
-          started_at: new Date(run.launchedAt).toISOString(),
-          status: cutText(run.standing.kind),
-          outcome: cutText(outcomeOf(run)),
-          cost: run.usage.cost,
-          input_tokens: run.usage.inputTokens,
-          output_tokens: run.usage.outputTokens,
-        };
-        yield { statement: 'run', params };
-      }
-      yield { statement: 'openTools', params: {} };
-      yield { statement: 'openModels', params: {} };
-    },
-  };
-}
+/** The write that lists `run`, launched by the call at `parentPosition`.
+ *  Every cell is cut as the store holds it: a run's texts may be long. */
+export const runWrite = (
+  run: RunView,
+  parentPosition: number | null,
+): HistoryWrite => ({
+  statement: 'run',
+  params: {
+    id: run.id,
+    parent_id: run.parentId,
+    parent_call_position: parentPosition,
+    kind: run.identity.kind,
+    name: cutText(runIdentityName(run.identity)),
+    model: cutText(run.modelLabel === null ? null : run.model),
+    description: cutText(run.description),
+    started_at: new Date(run.launchedAt).toISOString(),
+    status: run.standing.kind,
+    outcome: outcomeOf(run),
+    cost: run.usage.cost,
+    input_tokens: run.usage.inputTokens,
+    output_tokens: run.usage.outputTokens,
+  },
+});
 
 /** What the tool description tells the model it can query. */
 export const HISTORY_VIEW_SUMMARY = `- runs(${HISTORY_TABLES.runs.join(', ')}) - one row per run of this session. status is 'created', 'running', 'waiting', 'interrupted' (not ended, and no live process holds it) or 'ended'; outcome ('completed', 'failed', 'cancelled') is set only when ended. parent_id is NULL for a top-level or detached run; parent_call_position (NULL when parent_id is) is the position of the parent's tool call that launched it (join tool_calls ON tool_calls.position = runs.parent_call_position for its input and result). cost/tokens are the run's own model calls so far.

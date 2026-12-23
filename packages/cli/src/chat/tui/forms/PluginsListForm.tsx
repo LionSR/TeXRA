@@ -79,8 +79,8 @@ export function PluginsListForm(
       );
     if (row.kind === 'installed')
       return action === 'disable'
-        ? InstalledPlugins.disable(row.plugin.name, roots)
-        : InstalledPlugins.enable(row.plugin.name, roots, confirmTrust).pipe(
+        ? InstalledPlugins.disable(row.plugin.name)
+        : InstalledPlugins.enable(row.plugin.name, confirmTrust).pipe(
             Effect.map((outcome) => {
               if (outcome === 'declined')
                 appendLocalNotice(PLUGINS_PAGE.declined(row.plugin.name));

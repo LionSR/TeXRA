@@ -16,6 +16,7 @@ import {
   Option,
   Order,
   type PlatformError,
+  Record as EffectRecord,
 } from 'effect';
 import { LRUCache } from 'lru-cache';
 
@@ -34,7 +35,7 @@ import {
 import type { ConfiguredHook } from './hookConfig';
 import { envDigest, type McpServerConfig } from './mcpServers';
 import { pinHook, type HookPin } from './pluginHooks';
-import { PluginError, type ResolvedPlugin } from './pluginManifest';
+import { PluginError, type ResolvedPlugin, shipsPath } from './pluginManifest';
 
 /** How recent a modification keeps a file out of the hash cache. */
 const RACY_MS = 2_000;
@@ -193,7 +194,7 @@ export const copyPlugin = Effect.fn('pluginDigest.copyPlugin')(
   ),
 );
 
-/** A file a server names that lies outside the plugin: trusted by its
+/** A file a server names that the plugin does not ship: trusted by its
  *  resolved path, size and modification time, not its content. */
 interface ExternalFile {
   readonly role: 'command' | 'file';
@@ -203,10 +204,10 @@ interface ExternalFile {
 }
 
 /**
- * The files outside the plugin a server runs or names: the executable its
- * command resolves to (a path against the plugin, or a name on the PATH its
- * spawn runs it on: the entry's own, else the process's), and
- * each argument that is an existing file. They are not hashed, so an
+ * The files a server runs or names and the plugin does not ship: the
+ * executable its command resolves to (a path against the plugin, or a name
+ * on the PATH its spawn runs it on: the entry's own, else the process's),
+ * and each argument that is an existing file. They are not hashed, so an
  * upgraded runtime asks again without being read on every step, but their
  * content is not pinned. A command that resolves to nothing fails the
  * server's start, loudly; a path that is there but cannot be read fails
@@ -231,7 +232,7 @@ const externalFiles = Effect.fn('pluginDigest.externalFiles')(
       Effect.fnUntraced(function* ([role, candidate]) {
         // An argument that names nothing is not a file; any other failure is.
         const real = yield* realPathIfPresent(fs, candidate);
-        if (real === undefined || isPathWithin(realRoot, real)) return [];
+        if (real === undefined || shipsPath(realRoot, real)) return [];
         const info = yield* fs.stat(real);
         return info.type === 'File'
           ? [
@@ -306,14 +307,18 @@ export const pluginDigest = Effect.fn('pluginDigest')(function* (
     { concurrency: 'unbounded' },
   );
   const runs: PluginRuns = { servers, hooks };
+  // The root as the plugin's manifest writes it, so an update that changes
+  // nothing, whose checkout is another directory, does not ask again.
+  const named = (text: string) =>
+    text.replaceAll(root, '${CLAUDE_PLUGIN_ROOT}');
   return {
     digest: sha256({
       files,
       servers: servers.map(({ server, external }) => ({
         name: server.name,
-        command: server.command,
-        args: server.args,
-        env: envDigest(key, server.env),
+        command: named(server.command),
+        args: server.args.map(named),
+        env: envDigest(key, EffectRecord.map(server.env, named)),
         external,
       })),
       // Each hook's exact text, and what a static one runs outside the plugin.

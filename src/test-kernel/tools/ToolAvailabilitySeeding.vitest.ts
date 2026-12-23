@@ -1,39 +1,39 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Fiber } from 'effect';
+import { Effect, Fiber, Layer } from 'effect';
 import { assert, expect } from 'vitest';
 
 // Local imports
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
-import { FakeHost, SessionGraph } from '@test/support/testKernel';
+import { FakeHost, hostAppState, SessionGraph } from '@test/support/testKernel';
+import { AppState, Settings } from '@texra-ai/worldline/plugins';
 import { wolfram } from '@texra/tools/wolframPlugin';
 import { texraPlugins } from '@texra/tools/registry';
 import { seedDisabledToolDefaults } from '@tools/toolAvailability';
 import { DISABLED_TOOLS_KEY } from '@shared/state/disabledTools';
 
-/** A host whose DISABLED_TOOLS list is already seeded, and empty. */
-const seeded = FakeHost.layer({
-  globalState: { [DISABLED_TOOLS_KEY.key]: [] },
-});
+layer(Layer.provideMerge(hostAppState, FakeHost.layer()))(
+  'seedDisabledToolDefaults',
+  (it) => {
+    // An empty list is the person's choice (every tool enabled); reseeding it
+    // would silently switch their tools back off on the next start.
+    it.effect(
+      'does not seed for an already-seeded DISABLED_TOOLS list, even an empty one',
+      () =>
+        Effect.gen(function* () {
+          const appState = yield* AppState;
+          yield* Settings.setState(appState, DISABLED_TOOLS_KEY, []);
 
-layer(seeded, { buildPerTest: true })('seedDisabledToolDefaults', (it) => {
-  // An empty list is the person's choice (every tool enabled); reseeding it
-  // would silently switch their tools back off on the next start.
-  it.effect(
-    'does not seed for an already-seeded DISABLED_TOOLS list, even an empty one',
-    () =>
-      Effect.gen(function* () {
-        const { globalState } = (yield* FakeHost).roots;
+          yield* seedDisabledToolDefaults(
+            appState,
+            texraPlugins({ name: 'vscode' }),
+          );
 
-        yield* seedDisabledToolDefaults(
-          globalState,
-          texraPlugins({ name: 'vscode' }),
-        );
-
-        expect(yield* globalState.get(DISABLED_TOOLS_KEY.key)).toEqual([]);
-      }),
-  );
-});
+          expect(yield* appState.get(DISABLED_TOOLS_KEY.key)).toEqual([]);
+        }),
+    );
+  },
+);
 
 /**
  * A dashboard refresh forks the version probes; an interrupted refresh must

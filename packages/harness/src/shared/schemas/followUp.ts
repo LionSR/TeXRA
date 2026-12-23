@@ -13,7 +13,7 @@ import { MessageSourceSchema } from './agentConfig';
 import { RunIdSchema } from './identifiers';
 import { ProcessExitSchema } from './runRecords';
 import { ScriptDeliverySummarySchema } from './scriptDelivery';
-import { StoredMediaSchema } from './storedTurn';
+import { StoredMediaSchema } from './historyMessage';
 import { TokenUsageStatsSchema } from './usage';
 
 /**

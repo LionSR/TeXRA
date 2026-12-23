@@ -1,16 +1,21 @@
 /**
  * One connection's reader of selected rows, each decoded by the row codec
  * (`./rowCodec`). A row this build cannot read is skipped, with one warning
- * per kind and reason, and never refuses its run: a run reads and resumes
- * from the rows it can read. A display read shows a call's rows as its tool
- * card (`callCard`) and a model's response as its text (`responseRow`).
+ * per kind and reason. Two kinds leave something in their place: a run whose
+ * `run.start` is skipped still lists (`bareStart`), and one whose
+ * `approval.policy` is skipped asks for everything (`strictestPolicy`). A
+ * display read shows a call's rows as its tool card (`callCard`) and a
+ * model's response as its text (`responseRow`).
  */
 import { zstdDecompressSync } from 'node:zlib';
 
 import { Array as Arr, Effect, Result, Schema, Struct } from 'effect';
 import type { SqlError } from 'effect/sql/SqlError';
 
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
+import {
+  NO_APPROVAL_GRANTS,
+  STRICTEST_GRANTS,
+} from '@shared/approvalBypassKind';
 import { withLogChannel } from '@logger/effectLog';
 import {
   RunIdSchema,
@@ -29,7 +34,11 @@ import {
 } from '@shared/schemas';
 import { parseCallArguments } from '@agent/runtime/run/tools';
 import { BARE_START } from '@shared/session/runRowReads';
-import type { RunReads, ScriptCallCard } from '@shared/session/database';
+import {
+  HistoryUnreadable,
+  type RunReads,
+  type ScriptCallCard,
+} from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
@@ -200,15 +209,21 @@ export interface RowReader {
     | 'pluginFactsAt'
   >;
   /** The events of `rows`, each row this build cannot read skipped (one
-   *  warning per kind and reason). An absent plugin's fact reads
-   *  unavailable. A run whose `run.start` was skipped has no start here, so
-   *  its record reads as none and nothing resumes it. */
+   *  warning per kind and reason), an `approval.policy` as the strictest
+   *  one. An absent plugin's fact reads unavailable. A run whose
+   *  `run.start` was skipped has no start here, so its record reads as none
+   *  and nothing resumes it. */
   readonly read: (
     rows: readonly SqlRow[],
   ) => Effect.Effect<readonly SessionRow[], SqlError>;
   /** {@link read} for the listing. A skipped `run.start` reads bare, so
    *  its run still lists. */
   readonly readListed: RowReader['read'];
+  /** {@link read} for the rows a run continues from: one this build cannot
+   *  read fails it, because the run would go on without what it said. */
+  readonly readHistory: (
+    rows: readonly SqlRow[],
+  ) => Effect.Effect<readonly SessionRow[], SqlError | HistoryUnreadable>;
   /** Rebuild shared indexes from the stored events, including bare starts,
    *  before applying the current process's plugin readers. */
   readonly readForProjection: RowReader['read'];
@@ -240,7 +255,11 @@ export function rowReader(
   const warnSkipped = (type: string, reason: string) =>
     warnOnce(
       `${type}: ${reason}`,
-      `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
+      `${path}: skipped ${type} rows this build cannot read (${reason}). ${
+        type === 'approval.policy'
+          ? 'Their runs ask for every approval until one is granted again.'
+          : 'Their runs are still listed, without what those rows recorded; a conversation that needs one of them cannot be resumed or forked.'
+      }`,
     );
   const empty: Blobs = new Map();
   const inflated = (keys: readonly string[]) =>
@@ -331,12 +350,13 @@ export function rowReader(
     }
     return events;
   });
-  const decode = Effect.fnUntraced(function* (
+  const decodeAll = Effect.fnUntraced(function* (
     rows: readonly SqlRow[],
     target: 'record' | 'listing' | 'projection',
   ) {
     const texts = yield* inlineTexts(rows);
     const events: SessionRow[] = [];
+    const skipped: string[] = [];
     for (const raw of rows) {
       const row = readSqlRow(raw);
       const decoded: ReturnType<typeof decodeStoredRow> = deferred.has(
@@ -366,11 +386,18 @@ export function rowReader(
         damaged.set(row.commit, digests);
       }
       yield* warnSkipped(type, reason);
-      const start = target === 'record' ? null : bareStart(row);
-      if (start !== null) events.push(start);
+      skipped.push(`${type} (${reason})`);
+      const inPlace =
+        strictestPolicy(row) ?? (target === 'record' ? null : bareStart(row));
+      if (inPlace !== null) events.push(inPlace);
     }
-    return target === 'projection' ? events : yield* withStages(events);
+    return {
+      events: target === 'projection' ? events : yield* withStages(events),
+      skipped,
+    };
   });
+  const decode = (...read: Parameters<typeof decodeAll>) =>
+    Effect.map(decodeAll(...read), ({ events }) => events);
   const body = <T>(
     row: Extract<SessionRow, { type: 'run.end' | 'run.config' }>,
     read: (data: unknown, blobs: Blobs) => T,
@@ -517,6 +544,14 @@ export function rowReader(
     read: (rows) => decode(rows, 'record'),
     readListed: (rows) => decode(rows, 'listing'),
     readForProjection: (rows) => decode(rows, 'projection'),
+    readHistory: (rows) =>
+      Effect.flatMap(decodeAll(rows, 'record'), ({ events, skipped }) =>
+        skipped.length === 0
+          ? Effect.succeed(events)
+          : new HistoryUnreadable({
+              message: `${path}: this build cannot read ${[...new Set(skipped)].join(', ')}`,
+            }),
+      ),
   };
 }
 
@@ -541,6 +576,23 @@ function bareStart(
     parent: null,
     provenance: null,
     grants: NO_APPROVAL_GRANTS,
+  };
+}
+
+/** An `approval.policy` this build cannot read as one that grants nothing.
+ *  Without it the grants it replaced would stand again, the ones a person
+ *  took back included. */
+function strictestPolicy(
+  row: ReturnType<typeof readSqlRow>,
+): Extract<SessionRow, { type: 'approval.policy' }> | null {
+  if (row.type !== 'approval.policy') return null;
+  return {
+    type: 'approval.policy',
+    aggregateId: decodeRunId(row.logicalId),
+    seq: row.seq,
+    commit: row.commit,
+    at: row.at,
+    snapshot: STRICTEST_GRANTS,
   };
 }
 

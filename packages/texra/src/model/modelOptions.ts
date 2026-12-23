@@ -24,7 +24,7 @@ import {
   type ModelVerdict,
   type RunModelCandidate,
 } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   formatCompactTokenCount,
   formatCostUsd,
@@ -186,10 +186,10 @@ export function modelOptionsFrom(
  * availability verdict, which every host words itself.
  */
 export const loadModelOptions = (
-  stores: SettingsStores,
+  config: ConfigProvider,
   models?: readonly string[],
 ) =>
-  modelOptionsFor(stores).pipe(
+  modelOptionsFor(config).pipe(
     Effect.flatMap((read) =>
       models === undefined ? read.enabled : read.named(models),
     ),
@@ -210,10 +210,10 @@ export const loadModelOptions = (
  * model and none can run.
  */
 export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   candidates: readonly RunModelCandidate[],
 ) {
-  const read = yield* modelOptionsFor(stores);
+  const read = yield* modelOptionsFor(config);
   const listed = modelOptionsFrom(yield* read.enabled);
   const unlisted = [
     ...new Set(

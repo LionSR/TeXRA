@@ -18,12 +18,12 @@ import { expect } from 'vitest';
 
 // Local imports
 import { projectMemoryDir } from '@agent/memory/memoryLayout';
-import { ProgramTool } from '@agent/runtime/delegation/ProgramTool';
+import { ProgramTool } from '@builtins/delegation/ProgramTool';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { SessionRoots } from '@platform/rootedFs';
+import type { PluginToolServices } from '@tools/toolServices';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { SessionLog } from '@shared/session/runHistory';
-import { ScriptTool } from '@tools/codemode/ScriptTool';
+import { ScriptTool } from '@builtins/codemode/ScriptTool';
 import type { ITool } from '@texra-ai/worldline/plugins';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import {

@@ -3,8 +3,8 @@
  *
  * Abstracts API key storage/retrieval. Every host serves it from one
  * owner-only file (`FileSecrets`). The store answers only what it
- * holds; a credential that may also come from the environment is read through
- * {@link resolveCredential}, the one secret-then-env ladder.
+ * holds; an API key that may also come from the environment is read through
+ * `apiKey` (`@texra-ai/llm`).
  */
 // Third-party imports
 import { Context, Effect, Layer, Stream } from 'effect';
@@ -20,7 +20,7 @@ import {
   AppSignals,
   emitAppSignal,
   subscribeAppSignal,
-} from '@platform/appSignals';
+} from '@shared/appSignals';
 import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
 
 /**

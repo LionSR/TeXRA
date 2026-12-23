@@ -45,9 +45,8 @@ import {
   emitAppSignal,
   Settings,
   type AppSignals,
-  type SettingsStores,
+  type ConfigProvider,
   type ConfigWriteFailed,
-  type StateWriteFailed,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 
@@ -144,7 +143,7 @@ export interface SubscriptionAccount extends SubscriptionAccountStatus {
 interface SubscriptionSignInOptions {
   readonly present: SubscriptionSignInPresenter;
   /** Where the sign-in turns on the provider's subscription preference. */
-  readonly stores: SettingsStores;
+  readonly config: ConfigProvider;
   /** A stored account (its key) to sign in to again; absent: add one. */
   readonly account?: string | undefined;
 }
@@ -218,9 +217,9 @@ export interface SubscriptionProvider {
    * edge and owns the failure.
    */
   setPreferSubscription(
-    stores: SettingsStores,
+    config: ConfigProvider,
     enabled: boolean,
-  ): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed, AppSignals>;
+  ): Effect.Effect<void, ConfigWriteFailed, AppSignals>;
 }
 
 /** What a sign-out reports: the account signed out and the one that took
@@ -262,8 +261,8 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   );
   /** Write the preference and say model access changed, so every launcher
    *  and status bar that shows a route reads it again. */
-  const setPreference = (stores: SettingsStores, enabled: boolean) =>
-    Settings.set(stores, preference, enabled).pipe(
+  const setPreference = (config: ConfigProvider, enabled: boolean) =>
+    Settings.set(config, preference, enabled).pipe(
       Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
     );
 
@@ -318,7 +317,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
         options.account,
       )
       .pipe(Effect.raceFirst(Deferred.await(notShown)));
-    yield* setPreference(options.stores, true).pipe(
+    yield* setPreference(options.config, true).pipe(
       Effect.mapError(
         (cause) =>
           new SubscriptionSignInFailed({
@@ -462,7 +461,7 @@ export function announceSignIn<E, R, R2>(
  */
 export function subscriptionAuthStatus(
   providerId: SubscriptionProviderId,
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.Effect<
   SubscriptionAuthStatus,
   SubscriptionFailure,
@@ -472,8 +471,8 @@ export function subscriptionAuthStatus(
   return Effect.map(provider.getStatus(), (status) => ({
     accounts: status.accounts,
     ...(status.active && { active: status.active }),
-    preferSubscription: Settings.getConfig(
-      stores.config,
+    preferSubscription: Settings.get(
+      config,
       PLAN_SETTINGS[SUBSCRIPTION_ROUTES[providerId]],
     ),
   }));
@@ -486,7 +485,7 @@ export function subscriptionAuthStatus(
  * set without a status here fails to compile.
  */
 export function subscriptionAuthStatuses(
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.Effect<
   Readonly<Record<SubscriptionProviderId, SubscriptionAuthStatus>>,
   SubscriptionFailure,
@@ -494,8 +493,8 @@ export function subscriptionAuthStatuses(
 > {
   return Effect.all(
     {
-      chatgpt: subscriptionAuthStatus('chatgpt', stores),
-      grok: subscriptionAuthStatus('grok', stores),
+      chatgpt: subscriptionAuthStatus('chatgpt', config),
+      grok: subscriptionAuthStatus('grok', config),
     },
     { concurrency: 'unbounded' },
   );

@@ -22,15 +22,15 @@ import { Effect, ScopedRef } from 'effect';
 
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { Settings } from '@shared/config/settings';
 import {
   followUpKind,
   runEndErrorMessage,
   type RunId,
   type TokenUsageStats,
+  type HistoryMessage,
 } from '@shared/schemas';
-import type { HistoryMessage } from '@shared/session/historyTurns';
 import { turnText } from '@shared/session/runFacts';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
@@ -45,7 +45,7 @@ import {
   estimateMessageTokens,
   outputBudget,
 } from './contextTokens';
-import { chainedContinuation, type InvokeRequest } from './recordedRequest';
+import { chainedContinuation, type InvokeRequest } from './requestContext';
 
 const CHANNEL = 'followUpSuggestions';
 
@@ -212,8 +212,8 @@ export const suggestFollowUps = Effect.fn('followUps.suggest')(
     const { runId, model, config: launched } = yield* AgentRun;
     // The person answers such a run in that service, which offers none.
     if (launched.messageSource !== undefined) return;
-    if (!(yield* Settings.get(yield* SessionRoots, SUGGEST_FOLLOW_UPS_SETTING)))
-      return;
+    const { config: settings } = yield* SessionRoots;
+    if (!Settings.get(settings, SUGGEST_FOLLOW_UPS_SETTING)) return;
     if (last === null) return;
     const { inputTokens, cachedInputTokens = 0, cacheWriteTokens = 0 } = last;
     if (

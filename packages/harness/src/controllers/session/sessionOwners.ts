@@ -35,11 +35,11 @@ import { PeerSessions } from '@agent/runtime/peerSessions';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import type { RunServices } from '@agent/runtime/ToolServices';
+import type { RunServices } from '@tools/toolServices';
 import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 import { logFailure } from '@logger/effectLog';
-import { emitAppSignal } from '@platform/appSignals';
-import { SessionRoots, sessionFsLayer } from '@platform/rootedFs';
+import { emitAppSignal } from '@shared/appSignals';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { RunId } from '@shared/schemas';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
@@ -144,8 +144,7 @@ export const sessionOwnersLayer = (
       // The publisher closes after the runs' fibers published their last
       // rows.
       yield* Effect.addFinalizer(() => events.close);
-      // The project's side: its tools, its history store, and its roots with
-      // the rooted filesystems over them.
+      // The project's side: its tools, its history store and its roots.
       const tools = yield* (yield* ToolCatalogOwner).session;
       const history = yield* HistoryQuery.make.pipe(
         Effect.provideService(SessionLog, log),
@@ -156,7 +155,6 @@ export const sessionOwnersLayer = (
         Context.add(HistoryQuery, history),
         Context.add(SessionRoots, roots),
         Context.add(PeerSessions, yield* PeerSessions),
-        Context.merge(yield* Layer.build(sessionFsLayer(roots))),
       );
 
       // The session's presentation host, disposed after the runs.
@@ -169,16 +167,9 @@ export const sessionOwnersLayer = (
       const approvals = yield* sessionApprovals((requests) =>
         events.setLocal(() => ({ requests: requests() })),
       ).pipe(Effect.provide(project));
-      // The child-run budget, sized from the setting at open; a setting
-      // that cannot be read leaves the default and says so.
-      const budget = yield* resolveChildRunConcurrencyBudget(roots).pipe(
-        Effect.flatMap(Semaphore.make),
-        Effect.catch((error) =>
-          logFailure(
-            CHANNEL,
-            'The child-run budget setting could not be read.',
-          )(error).pipe(Effect.as(ChildRunBudget.defaultValue())),
-        ),
+      // The child-run budget, sized from the setting at open.
+      const budget = yield* Semaphore.make(
+        resolveChildRunConcurrencyBudget(roots.config),
       );
       // The runs. Their history and their inbox ask the registry about a
       // run, so it comes before them and reads the finished session only as
@@ -271,10 +262,10 @@ export const sessionOwnersLayer = (
       yield* stopRunsAtCap.pipe(Effect.provide(session), Effect.forkScoped);
       yield* Effect.forkScoped(collectPending);
       yield* (yield* ToolAvailability).hold(roots.workspace);
-      return Context.add(
-        session,
-        SessionRequests,
-        yield* SessionRequests.make(session),
-      );
+      const requests = yield* SessionRequests.make(session);
+      // The view reads the store on a fiber of its own: who opens the
+      // session finds the stored runs in it.
+      yield* view.reader.applied(events.head());
+      return Context.add(session, SessionRequests, requests);
     }),
   );

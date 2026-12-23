@@ -1,7 +1,8 @@
-// The install record (`plugins.records`) in the global state every
-// host shares, the trust given to each plugin included: read and validated
-// whole, and changed only as one read-modify-write at the store's authority,
-// so two hosts changing it at once lose nothing and no lock is taken.
+// The install record (`plugins.records`) in the application state every
+// host shares (`AppState`), the trust given to each plugin included: read and
+// validated whole, and changed only as one read-modify-write at the store's
+// authority, so two hosts changing it at once lose nothing and no lock is
+// taken.
 
 // Third-party imports
 import { Effect, Result, Schema } from 'effect';
@@ -10,18 +11,9 @@ import { Effect, Result, Schema } from 'effect';
 import { InstalledPluginSchema, type InstalledPlugin } from '@shared/schemas';
 
 // Local imports - plugin reading
-import { Settings, type SettingsStores } from '@shared/config/settings';
+import { AppState, Settings } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
 import { ioError, PluginError, PluginRequestError } from './pluginManifest';
-
-/**
- * The roots every host's plugin actions run over: the global state the
- * record lives in, and the global storage the managed plugins live under,
- * the same two for the CLI, the extension and the desktop.
- */
-export type PluginEnv = Pick<SettingsStores, 'globalState'> & {
-  readonly globalStorage: string;
-};
 
 /** The install record's key; its value is every installed plugin.
  *  `plugins.installed` holds an earlier build's record and is left alone. */
@@ -31,12 +23,12 @@ const INSTALLED_PLUGINS_KEY = Object.freeze({
 } as const satisfies StateKey<readonly InstalledPlugin[]>);
 
 /** The install record, as one read: absent is empty, invalid refuses. */
-export function readInstalled(stores: Pick<SettingsStores, 'globalState'>) {
-  return Settings.stored(stores.globalState, INSTALLED_PLUGINS_KEY).pipe(
-    Effect.mapError(ioError),
-    Effect.map((installed) => installed ?? []),
-  );
-}
+export const readInstalled = Effect.flatMap(AppState, (state) =>
+  Settings.stored(state, INSTALLED_PLUGINS_KEY),
+).pipe(
+  Effect.mapError(ioError),
+  Effect.map((installed) => installed ?? []),
+);
 
 /**
  * Change the record as one read-modify-write at the store's authority
@@ -44,7 +36,6 @@ export function readInstalled(stores: Pick<SettingsStores, 'globalState'>) {
  * other's change. `change` may refuse, and nothing is written.
  */
 export function modifyInstalled<A>(
-  stores: Pick<SettingsStores, 'globalState'>,
   change: (
     current: readonly InstalledPlugin[],
   ) => Result.Result<
@@ -53,16 +44,15 @@ export function modifyInstalled<A>(
   >,
 ) {
   // An invalid record refuses the change, which would write over it.
-  return Settings.modifyState(
-    stores.globalState,
-    INSTALLED_PLUGINS_KEY,
-    (stored) =>
+  return Effect.flatMap(AppState, (state) =>
+    Settings.modifyState(state, INSTALLED_PLUGINS_KEY, (stored) =>
       Result.flatMap(Result.mapError(stored, ioError), (current) =>
         Result.map(
           change(current ?? []),
           ([next, value]) => [value, next] as const,
         ),
       ),
+    ),
   ).pipe(
     Effect.mapError((error) =>
       error._tag === 'StateWriteFailed' ? ioError(error) : error,
@@ -102,11 +92,10 @@ export const namedInstalled = (
 
 /** Replace the recorded plugin named `name` with `update(found)`. */
 export const updateInstalled = (
-  stores: Pick<SettingsStores, 'globalState'>,
   name: string,
   update: (found: InstalledPlugin) => InstalledPlugin,
 ) =>
-  modifyInstalled(stores, (current) =>
+  modifyInstalled((current) =>
     Result.map(
       findInstalled(current, name),
       (found) =>

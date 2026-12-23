@@ -57,7 +57,7 @@ export function SkillsListForm(props: SkillsListFormProps): React.JSX.Element {
           const result = yield* Skills.enabled(roots);
           return {
             ...result,
-            offHint: yield* readCliSkillsOffNotice(roots, '/config'),
+            offHint: readCliSkillsOffNotice(roots.config, '/config'),
           };
         })
       }

@@ -62,7 +62,7 @@ export const MachineEnvironmentReady = Context.Reference<Effect.Effect<void>>(
 /**
  * The variables of the project the work belongs to, from its `.env` file,
  * served over this process's own environment by
- * `workspaceEnvironmentLayer` (`nodePlatform`): to each run as it launches, and to a
+ * `workspaceEnvironmentLayer`: to each run as it launches, and to a
  * single-project host's own reads. One process (the service) holds many
  * projects without merging any of them into `process.env`. Empty elsewhere.
  */

@@ -16,7 +16,7 @@ import {
   type SubscriptionSignInPresenter,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import type { AppSignals, SettingsStores } from '@texra-ai/worldline/plugins';
+import type { AppSignals, ConfigProvider } from '@texra-ai/worldline/plugins';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { HttpClient } from 'effect/http';
 
@@ -81,7 +81,7 @@ function vscodePresenter(
  * `Cancelled`.
  */
 export function signInWithSubscription(
-  stores: SettingsStores,
+  config: ConfigProvider,
   providerId: SubscriptionProviderId,
   account?: string,
 ): Effect.Effect<
@@ -99,7 +99,7 @@ export function signInWithSubscription(
     () =>
       provider.signIn({
         present: vscodePresenter(provider),
-        stores,
+        config,
         account,
       }),
   );

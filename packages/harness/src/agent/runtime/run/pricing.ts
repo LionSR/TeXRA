@@ -17,7 +17,7 @@ import {
   type RunId,
 } from '@shared/schemas';
 import type { UsageLog } from '@shared/usageLog';
-import type { SettingsStores } from '@shared/config/settings';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { environment } from '@utils/system/nodeWorkspace';
 
 /**
@@ -85,7 +85,7 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
   usage: TurnResult['usage'],
   responseTimeMs: number,
   attribution: UsageAttribution,
-  { config }: SettingsStores,
+  { config }: Pick<WorkspaceRoots, 'config'>,
 ): Effect.fn.Return<void> {
   if (usage === null) return;
   const env = yield* environment;

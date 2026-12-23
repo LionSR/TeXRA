@@ -220,29 +220,29 @@ const VSCODE_FREE = [
  * from its own row and the rows before it.
  */
 const HARNESS_LAYERS = [
-  ['types'],
-  ['logger'],
-  ['utils'],
-  ['shared'],
-  ['common'],
-  ['platform'],
-  ['skills'],
-  ['model'],
-  ['agent', 'tools'],
-  ['controllers'],
-  ['effect'],
+  'types',
+  'logger',
+  'utils',
+  'shared',
+  'common',
+  'platform',
+  'skills',
+  'model',
+  'tools',
+  'agent',
+  'builtins',
+  'controllers',
+  'effect',
 ];
 
-const LAYER_ZONES: Zone<ImportBan>[] = HARNESS_LAYERS.map((row, rank) => ({
-  in: row.map((dir) => `packages/harness/src/${dir}`),
-  bans: HARNESS_LAYERS.slice(rank + 1)
-    .flat()
-    .flatMap((dir) =>
-      importsOf(
-        [`packages/harness/src/${dir}`],
-        'The harness imports from a lower layer only (HARNESS_LAYERS in oxlint.config.mts).',
-      ),
+const LAYER_ZONES: Zone<ImportBan>[] = HARNESS_LAYERS.map((layer, rank) => ({
+  in: [`packages/harness/src/${layer}`],
+  bans: HARNESS_LAYERS.slice(rank + 1).flatMap((dir) =>
+    importsOf(
+      [`packages/harness/src/${dir}`],
+      'The harness imports from a lower layer only (HARNESS_LAYERS in oxlint.config.mts).',
     ),
+  ),
 }));
 
 /** Code bundled for a webview or a browser page. */
@@ -255,6 +255,7 @@ const BROWSER_BUNDLES = [
 /** Banned here: `.then(`, `new Promise` and an asserted object literal. */
 const CORE = [
   'packages/harness/src/agent',
+  'packages/harness/src/builtins',
   'packages/harness/src/shared/session',
   'packages/harness/src/shared/schemas',
   'packages/harness/src/tools',

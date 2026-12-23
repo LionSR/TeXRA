@@ -83,7 +83,7 @@ export const readAuthStatus = Effect.fn('subscriptionAuth.readAuthStatus')(
   function* (providerId: SubscriptionProviderId) {
     const { roots } = yield* cliPlatform;
     const copy = SUBSCRIPTION_AUTH_COPY[providerId];
-    const status = yield* subscriptionAuthStatus(providerId, roots);
+    const status = yield* subscriptionAuthStatus(providerId, roots.config);
     // One line per account: its name, its key, and the badges Settings
     // shows beside it (in use, sign-in needed).
     const lines = status.accounts.map((account) =>
@@ -128,7 +128,7 @@ export function defineSubscriptionAuthCommand(
     function* (name: string) {
       const services = yield* cliPlatform;
       const status = yield* withCliAuthError(
-        subscriptionAuthStatus(providerId, services.roots),
+        subscriptionAuthStatus(providerId, services.roots.config),
       );
       if (!status.ok) return CliExitCode.ModelOrNetworkError;
       const found = findAccount(status.value, name);
@@ -147,7 +147,7 @@ export function defineSubscriptionAuthCommand(
       if (typeof target === 'number') return target;
       const signInResult = yield* withCliAuthError(
         signInCliSubscription(
-          services.roots,
+          services.roots.config,
           providerId,
           requested,
           context,

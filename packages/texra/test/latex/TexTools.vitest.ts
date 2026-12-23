@@ -8,7 +8,7 @@ import { expect } from 'vitest';
 import { pathToLocationIn } from '@texra-ai/worldline/plugins';
 import { compileLatex2Pdf } from '@texra/latex/texTools';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
-import { rootedFsLayer } from '@test/support/fsTestUtils';
+import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { FakeHost } from '@test/support/testKernel';
 import { TEXRA_APP } from '@test/support/texraApp';
 
@@ -39,7 +39,7 @@ const compileMain = (engine: ReturnType<typeof engineExits>) =>
       pathToLocationIn(roots.workspace, path.join(workspaceRoot, 'main.tex')),
       roots,
       { outputDirectory: buildDir },
-    ).pipe(Effect.provide([rootedFsLayer(roots), engine.layer]));
+    ).pipe(Effect.provide([nodePlatformLayer, engine.layer]));
   });
 
 // Exercises the real production code; only the process spawner is scripted.

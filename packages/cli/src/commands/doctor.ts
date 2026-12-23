@@ -34,7 +34,7 @@ const readyReport = (context: CliContext) =>
       kind: 'ready',
       modelAccessList: withProcessServices(
         services.runtime,
-        loadModelOptions(services.roots),
+        loadModelOptions(services.roots.config),
       ),
       // Consent is read from the workspace configuration the platform
       // opened.

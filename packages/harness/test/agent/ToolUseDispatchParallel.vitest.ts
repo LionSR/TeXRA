@@ -16,7 +16,7 @@ import { expect } from 'vitest';
 // Local imports
 import { type RunId } from '@texra-ai/worldline/schemas';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunHistory, SessionLog } from '@shared/session/runHistory';
 import {
@@ -34,8 +34,8 @@ import {
   isolatedTestSession,
   SessionGraph,
 } from '@test/support/testKernel';
-import { ScriptTool } from '@tools/codemode/ScriptTool';
-import { ExecutionsTool } from '@tools/ExecutionsTool';
+import { ScriptTool } from '@builtins/codemode/ScriptTool';
+import { ExecutionsTool } from '@builtins/ExecutionsTool';
 
 import { recordSessionEvents } from '@test/agent/progressTestUtils';
 import type { ITool, ToolResult } from '@texra-ai/worldline/plugins';

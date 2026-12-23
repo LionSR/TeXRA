@@ -26,31 +26,18 @@ import type { ConfigTarget } from '@shared/config/settings';
  * beside its code, and `settingsCatalog` puts them after these.
  *
  * A row carries what a setting is: its key, its schema with the default and
- * any bounds, where the value is stored (`slot`: `config` / `workspaceState` /
- * `repoState` / `globalState`, the same on every host) and its display copy.
- * The row is also the handle a reader passes to `Settings`, which types the
- * value by the row's schema. Where an app shows a row is the app's: TeXRA
- * keeps that beside its own rows
+ * any bounds, which config file it is written to (`configTarget`) and its
+ * display copy. The row is also the handle a reader passes to `Settings`,
+ * which types the value by the row's schema. Where an app shows a row is the
+ * app's: TeXRA keeps that beside its own rows
  * (`packages/texra/src/shared/settings/settingSurfaces.ts`).
  */
 
 /**
- * Storage slot a setting is read from / written to. `repoState` is shared by
- * every checkout of one git repository (keyed by its root in the global
- * database), so a repository has one value on every host and in every
- * worktree.
- */
-export type SettingStore =
-  | 'config'
-  | 'workspaceState'
-  | 'repoState'
-  | 'globalState';
-
-/**
  * One stored key and what its stored value decodes to. A key that is not a
- * setting (a stored record, a flag) is one of these beside its owner, read
- * through `Settings` from the store its owner holds; a setting row is one
- * with a slot and copy.
+ * setting (a stored record, a flag) is one of these beside its owner, kept
+ * in application state; a setting row is one kept in the config files, with
+ * copy.
  */
 export interface StateKey<A = unknown> {
   /** The key, relative to its catalog's namespace (`memory.enabled`), which
@@ -66,15 +53,14 @@ export interface StateKey<A = unknown> {
 
 /** One setting, whose schema decodes its stored value to an `A`. */
 export interface SettingRow<A = unknown> extends StateKey<A> {
-  /** Where the value is stored, the same on every host. */
-  readonly slot: SettingStore;
   /** Value to use after warning about an invalid stored setting, when an absent default could grant more access. */
   readonly invalidValue?: A;
   /** Short sentence-case label every settings UI shows for the row. */
   readonly title: string;
   /** Human-readable description, shared across every host that renders it. */
   readonly description: string;
-  /** Config-backed target, workspace when omitted; `global`/`local` skip the project file. */
+  /** The config file it is written to, the project's when omitted. A
+   *  project file's value for a `global` or `local` row is ignored. */
   readonly configTarget?: ConfigTarget;
   /**
    * A `global` row a project file may still switch off: its project value
@@ -106,10 +92,6 @@ export interface SettingChoiceCopy {
   readonly description?: string;
 }
 
-// ============================================================================
-// Config-file-backed rows
-// ============================================================================
-
 /**
  * The sentinel and the ceiling of the child-run concurrency budget: `0`
  * sizes the budget to this machine's core count at runtime, the same
@@ -124,7 +106,6 @@ export const CHILD_RUN_CONCURRENCY_BUDGET_RANGE = Object.freeze({
 /** How many native child model conversations one session runs at once. */
 export const CHILD_RUN_CONCURRENCY_BUDGET_SETTING = {
   key: 'childRunConcurrencyBudget',
-  slot: 'config',
   schema: decodingDefault(
     Schema.Int.check(
       Schema.isBetween({
@@ -138,17 +119,16 @@ export const CHILD_RUN_CONCURRENCY_BUDGET_SETTING = {
   description: 'Agents a task can run in parallel. 0 uses your CPU count.',
 } as const satisfies SettingRow<number>;
 
-// The provider toggles below are `configTarget: 'global'`: they describe how
-// you talk to a provider, not a property of one project. Writes go to the
-// global file past the open-workspace write guard, and reads take the global
-// value only: a project file's value for one is ignored. Server-side
-// state (data retention) and the fast tier (price) are user choices with a
-// settings-view row; the transport knob has none and is set in the global
-// `config.json`. The subscription switches further down are the same.
+// The provider rows (here, the subscription switches below and
+// `providerSettings.ts`) are `configTarget: 'global'`: they describe how you
+// talk to a provider, not a property of one project. They are written with no
+// folder open, and a project file's value for one is ignored: a cloned
+// repository must not choose the endpoint your keys are sent to. The
+// WebSocket transport has no settings-view row and is set in the global
+// `config.json`.
 
 export const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING = {
   key: 'model.useGoogleInteractionsServerState',
-  slot: 'config',
   schema: booleanWithDefault(true),
   configTarget: 'global',
   title: 'Server-side conversation state',
@@ -158,7 +138,6 @@ export const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING = {
 
 export const OPENAI_FAST_TIER_SETTING = {
   key: 'model.openaiFastTier',
-  slot: 'config',
   schema: booleanWithDefault(false),
   configTarget: 'global',
   title: 'Fast mode',
@@ -175,7 +154,6 @@ export const OPENAI_FAST_TIER_SETTING = {
  */
 export const MODEL_COMPACTION_THRESHOLD_SETTING = {
   key: 'model.compactionThresholdPercent',
-  slot: 'config',
   schema: decodingDefault(
     Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
     75,
@@ -188,7 +166,6 @@ export const MODEL_COMPACTION_THRESHOLD_SETTING = {
 /** The number of automatic retries after the initial model request. */
 export const MODEL_RETRY_MAX_ATTEMPTS_SETTING = {
   key: 'model.retry.maxAttempts',
-  slot: 'config',
   schema: decodingDefault(
     Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })),
     2,
@@ -201,7 +178,6 @@ export const MODEL_RETRY_MAX_ATTEMPTS_SETTING = {
  *  limit resets. The same plan pays, so it is on. */
 export const MODEL_RETRY_AT_RESET_SETTING = {
   key: 'model.retry.atReset',
-  slot: 'config',
   schema: booleanWithDefault(true),
   title: 'Continue when a usage limit resets',
   description:
@@ -215,7 +191,6 @@ export const MODEL_RETRY_AT_RESET_SETTING = {
  */
 export const SUGGEST_FOLLOW_UPS_SETTING = {
   key: 'suggestFollowUps',
-  slot: 'config',
   schema: booleanWithDefault(false),
   configTarget: 'global',
   title: 'Offer next steps',
@@ -225,7 +200,6 @@ export const SUGGEST_FOLLOW_UPS_SETTING = {
 
 const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
   key: 'chatgptCodex.preferSubscription',
-  slot: 'config',
   schema: booleanWithDefault(true),
   configTarget: 'global',
   title: 'ChatGPT subscription',
@@ -235,7 +209,6 @@ const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
 
 const XAI_PREFER_SUBSCRIPTION_SETTING = {
   key: 'xaiGrok.preferSubscription',
-  slot: 'config',
   schema: booleanWithDefault(true),
   configTarget: 'global',
   title: 'Grok subscription',
@@ -244,7 +217,6 @@ const XAI_PREFER_SUBSCRIPTION_SETTING = {
 
 export const MAX_IMAGE_DIMENSION_SETTING = {
   key: 'maxImageDimension',
-  slot: 'config',
   schema: decodingDefault(
     Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 10_000 })),
     2000,
@@ -255,7 +227,6 @@ export const MAX_IMAGE_DIMENSION_SETTING = {
 
 export const SAVE_MODEL_IO_SETTING = {
   key: 'debug.saveModelIO',
-  slot: 'config',
   schema: booleanWithDefault(false),
   title: 'Save model requests and responses',
   description: 'Keep raw requests, responses and final prompts for debugging.',
@@ -264,7 +235,6 @@ export const SAVE_MODEL_IO_SETTING = {
 /** Whether agents receive the skills discovered from every source. */
 export const AGENT_SKILLS_ENABLED_SETTING = {
   key: 'skills.enabled',
-  slot: 'config',
   schema: booleanWithDefault(false),
   title: 'Enable skills for agents',
   description: 'Include enabled skills in agent prompts.',
@@ -279,7 +249,6 @@ export const AGENT_SKILLS_ENABLED_SETTING = {
  */
 export const APPROVAL_POLICY_SETTING = {
   key: 'approvalPolicy',
-  slot: 'config',
   schema: decodingDefault(ApprovalPolicySchema, APPROVAL_POLICY_DEFAULT),
   invalidValue: 'ask',
   title: 'Approval policy',
@@ -300,7 +269,6 @@ export const APPROVAL_POLICY_SETTING = {
 
 export const DISABLED_SKILLS_SETTING = {
   key: 'skills.disabled',
-  slot: 'config',
   schema: decodingDefault(Schema.Array(QualifiedSkillNameSchema), []),
   title: 'Skills',
   description: 'Enable or disable individual skills in this project.',
@@ -308,7 +276,6 @@ export const DISABLED_SKILLS_SETTING = {
 
 export const DISABLED_SKILL_SOURCES_SETTING = {
   key: 'skills.disabledSources',
-  slot: 'config',
   schema: decodingDefault(Schema.Array(ActiveSkillSourceScopeSchema), [
     'interop',
   ]),
@@ -319,15 +286,9 @@ export const DISABLED_SKILL_SOURCES_SETTING = {
   readonly (typeof ActiveSkillSourceScopeSchema.Type)[]
 >;
 
-// ============================================================================
-// State-backed rows
-// ============================================================================
-
-// --- Git commit author marking ---------------------------------------------
-
 export const GIT_MARK_COMMITS_SETTING = {
   key: 'git.markCommits',
-  slot: 'repoState',
+  configTarget: 'local',
   schema: booleanWithDefault(true),
   title: 'Mark agent commits',
   description: 'Commits agents make carry their own author, not you.',
@@ -342,7 +303,7 @@ export const GIT_MARK_COMMITS_SETTING = {
  */
 export const GIT_AUTHOR_NAME_SETTING = {
   key: 'git.authorName',
-  slot: 'repoState',
+  configTarget: 'local',
   schema: Schema.UndefinedOr(Schema.NonEmptyString),
   title: 'Agent commit author',
   description: 'Author and committer name on marked agent commits.',
@@ -351,7 +312,7 @@ export const GIT_AUTHOR_NAME_SETTING = {
 /** The email beside {@link GIT_AUTHOR_NAME_SETTING}, by the same rule. */
 export const GIT_AUTHOR_EMAIL_SETTING = {
   key: 'git.authorEmail',
-  slot: 'repoState',
+  configTarget: 'local',
   schema: Schema.UndefinedOr(Schema.NonEmptyString),
   title: 'Agent commit email',
   description: 'Author and committer email on marked agent commits.',
@@ -361,7 +322,7 @@ export const GIT_AUTHOR_EMAIL_SETTING = {
  *  their indexes (`openStep`, `agent/runtime/loop/step.ts`). */
 export const MEMORY_ENABLED_SETTING = {
   key: 'memory.enabled',
-  slot: 'globalState',
+  configTarget: 'global',
   schema: booleanWithDefault(true),
   title: 'Enable memory',
   description: 'Remember useful details across tasks.',
@@ -370,7 +331,7 @@ export const MEMORY_ENABLED_SETTING = {
 /** The OpenAI WebSocket transport (experimental). */
 export const WEBSOCKET_OPENAI_SETTING = {
   key: 'websocket.openai',
-  slot: 'globalState',
+  configTarget: 'global',
   schema: booleanWithDefault(false),
   title: 'OpenAI WebSocket',
   description: 'Experimental. Lower latency for OpenAI API-key requests.',
@@ -383,7 +344,7 @@ export const WEBSOCKET_OPENAI_SETTING = {
  */
 export const HELPER_MODEL_SETTING = {
   key: 'helperModel',
-  slot: 'globalState',
+  configTarget: 'global',
   schema: Schema.UndefinedOr(Schema.NonEmptyString),
   title: 'Helper model',
   description: 'Model for quick helper steps like task titles and small fixes.',
@@ -391,7 +352,7 @@ export const HELPER_MODEL_SETTING = {
 
 const KIMI_CODE_PREFER_SETTING = {
   key: 'kimiCode.prefer',
-  slot: 'globalState',
+  configTarget: 'global',
   schema: booleanWithDefault(true),
   title: 'Kimi Code subscription',
   description:
@@ -400,7 +361,7 @@ const KIMI_CODE_PREFER_SETTING = {
 
 const GLM_CODING_PLAN_SETTING = {
   key: 'glm.codingPlan',
-  slot: 'globalState',
+  configTarget: 'global',
   schema: booleanWithDefault(false),
   title: 'GLM Coding Plan subscription',
   description:
@@ -419,7 +380,7 @@ export const PLAN_SETTINGS = Object.freeze({
 // The catalog — the harness's rows followed by an app's
 // ============================================================================
 
-/** The harness's own rows, in catalog order: config-file-backed, then state-backed. */
+/** The harness's own rows, in catalog order. */
 const HARNESS_SETTINGS = [
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
   GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
@@ -454,12 +415,12 @@ export type HarnessRowKey = (typeof HARNESS_SETTINGS)[number]['key'];
 
 /** One settings catalog: its rows and the lookups the stores read from them. */
 export interface SettingsCatalog {
-  /** The app's prefix on every stored key (`texra`): the config and state
-   *  stores write a row's relative key as `<namespace>.<key>`. */
+  /** The app's prefix on every stored key (`texra`): the config files and
+   *  the application-state store write a key as `<namespace>.<key>`. */
   readonly namespace: string;
   /** Every row, in catalog order. */
   readonly rows: readonly SettingRow[];
-  /** Look up any row, config-file-backed or state-backed, by its key. */
+  /** Look up any row by its key. */
   readonly byKey: (key: string) => SettingRow | undefined;
   /** A key as the stores keep it and a config file spells it:
    *  `<namespace>.<key>`. */

@@ -47,8 +47,8 @@ import {
   readInstalledPluginLoad,
 } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
-import { AppSignals } from '@platform/appSignals';
-import { AppState } from '@platform/interfaces';
+import { AppSignals } from '@shared/appSignals';
+import { AppState } from '@shared/config/settings';
 import type { PluginContext } from '@platform/processRuntime';
 import { entriesOf } from '@tools/catalogEntries';
 import {
@@ -60,7 +60,11 @@ import {
   type SessionTools,
   type ProcessCatalog,
 } from '@tools/sessionTools';
-import { importNatives, notLoaded } from '@tools/nativePlugins';
+import {
+  importNatives,
+  type NativeCode,
+  notLoaded,
+} from '@tools/nativePlugins';
 import {
   switchedOff,
   ToolCatalog,
@@ -110,14 +114,13 @@ export const ToolCatalogOwner = Context.Service<
  * `ToolRegistry` a reader outside any run reads: the MCP servers of
  * `mcpConfigPath` a run's declared tools name, and the installed plugins as
  * each step reads them (their native plugins loaded once, at the first
- * read), whose native code this process copies under `nativeCopies` to load
- * it. `AppState` holds the switches, the plugin install record and the key
+ * read), whose native code is loaded as `native` says. `AppState` holds the switches, the plugin install record and the key
  * MCP env values are digested under.
  */
 export const toolCatalogLayer = (
   table: ToolTable,
   mcpConfigPath: string,
-  nativeCopies: string,
+  native: NativeCode,
 ): Layer.Layer<
   ToolCatalog | ToolCatalogOwner | ToolRegistry,
   never,
@@ -170,7 +173,8 @@ export const toolCatalogLayer = (
       // first run that declares an MCP tool. A failed read is not kept: the
       // next run that needs it reads again, so one transient store fault
       // does not stop every server.
-      const envKey = yield* revisionKey(state).pipe(
+      const envKey = yield* revisionKey.pipe(
+        Effect.provideService(AppState, state),
         Effect.tapError((error) =>
           Effect.logWarning(
             `The MCP revision key could not be read; no MCP server starts until it can: ${error.message}`,
@@ -182,9 +186,10 @@ export const toolCatalogLayer = (
       // why each other enabled one loads nothing or leaves a program file
       // out. One that ships only skills or programs loads with no servers.
       const installed = Effect.gen(function* () {
-        const { loadable, withheld } = yield* readInstalledPluginLoad({
-          globalState: state,
-        }).pipe(Effect.provideService(FileSystem.FileSystem, fs));
+        const { loadable, withheld } = yield* Effect.provide(
+          readInstalledPluginLoad,
+          process,
+        );
         return {
           plugins: loadable.map((source) => {
             const id = installedPluginId(source.record.name);
@@ -227,7 +232,7 @@ export const toolCatalogLayer = (
           const found = yield* installed;
           const imported = yield* importNatives(
             found.plugins.map(({ source }) => source),
-            nativeCopies,
+            native,
           ).pipe(Scope.provide(nativeScope));
           const [holds, failed] = yield* holdNatives(
             imported.loaded,

@@ -28,9 +28,8 @@ export type PluginTrust = typeof PluginTrustSchema.Type;
  * never stored here.
  *
  * `name` takes the skill-name grammar, which also makes it a safe single path
- * segment for the managed `plugins/<name>` directory. The harness owns
- * the directory of a plugin it fetched with git; a local plugin is referenced
- * in place.
+ * segment for the directory that holds the checkouts of a plugin fetched with
+ * git, which the harness owns; a local plugin is referenced in place.
  */
 export const InstalledPluginSchema = Schema.Struct({
   name: SkillNameSchema,

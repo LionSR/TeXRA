@@ -101,7 +101,7 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
       });
     if (parent.stop !== null || parent.end !== null)
       return yield* new LaunchRefused({
-        message: `Cannot launch child run ${runId} under run ${parentId}: that run was stopped.`,
+        message: `Cannot launch child run ${runId} under run ${parentId}: that run ${parent.stop === null ? 'has ended' : 'was stopped'}.`,
       });
     origin = { ...options.parent, uid: parent.start.uid };
   }

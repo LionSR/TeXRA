@@ -24,7 +24,8 @@ import {
   sessionEventsLayer,
 } from '@agent/runtime/sessionEventsLayer';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import type { GlobalValues } from '@platform/processRuntime';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   Database,
@@ -35,6 +36,7 @@ import {
 } from '@shared/session/database';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { databaseLayer } from './databaseLayer';
+import { recordProjectStore } from './projectDatabase';
 import {
   type SessionHandleInit,
   sessionOwnersLayer,
@@ -80,20 +82,27 @@ export const sessionGraphLayer = <E, R>(
   );
 
 /** The database a session of `key` is over: the process's handle on the
- *  root's store, or a fresh in-memory one. */
+ *  root's store, recorded as that root's, or a fresh in-memory one. */
 const sessionDatabase = (
   key: SessionKey,
 ): Layer.Layer<
   Database,
   DatabaseOpenFailed,
-  ProjectDatabases | Layer.Services<ReturnType<typeof databaseLayer>>
+  | GlobalValues
+  | ProjectDatabases
+  | Layer.Services<ReturnType<typeof databaseLayer>>
 > =>
   key.open.persistent === true
     ? Layer.effect(
         Database,
-        Effect.flatMap(ProjectDatabases, (databases) =>
-          RcMap.get(databases, key.storage),
-        ),
+        Effect.gen(function* () {
+          const database = yield* RcMap.get(
+            yield* ProjectDatabases,
+            key.storage,
+          );
+          yield* recordProjectStore(key.open.roots);
+          return database;
+        }),
       )
     : databaseLayer('ephemeral');
 

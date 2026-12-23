@@ -6,6 +6,7 @@
  * behind them are `sessionPrograms.ts`'s.
  */
 
+import type { PluginToolServices } from '@tools/toolServices';
 import type { ITool } from '@tools/core/ToolTypes';
 import type {
   HostInteractions,
@@ -82,9 +83,10 @@ export type ApprovalHandler = (
 /**
  * A host attached with {@link Session.attach} presents requests or answers
  * them through `approve`. Without either, requests that need a person are
- * denied and a launch with approval-gated `runTools` is refused. Named
- * plugin tools follow the run's policy. The default `yolo` policy allows
- * commands and edits without asking. Set `approval: 'ask'` to require review.
+ * denied, a launch with approval-gated `runTools` is refused, and a plugin's
+ * approval-gated tool is not offered to a run whose policy would ask. The
+ * default `yolo` policy allows commands and edits without asking. Set
+ * `approval: 'ask'` to require review.
  */
 export interface SessionHost extends HostInteractions {
   /** Answers each request a run of the session waits on. */
@@ -96,8 +98,9 @@ export interface SessionHost extends HostInteractions {
  *  tools. */
 export type StartInput = typeof StartRequestSchema.Type & {
   /** Tools for this run only, made with `defineTool`: offered whatever the
-   *  run declares. A resume needs the same tools passed again. */
-  readonly runTools?: readonly ITool[];
+   *  run declares, and served the services a plugin's tools are. A resume
+   *  needs the same tools passed again. */
+  readonly runTools?: readonly ITool<Error, PluginToolServices>[];
 };
 
 /** What a resume takes besides the run's id: the same custom tools the

@@ -67,17 +67,19 @@ const CLAUDE_TOOLS: Readonly<
             : undefined,
       };
     },
-    back: ({ file_path, offset, limit }, issued) => ({
-      ...issued,
-      path: file_path,
-      range:
-        typeof offset === 'number'
-          ? {
-              start: offset,
-              end: typeof limit === 'number' ? offset + limit - 1 : null,
-            }
-          : null,
-    }),
+    back: ({ file_path, offset, limit }, issued) => {
+      const start = typeof offset === 'number' ? offset : 1;
+      return {
+        ...issued,
+        path: file_path,
+        range:
+          typeof limit === 'number'
+            ? { start, end: start + limit - 1 }
+            : typeof offset === 'number'
+              ? { start, end: null }
+              : null,
+      };
+    },
   },
   write_file: {
     name: 'Write',

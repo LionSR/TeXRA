@@ -47,7 +47,17 @@ const REQUEST: TurnRequest = {
   })),
 };
 
-function initial() {
+const CACHED_USAGE = {
+  input_tokens: 10,
+  output_tokens: 1,
+  cache_read_input_tokens: 20,
+  cache_creation_input_tokens: 30,
+  cache_creation: {
+    ephemeral_5m_input_tokens: 11,
+    ephemeral_1h_input_tokens: 19,
+  },
+};
+function initial(usage: object = CACHED_USAGE) {
   return {
     type: 'message_start',
     message: {
@@ -60,16 +70,7 @@ function initial() {
       stop_sequence: null,
       stop_details: null,
       container: null,
-      usage: {
-        input_tokens: 10,
-        output_tokens: 1,
-        cache_read_input_tokens: 20,
-        cache_creation_input_tokens: 30,
-        cache_creation: {
-          ephemeral_5m_input_tokens: 11,
-          ephemeral_1h_input_tokens: 19,
-        },
-      },
+      usage,
     },
   };
 }
@@ -236,6 +237,23 @@ describe('canonical Anthropic Messages protocol', () => {
         kind: 'provider-rejection',
         retryable: false,
         usage: { outputTokens: 11 },
+      });
+    }),
+  );
+
+  it.effect('counts the input of an endpoint without cache counters', () =>
+    Effect.gen(function* () {
+      fetchModel.mockImplementation(async () =>
+        response([initial({ input_tokens: 10 }), ...terminal()]),
+      );
+      const configured = yield* model();
+      const prepared = yield* configured.prepareTurn(REQUEST);
+      assert(prepared.mode === 'foreground');
+      const result = yield* completedTurn(configured.streamTurn(prepared));
+      expect(result.usage).toMatchObject({
+        inputTokens: 12,
+        cachedInputTokens: 0,
+        totalTokens: 23,
       });
     }),
   );

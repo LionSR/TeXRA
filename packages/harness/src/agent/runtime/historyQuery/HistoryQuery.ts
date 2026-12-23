@@ -8,10 +8,11 @@
  * stored row's encoding.
  *
  * The store is a child process (`childSource.ts`), started on the first
- * query and closed with the session's scope. Each query first feeds it the
- * call rows committed since the last one. Queries run one at a time; a
- * query past its deadline, or one whose caller is interrupted, kills the
- * process, and the next query rebuilds the store from the start.
+ * query and closed once none has come for a while, or with the session's
+ * scope. Each query first feeds it the call rows committed since the last one
+ * and lists the runs anew. Queries run one at a time; a query past its
+ * deadline, or one whose caller is interrupted, kills the process, and the
+ * next query rebuilds the store from the start.
  */
 import {
   HashMap,
@@ -21,7 +22,6 @@ import {
   Schema,
   type Scope,
   RcRef,
-  Duration,
   Semaphore,
   Stream,
 } from 'effect';
@@ -40,6 +40,8 @@ import {
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { turnText } from '@shared/session/runFacts';
+import { runViewOf, type SessionListing } from '@shared/session/sessionView';
 import { followUpDisplay } from '@shared/subagentFollowup';
 
 import {
@@ -52,18 +54,20 @@ import {
   request,
   type HistoryCell,
   type HistoryPage,
+  type Store,
 } from './childSource';
 import {
   cutJson,
   cutText,
-  runWrites,
-  type CallPositions,
+  runWrite,
   statementRejection,
   type HistoryWrite,
 } from './views';
 
 const CHANNEL = 'HistoryQuery';
 const QUERY_DEADLINE = '5 seconds';
+/** How long the process outlives a query: it holds a copy of the history. */
+const STORE_IDLE = '5 minutes';
 /** Rows one query returns; the page says when more exist. */
 export const HISTORY_QUERY_ROW_CAP = 200;
 /** Serialized page ceiling before a result leaves the query process. */
@@ -116,13 +120,13 @@ const modelEnd = (
 /** The writes one `model.message` row makes: a request sent or ended, and
  *  the tool calls a response or a hand-down issues. */
 function modelWrites(
-  calls: CallPositions,
+  store: Store,
   runId: RunId,
   { payload: p }: ModelMessage,
   at: string,
 ): HistoryWrite[] {
   const issue = ({ logId, callId, toolName }: DispatchFacts, input: string) =>
-    toolCall(calls, logId, {
+    toolCall(store, logId, {
       run_id: runId,
       call_id: callId,
       script_call_id: null,
@@ -132,15 +136,17 @@ function modelWrites(
     });
   switch (p.kind) {
     case 'accepted':
-      return [modelAttempt(runId, at, p.invocation, p.origin.requestedModel)];
+      return [
+        modelAttempt(
+          runId,
+          at,
+          p.invocation,
+          p.operation.origin.requestedModel,
+        ),
+      ];
     case 'retired':
       return [modelEnd(runId, at, p.invocation, 'retired', {})];
     case 'response': {
-      const parts = p.turn.content;
-      const text = parts
-        .flatMap((part) => (part.kind === 'message' ? part.content : []))
-        .map((part) => part.text)
-        .join('');
       return [
         // A background request's accepted row opened it already.
         modelAttempt(
@@ -150,12 +156,12 @@ function modelWrites(
           p.turn.requestedOrigin.requestedModel,
         ),
         modelEnd(runId, at, p.invocation, 'completed', {
-          output: cutText(text),
+          output: cutText(turnText(p.turn)),
           usage: p.usage,
         }),
         ...Arr.zipWith(
           responseCalls(p),
-          parts.filter((part) => part.kind === 'local-call'),
+          p.turn.content.filter((part) => part.kind === 'local-call'),
           (call, part) => issue(call, part.argumentsText),
         ),
       ];
@@ -170,7 +176,7 @@ function modelWrites(
 
 /** The write that issues a call at the next position, under its card. */
 function toolCall(
-  calls: CallPositions,
+  store: Store,
   /** The card the call opens; null for a script's host function. */
   card: string | null,
   call: Omit<
@@ -178,28 +184,27 @@ function toolCall(
     'position'
   >,
 ): HistoryWrite {
-  calls.last += 1;
+  store.position += 1;
   if (card !== null) {
-    let cards = calls.byRun.get(call.run_id);
-    if (!cards) {
-      cards = new Map();
-      calls.byRun.set(call.run_id, cards);
-    }
-    cards.set(card, calls.last);
+    const cards = store.cards.get(call.run_id) ?? new Map<string, number>();
+    store.cards.set(call.run_id, cards.set(card, store.position));
   }
-  return { statement: 'toolCall', params: { position: calls.last, ...call } };
+  return {
+    statement: 'toolCall',
+    params: { position: store.position, ...call },
+  };
 }
 
-/** The writes one row makes, from its decoded payload; `calls` places each
+/** The writes one row makes, from its decoded payload; `store` places each
  *  issued call. */
-function rowWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
+function rowWrites(store: Store, row: SessionRow): HistoryWrite[] {
   const runId = row.aggregateId;
   const at = new Date(row.at).toISOString();
-  if (row.type === 'model.message') return modelWrites(calls, runId, row, at);
+  if (row.type === 'model.message') return modelWrites(store, runId, row, at);
   if (row.type === 'script.call') {
     const { callId, scriptCallId, toolName, input, logId } = row.payload;
     return [
-      toolCall(calls, logId, {
+      toolCall(store, logId, {
         run_id: runId,
         call_id: callId,
         script_call_id: scriptCallId,
@@ -277,6 +282,34 @@ function rowWrites(calls: CallPositions, row: SessionRow): HistoryWrite[] {
   throw new Error(`Unexpected history row ${row.type}`);
 }
 
+/** The writes that list `runs` whole, each under the call that launched it. */
+const runWrites = (store: Store, runs: SessionListing['runs']) =>
+  Stream.fromIterable(HashMap.values(runs)).pipe(
+    Stream.map((run) =>
+      runWrite(
+        run,
+        run.parentId === null || run.launch?.card == null
+          ? null
+          : (store.cards.get(run.parentId)?.get(run.launch.card) ?? null),
+      ),
+    ),
+    Stream.prepend<HistoryWrite>([{ statement: 'clearRuns', params: {} }]),
+  );
+
+/** Whether a run the store holds is gone, or another took its id. A database
+ *  cleared since restarts its commits below the store's. */
+const lostRuns = (
+  held: Store['view'],
+  now: SessionListing,
+  cursor: number,
+): boolean =>
+  held !== undefined &&
+  (cursor < held.cursor ||
+    HashMap.some(
+      held.runs,
+      (run, id) => runViewOf(now, id)?.createdAt !== run.createdAt,
+    ));
+
 /** The session's history query (`executions` `query`): one read over the
  *  session's display rows and runs as of the call, in a store closed with
  *  the session. */
@@ -292,7 +325,6 @@ export class HistoryQuery extends Context.Service<
     >;
   }
 >()('@texra-ai/worldline/session/HistoryQuery') {
-  /** The query process starts with the first read and closes with the session. */
   static readonly make: Effect.Effect<
     HistoryQuery['Service'],
     never,
@@ -303,7 +335,7 @@ export class HistoryQuery extends Context.Service<
     const spawner = yield* ChildProcessSpawner;
     const active = yield* RcRef.make({
       acquire: spawnQueryStore(spawner),
-      idleTimeToLive: Duration.infinity,
+      idleTimeToLive: STORE_IDLE,
     });
     const lane = yield* Semaphore.make(1);
 
@@ -320,33 +352,20 @@ export class HistoryQuery extends Context.Service<
       // a run whose title and status have not changed.
       const { listing, cursor } = yield* views.reader.applied(log.now());
       const { runs, local } = listing;
-      // A cleared database restarts its commits below what the store holds.
       const current = yield* RcRef.get(active);
-      const store =
-        current.view && cursor < current.view.cursor
-          ? yield* discard('the session database was cleared').pipe(
-              Effect.andThen(RcRef.get(active)),
-            )
-          : current;
+      const store = lostRuns(current.view, listing, cursor)
+        ? yield* Effect.andThen(RcRef.invalidate(active), RcRef.get(active))
+        : current;
       // Run status can change without a commit when a holder comes or
       // goes. Streaming text and transcript selections have no SQL column.
-      const previous = store.view;
-      if (!previous || cursor !== previous.cursor || local !== previous.local) {
-        const next = { runs, local, cursor };
-        const from = previous?.cursor ?? 0;
-        const changes = runWrites(
-          next,
-          store,
-          previous && log.recentRows(from, cursor),
-        );
-        const calls =
-          from === cursor ? Stream.empty : log.queryRows(from, cursor);
-        yield* calls.pipe(
+      const held = store.view;
+      if (cursor !== held?.cursor || local !== held.local) {
+        yield* log.queryRows(held?.cursor ?? 0, cursor).pipe(
           Stream.filter((row) => HashMap.has(runs, row.aggregateId)),
-          Stream.map((row) => rowWrites(store.calls, row)),
+          Stream.map((row) => rowWrites(store, row)),
           Stream.flattenIterable,
-          Stream.prepend(changes.removals),
-          Stream.concat(Stream.fromIterable(changes.updates())),
+          // A run names its launching call by position, so the calls go first.
+          Stream.concat(Stream.suspend(() => runWrites(store, runs))),
           Stream.rechunk(APPEND_OPS),
           Stream.runForEachArray((ops) =>
             request(store, { kind: 'append', ops }).pipe(
@@ -354,7 +373,7 @@ export class HistoryQuery extends Context.Service<
             ),
           ),
         );
-        store.view = next;
+        store.view = { runs, local, cursor };
       }
       const reply = yield* request(store, {
         kind: 'query',

@@ -28,7 +28,7 @@ import {
 
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import type { AgentTrace } from './AgentTrace';
+import type { AgentTrace } from '@shared/session/agentTrace';
 
 // ─── Error / progress / internal ────────────────────────────────────────
 
@@ -66,7 +66,6 @@ const COMPACTION_ACTIVITY_LOG_TEXT: Record<
   started: 'Compacting conversation context',
   completed: 'Conversation context compaction completed',
   failed: 'Conversation context compaction failed',
-  cancelled: 'Conversation context compaction cancelled',
   skipped: 'Conversation context compaction skipped',
 };
 

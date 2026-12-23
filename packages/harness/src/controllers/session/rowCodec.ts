@@ -7,8 +7,8 @@
  *
  * - **Versions.** A row is written and read at its kind's version
  *   (`ROW_KINDS`). A row this build cannot read (a kind it lacks, another
- *   version, a shape that does not decode) is skipped, and says why: no row
- *   refuses its run or the store.
+ *   version, a shape that does not decode) is skipped, and says why. What
+ *   that costs its run is stated beside `ROW_KINDS`.
  * - **Blobs.** A payload string of 4096+ characters is stored once per store,
  *   zstd of its JSON encoding (lone surrogates survive) under that text's
  *   sha256; the row keeps `{"$b": digest}` (a payload's own `$b` key is
@@ -25,6 +25,7 @@
 import { constants, zstdCompressSync } from 'node:zlib';
 import stableStringify from 'safe-stable-stringify';
 import { Predicate, Result, Schema, Struct } from 'effect';
+import { TurnResultSchema } from '@texra-ai/llm';
 import { truncateSummary } from '@utils/text/stringUtils';
 import {
   ROW_KINDS,
@@ -37,7 +38,6 @@ import {
   RunEndRowSchema,
   SessionRowDraftSchema,
   SessionRowSchema,
-  StoredTurnSchema,
   Sha256Schema,
   unavailableFactReason,
   type RunId,
@@ -258,7 +258,7 @@ const jsonObject = Schema.decodeUnknownSync(Schema.JsonObject);
 const readText = Schema.decodeUnknownSync(Schema.String);
 const readDigest = Schema.decodeUnknownSync(Sha256Schema);
 const readEvent = Schema.decodeUnknownResult(SessionRowSchema);
-const readContent = Schema.decodeUnknownSync(StoredTurnSchema.fields.content);
+const readContent = Schema.decodeUnknownSync(TurnResultSchema.fields.content);
 
 /** `data`, its references inflated from `blobs` (one that does not read
  *  throws why) and its escaped keys restored. */

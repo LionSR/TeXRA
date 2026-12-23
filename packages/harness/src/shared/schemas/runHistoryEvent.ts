@@ -15,17 +15,13 @@
  * module needs no import from `sessionEvent.ts` (which imports it).
  */
 import { Array as Arr, Schema, Struct } from 'effect';
+import { RemoteOperationSchema, TurnResultSchema } from '@texra-ai/llm';
 
 import { ModelFailureSchema } from './errors';
 import { Sha256Schema } from './identifiers';
 import { RunInputSchema } from './runInput';
 import { TokenUsageStatsSchema } from './usage';
-import {
-  StoredMessageSchema,
-  StoredOperationSchema,
-  StoredOriginSchema,
-  StoredTurnSchema,
-} from './storedTurn';
+import { HistoryMessageSchema } from './historyMessage';
 import {
   FinishedAttachmentSchema,
   FinishedToolResultSchema,
@@ -51,14 +47,6 @@ const InvocationRefSchema = Schema.Struct({
   attempt: PositiveIntSchema,
 });
 export type InvocationRef = typeof InvocationRefSchema.Type;
-
-/** The context blob selected for this send. Without a continuation the
- *  provider gets the full history even when the blob is unchanged. */
-const SentRequestSchema = Schema.Struct({
-  request: Sha256Schema,
-  unchained: Schema.optionalKey(Schema.Literal(true)),
-});
-export type SentRequest = typeof SentRequestSchema.Type;
 
 /** The canonical call key: `providerCallId`, never null, so a completed
  *  turn cannot carry a call without an identity. */
@@ -127,16 +115,15 @@ export type DispatchFacts = typeof DispatchFactsSchema.Type;
 
 export const ModelMessagePayloadSchema = Schema.Union([
   /** The commit barrier: the accepted remote operation, committed before
-   *  `observe` is called, with the request it was submitted as, which a
-   *  resume observes it under. `deadlineAtMs` is the limit accepted with the
-   *  submission, never one recomputed from current settings; the package
-   *  produces neither it nor an attempt, so both ride the envelope. */
+   *  `observe` is called. A resume observes it under the `controls` it was
+   *  submitted with (tool choice, output limit, storage and the others the
+   *  binding resolved) and under `deadlineAtMs`, never under what current
+   *  settings would resolve. */
   Schema.Struct({
     kind: Schema.Literal('accepted'),
     invocation: InvocationRefSchema,
-    ...SentRequestSchema.fields,
-    origin: StoredOriginSchema,
-    operation: StoredOperationSchema,
+    controls: Schema.Json,
+    operation: RemoteOperationSchema,
     deadlineAtMs: PositiveIntSchema,
   }),
   /** The accepted operation is not observed again: a user stop cancelled
@@ -149,20 +136,12 @@ export const ModelMessagePayloadSchema = Schema.Union([
   }),
   /**
    * A completed provider turn, committed once and reused after restart.
-   * `turn` is the storage-owned `StoredTurnSchema`: ordered content, the
-   * complete call list, finish reason and observed token counts, with its
-   * signatures, encrypted reasoning, native evidence and continuation kept
-   * as opaque provider evidence.
    */
   Schema.Struct({
     kind: Schema.Literal('response'),
     responseId: ResponseIdSchema,
     invocation: InvocationRefSchema,
-    /** A direct answer names its request here. For an observed job the
-     *  matching `accepted` row already names it. The origin of a direct
-     *  answer is `turn.requestedOrigin`. */
-    sent: Schema.optionalKey(SentRequestSchema),
-    turn: StoredTurnSchema,
+    turn: TurnResultSchema,
     calls: Schema.Array(CallDispatchSchema),
     /**
      * The run's priced usage for this turn, stamped by the writer at append
@@ -198,7 +177,7 @@ export const ModelMessagePayloadSchema = Schema.Union([
    */
   Schema.Struct({
     kind: Schema.Literal('append'),
-    messages: Schema.Array(StoredMessageSchema).check(Schema.isMinLength(1)),
+    messages: Schema.Array(HistoryMessageSchema).check(Schema.isMinLength(1)),
     sourceResponse: Schema.NullOr(ResponseIdSchema),
     input: Schema.optional(RunInputSchema),
     reason: Schema.optional(Schema.Literal('final-tool')),
@@ -207,27 +186,15 @@ export const ModelMessagePayloadSchema = Schema.Union([
   Schema.makeFilter((p) => {
     if (p.kind !== 'response') return;
     const local = p.turn.content.filter((part) => part.kind === 'local-call');
-    if (local.length !== p.calls.length) {
-      return {
-        path: ['calls'],
-        issue:
-          'Every local call of the response has exactly one dispatch fact.',
-      };
-    }
-    const ids = new Set(local.map((part) => part.providerCallId));
-    if (ids.size !== local.length) {
-      return { path: ['turn', 'content'], issue: 'Duplicate call id.' };
-    }
-    return undefined;
+    if (local.length === p.calls.length) return;
+    return {
+      path: ['calls'],
+      issue: 'Every local call of the response has exactly one dispatch fact.',
+    };
   }),
 );
-
-/** A turn's local-call part, as far as its dispatch facts read it. */
-interface LocalCallPart {
-  readonly kind: 'local-call';
-  readonly providerCallId: string;
-  readonly name: string;
-}
+/** A `model.message` row's payload ({@link ModelMessagePayloadSchema}). */
+export type ModelMessagePayload = typeof ModelMessagePayloadSchema.Type;
 
 /** The dispatch facts of a response's calls, in content order: each
  *  local-call part's id and tool with what the row stamped for it, which
@@ -235,16 +202,12 @@ interface LocalCallPart {
 export const responseCalls = ({
   turn,
   calls,
-}: {
-  readonly turn: {
-    readonly content: readonly ({ readonly kind: string } | LocalCallPart)[];
-  };
-  readonly calls: readonly CallDispatch[];
-}): readonly DispatchFacts[] =>
+}: Pick<
+  Extract<ModelMessagePayload, { kind: 'response' }>,
+  'turn' | 'calls'
+>): readonly DispatchFacts[] =>
   Arr.zipWith(
-    turn.content.filter(
-      (part): part is LocalCallPart => part.kind === 'local-call',
-    ),
+    turn.content.filter((part) => part.kind === 'local-call'),
     calls,
     (part, stamped) => ({
       callId: part.providerCallId,
@@ -293,17 +256,17 @@ export const ContextEditPayloadSchema = Schema.Union([
     cause: Schema.Literal('compaction'),
     trigger: Schema.Literals(['context-limit', 'user', 'overflow']),
     range: EditRangeSchema,
-    messages: Schema.Array(StoredMessageSchema),
+    messages: Schema.Array(HistoryMessageSchema),
     usage: Schema.NullOr(TokenUsageStatsSchema),
   }),
   Schema.Struct({
     cause: Schema.Literal('edit'),
     range: EditRangeSchema,
-    messages: Schema.Array(StoredMessageSchema),
+    messages: Schema.Array(HistoryMessageSchema),
   }),
   Schema.Struct({
     cause: Schema.Literal('fork'),
-    messages: Schema.Array(StoredMessageSchema),
+    messages: Schema.Array(HistoryMessageSchema),
     input: RunInputSchema,
   }),
 ]);

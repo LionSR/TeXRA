@@ -66,7 +66,7 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
     const agent = name && codingAgent(name);
     const [option] = agent
       ? []
-      : yield* loadModelOptions(context.stores, [model]);
+      : yield* loadModelOptions(context.cliContext.config, [model]);
     appendLocalNotice(
       formatCliSessionStatus(view, run, {
         agent: meta.chat.label,

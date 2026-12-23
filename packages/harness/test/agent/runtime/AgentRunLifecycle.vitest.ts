@@ -24,7 +24,7 @@ import { endRun } from '@agent/runtime/AgentRunLifecycle';
 import { type RunReport } from '@agent/runtime/childDelivery';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { SessionLog } from '@shared/session/runHistory';
 import { startAwaited } from '@test/support/runHandleFixtures';
 import {
@@ -32,6 +32,7 @@ import {
   publishTestRunStart,
 } from '@test/support/sessionTestUtils';
 import {
+  isolatedTestSession,
   SessionGraph,
   testSessionHandle,
   TestSession,
@@ -52,25 +53,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A run of the file's session, with its launch context. */
-const lifecycleFixture = (agent = 'test-agent') =>
-  Effect.flatMap(testSessionHandle, (session) => {
-    const runId = generateRunId();
-    const ctx = testLaunch(runId, {
-      env: { roots: Context.get(session, SessionRoots), cwd: undefined },
-      config: Schema.decodeUnknownSync(AgentConfigSchema)({
-        label: agent,
-        model: 'test-model',
-      }),
-    });
-    // A run is registered before its lifecycle runs: an activation commits
-    // onto the run's rows.
-    return Effect.as(publishTestRunStart(session, runId), {
-      runId,
-      ctx,
-      session,
-    });
+/** A run of `session`, with its launch context. */
+const lifecycleFixture = (session: Context.Context<SessionServices>) => {
+  const runId = generateRunId();
+  const ctx = testLaunch(runId, {
+    env: { roots: Context.get(session, SessionRoots), cwd: undefined },
+    config: Schema.decodeUnknownSync(AgentConfigSchema)({
+      label: 'test-agent',
+      model: 'test-model',
+    }),
   });
+  // A run is registered before its lifecycle runs: an activation commits
+  // onto the run's rows.
+  return Effect.as(publishTestRunStart(session, runId), { runId, ctx });
+};
 
 /** The launching run a subagent fixture names as its parent edge. */
 const PARENT_RUN_ID = Schema.decodeUnknownSync(RunIdSchema)('aa0001');
@@ -112,9 +108,10 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
       Effect.gen(function* () {
         // The window a stop could once fall into: the run has returned and
         // its own end is parked at the persist await. The terminal is
-        // uninterruptible, so the stop its launch takes lands after the end
-        // the run reported.
-        const { runId, ctx, session } = yield* lifecycleFixture();
+        // uninterruptible, so an interruption lands after the end the run
+        // reported. The session is the case's own, which it closes.
+        const session = yield* isolatedTestSession();
+        const { runId, ctx } = yield* lifecycleFixture(session);
         const parked = yield* parkTerminal(session);
 
         const running = yield* Effect.forkChild(
@@ -144,15 +141,12 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
           ),
         );
         // The run reached its own terminal and parked before its persist,
-        // which is the window the stop below has to land in.
+        // which is the window the interruption below has to land in.
         yield* Deferred.await(parked.started);
 
-        // The stop a launch takes when its caller lets go: the fiber's
-        // interruption, writing nothing (a `stop` would queue its row behind
-        // the parked persist and land after it).
-        expect(yield* Context.get(session, RunRegistry).interrupt(runId)).toBe(
-          true,
-        );
+        // A closing session interrupts the fiber and writes nothing (a stop
+        // would queue its row behind the parked persist and land after it).
+        yield* Context.get(session, RunRegistry).interruptAll;
 
         yield* Deferred.succeed(parked.release, undefined);
         yield* Fiber.await(running);
@@ -166,7 +160,8 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
     'reports a root run that dies to the run whose message it took as work',
     () =>
       Effect.gen(function* () {
-        const { runId, ctx, session } = yield* lifecycleFixture();
+        const session = yield* testSessionHandle;
+        const { runId, ctx } = yield* lifecycleFixture(session);
         const asker = yield* publishTestRunStart(session);
         const sender = yield* Context.get(session, SessionLog).facts(asker);
         // The root took another run's message as a turn's work.

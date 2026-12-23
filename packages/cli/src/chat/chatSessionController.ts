@@ -100,7 +100,7 @@ import {
   type InputDraft,
 } from './tui/input/draftAttachments';
 import type { ModelConnection } from './tui/modelConnection';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
 // ---------------------------------------------------------------------------
 // Controller
@@ -204,9 +204,8 @@ interface ChatSessionControllerInit {
   readonly untilShutdown: ScopeRunner;
 
   readonly cwd: string;
-  /** The setting slots, threaded from the `CliPlatformServices` the chat
-   *  entry point already holds rather than looked up again here. */
-  readonly stores: SettingsStores;
+  /** The settings a run's model is chosen under. */
+  readonly config: ConfigProvider;
   /** The process runtime, for a stop alone: Ctrl-C asks for one, and a
    *  second Ctrl-C leaves the process at once, closing the shutdown scope
    *  before a fiber it held could land the request. */
@@ -242,7 +241,7 @@ export function createChatSessionController(
     chat,
     untilShutdown,
     cwd,
-    stores,
+    config,
     runtime,
     draft,
     modelConnection,
@@ -422,13 +421,9 @@ export function createChatSessionController(
         );
         const launch = Effect.gen(function* () {
           const config = yield* prepared;
-          // Each chat round mints a fresh root run id, so bash/tool-edit/
-          // super-YOLO bypass, which is keyed per stream, would otherwise
-          // reset every round even though the user is continuing the same
-          // conversation. The new round continues the previous one, so bypass
-          // resolution falls through to whatever the prior round had, unless
-          // this round sets its own explicit value. A launch that fails is
-          // shown by the run actions.
+          // Each chat round is a fresh root run, and a grant is its run's, so
+          // the round names the one it continues and starts with its grants
+          // (`rootRun`). A launch that fails is shown by the run actions.
           const run = yield* runActions.runValidated(config, {
             runId,
             externalAgent: sessionMetaSignal.get().externalAgent,
@@ -491,7 +486,7 @@ export function createChatSessionController(
         // The run keeps its model, so one that cannot run is said here with
         // what to do, as `texra resume` says it.
         if (!runCodingAgent(setup.identity))
-          yield* selectChatModel(stores, {
+          yield* selectChatModel(config, {
             model: setup.config.model,
             reason: 'explicit-override',
           });
@@ -625,7 +620,7 @@ export function createChatSessionController(
         const meta = sessionMetaSignal.get();
         const selection = meta.externalAgent
           ? meta
-          : yield* selectChatModel(stores, {
+          : yield* selectChatModel(config, {
               model: meta.model,
               reason: meta.modelSource,
             });

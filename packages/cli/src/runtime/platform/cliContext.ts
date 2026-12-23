@@ -360,8 +360,7 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
         configWarnings,
       ));
     const approvalPolicy =
-      requestedApprovalPolicy ??
-      Settings.getConfig(config, APPROVAL_POLICY_SETTING);
+      requestedApprovalPolicy ?? Settings.get(config, APPROVAL_POLICY_SETTING);
     const outputFormat: CliOutputFormat =
       init.globalArgs.outputFormat ??
       (yield* pickEnv(
@@ -370,7 +369,7 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
           Schema.is(CliOutputFormatSchema)(format) ? format : undefined,
         configWarnings,
       )) ??
-      Settings.getConfig(config, CLI_OUTPUT_FORMAT_SETTING);
+      Settings.get(config, CLI_OUTPUT_FORMAT_SETTING);
     let minimumLogLevel: LogLevel.LogLevel = 'Warn';
     if (init.globalArgs.quiet) minimumLogLevel = 'None';
     else if (init.globalArgs.verbose) minimumLogLevel = 'Debug';

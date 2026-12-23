@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { Array as Arr, Result, Schema } from 'effect';
+import { Result, Schema } from 'effect';
 
 import { runViewOf, transcriptOf } from '@shared/session/sessionView';
 import {
@@ -19,14 +19,16 @@ import {
   type RunView,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { runHistoryRows, storedDraft } from '@agent/runtime/providerMessages';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
-import { EMPTY_USAGE, SessionRowSchema } from '@shared/schemas';
+import {
+  EMPTY_USAGE,
+  type SessionRow,
+  SessionRowSchema,
+} from '@shared/schemas';
 import { countChild, emptyRollup } from '@shared/session/sessionView';
 import { makeSessionViewUpdater } from '@shared/session/sessionViewUpdate';
 
-import type { RunHistoryRow } from '@shared/session/historyTurns';
-import { applyRunRows, type RunHistoryDraft } from '@shared/session/runState';
+import { applyRunRows } from '@shared/session/runState';
 
 import { runStart, toolUseTurn } from '@test/support/sessionRows';
 import {
@@ -195,6 +197,31 @@ describe('session view update', () => {
     });
   });
 
+  it('offers the suggested steps again once the queued message is taken back', () => {
+    const log = new Log();
+    const updater = makeSessionViewUpdater();
+    log.emit(ROOT, 0, { ...runStart(ROOT), parent: null });
+    log.emit(ROOT, 1, {
+      type: 'followup.suggested',
+      messages: ['Check the bound.'],
+    });
+    log.emit(ROOT, 2, {
+      type: 'followup.queued',
+      followUpId: 'sent',
+      content: { text: 'Go on.', from: { kind: 'user' } },
+    });
+    const queued = updater.apply(log.events.map(tail)).view;
+    expect(runView(queued, ROOT).suggestedFollowUps).toEqual([]);
+    const dropped = log.emit(ROOT, 3, {
+      type: 'followup.consumed',
+      followUpId: 'sent',
+      disposition: 'dropped',
+    });
+    expect(
+      runView(updater.apply(tail(dropped)).view, ROOT).suggestedFollowUps,
+    ).toEqual(['Check the bound.']);
+  });
+
   it('ends the turn of a run whose owner died mid-compaction', () => {
     const log = new Log();
     log.emit(ROOT, T.root, {
@@ -295,30 +322,19 @@ const message = (payload: Record<string, unknown>) => ({
   payload,
 });
 
-/** One committed row, stored and read back through the production boundary. */
+const readRow = Schema.decodeUnknownSync(SessionRowSchema);
+/** One committed row, read through the production boundary. */
 const runHistoryRow = (
   commit: number,
   draft: Record<string, unknown>,
-): RunHistoryRow =>
-  Arr.getUnsafe(
-    Result.getOrThrow(
-      runHistoryRows([
-        Schema.decodeUnknownSync(SessionRowSchema)({
-          // cast: each case writes a run-history draft; the decode around it checks it.
-          ...Result.getOrThrow(
-            storedDraft({
-              aggregateId: RUN_HISTORY_AGGREGATE,
-              ...draft,
-            } as unknown as RunHistoryDraft),
-          ),
-          seq: commit,
-          commit,
-          at: 0,
-        }),
-      ]),
-    ),
-    0,
-  );
+): SessionRow =>
+  readRow({
+    aggregateId: RUN_HISTORY_AGGREGATE,
+    ...draft,
+    seq: commit,
+    commit,
+    at: 0,
+  });
 
 /** The same boundary, asked whether it accepts the draft at all. */
 const rowAccepted = (draft: Record<string, unknown>): boolean =>
@@ -333,7 +349,7 @@ const rowAccepted = (draft: Record<string, unknown>): boolean =>
   );
 
 /** The whole life of one tool-use turn, commit by commit. */
-const TURN_ROWS: readonly RunHistoryRow[] = [
+const TURN_ROWS: readonly SessionRow[] = [
   toolTurn.append,
   position('turn.ready', 0),
   toolTurn.response,

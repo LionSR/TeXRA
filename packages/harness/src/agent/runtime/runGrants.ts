@@ -13,7 +13,7 @@
  * `Approvals`.
  */
 import { Deferred, Effect, Ref } from 'effect';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   ancestry,
   APPROVAL_BYPASS_KINDS,
@@ -125,7 +125,7 @@ export const sessionApprovals = (
       bypass,
       policy: (runId) =>
         runPolicy(
-          Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
+          Settings.get(roots.config, APPROVAL_POLICY_SETTING),
           ancestry(current().listing, runId),
         ),
       change: (runId, edit, except) =>

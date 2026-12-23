@@ -20,17 +20,17 @@ import {
 
 import { UsageLog } from '@texra-ai/worldline/host';
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import { modelInvokerLayer } from '@agent/runtime/ModelInvoker';
 import {
   AgentRun,
   type AgentRunShape,
   type RunLaunch,
 } from '@agent/runtime/run/AgentRun';
-import type { AgentTrace } from '@agent/trace/AgentTrace';
+import type { AgentTrace } from '@shared/session/agentTrace';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';

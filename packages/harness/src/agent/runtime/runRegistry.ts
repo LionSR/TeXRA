@@ -41,7 +41,7 @@ import {
 import { type EndError, stopRun } from '@agent/storage/runLifecycle';
 import { readActivationResult } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import {
   type CommitOrdinal,
@@ -70,8 +70,9 @@ import { SessionEvents } from '@shared/session/sessionEvents';
 import { ensureError } from '@utils/errors/errorMessage';
 import { MachineEnvironmentReady } from '@utils/system/nodeWorkspace';
 
+import { dieOfForeignInterrupt } from './causeReading';
 import type { LiveRun, RunControls } from './runs';
-import type { RunServices } from './ToolServices';
+import type { RunServices } from '@tools/toolServices';
 import type { SessionServices } from './rootLaunch';
 
 const CHANNEL = 'RunRegistry';
@@ -94,10 +95,10 @@ export const LaunchKeys = Context.Reference<Readonly<Record<string, string>>>(
   { defaultValue: () => ({}) },
 );
 
-/** The keys a user's message brought, for the run that existed when it was
- *  accepted. They travel only with the resume that message starts. */
+/** The keys a user's message brought. They serve only a resume that finds
+ *  the message still queued. */
 export interface MessageKeys {
-  readonly createdAt: CommitOrdinal;
+  readonly followUpId: string;
   readonly values: Readonly<Record<string, string>>;
 }
 
@@ -137,7 +138,8 @@ export type Launch<A, O, E> = Effect.Effect<
 >;
 
 /** The registry masks interruption between opening and recording the end.
- *  Only the work itself is interruptible. The end receives every exit. */
+ *  Only the work itself is interruptible. The end receives every exit, whose
+ *  interrupt is always the run's own. */
 export const openedRun = <A, B, E, F>(
   answer: A,
   run: Effect.Effect<B, E, AgentRunServices>,
@@ -147,7 +149,7 @@ export const openedRun = <A, B, E, F>(
   answer,
   controls,
   run: (left: Effect.Effect<void>) =>
-    Effect.interruptible(run).pipe(
+    Effect.interruptible(dieOfForeignInterrupt(run)).pipe(
       Effect.exit,
       Effect.tap(left),
       Effect.flatMap(end),
@@ -308,9 +310,6 @@ interface SessionRuns {
     run: RunId | Pick<RunView, 'id' | 'createdAt'>,
     reason: RunStopReason,
   ) => Effect.Effect<boolean, StopError>;
-  /** Interrupt the current holder without recording a stop. A closing
-   *  session leaves unfinished work available for the next open. */
-  readonly interrupt: (runId: RunId) => Effect.Effect<boolean>;
   /** Delete the listed run and return the ids removed with it. Its creation
    *  commit identifies the exact run the caller saw, even if a later one
    *  reuses its id. A held descendant protects its ancestors. */
@@ -342,9 +341,9 @@ interface SessionRuns {
     never,
     Scope.Scope
   >;
-  /** `id`'s queue received a message, with the keys its client sent. A
-   *  running loop reads its own queue. Any other run is opened once nothing
-   *  here holds it ({@link openWoken}). */
+  /** `id`'s queue received a message, with the keys its client sent. Once
+   *  nothing here holds the run, it is opened for what its queue still has
+   *  ({@link openWoken}). */
   readonly wake: (id: RunId, keys?: MessageKeys) => Effect.Effect<void>;
   /** Wait out `pause` before a run's failed model call is sent again, the
    *  view showing `retry` meanwhile. */
@@ -515,11 +514,6 @@ const makeRuns = Effect.fnUntraced(function* ({
 
   const wake: SessionRuns['wake'] = Effect.fnUntraced(function* (id, keys) {
     if ((yield* TxRef.get(session)) !== 'open') return;
-    const live = yield* liveOf(id);
-    if (live) {
-      const { phase, stop } = yield* TxRef.get(live.state);
-      if (phase === 'running' && stop === null) return;
-    }
     yield* TxHashMap.modifyAt(wakes, id, (asked) =>
       Option.some(keys ?? Option.getOrUndefined(asked)),
     );
@@ -632,14 +626,7 @@ const makeRuns = Effect.fnUntraced(function* ({
         return opened;
       }
       const { controls, run, answer: value } = opened.value;
-      // Its loop reads its own queue from here on. A later activation
-      // cannot use the keys of a message sent during this opening.
-      yield* Effect.tx(
-        Effect.andThen(
-          change(live, { phase: 'running', controls }),
-          TxHashMap.remove(wakes, live.runId),
-        ),
-      );
+      yield* Effect.tx(change(live, { phase: 'running', controls }));
       // A caller can issue a command as soon as the answer wakes it.
       yield* Deferred.succeed(answer, value);
       yield* run(change(live, { phase: 'ending', controls: undefined }));
@@ -728,7 +715,8 @@ const makeRuns = Effect.fnUntraced(function* ({
   }, Effect.tx);
 
   /** A run's last step, whatever its exit. A launcher told the run did not
-   *  open finds the id free. */
+   *  open finds the id free. What an opened run failed with is logged: no
+   *  one need be waiting for it. */
   const leave = Effect.fnUntraced(function* <A, O>(
     live: Live,
     answer: Deferred.Deferred<A, O | LaunchRejection>,
@@ -737,17 +725,22 @@ const makeRuns = Effect.fnUntraced(function* ({
   ) {
     yield* giveUp(live);
     yield* publishHeld;
-    if (!(yield* Deferred.isDone(answer)))
+    const answered = yield* Deferred.isDone(answer);
+    if (!answered)
       yield* Deferred.failCause(answer, yield* notOpened(live.runId, exit));
     // A failure beside a stop is still reported, though the run's outcome
     // reads the stop (`outcomeFromCause`).
     const left = Exit.isSuccess(exit) ? exit.value : exit;
-    yield* Deferred.succeed(
-      drained,
+    const failure =
       Exit.isFailure(left) && !Cause.hasInterruptsOnly(left.cause)
         ? ensureError(left.cause)
-        : undefined,
-    );
+        : undefined;
+    if (answered && failure)
+      yield* logFailure(
+        CHANNEL,
+        `Run ${live.runId} failed as it ended`,
+      )(failure);
+    yield* Deferred.succeed(drained, failure);
   });
 
   const register: SessionRuns['register'] = <A, O, E>(
@@ -1051,11 +1044,6 @@ const makeRuns = Effect.fnUntraced(function* ({
         reason,
         true,
       ),
-    interrupt: Effect.fnUntraced(function* (runId) {
-      const live = yield* liveOf(runId);
-      if (live) yield* interrupt(live);
-      return live !== undefined;
-    }),
     remove,
     withInactiveRun,
     resumeRequest: Effect.fnUntraced(function* (id) {

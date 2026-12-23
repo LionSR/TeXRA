@@ -5,7 +5,6 @@ import { FetchHttpClient } from 'effect/http';
 import { afterEach, describe, expect, vi, type Mock } from 'vitest';
 
 import { effectDiagnosticsLayer, setLogSink } from '@texra-ai/worldline/node';
-import { AppState } from '@texra-ai/worldline/plugins';
 import { UsageLog } from '@texra-ai/worldline/host';
 import { MemoryConfigProvider } from '@platform/defaults/memoryConfigProvider';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -15,7 +14,7 @@ import {
   usageLogLayer,
 } from '@texra/telemetry/UsageLogService';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
-import { FakeHost } from '@test/support/testKernel';
+import { FakeHost, hostAppState } from '@test/support/testKernel';
 import {
   TELEMETRY_ENABLED_SETTING,
   TEXRA_SETTINGS,
@@ -50,7 +49,6 @@ describe('UsageLogService', () => {
    *  runtime disposal, which sends what is still queued and returns once
    *  nothing more can be sent. Its requests go to `fetch`. */
   const startUsageLog = Effect.fnUntraced(function* (fetch: BatchFetch) {
-    const host = yield* FakeHost;
     // A child of the case's scope: a case that fails before `stop` still
     // closes it, so no sender or ticker outlives the case.
     const scope = yield* Scope.fork(yield* Scope.Scope);
@@ -64,7 +62,7 @@ describe('UsageLogService', () => {
             FetchHttpClient.layer.pipe(
               Layer.provide(Layer.succeed(FetchHttpClient.Fetch)(fetch)),
             ),
-            AppState.layer(host.roots.globalState),
+            hostAppState,
           ),
         ),
       ),
@@ -121,7 +119,7 @@ describe('UsageLogService', () => {
       Effect.gen(function* () {
         const host = yield* FakeHost;
         const notice = yield* telemetryNoticeIfDue(host.roots.config).pipe(
-          Effect.provide(AppState.layer(host.roots.globalState)),
+          Effect.provide(hostAppState),
         );
         expect(notice).toContain('"texra.telemetry.enabled": false');
         expect(notice).not.toContain('"telemetry.enabled": false');

@@ -64,7 +64,11 @@ import {
   databaseLayer,
   STORE_HELD_MESSAGE,
 } from '@controllers/session/databaseLayer';
-import { runStateAppend, SessionViewAccess } from '@shared/session/runHistory';
+import {
+  runStateAppend,
+  SessionViewAccess,
+  unusableRows,
+} from '@shared/session/runHistory';
 import { SessionRowSchema } from '@shared/schemas';
 import { Database } from '@shared/session/database';
 import { SessionEvents, type Append } from '@shared/session/sessionEvents';
@@ -648,16 +652,12 @@ describe('the session event table and its one publisher', () => {
             db.reads.facts(runStartRow.aggregateId),
           ).pipe(Effect.provide(substrate(storage))),
         ).not.toBeNull();
-        // So does the run's history: every row but the one skipped.
+        // The run's history does not: a resume would go on without the row.
         yield* corrupt(3, '{}');
-        const commits = yield* Effect.flatMap(Database, (db) =>
+        const failure = yield* Effect.flatMap(Database, (db) =>
           db.reads.rows(runStartRow.aggregateId, ROW_TYPES),
-        ).pipe(
-          Effect.map((rows) => rows.map((row) => row.commit)),
-          Effect.provide(substrate(storage)),
-        );
-        expect(commits).toContain(1);
-        expect(commits).not.toContain(3);
+        ).pipe(Effect.flip, Effect.provide(substrate(storage)));
+        expect(unusableRows(failure)).toBe(true);
         // A fresh session lists both runs, neither marked: the run with the
         // skipped rows offers what any idle run offers, not only deletion.
         yield* Effect.gen(function* () {
@@ -693,6 +693,37 @@ describe('the session event table and its one publisher', () => {
           Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
           Effect.scoped,
         );
+      });
+    },
+  );
+
+  it.effect(
+    'asks for everything when it cannot read the grants a person set last',
+    () => {
+      const storage = workspace();
+      const grants = (value: 'on' | 'off'): SessionRowDraft => ({
+        type: 'approval.policy',
+        aggregateId: RUN,
+        snapshot: { own: { bash: value, toolEdit: value, all: value } },
+      });
+      return Effect.gen(function* () {
+        yield* Effect.flatMap(Database, (db) =>
+          db.appendAll([runStartRow, grants('on'), grants('off')]),
+        ).pipe(Effect.provide(substrate(storage)));
+        // The later row is of a version this build does not read, and the
+        // listing is rebuilt without it, as after an upgrade.
+        execOn(
+          storage,
+          `UPDATE event SET version = 1 WHERE "commit" = 3;
+           DELETE FROM projection_state;`,
+        );
+        const facts = yield* Effect.flatMap(Database, (db) =>
+          db.reads.facts(RUN),
+        ).pipe(Effect.provide(substrate(storage)));
+        expect(facts?.grants).toEqual({
+          own: { bash: 'off', toolEdit: 'off', all: 'off' },
+          limit: 'ask',
+        });
       });
     },
   );
@@ -916,9 +947,11 @@ describe('the session event table and its one publisher', () => {
         );
         yield* Effect.gen(function* () {
           const fresh = yield* Database;
-          // A row whose blob no longer reads is skipped; the rest read.
-          const rows = yield* fresh.reads.rows(OLDER, ROW_TYPES);
-          expect(rows.some((row) => row.type === 'tool.start')).toBe(false);
+          // The history that holds a row whose blob no longer reads fails.
+          const failure = yield* Effect.flip(
+            fresh.reads.rows(OLDER, ROW_TYPES),
+          );
+          expect(unusableRows(failure)).toBe(true);
           yield* remove(OLDER);
           expect(yield* count('blob')).toBe(0);
         }).pipe(Effect.provide(opened));

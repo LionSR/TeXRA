@@ -195,12 +195,7 @@ const startCommand = cliCommand('start', {
     const requested = context.requestedApprovalPolicy;
     const model =
       agent?.model ??
-      (yield* selectCliRunModel(
-        context,
-        modelOverride,
-        'chat',
-        services.roots,
-      ));
+      (yield* selectCliRunModel(context, modelOverride, 'chat'));
     const payload: AgentConfigPayload = {
       ...(agent?.chat ?? entryAgent()),
       model,

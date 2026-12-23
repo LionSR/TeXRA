@@ -18,7 +18,6 @@ import {
   Effect,
   Exit,
   FileSystem,
-  Layer,
   Scope,
   Semaphore,
   Stream,
@@ -28,7 +27,6 @@ import type { Session, WorkspaceRoots } from '@texra-ai/worldline';
 import {
   presenterOn,
   presentRunFailure,
-  sessionFsLayer,
   workspaceEnvironmentLayer,
   type ProcessServices,
   setReasoningLevel,
@@ -40,9 +38,9 @@ import {
 } from '@texra-ai/worldline/node';
 import {
   AppSignals,
+  AppState,
   Secrets,
   Settings,
-  WorkspaceFs,
   buildDiffHunks,
   countLineChanges,
   runDirUnder,
@@ -318,6 +316,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   const secrets = yield* Secrets;
   // The packaged trace-viewer bundle a transcript export embeds.
   const resourcesRoot = yield* ResourcesRoot;
+  const appState = yield* AppState;
   // A notice's buttons run the verbs the window's requests run. The session
   // forks a notice outside any request, so the key store the set-key verb
   // reads is handed over here.
@@ -332,7 +331,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         .pipe(
           Effect.tapError((failed) => host.notify('error', failed.message)),
         ),
-    globalState: roots.globalState,
+    state: appState,
   });
   // The pages the window's runs asked it to draw, by the id each answer names.
   const looks = new Map<string, Deferred.Deferred<PageReport>>();
@@ -396,8 +395,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   });
   yield* Effect.forkScoped(toolEditApprovals.follow);
 
-  const files = sessionFsLayer(roots);
-  const requestLayer = Layer.merge(files, env);
   const runActions = createHostRunActions({
     // A run this window started is in the window's view before it is in a
     // surface's, whose frames are cut from the session after it: each
@@ -445,9 +442,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       bridge.surfaceAction({ kind: 'select', runId: live.id });
       return;
     }
-    const model = yield* resolveSetupLaunchModel(roots);
+    const model = yield* resolveSetupLaunchModel(roots.config);
     if (model === null) {
-      yield* setOnboardingDeclined(roots.globalState, false);
+      yield* setOnboardingDeclined(appState, false);
       yield* host.runs.showRunView();
       bridge.surfaceAction({ kind: 'selectNew' });
       return;
@@ -492,8 +489,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     request: HostCommand,
     owner: Scope.Scope,
   ): Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices> {
-    // The editor only needs the rooted filesystem. Listing folders and
-    // reading or saving files need no synchronous read of the project's .env.
+    // The requests answered here need no synchronous read of the project's
+    // .env: a listing, a read, a save.
     if (request.kind === 'readMedia')
       return session.readMedia(request.media).pipe(
         Effect.map((base64) => ({
@@ -509,9 +506,10 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         return done;
       });
     if (request.kind === 'workspaceFile')
-      return Effect.provide(
-        answerWorkspaceFile(request.action, runs.writeFile),
-        files,
+      return answerWorkspaceFile(
+        roots.workspace,
+        request.action,
+        runs.writeFile,
       );
     if (request.kind === 'readJobResult')
       return Effect.gen(function* () {
@@ -547,9 +545,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     // session's workspace.
     const absolutePathOf = Effect.fnUntraced(function* (file: string) {
       if (path.isAbsolute(file)) return file;
-      return yield* (yield* WorkspaceFs)
-        .resolve(file)
-        .pipe(Effect.mapError((cause) => hostFailure(request.kind, cause)));
+      if (roots.workspace === undefined)
+        return yield* new Unavailable({
+          reason: 'Open a project folder first.',
+        });
+      return path.join(roots.workspace, file);
     });
     const answer: HostVerb<HostOutcome> = Effect.gen(function* () {
       switch (request.kind) {
@@ -779,10 +779,10 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               runId: request.runId,
               model: request.model,
             });
-          yield* Settings.setState(roots.globalState, BOT_MODEL, request.model);
+          yield* Settings.setState(appState, BOT_MODEL, request.model);
           return done;
         case 'setReasoningLevel':
-          yield* setReasoningLevel(roots.globalState, {
+          yield* setReasoningLevel({
             modelName: request.model,
             level: request.level,
           });
@@ -801,13 +801,13 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               yield* host.setApiKey;
               return done;
             case 'skip':
-              yield* setOnboardingDeclined(roots.globalState, true);
+              yield* setOnboardingDeclined(appState, true);
               return done;
             case 'runSetup':
               yield* runSetup;
               return done;
             case 'skipSetup':
-              yield* setFirstRunDone(roots.globalState);
+              yield* setFirstRunDone(appState);
               return done;
             case 'findProjects':
               yield* snapshot.answer({
@@ -818,7 +818,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           }
       }
     });
-    return Effect.provide(answer, requestLayer);
+    return Effect.provide(answer, env);
   }
 
   return {

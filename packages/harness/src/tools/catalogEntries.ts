@@ -9,7 +9,7 @@ import { JsonObjectSchema, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports - agent runtime
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import { convertToolSchema, mapSubschemas } from '@tools/core/toolSchema';
 import type { ToolDefinition } from '@shared/schemas';
 import { sha256 } from '@utils/core/idHash';

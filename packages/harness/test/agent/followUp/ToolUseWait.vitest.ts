@@ -17,9 +17,11 @@ import {
 import { generateRunId } from '@texra-ai/worldline/schemas';
 import { appendRow, positionRow } from '@agent/runtime/loop/rows';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
+import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import { attachedMedia, storedMediaParts } from '@agent/runtime/run/mediaInput';
+import { RouteUnavailable } from '@common/errors/agentErrors';
 import { Inbox } from '@agent/followUp/Inbox';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   RunHistory,
   SessionLog,
@@ -289,6 +291,32 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
 
             expect(resumed.attempts()).toBe(1);
           }),
+      );
+
+      it.effect('goes on under its model when a switch cannot bind', () =>
+        Effect.gen(function* () {
+          const session = yield* quietSession();
+          const runId = yield* startedRun(session);
+          const { model } = scriptedModel([textTurn('still here')]);
+          const { outcome } = yield* Effect.gen(function* () {
+            const opened = yield* openToolUse();
+            yield* opened.followUps.controls.switchModel('other-model');
+            return yield* runToolUse(opened);
+          }).pipe(
+            Effect.provideService(ModelAccess, {
+              bind: () =>
+                Effect.fail(
+                  new RouteUnavailable({ message: 'No API key is set.' }),
+                ),
+              switchRejection: () => Effect.succeed(null),
+              planResetAt: () => Effect.undefined,
+            }),
+            Effect.provide(
+              toolUseLoopLayer({ runId, session, model, stopAfterCycle: true }),
+            ),
+          );
+          expect(outcome).toBe('completed');
+        }),
       );
 
       it.effect(

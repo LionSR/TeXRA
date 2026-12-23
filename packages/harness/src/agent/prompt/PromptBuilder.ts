@@ -206,7 +206,7 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
       cwd: string | undefined;
       /** The run's session roots: the workspace whose `AGENTS.md` and
        *  `<workspace_info>` it reads, the storage root whose `AGENTS.md`
-       *  is the person's own, and the setting slots the `<workspace_info>`
+       *  is the person's own, and the settings the `<workspace_info>`
        *  git reads take. */
       roots: WorkspaceRoots;
       /** A run that declares no tools: no workspace facts. */

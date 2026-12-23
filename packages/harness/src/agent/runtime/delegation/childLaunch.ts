@@ -10,7 +10,7 @@
  * child ends. An awaiting call reads that end directly, and interrupting
  * the wait stops the child, even if it is still opening.
  */
-import { Cause, Effect, Exit, Option, Result } from 'effect';
+import { Effect, Exit, Option, Result } from 'effect';
 
 import { unfinishedChildMessage } from '@agent/runtime/childDelivery';
 import {
@@ -117,10 +117,8 @@ export const awaitChild = Effect.fn('awaitChild')(function* (
   const wait = Effect.acquireUseRelease(
     runs.register(runId, launch, call.run.runId),
     ({ answer }) => Effect.flatMap(answer, (at) => awaitRunEnd(runId, at)),
-    ({ release }, exit) =>
-      Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)
-        ? release
-        : Effect.void,
+    // A wait that failed leaves nobody to read the child's end.
+    ({ release }, exit) => (Exit.isFailure(exit) ? release : Effect.void),
   ).pipe(call.run.awaitedCalls.withPermits(1));
   const waited = yield* Effect.result(
     timeoutMs == null

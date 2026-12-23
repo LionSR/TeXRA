@@ -245,6 +245,40 @@ describe('native OpenAI Responses protocol', () => {
   );
 
   it.effect(
+    'does not repeat a response that reached its output limit inside a call',
+    () =>
+      Effect.gen(function* () {
+        const cut = {
+          ...CALLS[0],
+          status: 'incomplete',
+          arguments: '{"path":',
+        };
+        const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
+          response([
+            ...events([cut]).slice(0, -1),
+            {
+              type: 'response.incomplete',
+              response: snapshot([cut], {
+                status: 'incomplete',
+                incomplete_details: { reason: 'max_output_tokens' },
+                usage: { input_tokens: 5, output_tokens: 3, total_tokens: 8 },
+              }),
+            },
+          ]),
+        );
+        const model = yield* modelWith(fetch);
+        const turn = yield* model.prepareTurn(REQUEST);
+        assert(turn.mode === 'foreground');
+        const error = yield* Effect.flip(completedTurn(model.streamTurn(turn)));
+        expect(error).toMatchObject({
+          kind: 'provider-rejection',
+          retryable: false,
+          usage: { inputTokens: 5, outputTokens: 3 },
+        });
+      }),
+  );
+
+  it.effect(
     'rejects ambient header overrides and disables SDK diagnostic logging',
     () =>
       Effect.gen(function* () {

@@ -7,7 +7,7 @@ import { ModelError, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports
 import { generateRunId, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
-import { agentTrace } from '@agent/trace/AgentTrace';
+import { agentTrace } from '@shared/session/agentTrace';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import {
   RunHistory,
@@ -15,7 +15,7 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import type { TranscriptRow } from '@shared/transcript/transcriptRow';
-import { ContextTool } from '@tools/codemode/ContextTool';
+import { ContextTool } from '@builtins/codemode/ContextTool';
 import {
   scriptedModel,
   startedRun,

@@ -62,7 +62,7 @@ function paint(
 ): void {
   // The project's persisted policy: what a run here, or the service's for
   // this project, decides under.
-  const policy = Settings.getConfig(config, APPROVAL_POLICY_SETTING);
+  const policy = Settings.get(config, APPROVAL_POLICY_SETTING);
   const policyLine = APPROVAL_POLICY_LINE.project(policy);
   if (isEmptyUsage(usage)) {
     item.tooltip = `${policyLine}\n\nClick to show TeXRA tasks`;
@@ -129,7 +129,8 @@ export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
         Stream.map(({ listing }) => taskStatus(listing)),
         Stream.changes,
       ),
-      appSignalStream('approvalPolicyChanged').pipe(
+      appSignalStream('settingChanged').pipe(
+        Stream.filter(({ key }) => key === APPROVAL_POLICY_SETTING.key),
         Stream.map(() => taskStatus(session.view.current().listing)),
       ),
     ).pipe(

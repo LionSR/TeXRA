@@ -112,28 +112,28 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // Each row read with its own default and validation.
       {
         follows: ['settings'],
-        build: Effect.map(
-          Effect.forEach(TEXRA_SETTINGS.settingsPageRows, (entry) =>
-            Effect.map(
-              Settings.get(roots, entry),
-              (value) => [entry.key, value] as const,
+        build: Effect.sync(() => ({
+          settings: {
+            revision: ++revision,
+            hasProject: roots.workspace !== undefined,
+            values: Object.fromEntries(
+              TEXRA_SETTINGS.settingsPageRows.map((entry) => [
+                entry.key,
+                Settings.get(roots.config, entry),
+              ]),
             ),
-          ),
-          (values) => ({
-            settings: {
-              revision: ++revision,
-              values: Object.fromEntries(values),
-            },
-          }),
-        ),
+          },
+        })),
       },
       {
         follows: ['settings', 'credentials'],
-        build: Effect.map(buildProfilePage(roots), (profile) => ({ profile })),
+        build: Effect.map(buildProfilePage(roots.config), (profile) => ({
+          profile,
+        })),
       },
       {
         follows: ['settings', 'credentials', 'models'],
-        build: Effect.map(buildModelSelectionPage(roots), (models) => ({
+        build: Effect.map(buildModelSelectionPage(roots.config), (models) => ({
           models,
         })),
       },
@@ -145,14 +145,14 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       {
         follows: ['subscriptions'],
         build: Effect.map(
-          subscriptionAuthStatuses(roots),
+          subscriptionAuthStatuses(roots.config),
           (subscriptionAuth) => ({ subscriptionAuth }),
         ),
       },
       {
         follows: ['usage'],
         build: Effect.map(
-          buildSubscriptionUsagePage(roots),
+          buildSubscriptionUsagePage(roots.config),
           (subscriptionUsage) => ({ subscriptionUsage }),
         ),
       },
@@ -229,7 +229,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       subscriptionChange(
         `Could not update the ${SUBSCRIPTION_AUTH_COPY[providerId].label} subscription preference`,
         Effect.flatMap(
-          setModelAccessPreference(roots, providerId, enabled),
+          setModelAccessPreference(roots.config, providerId, enabled),
           (outcome) =>
             outcome === 'needs-sign-in'
               ? signInSubscription(providerId)
@@ -307,9 +307,11 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       setModelEnabled: ({ modelName, enabled }) =>
         run(
           // A refused switch goes back to the stored value.
-          setModelEnabled({ model: modelName, enabled, stores: roots }).pipe(
-            Effect.tapError(() => changed('models')),
-          ),
+          setModelEnabled({
+            model: modelName,
+            enabled,
+            config: roots.config,
+          }).pipe(Effect.tapError(() => changed('models'))),
         ),
       updateStateSetting: ({ key, value }) =>
         run(updateStateSetting(key, value)),

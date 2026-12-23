@@ -13,10 +13,6 @@
  * display rows and the run's private records land on the same aggregate, and
  * whether a row reaches a renderer is a property of its type
  * (`isDisplayRow`), not of a second aggregate.
- *
- * Layering: this module lives under `packages/harness/src/shared/schemas` so
- * the view update and the transport stay free of `@agent/*`. Nothing checks
- * that edge; `shared/` imports no `@agent/*` module by convention.
  */
 import { absurd, Schema, Struct, Tuple } from 'effect';
 

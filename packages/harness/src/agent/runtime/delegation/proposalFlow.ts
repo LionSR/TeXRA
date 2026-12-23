@@ -28,7 +28,7 @@ import {
   type RequestDecision,
 } from '@shared/schemas';
 import { Approvals } from '@shared/session/runHistory';
-import { declineResult } from '@tools/approval/declineCopy';
+import { declineResult } from '@tools/core/declineCopy';
 import { errorResult } from '@tools/core/result';
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -111,10 +111,10 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
     return approved;
   const answer = yield* operationPermission(runId, 'proposal', hook);
   // Under `yolo` alone the child inherits, so its bash and edits still gate.
-  // The run's delegated-work grant approves its edits too, recorded on the
-  // child because it can outlive the parent's own edit grant.
+  // The run's `all` grant approves its edits too, recorded on the child
+  // because it can outlive the parent's own edit grant.
   if (answer === 'allow')
-    return (yield* Approvals).bypass(runId, 'superYolo')
+    return (yield* Approvals).bypass(runId, 'all')
       ? { ...approved, grants: { own: { toolEdit: 'on' } } as const }
       : approved;
   // Starting an agent is the model's call: where the policy would ask, the
@@ -147,7 +147,7 @@ export const decideDelegation = Effect.fn('decideDelegation')(function* (
       selectAvailableDelegationModel({
         requestedModel: edit.model,
         parentModel: model,
-        settings: parent.env.roots,
+        config: parent.env.roots.config,
       }),
     );
     if (Exit.isFailure(selected))

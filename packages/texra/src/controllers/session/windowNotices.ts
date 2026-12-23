@@ -54,7 +54,7 @@ interface WindowNoticeHost {
   /** Open a page of the TeXRA guide. */
   openGuide(page: string): Effect.Effect<void, Error>;
   /** Where "Never remind again" is kept. */
-  readonly globalState: StateStore;
+  readonly state: StateStore;
 }
 
 /** A dismissal flag is off until the person chooses "Never remind again". */
@@ -117,7 +117,7 @@ export function windowNotices(
         (action) => INSTRUCTION_ACTION_BUTTON_LABELS[action],
       );
       const asked = instructionSuppressible(key)
-        ? askUnlessSilenced(host.ask, host.globalState, key, message, labels)
+        ? askUnlessSilenced(host.ask, host.state, key, message, labels)
         : host.ask('info', message, labels);
       return asked.pipe(
         // The instruction may be a launch failure's only surface, so one

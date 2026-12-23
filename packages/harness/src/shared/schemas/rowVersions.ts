@@ -6,9 +6,20 @@
  *
  * A row is always written at its kind's current version and read at that
  * version only. A stored row at another version, or of a kind this registry
- * lacks, is skipped on read with a warning, and its run reads and resumes
- * from the rest: bump a kind's version when an older build's row would read
- * wrong, and delete a kind outright. Nothing converts a stored row.
+ * lacks, is skipped on read with a warning. Nothing converts a stored row.
+ *
+ * Raise a version when an older build's row would read wrong, and delete a
+ * kind outright. What a skipped row costs its run depends on the kind:
+ *
+ * - `run.start` and the kinds of `RUN_STATE_ROW_TYPES` (`run.position`,
+ *   `model.message`, `tool.result`, `context.edit` and the others a run is
+ *   rebuilt from): the run still lists and shows its other rows, but it no
+ *   longer resumes or forks. Raising the version of one
+ *   does that to every earlier conversation that holds such a row, so from
+ *   the first release on a change to these kinds, or to a schema inside
+ *   them, only adds optional fields.
+ * - `approval.policy`: the run asks for every approval.
+ * - Any other kind: only what the row said is missing.
  */
 import type { SessionRow, SessionRowDraft } from './sessionEvent';
 
@@ -63,7 +74,7 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
     'followup.paused': Object.freeze({ ...V1, listing: 'own' }),
     'followup.suggested': Object.freeze({ ...V1, listing: 'own' }),
-    'approval.policy': Object.freeze({ version: 2, listing: 'own' }),
+    'approval.policy': Object.freeze({ version: 3, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),
     log: Object.freeze({ version: 4, listing: 'none' }),
     'tool.start': Object.freeze({ ...V1, listing: 'none' }),
@@ -72,16 +83,12 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'context.state': Object.freeze({ ...V1, listing: 'own' }),
     'run.report': Object.freeze({ version: 2, listing: 'none' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
-    'model.message': Object.freeze({ version: 3, listing: 'none' }),
-    'context.edit': Object.freeze({ version: 4, listing: 'none' }),
+    'model.message': Object.freeze({ version: 4, listing: 'none' }),
+    'context.edit': Object.freeze({ version: 5, listing: 'none' }),
     'tool.intent': Object.freeze({ ...V1, listing: 'none' }),
     'script.call': Object.freeze({ version: 2, listing: 'none' }),
     'tool.result': Object.freeze({ version: 7, listing: 'none' }),
     'tools.offered': Object.freeze({ version: 2, listing: 'none' }),
-    // The recorded request a blob holds is part of this kind's shape, its
-    // controls as each protocol prepares them: a resumed background turn is
-    // rebuilt from it, so a change to it is a version, never only new
-    // digests.
     'context.blob': Object.freeze({ ...V1, listing: 'none' }),
   });
 

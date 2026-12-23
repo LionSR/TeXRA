@@ -21,7 +21,7 @@ import {
   type RegistrationError,
   registrationRows,
 } from '@agent/storage/runLifecycle';
-import type { SessionRoots } from '@platform/rootedFs';
+import type { SessionRoots } from '@platform/workspaceRoots';
 import {
   type AgentConfig,
   type RunId,
@@ -46,7 +46,7 @@ import {
 import { factRows } from '@tools/plugins';
 
 import { positionRow } from './loop/rows';
-import { stored } from './run/recordedRequest';
+import { stored } from './run/requestContext';
 
 /** Whether nothing is in flight: no invocation or response (a request
  *  waits only inside a response's call). A turn's beginning is quiet (its

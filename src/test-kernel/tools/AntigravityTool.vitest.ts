@@ -27,10 +27,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Context, Effect, Schema, Stream } from 'effect';
+import { Context, Effect, Layer, Schema, Stream } from 'effect';
 import { afterEach, assert, expect, vi } from 'vitest';
 
 import type { LocalSession } from '@texra-ai/worldline';
+import { ToolCatalog } from '@texra-ai/worldline/plugins';
 import { RunIdSchema, type RunId } from '@shared/schemas';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
@@ -281,7 +282,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   },
 );
 
-layer(texraHosted, { excludeTestServices: true })(
+// A first install leaves the plugin off.
+const switchedOn = Layer.tap(texraHosted, (process) =>
+  Context.get(process, ToolCatalog).setEnabled('antigravity', true),
+);
+
+layer(switchedOn, { excludeTestServices: true })(
   "antigravity as a task's own agent",
   (it) => {
     const transcript = (session: LocalSession, runId: RunId) =>

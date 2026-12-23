@@ -101,7 +101,7 @@ export function builtinSlashCommands(options: {
             switch (value) {
               case 'bash':
               case 'toolEdit':
-              case 'superYolo':
+              case 'all':
                 return runId === undefined
                   ? Effect.void
                   : revokeCliRunGrant(context.runSession, runId, value);

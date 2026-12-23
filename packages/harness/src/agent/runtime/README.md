@@ -20,8 +20,8 @@ file, so `npm run gate:docs` fails when one moves.
   [`rows`](loop/rows.ts) (every draft the loop appends);
   [`step`](loop/step.ts) (where tools and prompt contributions change, and
   the change is recorded); [`hooks`](loop/hooks.ts) (plugin hooks at loop
-  points); [`toolGuard`](loop/toolGuard.ts) (hooks, path checks and command
-  approval before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
+  points); [`toolGuard`](loop/toolGuard.ts) (hooks and command approval
+  before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
   host's model switch, held in memory and applied at the next model call,
   or at once while the run waits).
 - `run/`: the per-run services the loop takes from context.
@@ -34,15 +34,16 @@ file, so `npm run gate:docs` fails when one moves.
   over the image and PDF conversion in
   [`utils/files/mediaConversion`](../../utils/files/mediaConversion.ts)),
   [`tools`](run/tools.ts),
-  [`recordedRequest`](run/recordedRequest.ts), and
+  [`requestContext`](run/requestContext.ts), and
   [`backgroundTurn`](run/backgroundTurn.ts).
 - `modelAccess/`: the one path from settings to a bound llm `Model`
   ([`ModelAccess`](modelAccess/ModelAccess.ts),
   [`binding`](modelAccess/binding.ts),
   [`credentials`](modelAccess/credentials.ts),
   [`routeDecision`](modelAccess/routeDecision.ts)).
-- `delegation/`: the child launches: [`AgentTool`](delegation/AgentTool.ts)
-  (the `subagent` tool), [`childLaunch`](delegation/childLaunch.ts) (how a
+- `delegation/`: the child launches the tools in
+  [`builtins/delegation`](../../builtins/delegation/AgentTool.ts) are written
+  on: [`childLaunch`](delegation/childLaunch.ts) (how a
   call starts a native child, or awaits one and answers with its end),
   [`agentChild`](delegation/agentChild.ts) (what a script's child calls share),
   [`proposalFlow`](delegation/proposalFlow.ts) and
@@ -85,8 +86,8 @@ file, so `npm run gate:docs` fails when one moves.
   publisher over its SQLite database);
   [`makeRunHistory`](makeRunHistory.ts) (the run history over the session's
   log, and every run's cell);
-  [`providerMessages`](providerMessages.ts) (turn and history values to and
-  from their stored shapes, `shared/schemas/storedTurn.ts`);
+  [`providerMessages`](providerMessages.ts) (the history's media by address
+  and by bytes);
   [`runtimePresentationEvents`](runtimePresentationEvents.ts);
   [`HostInteractions`](HostInteractions.ts) (`Interactions`, the session's
   host port: diagnostics, approvals, user questions, plugin
@@ -96,7 +97,7 @@ file, so `npm run gate:docs` fails when one moves.
   [`ModelInvoker`](ModelInvoker.ts) (the one caller of the llm `Model`);
   [`resend`](resend.ts) (a model call's automatic resends);
   [`RunCall`](RunCall.ts) and
-  [`ToolServices`](ToolServices.ts) (one tool invocation's capabilities).
+  [`toolServices`](../../tools/toolServices.ts) (one tool invocation's capabilities).
 - **Child runs**: [`processRun`](processRun.ts) (a process child: the one
   turn an external process is, and its end; a native child is
   `executeAgent` under a parent edge, which runs one cycle);

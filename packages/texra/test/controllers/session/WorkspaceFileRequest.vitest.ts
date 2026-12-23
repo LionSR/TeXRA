@@ -13,7 +13,6 @@ import { Effect, Exit, SubscriptionRef } from 'effect';
 import { RpcClientError } from 'effect/rpc';
 import { beforeEach, expect } from 'vitest';
 
-import { sessionFsLayer } from '@texra-ai/worldline/host';
 import {
   linkOver,
   SERVICE_OFFLINE,
@@ -35,17 +34,11 @@ let workspaceRoot = '';
 let externalPath = '';
 let missingExternalPath = '';
 
-/** The request over the test's workspace, as the window's dispatch provides
- *  its session's rooted filesystems. */
+/** The request over the test's workspace. */
 const file = (
-  action: Parameters<typeof answerWorkspaceFile>[0],
+  action: Parameters<typeof answerWorkspaceFile>[1],
   write: WriteProjectFile = writeFileIfUnchanged,
-) =>
-  answerWorkspaceFile(action, write).pipe(
-    Effect.provide(
-      sessionFsLayer({ workspace: workspaceRoot, storage: fixtureRoot }),
-    ),
-  );
+) => answerWorkspaceFile(workspaceRoot, action, write);
 
 layer(SessionGraph.hosted)('workspaceFile request', (it) => {
   const tempDirs = useTempDirs();

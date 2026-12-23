@@ -13,7 +13,6 @@ import {
   type BoundModel,
   ModelAccess,
 } from '@agent/runtime/modelAccess/ModelAccess';
-import type { CallFailure } from '@common/errors/agentErrors';
 import { modelFailureOf } from '@common/errors/failureVerdict';
 import type { ModelFailure } from '@shared/schemas';
 import { configRow } from '@shared/session/runFacts';
@@ -27,40 +26,20 @@ import { AgentRun, type AgentRunShape } from '../run/AgentRun';
  *  the new binding goes into force only once its row has. The newest
  *  `run.config` is the run's one model fact; the run state drops the old
  *  model's continuation with it. A switch the run cannot take (a model not
- *  registered, or one its routes cannot serve, since the settings changed
- *  after it was asked) is dropped and named in its trace. One a stop cuts
- *  short stays asked, and commits with the run's end. */
+ *  registered, or one with no route or credential to serve it) is dropped and
+ *  named in its trace, and the run keeps its model. One a stop cuts short
+ *  stays asked, and commits with the run's end. */
 export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
   function* (
     cell: RunCell,
     reader: FollowUpReader,
-  ): Effect.fn.Return<
-    RunState,
-    CellError | CallFailure,
-    AgentRun | ModelAccess
-  > {
+  ): Effect.fn.Return<RunState, CellError, AgentRun | ModelAccess> {
     const run = yield* AgentRun;
-    const access = yield* ModelAccess;
     const state = yield* cell.current;
     const model = yield* reader.askedModel;
     // The run's model is its newest `run.config`, the run state's; the binding
     // is the resource bound for it. A switch to that model changes nothing.
     if (model === undefined || state.modelId === model) return state;
-    const current = yield* ScopedRef.get(run.model);
-    // Settings that cannot be read refuse the switch, as a route would.
-    const refused = yield* access
-      .switchRejection(model, current)
-      .pipe(
-        Effect.catchTag('RouteUnavailable', (error) =>
-          Effect.succeed(error.message),
-        ),
-      );
-    if (refused !== null) {
-      const message = `The switch to ${model} was not applied: ${refused}`;
-      yield* Effect.logWarning(message).pipe(withLogChannel('ModelSwitch'));
-      yield* run.logger.warn(message);
-      return state;
-    }
     let switched = state;
     yield* bindAgain(run, model, (next) =>
       Effect.map(
@@ -69,6 +48,14 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
           switched = committed;
         },
       ),
+    ).pipe(
+      Effect.catchTag(['ModelError', 'RouteUnavailable'], (error) => {
+        const message = `The switch to ${model} was not applied: ${error.message}`;
+        return Effect.andThen(
+          Effect.logWarning(message).pipe(withLogChannel('ModelSwitch')),
+          run.logger.warn(message),
+        );
+      }),
     );
     return switched;
   },

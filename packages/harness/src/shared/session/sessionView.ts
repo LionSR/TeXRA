@@ -292,8 +292,8 @@ const RunViewSchema = Schema.Struct({
   /** A finished child's answer preview, even without a transcript. */
   resultPreview: Schema.NullOr(Schema.String),
   /** The next steps the agent offers, each a message the person can send, the
-   *  one it recommends first (`followup.suggested`); empty without any, and again once input
-   *  is queued or the run goes on. */
+   *  one it recommends first (`followup.suggested`); empty without any, once
+   *  the run goes on, and while a message queued after them waits. */
   suggestedFollowUps: Schema.Array(Schema.String),
   /** The name of the registered program the run opened on
    *  (`script.name`); null otherwise. A program's run takes no messages. */

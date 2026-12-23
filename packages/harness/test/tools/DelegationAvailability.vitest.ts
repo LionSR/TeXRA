@@ -36,7 +36,7 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
           selectAvailableDelegationModel({
             requestedModel: 'anthropic/claude-opus-5-6',
             parentModel: 'anthropic/claude-sonnet-5-6',
-            settings: host.roots,
+            config: host.roots.config,
           }),
         );
 
@@ -56,7 +56,7 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
       yield* host.secrets.set(apiKeySecretName('openai'), 'sk-key');
       const selected = yield* selectAvailableDelegationModel({
         parentModel: 'openai/gpt-6.2-sol',
-        settings: host.roots,
+        config: host.roots.config,
       });
 
       expect(selected).toMatchObject({

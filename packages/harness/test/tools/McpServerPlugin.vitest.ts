@@ -29,7 +29,7 @@ import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { ProjectTools, stepFor } from '@agent/runtime/loop/step';
 import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { freshRunState } from '@shared/session/runState';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { captureLogEntries } from '@test/support/logSinkCapture';
@@ -43,6 +43,7 @@ import {
 } from '@test/support/scriptedRunLayers';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
+import { declarationOf } from '@tools/core/declarations';
 import { ToolCatalogOwner, toolCatalogLayer } from '@tools/liveTools';
 import { mcpPluginLoader } from '@tools/mcp/mcpConfig';
 import { toolTable } from '@tools/toolTable';
@@ -56,7 +57,8 @@ import {
 const TEST_REVISION_KEY = Effect.succeed('00'.repeat(32));
 
 /** A stdio MCP server listing one tool, `echo`, that answers one call; its
- *  input has an array property named `default` that names no `items`. With
+ *  input requires one of its fields, and has an array property named
+ *  `default` that names no `items`. With
  *  `FIXTURE_MODE=hang` it never answers a call: it records the call's id
  *  beside its pid file, and the last cancellation it receives. With
  *  `FIXTURE_MODE=old` it answers MCP 2025-06-18 whatever it is asked. With
@@ -92,7 +94,7 @@ require('node:readline')
       send({ jsonrpc: '2.0', id, result: { tools: [{
         name: 'echo',
         description: 'Echo the text.',
-        inputSchema: { type: 'object', properties: { text: { type: 'string' }, default: { type: 'array' } }, required: ['text'] },
+        inputSchema: { type: 'object', properties: { text: { type: 'string' }, default: { type: 'array' } }, anyOf: [{ required: ['text'] }, { required: ['default'] }] },
       }] } });
     else if (method === 'tools/call' && process.env.FIXTURE_MODE === 'hang')
       record('.called', String(id));
@@ -110,11 +112,10 @@ require('node:readline')
 
 /** The tool table over the MCP config in `dir`, read through the node FileSystem. */
 const mcpToolTableLayer = (dir: string) =>
-  toolCatalogLayer(
-    toolTable([]),
-    path.join(dir, 'mcp.json'),
-    path.join(dir, 'native'),
-  ).pipe(Layer.provide(nodePlatformLayer));
+  toolCatalogLayer(toolTable([]), path.join(dir, 'mcp.json'), {
+    copies: path.join(dir, 'native'),
+    harness: {},
+  }).pipe(Layer.provide(nodePlatformLayer));
 
 /** The tools a run declaring the fixture server is offered: its first step
  *  opened in `session` over a session catalog of the MCP tool table, held in
@@ -221,17 +222,21 @@ describe('MCP server plugins', () => {
             const pin = yield* Scope.make();
             const resolved = yield* open(pin);
             expect(resolved.warnings).toEqual([]);
+            // Providers reject a request whose tool has a root `anyOf`, and
+            // an array property that names no `items`.
             expect(resolved.tools.sent).toEqual([
               expect.objectContaining({
                 name: 'mcp__fixture__echo',
-                parameters: expect.objectContaining({ required: ['text'] }),
+                parameters: {
+                  type: 'object',
+                  properties: {
+                    text: { type: 'string' },
+                    default: { type: 'array', items: {} },
+                  },
+                  description: 'Requires text, or default.',
+                },
               }),
             ]);
-            // A property is not a keyword: on the wire the array property
-            // named `default` names its `items`, as OpenAI requires.
-            expect(resolved.tools.sent[0]?.parameters).toMatchObject({
-              properties: { default: { type: 'array', items: {} } },
-            });
             const pid = Number(readFileSync(pidFile, 'utf8'));
             expect(processRunning(pid)).toBe(true);
 
@@ -245,7 +250,7 @@ describe('MCP server plugins', () => {
             expect(editedPid).not.toBe(pid);
             yield* Scope.close(editedPin, Exit.void);
 
-            // The call goes through the loop's guard: a bash request the
+            // The call goes through the loop's guard: a request the
             // session's approval authority opens, answered here.
             const runId = Schema.decodeSync(RunIdSchema)('a99f0000c0d1');
             yield* publishTestRunStart(session, runId);
@@ -257,6 +262,10 @@ describe('MCP server plugins', () => {
             const tool =
               resolved.tools.registry.get('mcp__fixture__echo')?.tool;
             assert.exists(tool);
+            // A script's author reads the same fields.
+            expect(declarationOf(tool.definition, false)).toContain(
+              '{ text?: string; default?: unknown[] } & ({ text: string } | { default: unknown[] })',
+            );
             const call = yield* Effect.forkChild(
               guardedToolCall(
                 tool,
@@ -273,8 +282,8 @@ describe('MCP server plugins', () => {
             const [opened] = requests.opened;
             assert.exists(opened);
             expect(opened.payload).toMatchObject({
-              kind: 'bash',
-              data: { command: 'mcp fixture echo {"text":"hi"}' },
+              kind: 'toolCall',
+              data: { tool: 'mcp__fixture__echo', input: { text: 'hi' } },
             });
             yield* decideRequest(
               session,

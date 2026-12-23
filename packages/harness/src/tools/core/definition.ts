@@ -2,7 +2,7 @@
 import { Effect, Schema, type Scope } from 'effect';
 
 // Local imports
-import type { ITool, ToolCommand } from '@tools/core/ToolTypes';
+import type { ITool, RequiresApproval } from '@tools/core/ToolTypes';
 import type { ToolCard, ToolDefinition, ToolResult } from '@shared/schemas';
 import { executed, type ToolAnswer } from '@tools/core/result';
 
@@ -12,11 +12,12 @@ import { executed, type ToolAnswer } from '@tools/core/result';
  */
 export type DefinedTool<T, R = never, Name extends string = string> = Omit<
   ITool<Error, R>,
-  'call' | 'command' | 'definition'
+  'call' | 'command' | 'definition' | 'requiresApproval'
 > & {
   readonly definition: ToolDefinition & { readonly name: Name };
   call(input: T): Effect.Effect<ToolResult, Error, Exclude<R, Scope.Scope>>;
-  readonly command?: ToolCommand<T>;
+  readonly command?: (input: T) => string;
+  readonly requiresApproval?: RequiresApproval<T>;
 };
 
 /** What `defineTool` builds a tool from: its name and description, the
@@ -26,10 +27,7 @@ export type DefineToolOptions<
   R = never,
   V extends Schema.Json = Schema.Json,
 > = Required<Pick<ToolDefinition, 'name' | 'description'>> &
-  Pick<
-    ITool,
-    'hostCapability' | 'lane' | 'scriptGlobal' | 'requiresApproval' | 'describe'
-  > & {
+  Pick<ITool, 'hostCapability' | 'lane' | 'scriptGlobal' | 'describe'> & {
     /** Decodes the model's input into `T`. */
     schema: Schema.Codec<T, unknown>;
     /** The schema of the `value` an executed result carries, which a script's
@@ -38,9 +36,11 @@ export type DefineToolOptions<
      *  declaration is rendered from it. A tool without one is declared as
      *  resolving to `{ output, summary }`. */
     returns?: Schema.Codec<unknown, V>;
-    /** The command a call runs, which the run loop gets approved before
-     *  the body; the body never asks again. */
-    command?: ToolCommand<T>;
+    /** The shell command a call runs, which the run loop gets approved
+     *  before the body ({@link ITool.command}). */
+    command?: (input: T) => string;
+    /** Whether a call needs a person's approval, and who asks. */
+    requiresApproval?: RequiresApproval<T>;
     /** The card a call states from its decoded input (`ToolUseLog.card`).
      *  A call whose input does not decode gets none. */
     card?: (input: T) => ToolCard | undefined;

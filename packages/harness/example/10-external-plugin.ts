@@ -123,9 +123,13 @@ export default ({ plugins, effect: { Effect, Layer } }) =>
 const runId = await Effect.runPromise(
   Effect.gen(function* () {
     const { roots } = withPlugin.platform;
-    yield* InstalledPlugins.install({ kind: 'local', path: folder }, [], roots);
+    yield* InstalledPlugins.install(
+      { kind: 'local', path: folder },
+      [],
+      roots.globalStorage,
+    );
     // Trust only the module we just wrote in this example's temporary directory.
-    yield* InstalledPlugins.enable('note-sync', roots, (review) =>
+    yield* InstalledPlugins.enable('note-sync', (review) =>
       Effect.succeed(review.native && review.path === folder),
     );
     const session = yield* (yield* Sessions).open(roots, { persistent: true });
@@ -139,7 +143,7 @@ const runId = await Effect.runPromise(
       approval: 'autoApprove',
     });
     yield* session.view.rest(run.runId);
-    yield* InstalledPlugins.disable('note-sync', roots);
+    yield* InstalledPlugins.disable('note-sync');
     const returned = scriptReturnsOf(
       yield* session.records.readConversation(run.runId),
     );

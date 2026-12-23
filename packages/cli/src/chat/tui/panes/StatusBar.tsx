@@ -137,7 +137,9 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   // of failures.
   const readRoute = useCallback(
     (model: string) =>
-      loadModelOptions(roots, [model]).pipe(Effect.map(([option]) => option)),
+      loadModelOptions(roots.config, [model]).pipe(
+        Effect.map(([option]) => option),
+      ),
     [roots],
   );
   const routeRead = useFollowedRead(
@@ -174,7 +176,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const quotaPlan = codingPlanForUsageRoute(modelAccess)?.usageRoute;
   const readQuota = useCallback(
     (plan: KeyPlanRoute) =>
-      PlanQuotas.use((quotas) => quotas.read(plan, roots)),
+      PlanQuotas.use((quotas) => quotas.read(plan, roots.config)),
     [roots],
   );
   const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, quotaReads);

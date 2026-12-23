@@ -8,8 +8,8 @@
  * The write points, in order: the opening batch of a fresh run (its message
  * and input, its `run.config` binding, `turn.ready`); `turn.begin`; per round
  * the invoker's `response` row (and, for background work, its `accepted`);
- * per barrier call its `tool.intent`; per finished call its `tool.result`
- * with its card; the delivering `append` with the complete tool group; a
+ * per call its `tool.intent` as its body starts and its `tool.result` as it
+ * finishes; the delivering `append` with the complete tool group; a
  * follow-up consumed at a request or a nudge, each an `append`; `waiting` at
  * the turn's end, with the follow-up consumption; and the `run.end` at every
  * exit that ends the run. Every branch reads the run state: a run `waiting`
@@ -44,7 +44,7 @@ import type {
 } from '@agent/runtime/modelAccess/ModelAccess';
 import type { AgentsMdUnread } from '@agent/prompt/agentsMd';
 import { Settings, type StateReadFailed } from '@shared/config/settings';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   type CommitOrdinal,
   type MediaAttachmentKind,
@@ -80,10 +80,9 @@ import {
 } from '../run/compaction';
 import { suggestFollowUps } from '../run/followUpSuggestions';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
-import type { CallFailure } from '@common/errors/agentErrors';
 import { sameModelOrigin, type InputPart } from '@texra-ai/llm';
 import type { AcceptedOperation } from '@shared/session/inFlight';
-import type { InvokeRequest } from '../run/recordedRequest';
+import type { InvokeRequest } from '../run/requestContext';
 import { type FollowUpBatch, sleepUntil } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps } from '../FollowUps';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
@@ -176,8 +175,8 @@ type OpeningError =
   | AgentsMdUnread
   | MediaReadError;
 
-/** A failed read, write, plugin prompt or model call. */
-export type LoopError = CellError | StateReadFailed | PluginError | CallFailure;
+/** A failed read, write or plugin prompt. */
+export type LoopError = CellError | StateReadFailed | PluginError;
 
 /**
  * The policy a committed text-only response runs: the terminal tool gets
@@ -240,11 +239,10 @@ export const openToolUse = Effect.fn('toolUse.open')(
         if (
           accepted !== null &&
           (bound.model.background === undefined ||
-            !sameModelOrigin(accepted.origin, bound.origin) ||
             !sameModelOrigin(accepted.operation.origin, bound.origin))
         )
           return yield* new LaunchRefused({
-            message: `This run has an accepted background response from ${accepted.origin.requestedModel}. Restore the original model and provider connection to resume it.`,
+            message: `This run has an accepted background response from ${accepted.operation.origin.requestedModel}. Restore the original model and provider connection to resume it.`,
           });
         const refused = foreignProtocol(runId, state, bound);
         if (refused !== null) return yield* refused;
@@ -567,12 +565,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
 
   /** Whether a used-up plan's turn is sent again after the reset, as the
    *  setting stands now. */
-  const resendsAtReset = Effect.gen(function* () {
-    return yield* Settings.get(
-      yield* SessionRoots,
-      MODEL_RETRY_AT_RESET_SETTING,
-    );
-  });
+  const resendsAtReset = Effect.map(SessionRoots, ({ config }) =>
+    Settings.get(config, MODEL_RETRY_AT_RESET_SETTING),
+  );
 
   /** What the run's calls are sent on now ({@link FailedTurn.resendOn}). */
   const sentOn = Effect.map(

@@ -1,0 +1,221 @@
+import { Context, Effect, Layer, PubSub, type Scope, Stream } from 'effect';
+
+/**
+ * Cross-cutting, process-scoped app-lifecycle signals (subscriptions,
+ * credentials, workspace-file writes). Not for run or session progress:
+ * that is a run's trace event (`AgentEvent`) or a session row
+ * (`SessionRow`).
+ *
+ * Delivery and error order, which this module owns and no caller may vary:
+ *
+ * - Publishing (`emit`, `emitAppSignal`) enqueues and returns. It never runs
+ *   a subscriber, so a subscriber can neither block nor fail the code that
+ *   emitted.
+ * - Each subscriber drains its own `PubSub` subscription on its own fiber,
+ *   forked at the host's run edge (the fork lives at the host entry, not
+ *   in the bus, since only a host runs Effects). One subscriber sees the
+ *   signals it subscribed to in publication order; there is no order *between* subscribers, and a slow
+ *   one holds up neither the publisher nor another subscriber.
+ * - A subscriber that throws is logged at `warn` by its own delivery fiber
+ *   and keeps its subscription: one broken listener never truncates a
+ *   delivery, and a settings view that fails to repaint cannot fail the
+ *   tool call that wrote the file.
+ * - A subscriber is live once its forked fiber has reached the `subscribe`
+ *   below, which is a later scheduler turn than the `runFork` at the host's
+ *   run edge: `runFork` schedules the fiber and returns, it does not run it.
+ *   So a signal published in the same synchronous turn that subscribed
+ *   reaches nobody — the ordinary `PubSub` rule that a subscription only
+ *   receives what is published after it exists, and the reason the suites
+ *   here yield once before they publish. A caller that must be subscribed
+ *   before it continues calls {@link subscribeAppSignal} in its own scope
+ *   instead.
+ *
+ * Every signal below records which hosts consume it and — where a host does
+ * not — why not. A signal with no such note is the ambiguous middle this file
+ * exists to prevent: a host that silently never reacts is indistinguishable
+ * from a host that deliberately doesn't. Keep the note truthful when you add a
+ * subscriber; "no equivalent surface" is a valid, and common, answer.
+ */
+export interface AppSignalPayloads {
+  /**
+   * A write or removal of one secret-store entry finished. Emitted by the
+   * store itself, so every writer is covered (a settings surface, a tool
+   * that removes a key) without any of them remembering to. The one file store emits from its own commit
+   * finalizer, and the process's watch of the directory (`FileSecrets.watch`,
+   * started once by the app's process layer) emits for writes from other
+   * processes. The finalizer runs on every exit of the write, failure and
+   * interruption included, because an interrupted commit may still have
+   * landed; the signal means "re-read this key", never "the value changed".
+   * The same stores hold OAuth tokens and other credentials, so a subscriber filters on `key` and ignores the rest: an
+   * OAuth refresh must not repaint the profile tab.
+   *
+   * The extension and desktop repaint credential-dependent settings on
+   * an API key change. Launchers and the CLI status bar re-read model
+   * access for a provider key. For other writes, `Secrets.announcing`
+   * checks whether the signed-in account changed.
+   */
+  credentialChanged: { key: string };
+
+  /**
+   * A model route may have changed.
+   * Each listener re-reads the routes it shows.
+   *
+   * `Secrets.announcing` reports every account change, whichever process
+   * made it. The app announces what it writes to settings: subscription
+   * preferences, coding plan toggles and rows marked
+   * `invalidatesModelOptions`. The terminal rechecks route and quota.
+   * The desktop and extension recheck credentials and the catalog.
+   * Changes to the picker selection travel through `modelPickerChanges`.
+   */
+  modelAccessChanged: undefined;
+
+  /**
+   * The setting `key` was written in this process. Emitted by the write
+   * itself (`Settings.set` and `Settings.reset`), so every writer is
+   * covered. A write that failed emits nothing; an interrupted one does,
+   * since it may have landed, so the signal means "re-read this key", never
+   * "the value changed". A change another process or a text
+   * editor makes to a config file emits nothing: a reader takes the file's
+   * value on each read, and only what follows this signal misses the change
+   * until its next read.
+   *
+   * Consumed by: the extension's inline criticism (it starts or stops) and
+   * status-bar tooltip, and the terminal chat's session line (both show the
+   * approval policy). The settings views repaint their own writes inline.
+   * Not the desktop: it shows none of these outside its settings view.
+   */
+  settingChanged: { key: string };
+
+  /**
+   * One or more files were written directly to the workspace. Frontends can
+   * badge or refresh those files without routing through a run-scoped channel.
+   * Emitted by the session for each executed tool call's edits, once its
+   * view holds the call's end, and by a window for the files its project's
+   * service task wrote (`WindowHost.filesWritten`), so a window hears a
+   * service task's write as it hears one of this process.
+   *
+   * Consumed by: each GUI window's host snapshot (a write inside its project
+   * re-lists the launcher's files, and the desktop's file tree follows the
+   * same filtered stream, since it caches a directory listing with no
+   * filesystem watcher), the extension's `FileDecorationProvider` (it
+   * badges the written Explorer entries) and its inline criticism (it
+   * parses a written file's annotations again), and the service, which
+   * forwards its tasks' writes to their windows. Not the CLI: it has no file tree or
+   * decoration surface — accepted paths are printed into the transcript by the
+   * tool row, which is built from the tool result and cannot go stale.
+   */
+  workspaceFilesWritten: { absolutePaths: string[] };
+}
+
+/** The name of one app signal. */
+export type AppSignal = keyof AppSignalPayloads;
+
+/**
+ * One published signal. The key and its payload are correlated by `emit`
+ * and the subscriptions below, which is where a caller proves the pair; on the
+ * hub they travel as what every subscription reads, a key and one of the
+ * declared payloads.
+ */
+export interface AppSignalEvent {
+  readonly signal: AppSignal;
+  readonly payload: AppSignalPayloads[AppSignal];
+}
+
+/**
+ * The process's signal hub: one unbounded `PubSub`, built once by the
+ * process layer and served to every program of the process from context.
+ * Unbounded and never shut down, so publishing never blocks or drops; a
+ * subscription only receives what is published after it exists.
+ */
+export class AppSignals extends Context.Service<
+  AppSignals,
+  {
+    /** Publish `signal` to every current subscriber. The publish is the
+     *  enqueue: the delivery runs on each subscriber's own fiber. */
+    readonly emit: <K extends AppSignal>(
+      signal: K,
+      payload: AppSignalPayloads[K],
+    ) => Effect.Effect<void>;
+    /** A subscription to every signal, held for the caller's scope. */
+    readonly subscribe: Effect.Effect<
+      PubSub.Subscription<AppSignalEvent>,
+      never,
+      Scope.Scope
+    >;
+  }
+>()('@texra-ai/worldline/AppSignals') {
+  static readonly layer: Layer.Layer<AppSignals> = Layer.effect(
+    AppSignals,
+    Effect.map(PubSub.unbounded<AppSignalEvent>(), (hub) => ({
+      emit: (signal, payload) =>
+        Effect.asVoid(PubSub.publish(hub, { signal, payload })),
+      subscribe: PubSub.subscribe(hub),
+    })),
+  );
+}
+
+/** Publish `signal` from a program: {@link AppSignals}' `emit`. */
+export const emitAppSignal = <K extends AppSignal>(
+  signal: K,
+  payload: AppSignalPayloads[K],
+): Effect.Effect<void, never, AppSignals> =>
+  AppSignals.use((signals) => signals.emit(signal, payload));
+
+/**
+ * Subscribe to `signal` now, in the caller's scope, and stream its payloads
+ * from then on. The subscription is live when this returns, where a stream
+ * run on a forked fiber subscribes only once that fiber starts: for a caller
+ * that must not miss a signal published after it reads the state the signal
+ * announces.
+ */
+export function subscribeAppSignal<K extends AppSignal>(
+  signal: K,
+): Effect.Effect<
+  Stream.Stream<AppSignalPayloads[K]>,
+  never,
+  AppSignals | Scope.Scope
+> {
+  return Effect.map(
+    AppSignals.use((signals) => signals.subscribe),
+    (subscription) =>
+      Stream.fromSubscription(subscription).pipe(
+        Stream.filter((event) => event.signal === signal),
+        // A generic key cannot carry the key-payload pairing through the
+        // hub's type.
+        // cast: the key matched, so the payload is the one this key declares.
+        Stream.map((event) => event.payload as AppSignalPayloads[K]),
+      ),
+  );
+}
+
+/**
+ * `signal`'s payloads, as a stream for a host to run where it holds the
+ * lifetime: each run subscribes when it starts and unsubscribes when it
+ * ends, so it reads what is published after it starts. A caller that must
+ * know the subscription is live before it reads the state the signal
+ * announces subscribes in its own scope first ({@link subscribeAppSignal}).
+ */
+export function appSignalStream<K extends AppSignal>(
+  signal: K,
+): Stream.Stream<AppSignalPayloads[K], never, AppSignals> {
+  return Stream.unwrap(subscribeAppSignal(signal));
+}
+
+/**
+ * Deliver `signal` to `listener` until the caller interrupts. The program a
+ * host's run edge forks: its scope holds the subscription, so interrupting
+ * the fiber unsubscribes, and the `warn` on a failing listener is this
+ * module's, not the host's.
+ */
+export function onAppSignal<K extends AppSignal>(
+  signal: K,
+  listener: (payload: AppSignalPayloads[K]) => void,
+): Effect.Effect<void, never, AppSignals> {
+  return Stream.runForEach(appSignalStream(signal), (payload) =>
+    Effect.sync(() => listener(payload)).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning(`An "${signal}" app-signal subscriber failed`, cause),
+      ),
+    ),
+  );
+}

@@ -63,7 +63,6 @@ import {
   withLogChannel,
   AppState,
   GlobalValues,
-  StateStores,
 } from '@texra-ai/worldline/plugins';
 import {
   openGlobalConfig,
@@ -173,14 +172,9 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     ChildProcessSpawner,
     FileSystem.FileSystem,
     Path.Path,
-    StateStores,
   )(
     yield* Effect.context<
-      | AppState
-      | ChildProcessSpawner
-      | FileSystem.FileSystem
-      | Path.Path
-      | StateStores
+      AppState | ChildProcessSpawner | FileSystem.FileSystem | Path.Path
     >(),
   );
   const active = yield* SubscriptionRef.make<
@@ -200,9 +194,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     | ChildProcessSpawner
     | FileSystem.FileSystem
     | Path.Path
-    | StateStores
   > {
-    const projectScope = yield* Effect.scope;
     // A project still opening at the idle deadline keeps the service
     // alive. Closing its scope, even after a failed open, releases its
     // place and all claims on its conversations.
@@ -214,20 +206,17 @@ const openProjects = Effect.fn('server.openProjects')(function* (
           open.filter((entry) => entry !== owners),
         ),
     );
-    // The service is the process that holds each project's state.
     const roots = yield* openProjectRoots(
       storageRoot,
       root,
       globalConfig,
-      undefined,
       logged,
-    ).pipe(Scope.provide(projectScope));
+    );
     // A project store is held by one process, and one service serves a
     // storage root at a time (the client that replaces a service waits for
     // its exit), so a held store is another process's to answer for. The
-    // session closes as the project is released, before its roots
-    // (registered after them, so released first); the service's exit
-    // closes every session ahead of that (`serve`'s close of the sessions).
+    // session closes as the project is released; the service's exit closes
+    // every session ahead of that (`serve`'s close of the sessions).
     const session = yield* openLocalSession(sessions, roots);
     yield* continueWaiting(session);
     // A run at work holds the project through a lease of the project's

@@ -5,9 +5,8 @@ session store guarantees, what a run writes and when, how a run continues from
 its rows, and what survives a crash. It describes the code as it is. It does not
 describe planned behavior.
 
-For a walkthrough with code, read the Durable Protocol guide first
-([`docs/api/durable-protocol.md`](../../../docs/api/durable-protocol.md), published
-at [texra.ai/api/durable-protocol](https://texra.ai/api/durable-protocol)).
+For a walkthrough with code, read
+[Saved runs, resume and approvals](https://texra.ai/api/durable-protocol) first.
 
 ## Conventions
 
@@ -19,11 +18,14 @@ verbatim: a quoted literal, as in
 opening words of a message. A citation with no path names text in the file
 cited last.
 
-Paths are relative to `packages/harness/src/` unless they start with
-`src/test-kernel/` (the repository's test suite), `packages/` or `.agents/`
-(the repository's design notes). `scripts/check-guidance-refs.mjs` fails a
-citation whose file is missing or does not hold its name. It cannot tell that the named code still does what the sentence says, so a
-change to cited code updates the citation.
+The cited files are in the
+[repository](https://github.com/LionSR/TeXRA), not in the npm package, which
+holds the built code and this document. Paths are relative to
+`packages/harness/src/` unless they start with `src/test-kernel/` (the
+repository's test suite), `packages/` or `.agents/` (the repository's design
+notes). `scripts/check-guidance-refs.mjs` fails a citation whose file is missing
+or does not hold its name. It cannot tell that the named code still does what
+the sentence says, so a change to cited code updates the citation.
 
 "The store" is the session database. "A row" is one record of its `event` table;
 its kind is its `type` column.
@@ -85,7 +87,8 @@ its kind is its `type` column.
 ### 2.1 One file per storage root
 
 The store is one SQLite file under the storage root, named for the app's
-settings namespace: `<namespace>.project-v109.db` for projects and `<namespace>.db` for global settings
+settings namespace: `<namespace>.project-v109.db` for projects and
+`<namespace>.db` for application state
 (`controllers/session/storeSchema.ts#storeFileName`). An ephemeral
 session runs the same schema in memory
 (`controllers/session/storeSchema.ts#IN_MEMORY_STORE`).
@@ -303,13 +306,20 @@ A fork and a script's `self()` use the same rule at the selected sequence
 the fork copies the newest structurally valid row through that sequence
 only if the plugin reads it. Later rows have no effect on that choice.
 
-A stored row this build cannot read is skipped, never refused
+A stored row this build cannot read is skipped
 (`controllers/session/rowCodec.ts#decodeRow`): a kind it lacks, another
 version (lower or higher), or a payload or blob that does not decode. The reader logs one warning per kind
 and reason and returns the rest. A skipped `run.start` reads as a
 bare one of `unknown` identity, so its run still lists
-(`controllers/session/rowReader.ts#bareStart`). A run therefore lists, reads
-and resumes from the rows this build can read.
+(`controllers/session/rowReader.ts#bareStart`). A skipped `approval.policy`
+reads as one that grants nothing and limits the run to `ask`
+(`controllers/session/rowReader.ts#strictestPolicy`): the grants it replaced
+MUST NOT stand again. A run with an unreadable row its state is rebuilt from still
+lists and shows the others, but MUST NOT resume or fork
+(`shared/session/runHistory.ts#unusableRows`): it would go on without what the
+row said. From the first release on, a change to
+such a kind MUST only add optional fields
+(`shared/schemas/rowVersions.ts#ROW_KINDS`).
 
 If no loaded plugin registers a fact kind, the reader keeps the value as
 written and marks it `unavailable`. Resume fails with `pluginUnavailable`,
@@ -393,12 +403,12 @@ effect had not committed runs its hooks again
 
 The `model.message` arms:
 
-- `accepted`: A background operation the provider accepted, with its deadline,
-  request context address, continuation choice and origin.
+- `accepted`: A background operation the provider accepted, with the controls it
+  was submitted with and its deadline.
 - `retired`: The accepted operation is not observed again: a user stop the
   provider confirmed cancelled it, or observing it failed.
 - `response`: The completed turn, its dispatch facts per call and its priced
-  usage. A direct answer also identifies the request it answered.
+  usage.
 - `handed-down`: The one call a script's run opens on; no model made it.
 - `append`: Messages added to history; with `sourceResponse`, the tool group
   that delivers a response.
@@ -535,7 +545,7 @@ issues a call as its `tool.start`, with the card the call's tool states for
 its input read off the process's tool table
 (`controllers/session/databaseLayer.ts#shownOver`), and its `tool.result`
 as its `tool.end` (section 4, W3 and W4). A run without one (an agent-CLI child) stores both
-(`agent/trace/AgentTrace.ts#openToolCard`).
+(`shared/session/agentTrace.ts#openToolCard`).
 
 A stream (`stream.start`, `stream.chunk`, `stream.end`) is transient: a
 model's thinking or answer as it arrives, or a running tool's output. It is
@@ -550,10 +560,9 @@ A run's history is written through its run cell, `RunCell.append`, which commits
 one batch per call (`agent/runtime/makeRunHistory.ts#'RunCell.commit'`). The loop's
 write points are normative:
 
-- **W1**, `context.blob` rows of a turn's request context: commit before the
-  billed request leaves the process, and `model.message` `accepted` before an
-  accepted operation is observed
-  (`agent/runtime/ModelInvoker.ts#'ModelInvoker.attempt'`).
+- **W1**, `tools.offered` and the `context.blob` rows it names: commit before a
+  billed request of the step leaves the process, and `model.message` `accepted`
+  before an accepted operation is observed.
 - **W2**, `model.message` `response`: commits before any tool call
   dispatches (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`;
   `agent/runtime/loop/runLoop.ts#dispatchPendingResponse`).
@@ -573,13 +582,14 @@ write points are normative:
   (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`,
   `agent/runtime/run/backgroundTurn.ts#observeBackground`).
 
-**W1.** The invoker MUST commit any missing context blobs before it streams
-or submits a request. Selecting a context the run already holds writes no blob
-(`agent/runtime/ModelInvoker.ts#'ModelInvoker.attempt'`,
-`agent/runtime/run/recordedRequest.ts#requestContext`). Background work the
-provider accepted MUST commit its `accepted` row, with the context digest
-(`request`) and origin, before it is observed
-(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). A valid receipt
+**W1.** A step MUST commit what it offers, its system text and tool
+declarations as blobs the run does not hold yet, before a request sends it
+(`agent/runtime/run/requestContext.ts#contextBlobs`). Background work the
+provider accepted MUST commit its `accepted` row, with the operation and the
+`controls` it was submitted with, before it is observed
+(`agent/runtime/run/backgroundTurn.ts#submitAndObserve`). A resume rebuilds the
+turn it observes from these rows and prepares nothing again
+(`agent/runtime/run/requestContext.ts#acceptedTurn`). A valid receipt
 naming a queued or running job is enough to commit acceptance. Interim
 output and token counts can change before retrieval. The binding validates
 the terminal result when it arrives. A provider rejection can also carry
@@ -599,15 +609,6 @@ tool results) MUST commit once, as one `response` row with a fresh `responseId`,
 which puts the loop at `response.ready` without a position of its own
 (`shared/session/turnRowHandlers.ts#'response.ready'`).
 
-A foreground answer or a background submission that completes immediately
-MUST record the selected context digest as `request` under `sent` on the
-`response` row. The turn carries its `requestedOrigin`. An observed job
-uses the `accepted` row with the same invocation id and attempt, including
-after a restart. In either case `unchained: true` beside the digest means
-the request omitted a matching continuation. This happens after the provider
-loses it or a resume disables provider storage. The preceding rows supply
-the history, the offered plugin revisions and any matching continuation.
-
 The response carries one dispatch fact per local call
 (`agent/runtime/run/tools.ts#dispatchFact`):
 its lane and card id, the call's id and tool being its part's
@@ -620,8 +621,8 @@ helper call, which records no row (W1).
 
 **W3.** A call's `tool.intent` MUST commit after its PreToolUse hooks and its
 guard, and before its body (`agent/runtime/loop/toolCall.ts#bodyStarts`,
-`agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for a
-command's approval (`agent/runtime/loop/toolGuard.ts#commandApproval`). The
+`agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for the
+call's approval (`agent/runtime/loop/toolGuard.ts#callApproval`). The
 intent names the call (its origin and id) and nothing else: the call's tool,
 input and card are the row that issued it, a `response` or a `script.call`,
 which a display read shows as the card's `tool.start`
@@ -740,9 +741,9 @@ and MUST refuse, with nothing committed, a batch the fold rejects
 message history against `PreparedHistorySchema` from where the batch changes it
 (`agent/runtime/makeRunHistory.ts#unprepared`). It MUST refuse a durable model
 origin carrying userinfo, a query string or a fragment
-(`agent/runtime/makeRunHistory.ts#endpointViolation`, the rule `@texra-ai/llm` owns). After the commit it folds the
+(`agent/runtime/makeRunHistory.ts#prepare`, the rule `@texra-ai/llm` owns). After the commit it folds the
 committed rows, at the commits the store assigned, and that state is the one the
-loop continues from (`agent/runtime/makeRunHistory.ts#applyStored`). The
+loop continues from (`shared/session/runState.ts#applyRunRows`). The
 read-append-fold region is uninterruptible and serialized per cell
 (`agent/runtime/makeRunHistory.ts#'RunHistory.open'`); rows another writer commits
 to the run (a stop, a run's end, appended in the ending transaction with no
@@ -974,7 +975,8 @@ takes besides the two declines, `reject` and `deny`
 | Kind           | Asks                                    | Answered with    |
 | -------------- | --------------------------------------- | ---------------- |
 | `toolEdit`     | approval of a file edit                 | `approve`        |
-| `bash`         | approval of a command                   | `approve`        |
+| `bash`         | approval of a shell command             | `approve`        |
+| `toolCall`     | approval of a call of any other tool    | `approve`        |
 | `pluginTrust`  | trust of a plugin, or enabling it again | `approve`        |
 | `proposal`     | approval of a proposed agent run        | `approve`        |
 | `userQuestion` | answers to questions                    | `submit`, `skip` |
@@ -1014,8 +1016,8 @@ A decision is one of `approve`, `submit`, `skip`,
 - The runtime sets `answeredBy` when the request opens
   (`agent/runtime/requests.ts#answererOf`). A user question, a request to
   trust native code and an explicit `ask` from a `PreToolUse` hook require
-  a person. Only a command whose tool declares the shell grant can use
-  that grant. The initial check and any change to the run's grants while
+  a person. The shell grant answers a shell command and nothing else; a call
+  of any other gated tool takes the delegated-work grant. The initial check and any change to the run's grants while
   the request waits use the same `answeredBy`.
 - The first decision a waiting request is given wins. A later one, or one for
   a request that does not wait here (answered already, never asked, or of a
@@ -1032,10 +1034,28 @@ A decision is one of `approve`, `submit`, `skip`,
 
 ## 9. Crash guarantees
 
-The guarantees, numbered as in the package README. They follow from the
-write points and the resume rules of sections 2 to 8. No suite checks them
-today: the crash-point suite replayed a run on a canned model that the
-build carried for it, and went with that model.
+The guarantees follow from the write points and the resume rules of sections
+2 to 8. No suite cuts a run at each of its commits and checks all of them.
+What is checked today, each on a scripted model:
+
+- **a process killed in a script** (I4, I5): Another process resumes the run.
+  The script and the call it left running settle as outcome unknown, and the
+  child that had finished is not launched again
+  (`packages/harness/example/08-crash-and-resume.ts#resumeProgram`).
+- **a response's calls cut in the middle** (I2, I4): The finished call and the
+  call left running are not run again, the latter settles as outcome unknown,
+  and every call is delivered with one result
+  (`packages/harness/test/agent/followUp/ToolUseDispatchInterruption.vitest.ts#'leaves no half-delivered tool turn in history, and resume pairs every call'`).
+- **a store cut after the results that end a turn**: The resume asks the model
+  nothing more
+  (`#'a turn its delivered results ended stays ended across a crash before its end is recorded'`).
+- **a message left queued**: It is answered once, also when its producer writes
+  it again after the restart
+  (`packages/harness/test/agent/followUp/ToolUseWait.vitest.ts#'delivers a follow-up its rows still queue exactly once, with the message it becomes (C3)'`).
+- **a child's result sent again** (I6): Its parent is given it once
+  (`packages/harness/test/agent/followUp/ToolUseFollowUp.vitest.ts#'admits a replayed child delivery at most once'`).
+
+No suite is written for I1, I3, I7, I8 or I9. The guarantees:
 
 - **I1**: Where the model answers a resent turn as it did before, recovery
   reaches the clean run's outcome: its answers, view edits, call results,
@@ -1073,7 +1093,7 @@ disk.
 
 What survives at each commit point follows from sections 2 to 8:
 
-- **the request context, no response**: The turn has no outcome: it is sent
+- **what the step offers, no response**: The turn has no outcome: it is sent
   again with a fresh budget (section 6). A summary is not resumed: it starts a
   new invocation (section 6).
 - `accepted`: The operation is observed under its recorded deadline, not
@@ -1159,8 +1179,8 @@ its title.
   call, not one execution of an arbitrary external effect (section 9).
 - **No once-only billing.** A resume sends again a turn whose outcome no
   row recorded (`agent/runtime/ModelInvoker.ts#'ModelInvoker.invoke'`); the
-  earlier attempt may have been billed. The suite asserts at most one committed
-  response per invocation (I3), not one billing.
+  earlier attempt may have been billed. I3 bounds the committed responses of
+  an invocation, not its billings.
 
 ## 12. Open questions
 
@@ -1168,7 +1188,7 @@ its title.
    guard and approval. The guard asks only for tools with a declared
    `command` or `requiresApproval: true`, or when a `PreToolUse` hook asks; a tool
    whose body opens its own request, such as a file edit's review
-   (`tools/approval/toolEditApproval.ts#requestToolEditApproval`), asks after
+   (`builtins/approval/toolEditApproval.ts#requestToolEditApproval`), asks after
    its intent committed (`agent/runtime/loop/toolGuard.ts#guardedToolCall`),
    so after a restart such a call settles as outcome unknown (section 9): the
    stated order is not universal.

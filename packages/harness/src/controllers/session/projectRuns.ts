@@ -15,7 +15,7 @@ import {
 } from 'effect';
 
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   Database,
   type DatabaseOpenFailed,

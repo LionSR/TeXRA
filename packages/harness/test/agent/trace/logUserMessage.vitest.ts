@@ -4,7 +4,7 @@ import { RpcSerialization } from 'effect/rpc';
 import { assert } from 'vitest';
 
 import { RunIdSchema } from '@texra-ai/worldline/schemas';
-import { agentTrace, runEventDraft } from '@agent/trace/AgentTrace';
+import { agentTrace, runEventDraft } from '@shared/session/agentTrace';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { prepareEventDraft } from '@controllers/session/rowCodec';
 import type { StoredAgentEvent } from '@shared/session/agentEvent';

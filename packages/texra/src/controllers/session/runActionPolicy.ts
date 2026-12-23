@@ -55,9 +55,9 @@ export const readRelaunchSetup = Effect.fn('readRelaunchSetup')(function* (
 
 /**
  * Resume the requested run, or explain why it cannot continue, including
- * a missing agent or plugin. A launch refused with a
- * notice to show (an unknown model) is a `LaunchRefused`, and a run that
- * fails to start a `RunFailure`; neither is a request rejection.
+ * a missing agent or plugin. A launch refused for its model (unknown, or
+ * with no key) is a `LaunchRefused`, and a run that fails to start a
+ * `RunFailure`; neither is a request rejection.
  */
 export const resumeRun = (
   session: Session,

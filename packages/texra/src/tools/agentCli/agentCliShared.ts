@@ -219,9 +219,6 @@ interface AgentCliProvider<I, S, R> {
   readonly description: string;
   /** Decodes the model's input. */
   readonly schema: Schema.Codec<I, unknown>;
-  /** Where the approved command runs, when the call's own directory is not
-   *  it (`ToolCommand.cwd`). */
-  readonly cwd?: 'unknown';
   /** What the receipt and a failed registration call it ("Codex"). */
   readonly label: string;
   /** What one of its threads is called ("Codex thread"). */
@@ -396,10 +393,7 @@ export function agentCliTool<
           : []),
       ],
     }),
-    command: {
-      text: (input) => `[${provider.name}] ${input.prompt}`,
-      ...(provider.cwd !== undefined && { cwd: provider.cwd }),
-    },
+    requiresApproval: true,
     execute: agentCliExecute(provider),
   });
   return {

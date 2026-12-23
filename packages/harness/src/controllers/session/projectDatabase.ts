@@ -1,6 +1,6 @@
 /** One persistent connection per project root, shared by its scoped
- *  borrowers, and storage maintenance over the project stores under a
- *  storage root. */
+ *  borrowers, the record of which root each store serves, and storage
+ *  maintenance over the project stores under a storage root. */
 import * as path from 'node:path';
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
 import * as Reactivity from 'effect/reactivity/Reactivity';
@@ -13,18 +13,23 @@ import {
   Number as Num,
   Option,
   RcMap,
+  Result,
+  Schema,
 } from 'effect';
+
+import { logFailure } from '@logger/effectLog';
 
 import {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
 import { GlobalValues } from '@platform/processRuntime';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Database, ProjectDatabases } from '@shared/session/database';
+import type { ValueFamily } from '@shared/session/valueFamily';
 import { pathExists } from '@utils/files/fsEntryExists';
 import { AppNamespace } from '@utils/system/appNamespace';
 
-import { WORKSPACE_STORES } from './appStateStore';
 import { databaseLayer } from './databaseLayer';
 import { asideCopies, isBusy, isDamaged } from './storeAside';
 import { storeFileName } from './storeSchema';
@@ -59,8 +64,9 @@ const probeStore = Effect.fn('probeStore')(function* (
   );
 });
 
-/** No idle retention or explicit invalidation: the project owns its state
- *  borrow and the session graph owns its borrow until their scopes unwind. */
+/** No idle retention or explicit invalidation: the session graph borrows its
+ *  store until its scope unwinds, and a listing read meanwhile
+ *  (`projectRuns`) shares the open connection. */
 export const projectDatabaseLayer = Layer.effect(
   ProjectDatabases,
   RcMap.make({
@@ -70,6 +76,43 @@ export const projectDatabaseLayer = Layer.effect(
       ),
   }),
 );
+
+/**
+ * The global root's record of a workspace store, keyed by its storage
+ * directory id: the root it serves, so a storage prune can tell a store
+ * whose root is gone, and a listing finds every project.
+ */
+const WORKSPACE_STORES: ValueFamily<{ readonly root: string }> = Object.freeze({
+  name: 'workspace-store',
+  schema: Schema.Struct({ root: Schema.NonEmptyString }),
+});
+
+/**
+ * Record in the global root which workspace the store a session opened
+ * serves. An unchanged record is not rewritten (`values.modify`). One that
+ * cannot be written is logged at warn and the session still opens: a prune
+ * lists only a store whose recorded root is gone, so it never offers a store
+ * that has no record.
+ */
+export const recordProjectStore = Effect.fn('recordProjectStore')(function* ({
+  storage,
+  workspace,
+}: Pick<WorkspaceRoots, 'storage' | 'workspace'>) {
+  if (workspace === undefined) return;
+  const id = path.basename(storage);
+  yield* (yield* GlobalValues)
+    .modify(WORKSPACE_STORES, [id], () =>
+      Result.succeed([undefined, { [id]: { root: workspace } }] as const),
+    )
+    .pipe(
+      Effect.catch(
+        logFailure(
+          'sessionDatabase',
+          `Could not record that ${storage} serves ${workspace}; a listing across projects leaves it out, and a storage prune will not offer to delete the store once that folder is gone.`,
+        ),
+      ),
+    );
+});
 
 /**
  * What storage maintenance found under a storage root: the workspace stores
@@ -93,9 +136,10 @@ export interface StorageInventory {
   }[];
 }
 
-/** The project stores under `storageRoot`: each `workspace-store` record
- *  a host wrote as it opened a project, keyed by its storage directory's
- *  name beside the store of no workspace. */
+/** The project stores under `storageRoot`: each `workspace-store` record,
+ *  written as a project's session opened its store
+ *  ({@link recordProjectStore}), keyed by its storage directory's name
+ *  beside the store of no workspace. */
 export const projectStores = Effect.fn('projectStores')(function* (
   storageRoot: string,
 ) {

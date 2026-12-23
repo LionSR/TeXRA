@@ -947,8 +947,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     // own prompt cache. It makes none on a session's first turn, or when the
     // person turned suggestions off in their Claude Code settings.
     promptSuggestions:
-      answersPerson &&
-      Settings.getConfig(roots.config, SUGGEST_FOLLOW_UPS_SETTING),
+      answersPerson && Settings.get(roots.config, SUGGEST_FOLLOW_UPS_SETTING),
   };
   return {
     modelRef: claudeRun.config.ref,

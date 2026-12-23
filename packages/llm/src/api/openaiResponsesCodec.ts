@@ -141,19 +141,25 @@ const itemPart = (item: OutputItem): Part => {
 /**
  * The canonical usage of one receipt. A receipt carrying xAI's cost keeps it
  * as `xai` provider evidence, and one splitting its cache writes by lifetime
- * keeps the split as `openai` evidence.
+ * keeps the split as `openai` evidence. OpenAI counts reasoning inside the
+ * output and xAI may count it beside; what the total adds up to says which.
  */
 function responsesUsage(
   usage: NonNullable<ResponseValue['usage']>,
 ): NonNullable<TurnResult['usage']> {
   const writes = usage.input_tokens_details?.cache_write_tokens_details;
+  const reasoning = usage.output_tokens_details?.reasoning_tokens ?? null;
+  const withReasoning = usage.output_tokens + (reasoning ?? 0);
   return {
     inputTokens: usage.input_tokens,
-    outputTokens: usage.output_tokens,
+    outputTokens:
+      usage.total_tokens === usage.input_tokens + withReasoning
+        ? withReasoning
+        : usage.output_tokens,
     totalTokens: usage.total_tokens ?? null,
     cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? null,
     cacheWriteTokens: usage.input_tokens_details?.cache_write_tokens ?? null,
-    reasoningTokens: usage.output_tokens_details?.reasoning_tokens ?? null,
+    reasoningTokens: reasoning,
     toolUsePromptTokens: null,
     ...(usage.cost_in_usd_ticks !== undefined
       ? {
@@ -182,10 +188,13 @@ const normalizeItem = Effect.fn('llm.responses.normalizeItem')(function* (
     return yield* fail(
       'Unfinished model items cannot form a completed tool exchange.',
     );
-  if (item.type === 'function_call' && item.status === 'incomplete')
-    return yield* fail('Incomplete local calls are not dispatchable.');
   return itemPart(item);
 });
+
+/** A call the provider stopped inside. Only a response that itself ended
+ *  short explains one. */
+const isCutCall = (item: OutputItem): boolean =>
+  item.type === 'function_call' && item.status === 'incomplete';
 
 function responseFailure(
   response: Pick<ResponseValue, 'status' | 'error' | 'usage'>,
@@ -246,13 +255,13 @@ const terminalParts = Effect.fn('llm.responses.terminalParts')(function* (
     'The response output is malformed or unsupported.',
     response.output,
   ).pipe(
-    Effect.flatMap((items) => Effect.forEach(items, normalizeItem)),
+    Effect.flatMap((items) =>
+      response.status === 'completed' && items.some(isCutCall)
+        ? fail('A completed response held an incomplete tool call.')
+        : Effect.forEach(items, normalizeItem),
+    ),
     Effect.mapError((error) => fillModelError(error, { usage })),
   );
-  const calls = snapshot.some((item) => item.kind === 'local-call');
-  // An incomplete response cannot leave a dispatchable call.
-  if (response.status === 'incomplete' && calls)
-    return yield* responseFailure(response);
   // A completed response states no reason, and its snapshot may list
   // only part of what streamed: the final content decides.
   let finishReason: TurnResult['finishReason'] | null = null;
@@ -470,8 +479,9 @@ function responsesWire(observedResponseId: string | undefined) {
         'The model returned unsupported output content.',
         raw,
       );
+      // A cut call stays open, so no completed response can hold it.
       return [
-        type === 'response.output_item.added'
+        type === 'response.output_item.added' || isCutCall(item)
           ? { kind: 'open', index, part: itemPart(item) }
           : { kind: 'close', index, content: yield* normalizeItem(item) },
       ];

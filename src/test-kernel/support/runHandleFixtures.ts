@@ -20,7 +20,7 @@ export function startAwaited<A, E, R extends AgentRunServices>(
     // The run's exit, as its end receives it: a launch answers its opening
     // alone, so the run's own result is handed over here.
     const ended = yield* Deferred.make<A, E>();
-    yield* runs.start(
+    const { answer, release } = yield* runs.register(
       runId,
       Effect.succeed(
         openedRun(undefined, program, (exit) =>
@@ -28,10 +28,7 @@ export function startAwaited<A, E, R extends AgentRunServices>(
         ),
       ),
     );
-    return yield* Deferred.await(ended).pipe(
-      Effect.onInterrupt(() =>
-        Effect.andThen(runs.interrupt(runId), runs.awaitDrained(runId)),
-      ),
-    );
+    yield* answer;
+    return yield* Deferred.await(ended).pipe(Effect.onInterrupt(() => release));
   });
 }

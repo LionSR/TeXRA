@@ -341,9 +341,9 @@ export const databaseLayer = (
         create,
       ).pipe(waitForReader, mapDatabaseFailure(openFailed));
       if (mode !== 'ephemeral')
-        // Taken once and kept for the connection's life: in WAL mode an
-        // exclusive holder keeps the wal-index in its own memory, so no
-        // other process reads or writes the store until it closes.
+        // Taken once and kept for the connection's life: in exclusive mode
+        // SQLite releases no lock at a commit, so no other process reads or
+        // writes the store until it closes.
         yield* Effect.all([
           sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
           sql.unsafe('BEGIN IMMEDIATE'),
@@ -616,9 +616,11 @@ export const databaseLayer = (
           through = Number.MAX_SAFE_INTEGER,
         ) =>
           // cast: typedRows selects e.type from kinds, and the decoder
-          // takes the type from that column even for a malformed payload.
+          // takes the type from that column.
           query(
-            decodedRows(typedRows, [id, through, JSON.stringify(kinds)]),
+            exec(typedRows, [id, through, JSON.stringify(kinds)]).pipe(
+              Effect.flatMap(reader.readHistory),
+            ),
           ) as Effect.Effect<readonly RowOf<K>[], DatabaseReadFailed>,
         ...reader.reads,
         workspaceFiles: (id) =>

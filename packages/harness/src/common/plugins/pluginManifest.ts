@@ -35,7 +35,7 @@ import {
 } from '@shared/tools/toolDisplayName';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
-import { isPathWithin } from '@utils/core/pathCore';
+import { isPathWithin, relativeWithin } from '@utils/core/pathCore';
 import { formatWordList } from '@utils/text/stringUtils';
 
 // Local imports - this module's neighbours
@@ -198,10 +198,20 @@ export const readJsonFile = Effect.fn('readJsonFile')(function* <T>(
 });
 
 /**
+ * Whether the plugin at `root` ships what is at `target`, so its digest
+ * covers it: it lies inside `root` and in no `.git` directory, whose name
+ * some file systems find in any case. Both are real paths.
+ */
+export const shipsPath = (root: string, target: string): boolean =>
+  relativeWithin(root, target)
+    ?.split('/')
+    .every((segment) => segment.toLowerCase() !== '.git') ?? false;
+
+/**
  * Resolve a path a plugin declares against the directory it is relative to,
- * refusing any that could leave it: absolute paths, `..` segments that climb
- * out, and symlinks whose target lies outside. `undefined` when it does not
- * exist.
+ * refusing any that could leave what it ships: absolute paths, `..` segments
+ * that climb out, a `.git` directory, and symlinks to either. `undefined`
+ * when it does not exist.
  */
 export const containedPath = Effect.fn('containedPath')(function* (
   root: string,
@@ -219,9 +229,9 @@ export const containedPath = Effect.fn('containedPath')(function* (
     [fs.realPath(root), fs.realPath(resolved)],
     { concurrency: 2 },
   ).pipe(Effect.mapError(ioError));
-  if (!isPathWithin(realRoot, realResolved)) {
+  if (!shipsPath(realRoot, realResolved)) {
     return yield* failPlugin(
-      `Plugin path "${declared}" resolves through a symlink to ${realResolved}, outside the plugin directory ${root}.`,
+      `Plugin path "${declared}" resolves to ${realResolved}, which is outside the plugin directory ${root} or in its .git directory.`,
     );
   }
   return resolved;
