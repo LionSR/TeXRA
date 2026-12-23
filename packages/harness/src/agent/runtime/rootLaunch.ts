@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
-import type { SessionRoots, StorageFs, WorkspaceFs } from '@platform/rootedFs';
+import type { SessionRoots } from '@platform/workspaceRoots';
 import {
   APPROVAL_BYPASS_KINDS,
   NO_APPROVAL_GRANTS,
@@ -27,6 +27,7 @@ import type { SecretsFailed } from '@texra-ai/llm';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import type { Interactions } from './HostInteractions';
 import type { ProjectTools } from './loop/step';
+import type { PeerSessions } from './peerSessions';
 import type { HistoryQuery } from './historyQuery/HistoryQuery';
 
 /**
@@ -42,10 +43,9 @@ export type SessionServices =
   | HistoryQuery
   | Inbox
   | Interactions
+  | PeerSessions
   | ProjectTools
-  | SessionRoots
-  | WorkspaceFs
-  | StorageFs;
+  | SessionRoots;
 
 /** A root launch as `session.start` hands it over: the configuration it
  *  resolved, the run id it minted, the start's options in its own words
@@ -79,7 +79,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   const { runId, continues, approval } = launch;
   // A chat round takes the human grants of the round it continues, never
   // its launch limit: the round asks with the chat's policy now. A launch
-  // whose delegated work starts approved grants every bypass over them.
+  // that asks for Auto-approve turns every grant on over them.
   const inherited =
     continues !== undefined && continues !== runId
       ? inheritedGrants(

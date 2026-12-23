@@ -49,6 +49,10 @@ import {
   rootRunId,
   slashPaletteOpen,
 } from '../state/cliState';
+import {
+  earlierSuggestions,
+  suggestedFollowUps,
+} from '../state/sessionRunState';
 import { useSignal } from '../state/useSignal';
 import { useMountScope } from '../state/useMountScope';
 import { useSubscriptionRef } from '../state/useSubscriptionRef';
@@ -134,6 +138,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   const value = useSubscriptionRef(mount, draftRef).text;
   const reverseSearchOpen = useSignal(reverseSearchOpenSignal);
   const conversationStarted = useSignal(rootRunId) !== undefined;
+  const offersSteps = useSignal(suggestedFollowUps).length > 0;
   const { columns } = useWindowSize();
   const commands = useSlashContext().commands;
   // Reads and writes go to the ref at once, so a keystroke chunk handled
@@ -171,12 +176,20 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       const current = readDraft();
       const previous = historyBrowseRef.current;
       const browse = previous?.applied === current ? previous : undefined;
-      if (!browse && direction === 1) return;
-      if (!browse && current.text === '' && onTakeBack()) return;
-      const index = (browse?.index ?? history.length()) + direction;
-      if (index < 0) return;
+      // The draft sits between the history above it and, while it is empty,
+      // the next steps to choose from, then the earlier ones, below it.
+      const suggested =
+        (browse?.savedDraft ?? current).text === ''
+          ? [...suggestedFollowUps.get(), ...earlierSuggestions.get()]
+          : [];
+      if (!browse && direction === -1 && current.text === '' && onTakeBack())
+        return;
+      const own = history.length();
+      const index = (browse?.index ?? own) + direction;
+      if (index < 0 || index > own + suggested.length) return;
       const savedDraft = browse?.savedDraft ?? current;
-      const entry = history.at(index);
+      const entry =
+        index < own ? history.at(index) : suggested[index - own - 1];
       if (entry === undefined) return writeDraft(savedDraft);
       const applied = replaceDraft(entry);
       historyBrowseRef.current = { index, savedDraft, applied };
@@ -382,6 +395,14 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
 
   if (disabled && props.collapseWhenDisabled) return <></>;
 
+  let emptyInputText: string | undefined;
+  if (!conversationStarted)
+    emptyInputText = offersSteps
+      ? 'Ask about this project, ↓ for the step above, / for commands'
+      : 'Ask about this project, or type / for commands';
+  else if (offersSteps)
+    emptyInputText = '↓ to choose a next step, or write your own';
+
   return (
     <Box flexDirection="column">
       {showPalette ? (
@@ -423,11 +444,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
           ) : (
             <TextInput
               value={value}
-              placeholder={
-                conversationStarted
-                  ? undefined
-                  : 'Ask about this project, or type / for commands'
-              }
+              placeholder={emptyInputText}
               focus={keyboardActive && !disabled && !reverseSearchOpen}
               onChange={setValue}
               layout={layout}

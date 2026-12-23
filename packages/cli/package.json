@@ -1,7 +1,7 @@
 {
   "name": "@texra-ai/cli",
   "version": "1.0.0-preview.12",
-  "description": "TeXRA CLI: open a new research direction with many models, in the terminal.",
+  "description": "TeXRA CLI: put the AI subscriptions you already have on one hard problem, from the terminal.",
   "license": "Apache-2.0",
   "author": "TeXRA.ai",
   "homepage": "https://texra.ai",
@@ -13,14 +13,15 @@
     "url": "https://github.com/LionSR/TeXRA/issues"
   },
   "keywords": [
-    "latex",
-    "tex",
-    "ai",
-    "cli",
-    "llm",
     "research",
-    "academic",
-    "writing",
+    "mathematics",
+    "physics",
+    "theorem-proving",
+    "lean4",
+    "latex",
+    "agent",
+    "llm",
+    "cli",
     "texra"
   ],
   "files": [
@@ -30,7 +31,7 @@
   ],
   "type": "module",
   "bin": {
-    "texra": "dist/texra.js"
+    "texra": "dist/bin/texra.js"
   },
   "engines": {
     "node": "^22.22.2 || >=24.15.0"
@@ -44,32 +45,29 @@
     "prepare:trace-viewer-assets": "corepack pnpm --filter @texra/trace-viewer run build",
     "copy:resources": "node scripts/copy-resources.mjs",
     "copy:docs": "node scripts/copy-docs.mjs",
-    "smoke:react-compiler": "node scripts/smoke-react-compiler.mjs",
     "build": "npm run prepare:trace-viewer-assets && npm run bundle && npm run copy:resources && npm run copy:docs",
     "prepack": "npm run build"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.5",
+    "@babel/core": "^8.1.9",
     "@effect/platform-node": "catalog:",
-    "@lit-labs/signals": "^0.3.0",
+    "@lit-labs/signals": "catalog:",
     "@texra-ai/worldline": "workspace:*",
     "@texra-ai/llm": "workspace:*",
     "@types/react": "^19.3.4",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "catalog:",
     "babel-plugin-react-compiler": "^1.0.0",
-    "cli-highlight": "^2.1.11",
     "cli-table3": "^0.6.5",
     "cli-truncate": "^6.2.1",
     "effect": "catalog:",
-    "esbuild": "^0.28.2",
+    "esbuild": "catalog:",
     "ink": "^8.0.0",
-    "lru-cache": "^11.6.0",
-    "markdown-it": "^15.1.0",
+    "lru-cache": "catalog:",
+    "markdown-it": "catalog:",
     "react": "^19.3.1",
     "semver": "^7.8.6",
     "slice-ansi": "^10.0.1",
     "string-width": "^9.0.0",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "wrap-ansi": "^11.0.0"
   }
 }

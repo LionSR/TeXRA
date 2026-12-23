@@ -1,11 +1,12 @@
 /**
  * What the service asks of a window: the host capabilities a run uses while
  * it runs in the service (a file's diagnostics, an inline criticism, comment
- * threads, a PDF to open, a notice to show). The window serves them
- * (`WindowRpcs`) and the service calls them, over the service's own protocol
- * turned around: a window offers the capabilities it has when it attaches
- * (`host.attach`), the service's `rpc` messages reach it as frames of that
- * stream, and the window's replies go back with `host.answer`. A call's result enters the
+ * threads, a PDF to open, a page to draw, a notice to show). The window
+ * serves them (`WindowRpcs`) and the service calls them, over the service's
+ * own protocol turned around: a window offers the capabilities it has when it
+ * attaches (`host.attach`), the service's `rpc` messages reach it as frames
+ * of that stream, and the window's replies go back with `host.answer`. A
+ * call's result enters the
  * run's history only through the tool result that used it.
  */
 import { Duration, Schema } from 'effect';
@@ -16,6 +17,10 @@ import {
   RequestShowErrorPayloadSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
+import {
+  PageLookSchema,
+  PageReportSchema,
+} from '@texra/shared/session/livePage';
 import {
   CoordinateRequestSchema,
   CoordinateResultSchema,
@@ -50,11 +55,10 @@ export class HostCallFailed extends Schema.TaggedError<HostCallFailed>()(
 /**
  * The calls a window serves its project's tasks, one procedure per
  * capability. A run waits on the requests below, each for as long as
- * {@link ASKED_WITHIN} says: `slack` as long as `coordinate`, and an
- * instruction to another task or a Slack send `BOT_REVIEW_WINDOW` longer,
- * for a member to review it. `notices` and `filesWritten` are told: the
- * service waits only until the window has them, and the window says itself
- * when it could not carry one out.
+ * {@link ASKED_WITHIN} says, an instruction to another task or a Slack send
+ * `BOT_REVIEW_WINDOW` longer, for a member to review it. `notices` and
+ * `filesWritten` are told: the service waits only until the window has them,
+ * and the window says itself when it could not carry one out.
  */
 export const WindowRpcs = RpcGroup.make(
   Rpc.make('readDiagnostics', {
@@ -77,13 +81,13 @@ export const WindowRpcs = RpcGroup.make(
     success: CoordinateResultSchema,
     error: HostCallFailed,
   }),
-  Rpc.make('slack', {
-    payload: CoordinateRequestSchema,
-    success: CoordinateResultSchema,
-    error: HostCallFailed,
-  }),
   Rpc.make('openPdf', {
     payload: { path: Schema.String, preserveFocus: Schema.Boolean },
+    error: HostCallFailed,
+  }),
+  Rpc.make('drawPage', {
+    payload: PageLookSchema,
+    success: PageReportSchema,
     error: HostCallFailed,
   }),
   // The runtime's notices and its approval-policy denials, which a window
@@ -97,7 +101,8 @@ export const WindowRpcs = RpcGroup.make(
 );
 
 /** What a window can do for a run: each capability is the procedure a
- *  window offers to be called with. */
+ *  window offers to be called with, and `slack` that its `coordinate`
+ *  takes Slack requests too. */
 export const HostCapabilitySchema = Schema.Literals([
   'readDiagnostics',
   'addCriticism',
@@ -105,9 +110,10 @@ export const HostCapabilitySchema = Schema.Literals([
   'coordinate',
   'slack',
   'openPdf',
+  'drawPage',
   'notices',
   'filesWritten',
-] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag']>);
+] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag'] | 'slack'>);
 export type HostCapability = typeof HostCapabilitySchema.Type;
 
 /** Time for the host to do the work, excluding a remote review. */
@@ -117,6 +123,7 @@ export const ASKED_WITHIN = Object.freeze({
   inlineComments: Duration.seconds(10),
   coordinate: Duration.minutes(10),
   openPdf: Duration.seconds(30),
+  drawPage: Duration.seconds(30),
 } satisfies Partial<Record<HostCapability, Duration.Duration>>);
 
 /** A frame of `host.attach`: the attachment's id first, then the service's

@@ -2,6 +2,7 @@
 import * as esbuild from 'esbuild';
 
 import { harnessBundleOptions } from '../../scripts/code-sandbox-worker.mjs';
+import { esmCjsGlobalsBanner } from '../../scripts/esm-cjs-globals-banner.mjs';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -9,41 +10,38 @@ const watch = process.argv.includes('--watch');
 const base = harnessBundleOptions();
 
 /**
- * Extension host build configuration
+ * The extension host's bundle: ES modules, split so that activation loads
+ * only what it runs, and a provider SDK or the script sandbox loads with its
+ * first use. `.mjs` is what tells VS Code to import it.
  */
 const extensionConfig = {
   ...base,
-  entryPoints: ['./src/extension.ts'],
-  outfile: './dist/extension.js',
+  entryPoints: { extension: './src/extension.ts' },
+  outdir: './dist',
+  outExtension: { '.js': '.mjs' },
+  chunkNames: 'chunks/[name]-[hash]',
+  splitting: true,
   platform: 'node',
   // The Node of the Electron that runs VS Code's extension host, at the
   // `engines.vscode` floor: VS Code 1.125 ships Electron 42, on Node 24.15.
   target: 'node24.15',
-  format: 'cjs',
+  format: 'esm',
   sourcemap: production ? false : 'linked',
   minify: production,
-  tsconfig: './tsconfig.json',
+  tsconfig: '../../tsconfig.json',
   external: [
     'vscode', // VS Code API - provided at runtime
     'fsevents', // macOS native module
   ],
   logLevel: 'info',
-  // Polyfill import.meta.url for ESM-only dependencies (e.g. @openai/codex-sdk)
-  // bundled into CJS. Without this, esbuild replaces import.meta with {} and
-  // calls like createRequire(import.meta.url) throw at runtime.
-  // The extension host bundle targets Node. Keep unqualified browser
-  // `navigator` probes inside bundled dependencies on the Node path instead of
-  // touching VS Code's deprecated extension-host navigator shim. Webview
-  // bundles are built separately and keep the real browser navigator.
-  banner: {
-    js:
-      `"use strict"; var navigator = undefined; ` +
-      `var importMetaUrl = require("url").pathToFileURL(__filename).href;`,
-  },
+  // Keep unqualified browser `navigator` probes inside bundled dependencies on
+  // the Node path instead of touching VS Code's deprecated extension-host
+  // navigator shim. Webview bundles are built separately and keep the real
+  // browser navigator.
+  banner: { js: `${esmCjsGlobalsBanner}\nconst navigator = undefined;` },
   define: {
     ...base.define,
     'process.env.NODE_ENV': production ? '"production"' : '"development"',
-    'import.meta.url': 'importMetaUrl',
   },
 };
 

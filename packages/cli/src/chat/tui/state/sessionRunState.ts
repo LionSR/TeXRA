@@ -1,9 +1,13 @@
 import { computed, signal } from '@lit-labs/signals';
-import { Deferred, Effect, HashMap } from 'effect';
+import { Array as Arr, Deferred, Effect, HashMap } from 'effect';
 
 import {
+  acceptsFollowUp,
   isChildRun,
+  outcomeOf,
+  RUN_OUTCOME,
   runViewOf,
+  transcriptOf,
   isInterrupted,
   type RunId,
   type RunView,
@@ -11,14 +15,20 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { runOutcomeExitCode } from '@cli/runtime/headless/terminalStatus';
+import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
+import { SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
+import { Bot } from '@texra/tools/CoordinateTool';
+import { MAP_PROJECT_STEP } from '@ui/copy/nextSteps';
 
 import {
   chatField,
   rootRunId,
   selectedRunId,
+  sessionMeta,
   sessionViewFailure,
 } from './cliState';
-import { listing } from './sessionView';
+import { listing, sessionView } from './sessionView';
 import type { InputDraft } from '../input/draftAttachments';
 
 /**
@@ -34,8 +44,7 @@ export type RootLaunch =
   | {
       /** On its way. Done once the session holds the launch's run, with
        *  its id, or the launch ended without one, with null: a stop asked
-       *  meanwhile waits for it, then lands on the root the chat holds, and
-       *  a message typed meanwhile goes to that run. */
+       *  meanwhile waits for it, then lands on the root the chat holds. */
       readonly launched: Deferred.Deferred<RunId | null>;
     }
   | {
@@ -129,11 +138,47 @@ export const waitingMessages = (
   });
 };
 
+/** The run on screen, which what is typed goes to. */
+const runOnScreen = (): RunView | undefined =>
+  visitedRun.get() ?? runViewOf(listing.get(), rootRunId.get());
+
 /** The newest message waiting for the run on screen: what ↑ takes back. */
 export const newestWaiting = computed(() =>
-  waitingMessages(
-    visitedRun.get() ?? runViewOf(listing.get(), rootRunId.get()),
-  ).at(-1),
+  waitingMessages(runOnScreen()).at(-1),
+);
+
+/** The next steps the run on screen offers: what ↓ steps through first. Before
+ *  the first message, the one that starts from nothing: not in a setup or Bot
+ *  chat, which have work of their own, nor with a coding agent, which keeps
+ *  no project memory. */
+export const suggestedFollowUps = computed(
+  () => {
+    const run = runOnScreen();
+    if (run) return run.suggestedFollowUps.map(safeTerminalText);
+    const { chat } = sessionMeta.get();
+    return rootRunId.get() === undefined &&
+      launchInFlight() === undefined &&
+      chat.tools.includes('write_file') &&
+      chat.label !== SETUP_AGENT_NAME &&
+      !Bot.declared(chat)
+      ? [MAP_PROJECT_STEP]
+      : [];
+  },
+  { equals: Arr.makeEquivalence(Object.is) },
+);
+
+/** Those it offered before and the person has not sent: what ↓ steps
+ *  through after them. */
+export const earlierSuggestions = computed(
+  () => {
+    const suggested =
+      transcriptOf(sessionView().get(), runOnScreen()?.id)?.suggested ?? [];
+    const now = suggestedFollowUps.get();
+    return suggested
+      .map(safeTerminalText)
+      .filter((message) => !now.includes(message));
+  },
+  { equals: Arr.makeEquivalence(Object.is) },
 );
 
 /** The name a run goes by in the chat: `main` for the chat's own task, an
@@ -218,12 +263,24 @@ export class TuiSession {
     return launchInFlight() === undefined && !(root && isHeld(root));
   }
 
+  /** The root the next message continues, if any: one the session holds,
+   *  stopping or not, one the user stopped, or a coding agent's thread
+   *  between turns. With none, a message starts a fresh run. */
+  continuedRoot(): RunView | undefined {
+    const root = rootRun();
+    return root !== undefined &&
+      (isHeld(root) ||
+        ((outcomeOf(root) === RUN_OUTCOME.CANCELLED ||
+          runCodingAgent(root.identity) !== undefined) &&
+          acceptsFollowUp(root)))
+      ? root
+      : undefined;
+  }
+
   /**
    * Claim the root launch: the check that no root run is in flight and the
    * claim are one synchronous step, so no other launch or resume
-   * lands between them, and a message typed while the claimant still
-   * chooses its model already sees it. Undefined when a root run is in
-   * flight. The claimant ends it with {@link endLaunch}.
+   * lands between them. Undefined when a root run is in flight. The claimant ends it with {@link endLaunch}.
    */
   claimLaunch(): Deferred.Deferred<RunId | null> | undefined {
     if (!this.canStartRootRun()) return undefined;

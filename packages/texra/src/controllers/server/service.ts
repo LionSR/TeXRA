@@ -7,9 +7,6 @@
  * from the session.
  */
 
-// Node imports
-import { isDeepStrictEqual } from 'node:util';
-
 import {
   Cause,
   Effect,
@@ -20,7 +17,6 @@ import {
   Option,
   RcMap,
   Result,
-  Schema,
   Scope,
   type Semaphore,
   Stream,
@@ -52,7 +48,7 @@ import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrit
 
 import {
   BUILD_VERSION,
-  PROTOCOL,
+  protocolDigest,
   HISTORY_REPLACED,
   TaskFailed,
   TexraRpcs,
@@ -123,9 +119,9 @@ export interface ServiceControl {
 
 /** The runs a drain waits for: those held here and not between turns. A
  * launch counts even before the view shows it. Only service.hello needs
- * the full count. A project's lease also counts a run waiting on a note
- * not yet due (`openProjects`), which a drain stops: its note stays
- * queued and is read at its next resume. */
+ * the full count. A project's lease also counts a run due to continue by
+ * itself later (`openProjects`), which a drain stops: its rows keep the
+ * time, and its next resume waits for it again. */
 export const runsAtWork = (session: LocalSession) => {
   const view = session.view.current().listing;
   return Iterable.filter(
@@ -256,31 +252,35 @@ export const serviceHandlers = (
       ) =>
         Effect.gen(function* () {
           const { view } = project.session;
-          // The first command after reopening can be for a child.
-          if (!view.current().historyId) yield* view.applied(view.head());
           const { listing } = view.current();
-          const targets = continues ? [id, continues] : [id];
-          const roots = targets.map((target) => rootOf(listing, target));
+          const root = rootOf(listing, id);
+          const targets = [{ target: id, root }];
+          if (continues)
+            targets.push({
+              target: continues,
+              root: rootOf(listing, continues),
+            });
           let command = Effect.suspend(
             (): Effect.Effect<A, E | Rejected, R> => {
               const current = view.current().listing;
-              for (const [index, target] of targets.entries()) {
+              for (const { target, root } of targets) {
                 // A removal can change a child's root while the command waits.
-                if (rootOf(current, target) !== roots[index])
+                if (rootOf(current, target) !== root)
                   return Effect.fail(
                     new Rejected({
                       reason: 'The selected conversation changed.',
                     }),
                   );
-                if (controlledByPeer(project, client, roots[index]))
+                if (controlledByPeer(project, client, root))
                   return Effect.fail(new Rejected({ reason: busy }));
               }
-              return perform(roots[0]);
+              return perform(root);
             },
           );
           // A continuation reads another conversation's grants. Acquire
           // both in a fixed order even when two starts name one another.
-          for (const key of [...new Set(roots)].sort()) {
+          const keys = new Set(targets.map((target) => target.root));
+          for (const key of [...keys].sort()) {
             const permit = yield* RcMap.get(project.commands, key);
             command = permit.withPermit(command);
           }
@@ -331,6 +331,9 @@ export const serviceHandlers = (
                   }),
               ),
             ).pipe(Effect.mapError(failed));
+            // The service's log keeps info lines and up. The VS Code E2E
+            // waits for this one.
+            yield* Effect.logInfo(`Starting run (runId: ${id})`);
             const { runId, activation } = yield* start(held).pipe(
               Effect.tapCause((cause) =>
                 Cause.hasInterruptsOnly(cause)
@@ -365,7 +368,7 @@ export const serviceHandlers = (
         'service.hello': Effect.fn('handlers.service.hello')(function* () {
           const draining = yield* control.draining;
           return {
-            protocol: PROTOCOL.digest,
+            protocol: protocolDigest(),
             version: BUILD_VERSION,
             pid: process.pid,
             socket: control.socket,
@@ -513,48 +516,6 @@ export const serviceHandlers = (
               ),
             ),
           ),
-        // The project's state store, the service's own: a window opens none.
-        'state.get': ({ workspace, keys }) =>
-          session(workspace, (held) =>
-            Effect.map(
-              Effect.forEach(keys, (key) =>
-                held.roots.workspaceState.get(key).pipe(
-                  // The store answers what it holds, which is JSON.
-                  Effect.flatMap((value) =>
-                    value === undefined
-                      ? Effect.succeed([key, {}] as const)
-                      : Effect.map(
-                          Schema.decodeUnknownEffect(Schema.Json)(value),
-                          (json) => [key, { value: json }] as const,
-                        ),
-                  ),
-                ),
-              ),
-              (entries) => Object.fromEntries(entries),
-            ),
-          ),
-        'state.set': ({ workspace, next, ifCurrent }) =>
-          session(workspace, (held) => {
-            const keys = Object.keys(next);
-            // With `ifCurrent`, written only while the stored values are the
-            // ones the window read: its read-modify-write, as one step here.
-            // Both sides are decoded JSON: compared by content, not key order.
-            return held.roots.workspaceState.modify(keys, (current) =>
-              Result.succeed(
-                ifCurrent === null ||
-                  keys.every((key) =>
-                    isDeepStrictEqual(current[key], ifCurrent[key]?.value),
-                  )
-                  ? ([
-                      true,
-                      Object.fromEntries(
-                        keys.map((key) => [key, next[key]?.value]),
-                      ),
-                    ] as const)
-                  : ([false] as const),
-              ),
-            );
-          }),
         'file.write': ({ path, contents, expected }) =>
           writeFileIfUnchanged(path, contents, expected),
         'host.focus': ({ attachment }) => hosts.focus(attachment),

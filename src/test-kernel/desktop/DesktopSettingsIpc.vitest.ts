@@ -4,7 +4,7 @@ import { RpcClient } from 'effect/rpc';
 import { expect, vi } from 'vitest';
 import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
 import type { DesktopSettingsIpcOptions } from '@desktop/main/desktopSettingsIpc';
-import { fakeConfig, FakeStateStore } from '@test/support/FakePlatform';
+import { fakeConfig } from '@test/support/FakePlatform';
 import { FakeHost, SessionGraph, TestSession } from '@test/support/testKernel';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import { SettingsRpcs } from '@texra/shared/settingsView/settingsViewMessages';
@@ -29,22 +29,19 @@ function createStubSettingsBindings(): DesktopSettingsIpcOptions['bindings'] {
 }
 
 /**
- * The settings IPC over a session whose roots carry `config` and stores of
- * their own, and a client of it, for the test's scope: one root holds one session, and the IPC
+ * The settings IPC over a session whose roots carry `config`, and a client
+ * of it, for the test's scope: one root holds one session, and the IPC
  * subscribes to the process app-signal bus, so both end with the test.
  */
 const createSettingsFixture = (config: ConfigProvider) =>
   Effect.gen(function* () {
-    // The paper's three setting slots reach the body through its session's
-    // roots, as the desktop passes them.
+    // The project's settings reach the body through its session's roots, as
+    // the desktop passes them.
     const host = yield* FakeHost;
     const session = yield* TestSession.open({
       ...host.roots,
       storage: host.path('workspace/settings-ipc/storage'),
       config,
-      workspaceState: new FakeStateStore(),
-      repoState: new FakeStateStore(),
-      globalState: new FakeStateStore(),
     });
     const runtime = yield* SessionGraph.runtime;
     // What the IPC spawns runs in the case's scope, which interrupts it on
@@ -59,9 +56,6 @@ const createSettingsFixture = (config: ConfigProvider) =>
       ipc.receive('view', message),
     );
     const ipc = yield* createDesktopSettingsIpc({
-      spawn: (program) => {
-        spawn(program);
-      },
       fork: yield* scopedFork<ProcessServices>().pipe(
         Effect.provide(yield* runtime.contextEffect),
       ),
@@ -70,11 +64,10 @@ const createSettingsFixture = (config: ConfigProvider) =>
         setImmediate(() => spawn(receive(message)));
       },
       bindings: createStubSettingsBindings(),
-      signInPresentation: {
-        openSubscriptionSignInUrl: () => Effect.void,
-        presentSubscriptionSignInUrl: () => Effect.void,
-        presentSubscriptionDeviceCode: () => Effect.void,
-      },
+      signInPresenter: () => ({
+        presentSignInUrl: () => Effect.void,
+        presentDeviceCode: () => Effect.void,
+      }),
       roots: session.roots,
     });
     return yield* RpcClient.make(SettingsRpcs).pipe(

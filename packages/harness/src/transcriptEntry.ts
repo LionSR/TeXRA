@@ -97,9 +97,11 @@ export type {
 export {
   elideText,
   paintsNothing,
+  stringifyPayload,
   transcriptText,
   type ElidedText,
   type PayloadLanguage,
+  type PayloadText,
   type TextBudget,
   type TranscriptText,
 } from '@shared/transcript/transcriptText';
@@ -123,9 +125,11 @@ export type {
   ToolStatusSection,
   ToolTextSection,
 } from '@shared/transcript/toolRowModel';
+export type { SentMessage } from '@shared/tools/executionsDisplay';
 export type { ToolDisplayKind } from '@shared/tools/toolKind';
 export {
   buildMcpToolName,
+  displayToolName,
   normalizeToolName,
 } from '@shared/tools/toolDisplayName';
 // A script's stages and calls, the children a dispatch card lists, and

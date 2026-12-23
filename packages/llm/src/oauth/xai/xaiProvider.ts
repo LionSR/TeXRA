@@ -21,13 +21,12 @@ import {
 import {
   NonEmptyJwtClaim,
   absentWhenInvalid,
-  decodeJwtClaimsWithSchema,
+  grantClaims,
 } from '../jwtDecode.js';
 import {
-  OAuthHttpError,
   isTransientOAuthError,
+  oauthErrorCode,
   oauthHttpError,
-  oauthTokenErrorKind,
   parseOAuthJson,
   postOAuthForm,
 } from '../oauthRequest.js';
@@ -104,7 +103,6 @@ const XaiJwtClaimsSchema = Schema.Struct({
   subject: Schema.optional(Schema.String),
   email: Schema.optional(Schema.String),
 });
-type XaiJwtClaims = typeof XaiJwtClaimsSchema.Type;
 
 /** Validates an UNTRUSTED decoded JWT payload and distills the claims we read. */
 const XaiJwtPayloadSchema = Schema.Struct({
@@ -120,16 +118,6 @@ const XaiJwtPayloadSchema = Schema.Struct({
     encode: SchemaGetter.forbidden(() => 'decode-only'),
   }),
 );
-
-const EMPTY_CLAIMS: XaiJwtClaims = {};
-
-/**
- * Decode + validate a JWT's claims (middle base64url segment). Returns empty
- * claims on any structural error; never throws.
- */
-function decodeXaiJwtClaims(token: string): XaiJwtClaims {
-  return decodeJwtClaimsWithSchema(token, XaiJwtPayloadSchema, EMPTY_CLAIMS);
-}
 
 /** Begin the RFC 8628 device-code flow. */
 const requestDeviceCode = Effect.fn('xai.requestDeviceCode')(function* (
@@ -151,12 +139,6 @@ const requestDeviceCode = Effect.fn('xai.requestDeviceCode')(function* (
     XaiDeviceCodeSchema,
     'Device code request returned an unexpected response',
   );
-});
-
-/** An RFC 6749 error body; a field of another shape reads as absent. */
-const DeviceErrorBodySchema = Schema.Struct({
-  error: absentWhenInvalid(Schema.String),
-  error_description: absentWhenInvalid(Schema.String),
 });
 
 /**
@@ -191,14 +173,7 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
     );
   }
 
-  // Best effort: a body that is not an error object carries no code.
-  const { error: oauthError, error_description: errorDescription } =
-    yield* parseOAuthJson(response, DeviceErrorBodySchema, '').pipe(
-      Effect.orElseSucceed(() => ({
-        error: undefined,
-        error_description: undefined,
-      })),
-    );
+  const oauthError = oauthErrorCode(response);
   if (oauthError === 'authorization_pending' || oauthError === 'slow_down') {
     return yield* new DeviceAuthorizationPending({
       slowDown: oauthError === 'slow_down',
@@ -218,14 +193,7 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
       status: response.status,
     });
   }
-  const detail = errorDescription ?? oauthError ?? '';
-  const error = new OAuthHttpError({
-    message: `Device token exchange failed (HTTP ${response.status})${
-      detail ? `: ${detail}` : ''
-    }`,
-    status: response.status,
-    kind: oauthTokenErrorKind(response.status),
-  });
+  const error = oauthHttpError(response, 'Device token exchange');
   return yield* isTransientOAuthError(error)
     ? new DeviceAuthorizationTransient({ error })
     : error;
@@ -278,19 +246,14 @@ export const xaiPolicy = (
       kind: 'device',
       grant: (onPrompt) => xaiDeviceGrant(client.id, onPrompt),
     },
-    accountOf: (tokens) =>
-      (tokens.id_token ? decodeXaiJwtClaims(tokens.id_token) : {}).subject ??
-      decodeXaiJwtClaims(tokens.access_token).subject,
+    accountOf: (tokens) => grantClaims(tokens, XaiJwtPayloadSchema).subject,
     buildSession(tokens, refreshToken, expiresAtMs, previous) {
-      const idClaims = tokens.id_token
-        ? decodeXaiJwtClaims(tokens.id_token)
-        : {};
-      const accessClaims = decodeXaiJwtClaims(tokens.access_token);
       return {
         accessToken: tokens.access_token,
         refreshToken,
         expiresAtMs,
-        email: idClaims.email ?? accessClaims.email ?? previous?.email,
+        email:
+          grantClaims(tokens, XaiJwtPayloadSchema).email ?? previous?.email,
       };
     },
   });

@@ -4,10 +4,8 @@
  * covers its request and reply, so only later inputs need an estimate.
  * Without that count, or after an edit, the estimate covers the whole view.
  */
-import {
-  measureMessages,
-  type HistoryMessage,
-} from '@shared/session/historyTurns';
+import type { HistoryMessage } from '@shared/schemas';
+import { measureMessages } from '@shared/session/historyTurns';
 import type { RunState } from '@shared/session/runState';
 import type { BoundModel } from '../modelAccess/ModelAccess';
 

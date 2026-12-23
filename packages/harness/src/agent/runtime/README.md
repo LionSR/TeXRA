@@ -20,30 +20,32 @@ file, so `npm run gate:docs` fails when one moves.
   [`rows`](loop/rows.ts) (every draft the loop appends);
   [`step`](loop/step.ts) (where tools and prompt contributions change, and
   the change is recorded); [`hooks`](loop/hooks.ts) (plugin hooks at loop
-  points); [`toolGuard`](loop/toolGuard.ts) (hooks, path checks and command
-  approval before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
+  points); [`toolGuard`](loop/toolGuard.ts) (hooks and command approval
+  before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
   host's model switch, held in memory and applied at the next model call,
   or at once while the run waits).
 - `run/`: the per-run services the loop takes from context.
   [`AgentRun`](run/AgentRun.ts), [`modelCall`](run/modelCall.ts) (a model
   call off the run's rows), [`pricing`](run/pricing.ts),
-  [`compaction`](run/compaction.ts), [`contextTokens`](run/contextTokens.ts),
+  [`compaction`](run/compaction.ts),
+  [`followUpSuggestions`](run/followUpSuggestions.ts) (what the person may send
+  next, asked beside the wait), [`contextTokens`](run/contextTokens.ts),
   [`mediaInput`](run/mediaInput.ts) (a launch's media as model input,
   over the image and PDF conversion in
   [`utils/files/mediaConversion`](../../utils/files/mediaConversion.ts)),
   [`tools`](run/tools.ts),
-  [`recordedRequest`](run/recordedRequest.ts), and
+  [`requestContext`](run/requestContext.ts), and
   [`backgroundTurn`](run/backgroundTurn.ts).
 - `modelAccess/`: the one path from settings to a bound llm `Model`
   ([`ModelAccess`](modelAccess/ModelAccess.ts),
   [`binding`](modelAccess/binding.ts),
   [`credentials`](modelAccess/credentials.ts),
-  [`routeDecision`](modelAccess/routeDecision.ts),
-  [`failureInfo`](modelAccess/failureInfo.ts)).
-- `delegation/`: the child launches: [`AgentTool`](delegation/AgentTool.ts)
-  (the `subagent` tool), [`childLaunch`](delegation/childLaunch.ts) (how a
-  call launches and awaits a native child),
-  [`agentChild`](delegation/agentChild.ts) (the child a call answers from),
+  [`routeDecision`](modelAccess/routeDecision.ts)).
+- `delegation/`: the child launches the tools in
+  [`builtins/delegation`](../../builtins/delegation/AgentTool.ts) are written
+  on: [`childLaunch`](delegation/childLaunch.ts) (how a
+  call starts a native child, or awaits one and answers with its end),
+  [`agentChild`](delegation/agentChild.ts) (what a script's child calls share),
   [`proposalFlow`](delegation/proposalFlow.ts) and
   [`delegationAvailability`](delegation/delegationAvailability.ts) (what a
   child may run, and the approval before it does),
@@ -71,23 +73,21 @@ file, so `npm run gate:docs` fails when one moves.
   end both run programs commit with that verdict, through
   `agent/storage/runLifecycle`'s `endRunRows`);
   [`resumeRun`](../../controllers/session/resumeRun.ts) (how a session opens a stored
-  run for its caller or for queued input, which recipients to check on exit,
-  and when callers can join an existing activation); [`forkRun`](forkRun.ts) (a new
+  run for its caller or for queued input, and when callers can join an existing
+  activation); [`forkRun`](forkRun.ts) (a new
   root seeded from another run's view).
 - **Registry**: [`runRegistry`](runRegistry.ts) (one fiber per run, from
-  opening through release, including stops and the publication of
-  `runsHere`), [`runs`](runs.ts) (the opening, controls and exit that a
+  opening through release, including stops, the publication of `runsHere`
+  and the runs to wake as one leaves), [`runs`](runs.ts) (the opening, controls and exit that a
   session can observe).
 - **Input**: [`Inbox`](../followUp/Inbox.ts) (ordered submission and
   removal of queued messages).
-- **Session**: [`SessionHandle`](SessionHandle.ts) (what opening a session
-  supplies, and the shape of its requests);
-  [`sessionEventsLayer`](sessionEventsLayer.ts) (the session's event
+- **Session**: [`sessionEventsLayer`](sessionEventsLayer.ts) (the session's event
   publisher over its SQLite database);
   [`makeRunHistory`](makeRunHistory.ts) (the run history over the session's
   log, and every run's cell);
-  [`providerMessages`](providerMessages.ts) (turn and history values to and
-  from their stored shapes, `shared/schemas/storedTurn.ts`);
+  [`providerMessages`](providerMessages.ts) (the history's media by address
+  and by bytes);
   [`runtimePresentationEvents`](runtimePresentationEvents.ts);
   [`HostInteractions`](HostInteractions.ts) (`Interactions`, the session's
   host port: diagnostics, approvals, user questions, plugin
@@ -95,9 +95,9 @@ file, so `npm run gate:docs` fails when one moves.
 - **Per-run and per-call services**: [`FollowUps`](FollowUps.ts) (pending
   follow-up input, consumed one batch at a time);
   [`ModelInvoker`](ModelInvoker.ts) (the one caller of the llm `Model`);
-  [`resend`](resend.ts) (the pause before a call's automatic resend);
+  [`resend`](resend.ts) (a model call's automatic resends);
   [`RunCall`](RunCall.ts) and
-  [`ToolServices`](ToolServices.ts) (one tool invocation's capabilities).
+  [`toolServices`](../../tools/toolServices.ts) (one tool invocation's capabilities).
 - **Child runs**: [`processRun`](processRun.ts) (a process child: the one
   turn an external process is, and its end; a native child is
   `executeAgent` under a parent edge, which runs one cycle);

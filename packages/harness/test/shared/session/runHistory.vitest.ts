@@ -148,17 +148,16 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 aggregateId: AGGREGATE,
                 payload: {
                   kind: 'accepted',
-                  request: '0'.repeat(64),
+                  controls: {},
                   invocation: { ...turn.invocation, attempt: 2 },
-                  origin: {
-                    ...turn.origin,
-                    deployment: {
-                      ...turn.origin.deployment,
-                      endpoint: `https://api.example.test/v1?api-key=${SECRET}`,
-                    },
-                  },
                   operation: {
-                    origin: turn.origin,
+                    origin: {
+                      ...turn.origin,
+                      deployment: {
+                        ...turn.origin.deployment,
+                        endpoint: `https://api.example.test/v1?api-key=${SECRET}`,
+                      },
+                    },
                     providerResponseId: 'resp-background',
                   },
                   deadlineAtMs: 0,

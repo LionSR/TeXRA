@@ -5,11 +5,12 @@
  */
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, Result, ScopedRef } from 'effect';
 
 // Local imports
 import { modelRefOf } from '@texra-ai/llm';
 import type { StepTools } from '@agent/runtime/loop/step';
+import type { RunToolCall } from '@agent/runtime/RunCall';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { modelOptionsFor, type ModelVerdict } from '@model/computeModelOptions';
@@ -22,7 +23,8 @@ import {
   type DelegationTargets,
 } from '@shared/schemas';
 
-import type { SettingsStores } from '@shared/config/settings';
+import type { ConfigProvider } from '@shared/config/settings';
+import { errorResult } from '@tools/core/result';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { collapseWhitespace } from '@utils/text/stringUtils';
 
@@ -46,7 +48,7 @@ export const readDelegationTargets = Effect.fn('readDelegationTargets')(
   function* (
     { registry }: Pick<StepTools, 'registry'>,
     installed: readonly LoadablePlugin[],
-    stores: SettingsStores,
+    config: ConfigProvider,
   ) {
     if (registry.get(AGENT_TOOL_NAME) === undefined) return undefined;
     const agents = (yield* pluginAgentsOf(installed)).entries.map((entry) => ({
@@ -56,7 +58,7 @@ export const readDelegationTargets = Effect.fn('readDelegationTargets')(
       description: collapseWhitespace(entry.description || 'No description'),
       tools: [...(entry.tools ?? [])],
     }));
-    const models = yield* modelOptionsFor(stores).pipe(
+    const models = yield* modelOptionsFor(config).pipe(
       Effect.flatMap((options) => options.enabled),
       Effect.map(availableModelNames),
       // A failed read (an unreadable store, a host call that rejected) tells
@@ -95,16 +97,16 @@ export const selectAvailableDelegationModel = Effect.fn(
   readonly requestedModel?: string | null;
   readonly parentModel: string;
   /**
-   * The setting slots the availability read answers from: the calling run's
-   * session roots. Callers that reach this from outside their run — an
+   * The configuration the availability read answers from: the calling run's
+   * session's. Callers that reach this from outside their run — an
    * approved proposal, a script's per-call model routing — hand in
-   * the roots of the session the delegation belongs to, so the answer does not
+   * that of the session the delegation belongs to, so the answer does not
    * depend on which frame the fiber resumed in.
    */
-  readonly settings: SettingsStores;
+  readonly config: ConfigProvider;
 }) {
   // Availability belongs to the model; an `@effort` suffix does not change it.
-  const options = yield* modelOptionsFor(input.settings);
+  const options = yield* modelOptionsFor(input.config);
   const enabled = yield* options.enabled;
   const parent = input.parentModel.trim() || undefined;
   const parentOptions =
@@ -136,8 +138,35 @@ export const selectAvailableDelegationModel = Effect.fn(
   }
   if (decision._tag === 'Unavailable') {
     return yield* new ToolError(
-      `Model "${decision.model}" is not currently available for delegation with the currently configured model access. Available models: ${availableModels.join(', ')}.`,
+      `Model "${decision.model}" is not currently available for delegation. It must be enabled (at first, the \`curatedModels\` of the settings catalog) and have a key or sign-in. Available models: ${availableModels.join(', ')}.`,
     );
   }
   return decision;
+});
+
+/**
+ * The model a child of `call` runs on: the one its call names, else the
+ * calling run's, else the first available, checked against the models that
+ * can run now. A model the call names that cannot is the call's error,
+ * which a script may catch.
+ */
+export const childModel = Effect.fn('childModel')(function* (
+  call: RunToolCall,
+  requested: string | null | undefined,
+) {
+  const { run } = call;
+  const selected = yield* Effect.result(
+    selectAvailableDelegationModel({
+      requestedModel: requested,
+      parentModel: (yield* ScopedRef.get(run.model)).modelId,
+      config: call.env.roots.config,
+    }),
+  );
+  if (Result.isFailure(selected))
+    return errorResult(toErrorMessage(selected.failure), {
+      name: 'ModelUnavailable',
+    });
+  if (selected.success._tag === 'Fallback')
+    yield* run.logger.warn(selected.success.notice);
+  return selected.success.model;
 });

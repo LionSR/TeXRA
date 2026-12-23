@@ -53,6 +53,18 @@ export const RULE = '─';
 /** Text caret drawn in place of reverse video when color is off. */
 export const GLYPH_CARET = '▏';
 
+/** The terminal title's spinner while a run works. The TUI's ASCII spin
+ *  cycle reads as stray punctuation once a frame stands alone in a tab title
+ *  (a `-` is indistinguishable from a separator), so the title spins through
+ *  braille dots instead. Quarter-turn steps, because the shared clock ticks
+ *  at 1 Hz and a ten-frame cycle would crawl. */
+export const TITLE_SPINNER_FRAMES = Object.freeze([
+  '⠋',
+  '⠹',
+  '⠴',
+  '⠦',
+] as const);
+
 /** Disclosure markers for a collapsible tree row. */
 export const EXPANDED = '▾';
 export const COLLAPSED = '▸';

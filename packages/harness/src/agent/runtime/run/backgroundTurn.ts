@@ -13,7 +13,7 @@ import {
   type TurnEvent,
 } from '@texra-ai/llm';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import type { InvocationRef, SentRequest } from '@shared/schemas';
+import type { InvocationRef } from '@shared/schemas';
 
 import type { AcceptedOperation } from '@shared/session/inFlight';
 import { type RunCell, SessionLog } from '@shared/session/runHistory';
@@ -64,11 +64,9 @@ export const observeBackground = (
   // the operation for a resume to observe again.
   const retire = retireBackground(cell, invocation).pipe(
     Effect.catchCause((cause) =>
-      Effect.sync(() =>
-        run.logger.warn(
-          `The background response ${id} was cancelled, but its retired row was not written; a resume observes it again.`,
-          { data: cause },
-        ),
+      run.logger.warn(
+        `The background response ${id} was cancelled, but its retired row was not written; a resume observes it again.`,
+        { data: cause },
       ),
     ),
   );
@@ -77,11 +75,9 @@ export const observeBackground = (
     Effect.matchCauseEffect({
       onSuccess: () => retire,
       onFailure: (cause) =>
-        Effect.sync(() =>
-          run.logger.warn(
-            `Could not cancel the stopped background response ${id}; it may keep running and billing until it finishes.`,
-            { data: cause },
-          ),
+        run.logger.warn(
+          `Could not cancel the stopped background response ${id}; it may keep running and billing until it finishes.`,
+          { data: cause },
         ),
     }),
   );
@@ -100,9 +96,9 @@ export const observeBackground = (
 /**
  * Background work as the attempt's events: submit, and if the provider
  * accepted it rather than completing at once, commit the `accepted` row with
- * its deadline and what was `sent` before `observe` is called (the commit
- * barrier). A submission that completed at once is its one `completed`
- * event. The response then records the request.
+ * the controls it was submitted with and its deadline before `observe` is
+ * called (the commit barrier). A submission that completed at once is its
+ * one `completed` event.
  */
 export const submitAndObserve = (
   run: AgentRunShape,
@@ -110,7 +106,6 @@ export const submitAndObserve = (
   resolved: BackgroundTurn,
   invocation: InvocationRef,
   bound: BoundModel,
-  sent: SentRequest,
 ): Stream.Stream<TurnEvent, ModelError | InvokeError, SessionLog> =>
   Stream.unwrap(
     Effect.gen(function* () {
@@ -131,8 +126,7 @@ export const submitAndObserve = (
       const accepted: AcceptedOperation = {
         kind: 'accepted',
         invocation,
-        ...sent,
-        origin: bound.origin,
+        controls: resolved.controls,
         operation: submission.operation,
         deadlineAtMs:
           (yield* Clock.currentTimeMillis) + BACKGROUND_MAX_DURATION_MS,

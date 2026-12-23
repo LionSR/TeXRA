@@ -32,6 +32,7 @@ export function renderActivitySection(
   return html`
     <section aria-label=${heading}>
       <wa-details
+        appearance="plain"
         class="activity-section"
         ?open=${open}
         @wa-show=${toggle}
@@ -65,10 +66,6 @@ export function renderActivitySection(
 
 /** Files and tasks share the same quiet, unboxed section and row geometry. */
 export const activitySectionStyles = css`
-  .activity-section::part(base) {
-    background: transparent;
-    border: 0;
-  }
   .activity-section::part(header) {
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     color: var(--color-text-secondary);

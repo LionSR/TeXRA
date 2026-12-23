@@ -47,7 +47,17 @@ const REQUEST: TurnRequest = {
   })),
 };
 
-function initial() {
+const CACHED_USAGE = {
+  input_tokens: 10,
+  output_tokens: 1,
+  cache_read_input_tokens: 20,
+  cache_creation_input_tokens: 30,
+  cache_creation: {
+    ephemeral_5m_input_tokens: 11,
+    ephemeral_1h_input_tokens: 19,
+  },
+};
+function initial(usage: object = CACHED_USAGE) {
   return {
     type: 'message_start',
     message: {
@@ -60,16 +70,7 @@ function initial() {
       stop_sequence: null,
       stop_details: null,
       container: null,
-      usage: {
-        input_tokens: 10,
-        output_tokens: 1,
-        cache_read_input_tokens: 20,
-        cache_creation_input_tokens: 30,
-        cache_creation: {
-          ephemeral_5m_input_tokens: 11,
-          ephemeral_1h_input_tokens: 19,
-        },
-      },
+      usage,
     },
   };
 }
@@ -187,7 +188,7 @@ describe('canonical Anthropic Messages protocol', () => {
     });
   /** The JSON body the model sent on fetch call `index`. */
   const sentBody = (index: number) => {
-    const body = fetchModel.mock.calls[index][1]?.body;
+    const body = fetchModel.mock.calls[index]?.[1]?.body;
     if (typeof body !== 'string') {
       throw new Error(`fetch call ${index} sent no JSON text`);
     }
@@ -236,6 +237,23 @@ describe('canonical Anthropic Messages protocol', () => {
         kind: 'provider-rejection',
         retryable: false,
         usage: { outputTokens: 11 },
+      });
+    }),
+  );
+
+  it.effect('counts the input of an endpoint without cache counters', () =>
+    Effect.gen(function* () {
+      fetchModel.mockImplementation(async () =>
+        response([initial({ input_tokens: 10 }), ...terminal()]),
+      );
+      const configured = yield* model();
+      const prepared = yield* configured.prepareTurn(REQUEST);
+      assert(prepared.mode === 'foreground');
+      const result = yield* completedTurn(configured.streamTurn(prepared));
+      expect(result.usage).toMatchObject({
+        inputTokens: 12,
+        cachedInputTokens: 0,
+        totalTokens: 23,
       });
     }),
   );
@@ -328,10 +346,9 @@ describe('canonical Anthropic Messages protocol', () => {
           },
         });
         const first = sentBody(0);
-        const headers = new Headers(fetchModel.mock.calls[0][1]?.headers);
-        expect(String(fetchModel.mock.calls[0][0])).toBe(
-          'https://synthetic.invalid/v1/messages',
-        );
+        const [url, init] = fetchModel.mock.calls[0] ?? [];
+        const headers = new Headers(init?.headers);
+        expect(String(url)).toBe('https://synthetic.invalid/v1/messages');
         expect(headers.get('authorization')).toBe('Bearer selected-key');
         expect(headers.has('x-api-key')).toBe(false);
         expect(first).toMatchObject({
@@ -584,9 +601,10 @@ describe('canonical Anthropic Messages protocol', () => {
   // the run paid for repeats that met the same event.
   it.effect('does not retry a stream event of an unknown type', () =>
     Effect.gen(function* () {
-      const [start, ...rest] = signedEvents();
       fetchModel.mockImplementationOnce(async () =>
-        response([start, { type: 'message_annotation' }, ...rest]),
+        response(
+          signedEvents().toSpliced(1, 0, { type: 'message_annotation' }),
+        ),
       );
       const configured = yield* model();
       const prepared = yield* configured.prepareTurn(REQUEST);
@@ -619,6 +637,8 @@ describe('canonical Anthropic Messages protocol', () => {
  * Message threads. Failure modes:
  * - a turn that extends the stored response resends the whole history, or
  *   sends system/tools a continue must leave out;
+ * - a request that branches off uses up the response the conversation's next
+ *   request continues, which then resends the whole history;
  * - an upload finishes during a turn and changes the thread's account of
  *   which document source the request sent;
  * - the server no longer holds the thread (expired, already continued) and
@@ -653,7 +673,7 @@ describe('Anthropic message threads', () => {
       { status },
     );
   const sent = (call: number) => {
-    const init = fetchModel.mock.calls[call][1];
+    const init = fetchModel.mock.calls[call]?.[1];
     return {
       body: JSON.parse(String(init?.body)),
       beta: new Headers(init?.headers).get('anthropic-beta'),
@@ -721,6 +741,49 @@ describe('Anthropic message threads', () => {
       expect(next.body).not.toHaveProperty('system');
       expect(next.body).not.toHaveProperty('tools');
       expect(next.body.messages).toStrictEqual(toolResults);
+    }),
+  );
+
+  it.effect('sends a fork whole and still continues the stored response', () =>
+    Effect.gen(function* () {
+      const bound = yield* model();
+      const ask = Effect.fn(function* (
+        messages: typeof REQUEST.messages,
+        fork?: boolean,
+      ) {
+        const prepared = yield* bound.prepareTurn({
+          ...REQUEST,
+          messages,
+          ...(fork && { fork }),
+        });
+        assert(prepared.mode === 'foreground');
+        return yield* completedTurn(bound.streamTurn(prepared));
+      });
+      const reply = assistantMessageFromResult(yield* ask(REQUEST.messages));
+      const results = {
+        role: 'tool' as const,
+        results: [0, 1].map((callOrdinal) => ({
+          callOrdinal,
+          status: 'success' as const,
+          content: [{ kind: 'text' as const, text: `result ${callOrdinal}` }],
+        })),
+      };
+      const history = [...REQUEST.messages, reply, results];
+      yield* ask(history, true);
+      yield* ask(history);
+      const [create, fork, next] = [0, 1, 2].map((call) => sent(call).body);
+      expect(fork).not.toHaveProperty('thread');
+      // The prefix the provider's prompt cache is keyed by.
+      expect(fork.system).toStrictEqual(create.system);
+      expect(fork.tools).toStrictEqual(create.tools);
+      expect(fork.messages.slice(0, create.messages.length)).toStrictEqual(
+        create.messages,
+      );
+      expect(next.thread).toStrictEqual({
+        type: 'continue',
+        previous_message_id: 'msg_1',
+      });
+      expect(next.messages).toStrictEqual(toolResults);
     }),
   );
 

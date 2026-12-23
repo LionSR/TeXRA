@@ -3,8 +3,8 @@
  * protocol (`bindModel`) and running subscription OAuth sign-in flows.
  *
  * > **Guide:** Read [Models](/api/model-layer) for a
- * > complete `selectModel` $\to$ `bindModel` $\to$ `prepareTurn` $\to$
- * > `streamTurn` example.
+ * > complete example: `selectModel`, `bindModel`, `prepareTurn`, then
+ * > `streamTurn`.
  *
  * ### Key exports by role
  *

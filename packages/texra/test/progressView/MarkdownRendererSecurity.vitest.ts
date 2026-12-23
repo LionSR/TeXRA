@@ -30,6 +30,13 @@ describe('renderMarkdownHtml security', () => {
     expect(doc.querySelector('img')).toBeNull();
   });
 
+  it('renders a reference in a list that starts past 1', () => {
+    const doc = renderToDocument('3. See \\ref{eq:gap}.');
+
+    expect(doc.querySelector('ol')?.getAttribute('start')).toBe('3');
+    expect(doc.querySelector('.latex-ref')?.textContent).toBe('\\ref{eq:gap}');
+  });
+
   it('keeps a macro one message defines out of the next message', () => {
     renderToDocument(String.raw`$\gdef\leaked{LEAKED}\leaked$`);
     const next = renderToDocument(String.raw`$\leaked$`);

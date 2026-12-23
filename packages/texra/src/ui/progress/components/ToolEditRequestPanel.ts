@@ -80,11 +80,7 @@ export class ToolEditRequestPanel extends BaseRequestPanel<'toolEdit'> {
     ]);
     return html`
       ${openDiff}
-      <wa-dropdown
-        class="diff-dropdown-menu"
-        placement="bottom-start"
-        @wa-select=${menu.onSelect}
-      >
+      <wa-dropdown placement="bottom-start" @wa-select=${menu.onSelect}>
         ${renderLabeledActionButton({
           icon: 'file-pdf',
           text: 'Preview PDF',

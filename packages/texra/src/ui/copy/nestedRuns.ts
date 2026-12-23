@@ -30,6 +30,13 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { runStatusLabel, sectionCountLabel } from '@ui/copy/runStatus';
 
+/** The name an agent goes by, for a line that leads with what it was asked;
+ *  undefined where the title is that name already. */
+export const agentNameBeside = (run: RunView): string | undefined =>
+  run.identity.kind === 'agent' && run.label !== run.title
+    ? run.label
+    : undefined;
+
 /** The agents a task started. */
 export const NESTED_AGENT = Object.freeze({
   /** The CLI status bar's narrow suffix for agents still working: "2 live". */
@@ -106,7 +113,7 @@ export const AGENT_LIST = Object.freeze({
   /** Status-bar Tab action: `Tab agents`. */
   openAction: 'agents',
   /** Help / prose for the same Tab binding. */
-  openHelp: 'lists running tasks and their agents',
+  openHelp: 'lists open tasks and their agents',
   /**
    * Input-bar placeholder while the list owns keys. Esc here only returns
    * typing to this view — it does not walk to the parent.

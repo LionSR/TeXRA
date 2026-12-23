@@ -1,12 +1,7 @@
 import { Effect, Result, Schema } from 'effect';
-import {
-  decodingDefault,
-  MODEL_PROVIDERS,
-  type ModelBackend,
-} from '@shared/schemas';
+import { decodingDefault } from '@shared/schemas';
 
 import {
-  type BackendProviderId,
   chooseReasoning,
   type ModelConfig,
   type ModelRoute,
@@ -18,8 +13,8 @@ import {
   wireReasoning,
 } from '@texra-ai/llm';
 import {
+  AppState,
   Settings,
-  type StateStore,
   type StateWriteFailed,
 } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
@@ -43,73 +38,54 @@ export const REASONING_LEVELS_KEY = {
  * than quietly disappearing. Reads only; the write path keeps the stored
  * record verbatim so an unreadable entry is never dropped from storage.
  */
-export const reasoningEffortOverrides = Effect.fn('reasoningEffortOverrides')(
-  function* (state: StateStore) {
-    const stored = yield* Settings.state(state, REASONING_LEVELS_KEY);
-    const overrides: Record<string, ReasoningEffort> = {};
-    for (const [model, value] of Object.entries(stored)) {
-      const parsed = Schema.decodeUnknownResult(ReasoningEffortSchema)(value);
-      if (Result.isSuccess(parsed)) {
-        overrides[model] = parsed.success;
-        continue;
-      }
-      // A stored value outside llm-zoo's vocabulary cannot route a request, so
-      // the model falls back to its catalog default; say so rather than
-      // dropping the entry silently.
-      yield* Effect.logWarning(
-        `Stored reasoning level ${JSON.stringify(value)} for model ${model} is not one of llm-zoo's efforts; using the model's default.`,
-      ).pipe(Effect.annotateLogs({ data: parsed.failure }));
+export const reasoningEffortOverrides = Effect.gen(function* () {
+  const stored = yield* Settings.state(yield* AppState, REASONING_LEVELS_KEY);
+  const overrides: Record<string, ReasoningEffort> = {};
+  for (const [model, value] of Object.entries(stored)) {
+    const parsed = Schema.decodeUnknownResult(ReasoningEffortSchema)(value);
+    if (Result.isSuccess(parsed)) {
+      overrides[model] = parsed.success;
+      continue;
     }
-    return overrides;
-  },
-);
+    // A stored value outside llm-zoo's vocabulary cannot route a request, so
+    // the model falls back to its catalog default; say so rather than
+    // dropping the entry silently.
+    yield* Effect.logWarning(
+      `Stored reasoning level ${JSON.stringify(value)} for model ${model} is not one of llm-zoo's efforts; using the model's default.`,
+    ).pipe(Effect.annotateLogs({ data: parsed.failure }));
+  }
+  return overrides;
+}).pipe(Effect.withSpan('reasoningEffortOverrides'));
 
 /**
  * Save one model's reasoning level. Pickers follow the written preference
  * through modelPickerChanges. It changes neither credentials nor quotas.
  */
-export const setReasoningLevel = Effect.fn('setReasoningLevel')(function* (
-  globalState: StateStore,
-  input: { modelName: string; level: ReasoningEffort },
-): Effect.fn.Return<void, StateWriteFailed> {
-  // One read-modify-write at the store's authority: hosts in separate
-  // processes share the record, so a get-then-update would drop a
-  // concurrent write. The stored record is carried as written, so every
-  // entry goes back to storage, readable or not. A record that is not a
-  // record at all is replaced, after a warning that says so.
-  const replaced = yield* Settings.modifyState(
-    globalState,
-    REASONING_LEVELS_KEY,
-    (stored) =>
-      Result.succeed([
-        Result.isFailure(stored) ? stored.failure : undefined,
-        { ...Result.getOrUndefined(stored), [input.modelName]: input.level },
-      ] as const),
-  );
-  if (replaced !== undefined)
-    yield* Effect.logWarning(
-      `${replaced.message} Saving the reasoning level of ${input.modelName} replaced it.`,
+export const setReasoningLevel = Effect.fn('setReasoningLevel')(
+  function* (input: {
+    modelName: string;
+    level: ReasoningEffort;
+  }): Effect.fn.Return<void, StateWriteFailed, AppState> {
+    // One read-modify-write at the store's authority: hosts in separate
+    // processes share the record, so a get-then-update would drop a
+    // concurrent write. The stored record is carried as written, so every
+    // entry goes back to storage, readable or not. A record that is not a
+    // record at all is replaced, after a warning that says so.
+    const replaced = yield* Settings.modifyState(
+      yield* AppState,
+      REASONING_LEVELS_KEY,
+      (stored) =>
+        Result.succeed([
+          Result.isFailure(stored) ? stored.failure : undefined,
+          { ...Result.getOrUndefined(stored), [input.modelName]: input.level },
+        ] as const),
     );
-});
-
-type AssertNever<T extends never> = T;
-/** Every plugin that names a protocol is a stored backend. */
-type _EveryBackendProviderIsStored = AssertNever<
-  Exclude<BackendProviderId, ModelBackend>
->;
-
-/** Whether a provider id names a stored backend. */
-const isProviderBackend = Schema.is(Schema.Literals(MODEL_PROVIDERS));
-
-/**
- * The backend a fresh run serves `config` from: the model's own provider,
- * whatever credential its route bills.
- */
-export function servingBackend(
-  config: Pick<ModelConfig, 'provider'>,
-): ModelBackend | undefined {
-  return isProviderBackend(config.provider) ? config.provider : undefined;
-}
+    if (replaced !== undefined)
+      yield* Effect.logWarning(
+        `${replaced.message} Saving the reasoning level of ${input.modelName} replaced it.`,
+      );
+  },
+);
 
 /** What a run sends for reasoning, or why its bind refuses the request. */
 export type SentReasoning =

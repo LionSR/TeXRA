@@ -26,6 +26,7 @@ import {
   withProcessServices,
 } from '@texra-ai/worldline/host';
 import {
+  AppState,
   withLogChannel,
   Settings,
   type GlobalValues,
@@ -131,10 +132,9 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
 ) {
   const workspaceRoot = project?.workspaceRoot;
   // Usage logging is anonymous: a runtime service with no account behind it.
-  const extensionVersion =
-    typeof context.extension.packageJSON?.version === 'string'
-      ? context.extension.packageJSON.version
-      : undefined;
+  // VS Code types its own copy of this extension's manifest as `any`.
+  const { version }: { readonly version: string } =
+    context.extension.packageJSON;
   // A bundle installed without its `resources/` fails activation by its
   // path, not at the first skill or plugin read.
   const resourcesPath = yield* checkResourcesPath(
@@ -150,7 +150,7 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
         storageRoot: defaultNodeStorageRoot(),
         resourcesPath,
         usageLog: {
-          version: extensionVersion,
+          version,
           editorType: vscode.env.appName || undefined,
         },
         // The Output channel owns filtering, so emit every level.
@@ -188,13 +188,13 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
       Effect.provideService(Scope.Scope, activationScope),
     ),
   );
-  const projectScope = yield* Scope.make();
-  // The window's session closes before the project state it reads.
+  const linkScope = yield* Scope.make();
+  // The window's session closes before the service link it reads through.
   yield* Effect.addFinalizer(() =>
     withProcessServices(
       runtime,
       Effect.flatMap(Sessions, (sessions) => sessions.closeAll),
-    ).pipe(Effect.ensuring(Scope.close(projectScope, Exit.void))),
+    ).pipe(Effect.ensuring(Scope.close(linkScope, Exit.void))),
   );
   return yield* withProcessServices(
     managed,
@@ -206,10 +206,10 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
                 reason: 'a window with no folder uses no service',
               }),
             )
-          : // Held with the project state it serves: after the sessions
-            // that read it close, before the runtime its reconnects use.
+          : // Closed after the sessions that read through it, before the
+            // runtime its reconnects use.
             yield* Effect.result(
-              project.service.pipe(Scope.provide(projectScope)),
+              project.service.pipe(Scope.provide(linkScope)),
             );
       // VS Code restarts the extension host when the first workspace folder
       // changes, so the configuration stores stay pinned for this process.
@@ -220,9 +220,8 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
         defaultNodeStorageRoot(),
         workspaceRoot,
         yield* openGlobalConfig(defaultNodeStorageRoot(), warn),
-        Result.getOrUndefined(reached),
         warn,
-      ).pipe(Scope.provide(projectScope));
+      );
       const damaged = yield* damagedSettingsNotice;
       if (damaged) yield* warn(damaged);
       // The one-time telemetry notice, one information message.
@@ -249,7 +248,7 @@ const noFolderCommands = (
     'texra.auth.chatgpt.signIn': () =>
       announceSignIn(
         'chatgpt',
-        signInWithSubscription(roots, 'chatgpt'),
+        signInWithSubscription(roots.config, 'chatgpt'),
         showLoggedInfoMessage,
       ).pipe(
         // A defect is reported like a failure, as the settings body reports
@@ -359,10 +358,10 @@ const activateExtension = Effect.fn('activateExtension')(function* (
     ),
   );
   // Off the activation tick: withExtendedPath() runs synchronous glob probes.
-  yield* withProcessServices(
-    runtime,
-    initializeLatexSupport(roots.globalState),
-  ).pipe(Effect.delay('0 millis'), Effect.forkScoped);
+  yield* withProcessServices(runtime, initializeLatexSupport()).pipe(
+    Effect.delay('0 millis'),
+    Effect.forkScoped,
+  );
 });
 
 /** The workspace path's activation, over the process runtime it just built. */
@@ -376,7 +375,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   /** The background service, as the activation reached it once. */
   reached: Result.Result<ServiceLink, Error>,
 ) {
-  const { globalState } = roots;
+  const appState = yield* AppState;
   // A window of the service opens no session of its own: no store, run
   // or claims. Only a window that cannot reach the service runs its
   // tasks here, and its banner says so. While the link is down, the
@@ -453,7 +452,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
 
   // Activation-lifetime listeners run in the activation scope, which ends
   // them when the extension deactivates.
-  yield* Effect.forkScoped(criticism.follow(roots));
+  yield* Effect.forkScoped(criticism.follow(roots.config));
 
   yield* taskStatusBar(context, session, roots.config);
 
@@ -463,11 +462,11 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   // entries can fire before their handlers exist and produce "command not
   // found" errors.
   yield* executeVscodeCommand('setContext', 'texra.activated', true);
-  if (!(yield* Settings.state(globalState, WELCOME_SHOWN_KEY))) {
+  if (!(yield* Settings.state(appState, WELCOME_SHOWN_KEY))) {
     // First-run welcome card; a failure leaves the flag unset, so it repeats.
     yield* Effect.forkScoped(
       progressViewProvider.showLauncher().pipe(
-        Effect.andThen(Settings.setState(globalState, WELCOME_SHOWN_KEY, true)),
+        Effect.andThen(Settings.setState(appState, WELCOME_SHOWN_KEY, true)),
         // Scope close interrupts this fiber; that is not a failed welcome.
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)

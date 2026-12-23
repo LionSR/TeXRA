@@ -55,13 +55,16 @@ import {
 import { subscriptionDeadline } from '@agent/runtime/modelAccess/ModelAccess';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { readDelegationTargets } from '@agent/runtime/delegation/delegationAvailability';
+import { moduleRevision } from '@agent/runtime/programRun';
 import type { ITool } from '@tools/core/ToolTypes';
+import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import type { Plugin } from '@tools/plugins';
 import { withLogChannel } from '@logger/effectLog';
 import type { PluginContext } from '@platform/processRuntime';
-import { SessionRoots } from '@platform/rootedFs';
-import { Settings } from '@shared/config/settings';
+import { SessionRoots } from '@platform/workspaceRoots';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
+import { AppState, Settings } from '@shared/config/settings';
 import {
   type AgentConfig,
   PROGRAM_TOOL_NAME,
@@ -79,14 +82,13 @@ import {
   loadRuntimeSkillCatalog,
   type SkillCatalogEntry,
 } from '@skills/runtimeSkills';
-import { readDisabledTools } from '@shared/state/disabledTools';
-import type { SessionTools } from '@tools/sessionTools';
-import { ToolRegistry } from '@tools/toolTable';
+import type { SessionTools, ToolStep } from '@tools/sessionTools';
+import { switchedOff, ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
 
 import { resolveStepTools, type StepTool } from '../agentToolResolution';
-import { hostCapabilitiesOf, liveToolGates } from '../requests';
-import { contextBlobs, systemTextAt, stored } from '../run/recordedRequest';
+import { approvalPromptsUnavailable, hostCapabilitiesOf } from '../requests';
+import { contextBlobs, systemTextAt, stored } from '../run/requestContext';
 import { appendRow } from './rows';
 import { stepHooks, type StepHooks } from './hooks';
 import type { AgentRunShape } from '../run/AgentRun';
@@ -162,6 +164,62 @@ const equalTools = Schema.toEquivalence(ToolsOfferedPayloadSchema.fields.tools);
 const equalNames = Equivalence.Array(Equivalence.String);
 const RecordedDescription = Schema.Struct({ description: Schema.String });
 
+/** What a program's origin grants its step: a listed program's tools are
+ *  fixed; anyone else's, a program read from a file among them, follow the
+ *  switches read live. */
+const switchesOf = (
+  config: Pick<AgentConfig, 'script'>,
+  table: ToolRegistry['Service'],
+  state: AppState['Service'],
+) =>
+  programGrants(config).appAuthored
+    ? Effect.succeed(new Set<string>())
+    : switchedOff(table, state);
+
+const NO_PROGRAMS: PluginPrograms = { loaded: [], refused: [] };
+
+/** The programs the project's agent wrote for itself, as their files read
+ *  now: a file written during one step is a program at the next. The run
+ *  of a program a plugin ships loads none: what it imports would run under
+ *  the approval its launch gave it, which the agent's own text never gets.
+ *  It can still start one, as a run of its own. */
+const ownProgramsOf = (
+  config: Pick<AgentConfig, 'script'>,
+  roots: Pick<WorkspaceRoots, 'storage'>,
+) =>
+  programGrants(config).startsApproved
+    ? Effect.succeed(NO_PROGRAMS)
+    : readOwnPrograms(roots.storage);
+
+/** The modules a step's scripts may import, source by specifier: the
+ *  pinned plugins' and the agent's own programs. */
+const scriptModules = (
+  pinned: Pick<ToolStep, 'modules'>,
+  own: PluginPrograms,
+): { readonly [specifier: string]: string } => ({
+  ...pinned.modules,
+  ...Object.fromEntries(own.loaded.map(({ name, source }) => [name, source])),
+});
+
+/**
+ * The revision a step of a run on `config`, a program's, would hand its
+ * script now: the digest of every module it could import, read as that
+ * step reads them, with no import followed. The run is held to it
+ * (`programOf(config).revision`), so a call that reuses the run's result
+ * compares the code that ran with the code a new run would.
+ */
+export const programRevision = Effect.fn('Step.programRevision')(function* (
+  config: Pick<AgentConfig, 'script'>,
+) {
+  const roots = yield* SessionRoots;
+  const pinned = yield* (yield* ProjectTools).pin(
+    switchesOf(config, yield* ToolRegistry, yield* AppState),
+  );
+  return moduleRevision(
+    scriptModules(pinned, yield* ownProgramsOf(config, roots)),
+  );
+}, Effect.scoped);
+
 /**
  * Open the run's next step: read the switches and pin the tools they give
  * in the session's catalog (`SessionTools.pin`), release the previous
@@ -186,62 +244,45 @@ const openStep = Effect.fn('Step.open')(function* (
   // in progress (a plugin's start).
   const acquire = Effect.gen(function* () {
     const scope = yield* Effect.scope;
-    // What a program's origin grants its step: a listed program's tools
-    // are fixed; anyone else's, a program read from a file among them,
-    // follow the switches read live. The runs a program a plugin ships
-    // starts, listed or installed, stand approved by its launch.
+    // The runs a program a plugin ships starts, listed or installed, stand
+    // approved by its launch.
     const grants = programGrants(run.config);
-    const off = grants.appAuthored
-      ? Effect.succeed(new Set<string>())
-      : readDisabledTools(roots.globalState);
-    const pinned = yield* (yield* ProjectTools).pin(off, run.toolInputs.held);
-    const gates = yield* liveToolGates(run);
-    // The step resolves against the table it read, as its calls do.
+    const pinned = yield* (yield* ProjectTools).pin(
+      switchesOf(run.config, yield* ToolRegistry, yield* AppState),
+      run.toolInputs.held,
+    );
+    const promptsUnavailable = yield* approvalPromptsUnavailable(run);
     const resolved = yield* resolveStepTools(
       pinned.entries,
       {
         ...run.toolInputs,
-        ...gates,
         hostCapabilities: yield* hostCapabilitiesOf(pinned, scope),
         // A program a plugin ships is offered the tools that ask for
         // approval, where no prompt can show too: its delegations stand
         // approved by its launch, and any other call is still decided by the
         // approval policy when made. One the agent wrote for itself is
         // offered what the agent would be.
-        ...(grants.startsApproved && {
-          approvalPromptsUnavailable: false,
-        }),
+        approvalPromptsUnavailable:
+          !grants.startsApproved && promptsUnavailable,
       },
       recorded,
-    ).pipe(Effect.provideService(ToolRegistry, pinned.table));
+    );
     const { registry } = resolved;
-    // The programs the project's agent wrote for itself, as their files
-    // read now: a file written during one step is a program at the next.
-    // All of them load; the description names the first by name. The run
-    // of a program a plugin ships loads none: what it imports would run
-    // under the approval its launch gave it, which the agent's own text
-    // never gets. It can still start one, as a run of its own. A step that
-    // offers neither `script` nor `program` can import or start none, so it
-    // reads none and does not wait on the directory listing.
+    // A step that offers neither `script` nor `program` can import or start
+    // none of the agent's own programs, so it reads none and does not wait
+    // on the directory listing.
     const scripts = registry.has(SCRIPT_TOOL_NAME);
     const programs = registry.has(PROGRAM_TOOL_NAME);
     const own =
-      grants.startsApproved || !(scripts || programs)
-        ? { loaded: [], refused: [] }
-        : yield* readOwnPrograms(roots.storage);
+      scripts || programs
+        ? yield* ownProgramsOf(run.config, roots)
+        : NO_PROGRAMS;
     // A plugin whose dependency is missing gives the step no program and no
     // prompt section, as it gives it no tool.
     const available = pinned.plugins.filter(
       ({ id }) => !resolved.unavailable.has(id),
     );
-    const modules = !scripts
-      ? {}
-      : {
-          ...pinned.modules,
-          ...Object.fromEntries(
-            own.loaded.map(({ name, source }) => [name, source]),
-          ),
-        };
+    const modules = scripts ? scriptModules(pinned, own) : {};
     // The listing names at most OWN_PROGRAMS_LISTED of the agent's own.
     const listedModules: string[] = [];
     let ownModules = 0;
@@ -302,7 +343,6 @@ const openStep = Effect.fn('Step.open')(function* (
         offer = { ...offer, shown: sha256(declaration) };
         registry.set(name, {
           tool: entry.tool,
-          definition: { ...entry.definition, description },
           declaration,
           offer,
         });
@@ -310,10 +350,14 @@ const openStep = Effect.fn('Step.open')(function* (
       offered.push(offer);
       if (offer.sent) sent.push(declaration);
     }
-    // The plugins whose sections the step's system text renders.
-    const contributing = available.filter(({ prompt }) => prompt !== undefined);
-    // Only the plugins this step uses hold services: a waiting run keeps up
-    // nothing it does not offer.
+    // A program or background script runs its handed-down call without
+    // rendering a model prompt.
+    const contributing =
+      run.script === null
+        ? available.filter(({ prompt }) => prompt !== undefined)
+        : [];
+    // Hold listed plugins' services for their tools and prompt sections.
+    // The catalog already holds native plugins' layers for this step.
     const used = new Set([
       ...offered.map(({ plugin }) => plugin),
       ...contributing.map(({ id }) => id),
@@ -337,7 +381,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const recordedSkills = recorded === null ? null : state.offeredSkills;
     const listing =
       recordedSkills === null
-        ? yield* Settings.get(roots, AGENT_SKILLS_ENABLED_SETTING)
+        ? Settings.get(roots.config, AGENT_SKILLS_ENABLED_SETTING)
         : recordedSkills.length > 0;
     const catalog =
       listing || names.length > 0
@@ -373,7 +417,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const memory =
       run.toolInputs.injectTools &&
       MEMORY_FILE_TOOLS.some((name) => registry.has(name)) &&
-      (yield* Settings.get(roots, MEMORY_ENABLED_SETTING))
+      Settings.get(roots.config, MEMORY_ENABLED_SETTING)
         ? yield* memorySection(memoryFolders(roots))
         : null;
     return {
@@ -446,16 +490,11 @@ const openStep = Effect.fn('Step.open')(function* (
   // Reported where the change is recorded, not at every step.
   for (const message of warnings) {
     yield* Effect.logWarning(message).pipe(withLogChannel('Step'));
-    run.logger.warn(message);
+    yield* run.logger.warn(message);
   }
   return {
-    tools,
-    listed,
-    script: step.script,
-    memory: step.memory,
-    contributing: step.contributing,
+    step,
     skills,
-    installed: step.skills.plugins,
     changed: toolsChanged || skillsChanged,
   };
 });
@@ -475,7 +514,7 @@ export const dispatchTools = Effect.fn('Step.dispatch')(function* (
 ) {
   const open = yield* ScopedRef.get(run.steps);
   if (open !== null) return open.tools;
-  const step = yield* openStep(run, state, state.offeredTools, false);
+  const { step } = yield* openStep(run, state, state.offeredTools, false);
   return step.tools;
 });
 
@@ -500,16 +539,29 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
 ) {
   const open = yield* ScopedRef.get(run.steps);
   const held = open === null || open.holding;
-  const step = yield* openStep(
+  const { step, skills, ...opened } = yield* openStep(
     run,
     state,
     held ? state.offeredTools : null,
     held && waits,
   );
-  const { tools, skills } = step;
+  const { tools } = step;
   const roots = yield* SessionRoots;
-  const delegation = yield* readDelegationTargets(tools, step.installed, roots);
+  const delegation = yield* readDelegationTargets(
+    tools,
+    step.skills.plugins,
+    roots.config,
+  );
   const offered = [...tools.registry.keys()];
+  const sections = yield* stepInstructions(
+    step.contributing,
+    step.listed,
+    step.memory,
+    {
+      offered,
+      config: roots.config,
+    },
+  );
   const deadline = subscriptionDeadline(
     yield* ScopedRef.get(run.model),
     state.turnStartedAt,
@@ -517,10 +569,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   const context = {
     tools: offered,
     sections: {
-      ...stepInstructions(step.contributing, step.listed, step.memory, {
-        offered,
-        config: roots.config,
-      }),
+      ...sections,
       ...(deadline !== undefined && {
         'persistent mode':
           'Work through the requested task and verify the result. If one approach fails, try another within the authorized scope. Respect approvals, user time limits and stop requests. Give brief progress updates during long work. Finish as soon as the goal is met or further progress needs the user. The turn deadline is an upper bound. Do not wait or invent extra work to fill it.',
@@ -539,7 +588,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
           : yield* opening(offered);
   const { contextDigest, system, update } = systemTextAt(state, base, context);
   const { rows, include, record } = contextBlobs(run.runId, state);
-  const changed = step.changed || state.offeredContext !== contextDigest;
+  const changed = opened.changed || state.offeredContext !== contextDigest;
   const baseDigest =
     state.input.system ?? (base === undefined ? undefined : record(base));
   if (changed) {

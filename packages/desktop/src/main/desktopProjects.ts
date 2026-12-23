@@ -28,7 +28,6 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   AppState,
   GlobalValues,
-  StateStores,
   withPerKeyLane,
   type PerKeyLane,
 } from '@texra-ai/worldline/plugins';
@@ -163,10 +162,12 @@ export interface DesktopProjectRegistry {
    * recent list), close its session in its own scope (its runs stopped and
    * finished under the shutdown deadline), and show the most recently shown remaining
    * project if it was the active one. The other projects' runs are untouched.
+   * `mayClose` is asked once nothing else is left to wait for; false leaves
+   * the project open.
    */
   close(
     root: string,
-    beforeClose?: (project: DesktopProject) => Effect.Effect<void, Error>,
+    mayClose: (project: DesktopProject) => Effect.Effect<boolean, Error>,
   ): Effect.Effect<void, Error>;
   /** Empty File > Open Recent. */
   clearRecent(): Effect.Effect<void, Error>;
@@ -241,6 +242,7 @@ export const openDesktopProjectRegistry = Effect.fn(
   // The process's sessions and windows, which every project opens with.
   const sessions = yield* Sessions;
   const hosts = yield* HostWindows;
+  const appState = yield* AppState;
   // A project's warnings outlive its open and end with the process.
   const notice = noticeIn(options.processScope);
   const warn = (message: string) => notice('warning', message);
@@ -260,10 +262,8 @@ export const openDesktopProjectRegistry = Effect.fn(
       })),
       Effect.provideService(Sessions, sessions),
       Effect.provideService(HostWindows, hosts),
+      Effect.provideService(AppState, appState),
     );
-  // Every project's roots share the process's state stores.
-  const stateStores = yield* StateStores;
-  const appState = yield* AppState;
   // One open or close of a root at a time; and one write of the selection
   // and the recent list at a time, across roots.
   const lanes = new Map<string, PerKeyLane>();
@@ -283,11 +283,7 @@ export const openDesktopProjectRegistry = Effect.fn(
         options.dataRoot,
         root,
         options.globalConfigStore,
-        Result.getOrUndefined(service),
         warn,
-      ).pipe(
-        Effect.provideService(StateStores, stateStores),
-        Effect.provideService(AppState, appState),
       );
       return yield* Effect.uninterruptible(openProject(roots, scope));
     }).pipe(
@@ -392,28 +388,28 @@ export const openDesktopProjectRegistry = Effect.fn(
             yield* fs.makeDirectory(root, { recursive: true, mode: 0o700 });
           }
           const project = yield* restore(openFolder(root));
-          yield* records.remember(root).pipe(
+          // The wait can be cancelled: the lane's holder may be closing the
+          // page this request came from, and waits for it to end.
+          const { recent } = yield* restore(selectionLane.takeScoped(1)).pipe(
+            Effect.andThen(records.remember(root)),
             Effect.onError(() => project.dispose()),
-            Effect.flatMap(({ recent }) =>
-              publish(
-                { ...state, open: [...state.open, project], recent },
-                { opened: project },
-              ),
-            ),
-            selectionLane.withPermit,
+          );
+          yield* publish(
+            { ...state, open: [...state.open, project], recent },
+            { opened: project },
           );
           return project;
-        }),
+        }).pipe(Effect.scoped),
       ).pipe(withPerKeyLane(lanes, root));
     },
     activate,
-    close(root, beforeClose) {
+    close(root, mayClose) {
       return Effect.gen(function* () {
         const project = byRoot(root);
         if (!project) return;
-        // Check the renderer and active tasks after both waits. The user
-        // can still edit a file while another project's selection changes.
-        if (beforeClose) yield* beforeClose(project);
+        // Asked after both waits. The user can still edit a file while
+        // another project's selection changes.
+        if (!(yield* mayClose(project))) return;
         // A failed persistence operation leaves the project with the host;
         // the session's own close, run by the project's scope, stops its
         // runs.

@@ -9,7 +9,7 @@
 // `1`-`9` for the first nine rows, then `a`-`z` for rows 10-35.
 
 // Third-party imports
-import { Number as Num } from 'effect';
+import { Array as Arr, Number as Num } from 'effect';
 import { Box, Text, useInput, useWindowSize } from 'ink';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -74,18 +74,13 @@ interface SelectProps<T> {
   readonly onCancel: () => void;
   readonly maxVisibleItems?: number;
   readonly showOverflow?: boolean;
-  /** Whether this list currently owns terminal input. */
-  readonly isActive?: boolean;
   /** Controlled highlighted value. `null` keeps the internal keyboard cursor
    *  ready without presenting a row as selected. */
   readonly highlightedValue?: T | null;
   readonly onHighlightChange?: (value: T) => void;
-  /** Disable direct 1-9/a-z activation for arrow-only lists. */
-  readonly hotkeys?: boolean;
-  /** Set false when this Select is a standalone focus target rather than a
-   *  cyclic menu: a move past either edge clamps instead of wrapping.
-   *  Defaults to true (existing wrap-around behavior). */
-  readonly wrap?: boolean;
+  /** A standalone focus target rather than a menu: no 1-9/a-z activation,
+   *  and a move past either edge stops instead of wrapping. */
+  readonly arrowsOnly?: boolean;
   /** Absent, a single-select list: hotkeys (1-9, then a-z) select-and-close
    *  via `onSelect`; Enter does the same on the highlighted row; Space is
    *  unhandled. Present, a multi-select one: Space and hotkeys instead toggle
@@ -101,7 +96,6 @@ interface SelectProps<T> {
     item: SelectItem<T>,
     state: {
       readonly active: boolean;
-      readonly focused: boolean;
       /** On the focused row, what the list hides (`+1 earlier, +2 more`). */
       readonly overflowText: string | undefined;
     },
@@ -123,7 +117,8 @@ function selectInitialHighlightIndex<T>(
 ): number {
   const index = selectValueIndex(items, active);
   if ('display' in items) return Math.max(0, index);
-  if (index >= 0 && !items[index].disabled) return index;
+  const chosen = items[index];
+  if (chosen && !chosen.disabled) return index;
   return Math.max(
     0,
     items.findIndex((item) => !item.disabled),
@@ -134,12 +129,12 @@ function nextSelectHighlightIndex<T>({
   direction,
   highlight,
   items,
-  wrap = true,
+  wrap,
 }: {
   readonly direction: -1 | 1;
   readonly highlight: number;
   readonly items: SelectItems<T>;
-  readonly wrap?: boolean;
+  readonly wrap: boolean;
 }): number {
   const count = selectItemCount(items);
   if (count === 0) return 0;
@@ -148,9 +143,9 @@ function nextSelectHighlightIndex<T>({
     // Stop at the next enabled neighbor. A menu with disabled headings
     // and enabled choices stops at the last choice in either direction.
     for (let i = current + direction; i >= 0 && i < count; i += direction) {
-      if (!items[i].disabled) return i;
+      if (!Arr.getUnsafe(items, i).disabled) return i;
     }
-    const disabled = items[current].disabled ?? false;
+    const disabled = Arr.getUnsafe(items, current).disabled ?? false;
     if (items.some((item) => (item.disabled ?? false) !== disabled))
       return current;
   }
@@ -286,8 +281,10 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
   const choiceAt = (
     index: number,
   ): Pick<SelectItem<T>, 'value' | 'disabled'> | undefined => {
-    if (index >= itemCount) return;
-    return 'display' in items ? { value: items.values[index] } : items[index];
+    if (index >= itemCount) return undefined;
+    return 'display' in items
+      ? { value: Arr.getUnsafe(items.values, index) }
+      : items[index];
   };
   const visibleItemCount = visibleRange.end - visibleRange.start;
   const inlineOverflowText = selectVisibleInlineOverflowText({
@@ -304,9 +301,9 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
       direction,
       highlight: current,
       items,
-      wrap: props.wrap,
+      wrap: !props.arrowsOnly,
     });
-    if (props.wrap === false && next === current) {
+    if (props.arrowsOnly && next === current) {
       return;
     }
     highlightRef.current = next;
@@ -350,7 +347,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
       // mode, direct toggle). Ignore Ctrl chords: Ctrl+C exits the app through
       // App's unified handler, and other Ctrl+<letter> chords were never
       // meant as row hotkeys.
-      if (!key.ctrl && props.hotkeys !== false) {
+      if (!key.ctrl && !props.arrowsOnly) {
         const idx = selectIndexForHotkeyInput(input);
         if (idx != null) {
           const choice = choiceAt(idx);
@@ -370,7 +367,7 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
         }
       }
     },
-    { isActive: (props.isActive ?? true) && !typingAhead },
+    { isActive: !typingAhead },
   );
 
   return (
@@ -384,9 +381,9 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
         const i = visibleRange.start + offset;
         let item: SelectItem<T>;
         if ('display' in items) {
-          const value = items.values[i];
+          const value = Arr.getUnsafe(items.values, i);
           item = { value, ...items.display(value) };
-        } else item = items[i];
+        } else item = Arr.getUnsafe(items, i);
         const focused = props.highlightedValue !== null && i === highlight;
         const active =
           props.multi !== undefined
@@ -418,7 +415,6 @@ export function Select<T>(props: SelectProps<T>): React.JSX.Element {
                 </Box>
                 {props.renderItem(item, {
                   active,
-                  focused,
                   overflowText: showInlineOverflow || undefined,
                 })}
               </>

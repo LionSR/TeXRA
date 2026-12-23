@@ -25,7 +25,6 @@ import {
   Option,
   Path,
   Ref,
-  SubscriptionRef,
   type Scope,
 } from 'effect';
 import { HttpClient } from 'effect/http';
@@ -52,52 +51,29 @@ import {
   Secrets,
   AppState,
   GlobalValues,
-  StateStores,
   ToolCatalog,
-  type StateStore,
 } from '@texra-ai/worldline/plugins';
-import {
-  attachInteractions,
-  Interactions,
-} from '@agent/runtime/HostInteractions';
+import { Interactions } from '@agent/runtime/HostInteractions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { PlanQuotas } from '@agent/runtime/modelAccess/planQuotas';
+import { PlanQuotas } from '@model/planQuotas';
+import { globalAppStateLayer } from '@controllers/session/appStateStore';
+import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
 import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
 import { withForkFailureReporting } from '@platform/processRuntime';
 import type { CredentialStore } from '@texra-ai/llm';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   GlobalDatabase,
   ProjectDatabases,
   type SessionOpenError,
 } from '@shared/session/database';
 import type { Plugin } from '@tools/plugins';
-import type { ExternalToolCheckResult } from '@tools/toolAvailabilityService';
 import { ToolRegistry } from '@tools/toolTable';
 
 import { createFakeHost, type HostRecord } from './fakeHost';
 import type { FakeHostOverrides, FakePlatformOptions } from './FakePlatform';
-
-/**
- * The tool availability every test runtime serves: no dependency probe runs
- * (a real one spawns the CLIs it looks for on every session open, so its
- * answer would be the developer's machine's), and the tool gate withholds
- * nothing. A suite of availability itself builds the real layer.
- */
-const unprobedToolAvailability = Layer.effect(
-  ToolAvailability,
-  Effect.map(
-    SubscriptionRef.make<
-      ReadonlyMap<string | undefined, readonly ExternalToolCheckResult[]>
-    >(new Map()),
-    (results) => ({
-      results,
-      refresh: () => Effect.succeed([]),
-      hold: () => Effect.void,
-    }),
-  ),
-);
+import { nodePlatformLayer } from './fsTestUtils';
 
 /** A host computed when the layer builds, so a per-test temp directory
  *  made in `beforeEach` is already there. */
@@ -154,23 +130,29 @@ export class FakeHost extends Context.Service<FakeHost, HostRecord>()(
   }
 }
 
-/** A block process's host ports: each member reads the host the block
- *  points at when it is called. */
-const followedPorts = (current: Ref.Ref<HostRecord>) => {
-  const host = () => Ref.getUnsafe(current);
-  const secrets: CredentialStore = {
-    get: (key) => host().secrets.get(key),
-    set: (key, value) => host().secrets.set(key, value),
-    delete: (key) => host().secrets.delete(key),
-    listStoredKeys: () => host().secrets.listStoredKeys(),
+/** The application state under the host's own storage root, for a suite that
+ *  runs no process: the store its process would open. */
+export const hostAppState: Layer.Layer<AppState, never, FakeHost> =
+  Layer.unwrap(
+    Effect.map(FakeHost, ({ app, roots: { globalStorage } }) =>
+      globalAppStateLayer(globalStorage, app.settings).pipe(
+        Layer.provide(globalDatabaseLayer(globalStorage)),
+        Layer.provide(nodePlatformLayer),
+        Layer.orDie,
+      ),
+    ),
+  );
+
+/** A block process's secrets: each member reads the host the block points
+ *  at when it is called. */
+const followedSecrets = (current: Ref.Ref<HostRecord>): CredentialStore => {
+  const secrets = () => Ref.getUnsafe(current).secrets;
+  return {
+    get: (key) => secrets().get(key),
+    set: (key, value) => secrets().set(key, value),
+    delete: (key) => secrets().delete(key),
+    listStoredKeys: () => secrets().listStoredKeys(),
   };
-  const appState: StateStore = {
-    get: (key) => Effect.suspend(() => host().roots.globalState.get(key)),
-    update: (key, value) => host().roots.globalState.update(key, value),
-    modify: (keys, change) =>
-      Effect.suspend(() => host().roots.globalState.modify(keys, change)),
-  };
-  return { secrets, appState };
 };
 
 /**
@@ -179,9 +161,9 @@ const followedPorts = (current: Ref.Ref<HostRecord>) => {
  * as values, so they are listed once here. Every process serves the
  * platform services (`PlatformServices`): the Node
  * `FileSystem`, `Path` and `ChildProcessSpawner`, the `GlobalDatabase`
- * handle, the `HttpClient`,
- * `Secrets` with its `SubscriptionAccounts`, `AppState`,
- * `GlobalValues`, `StateStores`, `UsageLog` and `AppSignals`. The agent runtime adds (`RunServices`)
+ * handle, the `HttpClient`, `Secrets` with its `SubscriptionAccounts`,
+ * `AppState`, `GlobalValues`, `UsageLog` and `AppSignals`. The agent runtime
+ * adds (`RunServices`)
  * the plans' `PlanQuotas`, the `ToolRegistry`
  * and `ToolAvailability`; the composition adds its `ToolCatalog`; and a
  * composition root opens its sessions through `Sessions`, with the internal
@@ -199,7 +181,6 @@ const PROCESS_SERVICES = [
   SubscriptionAccounts,
   AppState,
   GlobalValues,
-  StateStores,
   UsageLog,
   AppSignals,
   AppNamespace,
@@ -238,16 +219,22 @@ const composedProcess = ({
   Layer.unwrap(
     Effect.gen(function* () {
       const host = yield* FakeHost;
-      const ports = followedPorts(yield* CurrentHost);
+      const secrets = followedSecrets(yield* CurrentHost);
       return processLayer({
-        // Under the host's storage root, the worker's: its global storage,
-        // and its mcp.json rather than the developer's `~/.texra/mcp.json`.
+        // Under the host's storage root: its global storage, and its
+        // mcp.json rather than the developer's `~/.texra/mcp.json`.
         storageRoot: host.roots.storageRoot,
         settings: host.app.settings,
-        plugins: [...host.app.plugins(), ...extra],
-        secrets: Secrets.layer(ports.secrets, host.app.client),
-        appState: AppState.layer(ports.appState),
-        toolAvailability: unprobedToolAvailability,
+        // An app's plugin is listed without its probe: a real one spawns the
+        // CLI it looks for on every session open, so its answer would be the
+        // developer's machine's.
+        plugins: [
+          ...host.app
+            .plugins()
+            .map(({ availability: _, ...plugin }): Plugin => plugin),
+          ...extra,
+        ],
+        secrets: Secrets.layer(secrets, host.app.client),
         // The process reports no usage; the telemetry suite starts its own.
         usageLog: UsageLog.disabled,
         // The suite's captured entries are the assertion surface: emit every
@@ -260,10 +247,11 @@ const composedProcess = ({
 /**
  * The process a host composes, as a layer over the block's fake host:
  * `processLayer` over the host's app (`HARNESS_APP` unless the host names
- * another) and the fake host's ports. The process reads the host as
- * it builds and after (its tool switches), and its ports read the host the block points at when they are
- * called, so a block's graph follows its per-test hosts. Built once per block and
- * released with it, which closes the sessions still open on it.
+ * another) and the fake host's secrets. The process keeps the storage root
+ * of the host it was built over, so its application state lasts for the
+ * block; its secrets are those of the host the block points at when they are
+ * read, so they follow its per-test hosts. Built once per block and released
+ * with it, which closes the sessions still open on it.
  */
 const graph = composedProcess();
 
@@ -400,9 +388,6 @@ export const isolatedTestSession = (
     );
     const handle = yield* sessionHandleOf(session);
     if (interactions !== undefined)
-      yield* attachInteractions(
-        Context.get(handle, Interactions),
-        interactions,
-      );
+      yield* Context.get(handle, Interactions).attach(interactions);
     return handle;
   });

@@ -45,9 +45,8 @@ import {
   emitAppSignal,
   Settings,
   type AppSignals,
-  type SettingsStores,
+  type ConfigProvider,
   type ConfigWriteFailed,
-  type StateWriteFailed,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 
@@ -144,7 +143,7 @@ export interface SubscriptionAccount extends SubscriptionAccountStatus {
 interface SubscriptionSignInOptions {
   readonly present: SubscriptionSignInPresenter;
   /** Where the sign-in turns on the provider's subscription preference. */
-  readonly stores: SettingsStores;
+  readonly config: ConfigProvider;
   /** A stored account (its key) to sign in to again; absent: add one. */
   readonly account?: string | undefined;
 }
@@ -177,35 +176,31 @@ export interface SubscriptionProvider {
    * The sign-out program, the mirror of `signIn`: `account` signed out (it
    * stays listed, to sign in to again), and when no other account of the
    * provider is signed in to take over, no account in use, so its models
-   * stop routing to the plan; `modelAccessChanged` is announced however
-   * the sign-out ends. A host runs it at its own edge; a failure is the
-   * provider's own auth error or the secret store's rejection.
+   * stop routing to the plan. A host runs it at its own edge; a failure is
+   * the provider's own auth error or the secret store's rejection. The
+   * account records announce their own change (`Secrets.announcing`), here
+   * and below.
    */
   signOut(
     account: string,
   ): Effect.Effect<
     SubscriptionSignOutResult,
     SubscriptionFailure,
-    SubscriptionAccounts | HttpClient.HttpClient | AppSignals
+    SubscriptionAccounts | HttpClient.HttpClient
   >;
   /** Make `account` the active one, which the next run of the provider's
-   *  models bills, and announce `modelAccessChanged`. A run already going
-   *  keeps the account it started with. */
+   *  models bills. A run already going keeps the account it started with. */
   switchTo(
     account: string,
   ): Effect.Effect<
     SubscriptionAccount,
     SubscriptionFailure,
-    SubscriptionAccounts | AppSignals
+    SubscriptionAccounts
   >;
-  /** Forget a signed-out `account`, and announce `modelAccessChanged`. */
+  /** Forget a signed-out `account`. */
   remove(
     account: string,
-  ): Effect.Effect<
-    void,
-    SubscriptionFailure,
-    SubscriptionAccounts | AppSignals
-  >;
+  ): Effect.Effect<void, SubscriptionFailure, SubscriptionAccounts>;
   /**
    * The accounts and the active one. A store that cannot be read fails
    * rather than reading as signed out.
@@ -222,9 +217,9 @@ export interface SubscriptionProvider {
    * edge and owns the failure.
    */
   setPreferSubscription(
-    stores: SettingsStores,
+    config: ConfigProvider,
     enabled: boolean,
-  ): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed, AppSignals>;
+  ): Effect.Effect<void, ConfigWriteFailed, AppSignals>;
 }
 
 /** What a sign-out reports: the account signed out and the one that took
@@ -266,8 +261,8 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   );
   /** Write the preference and say model access changed, so every launcher
    *  and status bar that shows a route reads it again. */
-  const setPreference = (stores: SettingsStores, enabled: boolean) =>
-    Settings.set(stores, preference, enabled).pipe(
+  const setPreference = (config: ConfigProvider, enabled: boolean) =>
+    Settings.set(config, preference, enabled).pipe(
       Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
     );
 
@@ -322,9 +317,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
         options.account,
       )
       .pipe(Effect.raceFirst(Deferred.await(notShown)));
-    // The session is stored by now, so the change is announced whether
-    // or not the preference write follows it, as the sign-out's is.
-    yield* Settings.set(options.stores, preference, true).pipe(
+    yield* setPreference(options.config, true).pipe(
       Effect.mapError(
         (cause) =>
           new SubscriptionSignInFailed({
@@ -332,7 +325,6 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
             cause,
           }),
       ),
-      Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
     );
     return labelled({
       key: session.account,
@@ -365,48 +357,36 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     id,
     setPreferSubscription: setPreference,
     signIn,
-    signOut: (key: string) =>
-      signOut(key).pipe(
-        // The local tokens are dropped even when ending the session at the
-        // provider fails, so the change is announced however it ends.
-        Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
-      ),
+    signOut,
     switchTo: (key: string) =>
       Effect.gen(function* () {
         const coordinator = yield* account;
         yield* coordinator.switchTo(key);
-        yield* emitAppSignal('modelAccessChanged', undefined);
         const { active } = yield* coordinator.getStatus();
         return labelled(active ?? { key, signedIn: true });
       }),
     remove: (key: string) =>
-      Effect.flatMap(account, (coordinator) => coordinator.remove(key)).pipe(
-        Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
-      ),
+      Effect.flatMap(account, (coordinator) => coordinator.remove(key)),
     getStatus: () =>
       Effect.flatMap(account, (coordinator) => coordinator.getStatus()),
   });
 }
 
-/**
- * "Sign in with ChatGPT": Codex-eligible models then run on the user's
- * ChatGPT plan instead of an OpenAI API key, through OpenAI's token sharing.
- * The sign-in is browser-only: OpenAI's flow has no device code.
- */
-const CHATGPT_PROVIDER = defineSubscriptionProvider('chatgpt');
-
-/**
- * Experimental "Sign in with Grok": xAI models then run on the user's
- * SuperGrok / xAI account OAuth token instead of an xAI API key.
- */
-const GROK_PROVIDER = defineSubscriptionProvider('grok');
-
 /** Canonical catalog of OAuth subscription providers, shared by every host. */
 const SUBSCRIPTION_PROVIDERS: Readonly<
   Record<SubscriptionProviderId, SubscriptionProvider>
 > = Object.freeze({
-  chatgpt: CHATGPT_PROVIDER,
-  grok: GROK_PROVIDER,
+  /**
+   * "Sign in with ChatGPT": Codex-eligible models then run on the user's
+   * ChatGPT plan instead of an OpenAI API key, through OpenAI's token sharing.
+   * The sign-in is browser-only: OpenAI's flow has no device code.
+   */
+  chatgpt: defineSubscriptionProvider('chatgpt'),
+  /**
+   * Experimental "Sign in with Grok": xAI models then run on the user's
+   * SuperGrok / xAI account OAuth token instead of an xAI API key.
+   */
+  grok: defineSubscriptionProvider('grok'),
 });
 
 /** Resolve a provider row by id. */
@@ -481,7 +461,7 @@ export function announceSignIn<E, R, R2>(
  */
 export function subscriptionAuthStatus(
   providerId: SubscriptionProviderId,
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.Effect<
   SubscriptionAuthStatus,
   SubscriptionFailure,
@@ -491,8 +471,8 @@ export function subscriptionAuthStatus(
   return Effect.map(provider.getStatus(), (status) => ({
     accounts: status.accounts,
     ...(status.active && { active: status.active }),
-    preferSubscription: Settings.getConfig(
-      stores.config,
+    preferSubscription: Settings.get(
+      config,
       PLAN_SETTINGS[SUBSCRIPTION_ROUTES[providerId]],
     ),
   }));
@@ -505,7 +485,7 @@ export function subscriptionAuthStatus(
  * set without a status here fails to compile.
  */
 export function subscriptionAuthStatuses(
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.Effect<
   Readonly<Record<SubscriptionProviderId, SubscriptionAuthStatus>>,
   SubscriptionFailure,
@@ -513,8 +493,8 @@ export function subscriptionAuthStatuses(
 > {
   return Effect.all(
     {
-      chatgpt: subscriptionAuthStatus('chatgpt', stores),
-      grok: subscriptionAuthStatus('grok', stores),
+      chatgpt: subscriptionAuthStatus('chatgpt', config),
+      grok: subscriptionAuthStatus('grok', config),
     },
     { concurrency: 'unbounded' },
   );

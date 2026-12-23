@@ -1,6 +1,6 @@
 // Conversation render boundary: static scrollback, live transcript, foreground
-// surfaces, and queued follow-ups above the footer, with the compact side
-// panels below it.
+// surfaces, and what follows a failed call and the queued follow-ups above
+// the footer, with the compact side panels below it.
 
 // Third-party imports
 import { Box } from 'ink';
@@ -14,6 +14,7 @@ import { clampModalWidth } from '@cli/tui/ui/theme';
 import { SLASH_PALETTE_ROWS } from '../commands/SlashPalette';
 import { REVERSE_SEARCH_ROWS } from '../input/ReverseSearch';
 import { ConversationPane } from './ConversationPane';
+import { RetryNoticePanel, retryNoticeRowCount } from './RetryNoticePanel';
 import {
   QueuedFollowUpsPanel,
   queuedFollowUpPanelRowCount,
@@ -21,6 +22,10 @@ import {
 import { StaticConversationTranscript } from './StaticConversationTranscript';
 import type { ChatScrollback } from './staticTranscriptRing';
 import { SubagentList } from './SubagentList';
+import {
+  nextStepRows,
+  SuggestedFollowUpsPanel,
+} from './SuggestedFollowUpsPanel';
 import {
   inputBarContentRows,
   reverseSearchOpen as reverseSearchOpenSignal,
@@ -30,7 +35,11 @@ import {
   slashPaletteOpen as slashPaletteOpenSignal,
   focusChildList,
 } from '../state/cliState';
-import { newestWaiting, visitedRun } from '../state/sessionRunState';
+import {
+  newestWaiting,
+  suggestedFollowUps,
+  visitedRun,
+} from '../state/sessionRunState';
 import { useRun } from '../state/sessionView';
 import { useConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
@@ -87,15 +96,32 @@ export function ConversationRegion({
 
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
   const canTakeBack = useSignal(newestWaiting) !== undefined;
+  const steps = nextStepRows(useSignal(suggestedFollowUps), columns);
   // Multi-line drafts and their border stay above the two status rows.
   const inputRows = useSignal(inputBarContentRows);
   const footerRows =
     STATUS_ROWS + (inputBarVisible ? inputRows + INPUT_BORDER_ROWS : 0);
-  const remaining = Math.max(0, rows - footerRows);
+  const beforeNotice = Math.max(0, rows - footerRows);
+  const noticeRows = foregroundOpen
+    ? 0
+    : Math.min(beforeNotice, retryNoticeRowCount(activeRun));
+  const remaining = beforeNotice - noticeRows;
   const queuedFollowUpPanelRows = foregroundOpen
     ? 0
     : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
-  const aboveQueue = remaining - queuedFollowUpPanelRows;
+  // The next steps leave the live text its rows in a short terminal.
+  const stepPanelRows = foregroundOpen
+    ? 0
+    : Math.max(
+        0,
+        Math.min(
+          remaining -
+            queuedFollowUpPanelRows -
+            COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
+          steps.length,
+        ),
+      );
+  const aboveQueue = remaining - queuedFollowUpPanelRows - stepPanelRows;
   // In a short terminal the root's scrollback leaves two rows for live text.
   // A foreground form keeps one transcript row when the terminal is tall enough.
   const staticTranscriptRows =
@@ -179,12 +205,18 @@ export function ConversationRegion({
             </Box>
           ) : null}
         </Box>
+        {activeRun && noticeRows > 0 ? (
+          <RetryNoticePanel run={activeRun} maxRows={noticeRows} />
+        ) : null}
         {queuedFollowUpPanelRows > 0 ? (
           <QueuedFollowUpsPanel
             maxRows={queuedFollowUpPanelRows}
             canTakeBack={canTakeBack}
             followUps={queuedFollowUps}
           />
+        ) : null}
+        {stepPanelRows > 0 ? (
+          <SuggestedFollowUpsPanel rows={steps.slice(0, stepPanelRows)} />
         ) : null}
         {footer}
         {list && panelRows > 0 ? (

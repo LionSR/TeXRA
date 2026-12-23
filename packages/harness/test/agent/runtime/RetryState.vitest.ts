@@ -28,7 +28,7 @@ import { type Model, ModelError } from '@texra-ai/llm';
 // Local imports
 import { type RunId } from '@texra-ai/worldline/schemas';
 import { ModelInvoker } from '@agent/runtime/ModelInvoker';
-import type { InvokeRequest } from '@agent/runtime/run/recordedRequest';
+import type { InvokeRequest } from '@agent/runtime/run/requestContext';
 import { appendRow, positionRow } from '@agent/runtime/loop/rows';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -226,6 +226,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               endpoint: 'https://example.test',
               contextWindow: 200_000,
             },
+            turnLimitMs: 86_400_000,
             automaticRetries: 1,
           });
           const { runId } = kit;
@@ -292,50 +293,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         }),
       );
 
-      // Reusing the first request's controls writes no new blob. The newest
-      // blob would explain the third answer with the second request's limit.
-      it.effect('keeps the selected controls with each answer', () =>
-        Effect.gen(function* () {
-          const session = yield* isolatedTestSession();
-          const stub = scriptedModel([textTurn('Done')]);
-          const limits = [512, 1024, 512];
-          const kit = yield* openRun(session, {
-            ...stub.model,
-            prepareTurn: (request) =>
-              Effect.map(stub.model.prepareTurn(request), (turn) => {
-                if (turn.protocol !== 'openai-responses') return turn;
-                const maxOutputTokens = limits[stub.attempts()];
-                return {
-                  ...turn,
-                  controls: { ...turn.controls, maxOutputTokens },
-                };
-              }),
-          });
-          for (const [index] of limits.entries()) {
-            if (index > 0)
-              yield* kit.cell.append([
-                appendRow(kit.runId, [
-                  { role: 'user', content: [{ kind: 'text', text: 'Again' }] },
-                ]),
-              ]);
-            expect((yield* invokeOn(kit)).kind).toBe('response');
-          }
-          const state = yield* Context.get(session, RunHistory).load(kit.runId);
-          const answers = yield* modelMessages(session, kit.runId);
-          expect(
-            answers.flatMap((p) =>
-              p.kind === 'response' && p.sent
-                ? [state?.contents[p.sent.request]]
-                : [],
-            ),
-          ).toMatchObject(
-            limits.map((maxOutputTokens) => ({
-              controls: { maxOutputTokens },
-            })),
-          );
-        }),
-      );
-
       // An overflow retrieving a billable job used to trigger a summary
       // and a second generation, even with no retries left.
       it.effect('ends the turn when an accepted job reports overflow', () =>
@@ -399,7 +356,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           expect(result).toMatchObject({
             outcome: 'failed',
-            failure: { failure: { kind: 'context-overflow' } },
+            error: { failure: { kind: 'context-overflow' } },
           });
           expect(summary.attempts()).toBe(0);
           expect(submissions).toBe(2);

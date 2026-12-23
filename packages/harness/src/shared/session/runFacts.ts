@@ -1,7 +1,7 @@
 /**
  * What a run answers and what it produced, read from the rows that record
- * them: its input (system text, activated skills, memory misses),
- * the files its calls read and edited and how many ran, its structured output,
+ * them: its input (system text, activated skills),
+ * the files its calls edited and how many ran, its structured output,
  * and where its turn policy stands (the final-tool nudge). The row handlers
  * in `runState.ts` and `turnRowHandlers.ts` set these fields, so the loop
  * reads them off the same state on the live path and on resume. The consumed follow-up is here too, as its writers commit it; the
@@ -10,12 +10,11 @@
  */
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import type { Schema } from 'effect';
+import type { TurnResult } from '@texra-ai/llm';
 import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   type ContextReplaceSchema,
-  type FollowUpContent,
   type FollowUpDisposition,
-  type FollowUpMessage,
   type RunBinding,
   type RunId,
   type RunIdentity,
@@ -31,25 +30,8 @@ import {
 import type { RunHistoryDraft, RunInputDraft } from './runState';
 import type { PendingResponse } from './inFlight';
 
-/** A turn's parts as the package's turn and its stored copy both carry
- *  them. */
-interface TurnParts {
-  readonly content: readonly (
-    | {
-        readonly kind: 'message';
-        readonly content: readonly { readonly text: string }[];
-      }
-    | {
-        readonly kind: 'reasoning';
-        readonly summary: readonly { readonly text: string }[];
-        readonly content?: readonly { readonly text: string }[];
-      }
-    | { readonly kind: 'local-call' }
-  )[];
-}
-
 /** The text a completed model turn or assistant message contains, in order. */
-export const turnText = (turn: TurnParts): string =>
+export const turnText = (turn: Pick<TurnResult, 'content'>): string =>
   turn.content
     .flatMap((part) =>
       part.kind === 'message' ? part.content.map((piece) => piece.text) : [],
@@ -58,7 +40,7 @@ export const turnText = (turn: TurnParts): string =>
 
 /** The reasoning a completed model turn shows, its content or else its
  *  summary, one part to a line. */
-export const turnReasoning = (turn: TurnParts): string =>
+export const turnReasoning = (turn: Pick<TurnResult, 'content'>): string =>
   turn.content
     .flatMap((part) =>
       part.kind === 'reasoning'
@@ -76,7 +58,8 @@ export type RunFacts = {
   readonly input: RunInput;
   /** The workspace files the run's calls edited, first edit first. */
   readonly edited: readonly string[];
-  /** Results `executed` or `failed`: tool bodies and script host answers. */
+  /** How many calls ran, whatever their result: tool bodies and script host
+   *  answers. */
   readonly toolCalls: number;
   /** The value of a result that submits the run's output (`submit_output`'s),
    *  whether the response or one of its scripts issued the call, or of a
@@ -132,8 +115,8 @@ export const editedPaths = ({ result }: ToolResultPayload): string[] =>
     ? (result.edits ?? []).map(({ path }) => path)
     : [];
 
-/** The facts one `tool.result` of `pending` changes: the files it read and
- *  edited, whether it ran, the context replacement it asked for (kept in
+/** The facts one `tool.result` of `pending` changes: the files it edited,
+ *  whether it ran, the context replacement it asked for (kept in
  *  range order, highest first), and, as the run's output, its value or
  *  result: a submitted result's value, or a script run's handed-down call's,
  *  the one call of a response no model produced. */
@@ -167,15 +150,6 @@ export function resultFacts(
 
 /** A replacement the agent asked for (`ContextReplaceSchema`). */
 type ContextReplace = typeof ContextReplaceSchema.Type;
-
-/** Input that asks the run to do something: a message from its user or
- *  from any run. A run's report at its end and a run's own note to itself
- *  only inform it. */
-export const isInstruction = (
-  content: FollowUpContent,
-): content is FollowUpMessage =>
-  'text' in content &&
-  (content.from.kind === 'user' || content.from.kind === 'run');
 
 /** The row that consumes one follow-up, committed beside the rows that took
  *  it; its writer states why (`disposition`). */

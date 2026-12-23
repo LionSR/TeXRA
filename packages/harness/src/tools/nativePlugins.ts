@@ -6,7 +6,7 @@
  * next process start.
  *
  * The entry runs on this process's own `effect` and harness: its default
- * export is a function the harness calls with both ({@link NativePluginHost}),
+ * export is a function the harness calls with both ({@link NativeCode}),
  * so the tags, layers and fibers it builds are the host's own, whether the
  * host is bundled or not; Node never resolves `effect` from the plugin's
  * folder. Each is imported once per process, when the plugin catalog first
@@ -22,8 +22,9 @@
  * native plugin may not have: row kinds (a store reads them when it opens and
  * the rows outlive the plugin), a switch or a dependency probe (its switch
  * is its installed plugin's enable) and injected tools (its tools reach the
- * runs that take installed plugins' tools). A module that fails any of it, or throws, is withheld with the
- * reason; it never fails a step or another plugin.
+ * runs that take installed plugins' tools). A failure during import or
+ * validation withholds the module with its reason. A prompt runs later.
+ * `stepInstructions` checks the text it returns before recording the offer.
  *
  * The host, not the module, decides how its tools run ({@link hostRun}):
  * every call asks under the session's approval policy, as an MCP server's
@@ -38,38 +39,15 @@ import { pathToFileURL } from 'node:url';
 import {
   Array as Arr,
   Cause,
-  Clock,
-  Config,
-  Context,
-  Data,
-  DateTime,
-  Deferred,
-  Duration,
   Effect,
-  Equal,
   Exit,
-  Fiber,
   FileSystem,
-  Function as Fn,
-  HashMap,
-  HashSet,
   Layer,
-  Option,
-  Order,
   Predicate,
-  PubSub,
-  Queue,
-  Record,
-  Redacted,
-  Ref,
   Result,
-  Schedule,
   Schema,
   Scope,
-  Stream,
-  String as Str,
   Struct,
-  SubscriptionRef,
 } from 'effect';
 
 // Local imports
@@ -85,81 +63,18 @@ import { PluginError } from '@common/plugins/pluginManifest';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { installedPluginId } from '@common/plugins/pluginTrust';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import { findStorageWriteError } from '@shared/session/runHistory';
 import { toolEntry } from '@tools/catalogEntries';
-import { declarationOf } from '@tools/codemode/declarations';
+import { declarationOf } from '@tools/core/declarations';
 import { errorResult, failedCall, logCrash } from '@tools/core/result';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { Plugin } from '@tools/plugins';
-import * as plugins from '@tools/pluginSurface';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
 import type { NativePlugin } from '@tools/toolTable';
 import { ensureError } from '@utils/errors/errorMessage';
 import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { processRunning } from '@utils/system/platformPaths';
-
-/**
- * The modules of `effect` a native entry is handed, as this process loaded
- * them: those a plugin's tools, layers and programs are written with. A
- * fixed list, not the whole package: handing every module would keep all
- * of `effect` in every host's bundle, most of it nothing else uses.
- */
-const EFFECT = Object.freeze({
-  Array: Arr,
-  Cause,
-  Clock,
-  Config,
-  Context,
-  Data,
-  DateTime,
-  Deferred,
-  Duration,
-  Effect,
-  Equal,
-  Exit,
-  Fiber,
-  Function: Fn,
-  HashMap,
-  HashSet,
-  Layer,
-  Option,
-  Order,
-  Predicate,
-  PubSub,
-  Queue,
-  Record,
-  Redacted,
-  Ref,
-  Result,
-  Schedule,
-  Schema,
-  Scope,
-  Stream,
-  String: Str,
-  Struct,
-  SubscriptionRef,
-});
-
-/** What a native entry's default export is called with: this process's
- *  plugin authoring surface and the modules of its `effect` a plugin is
- *  written with. */
-export interface NativePluginHost {
-  /** `@texra-ai/worldline/plugins`, as this process loaded it. */
-  readonly plugins: typeof plugins;
-  /** `effect`'s authoring modules, as this process loaded them: `Effect`,
-   *  `Context`, `Layer`, `Schema`, `Stream`, `Scope` and the data and
-   *  concurrency modules beside them, by their `effect` names. */
-  readonly effect: typeof EFFECT;
-}
-
-/** A native entry module (`harness.mjs`): its default export returns the
- *  plugin, written with `harness.plugins.definePlugin`. */
-export interface NativeEntryModule {
-  readonly default: (harness: NativePluginHost) => Plugin;
-}
-
-const HOST: NativePluginHost = Object.freeze({ plugins, effect: EFFECT });
 
 /** The native code of the plugin `id` is not loaded, for `reason`:
  *  whether its import, its value, the table's check or its layers refused
@@ -234,7 +149,7 @@ const REFUSED_FIELDS = {
     'it declares a switch; a native plugin is switched by enabling or disabling its installed plugin',
   availability:
     'it declares a dependency probe, which runs outside any step; a native plugin checks what it needs in its tools',
-  injectedWhen:
+  injected:
     'it declares injected tools; its tools reach every run that takes the installed plugins’ tools',
 } as const;
 
@@ -260,10 +175,9 @@ const contributions = (plugin: Plugin): readonly string[] => [
 /**
  * The tool `tool` of the native plugin `name` as the host runs it: the
  * gate and deadline an MCP server's tool gets (`@tools/thirdPartyTool`).
- * Each call is a command the loop's one guard puts to the session's
- * approval policy, every call is a barrier, and it is not a script
- * function. Kept from the tool: its definition and the host capability it
- * needs. However its call ends but by interruption or a
+ * The loop's one guard puts each call to the session's approval policy,
+ * every call is a barrier, and it is not a script function. Kept from the
+ * tool: its definition and the host capability it needs. However its call ends but by interruption or a
  * store rejection (an error result, a failure, a defect, a throw outside any
  * effect, the deadline), it ends that call alone, with an error that names
  * the plugin.
@@ -275,41 +189,35 @@ const hostRun = (
   const { definition, hostCapability } = tool;
   const what = `${definition.name} of plugin ${name}`;
   const failed = (message: string) => errorResult(`${what} failed: ${message}`);
-  return thirdPartyTool(
-    what,
-    (input) => `plugin ${name} ${definition.name} ${JSON.stringify(input)}`,
-    {
-      definition,
-      ...(hostCapability !== undefined && { hostCapability }),
-      call: (input) =>
-        Effect.gen(function* () {
-          const exit = yield* Effect.exit(
-            Effect.suspend(() => tool.call(input)),
-          );
-          if (Exit.isSuccess(exit)) {
-            const result = exit.value;
-            return result.status === 'error'
-              ? { ...result, ...failed(result.error) }
-              : result;
-          }
-          const { cause } = exit;
-          if (
-            Exit.hasInterrupts(exit) ||
-            findStorageWriteError(cause) !== undefined
-          )
-            return yield* exit;
-          const error = Result.getOrUndefined(Cause.findError(cause));
-          const defect = Cause.findDefect(cause);
-          if (Result.isFailure(defect))
-            return error === undefined
-              ? yield* exit
-              : failedCall(`${what} failed: `, error);
+  return thirdPartyTool(what, {
+    definition,
+    ...(hostCapability !== undefined && { hostCapability }),
+    call: (input) =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(Effect.suspend(() => tool.call(input)));
+        if (Exit.isSuccess(exit)) {
+          const result = exit.value;
+          return result.status === 'error'
+            ? { ...result, ...failed(result.error) }
+            : result;
+        }
+        const { cause } = exit;
+        if (
+          Exit.hasInterrupts(exit) ||
+          findStorageWriteError(cause) !== undefined
+        )
+          return yield* exit;
+        const error = Result.getOrUndefined(Cause.findError(cause));
+        const defect = Cause.findDefect(cause);
+        if (Result.isFailure(defect))
+          return error === undefined
+            ? yield* exit
+            : failedCall(`${what} failed: `, error);
 
-          yield* logCrash(what, defect.success);
-          return failed(error?.message ?? ensureError(defect.success).message);
-        }),
-    },
-  );
+        yield* logCrash(what, defect.success);
+        return failed(error?.message ?? ensureError(defect.success).message);
+      }),
+  });
 };
 
 /**
@@ -422,6 +330,13 @@ const processCopies = Effect.fnUntraced(function* (dir: string) {
   });
 });
 
+/** What loading native code takes of the process: the directory its copies
+ *  go under, and what each entry's default export is called with. */
+export interface NativeCode {
+  readonly copies: string;
+  readonly harness: object;
+}
+
 /** Import `entry` of `source` from a copy of its plugin made now under
  *  `copies` (or why no copy could be made), and call its default export;
  *  a failure is logged. */
@@ -429,6 +344,7 @@ const importEntry = (
   source: LoadablePlugin,
   entry: NativeEntry,
   copies: Result.Result<string, string>,
+  harness: NativeCode['harness'],
 ): Effect.Effect<NativePlugin, PluginError, FileSystem.FileSystem> => {
   const { name } = source.record;
   const failed = (reason: string, cause?: unknown) =>
@@ -452,7 +368,7 @@ const importEntry = (
         'its default export is not a function of the harness it runs on',
       );
     const value = yield* Effect.try({
-      try: (): unknown => make(HOST),
+      try: (): unknown => make(harness),
       catch: (cause) => failed('its default export threw', cause),
     });
     const loaded = checked(value, source, entry.provides);
@@ -474,7 +390,7 @@ const importEntry = (
  */
 export const importNatives = Effect.fnUntraced(function* (
   sources: readonly LoadablePlugin[],
-  copies: string,
+  { copies, harness }: NativeCode,
 ): Effect.fn.Return<
   {
     readonly loaded: readonly NativePlugin[];
@@ -497,7 +413,7 @@ export const importNatives = Effect.fnUntraced(function* (
   );
   const [loaded, failed] = yield* Effect.partition(
     entries,
-    ({ source, entry }) => importEntry(source, entry, home),
+    ({ source, entry }) => importEntry(source, entry, home, harness),
     { concurrency: 'unbounded' },
   );
   return { loaded, failed };

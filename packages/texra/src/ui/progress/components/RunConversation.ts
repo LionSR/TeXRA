@@ -32,7 +32,9 @@ import type {
 } from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
 import { buttonStyles, focusRingStyles } from '@ui/styles/controlStyles';
+import '@ui/liveView/LiveView';
 import { conversationContentStyles } from './ConversationContent.styles';
+import './RetryNotice';
 import './SessionComposer';
 import './RequestPanels';
 import './StageList';
@@ -97,6 +99,13 @@ export class RunConversation extends LitElement {
         ${
           process
             ? nothing
+            : html`<div class="conversation-column conversation-next">
+                <retry-notice .run=${run}></retry-notice>
+              </div>`
+        }
+        ${
+          process
+            ? nothing
             : html`<div class="conversation-column conversation-epilogue">
                 <usage-panel
                   .usage=${run.treeUsage}
@@ -128,6 +137,7 @@ export class RunConversation extends LitElement {
                         html`<session-composer
                           .run=${run}
                           .parent=${this.parent}
+                          .snapshots=${this.snapshots}
                           .surface=${surface}
                           .host=${host}
                         ></session-composer>`,

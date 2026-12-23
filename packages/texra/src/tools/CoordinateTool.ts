@@ -81,43 +81,50 @@ const page = {
 const optionalProject = {
   project: Schema.optional(Schema.NullOr(folder.project)),
 };
-const executionReads = <
-  P extends typeof folder.project | typeof optionalProject.project,
->(
-  project: P,
-) =>
-  [
-    Schema.Struct({ action: Schema.Literal('list'), project, ...page }),
-    Schema.Struct({
-      action: Schema.Literal('conversation'),
-      project,
-      ...BotTask.fields,
-      ...page,
-    }),
-    Schema.Struct({
-      action: Schema.Literal('files'),
-      project,
-      ...BotTask.fields,
-      ...page,
-    }),
-    Schema.Struct({
-      action: Schema.Literal('report'),
-      project,
-      ...BotTask.fields,
-    }),
-  ] as const;
-export const ProjectExecutionsInput = Schema.Union(
-  executionReads(folder.project),
-);
+/** Reads of this project's runs, or an open project's. No SQL, arbitrary
+ * history query or run controls. */
+export const ProjectExecutionsInput = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal('list'),
+    ...optionalProject,
+    ...page,
+  }),
+  Schema.Struct({
+    action: Schema.Literals(['conversation', 'files']),
+    ...optionalProject,
+    ...BotTask.fields,
+    ...page,
+  }),
+  Schema.Struct({
+    action: Schema.Literal('report'),
+    ...optionalProject,
+    ...BotTask.fields,
+  }),
+  Schema.Struct({
+    action: Schema.Literal('status'),
+    ...optionalProject,
+    ...BotTask.fields,
+  }),
+  Schema.Struct({
+    action: Schema.Literal('wait'),
+    ...optionalProject,
+    ...BotTask.fields,
+    seconds: Schema.optional(
+      Schema.NullOr(
+        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 45 })),
+      ),
+    ),
+  }),
+]);
 const taskSummary = {
   ...BotTask.fields,
   title: ProjectRunSchema.fields.label,
   status: Schema.String,
   updated: Schema.Finite,
   acceptsMessages: Schema.Boolean,
-  /** When the task continues by itself: the earliest note it wrote for a
-   *  later time (`wake`), in epoch milliseconds like `updated`. */
-  noteDue: Schema.NullOr(Schema.Finite),
+  /** When the task continues by itself (a note it wrote for a later time, or
+   *  its plan's limit resetting), in epoch milliseconds like `updated`. */
+  continuesAt: Schema.NullOr(Schema.Finite),
 };
 const total = MessagePageSchema.fields.total;
 const paging = {
@@ -125,6 +132,12 @@ const paging = {
   next: Schema.NullOr(MessagePageQuerySchema.fields.offset),
 };
 const ProjectExecutionsResult = Schema.Union([
+  Schema.Struct({
+    ...folder,
+    ...taskSummary,
+    pendingRequests: NonNegativeIntSchema,
+    timedOut: Schema.Boolean,
+  }),
   Schema.Struct({
     ...folder,
     ...paging,
@@ -189,25 +202,6 @@ export const TaskInput = Schema.Union([
   Schema.Struct({ ...sendTask, ...folder }),
 ]);
 
-/** The external reader has no SQL, arbitrary history query or run controls. */
-const ExecutionInput = Schema.Union([
-  ...executionReads(optionalProject.project),
-  Schema.Struct({
-    action: Schema.Literal('status'),
-    ...BotTask.fields,
-    ...optionalProject,
-  }),
-  Schema.Struct({
-    action: Schema.Literal('wait'),
-    ...BotTask.fields,
-    ...optionalProject,
-    seconds: Schema.optional(
-      Schema.NullOr(
-        Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 45 })),
-      ),
-    ),
-  }),
-]);
 const ProgramInput = Schema.Union([
   listProjects,
   Schema.Struct({
@@ -260,15 +254,6 @@ const SessionResult = Schema.Union([
   }),
   ...TaskResult.members,
 ]);
-const ExecutionResult = Schema.Union([
-  Schema.Struct({
-    ...folder,
-    ...taskSummary,
-    pendingRequests: NonNegativeIntSchema,
-    timedOut: Schema.Boolean,
-  }),
-  ...ProjectExecutionsResult.members,
-]);
 const ProgramResult = Schema.Union([
   Schema.Struct({
     ...folder,
@@ -282,6 +267,12 @@ const ProgramResult = Schema.Union([
 
 const capability = 'coordinate' satisfies EditorCapability;
 
+/** The actions the app has the user confirm; the others only read. */
+const WRITES = new Set<string>(['start', 'send', ...ProjectChange.literals]);
+const confirmsWrites = {
+  inBody: ({ action }: { readonly action: string }) => WRITES.has(action),
+};
+
 /** Each declaration supplies the input to both dispatchers and the
  * host RPC. Bind before combining tools to preserve each input/result pair. */
 function declareTool<const N extends string, I, A extends Schema.Json>({
@@ -293,7 +284,9 @@ function declareTool<const N extends string, I, A extends Schema.Json>({
   readonly description: string;
   readonly schema: Schema.Codec<I, unknown>;
   readonly returns: Schema.Codec<A>;
-  readonly requiresApproval?: 'inBody';
+  readonly requiresApproval?: {
+    readonly inBody: (request: NoInfer<I>) => boolean;
+  };
 }) {
   const { name, schema, returns } = definition;
   return {
@@ -341,7 +334,7 @@ const declarations = [
       defineTool({
         name: 'slack',
         hostCapability: 'slack' satisfies EditorCapability,
-        requiresApproval: 'inBody',
+        requiresApproval: confirmsWrites,
         description:
           'Search Slack messages (search), find people (people) or channels (channels) by query. Read a channel or DM by ID with read. Use channel "current" for nearby messages and thread "current" for replies. Use latest to read before a timestamp, limit to bound results and cursor for more. For an earlier screenshot, use image with the file ID from history to see its contents. In a shared channel only read that channel. From TeXRA or a DM, send a separate message as the user to a channel ID or user ID, optionally in a thread. Resolve the recipient first. The user reviews the message before sending.',
         schema: SlackInput,
@@ -382,7 +375,7 @@ const declarations = [
       'Manage this TeXRA project. current returns your project, task ID, agent, model and enabled agents. models lists a coding agent’s model choices (value is the model ID) and default. list shows tasks. result reads the latest reply by ID. start creates a task. send continues one. Both writes require confirmation. Other projects use coordinate.',
     schema: SessionInput,
     returns: SessionResult,
-    requiresApproval: 'inBody',
+    requiresApproval: confirmsWrites,
   }),
   declareTool({
     name: 'projects',
@@ -391,32 +384,24 @@ const declarations = [
       'List live open, active, remembered (next launch) and recent project paths. Use an absolute folder path to open without switching, show to open and switch, or close to remove an idle project from the sidebar without deleting files or history. Changes require confirmation.',
     schema: ProjectsInput,
     returns: ProjectsResult,
-    requiresApproval: 'inBody',
+    requiresApproval: confirmsWrites,
   }),
   declareTool({
     name: capability,
     audience: 'both',
     description:
-      'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply. A task with noteDue continues by itself at that time (epoch milliseconds, as updated).',
+      'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply. A task with continuesAt continues by itself at that time (epoch milliseconds, as updated).',
     schema: TaskInput,
     returns: TaskResult,
-    requiresApproval: 'inBody',
+    requiresApproval: confirmsWrites,
   }),
   declareTool({
     name: 'project_executions',
-    audience: 'native',
+    audience: 'both',
     description:
-      'Read one open project by absolute path. List executions including finished children, or use a task ID for conversation, workspace file metadata or report. Pages use zero-based offset and limit (default 20, max 50). Continue at next until null. Read only.',
+      'Read TeXRA runs including finished children. Omit project for this one or supply an open project path. List runs, get status, wait for a reply or request (default 20 seconds, max 45), or read a conversation, workspace file metadata or report by task ID. Pages use zero-based offset and limit (default 20, max 50). Continue at next until null. Read only.',
     schema: ProjectExecutionsInput,
     returns: ProjectExecutionsResult,
-  }),
-  declareTool({
-    name: 'executions',
-    audience: 'external',
-    description:
-      'Read TeXRA runs including finished children. Omit project for this session or supply an open project path. List runs, get status, wait for a reply or request (default 20 seconds, max 45), or read a conversation, file metadata or report by task ID. Pages use offset and limit (max 50).',
-    schema: ExecutionInput,
-    returns: ExecutionResult,
   }),
   declareTool({
     name: 'program',
@@ -425,7 +410,7 @@ const declarations = [
       'List enabled built-in TeXRA programs or ask to start one in the current or another open project. Use a native model ID from resources and project-relative inputFiles, contextFiles or mediaFiles. A program may edit files and run commands. It uses TeXRA model access.',
     schema: ProgramInput,
     returns: ProgramResult,
-    requiresApproval: 'inBody',
+    requiresApproval: confirmsWrites,
   }),
 ] as const;
 

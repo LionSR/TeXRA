@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Cache, Effect, Layer, Stream } from 'effect';
+import { Cache, Effect, Layer, Schema, Stream } from 'effect';
 import { assert, describe, expect, it } from 'vitest';
 
 // Local imports
@@ -22,6 +22,8 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 import { memoryWorkflow } from '@texra-ai/worldline/builtins';
+import { ToolCatalog } from '@texra-ai/worldline/plugins';
+import { AgentConfigSchema } from '@texra-ai/worldline/schemas';
 import {
   ClaudeAccountLimits,
   claudeResultSpend,
@@ -68,7 +70,6 @@ describe('Claude Agent SDK adapter', () => {
       inputTokens: 227,
       outputTokens: 50,
       cachedInputTokens: 50,
-      cacheMissInputTokens: 177,
       cacheWriteTokens: 7,
       cost: 0.03,
     });
@@ -95,7 +96,6 @@ describe('Claude Agent SDK adapter', () => {
       inputTokens: 190,
       outputTokens: 20,
       cachedInputTokens: 40,
-      cacheMissInputTokens: 150,
       cost: 0.5,
     });
   });
@@ -138,8 +138,25 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             { mode: 0o755 },
           );
           yield* Effect.gen(function* () {
+            // A first install leaves the plugin off.
+            yield* (yield* ToolCatalog).setEnabled(claudeAgent.id, true);
             const session = yield* TestSession.open(undefined, {
               persistent: true,
+            });
+            // The skills picked for its first message are read, not dropped.
+            const refused = yield* session
+              .start({
+                externalAgent: 'claude_code',
+                config: Schema.decodeUnknownSync(AgentConfigSchema)({
+                  label: 'Claude Code',
+                  model: 'anthropic/claude-sonnet-5-6',
+                  instruction: 'Read the project.',
+                  skills: ['missing'],
+                }),
+              })
+              .pipe(Effect.flip);
+            expect(refused).toMatchObject({
+              message: 'The skill missing is not enabled.',
             });
             const run = yield* session.start({
               externalAgent: 'claude_code',
@@ -243,6 +260,8 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
             { mode: 0o755 },
           );
           yield* Effect.gen(function* () {
+            // A first install leaves the plugin off.
+            yield* (yield* ToolCatalog).setEnabled(claudeAgent.id, true);
             const session = yield* TestSession.open(undefined, {
               persistent: true,
             });

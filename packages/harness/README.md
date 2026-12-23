@@ -2,14 +2,14 @@
 
 # Worldline
 
-**Build agents that build agents.**
+**Write long agent work as a program.**
 
-A TypeScript library for agents that start other agents, on any model, with every step saved.
+A TypeScript library in which every agent step is saved, so a run resumes after a crash and forks to try another route.
 
 [![npm](https://img.shields.io/npm/v/@texra-ai/worldline?label=npm&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/worldline)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](./LICENSE.txt)
 
-[Website](https://texra.ai/worldline) · [Get started](https://texra.ai/api/) · [Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) · [Reference](./docs/api/index.md)
+[Website](https://texra.ai/worldline) · [Get started](https://texra.ai/api/) · [Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) · [Reference](https://texra.ai/api/harness/)
 
 </div>
 
@@ -21,7 +21,7 @@ export ANTHROPIC_API_KEY=...
 export OPENAI_API_KEY=...
 ```
 
-Save this as `start.ts` and run `node start.ts`:
+Set `"type": "module"` in your `package.json`, save this as `start.ts` and run `node start.ts`:
 
 ```ts
 import { Effect, Stream } from 'effect';
@@ -100,22 +100,23 @@ return judge.response;
 
 ## What you get
 
-- **It reads only the answer.** Results stay in the script, so a hundred calls do not fill the conversation.
 - **It continues after a crash.** Every step is saved in SQLite. [Resume a run, or fork it](https://texra.ai/api/durable-protocol) to try another route.
+- **It reads only the answer.** Results stay in the script, so a hundred calls do not fill the conversation.
 - **It is built on [Effect](https://effect.website).** Run agents side by side, set a deadline and handle each failure by name. The compiler tells you which ones you missed.
 - **It takes your tools.** [A tool](https://texra.ai/api/plugins-and-codemode) is one function with a typed input. Local MCP servers work too: list them in `mcp.json` in `storageDir`.
 - **It shows its work.** [Follow every agent live](https://texra.ai/api/views-and-transcripts) from a browser, an editor or a terminal.
-- **It tests without a key.** Answer the model requests from a script. [Fourteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
+- **It tests without a key.** Answer the model requests from a script. [Thirteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
 
 [TeXRA](https://texra.ai)'s desktop app, VS Code extension and terminal are all built on it.
 
 ## Good to know
 
 - It is version 0.x, so the API and the stored format can still change.
-- It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later, and ES modules.
+- It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later.
 - One process can have a project open at a time.
+- A session is saved only when you open it with `persistent: true`. Without it, runs stay in memory and end with your program.
 - It keeps its data in `storageDir` and leaves your other files alone.
-- API keys come from the environment or a `.env` file in your project. Commands that agents run do not see them.
+- API keys come from the environment or a `.env` file in your project. They are kept out of the environment of the commands agents run, but an agent with shell or file tools can read the `.env` itself.
 
 What survives a crash, exactly: the [protocol specification](./docs/spec.md).
 

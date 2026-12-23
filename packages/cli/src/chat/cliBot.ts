@@ -16,7 +16,6 @@ import { Sessions, type Session } from '@texra-ai/worldline';
 import { ToolAvailability } from '@texra-ai/worldline/host';
 import {
   AppState,
-  StateStores,
   ToolCatalog,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
@@ -57,7 +56,6 @@ export const cliBot = Effect.fn('cliBot')(function* (
     Path.Path,
     ChildProcessSpawner,
     AppState,
-    StateStores,
     ToolCatalog,
     ToolRegistry,
     ToolAvailability,
@@ -108,7 +106,6 @@ export const cliBot = Effect.fn('cliBot')(function* (
                   storageRoot,
                   root,
                   yield* global,
-                  link,
                   warn,
                 );
                 const { session } = yield* openProjectSession(roots, service);
@@ -122,14 +119,14 @@ export const cliBot = Effect.fn('cliBot')(function* (
               projects.set(root, { session, scope: child });
             }),
           ),
-        close: (root, session, safe) =>
+        close: (root, session, stillSafe) =>
           changes.withPermit(
             Effect.gen(function* () {
+              // It holds only while `session` is the project opened at
+              // `root`; the guard keeps another session's scope open.
+              yield* stillSafe;
               const opened = projects.get(root);
-              if (opened?.session !== session || !safe())
-                return yield* new Rejected({
-                  reason: 'The project or its tasks changed before closure.',
-                });
+              if (opened?.session !== session) return;
               projects.delete(root);
               yield* Scope.close(opened.scope, Exit.void);
             }),

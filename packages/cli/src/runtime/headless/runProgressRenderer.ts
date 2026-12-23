@@ -15,7 +15,6 @@ import {
   runViewOf,
   DETAIL_SEPARATOR,
   type SessionListing,
-  runStatusKey,
   type RunView,
   type RunId,
   outcomeOf,
@@ -32,6 +31,7 @@ import {
   runStatus,
   runStatusLabel,
 } from '@ui/copy/runStatus';
+import { retryAttemptText } from '@ui/copy/modelRetry';
 
 import {
   safeTerminalText,
@@ -179,7 +179,8 @@ class RunProgressRenderer {
       // state; the elapsed clock alone ticking over is not a change, and a
       // task between turns with nothing below it running is doing nothing.
       const idle =
-        runStatusKey(root) === 'waiting' &&
+        root.standing.kind === 'waiting' &&
+        root.approval === 'none' &&
         activeAgents(view, root.id).count === 0;
       if (state === this.lastLine || idle) return;
       writeRawStderr(`${line}\n`);
@@ -271,6 +272,8 @@ class RunProgressRenderer {
  *  whose live task is its description once the AI one-liner has arrived. */
 function livePhaseText(root: RunView): string | undefined {
   if (root.standing.kind === 'created') return undefined;
+  if (root.retrying !== null)
+    return safeTerminalText(`Retrying ${retryAttemptText(root.retrying)}`);
   if (root.standing.kind === 'running') {
     // A description is a model's or a person's text: a line break or a
     // control sequence in it would move the cursor off the status row.

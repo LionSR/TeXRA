@@ -22,12 +22,12 @@ import type { ResolvedTurn, TurnResult } from '../turn.js';
  * exact bytes.
  */
 function ordered(input: unknown, key: string): unknown {
-  const value =
+  const value: unknown =
     Predicate.hasProperty(input, 'toJSON') && Predicate.isFunction(input.toJSON)
       ? input.toJSON(key)
       : input;
   if (Array.isArray(value))
-    return value.map((item, index) => ordered(item, String(index)));
+    return value.map((item: unknown, index) => ordered(item, String(index)));
   if (!Predicate.isObject(value)) return value;
   // A JSON key named __proto__ is data, never a prototype assignment.
   const sorted: Record<string, unknown> = Object.hasOwn(value, '__proto__')

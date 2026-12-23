@@ -20,7 +20,7 @@ import type { LoginTransport } from './loginOptions';
 import { presentCliSignInUrl, type CliSignInProgress } from './signInUrl';
 import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
 import { cliEnvValue, type CliContext } from '../platform/cliContext';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
 /** The command that signs in to each subscription, with what it does: the
  *  help examples and every hint that names a sign-in read these, so a new
@@ -87,7 +87,7 @@ function resolveLoginTransport(
 export const signInCliSubscription = Effect.fn(
   'subscriptionLogin.signInCliSubscription',
 )(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   providerId: SubscriptionProviderId,
   requested: LoginTransport,
   context: CliContext,
@@ -129,7 +129,7 @@ export const signInCliSubscription = Effect.fn(
 
   return yield* provider.signIn({
     present,
-    stores,
+    config,
     account,
   });
 });

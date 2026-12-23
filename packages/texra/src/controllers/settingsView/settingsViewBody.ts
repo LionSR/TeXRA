@@ -16,7 +16,7 @@
  */
 import { Effect, FileSystem, Stream, SubscriptionRef } from 'effect';
 import { RpcServer } from 'effect/rpc';
-import { type KeyPlanRoute, routedApiKeyProvider } from '@texra-ai/llm';
+import { routedApiKeyProvider } from '@texra-ai/llm';
 
 import {
   modelPickerChanges,
@@ -42,11 +42,9 @@ import {
   subscriptionProvider,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { allSubscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
   settingsPresentation,
-  type HostEffect,
   type SettingsInput,
   type SettingsInputCounts,
   type SettingsPage,
@@ -55,6 +53,7 @@ import {
 } from '@texra/controllers/settingsView/settingsHostBindings';
 import { buildModelSelectionPage } from '@texra/controllers/settingsView/modelSelection';
 import { settingsPluginCommands } from '@texra/controllers/settingsView/settingsPluginCommands';
+import { buildSubscriptionUsagePage } from '@texra/controllers/settingsView/subscriptionUsagePage';
 import {
   buildProfilePage,
   removeProviderKey,
@@ -113,28 +112,28 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // Each row read with its own default and validation.
       {
         follows: ['settings'],
-        build: Effect.map(
-          Effect.forEach(TEXRA_SETTINGS.settingsPageRows, (entry) =>
-            Effect.map(
-              Settings.get(roots, entry),
-              (value) => [entry.key, value] as const,
+        build: Effect.sync(() => ({
+          settings: {
+            revision: ++revision,
+            hasProject: roots.workspace !== undefined,
+            values: Object.fromEntries(
+              TEXRA_SETTINGS.settingsPageRows.map((entry) => [
+                entry.key,
+                Settings.get(roots.config, entry),
+              ]),
             ),
-          ),
-          (values) => ({
-            settings: {
-              revision: ++revision,
-              values: Object.fromEntries(values),
-            },
-          }),
-        ),
+          },
+        })),
       },
       {
         follows: ['settings', 'credentials'],
-        build: Effect.map(buildProfilePage(roots), (profile) => ({ profile })),
+        build: Effect.map(buildProfilePage(roots.config), (profile) => ({
+          profile,
+        })),
       },
       {
         follows: ['settings', 'credentials', 'models'],
-        build: Effect.map(buildModelSelectionPage(roots), (models) => ({
+        build: Effect.map(buildModelSelectionPage(roots.config), (models) => ({
           models,
         })),
       },
@@ -146,44 +145,30 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       {
         follows: ['subscriptions'],
         build: Effect.map(
-          subscriptionAuthStatuses(roots),
+          subscriptionAuthStatuses(roots.config),
           (subscriptionAuth) => ({ subscriptionAuth }),
         ),
       },
       {
         follows: ['usage'],
-        build: Effect.map(allSubscriptionUsage(roots), (subscriptionUsage) => ({
-          subscriptionUsage,
-        })),
+        build: Effect.map(
+          buildSubscriptionUsagePage(roots.config),
+          (subscriptionUsage) => ({ subscriptionUsage }),
+        ),
       },
       ...toolsPage.pages,
     ];
 
     // ── What a change runs beyond this view ──
 
-    /**
-     * A credential changed: this view's pages follow `credentials`, and a
-     * coding plan's usage is read again. The launchers follow the store's
-     * own `credentialChanged`.
-     */
-    const credentialsChanged: (plan?: KeyPlanRoute) => HostEffect = Effect.fn(
-      'credentialsChanged',
-    )(function* (plan?: KeyPlanRoute) {
-      if (plan) yield* PlanQuotas.use((quotas) => quotas.invalidate(plan));
-      yield* changed('credentials');
-      if (plan) yield* changed('usage');
-    });
-    /** Run a subscription mutation, report its failure, and show the pages
-     *  the subscription whatever the mutation did. The mutation's own
-     *  writes announce the change to every launcher. */
+    /** Run a subscription mutation, report its failure, and show the page
+     *  the subscription as it is, a refused change included. The mutation's
+     *  own writes announce a change (`modelAccessChanged`) to every reader,
+     *  this view among them. */
     const subscriptionChange = <E>(
       failure: string,
       work: Effect.Effect<void, E, ProcessServices>,
-    ) =>
-      reported(failure, work).pipe(
-        Effect.andThen(changed('subscriptions')),
-        Effect.andThen(credentialsChanged()),
-      );
+    ) => Effect.andThen(reported(failure, work), changed('subscriptions'));
     /** Every sign-in entry point of a window (the Models page, the
      *  welcome page, a command) ends here, so each tells the user the
      *  same thing and repaints the same pages. */
@@ -244,7 +229,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       subscriptionChange(
         `Could not update the ${SUBSCRIPTION_AUTH_COPY[providerId].label} subscription preference`,
         Effect.flatMap(
-          setModelAccessPreference(roots, providerId, enabled),
+          setModelAccessPreference(roots.config, providerId, enabled),
           (outcome) =>
             outcome === 'needs-sign-in'
               ? signInSubscription(providerId)
@@ -265,10 +250,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           : alert(result.error.message);
       yield* changed('settings');
       if (result.kind !== 'applied') return;
-      // A row that re-routes models changes what the credentials page says.
-      if (entry.invalidatesModelOptions) {
-        yield* credentialsChanged();
-      }
       if (codingPlanForUsageSetting(entry.key) !== undefined) {
         yield* changed('usage');
       }
@@ -324,7 +305,14 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // The Models page and the launcher both follow the stored selection,
       // including edits by the terminal or another window.
       setModelEnabled: ({ modelName, enabled }) =>
-        run(setModelEnabled({ model: modelName, enabled, stores: roots })),
+        run(
+          // A refused switch goes back to the stored value.
+          setModelEnabled({
+            model: modelName,
+            enabled,
+            config: roots.config,
+          }).pipe(Effect.tapError(() => changed('models'))),
+        ),
       updateStateSetting: ({ key, value }) =>
         run(updateStateSetting(key, value)),
       setSkillEnabled: ({ key, item, enabled }) =>
@@ -344,7 +332,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       refreshSubscriptionUsage: () =>
         run(
           Effect.andThen(
-            PlanQuotas.use((quotas) => quotas.invalidate()),
+            PlanQuotas.use((quotas) => quotas.invalidate),
             changed('usage'),
           ),
         ),
@@ -457,16 +445,22 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
             Stream.runForEach(() => changed('models')),
           ),
           // A provider key written by any writer (a command, another
-          // window). OAuth tokens and other
-          // secrets are not provider keys, so they change nothing here.
+          // window), whose coding plan's usage is then read again. OAuth
+          // tokens and other secrets are not provider keys: a signed-in
+          // account that changed is announced as `modelAccessChanged`.
           followSignal('credentialChanged', ({ key }) => {
             const provider = routedApiKeyProvider(key);
-            return provider === undefined
-              ? undefined
-              : credentialsChanged(
-                  CODING_PLAN_BY_API_PROVIDER.get(provider)?.usageRoute,
-                );
+            if (provider === undefined) return undefined;
+            const credentials = changed('credentials');
+            return CODING_PLAN_BY_API_PROVIDER.get(provider)?.usageRoute
+              ? Effect.andThen(credentials, changed('usage'))
+              : credentials;
           }),
+          // An account, a subscription preference or a row that re-routes
+          // models, changed here, by a command or in another process.
+          followSignal('modelAccessChanged', () =>
+            Effect.andThen(changed('subscriptions'), changed('credentials')),
+          ),
         ],
         (follower) => Effect.forkChild(follower, { startImmediately: true }),
         { discard: true },

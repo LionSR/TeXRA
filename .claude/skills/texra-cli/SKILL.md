@@ -5,139 +5,66 @@ description: Terminal-UI and CLI-design discipline for the `texra` terminal clie
 
 # TeXRA CLI and terminal UI
 
-The `texra` CLI lives in `packages/cli/`. It ships an Ink (React) TUI under
-`packages/cli/src/chat/tui/` plus headless `texra run` / `--print` modes.
+An Ink TUI (`packages/cli/src/chat/tui/`) and headless `texra run` / `--print`. Most
+rules here came from bugs that show only on a real terminal, never in a test run.
+Where one says not to go back to something, that something shipped and broke.
 
-The rules below are load-bearing: most were learned from terminal bugs that are
-invisible in a normal test run and only reproduce on a real TTY. Where a rule
-says "don't fix this back to X," X is a previously-shipped regression.
+## Rendering
 
-## Rendering model
+The TUI never takes the alternate screen: the terminal already scrolls, searches and
+selects finished history.
 
-The TUI deliberately does **not** take over the viewport (no alternate screen).
-The root transcript appends finalized content to native scrollback and repaints
-only a small live region at the bottom. Focused child streams use the same
-ownership model: the active viewport selects exactly one stream to feed native
-scrollback, and the live region paints only that stream's in-flight tail.
+- **Finished rows print once, to native scrollback**, through Ink `<Static>`
+  (`panes/StaticConversationTranscript.tsx`), keyed by each row's own stable id. One
+  `Scrollback` record (`panes/staticTranscriptRing.ts`) prints them in order and
+  takes a new `origin` for anything that is not an append. `ChatScrollback.restart`
+  is the one way to ask for a reprint.
+- **The live region holds only what is in flight**: the streaming tail, spinners,
+  panels, the input and the active request. Never leave a finished row there. Every
+  foreground surface has a row budget (`BOTTOM_PANEL_MAX_ROWS` in
+  `panes/ConversationRegion.tsx`), so the input stays on screen.
+- **One conversation owns scrollback at a time**, the root's or a focused child's.
+  They never share append-only state. Switching clears the scrollback, drops the
+  cached output and repaints from a known origin.
+- **A width change repaints everything**, debounced, in `patches/ink@8.0.0.patch`.
+  Do not go back to erasing by line count: the terminal owns the reflow and cannot be
+  observed, so a count either leaves residue or eats the header. Take the width from
+  `useWindowSize()` on each render and cache no wrapped text.
+- **`TranscriptReader`** (`panes/ReaderPane.tsx`, Ctrl-T) is drawn in the live region
+  too, inside the row budget.
 
-Keep those viewports distinct — the terminal already implements scrolling,
-search, and mouse-scroll for finalized history, so don't reinvent them.
+## Components and the terminal
 
-- **Root scrollback owns finalized root history.** In the root viewport, every
-  finalized root transcript entry prints exactly once through Ink `<Static>`
-  (`panes/StaticConversationTranscript.tsx`) so native scrollback / search /
-  mouse-scroll keep working. Never render a finalized root turn in the root live
-  region, and never reprint root `<Static>` items unless the repaint starts from
-  a known origin — dedupe by the entry's own stable id, not a stream-scoped key.
-  The chat's one `Scrollback` record (`panes/staticTranscriptRing.ts`) prints
-  the session view's finished rows in its own order and moves to a new
-  `origin` for anything that is not an append; `ChatScrollback.restart` is the one
-  way to ask for a reprint (`/clear`, a new approval policy). Focused child streams are separate
-  viewports that temporarily select the child as the `<Static>` scrollback
-  owner; root and child histories must not share append-only Static state.
+- **Renderers are props in, JSX out** (`AGENTS.md` "UI anti-patterns"). Expansion and
+  focus live in `state/cliState.ts`, not in a component.
+- **Every transcript row sits in `EntryErrorBoundary`**, so a malformed one goes blank
+  instead of taking the session down.
+- **A script's call is one line** in the conversation; Ctrl-O lists the calls, Ctrl-T
+  shows the source and every card.
+- **Ask before using a terminal feature**: `state/terminalCapabilities.ts` queries for
+  Kitty keys, OSC color and notifications. Bracketed paste is unconditional on
+  purpose. Hyperlinks have no query, so `runtime/terminal/hyperlinks.ts` reads the
+  environment and `FORCE_HYPERLINK`. Keep Ink's filter for incoming OSC sequences,
+  and link only a complete address visible on one line (`tui/ui/LinkedText.tsx`).
+- **Restore the terminal synchronously on every exit path**, before any async drain:
+  `acquireTuiTerminal` (`tui/terminalCleanup.ts`), released by
+  `sessionExitController.ts` and an `exit` hook. A new mode toggle goes through it.
+- **No images, PDFs or figures in cells.** Hand them to the desktop app or the system.
 
-- **Keep the live region minimal for the active viewport.** In root mode, only
-  in-flight content belongs in the redrawn `<Box>` below `<Static>`: the
-  streaming tail, spinners, side panels, input bar, and the active approval
-  modal. In child focus, the same live region renders only the focused child's
-  pending entries through the bounded row-budgeted path; full child history
-  belongs to that child's Static scrollback owner. Ctrl-T opens the focused
-  stream's full output in a scrollable, closable `TranscriptReader`
-  (`panes/ReaderPane.tsx`) rendered in the live region — `Esc` closes it
-  and restores the conversation exactly as it was; `↑/↓` scrolls line by line
-  and `PgUp/PgDn` pages. The reader
-  never takes over the viewport (the TUI avoids the alternate screen), so it is
-  sized by the same row budget as every other foreground surface.
-  Cap root panels (`BOTTOM_PANEL_MAX_ROWS` in `panes/ConversationRegion.tsx`) so
-  chrome never pushes the input off-screen. Don't park finalized content in the
-  live region "for now."
+## Headless output
 
-- **Width changes and scoped returns invalidate wrapped lines.** Soft-wrap is
-  width-dependent: recompute live-region layout from `useWindowSize()` columns
-  on every render; never cache wrapped output across a width change. On a width
-  change the vendored `ink` patch (`patches/ink@8.0.0.patch`) deliberately does
-  a **full repaint** — `ansiEscapes.clearTerminal` then reprint live chrome
-  (including the session header) plus `fullStaticOutput` (finalized history,
-  reflowed), with the live region drawn below — debounced so a drag-storm
-  collapses into one redraw.
+`texra run`, `--print` and `--output-format json|ndjson` stay byte-identical: no Ink,
+color or spinner reaches a pipe. `texra-ai/texra-action` reads the `json` result, so
+renaming a field breaks reviews there with no error. Change both.
 
-  Any transcript viewport switch (`root` ↔ scoped child, or child ↔ child) uses
-  the same known-origin pattern: clear scrollback, drop cached static output,
-  then repaint the new viewport. Root viewports reprint root `<Static>` history;
-  child viewports reprint only the focused child's `<Static>` history.
+## Commands
 
-  Line-count erasing of the live region can't survive reflow, because the
-  emulator owns the reflow/scroll geometry and a write-only stdout can't observe
-  it, so any fixed erase count either strands residue or walks up and eats the
-  live session header. Don't "fix" this back to line-count erasing; the
-  no-repaint rule applies to steady-state rendering, not resize or transcript
-  viewport switches.
+Follow [clig.dev](https://clig.dev). Parsing, help and suggestions are `effect/cli`;
+a command is a `cliCommand` (`commands/_helpers/cliCommand.ts`), and color is
+`styleText`. Global flags are `GlobalFlag.Setting`s on the root; a flag only some
+commands take is a local flag they spread in. A handler builds its context in the
+parse and leaves its launch, or an exit code, in `CliSelection`; the launch runs at
+the Promise edge.
 
-## Component and process rules
-
-- **Stateless renderers.** Tool / diff / markdown components are props-in →
-  JSX-out (the render-time-workarounds ban from AGENTS.md "UI anti-patterns",
-  applied to the TUI). No `Date.now()`, synthetic ids, or dedup at render time.
-  Any view-level toggle (collapse/expand, focus) belongs in shared signal state
-  (`state/cliState.ts`), not per-component local state.
-
-- **Per-transcript-entry render-null error boundaries.** Every transcript entry
-  is wrapped in `EntryErrorBoundary` (`panes/ConversationPane.tsx`,
-  `panes/StaticConversationTranscript.tsx`), so one malformed entry degrades to
-  blank instead of blanking the session. New transcript renderers must live
-  inside it.
-
-- **A script's calls read as one line each.** The conversation paints the
-  script card's title and result (not its source) and each call the script
-  issued as a single indented tool header (`toolRenderers.tsx`, preview
-  mode). Ctrl-O lists the calls and their status; Ctrl-T prints the full
-  transcript, including the script source and each call's card.
-
-- **Capability-gate terminal features.** Negotiate support via the DA1-sentinel
-  discovery (`state/terminalCapabilities.ts`) before emitting Kitty-keyboard,
-  OSC color, or notification sequences. No "assume a modern terminal" feature
-  use. (Bracketed paste is deliberately unconditional.) OSC 8 hyperlinks have
-  no DA1 query. `runtime/terminal/hyperlinks.ts` checks the terminal
-  environment and honors `FORCE_HYPERLINK`. Keep Ink's filter for incoming
-  OSC sequences. After filtering, `tui/ui/LinkedText.tsx` links only a
-  complete web or mail address visible on one line, to that address itself.
-
-- **Sync-teardown terminal restoration on every exit path.** The TUI's hold on
-  the terminal (`acquireTuiTerminal` in `tui/terminalCleanup.ts`) restores the
-  title and disables the modes (mouse, kitty, bracketed paste, cursor) with
-  synchronous `writeSync` before any async drain; the exit controller
-  (`chat/tui/sessionExitController.ts`, SIGINT/SIGTERM/SIGHUP) releases it, and
-  its `exit` hook covers every other death. Route new mode toggles through that
-  same synchronous path. Ctrl-Z and `fg` are Ink's `suspendTerminal` (`App.tsx`).
-
-- **Defer non-terminal content to the host.** The TUI does not render PDFs,
-  LaTeX figures, or inline images (iTerm2 / Kitty / Sixel). Hand previews to the
-  webview/desktop or the OS opener. The terminal is for chat, text, and diffs;
-  rebuilding a document viewer in cells is out of scope.
-
-- **Headless output stays byte-identical.** The TUI runs only on an interactive TTY.
-  `texra run`, `--print/-p`, and `--output-format json|ndjson` must stay
-  byte-identical — never let Ink rendering, ANSI chrome, or spinners leak into
-  the piped / non-TTY path. The `json` result is read by the
-  `texra-ai/texra-action` repository: renaming a field there breaks CI reviews without an
-  error, so change both.
-
-## CLI design (clig.dev)
-
-The CLI follows the [Command Line Interface Guidelines](https://clig.dev).
-Lean on `effect/cli` (parsing, help, suggestions; a command is a
-`cliCommand` in `commands/_helpers/cliCommand.ts`) and `node:util` `styleText` (color)
-rather than hand-rolling. Global flags are `GlobalFlag.Setting`s on the root;
-a flag only some commands take (`--source`) is a local flag those commands
-spread in. A command's handler builds its context in the parse and leaves its
-launch (or an exit code) in `CliSelection`; the launch runs at the Promise
-edge. Completion is `texra completion <shell>`, TeXRA's own generators over
-`Completions.fromCommand`, so agent, model and path values complete.
-
-## Running a local build
-
-`npm run texra-local:build` builds the CLI and links `texra-local` in
-`~/.local/bin` to this checkout's `packages/cli/dist/texra.js`. Re-run
-`texra-local:build` to refresh, or run `npm run texra-local:link` to switch to
-an already built checkout. Set `TEXRA_LOCAL_BIN_DIR` to put the link in a
-different directory on `PATH`.
+To try a change, `npm run texra-local:build` builds the CLI and links `texra-local`
+in `~/.local/bin` to this checkout ([details](../../../docs/dev/texra-cli-checkout.md)).

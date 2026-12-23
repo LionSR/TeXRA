@@ -23,6 +23,7 @@ import {
 import {
   executionsSubagentSummary,
   type RunLookup,
+  type SentMessage,
 } from '@shared/tools/executionsDisplay';
 import {
   displayToolName,
@@ -159,7 +160,7 @@ export type ToolSection =
 /**
  * A call's output as the generic output block carries it: shown; absent;
  * withheld, because the row says it only in another form (the header cut to
- * its width, a file link, an edit's diff), keeping its untruncated text for a
+ * its width, a file link, an edit's diff, a sent message), keeping its untruncated text for a
  * full transcript to print; or repeated, because the row already paints that
  * text in full elsewhere (its error, the sections that hold it, the bare
  * `written` its file link implies).
@@ -195,6 +196,8 @@ export interface ToolRowModel {
   readonly isEdit: boolean;
   readonly sections: readonly ToolSection[];
   readonly output: ToolRowOutput;
+  /** The message the call sent another run (`executions` `send`). */
+  readonly sent?: SentMessage;
   /** Untruncated error text, or the note of a call the run's end cut
    *  short (`ToolRow.cutByRunEnd`). Named `preview` because hosts cut it. */
   readonly errorPreview?: TranscriptText;
@@ -307,8 +310,7 @@ function rowOutput(
     return withheld;
   if (sameWords(outputText, errorText, 'error', live)) return repeated;
   if (sections === 'rendered-by-sections') return repeated;
-  if (sections === 'replaced-by-diff' || sections === 'read-link')
-    return withheld;
+  if (sections === 'withheld') return withheld;
   if (
     sections === 'write-link' &&
     sameWords(outputText, TRIVIAL_WRITE_OUTPUT, 'confirmation', live)
@@ -339,8 +341,10 @@ const TOOL_DEFAULT_TIMEOUTS: Readonly<
 
 /** The effective timeout of a call, from its input. */
 function toolTimeoutMs(toolName: string, input: unknown): number | undefined {
-  if (!Object.hasOwn(TOOL_DEFAULT_TIMEOUTS, toolName)) return undefined;
-  const spec = TOOL_DEFAULT_TIMEOUTS[toolName];
+  const spec = Object.hasOwn(TOOL_DEFAULT_TIMEOUTS, toolName)
+    ? TOOL_DEFAULT_TIMEOUTS[toolName]
+    : undefined;
+  if (!spec) return undefined;
   if (!Predicate.isObject(input)) return spec.ms;
   if (spec.action && input.action !== spec.action) return undefined;
   // A background call returns at once: the limit is not what it waits on.
@@ -427,7 +431,7 @@ export function toolRow(
     body,
     output,
     failed,
-    texts.userInstructionText !== undefined,
+    texts.userInstructionText !== '',
     prepared.mcp,
   );
   const shownOutput = rowOutput(
@@ -460,6 +464,7 @@ export function toolRow(
     isEdit: body.kind === 'edit',
     sections,
     output: shownOutput,
+    ...(body.kind === 'message' ? { sent: body.sent } : {}),
     ...(errorPreview ? { errorPreview } : {}),
     ...(userInstruction ? { userInstruction } : {}),
     showsNoOutputMarker:

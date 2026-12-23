@@ -17,11 +17,13 @@
  * 4. Sends a message. The second model wrote the compaction's summary, the
  *    conversation after it holds the summary instead of the earlier turns,
  *    and the message's turn is requested once, from the second model.
+ * 5. Switches the model while a turn streams, and stops the run before the
+ *    loop makes another call: the run's configuration names that model.
  */
-import { Effect, Layer, Option, Stream } from 'effect';
+import { Effect, Layer } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -37,6 +39,8 @@ const { platform, requests, route } = await makeExampleWorkspace([
   // The turn a `/compact` is, over the summary alone.
   { expect: SUMMARY, text: 'Compacted.' },
   { expect: 'Fill in step 2.', text: 'Filled in step 2.' },
+  // Never answered: the run is stopped while it waits on the model.
+  { expect: 'Fill in step 3.', after: new Promise(() => {}) },
 ]);
 
 const inSession = <A, E>(
@@ -60,15 +64,6 @@ const inSession = <A, E>(
     ),
   );
 
-/** The view once the run waits for input with `turn` turns behind it. */
-const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
-  Stream.runHead(
-    Stream.filter(session.view.listingsFor([runId]), (view) => {
-      const run = runViewOf(view, runId);
-      return run?.standing.kind === 'waiting' && (run.turn ?? 0) >= turn;
-    }),
-  ).pipe(Effect.map(Option.getOrThrow), Effect.timeout('10 seconds'));
-
 const runId = await inSession((session) =>
   Effect.gen(function* () {
     const run = yield* session.start({
@@ -79,7 +74,7 @@ const runId = await inSession((session) =>
       model: route.model,
       interactive: true,
     });
-    yield* waitsAtTurn(session, run.runId, 1);
+    yield* session.view.rest(run.runId);
     return run.runId;
   }),
 );
@@ -124,7 +119,7 @@ await inSession((session) =>
       runId,
       text: 'Fill in step 2.',
     });
-    yield* waitsAtTurn(session, runId, 3);
+    yield* session.view.rest(runId);
     yield* session.drained;
     const models = requests.map((request) => request.model);
     // The turn a `/compact` is: the summary stands in for the earlier turns.
@@ -143,9 +138,23 @@ await inSession((session) =>
     console.log(
       `[12] compacted to the summary, and the message's turn was requested from ${models.at(-1)}; ${requests.length} model requests in all`,
     );
+
+    // 5. The loop calls no model after this switch: the run's end keeps it.
+    yield* session.request({
+      kind: 'followUp.send',
+      runId,
+      text: 'Fill in step 3.',
+    });
+    while (requests.length < 5) yield* Effect.sleep('10 millis');
+    yield* session.request({ kind: 'run.model', runId, model: QUEUED });
     yield* session.request({ kind: 'run.stop', runId, reason: 'user' });
     const end = yield* resumed.result.pipe(Effect.timeout('10 seconds'));
-    if (end.outcome !== 'cancelled')
-      throw new Error(`the stopped run: ${JSON.stringify(end)}`);
+    yield* session.drained;
+    const kept = runViewOf(session.view.current().listing, runId)?.model;
+    if (end.outcome !== 'cancelled' || kept !== QUEUED)
+      throw new Error(`the stopped run: ${JSON.stringify({ end, kept })}`);
+    console.log(
+      `[12] stopped before the switch was taken; the run's configuration names ${kept}`,
+    );
   }),
 );

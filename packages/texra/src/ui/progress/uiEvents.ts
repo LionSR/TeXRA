@@ -5,18 +5,25 @@
  * `SurfaceAction` for the surface the root owns. The fourth, `submit`, is
  * the composer's Send: the surfaces resolve what it sends (a follow-up to
  * the selected stream, or a launch), so the button and the run accelerator
- * share one decision. The fifth, `image`, is a picture a message names by
+ * share one decision. Its detail is the next step the person chose, sent in
+ * place of the draft, or null. The fifth, `image`, is a picture a message names by
  * its path or content address asking for its bytes: its `show` receives the
  * picture's state, which changes when the host answers. The sixth, `paste`,
  * is an image pasted into a message, to be read and stored: the surfaces do
- * it, since the composer may be gone by then. `SessionSurfaces.listen` installs one
+ * it, since the composer may be gone by then. The seventh, `page`, is a live
+ * view asking for the conversation it is drawn in. `SessionSurfaces.listen` installs one
  * listener per event on a root; nothing translates in between, and a harness
  * that assigns fixtures simply ignores them.
  */
 import type { Signal } from '@lit-labs/signals';
+import type { Effect } from 'effect';
 
 import type { StoredMedia } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
+import type {
+  PageFileUnreadable,
+  PageReport,
+} from '@texra/shared/session/livePage';
 import type {
   SurfaceAction,
   SurfaceCommand,
@@ -51,12 +58,39 @@ export interface PastedImage {
   readonly file: File;
 }
 
+/** A live view, as the conversation it is drawn in knows it. */
+export interface ShownPage {
+  /** Its file's path or its text, the same each time it is drawn. */
+  readonly key: string;
+  /** Its file's path, or the title of a page written in the answer. */
+  readonly name: string;
+  /** The state it last gave `tell`, as JSON on one line. */
+  readonly state: string | undefined;
+  readonly look: (script: string) => Effect.Effect<PageReport>;
+}
+
+/** What a live view asks of the conversation it is drawn in. */
+export interface PageSession {
+  /** The pages on the person's screen, which each view keeps itself in. */
+  readonly pages: Set<ShownPage>;
+  /** The person used `page`, which their next message says. */
+  readonly used: (page: ShownPage) => void;
+  readonly run: (program: Effect.Effect<void>) => void;
+  /** A file of the project, by its path in it, as a `data:` address. */
+  readonly readFile: (
+    path: string,
+  ) => Effect.Effect<string, PageFileUnreadable>;
+  /** Put `text` in the message box, for the person to edit and send. */
+  readonly reply: (text: string) => void;
+}
+
 const SESSION_UI_EVENT = {
   runtime: 'runtime-request',
   host: 'host-request',
   surface: 'surface-action',
   submit: 'composer-submit',
   image: 'project-image',
+  page: 'live-view-session',
   paste: 'pasted-image',
 } as const;
 
@@ -84,9 +118,12 @@ export const SessionUiEvents = {
     }),
   host: (detail: HostCommand) => uiEvent(SESSION_UI_EVENT.host, detail),
   surface: (detail: SurfaceAction) => uiEvent(SESSION_UI_EVENT.surface, detail),
-  submit: () => uiEvent(SESSION_UI_EVENT.submit, undefined),
+  submit: (step: string | null = null) =>
+    uiEvent(SESSION_UI_EVENT.submit, step),
   image: (detail: ProjectImageRequest) =>
     uiEvent(SESSION_UI_EVENT.image, detail),
+  page: (connect: (session: PageSession) => void) =>
+    uiEvent(SESSION_UI_EVENT.page, connect),
   paste: (detail: PastedImage) => uiEvent(SESSION_UI_EVENT.paste, detail),
 };
 
@@ -95,8 +132,9 @@ declare global {
     'runtime-request': CustomEvent<SurfaceCommand>;
     'host-request': CustomEvent<HostCommand>;
     'surface-action': CustomEvent<SurfaceAction>;
-    'composer-submit': CustomEvent<undefined>;
+    'composer-submit': CustomEvent<string | null>;
     'project-image': CustomEvent<ProjectImageRequest>;
+    'live-view-session': CustomEvent<(session: PageSession) => void>;
     'pasted-image': CustomEvent<PastedImage>;
   }
 }

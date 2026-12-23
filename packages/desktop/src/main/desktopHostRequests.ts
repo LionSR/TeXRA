@@ -78,18 +78,22 @@ export const createDesktopHostRequests = (
             prompts.reviewBot,
           ),
         open,
-        close: (root, session, safe) =>
+        close: (root, session, stillSafe) =>
           options.projects.close(root, (target) =>
             Effect.gen(function* () {
               if (target.session !== session)
                 return yield* new Rejected({
                   reason: 'The project was reopened before confirmation.',
                 });
-              yield* prompts.checkProjectClean(target.key);
-              if (!safe())
+              const unsaved = yield* prompts.hasUnsavedChanges(target.key);
+              if (unsaved !== false)
                 return yield* new Rejected({
-                  reason: 'The project or its tasks changed before closure.',
+                  reason: unsaved
+                    ? 'Save or discard unsaved changes in the project before closing it.'
+                    : 'The project is not loaded. Check the Projects list and try again.',
                 });
+              yield* stillSafe;
+              return true;
             }),
           ),
       },
@@ -154,7 +158,7 @@ export const createDesktopHostRequests = (
       open: (root) => open(root, false),
       show: (root) => open(root, true),
     },
-    window: project.display.bot ? { coordinate, slack: coordinate } : {},
+    window: project.display.bot ? { coordinate, slack: true } : {},
     runs: {
       // The progress surface is always on screen in the desktop window.
       revealProgress: () => Effect.void,

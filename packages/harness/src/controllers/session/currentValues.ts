@@ -2,7 +2,8 @@
  * A root's current values: application state, not history, and the one
  * writer of `current_value`. Each family's row is replaced in place in one
  * `BEGIN IMMEDIATE`, and decodes with its family's
- * schema where it is read; a row that no longer decodes fails that read.
+ * schema where it is read; one that no longer decodes fails a read of its
+ * key, and a list goes on without it.
  * Local writes notify readers of the affected keys after commit. On a
  * change by another process, SQLite identifies only the database.
  */
@@ -227,12 +228,18 @@ export const currentValues = Effect.fnUntraced(function* ({
         ).pipe(
           Effect.flatMap((rows) =>
             Effect.forEach(rows, (row) =>
-              Effect.map(decodeValue(family, row), (value) => ({
-                key: decodeString(row.key),
-                value,
-              })),
+              decodeValue(family, row).pipe(
+                Effect.map((value) => [{ key: decodeString(row.key), value }]),
+                Effect.catch((error) =>
+                  logFailure(
+                    'sessionDatabase',
+                    'Left a value out of a list',
+                  )(error).pipe(Effect.as([])),
+                ),
+              ),
             ),
           ),
+          Effect.map((entries) => entries.flat()),
         ),
       ),
     changes: (family, keys) =>

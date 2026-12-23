@@ -1,8 +1,9 @@
 import { Effect } from 'effect';
 
-import { helperCall, normalizeProviderError } from '@texra-ai/worldline/host';
+import { classifyAgentError, helperCall } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { Rejected } from '@texra-ai/worldline/schemas';
+import { shownModelFailure } from '@ui/copy/modelAccess';
 
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 
@@ -49,12 +50,12 @@ const POLISH_PROMPT_PREFIX =
  * helper could not answer, formatted for the user.
  *
  * The helper model is resolved and bound against the requesting roots'
- * setting slots.
+ * settings.
  */
 export const polishTextWithAI = Effect.fn('polishTextWithAI')(
   function* (text: string, roots: WorkspaceRoots) {
     const { text: responseText } = yield* helperCall(
-      roots,
+      roots.config,
       { userPrompt: POLISH_PROMPT_PREFIX + text },
       // A draft polish serves no run and no agent category.
       { agentName: 'polish', runId: null },
@@ -71,7 +72,11 @@ export const polishTextWithAI = Effect.fn('polishTextWithAI')(
     return (corrected || responseText).trim();
   },
   Effect.catch((error) => {
-    const { message } = normalizeProviderError(error);
+    const failed = classifyAgentError(error);
+    const message =
+      failed.kind === 'model'
+        ? shownModelFailure(failed.failure)
+        : failed.message;
     return Effect.logError(`Error polishing text: ${message}`).pipe(
       withLogChannel(CHANNEL),
       Effect.andThen(Effect.fail(new Rejected({ reason: message }))),

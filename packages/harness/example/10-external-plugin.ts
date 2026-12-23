@@ -28,14 +28,10 @@ import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // Public SDK and plugin
-import { Effect, Layer, Option, Schema, Stream } from 'effect';
-import { Sessions, type LocalSession } from '@texra-ai/worldline';
+import { Effect, Layer, Schema } from 'effect';
+import { Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import {
-  RunIdSchema,
-  runViewOf,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
 import { InstalledPlugins } from '@texra-ai/worldline/host';
 import { nodePlatformServices } from '@texra-ai/worldline/node';
 import { acmeNotes, NoteSchema } from 'acme-notes';
@@ -84,20 +80,6 @@ const withPlugin = await makeExampleWorkspace(turns);
 const withoutPlugin = await makeExampleWorkspace([], withPlugin.workspace);
 const { route } = withPlugin;
 
-/** Each completed turn leaves a new point at which the conversation
- *  can be forked. The session can close while it waits for another turn. */
-const waitForTurn = (session: LocalSession, id: RunId, after: number) =>
-  session.view.listingsFor([id]).pipe(
-    Stream.map((view) => runViewOf(view, id)),
-    Stream.filter(
-      (run) => run?.standing.kind === 'waiting' && (run.forkPoint ?? 0) > after,
-    ),
-    Stream.map((run) => run?.forkPoint ?? 0),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-    Effect.timeout('10 seconds'),
-  );
-
 /** The session over `platform`'s store, and the run's `note` facts in its
  *  exported trace. */
 const notesOf = (platform: typeof withPlugin.platform, runId: RunId) =>
@@ -138,12 +120,16 @@ export default ({ plugins, effect: { Effect, Layer } }) =>
   });
 `,
 );
-const { runId, firstTurn } = await Effect.runPromise(
+const runId = await Effect.runPromise(
   Effect.gen(function* () {
     const { roots } = withPlugin.platform;
-    yield* InstalledPlugins.install({ kind: 'local', path: folder }, [], roots);
+    yield* InstalledPlugins.install(
+      { kind: 'local', path: folder },
+      [],
+      roots.globalStorage,
+    );
     // Trust only the module we just wrote in this example's temporary directory.
-    yield* InstalledPlugins.enable('note-sync', roots, (review) =>
+    yield* InstalledPlugins.enable('note-sync', (review) =>
       Effect.succeed(review.native && review.path === folder),
     );
     const session = yield* (yield* Sessions).open(roots, { persistent: true });
@@ -156,8 +142,8 @@ const { runId, firstTurn } = await Effect.runPromise(
       // answer, so the embedder approves the run's work at its start.
       approval: 'autoApprove',
     });
-    const firstTurn = yield* waitForTurn(session, run.runId, 0);
-    yield* InstalledPlugins.disable('note-sync', roots);
+    yield* session.view.rest(run.runId);
+    yield* InstalledPlugins.disable('note-sync');
     const returned = scriptReturnsOf(
       yield* session.records.readConversation(run.runId),
     );
@@ -166,7 +152,7 @@ const { runId, firstTurn } = await Effect.runPromise(
     console.log(
       `[10] with acme-notes: the script imported builtIn:notes and returned ${JSON.stringify(returned[0])}`,
     );
-    return { runId: run.runId, firstTurn };
+    return run.runId;
   }).pipe(
     Effect.scoped,
     Effect.provide(
@@ -251,14 +237,13 @@ await Effect.runPromise(
         JSON.stringify(FIRST)
     )
       throw new Error(`restored fact: ${JSON.stringify(notes)}`);
-    // The message resumes the conversation. Its first wait is also in
-    // the replay, so wait for the next one.
+    // The message resumes the conversation.
     yield* session.request({
       kind: 'followUp.send',
       runId,
       text: 'Add a second note.',
     });
-    yield* waitForTurn(session, runId, firstTurn);
+    yield* session.view.rest(runId);
     const returned = Schema.decodeUnknownSync(
       Schema.Struct({ runId: RunIdSchema, kept: Schema.Unknown }),
     )(scriptReturnsOf(yield* session.records.readConversation(runId)).at(-1));

@@ -21,7 +21,6 @@ import {
   ScopedRef,
   Context,
   Schema,
-  Stream,
 } from 'effect';
 import { assert, describe, expect, vi } from 'vitest';
 
@@ -30,8 +29,10 @@ import { RunIdSchema } from '@texra-ai/worldline/schemas';
 import { ProjectTools, stepFor } from '@agent/runtime/loop/step';
 import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { freshRunState } from '@shared/session/runState';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
+import { captureLogEntries } from '@test/support/logSinkCapture';
 import { nativeToolTestLayer, noStep } from '@test/support/nativeToolTestLayer';
 import { noopTrace } from '@test/support/noopTrace';
 import { testBinding } from '@test/support/modelConfigTestUtils';
@@ -42,6 +43,7 @@ import {
 } from '@test/support/scriptedRunLayers';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
+import { declarationOf } from '@tools/core/declarations';
 import { ToolCatalogOwner, toolCatalogLayer } from '@tools/liveTools';
 import { mcpPluginLoader } from '@tools/mcp/mcpConfig';
 import { toolTable } from '@tools/toolTable';
@@ -55,13 +57,23 @@ import {
 const TEST_REVISION_KEY = Effect.succeed('00'.repeat(32));
 
 /** A stdio MCP server listing one tool, `echo`, that answers one call; its
- *  input has an array property named `default` that names no `items`. With
+ *  input requires one of its fields, and has an array property named
+ *  `default` that names no `items`. With
  *  `FIXTURE_MODE=hang` it never answers a call: it records the call's id
  *  beside its pid file, and the last cancellation it receives. With
- *  `FIXTURE_MODE=old` it answers MCP 2025-06-18 whatever it is asked. */
+ *  `FIXTURE_MODE=old` it answers MCP 2025-06-18 whatever it is asked. With
+ *  `FIXTURE_MODE=crash` a child of it writes the last of its stderr once it
+ *  is gone (detached, or Windows would end it with its parent). */
 const FIXTURE_SERVER = `
 const fs = require('node:fs');
 fs.writeFileSync(process.argv[2], String(process.pid));
+if (process.env.FIXTURE_MODE === 'crash') {
+  const last = require('node:child_process').spawn(process.execPath, ['-e',
+    "process.stdin.on('end', () => console.error('fixture: out of memory')).resume()",
+  ], { detached: true, stdio: ['pipe', 'ignore', 'inherit'] });
+  last.unref();
+  last.stdin.unref();
+}
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
 // Written whole, then renamed into place: a reader never sees it partial.
 const record = (suffix, text) => {
@@ -82,7 +94,7 @@ require('node:readline')
       send({ jsonrpc: '2.0', id, result: { tools: [{
         name: 'echo',
         description: 'Echo the text.',
-        inputSchema: { type: 'object', properties: { text: { type: 'string' }, default: { type: 'array' } }, required: ['text'] },
+        inputSchema: { type: 'object', properties: { text: { type: 'string' }, default: { type: 'array' } }, anyOf: [{ required: ['text'] }, { required: ['default'] }] },
       }] } });
     else if (method === 'tools/call' && process.env.FIXTURE_MODE === 'hang')
       record('.called', String(id));
@@ -100,21 +112,10 @@ require('node:readline')
 
 /** The tool table over the MCP config in `dir`, read through the node FileSystem. */
 const mcpToolTableLayer = (dir: string) =>
-  Layer.unwrap(
-    FileSystem.FileSystem.useSync((fs) =>
-      toolCatalogLayer(toolTable([]), {
-        loader: mcpPluginLoader(
-          fs,
-          path.join(dir, 'mcp.json'),
-          TEST_REVISION_KEY,
-        ),
-        // No plugin is installed and none is switched.
-        installed: Effect.succeed({ plugins: [], warnings: [] }),
-        nativeCopies: path.join(dir, 'native'),
-        switches: Stream.succeed(new Set<string>()),
-      }),
-    ),
-  ).pipe(Layer.provide(nodePlatformLayer));
+  toolCatalogLayer(toolTable([]), path.join(dir, 'mcp.json'), {
+    copies: path.join(dir, 'native'),
+    harness: {},
+  }).pipe(Layer.provide(nodePlatformLayer));
 
 /** The tools a run declaring the fixture server is offered: its first step
  *  opened in `session` over a session catalog of the MCP tool table, held in
@@ -128,7 +129,11 @@ const openFixtureStep = (session: Context.Context<SessionServices>) =>
     const run = testAgentRun(
       {
         runId: Schema.decodeSync(RunIdSchema)(crypto.randomUUID()),
-        logger: { ...noopTrace, warn: (message) => warnings.push(message) },
+        env: { roots: Context.get(session, SessionRoots), cwd: undefined },
+        logger: {
+          ...noopTrace,
+          warn: (message) => Effect.sync(() => warnings.push(message)),
+        },
         model: yield* ScopedRef.make(() =>
           testBinding(scriptedModel([textTurn('')]).model),
         ),
@@ -217,17 +222,21 @@ describe('MCP server plugins', () => {
             const pin = yield* Scope.make();
             const resolved = yield* open(pin);
             expect(resolved.warnings).toEqual([]);
+            // Providers reject a request whose tool has a root `anyOf`, and
+            // an array property that names no `items`.
             expect(resolved.tools.sent).toEqual([
               expect.objectContaining({
                 name: 'mcp__fixture__echo',
-                parameters: expect.objectContaining({ required: ['text'] }),
+                parameters: {
+                  type: 'object',
+                  properties: {
+                    text: { type: 'string' },
+                    default: { type: 'array', items: {} },
+                  },
+                  description: 'Requires text, or default.',
+                },
               }),
             ]);
-            // A property is not a keyword: on the wire the array property
-            // named `default` names its `items`, as OpenAI requires.
-            expect(resolved.tools.sent[0].parameters).toMatchObject({
-              properties: { default: { type: 'array', items: {} } },
-            });
             const pid = Number(readFileSync(pidFile, 'utf8'));
             expect(processRunning(pid)).toBe(true);
 
@@ -241,7 +250,7 @@ describe('MCP server plugins', () => {
             expect(editedPid).not.toBe(pid);
             yield* Scope.close(editedPin, Exit.void);
 
-            // The call goes through the loop's guard: a bash request the
+            // The call goes through the loop's guard: a request the
             // session's approval authority opens, answered here.
             const runId = Schema.decodeSync(RunIdSchema)('a99f0000c0d1');
             yield* publishTestRunStart(session, runId);
@@ -253,6 +262,10 @@ describe('MCP server plugins', () => {
             const tool =
               resolved.tools.registry.get('mcp__fixture__echo')?.tool;
             assert.exists(tool);
+            // A script's author reads the same fields.
+            expect(declarationOf(tool.definition, false)).toContain(
+              '{ text?: string; default?: unknown[] } & ({ text: string } | { default: unknown[] })',
+            );
             const call = yield* Effect.forkChild(
               guardedToolCall(
                 tool,
@@ -266,10 +279,11 @@ describe('MCP server plugins', () => {
               ),
             );
             yield* Deferred.await(requestOpened);
-            const opened = requests.opened[0];
+            const [opened] = requests.opened;
+            assert.exists(opened);
             expect(opened.payload).toMatchObject({
-              kind: 'bash',
-              data: { command: 'mcp fixture echo {"text":"hi"}' },
+              kind: 'toolCall',
+              data: { tool: 'mcp__fixture__echo', input: { text: 'hi' } },
             });
             yield* decideRequest(
               session,
@@ -338,6 +352,58 @@ describe('MCP server plugins', () => {
           expect(
             JSON.parse(yield* writtenText(`${pidFile}.cancelled`)),
           ).toStrictEqual({ requestId });
+        }).pipe(Effect.scoped, Effect.provide(nativeToolTestLayer())),
+      20_000,
+    );
+
+    // Failure modes: a server that exits stays in the project's pool, so every
+    // later run is offered tools whose calls can only fail; or it leaves the
+    // pool before its stderr is read, and nothing says why it exited.
+    it.effect(
+      'starts a server again for the next run once its process has exited',
+      () =>
+        Effect.gen(function* () {
+          const log = yield* captureLogEntries;
+          const dir = yield* tempDir;
+          const pidFile = path.join(dir, 'pid');
+          writeFileSync(path.join(dir, 'server.cjs'), FIXTURE_SERVER);
+          writeFileSync(
+            path.join(dir, 'mcp.json'),
+            JSON.stringify({
+              mcpServers: {
+                fixture: {
+                  command: process.execPath,
+                  args: [path.join(dir, 'server.cjs'), pidFile],
+                  env: { FIXTURE_MODE: 'crash' },
+                },
+              },
+            }),
+          );
+          const services = yield* Layer.build(mcpToolTableLayer(dir));
+          // One session, as a chat's runs share it.
+          const session = yield* Context.get(services, ToolCatalogOwner)
+            .session;
+          const open = Effect.map(
+            session.hold(['mcp__fixture__*'], true),
+            ({ entries }) => ({
+              pid: Number(readFileSync(pidFile, 'utf8')),
+              offered: [...entries.keys()],
+            }),
+          );
+          const first = yield* Effect.scoped(open);
+          process.kill(first.pid, 'SIGKILL');
+          const next = yield* open.pipe(
+            Effect.scoped,
+            Effect.repeat({
+              schedule: Schedule.spaced('20 millis'),
+              while: ({ pid }) => pid === first.pid,
+            }),
+            Effect.timeout('5 seconds'),
+          );
+          expect(next.offered).toEqual(first.offered);
+          expect(log.at('WARN').map(({ message }) => message)).toEqual([
+            expect.stringContaining('fixture: out of memory'),
+          ]);
         }).pipe(Effect.scoped, Effect.provide(nativeToolTestLayer())),
       20_000,
     );

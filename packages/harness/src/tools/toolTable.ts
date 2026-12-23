@@ -2,8 +2,8 @@
  * The plugin table: the plugin list an entry passes to `processLayer`, with
  * the native plugins this process loaded (`withNatives`), by plugin id, and each
  * tool by name. What a plugin contributes to the tool catalog is read off
- * its value. The `ToolRegistry` service holds the listed plugins until a
- * launch or step reads its table from `@tools/liveTools`. This module
+ * its value. The `ToolRegistry` service holds the listed plugins outside a
+ * run, and in one the table its launch read (`SessionTools.table`). This module
  * imports no tool or plugin layer, so a reader of the tag loads none of them.
  */
 // Third-party imports
@@ -22,16 +22,16 @@ import {
 
 // Local imports
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import type { AppSignals } from '@platform/appSignals';
-import type { AppState } from '@platform/interfaces';
+import type { PluginToolServices } from '@tools/toolServices';
+import type { AppSignals } from '@shared/appSignals';
 import type { PluginContext } from '@platform/processRuntime';
-import { SessionRoots } from '@platform/rootedFs';
 import { readDisabledTools } from '@shared/state/disabledTools';
-import type {
-  ConfigProvider,
-  StateReadFailed,
-  StateWriteFailed,
+import {
+  AppState,
+  type ConfigProvider,
+  type StateReadFailed,
+  type StateStore,
+  type StateWriteFailed,
 } from '@shared/config/settings';
 import {
   type externalAgentOf,
@@ -67,8 +67,8 @@ export interface ToolCatalogShape {
     plugin: string,
     enabled: boolean,
   ) => Effect.Effect<void, StateReadFailed | StateWriteFailed>;
-  /** The plugin ids switched off in the global state store now; none while
-   *  no switch was written. */
+  /** The plugins switched off in the global state store now
+   *  ({@link switchedOff}); none while no switch was written. */
   readonly disabled: Effect.Effect<ReadonlySet<string>, StateReadFailed>;
 }
 
@@ -125,9 +125,10 @@ export class PluginHold extends Context.Service<
 >()('@texra-ai/worldline/tools/PluginHold') {}
 
 /**
- * A plugin's section of each request's system text, rendered from the tool
- * names the request's step offers and its workspace configuration ('' for
- * none).
+ * A plugin's section of each request's system text. Return a string
+ * synchronously, or `''` for no section. Each callback gets its own copy
+ * of the offered names. A throw or a non-string result fails the step
+ * before the run records the offer.
  */
 export type PromptSection = (ctx: {
   readonly offered: readonly string[];
@@ -188,6 +189,21 @@ export interface NativePlugin {
   readonly digest: string;
 }
 
+/** The ids of the plugins switched off in `store` now. A stored id counts
+ *  only while its plugin declares a switch (`toggle`): one left from a
+ *  switch that is gone, or of no plugin here, switches nothing. */
+export const switchedOff = (
+  { entries }: Pick<ToolTable, 'entries'>,
+  store: StateStore,
+): Effect.Effect<ReadonlySet<string>, StateReadFailed> =>
+  Effect.map(
+    readDisabledTools(store),
+    (stored) =>
+      new Set(
+        [...stored].filter((id) => entries.get(id)?.toggle !== undefined),
+      ),
+  );
+
 /** Only listed plugins can run external agents. Check the same owner and
  *  switch for a launch, a resume and a model change without opening a
  *  tool step. An existing task stays with the plugin it started on. */
@@ -195,25 +211,18 @@ export const registeredAgent = Effect.fn('registeredAgent')(function* ({
   plugin,
   name,
 }: ReturnType<typeof externalAgentOf>) {
-  const { globalState } = yield* SessionRoots;
-  for (const owner of (yield* ToolRegistry).entries.values()) {
+  const table = yield* ToolRegistry;
+  for (const owner of table.entries.values()) {
     if (plugin !== undefined && owner.id !== plugin) continue;
     const agents = owner.externalAgents;
     const agent =
       agents && Object.hasOwn(agents, name) ? agents[name] : undefined;
     if (agent === undefined) continue;
-    const enabled =
-      owner.toggle === undefined ||
-      !(yield* readDisabledTools(globalState)).has(owner.id);
-    return { owner, agent, enabled };
+    const off = yield* switchedOff(table, yield* AppState);
+    return { owner, agent, enabled: !off.has(owner.id) };
   }
   return undefined;
 });
-
-/** The probe of a switched plugin that names none: it needs nothing. */
-const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
-  check: () => Effect.succeed({ available: true }),
-};
 
 /**
  * The table over `listed` and `natives`, or why it is not one. A listed
@@ -272,12 +281,7 @@ const tableOf = (
       );
     if (entries.has(plugin.id))
       return Result.fail(`plugin ${plugin.id} is listed twice.`);
-    entries.set(
-      plugin.id,
-      plugin.toggle !== undefined && plugin.availability === undefined
-        ? { ...plugin, availability: NEEDS_NOTHING }
-        : plugin,
-    );
+    entries.set(plugin.id, plugin);
     for (const tool of plugin.tools ?? []) {
       const { name } = tool.definition;
       if (byName.has(name))
@@ -392,8 +396,8 @@ export const withNatives = (
   return { table, withheld };
 };
 
-/** The listed plugin table. A launch or step that loads tools provides
- *  its own table including the native plugins this process loaded. */
+/** The listed plugin table. A run's launch provides the one with the native
+ *  plugins this process loaded, for the whole run. */
 export class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
   '@texra-ai/worldline/tools/ToolRegistry',
 ) {}

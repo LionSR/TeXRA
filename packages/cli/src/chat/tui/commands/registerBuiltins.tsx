@@ -101,7 +101,7 @@ export function builtinSlashCommands(options: {
             switch (value) {
               case 'bash':
               case 'toolEdit':
-              case 'superYolo':
+              case 'all':
                 return runId === undefined
                   ? Effect.void
                   : revokeCliRunGrant(context.runSession, runId, value);
@@ -112,7 +112,7 @@ export function builtinSlashCommands(options: {
                 return value satisfies never;
             }
           },
-          { completion: 'beforeAction' },
+          'beforeAction',
         )}
         onCancel={() => props.onDone()}
       />
@@ -150,9 +150,7 @@ export function builtinSlashCommands(options: {
         <Form
           context={context}
           availableRows={props.availableRows}
-          onSelect={bindSelection(context, props, action, {
-            completion: 'beforeAction',
-          })}
+          onSelect={bindSelection(context, props, action, 'beforeAction')}
           onClose={() => props.onDone()}
         />
       );
@@ -163,7 +161,7 @@ export function builtinSlashCommands(options: {
     ({ context, ...formProps }) => (
       <ResumeListForm session={context.runSession} {...formProps} />
     ),
-    (id, context) => context.resumeRun(id),
+    (id, context) => context.inOrder(context.resumeRun(id)),
   );
   const connectService = options.connectService;
   const TasksFormAdapter = connectService
@@ -246,9 +244,11 @@ export function builtinSlashCommands(options: {
       category: 'session',
       echo: true,
       handler: (_remainder, context) =>
-        Effect.sync(() => {
-          context.resetSession();
-        }),
+        context.inOrder(
+          Effect.sync(() => {
+            context.resetSession();
+          }),
+        ),
     },
     model,
     modelAccess.key,
@@ -277,9 +277,8 @@ export function builtinSlashCommands(options: {
       handler: Effect.fn('handler')(function* (remainder, context) {
         if (remainder.trim() === 'all')
           return yield* resumeInterruptedTasks(context.resumeTask);
-        yield* context.resumeRun(
-          yield* resolveTaskId(context.runSession, remainder.trim()),
-        );
+        const id = yield* resolveTaskId(context.runSession, remainder.trim());
+        yield* context.inOrder(context.resumeRun(id));
       }),
       formComponent: ResumeListFormAdapter,
     },

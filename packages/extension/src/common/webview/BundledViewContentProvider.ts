@@ -176,7 +176,7 @@ export class BundledViewContentProvider {
             paint(loadFailurePage(message));
             yield* Effect.logError(message);
             const choice = yield* announce(
-              vscodeUi.ask('error', message, { items: [RETRY_ACTION] }),
+              vscodeUi.ask('error', message, [RETRY_ACTION]),
             );
             if (choice === RETRY_ACTION) yield* attempt;
           }),

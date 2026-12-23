@@ -2,7 +2,7 @@
  * Shared base for a persisted OAuth subscription session (ChatGPT, Grok, …).
  *
  * Every provider's stored bundle carries these four fields identically; the
- * fields that vary (`accountId`, extra claims) are added via `.extend()` on
+ * fields that vary (`accountId`, extra claims) are added with `mapFields` on
  * top of this base rather than restated. The schema is the single source of
  * truth for the shape: the coordinator's `SubscriptionSession` is derived
  * from it, so a field added here reaches it without a hand-written mirror to

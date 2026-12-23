@@ -1,27 +1,24 @@
 /**
- * One completed model call off a run's rows: a compaction summary on its
- * run's binding, or a helper call (a session description, a draft polish)
- * on a binding of its own. No row records it, so no resume continues it: a
- * call cut short is made anew. Like a turn it is priced and reported to the
- * usage log, and resent while llm says the same request can succeed, up to
- * the binding's automatic retries. A subscription token the provider
- * rejects is llm's to renew, inside the request.
+ * One completed model call off a run's rows: a compaction summary or a
+ * follow-up suggestion on its run's binding, or a helper call (a session
+ * description, a draft polish) on a binding of its own. No row records the
+ * call, so no resume continues it: one cut short is made anew. Like a turn
+ * each attempt's usage goes to the usage log, and it is resent while llm says
+ * the same request can succeed, up to the binding's automatic retries. A
+ * subscription token the provider rejects is llm's to renew, inside the
+ * request.
  */
-import { Duration, Effect, Schedule } from 'effect';
+import { Duration, Effect, Result } from 'effect';
 import {
   completedTurn,
-  ModelError,
+  type ModelError,
   type TurnRequest,
   type TurnResult,
 } from '@texra-ai/llm';
 
-import {
-  routeFailureOf,
-  type CallFailure,
-} from '@agent/runtime/modelAccess/failureInfo';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
-import { resendDelayMs, resendWaitMessage } from '@agent/runtime/resend';
-import type { SettingsStores } from '@shared/config/settings';
+import { resending } from '@agent/runtime/resend';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { TokenUsageStats } from '@shared/schemas';
 import { UsageLog } from '@shared/usageLog';
 
@@ -38,8 +35,8 @@ interface ModelCall {
   readonly bound: BoundModel;
   /** A foreground request; each attempt prepares it on its binding. */
   readonly request: TurnRequest;
-  /** The session's settings: usage consent reads them. */
-  readonly settings: SettingsStores;
+  /** The session's configuration: usage consent reads it. */
+  readonly settings: Pick<WorkspaceRoots, 'config'>;
   readonly attribution: UsageAttribution;
   /** Automatic retries; the binding's when absent. */
   readonly retries?: number;
@@ -47,14 +44,13 @@ interface ModelCall {
 
 /**
  * One completed call off a run's rows: prepared in the foreground, streamed
- * to its completed result, priced and reported.
+ * to its completed result, reported and priced.
  */
 export const callModel = Effect.fn('ModelInvoker.call')(function* (
   call: ModelCall,
-): Effect.fn.Return<ModelCallResult, CallFailure, UsageLog> {
+): Effect.fn.Return<ModelCallResult, ModelError, UsageLog> {
   const usageLog = yield* UsageLog;
   const { bound } = call;
-  const retries = call.retries ?? bound.automaticRetries;
   const attempt = Effect.fn('modelCall.attempt')(function* () {
     const prepared = yield* bound.model.prepareTurn(call.request);
     if (prepared.mode !== 'foreground')
@@ -62,38 +58,21 @@ export const callModel = Effect.fn('ModelInvoker.call')(function* (
         new Error('A call off a run prepared as background work.'),
       );
     // Timed on the monotonic clock, which a wall-clock step cannot reverse.
-    const [elapsed, turn] = yield* Effect.timed(
-      completedTurn(bound.model.streamTurn(prepared)),
+    const [elapsed, answer] = yield* Effect.timed(
+      Effect.result(completedTurn(bound.model.streamTurn(prepared))),
     );
-    const responseTimeMs = Duration.toMillis(elapsed);
-    const usage = priceTurnUsage(bound, turn.usage);
+    // An attempt that failed can have been billed too.
     yield* reportUsage(
       usageLog,
       bound,
-      turn.usage,
-      responseTimeMs,
+      (Result.isSuccess(answer) ? answer.success : answer.failure).usage ??
+        null,
+      Duration.toMillis(elapsed),
       call.attribution,
       call.settings,
     );
-    return { turn, usage };
+    const turn = yield* Effect.fromResult(answer);
+    return { turn, usage: priceTurnUsage(bound, turn.usage) };
   });
-  return yield* attempt().pipe(
-    Effect.retry(
-      Schedule.recurs(retries).pipe(
-        Schedule.while(
-          ({ input }) => input instanceof ModelError && input.retryable,
-        ),
-        // Only a failure the check above resends reaches the wait, so the
-        // line is never said for a call that ends.
-        Schedule.modifyDelay(({ input, attempt }) =>
-          Effect.tap(resendDelayMs(input, attempt), (delayMs) =>
-            Effect.logDebug(resendWaitMessage(delayMs)),
-          ),
-        ),
-      ),
-    ),
-    Effect.mapError((error) =>
-      error instanceof ModelError ? routeFailureOf(error) : error,
-    ),
-  );
+  return yield* resending(attempt(), call.retries ?? bound.automaticRetries);
 });

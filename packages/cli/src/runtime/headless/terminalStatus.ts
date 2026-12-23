@@ -1,7 +1,6 @@
 import { Effect } from 'effect';
 
 import { InstalledPlugins } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
 import { RUN_OUTCOME, type RunOutcome } from '@texra-ai/worldline/schemas';
 import type { CliPluginPin, CliRunResult } from '@cli/schemas/cliOutput';
 import { runStatusLabel } from '@ui/copy/runStatus';
@@ -9,22 +8,18 @@ import { runStatusLabel } from '@ui/copy/runStatus';
 import { CliExitCode } from '../platform/exitCodes';
 
 /**
- * The plugins that load as a run result names them, read the way this
- * invocation's steps read them and without their local paths. A disabled
+ * The plugins that load as a run result names them (name, origin and
+ * folder), read the way this invocation's steps read them. A disabled
  * plugin, or one whose current version is not trusted, contributes nothing
  * to the run, so it is not listed.
  */
-export function readCliPluginPins(stores: SettingsStores) {
-  return InstalledPlugins.loaded(stores).pipe(
-    Effect.map((loaded) =>
-      loaded.map(({ name, origin, path }): CliPluginPin => ({
-        name,
-        origin,
-        path,
-      })),
-    ),
-  );
-}
+export const readCliPluginPins = Effect.map(InstalledPlugins.loaded, (loaded) =>
+  loaded.map(({ name, origin, path }): CliPluginPin => ({
+    name,
+    origin,
+    path,
+  })),
+);
 
 /** Display text for a finished chat run: the last response if present,
  *  otherwise its status, worded as every host words it, and its run id. */

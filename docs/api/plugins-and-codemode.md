@@ -47,7 +47,7 @@ The model reads the text you return.
 
 ## Let agents write scripts {#codemode-script-and-tool-discovery}
 
-Give an agent the `script` tool. It writes JavaScript like this:
+Give an agent the `script` and `subagent` tools. It writes JavaScript like this:
 
 ```js
 const claim = 'n² + n + 41 is prime for every n';

@@ -12,7 +12,7 @@ import {
   getBasename,
   ModelAvailabilityKindSchema,
 } from '@texra-ai/worldline/schemas';
-import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
+import { PlanUsageSchema } from '@texra-ai/worldline/schemas';
 import {
   AgentModelOptionSchema,
   ModelOptionDataSchema,
@@ -32,8 +32,6 @@ const WorkspaceRootOptionDataSchema = Schema.Struct({
  */
 const MissingToolSchema = Schema.Struct({
   labels: Schema.Array(Schema.String),
-  /** What TeXRA can't do without it, completing "TeXRA can't …". */
-  usedFor: Schema.String,
 });
 export type MissingTool = typeof MissingToolSchema.Type;
 

@@ -1,39 +1,9 @@
-/**
- * The run-history rows in the loop's terms. A stored `model.message` or
- * `context.edit` carries the storage-owned turn and history shapes
- * (`storedTurn.ts`); the loop authors, and the run state reads, the same rows
- * with the `@texra-ai/llm` values it works in. `RunHistory` converts between
- * the two, so nothing above it sees a
- * stored turn and nothing below it sees a package type.
- */
+/** The size and media of a run's history, and the blobs its rows bring. */
 // Third-party imports
 import { HashMap } from 'effect';
 
 // Local imports
-import type {
-  ContextEditPayloadSchema,
-  ModelMessagePayloadSchema,
-  SessionRow,
-  StoredInputPart,
-  StoredMessage,
-} from '@shared/schemas';
-import type {
-  AssistantMessage,
-  ModelOrigin,
-  RemoteOperation,
-  TurnResult,
-} from '@texra-ai/llm';
-
-/**
- * One entry of the history the run state holds: the stored user, tool and
- * system messages, whose media parts are blob addresses, and the assistant
- * message in the package's terms. The invocation resolves the addresses into
- * the package's input parts right before the provider call
- * (`agent/runtime/providerMessages.ts`).
- */
-export type HistoryMessage =
-  | Exclude<StoredMessage, { readonly role: 'assistant' }>
-  | AssistantMessage;
+import type { HistoryMessage, StoredInputPart } from '@shared/schemas';
 
 /**
  * What one media part adds to the estimate. History holds a part by its
@@ -130,41 +100,3 @@ export interface DraftBlob {
 export type WithBlobs<Draft> = Draft & {
   readonly blobs?: readonly DraftBlob[];
 };
-
-type Replace<T, R> = T extends unknown ? Omit<T, keyof R> & R : never;
-type StoredPayload<K> = Extract<
-  typeof ModelMessagePayloadSchema.Type,
-  { kind: K }
->;
-
-export type ModelMessagePayload =
-  | Replace<
-      StoredPayload<'accepted'>,
-      { readonly operation: RemoteOperation; readonly origin: ModelOrigin }
-    >
-  | StoredPayload<'retired'>
-  | Replace<StoredPayload<'response'>, { readonly turn: TurnResult }>
-  | StoredPayload<'handed-down'>
-  | Replace<
-      StoredPayload<'append'>,
-      { readonly messages: readonly HistoryMessage[] }
-    >;
-
-type ContextEditPayload = Replace<
-  typeof ContextEditPayloadSchema.Type,
-  { readonly messages: readonly HistoryMessage[] }
->;
-
-/** A row with its model payload in the package's terms; any other row as
- *  stored. A draft (no `commit` yet) may carry the blobs it stores. */
-export type Live<Row> = Row extends { readonly commit: number }
-  ? LiveRow<Row>
-  : WithBlobs<LiveRow<Row>>;
-type LiveRow<Row> = Row extends { readonly type: 'model.message' }
-  ? Replace<Row, { readonly payload: ModelMessagePayload }>
-  : Row extends { readonly type: 'context.edit' }
-    ? Replace<Row, { readonly payload: ContextEditPayload }>
-    : Row;
-
-/** A committed row as the run state reads it. */
-export type RunHistoryRow = Live<SessionRow>;

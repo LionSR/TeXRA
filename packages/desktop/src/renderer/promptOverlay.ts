@@ -1,5 +1,4 @@
 import '@awesome.me/webawesome/dist/components/button/button.js';
-import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { Effect, Semaphore, type ManagedRuntime } from 'effect';
@@ -40,40 +39,31 @@ export function createDesktopPromptOverlay(
   hasUnsavedChanges: (key: string) => boolean | null,
 ): DesktopPromptOverlay {
   const form = document.createElement('form');
-  form.classList.add('desktop-prompt-form');
 
   const input = document.createElement('wa-input');
-  input.classList.add('desktop-prompt-input');
   input.autocomplete = 'off';
   input.spellcheck = false;
 
-  const actions = document.createElement('div');
-  actions.classList.add('desktop-overlay-actions');
+  form.append(input);
 
+  const dialog = createOverlayDialog('desktop-prompt-overlay', 'Input');
   render(
-    html`${renderLabeledActionButton({
+    html`${form}${renderLabeledActionButton({
+      slot: 'footer',
       text: 'Cancel',
       kind: 'secondary',
       onClick: () => answer(null),
     })}${renderLabeledActionButton({
+      slot: 'footer',
       text: 'Save',
       kind: 'primary',
       // The shared button helper always renders type="button", so submit is
       // driven explicitly rather than relying on native type="submit".
       onClick: () => form.requestSubmit(),
     })}`,
-    actions,
+    dialog,
   );
-  form.append(input, actions);
-
-  const shell = createOverlayDialog({
-    appRoot,
-    prefix: 'desktop-prompt',
-    closeLabel: 'Cancel',
-    title: 'Input',
-    content: form,
-  });
-  const dialog = shell.dialog;
+  appRoot.append(dialog);
   let current: Prompt | undefined;
 
   function answer(value: string | null): void {
@@ -93,25 +83,18 @@ export function createDesktopPromptOverlay(
     event.preventDefault();
     form.requestSubmit();
   });
-  // The close button's tooltip fires its own show and hide events, which
-  // bubble here; only the dialog's own open or close answers the prompt.
-  dialog.addEventListener('wa-hide', (event) => {
-    if (event.target === dialog) answer(null);
-  });
-  dialog.addEventListener('wa-after-show', (event) => {
-    if (event.target === dialog) input.focus();
-  });
+  dialog.addEventListener('wa-hide', () => answer(null));
+  dialog.addEventListener('wa-after-show', () => input.focus());
 
   function open(message: Prompt): void {
     current?.answer(null);
     current = message;
     // The prompt is the dialog's title, so the input carries no second
     // visible label.
-    shell.titleEl.textContent = message.prompt;
+    dialog.label = message.prompt;
     input.type = message.password ? 'password' : 'text';
     input.setAttribute('aria-label', message.prompt);
     input.value = '';
-    dialog.setAttribute('aria-label', message.prompt);
     dialog.open = true;
     void input.updateComplete.then(() => {
       if (current === message) input.focus();
@@ -125,10 +108,7 @@ export function createDesktopPromptOverlay(
     reviews.withPermit(
       Effect.callback<boolean>((resume) => {
         const { title, action, fields, label, text } = botReviewDetails(review);
-        const modal = document.createElement('wa-dialog');
-        modal.classList.add('desktop-overlay', 'desktop-review');
-        modal.label = title;
-        modal.lightDismiss = false;
+        const modal = createOverlayDialog('desktop-review', title);
         const cancel = renderLabeledActionButton({
           text: 'Cancel',
           kind: 'secondary',
@@ -185,11 +165,10 @@ export function createDesktopPromptOverlay(
           ?.setAttribute('autofocus', '');
         // Escape and the close button start hiding before 'open' changes.
         // A click during that animation must not change a cancellation.
-        modal.addEventListener('wa-hide', (event) => {
-          if (event.target === modal) modal.inert = true;
+        modal.addEventListener('wa-hide', () => {
+          modal.inert = true;
         });
-        modal.addEventListener('wa-after-hide', (event) => {
-          if (event.target !== modal) return;
+        modal.addEventListener('wa-after-hide', () => {
           modal.remove();
           resume(Effect.succeed(approved));
         });

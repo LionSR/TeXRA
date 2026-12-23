@@ -9,6 +9,7 @@
  * bundle. Import directly from `@ui/markdown/katexHtmlProcessor`.
  */
 
+import { Array as Arr } from 'effect';
 import katex, { type KatexOptions } from 'katex';
 import { LRUCache } from 'lru-cache';
 import type { Token } from 'markdown-it';
@@ -20,6 +21,7 @@ import { highlightCode } from '@ui/highlighting/highlightCode';
 import {
   MARKDOWN_CACHE_LIMITS,
   createMarkdownProcessor,
+  latexRestorersOf,
   type MarkdownProcessor,
 } from './createMarkdownProcessor';
 import {
@@ -37,6 +39,10 @@ const PLAIN_TOKENS: ReadonlySet<string> = new Set([
   'code_block',
   'code_inline',
 ]);
+
+/** The info string of a fence that holds an interactive view, as the entry
+ *  agent's prompt names it. */
+const LIVE_VIEW_FENCE = 'html live';
 
 /** The delimiter set every host renders; texmath takes it verbatim. */
 const DELIMITERS = Object.freeze(['dollars', 'brackets', 'beg_end']);
@@ -66,7 +72,11 @@ function addDisplayMathParagraphInterruptions(md: MarkdownItInstance): void {
   }
 }
 
-export function createKatexHtmlProcessor(): MarkdownProcessor {
+/** `livePages` draws the web pages a text holds or names, which run their
+ *  code as they are shown: for the assistant's finished answers only. */
+export function createKatexHtmlProcessor({
+  livePages = false,
+} = {}): MarkdownProcessor {
   // texmath hands this one object to every KaTeX call, and KaTeX writes a
   // `\gdef` into its `macros`. Each document starts from a fresh copy of the
   // project set, so a definition lasts for the document that makes it.
@@ -100,8 +110,8 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
       // would also split the placeholder in), an image's alternative text
       // and an attribute's value such as a link's address.
       md.core.ruler.push('katex_reference_sources', (state) => {
-        const restore: unknown = state.env?.restoreLatexReferenceSources;
-        if (typeof restore !== 'function') return;
+        const restore = latexRestorersOf(state.env)?.referenceSources;
+        if (restore === undefined) return;
         const restoreIn = (token: Token, plain: boolean): void => {
           // Display equations use the opening delimiter as their tag.
           if (
@@ -110,7 +120,9 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
             PLAIN_TOKENS.has(token.type)
           )
             token.content = restore(token.content);
-          for (const attr of token.attrs ?? []) attr[1] = restore(attr[1]);
+          // A list's `start` is a number, which holds no reference.
+          for (const attr of token.attrs ?? [])
+            if (typeof attr[1] === 'string') attr[1] = restore(attr[1]);
           for (const child of token.children ?? [])
             restoreIn(child, plain || token.type === 'image');
         };
@@ -124,13 +136,28 @@ export function createKatexHtmlProcessor(): MarkdownProcessor {
       // Windows drive letter is a path.
       const drawImage = md.renderer.rules.image;
       md.renderer.rules.image = (tokens, idx, options, env, self) => {
-        const token = tokens[idx];
+        const token = Arr.getUnsafe(tokens, idx);
         const src = String(token.attrGet('src') ?? '');
         if (drawImage && /^[a-z][a-z\d+.-]+:/i.test(src))
           return drawImage(tokens, idx, options, env, self);
         const path = md.utils.lib.mdurl.decode(src);
         const alt = self.renderInlineAsText(token.children ?? [], options, env);
+        // A page of the project is drawn live, as a fence that holds one is.
+        if (livePages && /\.html?$/i.test(path))
+          return `<live-view path="${escapeAttr(path)}" alt="${escapeAttr(alt)}"></live-view>`;
         return `<project-image path="${escapeAttr(path)}" alt="${escapeAttr(alt)}"></project-image>`;
+      };
+      // A page the answer holds is drawn by <live-view>, which runs it in a
+      // sandboxed frame. A fence the message never closed is code
+      // that was cut short, and stays code.
+      const drawFence = md.renderer.rules.fence;
+      md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+        const { info, content, map } = Arr.getUnsafe(tokens, idx);
+        const lines = content.split('\n').length - 1;
+        const closed = map !== null && map[1] - map[0] === lines + 2;
+        if (livePages && closed && info.trim() === LIVE_VIEW_FENCE)
+          return `<live-view source="${escapeAttr(content)}"></live-view>`;
+        return drawFence?.(tokens, idx, options, env, self) ?? '';
       };
     },
   });

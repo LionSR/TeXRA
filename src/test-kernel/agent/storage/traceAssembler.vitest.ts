@@ -1,5 +1,5 @@
 import { layer } from '@effect/vitest';
-import { Effect, Schema, Context, Result } from 'effect';
+import { Effect, Schema, Context } from 'effect';
 import { assert, expect } from 'vitest';
 
 import {
@@ -12,7 +12,6 @@ import { emptyRunEndOutput, LOG_LEVELS } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
 import { publishTestRunStart, seedRows } from '@test/support/sessionTestUtils';
 import { toolUseTurn } from '@test/support/sessionRows';
-import { storedDraft } from '@agent/runtime/providerMessages';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import {
   SessionGraph,
@@ -55,7 +54,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           }),
         );
         yield* seedRows(Context.get(session, SessionLog))([
-          Result.getOrThrow(storedDraft(toolUseTurn(runId).response)),
+          toolUseTurn(runId).response,
         ]);
         // The terminal fact is `run.end`; the view's outcome comes from it.
         yield* Context.get(session, SessionLog).transact([

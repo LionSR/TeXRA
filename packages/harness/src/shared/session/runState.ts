@@ -15,6 +15,8 @@ import type { Continuation } from '@texra-ai/llm';
 import {
   CommitOrdinalSchema,
   type CommitOrdinal,
+  type FailedTurn,
+  type HistoryMessage,
   type OfferedTool,
   type PositionAt,
   type SessionRow,
@@ -22,24 +24,20 @@ import {
 } from '@shared/schemas';
 import { NO_FACTS, withInput, type RunFacts } from './runFacts';
 import { type BatchCopies, ownCopy, turnRegression } from './runRows';
+import type { RowOf } from './runRowsShape';
 import {
   outOfOrder,
   type AcceptedOperation,
   type PendingResponse,
 } from './inFlight';
 import { TURN_ROW_HANDLERS } from './turnRowHandlers';
-import {
-  measureMessages,
-  type HistoryMessage,
-  type Live,
-  type RunHistoryRow,
-} from './historyTurns';
+import { measureMessages, type WithBlobs } from './historyTurns';
 
 /** The rows `RunCell.append` commits: the run history rows, and the display
  *  rows a batch commits with them (the card of a call that ended before its
  *  body started with its `tool.result`, a child's result with its boundary),
  *  which apart would be crash windows. */
-export type RunHistoryDraft = Live<
+export type RunHistoryDraft = WithBlobs<
   Extract<SessionRowDraft, { type: RunHistoryDraftType }>
 >;
 type RunHistoryDraftType =
@@ -100,6 +98,9 @@ export type RunState = RunFacts & {
   /** Where the loop stands ({@link LoopAt}); `null` until the opening
    *  `run.position`: no row that needs an opened run comes before it. */
   readonly at: LoopAt | null;
+  /** The failed model call the last turn ended on, from the `waiting` that
+   *  ended it until the next position. */
+  readonly failed: FailedTurn | null;
   /** The model the run is on: its newest `run.config`'s. */
   readonly modelId: string | null;
   /** The backend that config's `binding` names, as written; null before
@@ -161,6 +162,7 @@ export type RunInputDraft = Exclude<
  *  opens from this. */
 export const freshRunState = (commit: CommitOrdinal): RunState => ({
   at: null,
+  failed: null,
   turn: 0,
   commit,
   turnStartedAt: null,
@@ -192,9 +194,6 @@ export type RowRejection = Pick<
 /** A handler's result: the state after its row, or why it is rejected. */
 export type RowOutcome = Result.Result<RunState, RowRejection>;
 
-/** The row of type `K`. */
-type RowOf<K extends RunStateRowType> = Extract<RunHistoryRow, { type: K }>;
-
 /** The state a row requires: any (a fresh one if there is none yet), an
  *  existing one (the row is skipped without), or an opened run, after the
  *  opening `run.position` (the row is rejected before it). */
@@ -221,13 +220,14 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
   'run.position': {
     requires: 'any',
     apply: (state, row) => {
-      const { at, turn } = row.payload;
+      const { at, turn, failed = null } = row.payload;
       const problem = turnRegression(state.turn, turn);
       if (problem !== null) return outOfOrder(problem);
       return Result.succeed({
         ...state,
         at,
         turn,
+        failed,
         ...(at === 'turn.begin' && {
           answer: '',
           turnStartedAt: row.at,
@@ -371,7 +371,7 @@ const handlerOf = <K extends RunStateRowType>(type: K): RowHandler<K> =>
 
 /** What `row` asks of the state it applies to. */
 const requirementOf = (
-  row: Extract<RunHistoryRow, { type: RunStateRowType }>,
+  row: Extract<SessionRow, { type: RunStateRowType }>,
 ): Requirement => {
   const handler = handlerOf(row.type);
   return typeof handler.requires === 'function'
@@ -384,7 +384,7 @@ const requirementOf = (
  *  silent default: its reader selects the state's kinds. */
 function applyRow(
   current: RunState | null,
-  row: RunHistoryRow,
+  row: SessionRow,
   copies: BatchCopies,
 ): Result.Result<RunState, RunHistoryInconsistent> | null {
   const { commit } = row;
@@ -417,7 +417,7 @@ function applyRow(
  */
 export function applyRunRows(
   state: RunState | null,
-  rows: readonly RunHistoryRow[],
+  rows: readonly SessionRow[],
 ): Result.Result<RunState | null, RunHistoryInconsistent> {
   let current = state;
   // A row that only updates an existing state (the config, an

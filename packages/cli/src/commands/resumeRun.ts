@@ -19,19 +19,16 @@ import {
   failUsage,
   type CliContext,
 } from '../runtime/platform/cliContext';
-
-function loadFailureMessage(id: RunId, error: unknown): string {
-  return `Could not load session ${id}: ${toErrorMessage(error)}`;
-}
+import { chatSession } from './_helpers/chatSession';
 
 /** Report a failed resume step: a usage error names itself, any other
- *  failure reads as a session that could not load. */
+ *  failure reads as a task that could not load. */
 function resumeFailureExit(id: RunId, error: unknown): number {
   if (error instanceof CliUsageError) {
     writeTextStderr(error.message);
     return CliExitCode.Usage;
   }
-  writeTextStderr(loadFailureMessage(id, error));
+  writeTextStderr(`Could not load task ${id}: ${toErrorMessage(error)}`);
   return CliExitCode.AgentError;
 }
 
@@ -81,9 +78,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     );
     if (Result.isFailure(forkSetup))
       return resumeFailureExit(forkId, forkSetup.failure);
-    return {
-      chat: { initialResume: forkSetup.success },
-    };
+    return chatSession({ initialResume: forkSetup.success });
   }
   const oneShot = oneShotResumeNotice(
     context,
@@ -111,5 +106,5 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
     nonInteractiveFallback: `\`${runCommand}\``,
   });
   if (terminalRejection) return yield* failUsage(terminalRejection);
-  return { chat: { initialResume: setupResult.success } };
+  return chatSession({ initialResume: setupResult.success });
 });

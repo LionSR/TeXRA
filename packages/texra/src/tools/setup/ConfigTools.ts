@@ -61,16 +61,14 @@ const ALLOWLIST_TEXT = UPDATABLE_KEYS.map((key) => `- \`${key}\``).join('\n');
 
 /**
  * A key's value as the workspace holds it: the stored value of the scope
- * that answers, or the default of an absent config-file row. Not
+ * that answers, or the row's default when absent. Not
  * `Settings.get`: the key may name no catalog row, and a malformed value is
  * shown rather than replaced by its default, so the setup agent sees what
  * the workspace holds.
  */
 function shownValue(config: ConfigProvider, key: string): unknown {
   const stored = config.get(key);
-  return stored === undefined && config.catalog.byKey(key)?.slot === 'config'
-    ? config.catalog.defaultOf(key)
-    : stored;
+  return stored === undefined ? config.catalog.defaultOf(key) : stored;
 }
 
 const ReadConfigInputSchema = Schema.Struct({
@@ -138,14 +136,14 @@ const updateConfig = Effect.fn('UpdateConfigTool.execute')(function* (
     Effect.mapError(
       (error) =>
         new ToolError(
-          `Value rejected for ${input.key}: ${error.message}. ${row.description ?? ''}`,
+          `Value rejected for ${input.key}: ${error.message}. ${row.description}`,
         ),
     ),
   );
 
   const previous = shownValue(roots.config, row.key);
   const target = input.target === 'workspace' ? 'workspace' : 'global';
-  yield* Settings.set(roots, row, value, target);
+  yield* Settings.set(roots.config, row, value, target);
 
   const before = JSON.stringify(previous);
   const after = JSON.stringify(value);

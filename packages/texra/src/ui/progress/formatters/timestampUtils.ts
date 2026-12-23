@@ -33,7 +33,7 @@ export function formatDisplayTimestamp(
       ? TIME_OF_DAY_TO_MINUTE
       : TIME_OF_DAY
     ).format(date),
-    tooltipTimestamp: formatShortDateTime(date) ?? '',
+    tooltipTimestamp: formatShortDateTime(date),
   };
 }
 
@@ -54,7 +54,8 @@ export function relativeTimestamp(
   timestamp: number,
   age: RelativeTime,
   className: string,
+  style: 'narrow' | 'compact' = 'narrow',
 ): TemplateResult {
   // prettier-ignore
-  return html`<time class=${className} datetime=${new Date(timestamp).toISOString()}>${formatRelativeTime(age, 'narrow')}</time>`;
+  return html`<time class=${className} datetime=${new Date(timestamp).toISOString()}>${formatRelativeTime(age, style)}</time>`;
 }

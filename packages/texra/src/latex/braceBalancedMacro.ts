@@ -44,7 +44,7 @@ function readBraceGroup(
 
 function skipWhitespace(source: string, index: number): number {
   let i = index;
-  while (i < source.length && /\s/.test(source[i])) i++;
+  while (/\s/.test(source.charAt(i))) i++;
   return i;
 }
 

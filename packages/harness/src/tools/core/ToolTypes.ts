@@ -12,33 +12,11 @@ import type {
   ToolResult,
 } from '@shared/schemas';
 
-/**
- * The command a call runs, declared on the tool instead of asked about
- * inside it: the run loop puts it through the session's command approval
- * before the body runs, and is the one place that asks. A tool whose body
- * asks its own question declares `requiresApproval: 'inBody'` (below).
- */
-export interface ToolCommand<T> {
-  /** The command as the approval prompt shows it. */
-  readonly text: (input: T) => string;
-  /**
-   * The standing grant that answers this tool's commands. `'bash'`: the
-   * run's command grant ("approve all commands in this task"), which the
-   * shell declares. Omitted: each call is asked about and only the
-   * delegated-work grant covers it, so a tool whose prompt looks like a
-   * command (an MCP tool, an agent CLI) never inherits shell permission.
-   */
-  readonly grant?: 'bash';
-  /**
-   * Where the approved command actually runs, when that is not the call's
-   * own directory. Omitted: the call's working directory, else the
-   * workspace, which is what a shell-shaped tool uses. `'unknown'`: the
-   * executor cannot name one, so the prompt names none rather than a
-   * directory the command may not run in (a tool that types into a
-   * terminal whose shell has its own directory).
-   */
-  readonly cwd?: 'unknown';
-}
+/** Who asks a person about a call; see {@link ITool.requiresApproval}. */
+export type RequiresApproval<T> =
+  | true
+  | 'inBody'
+  | { readonly inBody: (input: T) => boolean };
 
 /**
  * Contract for tool implementations.
@@ -55,8 +33,8 @@ export interface ITool<E = Error, R = never> {
   readonly hostCapability?: string;
   /**
    * Where its calls run beside their siblings (omitted: `'barrier'`).
-   * Declared on the tool, not the YAML-overridable definition, so an agent
-   * config cannot move an arbitrary tool out of order.
+   * Declared on the tool, never in a run's configuration, so a launch
+   * cannot move an arbitrary tool out of order.
    *
    * - `'parallel'`: side-effect-free AND approval-free, so calls of one
    *   response (or one script) run concurrently within the parallel window. A
@@ -83,16 +61,25 @@ export interface ITool<E = Error, R = never> {
     readonly withScript?: true;
   };
   /**
-   * Whether a call needs a person's approval, and who asks. `true` (implied
-   * by `command`): the run loop, before the body runs. `'inBody'`: the
-   * body's own request (an edit's review, a delegation proposal, a
-   * question), which answers what the call's hooks
-   * said. A run that cannot present a prompt is not offered such a tool
+   * Whether a call needs a person's approval, and who asks. `true`: the run
+   * loop, before the body runs, with a request that names the tool and its
+   * input (`toolCall`), which only the grant for all of a run's work
+   * answers unasked. `'inBody'`: the body's own request (an edit's review, a
+   * delegation proposal, a question), which answers what the call's hooks
+   * said. A tool whose body asks about some calls only says which
+   * (`inBody`): the loop asks about any other that a hook wants a person to
+   * see. A run that cannot present a prompt is not offered such a tool
    * (`asksApproval`).
    */
-  readonly requiresApproval?: true | 'inBody';
-  /** The command a call must get approved; see {@link ToolCommand}. */
-  readonly command?: ToolCommand<never>;
+  readonly requiresApproval?: RequiresApproval<never>;
+  /**
+   * The shell command a call runs, in the call's working directory. The run
+   * loop gets it approved before the body, as a `bash` request, which the
+   * run's command grant ("approve all commands in this task") answers too.
+   * Only for a tool that runs what it shows: any other that needs approval
+   * declares `requiresApproval`, and never inherits shell permission.
+   */
+  readonly command?: (input: never) => string;
   /**
    * A description rendered from the other tools the run declares, the
    * modules its scripts may import and the programs they may start, in
@@ -128,7 +115,7 @@ export interface ITool<E = Error, R = never> {
 
 /**
  * Where a call works: the session's roots (its workspace folder, the
- * setting slots and its storage) and the run's working directory, both
+ * settings and its storage) and the run's working directory, both
  * decided once where the run is launched (`openAgent`, `executeAgent.ts`).
  */
 export interface ToolEnv {
@@ -155,7 +142,7 @@ export interface ToolContextShape {
   readonly canReceiveReplies: boolean;
   /** Where the call works. */
   readonly env: ToolEnv;
-  /** Whether the run's policy or a current grant allows delegated work
+  /** Whether the run's policy or its `all` grant lets its work run
    *  without asking. Read this when choosing a child process's permissions. */
   readonly autoApproved: Effect.Effect<boolean>;
   /** Ask a person for input. A grant cannot answer a question. */
@@ -163,7 +150,7 @@ export interface ToolContextShape {
     question: UserQuestionRequest,
   ) => Effect.Effect<DecisionOf<'userQuestion'>>;
   /** Transient output for the call's card while it runs, never a row. */
-  readonly emit: (text: string) => void;
+  readonly emit: (text: string) => Effect.Effect<void>;
 }
 
 /** The tool call the running tool serves. */

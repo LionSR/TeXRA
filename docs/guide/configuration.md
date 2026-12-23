@@ -38,27 +38,29 @@ Most settings can also be written by hand:
 }
 ```
 
-Except for settings that belong to you or are kept in the app, changes made in Settings are saved to the project file.
+Changes made in Settings are saved to the project file, except the settings that belong to you: those are saved outside the project folder, for this project or for all of them.
 
 A command-line flag wins over an environment variable, which wins over the project file, which wins over your user file.
 
-Because a project file can arrive with a cloned repository, it cannot set your approval policy or OpenAI fast mode, and it cannot turn usage logging on. TeXRA ignores such keys and warns you. `texra doctor` lists these warnings, along with unknown keys and invalid values.
+Because a project file can arrive with a cloned repository, it cannot set anything that belongs to you, such as your approval policy, helper model or provider endpoints, and it cannot turn usage logging on. TeXRA ignores such keys and warns you. `texra doctor` lists these warnings, along with unknown keys and invalid values.
 
 ## Common settings
 
-**Where** says which file can hold the key. "App" means neither: change it in Settings or, where offered, `/config`.
+**Where** says which file can hold the key.
 
 | Setting                          | Key                                      | Default                 | Where                                |
 | -------------------------------- | ---------------------------------------- | ----------------------- | ------------------------------------ |
 | Approval policy                  | `texra.approvalPolicy`                   | `"yolo"` (Auto-approve) | User                                 |
 | Model for new terminal tasks     | `texra.model`                            | Chosen by TeXRA         | Either                               |
-| Helper model for small steps     | `texra.helperModel`                      | Chosen by TeXRA         | App                                  |
+| Helper model for small steps     | `texra.helperModel`                      | Chosen by TeXRA         | User                                 |
 | Automatic retries (0 to 5)       | `texra.model.retry.maxAttempts`          | `2`                     | Either                               |
+| Continue when a limit resets     | `texra.model.retry.atReset`              | `true`                  | Either                               |
 | Compaction threshold (%)         | `texra.model.compactionThresholdPercent` | `75` (`0` is off)       | Either                               |
 | Agents at once                   | `texra.childRunConcurrencyBudget`        | `0` (your CPU count)    | Either                               |
+| Offer next steps                 | `texra.suggestFollowUps`                 | `true`                  | User                                 |
 | Skills for agents                | `texra.skills.enabled`                   | `false`                 | Either                               |
-| Memory                           | `texra.memory.enabled`                   | `true`                  | App                                  |
-| Mark agent commits               | `texra.git.markCommits`                  | `true`                  | App                                  |
+| Memory                           | `texra.memory.enabled`                   | `true`                  | User                                 |
+| Mark agent commits               | `texra.git.markCommits`                  | `true`                  | User                                 |
 | Bibliography for citation search | `texra.bib.defaultPath`                  | None                    | Either                               |
 | Largest image side sent (px)     | `texra.maxImageDimension`                | `2000`                  | Either                               |
 | Usage logging                    | `texra.telemetry.enabled`                | `true`                  | User; a project can only turn it off |

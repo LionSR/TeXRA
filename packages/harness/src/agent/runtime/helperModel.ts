@@ -11,7 +11,7 @@
 import { Effect, type Scope } from 'effect';
 
 import { servableHelperModel } from '@agent/runtime/helperModelName';
-import type { CallFailure } from '@agent/runtime/modelAccess/failureInfo';
+import type { CallFailure } from '@common/errors/agentErrors';
 import {
   modelAccessLayer,
   ModelAccess,
@@ -19,12 +19,12 @@ import {
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
-import type { SettingsStores } from '@shared/config/settings';
+import type { AppState, ConfigProvider } from '@shared/config/settings';
 import type { TokenUsageStats } from '@shared/schemas';
 import { turnText } from '@shared/session/runFacts';
 import type { UsageLog } from '@shared/usageLog';
 
-import type { PlanQuotas } from './modelAccess/planQuotas';
+import type { PlanQuotas } from '@model/planQuotas';
 import { callModel } from './run/modelCall';
 import type { UsageAttribution } from './run/pricing';
 import type { HttpClient } from 'effect/http';
@@ -40,14 +40,14 @@ export interface HelperPrompt {
  * this call alone and run one completion off the run's rows, priced and
  * reported to the usage log as `attribution`. No row is written. Returns the
  * turn's assistant text and its priced usage (`null`: the provider reported
- * none), for a caller whose row records what the call cost. `stores` are the
- * asking session's setting slots: the binding, the retry limit and the usage
- * consent read them, beside the process `Secrets` and its subscription
+ * none), for a caller whose row records what the call cost. The binding, the
+ * retry limit and the usage consent read `config`, the asking session's,
+ * beside the process's application state, `Secrets` and subscription
  * accounts.
  */
 export const helperCall = Effect.fn('helperCall')(
   function* (
-    stores: SettingsStores,
+    config: ConfigProvider,
     { userPrompt, systemPrompt }: HelperPrompt,
     attribution: UsageAttribution,
     {
@@ -66,13 +66,14 @@ export const helperCall = Effect.fn('helperCall')(
     | Scope.Scope
     | HttpClient.HttpClient
     | UsageLog
+    | AppState
     | Secrets
     | SubscriptionAccounts
     | PlanQuotas
   > {
-    const access = yield* Effect.provide(ModelAccess, modelAccessLayer(stores));
+    const access = yield* Effect.provide(ModelAccess, modelAccessLayer(config));
     const modelId = yield* Effect.mapError(
-      servableHelperModel(stores, runModel),
+      servableHelperModel(config, runModel),
       RouteUnavailable.of,
     );
     if (modelId === undefined)
@@ -96,7 +97,7 @@ export const helperCall = Effect.fn('helperCall')(
           { role: 'user', content: [{ kind: 'text', text: userPrompt }] },
         ],
       },
-      settings: stores,
+      settings: { config },
       attribution,
     });
     // The turn's assistant text, from the same leaf the run loop reads.

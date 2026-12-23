@@ -172,7 +172,15 @@ export const logEntryStyles = css`
     contain-intrinsic-size: auto 40px;
   }
 
-  /* Base/content resets and the header's padding come from
+  /* An answer holds most of a long task's elements. Its meta line starts
+     left of the text, outside the box a contained element paints in. */
+  .assistant-message {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 200px;
+    overflow-clip-margin: var(--wa-space-2xs);
+  }
+
+  /* The content's reset and the header's padding come from
      commonViewStyles, which every consumer of this sheet loads first. Only
      the compact header height is specific to log banners. */
   wa-details.banner-details::part(header) {
@@ -242,10 +250,6 @@ export const logEntryStyles = css`
     display: inline-block;
     width: 100%;
     vertical-align: top;
-  }
-
-  .banner-details:not([open]) .banner-content {
-    display: none;
   }
 
   /* Terminal-style output: monospace font, tighter spacing, no log bullets.

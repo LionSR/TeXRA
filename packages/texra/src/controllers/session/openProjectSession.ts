@@ -18,16 +18,20 @@ import {
   type ConfigStore,
   GlobalDatabase,
   type JsonFileFailed,
-  openNodeWorkspaceRoots,
+  nodeWorkspaceRoots,
   readHomeDirectory,
 } from '@texra-ai/worldline/node';
-import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
+import {
+  type AppState,
+  logFailure,
+  withLogChannel,
+} from '@texra-ai/worldline/plugins';
+import { continuesAt } from '@texra-ai/worldline/schemas';
 import { recordFirstCompletedRun } from '@texra/controllers/onboarding/onboardingFunnel';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import { attachWindowHost } from '@texra/controllers/server/windowHost';
 import {
   serviceFileWrite,
-  serviceProjectState,
   serviceSession,
 } from '@texra/controllers/server/serviceSession';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
@@ -103,17 +107,14 @@ export type ProjectOpenError = JsonFileFailed | SessionOpenError;
 
 /**
  * Open the roots of the project at `workspaceRoot` (undefined: a window with
- * no folder) for the caller's scope: its project and local config stores
- * over the process's `globalConfig`, and its state. A project whose host
- * reached the background service (`service`) keeps its state there, so this
- * process opens no store of it. `warn` shows what the config open found
- * wrong. The one open of a project's roots the windows and the service make.
+ * no folder): its project and local config stores over the process's
+ * `globalConfig`. `warn` shows what the config open found wrong. The one
+ * open of a project's roots the windows and the service make.
  */
 export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
   storageRoot: string,
   workspaceRoot: string | undefined,
   globalConfig: ConfigStore,
-  service: ServiceLink | undefined,
   warn: Warn,
 ) {
   const { warnings, unknownKeys, ...configs } =
@@ -125,7 +126,7 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
   for (const message of unknownKeys)
     yield* Effect.logWarning(message).pipe(withLogChannel(CHANNEL));
   yield* tellConfigWarnings(warnings, warn);
-  return yield* openNodeWorkspaceRoots({
+  return nodeWorkspaceRoots({
     workspaceRoot,
     storageRoot,
     config: {
@@ -133,10 +134,6 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
       global: globalConfig,
       catalog: TEXRA_SETTINGS.catalog,
     },
-    ...(service !== undefined &&
-      workspaceRoot !== undefined && {
-        workspaceState: serviceProjectState(service, workspaceRoot),
-      }),
   });
 });
 
@@ -147,7 +144,11 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
 export const openProjectSession = Effect.fn('openProjectSession')(function* (
   roots: WorkspaceRoots,
   reached: Result.Result<ServiceLink, Error>,
-): Effect.fn.Return<GuiSession, Error, Scope.Scope | Sessions | HostWindows> {
+): Effect.fn.Return<
+  GuiSession,
+  Error,
+  Scope.Scope | AppState | Sessions | HostWindows
+> {
   const { workspace } = roots;
   if (workspace !== undefined && Result.isSuccess(reached)) {
     const link = reached.success;
@@ -169,7 +170,7 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
   if (local !== null)
     yield* Effect.logWarning(local).pipe(withLogChannel(CHANNEL));
   const session = yield* openLocalSession(yield* Sessions, roots);
-  yield* continueWakeHolders(session);
+  yield* continueWaiting(session);
   const hosts = yield* HostWindows;
   return {
     where: { local },
@@ -181,27 +182,28 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
 });
 
 /**
- * Continue each conversation of `session` that waits for a note it wrote
- * itself for a later time (`wake`) and that no process drives, so its own
- * reader here delivers the note when due: without this a wake arranged
- * before a restart would wait until a person continued the conversation.
- * Only a conversation between turns whose every queued input is such a
- * note still in the future is continued, so opening a project starts no
- * turn: a note already due, a message or an interrupted turn waits for a
- * person, as before. One that cannot continue keeps its note queued.
+ * Continue each conversation of `session` that is due to go on by itself
+ * later (`continuesAt`: a note it wrote for a later time, or a turn to send
+ * again when its plan's limit resets) and that no process drives, so its own
+ * loop here waits for that time: without this one arranged before a restart
+ * would wait until a person continued the conversation. Only a conversation
+ * between turns with nothing readable yet and its time still in the future
+ * is continued, so opening a project starts no turn: a time already past, a
+ * message or an interrupted turn waits for a person. One that cannot
+ * continue keeps its note or its failed turn.
  */
-export const continueWakeHolders = Effect.fn('continueWakeHolders')(
+export const continueWaiting = Effect.fn('continueWaiting')(
   function* (session: LocalSession) {
-    // The initial listing can still be empty while the store is read.
-    // Test the due times only after that first complete view arrives.
-    const { listing } = yield* session.view.applied(session.view.head());
+    const { listing } = session.view.current();
     const now = yield* Clock.currentTimeMillis;
     for (const [runId, run] of listing.runs) {
+      const next = continuesAt(run);
       if (
         run.standing.kind === 'waiting' &&
         !run.standing.held &&
-        run.queuedFollowUps.length > 0 &&
-        run.queuedFollowUps.every(({ due }) => due !== undefined && due > now)
+        next !== undefined &&
+        next > now &&
+        run.queuedFollowUps.every(({ due }) => due !== undefined)
       ) {
         // One model's setup must not delay another conversation's reader.
         yield* session
@@ -210,7 +212,7 @@ export const continueWakeHolders = Effect.fn('continueWakeHolders')(
             Effect.catch(
               logFailure(
                 CHANNEL,
-                `The task ${runId} was not continued to wait for its wake. Its note stays queued until a person continues it.`,
+                `The task ${runId} was not continued to wait until it is due. A person can still continue it.`,
               ),
             ),
             Effect.forkScoped,
@@ -242,7 +244,7 @@ export const damagedSettingsNotice = Effect.map(
 export const openLocalSession = (
   sessions: Context.Service.Shape<typeof Sessions>,
   roots: WorkspaceRoots,
-): Effect.Effect<LocalSession, SessionOpenError, Scope.Scope> =>
+): Effect.Effect<LocalSession, SessionOpenError, Scope.Scope | AppState> =>
   Effect.acquireRelease(
     sessions.open(roots, { persistent: true, answeredFromView: true }),
     // The one close every session takes: its runs stopped under the

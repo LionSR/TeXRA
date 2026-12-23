@@ -15,7 +15,6 @@ export const appNamespaceLayer = Layer.succeed(AppNamespace)(
 );
 export { databaseLayer } from '@controllers/session/databaseLayer';
 export { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
-export { SessionWorkspace } from '@controllers/session/sessionWorkspace';
 export { Database, GlobalDatabase } from '@shared/session/database';
 export { SessionRowSchema } from '@shared/schemas';
 export {
@@ -24,6 +23,6 @@ export {
 } from '@platform/defaults/workspaceStorage';
 export { openDesktopProjectRecords } from '@desktop/main/desktopProjectRecords';
 export { nodePlatformServices } from '@platform/defaults/nodeServices';
-export { harnessBuiltins } from '@tools/builtinPlugins';
+export { harnessBuiltins } from '@builtins/builtinPlugins';
 export { ToolRegistry, toolTable } from '@tools/toolTable';
 export { servicePaths } from '@texra/controllers/server/discovery';

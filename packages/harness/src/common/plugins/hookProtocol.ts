@@ -125,13 +125,19 @@ const specific = <E extends HookEvent, const F extends Schema.Struct.Fields>(
     Schema.Struct({ hookEventName: Schema.Literal(event), ...fields }),
   );
 
-const StopOutput = <E extends 'Stop' | 'SubagentStop'>(event: E) =>
+/** The output of an event a hook may block: every one but `SessionStart`,
+ *  and `PreToolUse`, which answers with a permission decision. */
+const blockable = <E extends HookEvent, const F extends Schema.Struct.Fields>(
+  event: E,
+  notActedOn: F,
+) =>
   Schema.Struct({
     ...CommonOutput,
     decision: Schema.optional(Schema.Literal('block')),
     reason: Schema.optional(Schema.String),
     hookSpecificOutput: specific(event, {
       additionalContext: Schema.optional(Schema.String),
+      ...notActedOn,
     }),
   });
 
@@ -144,15 +150,10 @@ const HookOutputSchemas = {
       ...NOT_ACTED_ON.SessionStart,
     }),
   }),
-  UserPromptSubmit: Schema.Struct({
-    ...CommonOutput,
-    decision: Schema.optional(Schema.Literal('block')),
-    reason: Schema.optional(Schema.String),
-    hookSpecificOutput: specific('UserPromptSubmit', {
-      additionalContext: Schema.optional(Schema.String),
-      ...NOT_ACTED_ON.UserPromptSubmit,
-    }),
-  }),
+  UserPromptSubmit: blockable(
+    'UserPromptSubmit',
+    NOT_ACTED_ON.UserPromptSubmit,
+  ),
   PreToolUse: Schema.Struct({
     ...CommonOutput,
     // Deprecated for this event; `approve`/`block` read as allow/deny.
@@ -167,17 +168,9 @@ const HookOutputSchemas = {
       additionalContext: Schema.optional(Schema.String),
     }),
   }),
-  PostToolUse: Schema.Struct({
-    ...CommonOutput,
-    decision: Schema.optional(Schema.Literal('block')),
-    reason: Schema.optional(Schema.String),
-    hookSpecificOutput: specific('PostToolUse', {
-      additionalContext: Schema.optional(Schema.String),
-      ...NOT_ACTED_ON.PostToolUse,
-    }),
-  }),
-  Stop: StopOutput('Stop'),
-  SubagentStop: StopOutput('SubagentStop'),
+  PostToolUse: blockable('PostToolUse', NOT_ACTED_ON.PostToolUse),
+  Stop: blockable('Stop', {}),
+  SubagentStop: blockable('SubagentStop', {}),
 } as const satisfies Record<HookEvent, Schema.Top>;
 
 /** `json` decoded against `event`'s output `schema`, or why it does not
@@ -201,9 +194,9 @@ export type HookRun =
       readonly exitCode: number | null;
       readonly stdout: string;
       readonly stderr: string;
-      /** The runner stopped reading before the output ended. */
-      readonly cut: boolean;
     }
+  /** Its output failed to be read, or was too long and the runner ended it. */
+  | { readonly kind: 'unread' }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'unstartable'; readonly message: string };
 
@@ -274,112 +267,111 @@ function stopBlock(
 
 /** What output that parsed says, once it decodes against its event's
  *  output, or why it does not. */
-function effectOf(
+const effectOf = (
   asked: HookAsked,
   json: unknown,
-): Result.Result<HookEffect, string> {
-  const event = asked.hook_event_name;
-  const ignored: string[] = [];
-  let answer = NO_ANSWER;
-  let context: string | null = null;
-  let output: (typeof HookOutputSchemas)[HookEvent]['Type'];
-  switch (event) {
-    case 'PreToolUse': {
-      const read = decodeOutput(event, HookOutputSchemas.PreToolUse, json);
-      if (Result.isFailure(read)) return Result.fail(read.failure);
-      const pre = (output = read.success);
-      const hso = pre.hookSpecificOutput;
-      const said =
-        hso?.permissionDecision ??
-        (pre.decision && DEPRECATED_DECISIONS[pre.decision]);
-      // `defer` leaves the call to the approval policy, as no answer does.
-      const decision = said === undefined || said === 'defer' ? null : said;
-      answer = {
-        decision,
-        reason:
-          hso?.permissionDecisionReason ??
-          pre.reason ??
-          (decision === 'deny' ? 'Denied by a PreToolUse hook.' : null),
-        updatedInput: hso?.updatedInput ?? null,
-      };
-      if (said === 'defer')
+): Result.Result<HookEffect, string> =>
+  Result.gen(function* () {
+    const event = asked.hook_event_name;
+    const ignored: string[] = [];
+    let answer = NO_ANSWER;
+    let context: string | null = null;
+    let output: (typeof HookOutputSchemas)[HookEvent]['Type'];
+    switch (event) {
+      case 'PreToolUse': {
+        const pre = (output = yield* decodeOutput(
+          event,
+          HookOutputSchemas.PreToolUse,
+          json,
+        ));
+        const hso = pre.hookSpecificOutput;
+        const said =
+          hso?.permissionDecision ??
+          (pre.decision && DEPRECATED_DECISIONS[pre.decision]);
+        // `defer` leaves the call to the approval policy, as no answer does.
+        const decision = said === undefined || said === 'defer' ? null : said;
+        answer = {
+          decision,
+          reason:
+            hso?.permissionDecisionReason ??
+            pre.reason ??
+            (decision === 'deny' ? 'Denied by a PreToolUse hook.' : null),
+          updatedInput: hso?.updatedInput ?? null,
+        };
+        if (said === 'defer')
+          ignored.push(
+            'permissionDecision: "defer" (the approval policy decides)',
+          );
+        context = joined([hso?.additionalContext]);
+        break;
+      }
+      case 'PostToolUse': {
+        const post = (output = yield* decodeOutput(
+          event,
+          HookOutputSchemas.PostToolUse,
+          json,
+        ));
+        const hso = post.hookSpecificOutput;
+        context = joined([
+          post.decision === 'block' ? post.reason : undefined,
+          hso?.additionalContext,
+        ]);
+        ignored.push(...setIn(NOT_ACTED_ON.PostToolUse, hso));
+        break;
+      }
+      case 'UserPromptSubmit': {
+        const prompt = (output = yield* decodeOutput(
+          event,
+          HookOutputSchemas.UserPromptSubmit,
+          json,
+        ));
+        context = joined([prompt.hookSpecificOutput?.additionalContext]);
+        if (prompt.decision === 'block')
+          ignored.push('decision: "block" (blocking a prompt)');
         ignored.push(
-          'permissionDecision: "defer" (the approval policy decides)',
+          ...setIn(NOT_ACTED_ON.UserPromptSubmit, prompt.hookSpecificOutput),
         );
-      context = joined([hso?.additionalContext]);
-      break;
-    }
-    case 'PostToolUse': {
-      const read = decodeOutput(event, HookOutputSchemas.PostToolUse, json);
-      if (Result.isFailure(read)) return Result.fail(read.failure);
-      const post = (output = read.success);
-      const hso = post.hookSpecificOutput;
-      context = joined([
-        post.decision === 'block' ? post.reason : undefined,
-        hso?.additionalContext,
-      ]);
-      ignored.push(...setIn(NOT_ACTED_ON.PostToolUse, hso));
-      break;
-    }
-    case 'UserPromptSubmit': {
-      const read = decodeOutput(
-        event,
-        HookOutputSchemas.UserPromptSubmit,
-        json,
-      );
-      if (Result.isFailure(read)) return Result.fail(read.failure);
-      const prompt = (output = read.success);
-      context = joined([prompt.hookSpecificOutput?.additionalContext]);
-      if (prompt.decision === 'block')
-        ignored.push('decision: "block" (blocking a prompt)');
-      ignored.push(
-        ...setIn(NOT_ACTED_ON.UserPromptSubmit, prompt.hookSpecificOutput),
-      );
-      break;
-    }
-    case 'SessionStart': {
-      const read = decodeOutput(event, HookOutputSchemas.SessionStart, json);
-      if (Result.isFailure(read)) return Result.fail(read.failure);
-      const hso = (output = read.success).hookSpecificOutput;
-      context = joined([hso?.additionalContext]);
-      ignored.push(...setIn(NOT_ACTED_ON.SessionStart, hso));
-      break;
-    }
-    case 'Stop':
-    case 'SubagentStop': {
-      const read: Result.Result<
-        (typeof HookOutputSchemas)[typeof event]['Type'],
-        string
-      > =
-        event === 'Stop'
+        break;
+      }
+      case 'SessionStart': {
+        const hso = (output = yield* decodeOutput(
+          event,
+          HookOutputSchemas.SessionStart,
+          json,
+        )).hookSpecificOutput;
+        context = joined([hso?.additionalContext]);
+        ignored.push(...setIn(NOT_ACTED_ON.SessionStart, hso));
+        break;
+      }
+      case 'Stop':
+      case 'SubagentStop': {
+        const stop = (output = yield* event === 'Stop'
           ? decodeOutput(event, HookOutputSchemas.Stop, json)
-          : decodeOutput(event, HookOutputSchemas.SubagentStop, json);
-      if (Result.isFailure(read)) return Result.fail(read.failure);
-      const stop = (output = read.success);
-      const extra = stop.hookSpecificOutput?.additionalContext;
-      const reason = stop.reason ?? `A ${event} hook blocked the stop.`;
-      if (stop.decision === 'block')
-        context = stopBlock(
-          asked,
-          extra === undefined ? reason : `${reason}\n${extra}`,
-          ignored,
-        );
-      else if (extra !== undefined)
-        ignored.push('additionalContext (continuing past a stop)');
-      break;
+          : decodeOutput(event, HookOutputSchemas.SubagentStop, json));
+        const extra = stop.hookSpecificOutput?.additionalContext;
+        const reason = stop.reason ?? `A ${event} hook blocked the stop.`;
+        if (stop.decision === 'block')
+          context = stopBlock(
+            asked,
+            extra === undefined ? reason : `${reason}\n${extra}`,
+            ignored,
+          );
+        else if (extra !== undefined)
+          ignored.push('additionalContext (continuing past a stop)');
+        break;
+      }
     }
-  }
-  return Result.succeed({
-    ...answer,
-    context,
-    ignored: [
-      ...(output.continue === false ? ['continue: false'] : []),
-      ...setIn(NOT_ACTED_ON.common, output),
-      ...ignored,
-    ],
-    systemMessage: output.systemMessage ?? null,
+    return {
+      ...answer,
+      context,
+      ignored: [
+        ...(output.continue === false ? ['continue: false'] : []),
+        ...setIn(NOT_ACTED_ON.common, output),
+        ...ignored,
+      ],
+      systemMessage: output.systemMessage ?? null,
+    };
   });
-}
 
 const ignoredWarning = (event: HookEvent, ignored: readonly string[]) =>
   ignored.length === 0
@@ -417,7 +409,7 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
       ...none,
       warning: `A ${event} hook timed out and was killed; its output was discarded.`,
     };
-  if (run.cut)
+  if (run.kind === 'unread')
     return {
       ...none,
       warning: `A ${event} hook had no effect: its output was not read to its end.`,

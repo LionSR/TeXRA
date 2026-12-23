@@ -2,6 +2,7 @@
 
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 
 // Local imports - shared styles
 import {
@@ -99,7 +100,7 @@ export class ModelSelectionList extends TexraSignalElement {
     return html`
       <div class="model-row">
         <wa-switch
-          ?checked=${model.enabled}
+          .checked=${live(model.enabled)}
           ?disabled=${(!available && !model.enabled) || isLastEnabledModel}
           @change=${(e: Event) => {
             if (!(e.target instanceof WaSwitch)) return;
@@ -160,8 +161,8 @@ export class ModelSelectionList extends TexraSignalElement {
       : nothing;
 
     return html`
-      <section class="provider-group settings-disclosure">
-        <div class="provider-group-header settings-disclosure-summary">
+      <section class="settings-disclosure">
+        <div class="settings-disclosure-summary">
           ${renderDisclosureToggle({
             expanded: isExpanded,
             onToggle: () => this.toggleProvider(group.provider),

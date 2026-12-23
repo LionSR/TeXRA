@@ -4,18 +4,18 @@
  *  fail the plugin's availability check. */
 
 // Node imports
-import { Buffer } from 'node:buffer';
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, FileSystem, Option, Schema } from 'effect';
+import { Effect, FileSystem, Option, Result, Schema } from 'effect';
+import { Jwt } from 'effect/jose';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import { envVar } from '@texra-ai/llm';
 import {
+  agentHome,
   executeOutsideProject,
-  expandHome,
   homeDirectory,
   meansAbsent,
 } from '@texra-ai/worldline/node';
@@ -132,25 +132,16 @@ const CodexAuthFile = Schema.fromJsonString(
   }),
 );
 
-const JwtEmail = Schema.fromJsonString(
-  Schema.Struct({
-    email: Schema.optional(Schema.String),
-  }),
-);
-
 /** The `email` claim of a JWT, or nothing when the token is not one. */
 const emailFromIdToken = (
   token: string | null | undefined,
-): string | undefined => {
-  if (token == null || token.length === 0) return undefined;
-  const part = token.split('.')[1];
-  if (part === undefined || part.length === 0) return undefined;
-  const payload = Schema.decodeUnknownOption(JwtEmail)(
-    Buffer.from(part, 'base64url').toString('utf8'),
+): Effect.Effect<string | undefined> =>
+  Jwt.decodeUnverified(token ?? '').pipe(
+    Effect.map(({ claims: { email } }) =>
+      typeof email === 'string' ? accountEmail(email) : undefined,
+    ),
+    Effect.catchTag('JoseError', () => Effect.undefined),
   );
-  if (Option.isNone(payload)) return undefined;
-  return accountEmail(payload.value.email);
-};
 
 /** The credential a Codex launch uses: the key in `CODEX_API_KEY`, which
  *  `codex exec` puts before any login, else what its auth file holds.
@@ -160,33 +151,25 @@ export const codexAccountLine = Effect.fn('cliAccounts.codex')(
     if ((yield* envVar('CODEX_API_KEY'))?.trim()) return SIGNED_IN_WITH_KEY;
     const home = yield* homeDirectory;
     if (home === undefined) return ACCOUNT_UNREAD;
-    const named = (yield* envVar('CODEX_HOME'))?.trim();
-    const root =
-      named === undefined || named.length === 0
-        ? path.join(home, '.codex')
-        : path.resolve(expandHome(named, home) ?? named);
-    const authPath = path.join(root, 'auth.json');
+    const root = yield* agentHome('CODEX_HOME', '.codex', home);
     const fs = yield* FileSystem.FileSystem;
-    const read = yield* fs.readFileString(authPath).pipe(
-      Effect.map((text) => ({ kind: 'text' as const, text })),
-      Effect.catchIf(meansAbsent, () =>
-        Effect.succeed({ kind: 'absent' as const, text: undefined }),
-      ),
-      Effect.catch((error) =>
-        warn(
-          `Codex auth file could not be read: ${toErrorMessage(error)}`,
-        ).pipe(Effect.as({ kind: 'unreadable' as const, text: undefined })),
-      ),
+    const read = yield* Effect.result(
+      fs.readFileString(path.join(root, 'auth.json')),
     );
-    if (read.kind === 'absent') return NOT_SIGNED_IN;
-    if (read.kind !== 'text') return ACCOUNT_UNREAD;
-    const file = Schema.decodeUnknownOption(CodexAuthFile)(read.text);
+    if (Result.isFailure(read)) {
+      if (meansAbsent(read.failure)) return NOT_SIGNED_IN;
+      yield* warn(
+        `Codex auth file could not be read: ${toErrorMessage(read.failure)}`,
+      );
+      return ACCOUNT_UNREAD;
+    }
+    const file = Schema.decodeUnknownOption(CodexAuthFile)(read.success);
     if (Option.isNone(file)) {
       yield* warn('Codex auth file could not be read');
       return ACCOUNT_UNREAD;
     }
     const via = file.value.auth_mode === 'chatgpt' ? 'ChatGPT' : undefined;
-    const email = emailFromIdToken(file.value.tokens?.id_token);
+    const email = yield* emailFromIdToken(file.value.tokens?.id_token);
     if (email !== undefined) return signedInAs(email, via);
     if (via !== undefined) return 'Signed in (ChatGPT).';
     if (file.value.auth_mode === 'apikey') return SIGNED_IN_WITH_KEY;
@@ -237,12 +220,12 @@ export const antigravityAccountLine = Effect.fn('cliAccounts.antigravity')(
       return ACCOUNT_UNREAD;
     }
     if (!result.success) return NOT_SIGNED_IN;
-    const match = SIGNED_IN_LINE.exec(result.stdout.trim());
-    const email = accountEmail(match?.[1]);
-    if (match === null || email === undefined) {
+    const [, address, method] = SIGNED_IN_LINE.exec(result.stdout.trim()) ?? [];
+    const email = accountEmail(address);
+    if (email === undefined || method === undefined) {
       yield* warn('Antigravity account status could not be read');
       return ACCOUNT_UNREAD;
     }
-    return signedInAs(email, methodLabel(match[2]));
+    return signedInAs(email, methodLabel(method));
   },
 );

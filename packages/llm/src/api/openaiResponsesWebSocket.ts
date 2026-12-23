@@ -19,7 +19,7 @@ import { ModelError, sdkModelError } from '../errors.js';
 import { responseEvents } from './openaiResponsesCodec.js';
 import { WebSocketErrorSchema } from './openaiResponsesWire.js';
 import { originOf } from '../protocol.js';
-import { decodeWireOrFail } from './transport.js';
+import { decodeWireOrFail, wireFail } from './transport.js';
 import {
   authorized,
   openaiClient,
@@ -283,11 +283,9 @@ const connect = Effect.fnUntraced(function* (
           Effect.fnUntraced(function* (event) {
             if (event.kind === 'identified') {
               if (event.providerResponseId === latestResponseId)
-                return yield* new ModelError({
-                  kind: 'provider-rejection',
-                  message:
-                    'The Responses connection repeated its preceding response identity.',
-                });
+                return yield* wireFail(
+                  'The Responses connection repeated its preceding response identity.',
+                );
             }
             if (event.kind !== 'completed') return event;
             latestResponseId = event.result.providerResponseId ?? undefined;

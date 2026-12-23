@@ -11,11 +11,16 @@ import { customElement, property } from 'lit/decorators.js';
 import {
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
+  MODEL_RETRY_AT_RESET_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
+  SUGGEST_FOLLOW_UPS_SETTING,
 } from '@texra-ai/worldline/schemas';
 import type { SettingsSectionName } from '@texra/shared/settingsView/settingsTarget';
 import { TexraSignalElement } from '@ui/litBase';
-import { renderStateSettingNumberRow } from '../components/shared/stateSettingRows';
+import {
+  renderStateSettingNumberRow,
+  renderStateSettingToggleRow,
+} from '../components/shared/stateSettingRows';
 
 @customElement('agents-tab')
 export class AgentsTab extends TexraSignalElement {
@@ -47,9 +52,7 @@ export class AgentsTab extends TexraSignalElement {
 
   override render(): TemplateResult {
     return html`
-      <div class="agents-container tab-content-container">
-        ${this.renderSection()}
-      </div>
+      <div class="tab-content-container">${this.renderSection()}</div>
     `;
   }
 
@@ -62,9 +65,11 @@ export class AgentsTab extends TexraSignalElement {
         ${renderStateSettingNumberRow(MODEL_RETRY_MAX_ATTEMPTS_SETTING, {
           step: 1,
         })}
+        ${renderStateSettingToggleRow(MODEL_RETRY_AT_RESET_SETTING)}
         ${renderStateSettingNumberRow(CHILD_RUN_CONCURRENCY_BUDGET_SETTING, {
           step: 1,
         })}
+        ${renderStateSettingToggleRow(SUGGEST_FOLLOW_UPS_SETTING)}
       </div>
     `;
   }

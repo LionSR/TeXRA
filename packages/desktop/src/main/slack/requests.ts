@@ -2,7 +2,7 @@
 import { hash } from 'node:crypto';
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Array as Arr, Effect } from 'effect';
 
 // Local imports - the same requests, grants and answers as the desktop panel
 import type { Session } from '@texra-ai/worldline';
@@ -35,9 +35,12 @@ import {
   pluginTrustAsk,
   pluginTrustLines,
   proposalAsk,
+  proposalLines,
+  proposalText,
   REQUEST_ASK,
   requestDeclineLabel,
   requestPrimaryLabel,
+  toolCallFacts,
 } from '@ui/copy/requestCards';
 import type { SlackButton } from '@cloud/slack';
 import { SlackFailed } from './relay.js';
@@ -55,18 +58,25 @@ function typedAnswer(request: PendingRequest, text: string) {
   const lines = text.split('\n');
   const { questions } = payload.data;
   if (lines.length !== questions.length) return undefined;
-  const entries = questions.map((question, index) =>
-    typedUserQuestionEntry(lines[index], question),
-  );
+  const answers = Arr.zipWith(questions, lines, (question, line) => ({
+    question,
+    entry: typedUserQuestionEntry(line, question),
+  }));
   if (
-    entries.some(
-      (entry, index) =>
-        (entry.text && !questions[index].allowFreeText) ||
+    answers.some(
+      ({ question, entry }) =>
+        (entry.text && !question.allowFreeText) ||
         !(entry.text || entry.selected.length),
     )
   )
     return undefined;
-  return runDecisionRequest(request, userQuestionDecision(questions, entries));
+  return runDecisionRequest(
+    request,
+    userQuestionDecision(
+      questions,
+      answers.map(({ entry }) => entry),
+    ),
+  );
 }
 
 /** The button contains only an opaque choice ID. Rebuild the choices from
@@ -94,6 +104,11 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
       );
       break;
     }
+    case 'toolCall': {
+      const { ask, input } = toolCallFacts(payload.data);
+      lines.push(ask, input);
+      break;
+    }
     case 'toolEdit': {
       const { preview } = yield* session.request({
         kind: 'request.preview',
@@ -115,13 +130,17 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
       break;
     case 'proposal': {
       const data = payload.data;
-      lines.push(proposalAsk(data));
-      if (data.workingDirectory) lines.push(data.workingDirectory);
-      lines.push(data.instruction);
-      if (data.script) lines.push(data.script.source);
-      if (data.options) lines.push(JSON.stringify(data.options));
-      for (const group of getProposalFileGroups(data))
-        lines.push(group.label, ...group.files);
+      lines.push(
+        proposalAsk(data),
+        ...proposalLines(data).map(({ label, text }) =>
+          label === undefined ? text : `${label}: ${text}`,
+        ),
+        ...getProposalFileGroups(data).flatMap(({ label, files }) => [
+          `${label}:`,
+          ...files,
+        ]),
+        proposalText(data),
+      );
       break;
     }
     case 'userQuestion': {
@@ -160,7 +179,7 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
       runViewOf(session.view.current().listing, runId),
     );
     if (grant) {
-      if (grant === 'superYolo')
+      if (grant === 'all')
         lines.push(DELEGATION_APPROVAL_COPY.progressViewToggle);
       offer(runGrantLabel(grant), { action: APPROVE_SESSION_ACTION });
     }
@@ -187,10 +206,12 @@ export const answerRequest = Effect.fn('slack.answer')(function* (
   body: { readonly text: string } | { readonly action: string },
 ) {
   if ('text' in body) {
-    const questions = requests.filter((r) => r.payload.kind === 'userQuestion');
-    if (!questions.length) return false;
+    const [question, ...others] = requests.filter(
+      (r) => r.payload.kind === 'userQuestion',
+    );
+    if (!question) return false;
     const cmd =
-      questions.length === 1 ? typedAnswer(questions[0], body.text) : undefined;
+      others.length === 0 ? typedAnswer(question, body.text) : undefined;
     if (!cmd)
       return yield* new SlackFailed({
         message:

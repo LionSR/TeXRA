@@ -1,6 +1,6 @@
 ---
 layout: home
-title: 'TeXRA: open a new research direction with many models'
+title: 'TeXRA: open a new research direction'
 titleTemplate: false
 ---
 
@@ -15,20 +15,20 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 
 <div class="cards">
 
-<FeatureCard title="It writes its own team." text="Recursive collective intelligence: an agent starts agents, and each of them can do the same." link="/guide/agents#scripts" more="How scripts work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
-<AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
+<FeatureCard title="Your subscriptions, in one place." text="Your ChatGPT and Grok plans, your API keys, and your own Codex, Claude Code and Antigravity." link="/guide/models" more="Connect a plan" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
+<template #aside><MakerLogos /></template>
+<AppShot name="agents" :beats="4" :height="600" alt="The app's welcome page with ChatGPT, Grok, Kimi Code and GLM subscriptions connected, and Codex, Claude Code and Antigravity turned on." />
 </FeatureCard>
 
-<FeatureCard flip title="Use every agent you have." text="Codex, Claude Code and Antigravity, in one team with every model." link="/guide/agents#coding-agents" more="Connect an agent" :view="{ zoom: 1.7, x: -0.05, y: -0.2 }">
-<template #aside><MakerLogos /></template>
-<AppShot name="agents" :beats="4" :height="600" alt="The app's welcome page with models from five providers connected and Codex, Claude Code and Antigravity turned on." />
+<FeatureCard flip title="On the same problem." text="GPT proves, Grok refutes, Claude Code computes. Then they read each other's work." link="/guide/agents" more="Put them to work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
+<AppShot name="script" :beats="4" alt="One conjecture in the app: GPT tries to prove it, Grok to refute it, Claude Code tests small cases, and Grok finds the gap in GPT's proof." />
 </FeatureCard>
 
 <FeatureCard title="Less slop. More theory." text="Agents refactor and tidy up: merge, shorten, delete. Lean checks that every result still holds." link="https://arxiv.org/abs/2607.07857" more="How agents did this for TNLean" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
 <AppShot name="tidy" :beats="5" alt="The app after tidying a paper: from 61 pages to 23 and from 48 lemmas to 19, with every result rechecked in Lean." />
 </FeatureCard>
 
-<FeatureCard flip title="Build your own." text="TeXRA runs on Worldline, a TypeScript library for agents that start other agents." link="/worldline" more="See the SDK" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
+<FeatureCard flip title="Build your own." text="TeXRA runs on Worldline, a TypeScript library for agent work that outlives a crash." link="/worldline" more="See the SDK" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
 <div class="sheet">
 
 ```ts

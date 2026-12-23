@@ -14,19 +14,18 @@
  * a compaction activity. The fork seed (`forkRun.ts`) is the one other
  * writer of a `context.edit`, as a run's first row.
  */
-import { Cause, Effect, Exit, Ref, ScopedRef } from 'effect';
+import { Effect, Exit, Ref, ScopedRef } from 'effect';
 import { hostedDeadline } from '@texra-ai/llm';
 
 import { startCompactionActivity } from '@agent/trace/traceLogs';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { Settings } from '@shared/config/settings';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { formatResultCount } from '@utils/text/stringUtils';
-import type { ModelFailure } from '@shared/schemas';
+import type { ModelFailure, HistoryMessage } from '@shared/schemas';
 import type { RunCell } from '@shared/session/runHistory';
 import { turnText } from '@shared/session/runFacts';
-import type { HistoryMessage } from '@shared/session/historyTurns';
 import type { RunState } from '@shared/session/runState';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { AgentRun } from './AgentRun';
@@ -36,7 +35,7 @@ import {
   outputBudget,
 } from './contextTokens';
 import { ModelInvoker } from '../ModelInvoker';
-import type { InvokeRequest } from './recordedRequest.js';
+import type { InvokeRequest } from './requestContext.js';
 import { MODEL_COMPACTION_THRESHOLD_SETTING } from '@shared/state/stateSettings';
 
 const CHANNEL = 'compaction';
@@ -76,11 +75,6 @@ function retainedDeadline(
   }
   return [];
 }
-
-/** The message a `/compact` on an idle run wakes it with (`FollowUpReader.next`);
- *  the compaction at that turn's request boundary takes the request. */
-export const COMPACTION_REQUEST =
-  'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';
 
 /** A context update for a normal summary, the whole system prompt after overflow. */
 const COMPACTION_INSTRUCTIONS = `Summarize the conversation for the next turn. Do not continue the task or call tools. Preserve:
@@ -178,14 +172,14 @@ type SummaryPrefix = Pick<InvokeRequest, 'system' | 'tools'>;
  *  freed of a `contextWindow`, and for an agent's edit how many messages it
  *  `replaced`. */
 const completed = (
-  activity: ReturnType<typeof startCompactionActivity>,
+  finish: Effect.Success<ReturnType<typeof startCompactionActivity>>,
   tokensBefore: number,
   tokens: number,
   contextWindow: number,
   replaced?: number,
 ) => {
   const tokensAfter = Math.max(1, tokens);
-  activity.finish({
+  return finish({
     state: 'completed',
     freed: {
       tokens: tokensBefore - tokensAfter,
@@ -216,7 +210,7 @@ const compact = Effect.fn('compaction.compact')(function* (
   trigger: Trigger,
   offered: SummaryPrefix | null,
   /** The tokens a threshold summary leaves as written. */
-  tail = 0,
+  tail: number = 0,
   /** Takes the attempt when a summary was tried and came to nothing. */
   unsummarized?: Ref.Ref<Unsummarized | null>,
 ) {
@@ -252,7 +246,7 @@ const compact = Effect.fn('compaction.compact')(function* (
     }),
     withLogChannel(CHANNEL),
   );
-  const activity = startCompactionActivity(logger);
+  const finish = yield* startCompactionActivity(logger);
   if (unsummarized)
     yield* Ref.set(unsummarized, {
       tokens: tokensBefore,
@@ -305,11 +299,13 @@ const compact = Effect.fn('compaction.compact')(function* (
       textOnly: tools.length === 0,
     },
   );
-  const skip = (reason: string) => {
-    logger.warn(`Compaction skipped (${reason}), keeping original messages`);
-    activity.finish({ state: 'skipped' });
-    return cell.current;
-  };
+  const skip = Effect.fnUntraced(function* (reason: string) {
+    yield* logger.warn(
+      `Compaction skipped (${reason}), keeping original messages`,
+    );
+    yield* finish({ state: 'skipped' });
+    return yield* cell.current;
+  });
   if (budget?.kind === 'overflow')
     return yield* skip(
       `the history to summarize is larger than the model's window`,
@@ -326,12 +322,8 @@ const compact = Effect.fn('compaction.compact')(function* (
     }),
   );
   if (Exit.isFailure(summarized)) {
-    if (Cause.hasInterrupts(summarized.cause)) {
-      activity.finish({ state: 'cancelled' });
-      return yield* Effect.interrupt;
-    }
-    activity.finish({ state: 'failed' });
-    logger.warn(
+    yield* finish({ state: 'failed' });
+    yield* logger.warn(
       `Compaction failed, continuing with original messages: ${toErrorMessage(summarized.cause)}`,
       { data: summarized.cause },
     );
@@ -379,7 +371,12 @@ const compact = Effect.fn('compaction.compact')(function* (
   // No count measures the edited view yet: what remains is its estimate,
   // the figure the context gauge then shows.
   if (unsummarized) yield* Ref.set(unsummarized, null);
-  completed(activity, tokensBefore, contextTokens(compacted), contextWindow);
+  yield* completed(
+    finish,
+    tokensBefore,
+    contextTokens(compacted),
+    contextWindow,
+  );
   return compacted;
 });
 
@@ -400,7 +397,7 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
       initial.contextEdits,
       () => initial,
       Effect.fnUntraced(function* (state, { from, to, with: text }) {
-        const activity = startCompactionActivity(logger);
+        const finish = yield* startCompactionActivity(logger);
         const tokensBefore = contextTokens(state);
         const updated = yield* cell.append([
           {
@@ -419,8 +416,8 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
         // The count after is the run's own after the edit (an estimate, as an
         // edit leaves no provider count for the new view), the figure the
         // context gauge then shows; the tool's `freed` stays the agent's.
-        completed(
-          activity,
+        yield* completed(
+          finish,
           tokensBefore,
           contextTokens(updated),
           contextWindow,
@@ -449,8 +446,8 @@ export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
 ) {
   if (asked) return yield* compact(cell, 'user', prefix);
   const state = yield* cell.current;
-  const percent = yield* Settings.get(
-    yield* SessionRoots,
+  const percent = Settings.get(
+    (yield* SessionRoots).config,
     MODEL_COMPACTION_THRESHOLD_SETTING,
   );
   const { contextWindow } = (yield* ScopedRef.get((yield* AgentRun).model))

@@ -234,7 +234,8 @@ export class PluginCard extends TexraElement {
 
     return html`
       <wa-details
-        class="collapsible-quiet plugin-guide-details"
+        appearance="plain"
+        class="collapsible-quiet"
         summary=${PLUGINS_PAGE.setUp(item.name)}
         ?open=${this.guideOpen}
         @wa-show=${this.onGuideToggle}
@@ -368,7 +369,7 @@ export class PluginCard extends TexraElement {
     const trust = pluginRowTrust(row);
 
     return html`
-      <article class="plugin-card" data-plugin-kind=${row.kind}>
+      <article class="plugin-card">
         <div class="plugin-header">
           <h3 class="catalog-detail-name">
             <bdi dir="auto">${pluginRowName(row)}</bdi>
@@ -388,7 +389,6 @@ export class PluginCard extends TexraElement {
               ? renderStatusBadge({
                   tone: 'warning',
                   label: problem,
-                  className: 'plugin-badge',
                 })
               : this.renderReady()
           }

@@ -18,13 +18,15 @@ export interface SelectedModel {
   readonly request: ReasoningRequest;
 }
 
-/** The model and reasoning request a stored model string names, or `undefined` when it names no model TeXRA runs. */
+/** The model and reasoning request a stored model string names, or `undefined` when it names no model this package can call. */
 export function selectModel(id: string): SelectedModel | undefined {
   const selection = parseModelRef(id);
-  if (!selection || !Object.hasOwn(MODEL_CONFIGS, selection.ref))
-    return undefined;
-  const config = MODEL_CONFIGS[selection.ref];
-  const { ref: _ref, ...request } = selection;
+  if (!selection) return undefined;
+  const { ref, ...request } = selection;
+  const config = Object.hasOwn(MODEL_CONFIGS, ref)
+    ? MODEL_CONFIGS[ref]
+    : undefined;
+  if (!config) return undefined;
   return { id, config, request };
 }
 

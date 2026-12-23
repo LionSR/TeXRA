@@ -60,12 +60,18 @@ export const toolUseStyles = css`
     color: var(--tone-color);
   }
 
-  .banner-details--error .label {
+  .banner-details--error :is(.message-label, .label) {
     flex: 1;
     min-width: 0;
     color: var(--wa-color-text-normal);
     font-weight: var(--font-weight-medium);
     overflow-wrap: anywhere;
+  }
+
+  .banner-details--error .error-reason {
+    display: block;
+    ${detailTextDeclarations}
+    font-weight: var(--font-weight-normal);
   }
 
   .banner-details--error .message-label > .icon {
@@ -152,8 +158,8 @@ export const toolUseStyles = css`
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  /* A received message that fits its line: the same line, nothing to open. */
-  .received-line > .details-summary {
+  /* A message between agents that fits its line: the same line, nothing to open. */
+  .run-message > .details-summary {
     min-height: var(--height-control-compact);
   }
 

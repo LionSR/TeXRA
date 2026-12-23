@@ -181,16 +181,18 @@ const scanCommandFile = Effect.fn('skills.scanCommandFile')(function* (
 
 /**
  * Validate a `required` skill source, returning an issue when the path is
- * missing or not a directory. Optional sources skip this check entirely.
+ * missing or not the file or directory it should be. Optional sources skip
+ * this check entirely.
  */
 function validateRequiredSource(
   source: SkillSource,
 ): Effect.Effect<SkillLoadIssue | undefined, never, FileSystem.FileSystem> {
+  const expected = isCommandFile(source) ? 'File' : 'Directory';
   return FileSystem.FileSystem.use((fs) => fs.stat(source.path)).pipe(
     Effect.map((info) =>
-      info.type === (isCommandFile(source) ? 'File' : 'Directory')
+      info.type === expected
         ? undefined
-        : issue('error', 'Skill source is not a directory', {
+        : issue('error', `Skill source is not a ${expected.toLowerCase()}`, {
             path: source.path,
             code: 'source_error',
           }),

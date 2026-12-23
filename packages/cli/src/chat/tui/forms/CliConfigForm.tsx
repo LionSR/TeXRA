@@ -8,7 +8,7 @@
 // catalog drives the extension settings view and this panel without drift.
 
 import { Settings } from '@texra-ai/worldline/plugins';
-import { joinFacts } from '@texra-ai/worldline/schemas';
+import { type ConfigTarget, joinFacts } from '@texra-ai/worldline/schemas';
 import { Effect, Result, Schema } from 'effect';
 import { useInput } from 'ink';
 import { useState } from 'react';
@@ -81,11 +81,12 @@ function settingEditKind(entry: TexraSettingRow): SettingEditKind {
   return settingValueKind(entry) ?? 'readonly';
 }
 
-const SLOT_SCOPE_LABEL: Readonly<Record<TexraSettingRow['slot'], string>> = {
-  config: 'config',
-  workspaceState: 'project',
-  repoState: 'repo',
-  globalState: 'global',
+/** Whose file a setting is written to, as the list says it: the project's
+ *  own, this user's for the project, or the user's for every project. */
+const TARGET_LABEL: Readonly<Record<ConfigTarget, string>> = {
+  workspace: 'project',
+  local: 'local',
+  global: 'global',
 };
 
 /** A setting's current value as the list shows it: an enum value by its
@@ -110,7 +111,7 @@ function buildConfigListItems(
       label: entry.title,
       description: joinFacts([
         valueText,
-        SLOT_SCOPE_LABEL[entry.slot],
+        TARGET_LABEL[entry.configTarget ?? 'workspace'],
         kind === 'readonly' && 'read-only',
       ]),
       disabled: kind === 'readonly',
@@ -145,20 +146,12 @@ const API_KEYS_ROW = 'api-keys';
 const MODEL_LIST_ROW = 'model-list';
 
 type ConfigFormMode =
-  | { readonly kind: 'categories' }
-  | { readonly kind: 'api-keys' }
-  | { readonly kind: 'model-list' }
-  | { readonly kind: 'skills' }
-  | { readonly kind: 'list'; readonly category: CliConfigGroup }
+  | { readonly kind: 'categories' | 'api-keys' | 'model-list' | 'skills' }
   | {
-      readonly kind: 'enum';
-      readonly entry: TexraSettingRow;
+      readonly kind: 'list';
       readonly category: CliConfigGroup;
-    }
-  | {
-      readonly kind: 'text';
-      readonly entry: TexraSettingRow;
-      readonly category: CliConfigGroup;
+      /** The setting open in the enum picker or the text editor. */
+      readonly editing?: TexraSettingRow;
     };
 
 function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
@@ -217,9 +210,9 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
 
   // Ctrl-R resets the setting open in the enum picker or the text editor.
   useInput((input, key) => {
-    if (mode.kind !== 'enum' && mode.kind !== 'text') return;
+    if (mode.kind !== 'list' || !mode.editing) return;
     if (isCtrlInput(input, key, 'r')) {
-      resetEntry(mode.entry);
+      resetEntry(mode.editing);
       setMode({ kind: 'list', category: mode.category });
     }
   });
@@ -243,57 +236,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
     );
   }
 
-  if (mode.kind === 'enum') {
-    const { entry } = mode;
-    const current = effective(entry);
-    return (
-      <ListForm
-        title={joinFacts(['/config', entry.title])}
-        availableRows={props.availableRows}
-        items={buildEnumItems(entry)}
-        activeValue={typeof current === 'string' ? current : undefined}
-        action="select"
-        extraHints={RESET_HINTS}
-        escape={BACK_HINT}
-        onSelect={(value) => {
-          commit(entry, value);
-          setMode({ kind: 'list', category: mode.category });
-        }}
-        onCancel={() => setMode({ kind: 'list', category: mode.category })}
-      />
-    );
-  }
-
-  if (mode.kind === 'text') {
-    const { entry } = mode;
-    const isNumber = settingEditKind(entry) === 'number';
-    const current = effective(entry);
-    return (
-      <TextEntryForm
-        key={entry.key}
-        title={joinFacts(['/config', entry.title])}
-        initialValue={current == null ? '' : String(current)}
-        placeholder={isNumber ? 'Enter a number' : 'Enter a value'}
-        masked={false}
-        rawSubmit
-        extraHints={RESET_HINTS}
-        onSubmit={(raw) => {
-          const value = settingTextValue(entry, raw);
-          if (value === null) resetEntry(entry);
-          else {
-            // A value the setting refuses keeps the editor open, saying why.
-            const parsed = Schema.decodeUnknownResult(entry.schema)(value);
-            if (Result.isFailure(parsed)) return parsed.failure.message;
-            commit(entry, value);
-          }
-          setMode({ kind: 'list', category: mode.category });
-        }}
-        onCancel={() => setMode({ kind: 'list', category: mode.category })}
-      />
-    );
-  }
-
-  if (mode.kind === 'categories') {
+  if (mode.kind !== 'list') {
     const categories = [
       {
         value: API_KEYS_ROW,
@@ -330,7 +273,59 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
     );
   }
 
-  const { category } = mode;
+  const { category, editing } = mode;
+  const backToList = (): void => setMode({ kind: 'list', category });
+  if (editing && settingEditKind(editing) === 'enum') {
+    const entry = editing;
+    const current = effective(entry);
+    return (
+      <ListForm
+        title={joinFacts(['/config', entry.title])}
+        availableRows={props.availableRows}
+        items={buildEnumItems(entry)}
+        activeValue={typeof current === 'string' ? current : undefined}
+        action="select"
+        extraHints={RESET_HINTS}
+        escape={BACK_HINT}
+        onSelect={(value) => {
+          commit(entry, value);
+          backToList();
+        }}
+        onCancel={backToList}
+      />
+    );
+  }
+
+  if (editing) {
+    const entry = editing;
+    const isNumber = settingEditKind(entry) === 'number';
+    const current = effective(entry);
+    return (
+      <TextEntryForm
+        key={entry.key}
+        title={joinFacts(['/config', entry.title])}
+        initialValue={current == null ? '' : String(current)}
+        placeholder={isNumber ? 'Enter a number' : 'Enter a value'}
+        masked={false}
+        rawSubmit
+        extraHints={RESET_HINTS}
+        onSubmit={(raw) => {
+          const value = settingTextValue(entry, raw);
+          if (value === null) resetEntry(entry);
+          else {
+            // A value the setting refuses keeps the editor open, saying why.
+            const parsed = Schema.decodeUnknownResult(entry.schema)(value);
+            if (Result.isFailure(parsed)) return parsed.failure.message;
+            commit(entry, value);
+          }
+          backToList();
+          return undefined;
+        }}
+        onCancel={backToList}
+      />
+    );
+  }
+
   const categoryEntries = TEXRA_SETTINGS.cliRows.filter(
     (entry) => entry.surfaces.cliConfig === category,
   );
@@ -350,11 +345,9 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
         setMode({ kind: 'skills' });
         return;
       case 'enum':
-        setMode({ kind: 'enum', entry, category });
-        return;
       case 'string':
       case 'number':
-        setMode({ kind: 'text', entry, category });
+        setMode({ kind: 'list', category, editing: entry });
         return;
       case 'readonly':
         // Read-only rows are disabled in the list and never reach here.
@@ -370,7 +363,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
       action="toggle / edit / open"
       escape={BACK_HINT}
       onSelect={handleSelect}
-      onCancel={() => setMode({ kind: 'categories' })}
+      onCancel={backToCategories}
     />
   );
 }
@@ -388,20 +381,19 @@ export interface CliConfigFormProps {
 export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   const apiKeys = useAsyncResource({
-    load: () => providerKeyRows(roots),
+    load: () => providerKeyRows(roots.config),
     onError: props.onError,
   });
 
   const settings = useAsyncListForm<Record<string, unknown>>({
     load: () =>
-      Effect.map(
-        Effect.forEach(TEXRA_SETTINGS.cliRows, (entry) =>
-          Effect.map(
-            Settings.get(roots, entry),
-            (value) => [entry.key, value] as const,
-          ),
+      Effect.sync(() =>
+        Object.fromEntries(
+          TEXRA_SETTINGS.cliRows.map((entry) => [
+            entry.key,
+            Settings.get(roots.config, entry),
+          ]),
         ),
-        Object.fromEntries,
       ),
     onClose: props.onClose,
     onError: props.onError,

@@ -1,8 +1,8 @@
 /**
  * The persistence substrate: the run history's one write path (on the
  * connection `storeConnection.ts` builds), the aggregate lifecycle, deletion and
- * collection, and the reads. One database per session root
- * (`SessionWorkspace`), never a process singleton; a project store is held
+ * collection, and the reads. One database per storage root, never a
+ * process singleton; a project store is held
  * exclusively by the one process that opened it (`locking_mode =
  * EXCLUSIVE`); an ephemeral session runs the same schema in SQLite memory,
  * and a failed file open is an error, never the ephemeral mode. The global
@@ -28,7 +28,6 @@ import {
   Schema,
   Stream,
 } from 'effect';
-import { SessionWorkspace } from './sessionWorkspace';
 import {
   DISPLAY_ROW_TYPES,
   isDisplayRow,
@@ -58,7 +57,6 @@ import {
   Database,
   DatabaseOpenFailed,
   DatabaseAggregateClosed,
-  RunChanged,
   type RunReads,
   type DatabaseReadFailed,
 } from '@shared/session/database';
@@ -96,7 +94,6 @@ import {
   READ_LAST,
   READ_BINDING,
   READ_RUN_RECORD,
-  READ_CHILD_RECORDS,
   rowReader,
   type CardInput,
 } from './rowReader';
@@ -266,7 +263,12 @@ const TRANSCRIPT_READ_TYPES = JSON.stringify([
 // The end itself distinguishes an uncharged activation from a removed one.
 const SPEND_TYPES = JSON.stringify([...PRICED_ROW_TYPES, 'run.end']);
 const readOrdinal = Schema.decodeUnknownSync(NonNegativeIntSchema);
-const CALL_READ_TYPES = JSON.stringify([...CARD_ROW_TYPES, 'tool.intent']);
+const QUERY_ROW_TYPES = JSON.stringify([
+  ...CARD_ROW_TYPES,
+  'tool.intent',
+  'followup.queued',
+  'followup.consumed',
+] satisfies SessionRow['type'][]);
 /** Walk the commit index once. Sorting the matching rows of each type
  *  before applying LIMIT would sort the unread suffix on every page. */
 const RANGE = `SELECT ${DISPLAY_COLUMNS} FROM event e NOT INDEXED ${EVENT_JOINS}
@@ -275,29 +277,29 @@ const BY_TYPE = `${RANGE} AND e.type IN (SELECT value FROM json_each(?))
   ORDER BY e."commit"`;
 const CALL_PAGE = `${BY_TYPE} LIMIT ${PAGE_ROWS}`;
 
-/** How a store is opened: a project store, created if absent
- *  (`persistent`) or only opened (`existing`), is held exclusively by this
- *  process for the connection's life; `ephemeral` runs in memory. */
-type StoreMode = 'persistent' | 'existing' | 'ephemeral';
+/** How a store is opened: the project store under a storage root, created if
+ *  absent (`persistent`) or only opened (`existing`), is held exclusively by
+ *  this process for the connection's life; `ephemeral` runs in memory. */
+type StoreLocation =
+  | readonly ['persistent' | 'existing', storage: string]
+  | readonly ['ephemeral'];
 
 /** Why a project store did not open: another process holds it. */
 export const STORE_HELD_MESSAGE =
   'Another process already has this project open; close it there first.';
 
 export const databaseLayer = (
-  mode: StoreMode,
+  ...[mode, storage]: StoreLocation
 ): Layer.Layer<
   Database,
   DatabaseOpenFailed,
-  SessionWorkspace | FileSystem.FileSystem | ToolRegistry | AppNamespace
+  FileSystem.FileSystem | ToolRegistry | AppNamespace
 > =>
   Layer.effect(
     Database,
     Effect.gen(function* () {
-      const roots = yield* SessionWorkspace;
       const name = storeFileName(yield* AppNamespace, 'project');
-      const path =
-        mode === 'ephemeral' ? IN_MEMORY_STORE : join(roots.storage, name);
+      const path = mode === 'ephemeral' ? IN_MEMORY_STORE : join(storage, name);
       // A lock another process holds is its use of the store, not a fault.
       const openFailed = (cause: unknown): DatabaseOpenFailed =>
         isBusy(cause)
@@ -318,7 +320,7 @@ export const databaseLayer = (
       const filename =
         mode === 'ephemeral'
           ? IN_MEMORY_STORE
-          : yield* storeFile(roots.storage, name, create).pipe(
+          : yield* storeFile(storage, name, create).pipe(
               Effect.mapError(openFailed),
             );
       // A project store has one holder, this process, so the driver opens
@@ -339,9 +341,9 @@ export const databaseLayer = (
         create,
       ).pipe(waitForReader, mapDatabaseFailure(openFailed));
       if (mode !== 'ephemeral')
-        // Taken once and kept for the connection's life: in WAL mode an
-        // exclusive holder keeps the wal-index in its own memory, so no
-        // other process reads or writes the store until it closes.
+        // Taken once and kept for the connection's life: in exclusive mode
+        // SQLite releases no lock at a commit, so no other process reads or
+        // writes the store until it closes.
         yield* Effect.all([
           sql.unsafe('PRAGMA locking_mode = EXCLUSIVE'),
           sql.unsafe('BEGIN IMMEDIATE'),
@@ -430,7 +432,7 @@ export const databaseLayer = (
         subscriptions: readonly TranscriptSubscription[],
         types: string,
         after: number,
-        through = Number.MAX_SAFE_INTEGER,
+        through: number = Number.MAX_SAFE_INTEGER,
       ) {
         if (!subscriptions.length) return [];
         const selected = subscriptions.map(({ id, fromSeq }) => [
@@ -589,14 +591,14 @@ export const databaseLayer = (
       );
       const reads: RunReads = {
         movedAside,
-        calls: (from, through) =>
+        queryRows: (from, through) =>
           Stream.paginate(from, (after) =>
             snapshot(
               Effect.gen(function* () {
                 const page = yield* exec(CALL_PAGE, [
                   after,
                   through,
-                  CALL_READ_TYPES,
+                  QUERY_ROW_TYPES,
                 ]);
                 // A row the decoder skipped still advances the page.
                 const last = page.at(-1);
@@ -614,9 +616,11 @@ export const databaseLayer = (
           through = Number.MAX_SAFE_INTEGER,
         ) =>
           // cast: typedRows selects e.type from kinds, and the decoder
-          // takes the type from that column even for a malformed payload.
+          // takes the type from that column.
           query(
-            decodedRows(typedRows, [id, through, JSON.stringify(kinds)]),
+            exec(typedRows, [id, through, JSON.stringify(kinds)]).pipe(
+              Effect.flatMap(reader.readHistory),
+            ),
           ) as Effect.Effect<readonly RowOf<K>[], DatabaseReadFailed>,
         ...reader.reads,
         workspaceFiles: (id) =>
@@ -658,6 +662,7 @@ export const databaseLayer = (
                 );
                 if (row?.type === 'tool.result') return row.payload;
               }
+              return undefined;
             }),
           ),
         facts: (id) =>
@@ -669,22 +674,6 @@ export const databaseLayer = (
                 const record = rows.reduce(recordAfter, NO_RUN_ROWS);
                 return record.start === null ? null : record;
               },
-            ),
-          ),
-        childRecords: (id, after, through) =>
-          query(
-            Effect.map(
-              decodedRows(READ_CHILD_RECORDS, [
-                id,
-                after,
-                through,
-                RECORD_TYPES,
-              ]),
-              (rows) =>
-                Array.from(
-                  Map.groupBy(rows, (row) => row.aggregateId).values(),
-                  (group) => group.reduce(recordAfter, NO_RUN_ROWS),
-                ).filter((record) => record.start !== null),
             ),
           ),
         spend: (ranges) =>
@@ -725,18 +714,22 @@ export const databaseLayer = (
               // A new run can reuse a deleted sender's id. It earns a report
               // only if work from that run was consumed in this activation.
               const senders = yield* exec(
-                `SELECT f.sender ->> 0 AS name, MAX(f.sender ->> 1 = s.uid) AS current
+                `SELECT f.sender ->> 0 AS name, f.sender ->> 2 AS project, IIF(f.sender ->> 2 IS NULL, NULL, f.sender ->> 1) AS asker, MAX(f.sender ->> 1 = s.uid) AS current
                  FROM follow_up f LEFT JOIN event_sequence s
                    ON s.logical_id = f.sender ->> 0
                      AND s.closed_by IS NULL
                  WHERE f.aggregate = ${AGGREGATE} AND f.sender IS NOT NULL AND f.consumed > ?
-                 GROUP BY name ORDER BY MIN(f.consumed)`,
+                 GROUP BY name, project, asker ORDER BY MIN(f.consumed)`,
                 [...aggregate, last?.commit ?? 0],
               );
               return {
-                since: senders.map(({ name, current }) => ({
+                since: senders.map(({ name, project, asker, current }) => ({
                   id: runIdOf(name),
                   current: current === 1,
+                  ...(project !== null && {
+                    project: String(project),
+                    uid: String(asker),
+                  }),
                 })),
                 firstEnd: last === undefined,
               };
@@ -977,25 +970,6 @@ export const databaseLayer = (
           ),
         values: yield* currentValues(store),
         aggregateState: (ids) => query(readState(ids)),
-        runRemoval: (id, expectedStartCommit) =>
-          transaction(
-            Effect.gen(function* () {
-              const [target] = yield* readState([id]);
-              if (target === undefined || target.closed)
-                return yield* new DatabaseAggregateClosed({ aggregateId: id });
-              if (target.startCommit !== expectedStartCommit)
-                return yield* new RunChanged({ aggregateId: id });
-              return yield* appendRows(
-                [prepareEventDraft({ type: 'run.removed', aggregateId: id })],
-                yield* Clock.currentTimeMillis,
-              );
-            }),
-            (cause) =>
-              cause instanceof DatabaseAggregateClosed ||
-              cause instanceof RunChanged
-                ? cause
-                : writeFailed(cause),
-          ),
         deletions: {
           pending: () =>
             query(decodedRows(`${pendingDeletions} ORDER BY e."commit"`, [])),

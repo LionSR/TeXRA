@@ -12,7 +12,7 @@ import {
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
 import { resumeRun } from '@controllers/session/resumeRun';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { SessionLog } from '@shared/session/runHistory';
 import { createTempDirPlatform } from '@test/support/tempDirPlatform';
 import { useTempDirs } from '@test/support/tempDirs';
@@ -33,7 +33,7 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
-import { ExecutionsTool } from '@tools/ExecutionsTool';
+import { ExecutionsTool } from '@builtins/ExecutionsTool';
 
 const tempDirs = useTempDirs();
 

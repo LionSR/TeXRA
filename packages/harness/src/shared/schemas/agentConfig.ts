@@ -4,6 +4,7 @@ import { decodingDefault } from './schemaDefaults.js';
 
 import { ActivatedSkillsSchema } from './activeSkills';
 import { FileFieldsSchema } from './fileFields';
+import { Sha256Schema } from './identifiers';
 import { PositiveIntSchema } from './nonNegativeInt';
 
 /** Where the user wrote a message. The link opens the original when available. */
@@ -79,6 +80,8 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
         Schema.Struct({
           kind: Schema.Literal('background'),
           code: Schema.NonEmptyString,
+          /** The text the script reads as `inputs`, when it was given any. */
+          inputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
           title: Schema.NonEmptyString,
           /** The tools the run offers the script, by name. */
           tools: Schema.Array(Schema.NonEmptyString),
@@ -94,6 +97,11 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
           kind: Schema.Literal('program'),
           name: Schema.NonEmptyString,
           args: Schema.Record(Schema.String, Schema.Json),
+          /** The revision of the modules the run's script must run with
+           *  (`moduleRevision`), when its launching call may reuse its
+           *  result: a run whose step hands the script any other fails
+           *  before the script starts. */
+          revision: Schema.optional(Sha256Schema),
         }),
       ]),
     ),

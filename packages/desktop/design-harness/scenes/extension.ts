@@ -110,7 +110,7 @@ function host(): HostSnapshot {
         label: 'Opus 5.6',
         availability: 'missing-key',
         unavailableReason:
-          'Missing API key for Anthropic. Set a provider API key in settings.',
+          'Missing API key for Anthropic. Add one in the settings or set ANTHROPIC_API_KEY.',
       },
     ],
     workspaceRoots: [{ value: '/paper', label: 'ldt-lean' }],
@@ -182,11 +182,9 @@ function sidebar(
  *  the folder leave them. */
 const GHOSTSCRIPT: MissingTool = {
   labels: ['gs'],
-  usedFor: 'turn PDF figures into images',
 };
 const IMAGE_TOOLS: MissingTool = {
   labels: ['GraphicsMagick', 'ImageMagick'],
-  usedFor: 'turn PDF figures into images',
 };
 
 function firstRun(
@@ -368,7 +366,8 @@ function interruptedTasksView(): SessionView {
       by: 'model',
     });
   }
-  const referees = [runId('a3a3a3a3a3a3'), runId('a4a4a4a4a4a4')];
+  const finished = runId('a3a3a3a3a3a3');
+  const referees = [finished, runId('a4a4a4a4a4a4')];
   for (const [index, id] of referees.entries()) {
     log.emit(id, T.childProgress, {
       type: 'run.start',
@@ -381,7 +380,7 @@ function interruptedTasksView(): SessionView {
     });
     log.emit(id, T.childProgress, { type: 'run.activate' });
   }
-  log.emit(referees[0], T.grandchildDone, {
+  log.emit(finished, T.grandchildDone, {
     type: 'run.end',
     outcome: 'completed',
   });
@@ -474,7 +473,7 @@ function forkView(): SessionView {
 /** One conversation of two turns with the rows a real one has: thinking,
  *  file and shell calls (one open), and a Markdown answer. */
 const TALK = runId('e1e1e1e1e1e1');
-function conversationView(): SessionView {
+function conversationView({ waiting = false } = {}): SessionView {
   const log = new Log();
   log.emit(TALK, T.root, {
     type: 'run.start',
@@ -641,6 +640,15 @@ function conversationView(): SessionView {
     type: 'run.position',
     payload: { at: 'waiting', turn: 1 },
   });
+  log.emit(TALK, next(1_000), {
+    type: 'followup.suggested',
+    messages: [
+      'Check the other induction proofs for the same gap',
+      'Show me the two base cases written out in full',
+      'Mention the second base case in the proof sketch of Section 2, so that a reader who skips the appendix still sees why it is needed',
+    ],
+  });
+  const waits = log.events.length;
   line(
     next(60_000),
     MESSAGE_TYPES.USER_MESSAGE,
@@ -659,8 +667,8 @@ function conversationView(): SessionView {
   tool(next(2_000), 'bash', { command: 'lake build LDT.Theorem4' });
   return viewOf([
     subscribe(TALK),
-    ...log.events.map(tail),
-    log.drained(),
+    ...log.events.slice(0, waiting ? waits : undefined).map(tail),
+    log.drained(waiting ? waits : undefined),
     local([TALK]),
   ]);
 }
@@ -709,6 +717,15 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   'desktop-conversation': () => {
     const view = conversationView();
     return desktopColumn(view, surface(view, { kind: 'select', runId: TALK }));
+  },
+  // The same conversation before the second message: what to send next.
+  'desktop-suggestions': () => {
+    const view = conversationView({ waiting: true });
+    return desktopColumn(view, surface(view, { kind: 'select', runId: TALK }));
+  },
+  'ext-suggestions': () => {
+    const view = conversationView({ waiting: true });
+    return sidebar(view, surface(view, { kind: 'select', runId: TALK }));
   },
   // The same conversation with its finished turn's work opened, and the
   // calls inside it opened to their own lines.
@@ -881,7 +898,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
               mediaFiles: [],
             },
           },
-          answeredBy: 'superYolo',
+          answeredBy: 'all',
         },
       ]),
     ]);

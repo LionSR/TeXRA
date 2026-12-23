@@ -145,7 +145,7 @@ export function settingsToolCommands(ports: {
   );
   /** Probe this workspace's tools again; the rows follow what it finds. */
   const refresh = Effect.flatMap(ToolAvailability, (availability) =>
-    availability.refresh(roots),
+    availability.refresh(roots.workspace),
   );
 
   // Results no probe has produced yet are probed now, never coerced to
@@ -155,7 +155,7 @@ export function settingsToolCommands(ports: {
   const probeResults = Effect.gen(function* () {
     const availability = yield* ToolAvailability;
     const held = yield* SubscriptionRef.get(availability.results);
-    return held.get(roots.workspace) ?? (yield* availability.refresh(roots));
+    return held.get(roots.workspace) ?? (yield* refresh);
   });
 
   const pages: readonly SettingsPage[] = [
@@ -198,8 +198,8 @@ export function settingsToolCommands(ports: {
 
   /**
    * The rows' input changes whenever this workspace's results change,
-   * whoever probed: a session opening, the Re-check button, a credential
-   * write, an editor extension installed. Runs until interrupted.
+   * whoever probed: a session opening or the Re-check button. It changes too with the plugin
+   * switches, whoever wrote them. Runs until interrupted.
    *
    * The surface holds its workspace's results for as long as it follows
    * them. Results are kept only while something holds their root, and a
@@ -209,15 +209,16 @@ export function settingsToolCommands(ports: {
    * again, probed again, without end.
    */
   const followToolAvailability = Effect.flatMap(
-    ToolAvailability,
-    (availability) =>
+    Effect.all([ToolAvailability, ToolCatalog]),
+    ([availability, catalog]) =>
       Effect.scoped(
         Effect.andThen(
-          availability.hold(roots),
+          availability.hold(roots.workspace),
           SubscriptionRef.changes(availability.results).pipe(
             Stream.map((held) => held.get(roots.workspace)),
             Stream.changes,
             Stream.filter(Predicate.isNotUndefined),
+            Stream.merge(catalog.enabled),
             Stream.runForEach(() => changed('plugins')),
           ),
         ),
@@ -229,7 +230,7 @@ export function settingsToolCommands(ports: {
       run(
         Effect.flatMap(ToolCatalog, (catalog) =>
           catalog.setEnabled(toolId, enabled),
-        ).pipe(Effect.andThen(changed('plugins'))),
+        ),
       ),
     // The command is looked up from the plugin's card, never taken from
     // the webview.

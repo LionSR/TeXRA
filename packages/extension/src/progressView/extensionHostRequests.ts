@@ -10,17 +10,16 @@ import { Effect } from 'effect';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
 import { type ProcessServices } from '@texra-ai/worldline/host';
-import type { WorkspaceFs } from '@texra-ai/worldline/plugins';
 import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
-import { askNotice, vscodeUi } from '@frontend/hosts/VscodeUiHost';
+import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { openFilesDialog, quickPick } from '@frontend/ui/dialogs';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
-import type { HostFailed, NoticeLevel } from '@texra/hosts/uiHosts';
+import type { HostFailed } from '@texra/hosts/uiHosts';
 
 import { TRANSCRIPT_EXPORT_COPY } from '@ui/copy/transcriptExport';
 import {
@@ -93,27 +92,25 @@ export function createExtensionHostRequests(
   /** What each getting-started action runs. */
   const gettingStarted = (
     action: GettingStartedAction,
-  ): Effect.Effect<void, Error, ProcessServices | WorkspaceFs> => {
+  ): Effect.Effect<void, Error, ProcessServices> => {
     switch (action) {
       case 'cloneOverleaf':
-        return cloneOverleafProject();
+        return cloneOverleafProject(roots);
       case 'downloadArxiv':
         return downloadArXivSource(roots);
     }
   };
 
   return {
-    // The host's members read `this`, so they cross the boundary bound.
-    notify: (level: NoticeLevel, message: string) =>
-      vscodeUi.notify(level, message),
-    ask: askNotice,
+    notify: vscodeUi.notify,
+    ask: vscodeUi.ask,
     openPath: (file, line) => runHandler('openFile', openFile(file, line)),
     openFiles: openFilesDialog,
     openSettings: (target) =>
       runHandler('openSettings', options.openSettings(target)),
     // The key store announces the write (`credentialChanged`), which the
     // launcher's credential check and catalogs follow.
-    setApiKey: runHandler('setApiKey', setApiKey(roots)),
+    setApiKey: runHandler('setApiKey', setApiKey(roots.config)),
     openExternal: (url) => vscodeOpener.openExternal(url),
     onboarding: {
       signInSubscription: (provider) =>

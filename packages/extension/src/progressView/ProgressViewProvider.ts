@@ -32,13 +32,12 @@ import {
   fromHostSync,
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
-import type { HostFailed } from '@texra/hosts/uiHosts';
+import { HostFailed } from '@texra/hosts/uiHosts';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
-import {
-  PdfOpenFailed,
-  type EditorCapabilities,
-  type ManualCriticismEntry,
+import type {
+  EditorCapabilities,
+  ManualCriticismEntry,
 } from '@texra/tools/editorHost';
 import type { SessionWire } from '@texra/shared/session/sessionFrames';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
@@ -188,7 +187,8 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
           } satisfies vscode.TextDocumentShowOptions).pipe(
             Effect.mapError(
               (cause) =>
-                new PdfOpenFailed({
+                new HostFailed({
+                  member: 'openPdf',
                   message: 'Could not open the PDF in VS Code.',
                   cause,
                 }),
@@ -422,7 +422,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       if (closed()) return;
       surface.attached = attached;
       yield* scopedDisposable(() =>
-        view.webview.onDidReceiveMessage((message) => {
+        view.webview.onDidReceiveMessage((message: unknown) => {
           this.fork(attached.receive(message));
         }),
       ).pipe(Scope.provide(attached.scope));
@@ -572,9 +572,9 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     if (this.visibleSurface() !== undefined) return;
     // The toast is the delivered surface when the view cannot be made
     // visible, even if the user dismisses it without retrying the reveal.
-    const selection = yield* vscodeUi.ask('info', launchNotice(config), {
-      items: [commandCatalogById['texra.showProgressView'].title],
-    });
+    const selection = yield* vscodeUi.ask('info', launchNotice(config), [
+      commandCatalogById['texra.showProgressView'].title,
+    ]);
     if (!selection) return;
     yield* this.showProgressView().pipe(
       Effect.ignore({

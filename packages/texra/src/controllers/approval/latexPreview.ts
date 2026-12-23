@@ -23,7 +23,6 @@ import type {
   ApprovalFileContents,
   ApprovalTempFiles,
 } from '@texra/controllers/approval/tempFileManager';
-import { sessionFsLayer } from '@texra-ai/worldline/host';
 import {
   logFailure,
   pathToLocationIn,
@@ -50,18 +49,9 @@ export type BuildDisplayFn = (
   location: FileLocation,
 ) => Effect.Effect<string, Error, PreviewServices>;
 
-/**
- * A TeX file a host could not compile to show it. The message is the whole
- * sentence the user reads.
- */
+/** A TeX file a host could not show, in the words the user reads. */
 class DisplayCompileFailed extends Schema.TaggedError<DisplayCompileFailed>()(
   'DisplayCompileFailed',
-  { message: Schema.String },
-) {}
-
-/** A preview asked for with no workspace folder to stage its files in. */
-class PreviewWorkspaceMissing extends Schema.TaggedError<PreviewWorkspaceMissing>()(
-  'PreviewWorkspaceMissing',
   { message: Schema.String },
 ) {}
 
@@ -81,10 +71,9 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
     outputDirectory: string,
   ): Effect.fn.Return<string, DisplayCompileFailed, PreviewServices> {
     const sourcePath = location.absolutePath;
-    const built = yield* Effect.provide(
-      compileLatex2Pdf(location, roots, { outputDirectory }),
-      sessionFsLayer(roots),
-    ).pipe(
+    const built = yield* compileLatex2Pdf(location, roots, {
+      outputDirectory,
+    }).pipe(
       // No compiler to drive: the message names it and how to install one.
       Effect.catchTag('ToolMissing', (missing) =>
         Effect.fail(
@@ -160,7 +149,7 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
   ) {
     const workspaceRoot = entry.roots.workspace;
     if (!workspaceRoot) {
-      return yield* new PreviewWorkspaceMissing({
+      return yield* new DisplayCompileFailed({
         message: 'No project folder open',
       });
     }
@@ -168,11 +157,7 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
     const { request } = entry.preview;
     const staged = yield* entry.preview.staged;
     // Keep the copies beside the source so relative inputs resolve there.
-    const { dir, name, ext } = path.parse(
-      path.isAbsolute(request.path)
-        ? request.path
-        : path.join(workspaceRoot, request.path),
-    );
+    const { dir, name, ext } = path.parse(request.path);
     const paths: string[] = [];
     const stage = Effect.fn('latexPreview.stage')(function* (
       side: 'original' | 'proposed' | 'preview',

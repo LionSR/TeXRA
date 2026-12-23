@@ -9,10 +9,8 @@ export function getComposedPathElement<T extends Element>(
   selector: string,
   type: abstract new (...args: never[]) => T,
 ): T | null {
-  const path = event.composedPath?.() ?? [];
-  for (const entry of path) {
+  for (const entry of event.composedPath())
     if (entry instanceof type && entry.matches(selector)) return entry;
-  }
   return null;
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 // Local imports
 import { RouteUnavailable } from '@texra-ai/worldline';
-import { modelFailureOf } from '@common/errors/sdkError/providerErrorFormat';
+import { modelFailureOf } from '@common/errors/failureVerdict';
 
 describe('a subscription that cannot bill', () => {
   // A host words a lapsed session (which switch, which sign-in) from what

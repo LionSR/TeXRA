@@ -4,9 +4,10 @@
  * for exactly as long as something uses it.
  *
  * - **Built-in plugins** (the listed `ToolTable`'s) are on while their
- *   switch is (one with no switch always is); the switches reach the
- *   catalog as a stream. A plugin's `processLayer` is up, once per process,
- *   while it is on or a step uses it.
+ *   switch is (one with no switch always is). A switch flipped in any
+ *   process sharing the `AppState` reaches the catalog at once
+ *   (`AppState.changes`), not only at a run's next step. A plugin's
+ *   `processLayer` is up, once per process, while it is on or a step uses it.
  * - **Native plugins** (an installed plugin's `harness.mjs`) are loaded
  *   once per process, at the first read of the table (a step's or a
  *   launch's), from the installed plugins enabled and trusted then: each is
@@ -32,6 +33,7 @@ import {
   Layer,
   Path,
   RcMap,
+  Schedule,
   Scope,
   Stream,
   SubscriptionRef,
@@ -39,9 +41,14 @@ import {
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
+import { revisionKey } from '@common/plugins/mcpServers';
+import {
+  installedPluginId,
+  readInstalledPluginLoad,
+} from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
-import { AppSignals } from '@platform/appSignals';
-import { AppState } from '@platform/interfaces';
+import { AppSignals } from '@shared/appSignals';
+import { AppState } from '@shared/config/settings';
 import type { PluginContext } from '@platform/processRuntime';
 import { entriesOf } from '@tools/catalogEntries';
 import {
@@ -53,8 +60,13 @@ import {
   type SessionTools,
   type ProcessCatalog,
 } from '@tools/sessionTools';
-import { importNatives, notLoaded } from '@tools/nativePlugins';
 import {
+  importNatives,
+  type NativeCode,
+  notLoaded,
+} from '@tools/nativePlugins';
+import {
+  switchedOff,
   ToolCatalog,
   type ToolCatalogShape,
   ToolRegistry,
@@ -63,11 +75,19 @@ import {
   type ToolTable,
 } from '@tools/toolTable';
 import {
+  mcpPlugin,
+  mcpPluginLoader,
   projectServers,
-  type InstalledToolReader,
-  type PluginLoader,
 } from '@tools/mcp/mcpConfig';
-import { readDisabledTools, setToolEnabled } from '@shared/state/disabledTools';
+import {
+  DISABLED_TOOLS_KEY,
+  setToolEnabled,
+} from '@shared/state/disabledTools';
+import { cachedOnSuccess } from '@utils/core/cachedOnSuccess';
+import { toErrorMessage } from '@utils/errors/errorMessage';
+
+/** A switch apply's backoff: 200 ms doubling, over six retries. */
+const SWITCH_READ = Schedule.exponential('200 millis');
 
 /** The owner's catalog's identifier: what the process's owner requires. */
 export interface ToolCatalogOwner {
@@ -91,41 +111,22 @@ export const ToolCatalogOwner = Context.Service<
 
 /**
  * The catalog over `table`, the listed plugins', served with it as the
- * `ToolRegistry` a reader outside any run reads: the configured MCP servers
- * `loader` reads for a run's declared tools, the installed plugins
- * `installed` reads at each step (their native plugins loaded once, at the
- * first read), the directory this process copies the native code it loads
- * under (`nativeCopies`), and the `switches` as they stand and on each
- * change (the ids held off; before the first, every switched plugin is
- * off).
+ * `ToolRegistry` a reader outside any run reads: the MCP servers of
+ * `mcpConfigPath` a run's declared tools name, and the installed plugins as
+ * each step reads them (their native plugins loaded once, at the first
+ * read), whose native code is loaded as `native` says. `AppState` holds the switches, the plugin install record and the key
+ * MCP env values are digested under.
  */
 export const toolCatalogLayer = (
   table: ToolTable,
-  {
-    loader: servers,
-    installed,
-    nativeCopies,
-    switches,
-  }: {
-    readonly loader: PluginLoader;
-    readonly installed: InstalledToolReader;
-    readonly nativeCopies: string;
-    readonly switches: Stream.Stream<ReadonlySet<string>>;
-  },
+  mcpConfigPath: string,
+  native: NativeCode,
 ): Layer.Layer<
   ToolCatalog | ToolCatalogOwner | ToolRegistry,
   never,
   Exclude<PluginLayerServices, ToolCatalog>
 > => {
-  const builtIn = [...table.entries.values()].map((plugin) => ({
-    plugin,
-    entries: entriesOf(plugin.id, plugin.tools ?? []),
-  }));
-  // A stored id only switches a plugin that declares a switch.
-  const enabledBuiltIns = (off: ReadonlySet<string>) =>
-    builtIn.filter(
-      ({ plugin }) => plugin.toggle === undefined || !off.has(plugin.id),
-    );
+  const listed = [...table.entries.values()];
   const catalog = Layer.effectContext(
     Effect.gen(function* () {
       // What a process layer is built over, beside this catalog: exactly
@@ -137,15 +138,78 @@ export const toolCatalogLayer = (
         AppState,
         AppSignals,
       )(yield* Effect.context<Exclude<PluginLayerServices, ToolCatalog>>());
+      const fs = Context.get(process, FileSystem.FileSystem);
+      const state = Context.get(process, AppState);
+      // Before the first read of the switches, every switched plugin is off.
       const on = yield* SubscriptionRef.make(
-        enabledBuiltIns(new Set(table.entries.keys())),
+        listed.filter(({ toggle }) => toggle === undefined),
       );
-      yield* Stream.runForEach(switches, (off) =>
-        SubscriptionRef.set(on, enabledBuiltIns(off)),
-      ).pipe(Effect.forkScoped);
-      const enabled = Stream.map(SubscriptionRef.changes(on), (listed) =>
-        listed.map(({ plugin }) => plugin),
+      // The switches as they stand, then again on each change to them,
+      // written here or by another process, off the build: a store not
+      // readable yet fails no process. A failed read changes nothing, so
+      // what is off stays off; it is tried again with a bounded backoff,
+      // and a change it still misses is logged.
+      yield* state.changes([DISABLED_TOOLS_KEY.key]).pipe(
+        Stream.runForEach(() =>
+          switchedOff(table, state).pipe(
+            Effect.retry({ schedule: SWITCH_READ, times: 6 }),
+            Effect.flatMap((off) =>
+              SubscriptionRef.set(
+                on,
+                listed.filter(({ id }) => !off.has(id)),
+              ),
+            ),
+            Effect.catchCause((cause) =>
+              Effect.logError(
+                `Tool switches were not applied to the catalog after seven tries; the plugins they switch stay as they were (off, before the first read) until the switches change again: ${toErrorMessage(cause)}`,
+              ),
+            ),
+          ),
+        ),
+        Effect.forkScoped,
       );
+      const enabled = SubscriptionRef.changes(on);
+      // The configured servers' key: resolved once per process, on the
+      // first run that declares an MCP tool. A failed read is not kept: the
+      // next run that needs it reads again, so one transient store fault
+      // does not stop every server.
+      const envKey = yield* revisionKey.pipe(
+        Effect.provideService(AppState, state),
+        Effect.tapError((error) =>
+          Effect.logWarning(
+            `The MCP revision key could not be read; no MCP server starts until it can: ${error.message}`,
+          ).pipe(withLogChannel('mcp')),
+        ),
+        cachedOnSuccess,
+      );
+      // The installed plugins a step loads: the enabled, trusted ones, and
+      // why each other enabled one loads nothing or leaves a program file
+      // out. One that ships only skills or programs loads with no servers.
+      const installed = Effect.gen(function* () {
+        const { loadable, withheld } = yield* Effect.provide(
+          readInstalledPluginLoad,
+          process,
+        );
+        return {
+          plugins: loadable.map((source) => {
+            const id = installedPluginId(source.record.name);
+            return {
+              id,
+              servers: source.plugin.mcpServers.map((server) =>
+                mcpPlugin(server, source.envKey, id),
+              ),
+              source,
+            };
+          }),
+          warnings: [
+            ...withheld.map(({ reason }) => reason),
+            ...loadable.flatMap(({ plugin }) => [
+              ...plugin.warnings,
+              ...plugin.programs.refused,
+            ]),
+          ],
+        };
+      });
       const live = yield* SubscriptionRef.make(table);
       // Close the loader, then the map, then the copies. Even a layer
       // still borrowed at shutdown can read its files in its finalizer.
@@ -168,7 +232,7 @@ export const toolCatalogLayer = (
           const found = yield* installed;
           const imported = yield* importNatives(
             found.plugins.map(({ source }) => source),
-            nativeCopies,
+            native,
           ).pipe(Scope.provide(nativeScope));
           const [holds, failed] = yield* holdNatives(
             imported.loaded,
@@ -210,12 +274,15 @@ export const toolCatalogLayer = (
       );
       const natives = Effect.andThen(firstRead.open, Fiber.join(loading));
       const shared: ProcessCatalog = {
-        enabledBuiltIns,
+        builtIns: listed.map((plugin) => ({
+          plugin,
+          entries: entriesOf(plugin.id, plugin.tools ?? []),
+        })),
         sessionPlugins: Stream.zipLatestWith(
           enabled,
           SubscriptionRef.changes(live),
-          (listed, { natives }) => [
-            ...listed,
+          (builtIns, { natives }) => [
+            ...builtIns,
             ...natives.map(({ plugin }) => plugin),
           ],
         ),
@@ -233,7 +300,7 @@ export const toolCatalogLayer = (
         processLayers,
         servers: projectServers(
           Context.get(process, ChildProcessSpawner),
-          servers,
+          mcpPluginLoader(fs, mcpConfigPath, envKey),
         ),
       };
       const processServices = (id: string) =>
@@ -243,11 +310,10 @@ export const toolCatalogLayer = (
             ? Effect.succeedNone
             : RcMap.getOption(processLayers, new LayerKey(plugin));
         });
-      const state = Context.get(process, AppState);
       const service: typeof ToolCatalogOwner.Service = {
         processServices,
         enabled,
-        disabled: readDisabledTools(state),
+        disabled: switchedOff(table, state),
         setEnabled: (id, enabled) =>
           (table.entries.get(id)?.toggle === undefined
             ? Effect.logWarning(`Plugin ${id} has no switch; nothing written.`)

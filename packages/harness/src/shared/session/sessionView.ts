@@ -12,22 +12,28 @@ import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
   ListedMessageSourceSchema,
+  ActivatedSkillsSchema,
   isPlainAgentIdentity,
   CardStageIdSchema,
   RunIdSchema,
   CommitOrdinalSchema,
   ContextStateDataSchema,
+  MessageSenderSchema,
   PendingRequestSchema,
   RunActionSchema,
   RunIdentitySchema,
   RunOutcomeSchema,
   RunPositionSchema,
   StageSchema,
+  StoredMediaSchema,
   TokenUsageStatsSchema,
   type RunId,
   RUN_OUTCOME,
   type RunOutcome,
   FactNameSchema,
+  FailedTurnSchema,
+  ModelRetrySchema,
+  usedUpPlanOf,
   NonNegativeIntSchema,
   PositiveIntSchema,
 } from '@shared/schemas';
@@ -50,8 +56,13 @@ const RunStandingSchema = Schema.Union([
     since: Schema.NullOr(PositiveIntSchema),
   }),
   /** Between turns, its next message continuing it; `held` while a launch
-   *  here still drives it. */
-  Schema.Struct({ kind: Schema.Literal('waiting'), held: Schema.Boolean }),
+   *  here still drives it, `failed` when its last turn ended on a failed
+   *  model call. */
+  Schema.Struct({
+    kind: Schema.Literal('waiting'),
+    held: Schema.Boolean,
+    failed: Schema.optionalKey(FailedTurnSchema),
+  }),
   /** Cut while it worked: not ended, not between turns, and nobody here
    *  drives it (its process stopped before it finished). A resume
    *  continues it. */
@@ -82,36 +93,51 @@ const TranscriptViewSchema = Schema.Struct({
   /** The contiguous leading prefix of rows whose finalizing event has been
    *  applied: what an append-only scrollback may print. */
   finalRows: NonNegativeIntSchema,
+  /** The messages suggested in this conversation that the person has not
+   *  sent, the latest offer first: where they find one again once it has left
+   *  the input. */
+  suggested: Schema.Array(Schema.String),
 });
 /** A stream's transcript slice: what hosts paint. */
 export type TranscriptView = ReadonlyDeep<typeof TranscriptViewSchema.Type>;
 
-/** A run's queued follow-ups as a composer lists them (`followUpDisplay`):
- *  a set keyed by `followUpId`, queued, unconsumed, in order. `due` is on a
- *  note the run wrote itself for a later time (the `wake` tool): the time,
- *  in epoch milliseconds, from which the run reads it. Every other entry
- *  is read at the run's next step. `removable` is on one a person can take
- *  back while it waits (`followUp.remove`). */
-const QueuedFollowUpsSchema = Schema.Array(
-  Schema.Struct({
-    followUpId: Schema.String,
-    text: Schema.String,
-    /** Still in the queue when the run was stopped or failed. */
-    interrupted: Schema.optionalKey(Schema.Literal(true)),
-    due: Schema.optionalKey(Schema.Int),
-    removable: Schema.optionalKey(Schema.Literal(true)),
-  }),
-);
+/** One message waiting for its run, as every host lists it. The run reads it
+ *  at its next step, except as `due`, `holdUntil` and `interrupted` say. */
+const QueuedMessageSchema = Schema.Struct({
+  followUpId: Schema.String,
+  /** The message as its transcript row will show it (`followUpDisplay`). */
+  text: Schema.String,
+  /** Who sent it; absent on a person's own message, as on that row. */
+  sender: Schema.optionalKey(MessageSenderSchema),
+  /** What a person attached to it, and the skills they activated with it. */
+  media: Schema.optionalKey(Schema.Array(StoredMediaSchema)),
+  skills: Schema.optionalKey(ActivatedSkillsSchema),
+  /** The time, in epoch milliseconds, from which the run reads a note it
+   *  wrote itself (the `wake` tool). */
+  due: Schema.optionalKey(Schema.Int),
+  /** Read when the run's current turn ends, not at its next step. */
+  holdUntil: Schema.optionalKey(Schema.Literal('turn')),
+  /** Still in the queue when the run was stopped or failed. */
+  interrupted: Schema.optionalKey(Schema.Literal(true)),
+  /** A person can take it back while it waits (`followUp.remove`). */
+  removable: Schema.optionalKey(Schema.Literal(true)),
+});
+/** One message waiting for its run. */
+export type QueuedMessage = ReadonlyDeep<typeof QueuedMessageSchema.Type>;
 
-/** When a run continues with nobody asking: the earliest time among the
- *  notes it wrote itself for later (`wake`), in epoch milliseconds;
- *  undefined when it holds none. A time already past is a note that came
- *  due while no process held the run. */
-export const earliestNoteDue = ({
+/** When a run continues with nobody asking, in epoch milliseconds: the
+ *  earliest among the notes it wrote itself for later (`wake`) and the time
+ *  its failed turn is sent again; undefined when nothing will continue it.
+ *  A time already past came while no process held the run. */
+export const continuesAt = ({
   queuedFollowUps,
-}: Pick<RunView, 'queuedFollowUps'>): number | undefined => {
-  const dues = queuedFollowUps.flatMap(({ due }) => due ?? []);
-  return dues.length > 0 ? Math.min(...dues) : undefined;
+  standing,
+}: Pick<RunView, 'queuedFollowUps' | 'standing'>): number | undefined => {
+  const times = queuedFollowUps.flatMap(({ due }) => due ?? []);
+  const resendAt =
+    standing.kind === 'waiting' ? standing.failed?.resendAt : undefined;
+  if (resendAt !== undefined) times.push(resendAt);
+  return times.length > 0 ? Math.min(...times) : undefined;
 };
 
 /** A task summary. A live text fragment leaves it in place. */
@@ -149,6 +175,9 @@ const RunViewSchema = Schema.Struct({
    *  is the one-word status a model reads of a run (the run listing, the
    *  `runs` table of the history query). */
   standing: RunStandingSchema,
+  /** The failed model call it is about to send again by itself, while its
+   *  process waits to; null otherwise. */
+  retrying: Schema.NullOr(ModelRetrySchema),
   /** Another client controls this run's conversation, including its children. */
   controlledElsewhere: Schema.Boolean,
   /** What the run's banner says: its end lost its result, in that
@@ -171,8 +200,9 @@ const RunViewSchema = Schema.Struct({
   turn: Schema.NullOr(NonNegativeIntSchema),
   /** `run.start.takesFollowUps`. */
   takesFollowUps: Schema.Boolean,
-  /** Its untaken messages; empty when none. */
-  queuedFollowUps: QueuedFollowUpsSchema,
+  /** The messages it has yet to read, in the order they were sent, each
+   *  under its own `followUpId`. */
+  queuedFollowUps: Schema.Array(QueuedMessageSchema),
   /** Its own approval grants (`RunRows.grants`): what it decided, never
    *  what it inherits (`resolveBypass` reads the ancestry). */
   grants: ApprovalGrantsSchema,
@@ -200,10 +230,11 @@ const RunViewSchema = Schema.Struct({
   forkedFrom: Schema.NullOr(
     Schema.Struct({ id: RunIdSchema, at: PositiveIntSchema }),
   ),
-  /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
-   *  the point a whole-task fork cuts at; null before its first turn ends,
-   *  when there is nothing to fork. */
-  forkPoint: Schema.NullOr(PositiveIntSchema),
+  /** The turn its newest wait follows (a `run.position` at `waiting`); null
+   *  before its first turn ends, when there is nothing to fork. A run
+   *  resumed while it waits writes that wait again, so this alone tells
+   *  whether another turn has ended. */
+  finishedTurn: Schema.NullOr(NonNegativeIntSchema),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
   /** Descendants: `open` counts those without an outcome, including idle
@@ -260,10 +291,10 @@ const RunViewSchema = Schema.Struct({
   latestLine: Schema.NullOr(Schema.String),
   /** A finished child's answer preview, even without a transcript. */
   resultPreview: Schema.NullOr(Schema.String),
-  /** The agent's guess at the person's next message, from the `run.end`
-   *  that carries one; null without one, and again once an activation
-   *  starts the run over. */
-  suggestedFollowUp: Schema.NullOr(Schema.String),
+  /** The next steps the agent offers, each a message the person can send, the
+   *  one it recommends first (`followup.suggested`); empty without any, once
+   *  the run goes on, and while a message queued after them waits. */
+  suggestedFollowUps: Schema.Array(Schema.String),
   /** The name of the registered program the run opened on
    *  (`script.name`); null otherwise. A program's run takes no messages. */
   program: Schema.NullOr(Schema.String),
@@ -288,7 +319,7 @@ const RUN_SUMMARY_FIELDS = [
   'standing',
   'approval',
   'turn',
-  'forkPoint',
+  'finishedTurn',
 ] as const;
 
 /** A run's current status and its launch details, without its transcript. */
@@ -314,7 +345,13 @@ export type RunSetup = typeof RunSetupSchema.Type;
 const RunStatusKeySchema = Schema.Union([
   RunPositionSchema,
   RunOutcomeSchema,
-  Schema.Literals(['starting', 'resuming', 'interrupted', 'waitingOnUser']),
+  Schema.Literals([
+    'starting',
+    'resuming',
+    'interrupted',
+    'waitingOnUser',
+    'limited',
+  ]),
 ]);
 
 /** A run's outcome, loop position or more specific status while in progress. */
@@ -363,9 +400,9 @@ export const ProjectRunSchema = Schema.Struct({
   launchedAt: RunViewSchema.fields.launchedAt,
   /** This process holds the run, including while it waits for a message. */
   live: Schema.Boolean,
-  /** When the task continues with nobody asking (`earliestNoteDue`), in
-   *  epoch milliseconds; absent when it holds no note for a later time. */
-  noteDue: Schema.optionalKey(Schema.Int),
+  /** When the task continues with nobody asking, in epoch milliseconds;
+   *  absent when nothing will continue it. */
+  continuesAt: Schema.optionalKey(Schema.Int),
 });
 /** The project and status of one top-level run. */
 export type ProjectRun = typeof ProjectRunSchema.Type;
@@ -502,18 +539,36 @@ export const isLive = (run: Pick<RunView, 'standing' | 'approval'>): boolean =>
     ? run.standing.held && run.approval === 'own'
     : isHeld(run);
 
+/** Whether the run is between turns: it waits for input or has ended. */
+export const atTurnEnd = ({ standing }: Pick<RunView, 'standing'>): boolean =>
+  standing.kind === 'waiting' || standing.kind === 'ended';
+
+/** Whether the run is between turns and has read what it was sent, so its
+ *  latest reply answers all of it. A note it wrote itself for later, a
+ *  message a stop or a failure left in its queue and work it left running
+ *  in the background do not count: each starts another turn if it is read. */
+export const atRest = (
+  run: Pick<RunView, 'standing' | 'queuedFollowUps'>,
+): boolean =>
+  atTurnEnd(run) &&
+  run.queuedFollowUps.every(
+    ({ due, interrupted }) => due !== undefined || interrupted,
+  );
+
 /** Whether the run was cut while it worked (its `interrupted` standing). */
 export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'interrupted';
 
 /**
  * The one reading of a run's status: a request waiting on the user, its own
- * or one of a run under it, outranks its standing.
+ * or one of a run under it, outranks its standing. A run waiting after a
+ * failed turn reads as the failure: `limited` when a plan ran out, which its
+ * reset clears, else `failed`.
  */
 export function runStatusKey(
   run: Pick<
     RunView,
-    'standing' | 'approval' | 'turn' | 'identity' | 'forkPoint'
+    'standing' | 'approval' | 'turn' | 'identity' | 'finishedTurn'
   >,
 ): RunStatusKey {
   const { standing } = run;
@@ -526,7 +581,8 @@ export function runStatusKey(
     case 'created':
       return 'ready';
     case 'waiting':
-      return 'waiting';
+      if (standing.failed === undefined) return 'waiting';
+      return usedUpPlanOf(standing.failed.failure) ? 'limited' : 'failed';
     case 'running':
       if (run.turn === null && isPlainAgentIdentity(run.identity))
         return hasSavedSteps(run) ? 'resuming' : 'starting';
@@ -569,10 +625,10 @@ export const hasOpenWork = (run: RunView): boolean =>
   run.standing.kind !== 'ended' || run.rollup.open > 0;
 
 /** Whether the run has saved steps to continue from: a turn under way
- *  (`turn`) or a finished one (`forkPoint`). A run whose first activation
+ *  (`turn`) or a finished one (`finishedTurn`). A run whose first activation
  *  has taken no loop step has none. */
-export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
-  run.turn !== null || run.forkPoint !== null;
+export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'finishedTurn'>) =>
+  run.turn !== null || run.finishedTurn !== null;
 
 /**
  * Whether a run takes a follow-up at all, the one rule every host reads (it
@@ -658,6 +714,20 @@ export function runViewOf<Run extends RunView = RunView>(
   return !view || id == null
     ? undefined
     : Option.getOrUndefined(HashMap.get(view.runs, id));
+}
+
+/** The run a listing's reader selected, while `view` still lists it. A run
+ *  id can be used again after its run is deleted, and a project's history
+ *  can be replaced, so the id alone could name another conversation. */
+export function selectedRunOf(
+  { listing, historyId }: Pick<SessionView, 'listing' | 'historyId'>,
+  selected: Pick<ProjectRun, 'runId' | 'historyId' | 'createdAt'>,
+): RunView | undefined {
+  const run = runViewOf(listing, selected.runId);
+  return historyId === selected.historyId &&
+    run?.createdAt === selected.createdAt
+    ? run
+    : undefined;
 }
 
 /** The runs above a task, nearest first, in this listing. */

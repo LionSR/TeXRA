@@ -7,7 +7,7 @@
 [![npm](https://img.shields.io/npm/v/@texra-ai/llm?label=npm&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/llm)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](./LICENSE.txt)
 
-[Guide](https://texra.ai/api/model-layer) · [Reference](./docs/api/index.md) · [Worldline, for agents](https://texra.ai/worldline)
+[Guide](https://texra.ai/api/model-layer) · [Reference](https://texra.ai/api/llm/) · [Worldline, for agents](https://texra.ai/worldline)
 
 </div>
 
@@ -66,12 +66,12 @@ program.pipe(
 );
 ```
 
-Every failure is a [`ModelError`](./docs/api/index.md#modelerror). This package never retries by itself.
+Every failure is a [`ModelError`](https://texra.ai/api/llm/#modelerror). This package leaves retries to you. It sends a turn again only when the provider turned it away before a model ran: once with a renewed subscription token, or with the whole conversation when Anthropic does not continue its stored thread.
 
 ## More
 
 - It works with OpenAI, Anthropic, Google, DeepSeek, xAI, Moonshot, Alibaba, Zhipu, MiniMax and Meta, and with your own endpoint.
-- ChatGPT and Grok subscriptions: [`SubscriptionAccounts`](./docs/api/node.md)
+- ChatGPT and Grok subscriptions: [`SubscriptionAccounts`](https://texra.ai/api/llm/node)
 - All models and prices: [llm-zoo](https://github.com/texra-ai/llm-zoo)
 - For agents, tools and saved conversations: [Worldline](https://texra.ai/worldline)
 

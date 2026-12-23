@@ -24,6 +24,7 @@ import {
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { SettingsTargetSchema } from '@texra/shared/settingsView/settingsTarget';
 
+import { PageReportSchema } from './livePage';
 import { LaunchSurfaceSchema } from './surface';
 
 const GettingStartedActionSchema = Schema.Literals([
@@ -58,6 +59,11 @@ export const HostCommandSchema = Schema.Union([
   /** Read the original answer when opening a delivered job in place. */
   Schema.Struct({
     kind: Schema.Literal('readJobResult'),
+    run: SelectedRunSchema,
+  }),
+  /** The opening of a task's newest answer, for a list of tasks. */
+  Schema.Struct({
+    kind: Schema.Literal('readLatestReply'),
     run: SelectedRunSchema,
   }),
   /** Continue a finished run on the session that holds it. */
@@ -158,7 +164,8 @@ export const HostCommandSchema = Schema.Union([
   }),
   /** File I/O on the session's workspace: for the desktop editor pane a
    *  directory's entries, a file's contents, or a write; for a message that
-   *  names a picture by its path, the picture. */
+   *  names a picture by its path, the picture; for a live view, a file's
+   *  bytes. */
   Schema.Struct({
     kind: Schema.Literal('workspaceFile'),
     action: Schema.Union([
@@ -168,6 +175,7 @@ export const HostCommandSchema = Schema.Union([
         kind: Schema.Literal('readImage'),
         path: Schema.String,
       }),
+      Schema.Struct({ kind: Schema.Literal('readData'), path: Schema.String }),
       Schema.Struct({
         kind: Schema.Literal('write'),
         path: Schema.String,
@@ -178,6 +186,12 @@ export const HostCommandSchema = Schema.Union([
         base: Schema.NullOr(Schema.String),
       }),
     ]),
+  }),
+  /** The page a `drawPage` action asked this surface to draw. */
+  Schema.Struct({
+    kind: Schema.Literal('pageDrawn'),
+    id: Schema.String,
+    report: PageReportSchema,
   }),
   /** A sent message's stored media, read by content address. */
   Schema.Struct({

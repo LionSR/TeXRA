@@ -10,7 +10,6 @@ import { listCost, turnCost, type TurnResult } from '@texra-ai/llm';
 
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import {
-  cacheReadSplit,
   programGrants,
   programOf,
   type AgentConfig,
@@ -18,7 +17,7 @@ import {
   type RunId,
 } from '@shared/schemas';
 import type { UsageLog } from '@shared/usageLog';
-import type { SettingsStores } from '@shared/config/settings';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { environment } from '@utils/system/nodeWorkspace';
 
 /**
@@ -31,15 +30,9 @@ export function priceTurnUsage(
 ): TokenUsageStats | null {
   if (usage === null) return null;
   const usageRoute = bound.billing;
-  const inputTokens = usage.inputTokens ?? 0;
-  const {
-    cachedInputTokens: cached,
-    cacheWriteTokens,
-    reasoningTokens,
-    toolUsePromptTokens,
-  } = usage;
+  const { cachedInputTokens, cacheWriteTokens, reasoningTokens } = usage;
   return {
-    inputTokens,
+    inputTokens: usage.inputTokens ?? 0,
     outputTokens: usage.outputTokens ?? 0,
     cost: turnCost(bound.config, usage, {
       route: usageRoute,
@@ -47,10 +40,9 @@ export function priceTurnUsage(
     }),
     usageRoute,
     ...(bound.plan !== undefined ? { usagePlan: bound.plan } : {}),
-    ...cacheReadSplit(inputTokens, cached),
+    ...(cachedInputTokens !== null ? { cachedInputTokens } : {}),
     ...(cacheWriteTokens !== null ? { cacheWriteTokens } : {}),
     ...(reasoningTokens !== null ? { reasoningTokens } : {}),
-    ...(toolUsePromptTokens !== null ? { toolUsePromptTokens } : {}),
   };
 }
 
@@ -93,14 +85,11 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
   usage: TurnResult['usage'],
   responseTimeMs: number,
   attribution: UsageAttribution,
-  { config }: SettingsStores,
+  { config }: Pick<WorkspaceRoots, 'config'>,
 ): Effect.fn.Return<void> {
   if (usage === null) return;
   const env = yield* environment;
-  const { cachedInputTokens = 0, cacheMissInputTokens = 0 } = cacheReadSplit(
-    usage.inputTokens ?? 0,
-    usage.cachedInputTokens ?? 0,
-  );
+  const cachedInputTokens = usage.cachedInputTokens ?? 0;
   yield* usageLog.log(
     {
       model: bound.catalogEntry.id,
@@ -108,7 +97,7 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
       ...(attribution.agentName !== undefined && {
         agentName: attribution.agentName,
       }),
-      inputTokens: cacheMissInputTokens,
+      inputTokens: Math.max(0, (usage.inputTokens ?? 0) - cachedInputTokens),
       outputTokens: usage.outputTokens ?? 0,
       listCost: Number(
         listCost(

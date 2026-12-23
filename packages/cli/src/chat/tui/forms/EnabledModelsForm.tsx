@@ -39,7 +39,7 @@ export function EnabledModelsForm(
     <AsyncListForm<readonly EnableableModelRow[], EnableableModelRow>
       title={joinFacts(['/config', MODEL_LIST_LABEL])}
       loadingLabel="Loading models…"
-      load={() => enableableModelRows(roots)}
+      load={() => enableableModelRows(roots.config)}
       list={(models) => ({
         items: {
           values: models,
@@ -59,7 +59,7 @@ export function EnabledModelsForm(
             setModelEnabled({
               model: row.ref,
               enabled: !row.enabled,
-              stores: roots,
+              config: roots.config,
             }),
           );
       }}

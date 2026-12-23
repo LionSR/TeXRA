@@ -18,7 +18,7 @@ import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 
 // Local imports - formatter helpers
 import { messageTimestamp } from '../timestampUtils';
-import { renderMarkdownHtml } from '../markdownRenderer';
+import { renderAnswerHtml, renderMarkdownHtml } from '../markdownRenderer';
 import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
 import type { DisplayRow } from '../../turnLayout';
 import type { StreamingTextRow } from '@texra-ai/worldline/transcript';
@@ -80,8 +80,10 @@ export function formatBannerContentTemplate(
   const contentTemplate = () => {
     // A later line can change earlier Markdown. Parse the whole reply once it ends.
     if (!isRunning) {
+      const render =
+        kind === 'assistant' ? renderAnswerHtml : renderMarkdownHtml;
       // prettier-ignore
-      return html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(renderMarkdownHtml(trimmedContent))}</div>`;
+      return html`<div class="banner-content markdown-content log-entry-content ${contentClass}">${unsafeHTML(render(trimmedContent))}</div>`;
     }
 
     if (kind === 'thinking') {

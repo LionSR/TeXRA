@@ -26,7 +26,7 @@ import { agentAncestors } from '@ui/progress/desktopActivity';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
+import { agentNameBeside, TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { TexraElement } from '@ui/litBase';
 import {
   captionDeclarations,
@@ -100,6 +100,14 @@ export class RunHeader extends TexraElement {
         font-weight: var(--font-weight-semibold);
         line-height: var(--line-height-heading);
         letter-spacing: var(--letter-spacing-tight);
+      }
+
+      /* The agent's name leads what it was asked. */
+      .agent-name {
+        flex: 0 0 auto;
+        max-width: 24ch;
+        ${truncateDeclarations}
+        color: var(--color-text-secondary);
       }
 
       .rename-input {
@@ -229,8 +237,7 @@ export class RunHeader extends TexraElement {
     // Every fork starts a root. Keep ids alone so renames use the current titles.
     const forks = new Map<RunId, RunId[]>();
     const { runs, order } = this.view;
-    for (let i = order.length - 1; i >= 0; --i) {
-      const id = order[i];
+    for (const id of order.toReversed()) {
       const origin = HashMap.getUnsafe(runs, id).forkedFrom;
       if (!origin) continue;
       const siblings = forks.get(origin.id);
@@ -255,7 +262,13 @@ export class RunHeader extends TexraElement {
         className: 'rename-input',
         onClose: () => (this.renaming = false),
       });
-    return html`<h1 id="activeRunName" data-run=${run.id}>${run.title}</h1>
+    const name = isChildRun(run) ? agentNameBeside(run) : undefined;
+    return html`${
+        name === undefined
+          ? nothing
+          : html`<span class="agent-name">${name}</span>`
+      }
+      <h1 id="activeRunName" data-run=${run.id}>${run.title}</h1>
       <wa-tooltip for="activeRunName">${run.label}</wa-tooltip>`;
   }
 

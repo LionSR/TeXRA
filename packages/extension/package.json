@@ -1,7 +1,7 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "Open a new research direction with many models. Agents that work as a team on derivations, Lean 4 proofs and LaTeX.",
+  "description": "Open a new research direction. Put ChatGPT, Grok, Claude Code and your other AI subscriptions on one hard problem, with Lean 4 and LaTeX.",
   "version": "1.0.0-preview.12",
   "publisher": "texra-ai",
   "engines": {
@@ -20,7 +20,7 @@
   "activationEvents": [
     "onStartupFinished"
   ],
-  "main": "./dist/extension.js",
+  "main": "./dist/extension.mjs",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
@@ -290,9 +290,11 @@
   "keywords": [
     "latex",
     "tex",
-    "academic",
-    "writing",
     "research",
+    "mathematics",
+    "physics",
+    "theorem proving",
+    "Lean 4",
     "agent",
     "llm",
     "AI",
@@ -308,17 +310,14 @@
   },
   "homepage": "https://texra.ai",
   "devDependencies": {
-    "@awesome.me/webawesome": "^3.16.0",
-    "@lit-labs/signals": "^0.3.0",
     "@texra-ai/worldline": "workspace:*",
     "@texra-ai/llm": "workspace:*",
     "@types/vscode": "^1.125.0",
     "@vscode/vsce": "^4.1.1",
     "concurrently": "^10.1.0",
     "effect": "catalog:",
-    "esbuild": "^0.28.2",
-    "lit": "^3.3.3",
-    "vite": "^8.4.4"
+    "esbuild": "catalog:",
+    "vite": "catalog:"
   },
   "scripts": {
     "clean:dist": "node scripts/clean-dist.mjs",
@@ -328,9 +327,9 @@
     "esbuild:ext": "node esbuild.config.mjs",
     "esbuild:ext:watch": "node esbuild.config.mjs --watch",
     "esbuild:ext:prod": "node esbuild.config.mjs --production",
-    "vite:webviews": "for v in progressView settingsView; do VITE_WEBVIEW=$v vite build; done",
-    "vite:webviews:dev": "for v in progressView settingsView; do VITE_WEBVIEW=$v vite build --mode development; done",
-    "vite:webviews:watch": "concurrently \"VITE_WEBVIEW=progressView vite build --watch --mode development\" \"VITE_WEBVIEW=settingsView vite build --watch --mode development\"",
+    "vite:webviews": "for v in progressView settingsView; do VITE_WEBVIEW=$v vite build || exit 1; done",
+    "vite:webviews:dev": "for v in progressView settingsView; do VITE_WEBVIEW=$v vite build --mode development || exit 1; done",
+    "vite:webviews:watch": "concurrently \"VITE_WEBVIEW=progressView vite build --bypass-lock --watch --mode development\" \"VITE_WEBVIEW=settingsView vite build --bypass-lock --watch --mode development\"",
     "compile:fast": "corepack pnpm run clean:dist && concurrently \"corepack pnpm run prepare:trace-viewer-assets\" \"corepack pnpm run esbuild:ext\" \"corepack pnpm run bundle:serve\" \"corepack pnpm run vite:webviews:dev\"",
     "watch:fast": "echo \"[texra-watch] starting\" && corepack pnpm run compile:fast && echo \"[texra-watch] initial build complete\" && concurrently \"corepack pnpm run esbuild:ext:watch\" \"corepack pnpm run vite:webviews:watch\"",
     "package:fast": "corepack pnpm run clean:dist && concurrently \"corepack pnpm run prepare:trace-viewer-assets\" \"corepack pnpm run esbuild:ext:prod\" \"corepack pnpm run bundle:serve\" \"corepack pnpm run vite:webviews\"",

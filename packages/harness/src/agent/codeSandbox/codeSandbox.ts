@@ -5,8 +5,6 @@
 import { Worker as WorkerThread } from 'node:worker_threads';
 
 import * as NodeWorker from '@effect/platform-node/NodeWorker';
-import quickJsWasm from '@jitl/quickjs-wasmfile-release-sync/wasm';
-import codeSandboxWorkerSource from 'virtual:code-sandbox-worker';
 import {
   Cause,
   Context,
@@ -85,6 +83,8 @@ interface ScriptRequest<E, R> {
    * as its input, and finishes as a tool call does.
    */
   readonly globals?: ReadonlyArray<string>;
+  /** Text the script reads as `inputs.<name>`, exactly as given. */
+  readonly inputs?: Readonly<Record<string, string>>;
   /** The modules the script may `import()`, JavaScript module source by
    *  specifier: data the caller pinned. */
   readonly modules?: Readonly<Record<string, string>>;
@@ -188,12 +188,22 @@ const toResultMessage = (seq: number, result: ScriptOpResult): ResultMessage =>
 
 const make = Effect.gen(function* () {
   const platform = yield* Worker.WorkerPlatform;
-  // Compiled on the first script and shared: a compiled module crosses to
-  // each worker without a copy, so a worker never compiles QuickJS itself.
-  // A session that runs no script never compiles it. A failed compile is
-  // kept for no time, so the next script tries again.
-  const compiled = yield* Effect.tryPromise({
-    try: () => WebAssembly.compile(Uint8Array.from(quickJsWasm)),
+  // Loaded and compiled on the first script and shared: a compiled module
+  // crosses to each worker without a copy, so a worker never compiles
+  // QuickJS itself. A process that runs no script never reads the megabyte
+  // the two take. A failure is kept for no time, so the next script tries
+  // again.
+  const engine = yield* Effect.tryPromise({
+    try: async () => {
+      const [quickJs, worker] = await Promise.all([
+        import('@jitl/quickjs-wasmfile-release-sync/wasm'),
+        import('virtual:code-sandbox-worker'),
+      ]);
+      return {
+        wasm: await WebAssembly.compile(Uint8Array.from(quickJs.default)),
+        workerSource: worker.default,
+      };
+    },
     catch: (cause) => new SandboxUnavailable({ cause: ensureError(cause) }),
   }).pipe(cachedOnSuccess);
 
@@ -203,12 +213,13 @@ const make = Effect.gen(function* () {
     const cpuBudgetMs = request.cpuBudgetMs ?? GUEST_CPU_BUDGET_MS;
     const timeout = Duration.fromInputUnsafe(request.timeout);
     return Effect.gen(function* () {
-      const wasm = yield* compiled;
+      const { wasm, workerSource } = yield* engine;
       const interrupt = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
       const workerData: WorkerInput = {
         source: request.source,
         tools: [...request.tools],
         globals: [...(request.globals ?? [])],
+        inputs: { ...request.inputs },
         modules: { ...request.modules },
         cpuBudgetMs,
         wasm,
@@ -225,8 +236,11 @@ const make = Effect.gen(function* () {
         Effect.provideService(
           Worker.Spawner,
           () =>
-            new WorkerThread(codeSandboxWorkerSource, {
+            new WorkerThread(workerSource, {
               eval: true,
+              // Unasked, Node parses the source twice more to tell whether
+              // it is TypeScript or a module.
+              execArgv: ['--input-type=commonjs'],
               workerData,
             }),
         ),

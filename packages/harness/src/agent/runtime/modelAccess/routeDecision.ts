@@ -4,13 +4,13 @@
  * constrains the decision so a preference turned on since never changes
  * its billing. Also whether a model switch can take the run's route.
  */
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
 import {
   chooseReasoning,
+  type CredentialRoute,
   decideModelRoute,
   type ModelConfig,
-  type ModelRoute,
   PLAN_ROUTES,
   type ReasoningMode,
   type SelectedModel,
@@ -18,16 +18,12 @@ import {
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
 import { type ModelSettings } from '@model/modelSettings';
-import { servingBackend } from '@model/reasoningLevel';
-import { ModelBackendSchema, type ModelBackend } from '@shared/schemas';
+import { isModelBackend, type ModelBackend } from '@shared/schemas';
 
-/** Whether a stored backend name is one this build serves. */
-const isModelBackend = Schema.is(ModelBackendSchema);
-
-/** What one route decision found: llm's route and the backend it serves the
- *  model from. */
+/** What one route decision found: llm's route, which bills a credential,
+ *  and the backend it serves the model from, the model's own provider. */
 export interface RouteDecision {
-  readonly route: ModelRoute;
+  readonly route: CredentialRoute;
   readonly backend: ModelBackend;
 }
 
@@ -47,7 +43,8 @@ const unavailable = (message: string) => new RouteUnavailable({ message });
  * Decide the route `config` binds under: llm's decision. A resumed
  * conversation's backend constrains the
  * facts: a subscription serves it only from its own provider. The routes
- * nothing can bind fail as the user's instruction.
+ * nothing can bind fail as the user's instruction: a model whose provider
+ * is none of llm's backends has no key route either (`no-api-key`).
  */
 export const decideRoute = Effect.fn('decideRoute')(function* (
   config: ModelConfig,
@@ -73,9 +70,9 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
           ),
     mode,
   });
-  const served = servingBackend(config);
-  if (served === undefined) {
-    return yield* unavailable(`Unsupported model provider: ${config.provider}`);
+  const served = config.provider;
+  if (decided.kind === 'no-api-key' || !isModelBackend(served)) {
+    return yield* unavailable(`Unsupported model provider: ${served}`);
   }
   if (backend !== undefined && served !== backend) {
     return yield* unavailable(
@@ -90,7 +87,7 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
  * the run's next model boundary will decide it, as a sentence; null when it
  * can. A route that would serve the model from another backend, or a
  * reasoning request the route cannot carry (`@none` on a model that always
- * thinks), is refused here, not by that bind inside the loop.
+ * thinks), is refused as it is asked, before that bind.
  */
 export const acceptSwitch = Effect.fn('acceptSwitch')(
   function* (

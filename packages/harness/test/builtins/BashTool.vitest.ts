@@ -1,0 +1,217 @@
+// Test composition imports
+
+// Node imports
+import { strict as assert } from 'node:assert';
+import { layer } from '@effect/vitest';
+
+// Third-party imports
+import { Context, Deferred, Effect, Layer, Schema, Stream } from 'effect';
+import { afterEach, vi } from 'vitest';
+
+// Local imports
+
+import {
+  APPROVAL_POLICY_SETTING,
+  RUN_OUTCOME,
+  type RunId,
+  RunIdSchema,
+} from '@texra-ai/worldline/schemas';
+import { RunRegistry } from '@agent/runtime/runRegistry';
+import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { outputOf } from '@test/support/toolResultFields';
+import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
+import {
+  callTool,
+  nativeToolTestLayer,
+} from '@test/support/nativeToolTestLayer';
+import {
+  publishTestRunStart,
+  publishTestRows,
+} from '@test/support/sessionTestUtils';
+import {
+  FakeHost,
+  SessionGraph,
+  testSessionHandle,
+  TestSession,
+} from '@test/support/testKernel';
+import { BashTool } from '@builtins/bash';
+import { nodeFileServices } from '@utils/files/fsDurability';
+import type { ToolResult } from '@texra-ai/worldline/plugins';
+
+/** What the block's scripted processes do; each case sets its own. */
+let answer: ReturnType<Parameters<typeof scriptedSpawnerLayer>[0]> = {};
+const scripted = scriptedSpawnerLayer(() => answer);
+
+/**
+ * Park a run WAITING the way its loop does: the `waiting` flow step is the
+ * fact the fold reads the phase from, so the delivery path sees the same
+ * parked parent a real run would.
+ */
+async function parkRunWaiting(
+  session: Context.Context<SessionServices>,
+  runId: RunId,
+): Promise<void> {
+  await Effect.runPromise(
+    publishTestRows(session, [
+      {
+        type: 'run.position',
+        aggregateId: runId,
+        payload: { at: 'waiting', turn: 0 },
+      },
+    ]),
+  );
+  await vi.waitFor(() => {
+    assert.equal(
+      Context.get(session, SessionViewAccess).run(runId)?.standing.kind,
+      'waiting',
+    );
+  });
+}
+
+// Unit tests exercise the tool directly — no approval host is wired.
+const BASH_PLATFORM_OPTIONS = {
+  workspaceRoot: '/workspace',
+  config: { [APPROVAL_POLICY_SETTING.key]: 'yolo' },
+} as const;
+
+/** The run id a background launch reports in its output. */
+function launchedRunId(result: ToolResult): RunId | undefined {
+  const reported = /Run ID: (\S+)/.exec(String(outputOf(result) ?? ''))?.[1];
+  return reported === undefined
+    ? undefined
+    : Schema.decodeSync(RunIdSchema)(reported);
+}
+
+function launchBackgroundBash(
+  session: Context.Context<SessionServices>,
+  parentId: RunId,
+) {
+  // No settle before the launch. `registerRun` opens the parent check with an
+  // empty batch on the session's publisher, so a child's admission read runs
+  // after every fact its parent queued, this parent's `run.start` included.
+  // Settling here instead would make this suite pass whether or not that
+  // barrier exists.
+  return callTool(BashTool, {
+    command: 'make build',
+    run_in_background: true,
+  }).pipe(
+    Effect.provide(
+      nativeToolTestLayer({
+        run: { session, runId: parentId },
+      }),
+    ),
+  );
+}
+
+// Live clock: the background runs settle on real turns.
+layer(
+  SessionGraph.with({
+    platform: Layer.provideMerge(scripted.layer, nodeFileServices),
+  }).pipe(Layer.provideMerge(FakeHost.layer())),
+  { excludeTestServices: true },
+)('BashTool', (it) => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // A fresh host per test, and a session over its roots whose requests a
+  // person answers from the view.
+  const perTest = Layer.provideMerge(
+    TestSession.layer(undefined, { answeredFromView: true }),
+    FakeHost.layer(BASH_PLATFORM_OPTIONS),
+  );
+
+  it.layer(perTest, { buildPerTest: true })((it) => {
+    it.effect(
+      '#8093 regression: the background run has ended and left the registry before its parent is woken, so a resumed parent never self-stalls waiting on it',
+      () =>
+        Effect.gen(function* () {
+          // Regression: a resumed parent that at once calls `executions`
+          // with action=wait on this run must find it done, never still
+          // held here, or it blocks on its own wake for the whole wait
+          // budget. Capture the held ids when the session starts the parent,
+          // even if the child has not yet returned its id to the launcher.
+          answer = { stdout: 'done\n' };
+
+          const session = yield* testSessionHandle;
+          const parentId = yield* publishTestRunStart(session);
+          const runs = Context.get(session, RunRegistry);
+          const heldAtWake = yield* Deferred.make<readonly RunId[]>();
+          const start = runs.start.bind(runs);
+          vi.spyOn(runs, 'start').mockImplementation((id, open, parent) => {
+            if (id === parentId)
+              Deferred.doneUnsafe(heldAtWake, Effect.succeed(runs.heldIds()));
+            return start(id, open, parent);
+          });
+          yield* Effect.promise(() => parkRunWaiting(session, parentId));
+
+          const launched = launchedRunId(
+            yield* launchBackgroundBash(session, parentId),
+          );
+          assert.ok(launched, 'Launch output should report a run id');
+          const held = yield* Deferred.await(heldAtWake);
+          assert.equal(held.includes(launched), false);
+        }),
+    );
+
+    it.effect(
+      'keeps a long foreground output head contiguous when its cut splits a surrogate pair',
+      () =>
+        Effect.gen(function* () {
+          // The 4,000-character head budget ends inside the emoji, so the
+          // head stops one short of it; the chunk after it is not part of
+          // it. The pipe splits the emoji's bytes across two reads, which
+          // the decoder must join.
+          const encode = (text: string) => new TextEncoder().encode(text);
+          const emoji = encode('😀');
+          const stdout = Stream.make(
+            Uint8Array.of(...encode('a'.repeat(3_999)), ...emoji.slice(0, 2)),
+            Uint8Array.of(...emoji.slice(2), ...encode('z'.repeat(10))),
+            encode('b'.repeat(60_000)),
+          );
+
+          const result = yield* callTool(BashTool, {
+            command: 'make build',
+          }).pipe(
+            Effect.provide(
+              Layer.merge(
+                nativeToolTestLayer(),
+                scriptedSpawnerLayer(() => ({ stdout })).layer,
+              ),
+            ),
+          );
+
+          const [head] = String(outputOf(result) ?? '').split('\n\n[... ');
+          assert.equal(head, 'a'.repeat(3_999));
+        }),
+    );
+
+    it.effect(
+      'persists a killed background command as interrupted, not failed',
+      () =>
+        Effect.gen(function* () {
+          answer = 'hang';
+          const session = yield* testSessionHandle;
+          const parentId = yield* publishTestRunStart(session);
+
+          const runId = launchedRunId(
+            yield* launchBackgroundBash(session, parentId),
+          );
+          assert.ok(runId, 'Launch output should report a run id');
+
+          // The user stop records its reason and interrupts the run's loop,
+          // which ends the process; the run's outcome is the stop, not the
+          // killed process's exit.
+          const runs = Context.get(session, RunRegistry);
+          const run = runs.get(runId);
+          assert.ok(run);
+          assert.equal(yield* runs.stop(runId, 'user'), true);
+          yield* run.drained.pipe(Effect.timeout('1 second'));
+          const facts = yield* Context.get(session, SessionLog).facts(runId);
+          assert.equal(facts?.end?.outcome, RUN_OUTCOME.CANCELLED);
+          assert.equal(scripted.killed.length, 1, 'The stop ends the process');
+        }),
+    );
+  });
+});

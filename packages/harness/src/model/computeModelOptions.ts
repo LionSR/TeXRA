@@ -10,8 +10,10 @@ import {
 
 import {
   type ApiKeyProviderId,
+  apiKeyEnvName,
   decideModelRoute,
   hasUsableApiKey,
+  isApiProvider,
   modelConfig,
   type ModelConfig,
   type ModelRoute,
@@ -25,11 +27,10 @@ import {
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
-import { AppState } from '@platform/interfaces';
+import { type AppSignals, subscribeAppSignal } from '@shared/appSignals';
 import { Secrets } from '@platform/secrets';
-import { Settings, StateWriteFailed } from '@shared/config/settings';
-import type { SettingsStores } from '@shared/config/settings';
+import { AppState, Settings, StateWriteFailed } from '@shared/config/settings';
+import type { ConfigProvider } from '@shared/config/settings';
 import {
   MODEL_AVAILABILITY_STATUS,
   type ModelAvailabilityKind,
@@ -40,7 +41,6 @@ import { readModelSettings } from './modelSettings';
 import {
   REASONING_LEVELS_KEY,
   routeReasoningOf,
-  servingBackend,
   type RouteReasoning,
 } from './reasoningLevel';
 
@@ -91,7 +91,9 @@ export const unknownModelSentence = (model: string): string =>
 /** What a model whose route bills a `provider` key that is not set reads
  *  as, on its picker row and where its bind turns it down. */
 export const missingKeySentence = (provider: string): string =>
-  `Missing API key for ${providerDisplayName(provider)}. Set a provider API key in settings.`;
+  `Missing API key for ${providerDisplayName(provider)}. Add one in the settings${
+    isApiProvider(provider) ? ` or set ${apiKeyEnvName(provider)}` : ''
+  }.`;
 
 /** What a model whose `provider` key could not be read reads as, on its
  *  picker row and where its bind turns it down (with the store's `cause`). */
@@ -100,12 +102,6 @@ export const keyUnreadableSentence = (
   cause?: string,
 ): string =>
   `Could not read the ${providerDisplayName(provider)} API key${cause === undefined ? '.' : `: ${cause}`}`;
-
-/** What a model no API-key route serves reads as, where a bind for its key
- *  turns it down. */
-export const noApiKeyProviderSentence = (
-  config: Pick<ModelConfig, 'label'>,
-): string => `Model "${config.label}" has no direct API-key provider.`;
 
 /** A provider's key as read: usable, absent, or a store that could not be
  *  read, which is not an absent key. */
@@ -215,13 +211,14 @@ function enabledOrDefaults(
 }
 
 /** The stored selection, with an unreadable one reported and read as none. */
-const readSelection = (stores: Pick<SettingsStores, 'globalState'>) =>
-  Settings.stored(stores.globalState, MODEL_SELECTION_KEY).pipe(
-    Effect.map((selection) => selection ?? EMPTY_MODEL_SELECTION),
-    Effect.catchTag('StateValueInvalid', (invalid) =>
-      Effect.as(reportInvalid(invalid.message), EMPTY_MODEL_SELECTION),
-    ),
-  );
+const readSelection = Effect.flatMap(AppState, (state) =>
+  Settings.stored(state, MODEL_SELECTION_KEY),
+).pipe(
+  Effect.map((selection) => selection ?? EMPTY_MODEL_SELECTION),
+  Effect.catchTag('StateValueInvalid', (invalid) =>
+    Effect.as(reportInvalid(invalid.message), EMPTY_MODEL_SELECTION),
+  ),
+);
 
 /**
  * The models a person has switched on: the list the Models tab and
@@ -229,13 +226,10 @@ const readSelection = (stores: Pick<SettingsStores, 'globalState'>) =>
  * `MODEL_SELECTION_KEY` for every host. The picker also checks which of
  * these models the signed-in account serves.
  */
-export const getEnabledModels = Effect.fn('getEnabledModels')(function* (
-  stores: Pick<SettingsStores, 'config' | 'globalState'>,
-) {
-  return enabledOrDefaults(
-    stores.config.catalog.curatedModels,
-    yield* readSelection(stores),
-  );
+export const getEnabledModels = Effect.fn('getEnabledModels')(function* ({
+  catalog,
+}: ConfigProvider) {
+  return enabledOrDefaults(catalog.curatedModels, yield* readSelection);
 });
 
 /**
@@ -248,9 +242,9 @@ export const getEnabledModels = Effect.fn('getEnabledModels')(function* (
 export function setModelEnabled(input: {
   readonly model: string;
   readonly enabled: boolean;
-  readonly stores: Pick<SettingsStores, 'config' | 'globalState'>;
+  readonly config: ConfigProvider;
 }) {
-  const curated = input.stores.config.catalog.curatedModels;
+  const curated = input.config.catalog.curatedModels;
   // Rejections are typed failures, never throws, so a UI can surface them.
   const refuse = (message: string) => new StateWriteFailed({ message });
   if (input.enabled && modelConfig(input.model) === undefined)
@@ -261,10 +255,8 @@ export function setModelEnabled(input: {
   // explicit enable is recorded in `enabledExtras` even for a default, so it
   // survives the model later leaving the curated defaults. A helper model
   // disabled here is not rewritten: `getHelperModelName` checks it at read.
-  return Settings.modifyState(
-    input.stores.globalState,
-    MODEL_SELECTION_KEY,
-    (stored) => {
+  return Effect.flatMap(AppState, (state) =>
+    Settings.modifyState(state, MODEL_SELECTION_KEY, (stored) => {
       invalid = Result.isFailure(stored) ? stored.failure.message : undefined;
       const selection = Result.getOrUndefined(stored) ?? EMPTY_MODEL_SELECTION;
       const others = enabledOrDefaults(curated, selection).filter(
@@ -290,7 +282,7 @@ export function setModelEnabled(input: {
               'At least one model must stay enabled. Enable another model before disabling this one.',
             ),
           );
-    },
+    }),
   ).pipe(Effect.ensuring(Effect.suspend(() => reportInvalid(invalid))));
 }
 
@@ -324,8 +316,8 @@ export type ModelVerdict =
       readonly savedEffort: ReasoningEffort | undefined;
       /**
        * What a run on the route sends for reasoning; absent when the model
-       * does not reason there, or no backend serves the route (a model
-       * with no route, whose row is unavailable).
+       * does not reason there, or has no route (`no-api-key`: its row is
+       * unavailable).
        */
       readonly reasoning: RouteReasoning | undefined;
     };
@@ -341,9 +333,9 @@ export type ModelVerdict =
  * failure affects only its models. A catalog failure reaches the caller.
  */
 export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
 ) {
-  const settings = yield* readModelSettings(stores);
+  const settings = yield* readModelSettings(config);
   const secrets = yield* Secrets;
   const accounts = yield* SubscriptionAccounts;
   const keyStatus = yield* Cache.make({
@@ -482,9 +474,9 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
         savedEffort,
         // The bind's own decision over the bind's inputs (`binding.ts`
         // `reasoningOf`): the routed config, the model string's request, the
-        // saved level and the route. A model no backend serves has none to show.
+        // saved level and the route. A model with no route has none to show.
         reasoning:
-          servingBackend(config) === undefined
+          route.kind === 'no-api-key'
             ? undefined
             : routeReasoningOf({
                 config,
@@ -498,7 +490,7 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
     });
   });
   const enabled = yield* Effect.cached(
-    getEnabledModels(stores).pipe(
+    getEnabledModels(config).pipe(
       Effect.flatMap(resolve),
       Effect.map((choices) =>
         choices.filter(({ model }) => !unlisted.has(model)),

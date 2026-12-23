@@ -90,11 +90,7 @@ function FormBusyFrame(props: {
       setCopied(true);
       return;
     }
-    if (finished) {
-      progress.dismiss();
-      return;
-    }
-    if (key.escape) progress.cancel();
+    if (finished || key.escape) progress.cancel();
   });
 
   const title = joinFacts([

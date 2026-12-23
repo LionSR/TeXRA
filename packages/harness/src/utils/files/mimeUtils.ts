@@ -56,52 +56,22 @@ export function getMimeType(filePath: string): string | null {
   return mime.lookup(filePath) || null;
 }
 
-/** True when the MIME type is in the `image/*` family. */
-export function isImageMimeType(mimeType: string | null | undefined): boolean {
-  return mimeType?.startsWith('image/') ?? false;
-}
-
-/** An image a model can be shown. An SVG is XML no model takes as an image,
- *  so it is read as the text it is. */
-export function isViewableImageMimeType(
-  mimeType: string | null | undefined,
-): boolean {
-  return isImageMimeType(mimeType) && mimeType !== 'image/svg+xml';
-}
+/** A file a model can be given as itself rather than as text. */
+export type Medium = 'pdf' | 'image' | 'audio';
 
 /**
- * Whether the type is a medium a model can be given as itself: a PDF, audio
- * or an image. A file of any other type is text, or cannot be read.
+ * The medium a MIME type is, or `null` for a file that is text or cannot be
+ * read at all: the one reading of a type that `read_file`, an attached
+ * message and a tool's stored result share. An SVG is XML no model takes
+ * as an image, so it is text.
  */
-export function isMediaMimeType(mimeType: string | null): mimeType is string {
-  return (
-    mimeType !== null &&
-    (mimeType === 'application/pdf' ||
-      mimeType.startsWith('audio/') ||
-      isImageMimeType(mimeType))
-  );
+export function mediumOf(mimeType: string | null): Medium | null {
+  if (mimeType === 'application/pdf') return 'pdf';
+  if (mimeType?.startsWith('audio/')) return 'audio';
+  if (mimeType?.startsWith('image/') && mimeType !== 'image/svg+xml')
+    return 'image';
+  return null;
 }
-
-/** File extensions for binary office document formats (lowercase, with leading dot). */
-const OFFICE_EXTENSIONS: readonly string[] = Object.freeze([
-  // Word processing
-  '.doc',
-  '.docx',
-  '.odt',
-  '.rtf',
-  // Spreadsheets
-  '.xls',
-  '.xlsx',
-  '.ods',
-  // Presentations
-  '.ppt',
-  '.pptx',
-  '.odp',
-  // Apple iWork
-  '.pages',
-  '.numbers',
-  '.key',
-]);
 
 /** MIME types for binary office document formats. */
 const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
@@ -127,16 +97,14 @@ const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * Whether the file is a binary office document, which cannot be read as
- * text: by its extension, or by the type that extension resolves to, which
- * also covers the formats' less common spellings (`.pps`, `.dot`, `.xlt`).
+ * text: by the type its extension resolves to, which also covers the
+ * formats' less common spellings (`.pps`, `.dot`, `.xlt`).
  * A name with no extension is none, whatever it spells: `pages`, `key`, or
  * a dotfile with no stem (`.doc`).
  */
 export function isOfficeDocument(filePath: string): boolean {
-  const extension = getExtensionLowercase(filePath);
   return (
-    extension !== '' &&
-    (OFFICE_EXTENSIONS.includes(extension) ||
-      OFFICE_MIME_TYPES.has(getMimeType(filePath) ?? ''))
+    getExtensionLowercase(filePath) !== '' &&
+    OFFICE_MIME_TYPES.has(getMimeType(filePath) ?? '')
   );
 }

@@ -16,7 +16,7 @@ import { expect } from 'vitest';
 // Local imports
 import { type RunId } from '@texra-ai/worldline/schemas';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunHistory, SessionLog } from '@shared/session/runHistory';
 import {
@@ -34,8 +34,8 @@ import {
   isolatedTestSession,
   SessionGraph,
 } from '@test/support/testKernel';
-import { ScriptTool } from '@tools/codemode/ScriptTool';
-import { ExecutionsTool } from '@tools/ExecutionsTool';
+import { ScriptTool } from '@builtins/codemode/ScriptTool';
+import { ExecutionsTool } from '@builtins/ExecutionsTool';
 
 import { recordSessionEvents } from '@test/agent/progressTestUtils';
 import type { ITool, ToolResult } from '@texra-ai/worldline/plugins';
@@ -199,6 +199,43 @@ return { columns: page.columns, count: page.rows.length,
           expect(outputOf(query?.result)).toContain(
             'More rows exist past these 200',
           );
+        }),
+      );
+
+      // Failure mode: LaTeX written as a string in a script's code loses its
+      // backslashes there, silently, before any tool sees it.
+      it.effect('hands a script its inputs unchanged', () =>
+        Effect.gen(function* () {
+          const latex = '$\\nabla \\alpha ${\\rm x}$ `\\xi`\n\\underline{u}';
+          const written: unknown[] = [];
+          const { session, runId } = yield* openRun;
+          yield* runLoop(
+            session,
+            runId,
+            {
+              // cast: the built-ins' services are the dispatch's.
+              script: ScriptTool as unknown as StepTool,
+              write: {
+                definition: { name: 'write', description: '', parameters: {} },
+                call: (input: unknown) =>
+                  Effect.sync(() => {
+                    written.push(input);
+                    return { status: 'executed', output: '' };
+                  }),
+              },
+            },
+            [
+              {
+                id: 'inputs-script',
+                name: 'script',
+                input: {
+                  code: 'await tools.write({ content: inputs.formula });',
+                  inputs: { formula: latex },
+                },
+              },
+            ],
+          );
+          expect(written).toEqual([{ content: latex }]);
         }),
       );
 

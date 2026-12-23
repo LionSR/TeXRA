@@ -31,6 +31,7 @@ import {
   type SessionSubscription,
   type SessionViewInput,
   type LocalSnapshot,
+  type ModelRetry,
   type DisplayRow,
   type TranscriptSubscription,
   factName,
@@ -39,6 +40,7 @@ import { modelSelectionLabel } from '@shared/model/modelLabel';
 import { roundedUtilizationPercent } from '@shared/runs/contextUtilization';
 import { compareByNewestCreationTime } from '@shared/runs/runOrdering';
 import { followUpDisplay, isRemovable } from '@shared/subagentFollowup';
+import { messageSender } from '@shared/transcript/projectTranscriptRow';
 import { ownCopy, turnRegression } from './runRows';
 import {
   NO_RUN_ROWS,
@@ -62,6 +64,7 @@ import {
 
 import { runActions } from './runActions';
 import {
+  atTurnEnd,
   emptySessionView,
   hasOpenWork,
   isHeld,
@@ -73,6 +76,7 @@ import {
 } from './sessionView';
 import type { RunRows } from './runRowsShape';
 import type {
+  QueuedMessage,
   SessionListing,
   SessionView,
   RunStanding,
@@ -245,14 +249,21 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
             pausedAt ?? 0,
             end && end.outcome !== 'completed' ? end.commit : 0,
           );
-          const queuedFollowUps = Array.from(
-            queue.values(),
-            ({ commit, message }) =>
-              commit <= interruptedThrough
-                ? { ...message, interrupted: true as const }
-                : message,
+          const pending = [...queue.values()];
+          const queuedFollowUps = pending.map(({ commit, message }) =>
+            commit <= interruptedThrough
+              ? { ...message, interrupted: true as const }
+              : message,
           );
-          work.run = { ...work.run, queuedFollowUps };
+          // A message queued after the suggestions hides them until it is
+          // taken back: a cold read then finds neither of its rows.
+          const { suggested } = work;
+          const suggestedFollowUps =
+            suggested &&
+            pending.every(({ commit }) => commit < suggested.commit)
+              ? suggested.messages
+              : NO_SUGGESTIONS;
+          work.run = { ...work.run, queuedFollowUps, suggestedFollowUps };
           if (!queue.size) work.queue = undefined;
         }
       // Publish one transcript and one summary per affected run, even
@@ -371,7 +382,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       selected.content = next;
       // Further text in an open row leaves the summary intact.
       // An earlier change in this batch may still require it.
-      const touched = (u.transcripts ??= new Map());
+      const touched: TouchedTranscripts = (u.transcripts ??= new Map());
       if (transcriptTail(next).base === next) touched.set(run.id, 'summary');
       else if (!touched.has(run.id)) touched.set(run.id, 'text');
       return true;
@@ -398,7 +409,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
           for (const key of work.queue.keys()) {
             if (listed.has(deliveryKey(id, key))) continue;
             work.queue.delete(key);
-            (u.queues ??= new Map()).set(work, work.queue);
+            queueChanged(u, work, work.queue);
             u.changed.add(id);
           }
       }
@@ -514,10 +525,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
 // ---------------------------------------------------------------------------
 
 /** Pending display entries, indexed by delivery id in insertion order. */
-type PendingQueue = Map<
-  string,
-  { commit: number; message: RunView['queuedFollowUps'][number] }
->;
+type PendingQueue = Map<string, { commit: number; message: QueuedMessage }>;
 
 /** What the updates keep for one run beside its `RunView`. */
 interface RunWork {
@@ -535,6 +543,8 @@ interface RunWork {
   /** The newest commit of each listing fact in this run. */
   latest?: Map<string, number>;
   queue?: PendingQueue;
+  /** The next steps its agent offered last, until its loop goes on. */
+  suggested?: Extract<DisplayRow, { type: 'followup.suggested' }>;
   /** Number of children whose subtree has a pending approval. This
    *  survives a request on the parent that hides the child's request. */
   childApprovals: number;
@@ -550,6 +560,8 @@ interface RunWork {
 interface SessionState {
   /** A new watch repeats the local snapshot, including requests awaiting a run. */
   local: LocalSnapshot;
+  /** The model calls waiting to be sent again, by run. */
+  retrying: ReadonlyMap<RunId, ModelRetry>;
   /** The conversation roots another client controls. */
   controlledElsewhere: ReadonlySet<RunId>;
   /** Runs and pending deliveries named by this listing. */
@@ -571,6 +583,7 @@ function emptySessionState(): SessionState {
   const byName: ReadonlyMap<string, RunWork> = runs;
   return {
     local: { runsHere: [], requests: [] },
+    retrying: new Map(),
     controlledElsewhere: new Set(),
     listed: new Set(),
     transcripts: new Map(),
@@ -588,6 +601,9 @@ function emptySessionState(): SessionState {
 /** The view one `apply` call builds: a fresh envelope, written field by field. */
 type ViewDraft = Types.Mutable<SessionView>;
 
+/** What of each run's transcript a batch changed. */
+type TouchedTranscripts = Map<RunId, 'summary' | 'text'>;
+
 /** One batch of inputs. */
 interface Update {
   /** The view being built: a fresh envelope whose containers are shared
@@ -600,7 +616,7 @@ interface Update {
    *  the same run remains blocked on an answer. */
   local?: Set<RunId>;
   /** Text can change without changing the summary of the run. */
-  transcripts?: Map<RunId, 'summary' | 'text'>;
+  transcripts?: TouchedTranscripts;
   /** The two independent totals that can change in a batch. */
   readonly activity: Set<RunId>;
   liveActivity?: boolean;
@@ -615,6 +631,15 @@ interface Update {
   /** The containers this `apply` call created, written in place. Any other
    *  belongs to a view already returned and is copied on its first write. */
   readonly owned: WeakSet<object>;
+}
+
+/** The run's transcript changed in a way its summary shows. */
+function summaryChanged(u: Update, id: RunId): void {
+  (u.transcripts ??= new Map()).set(id, 'summary');
+}
+
+function queueChanged(u: Update, work: RunWork, queue: PendingQueue): void {
+  (u.queues ??= new Map()).set(work, queue);
 }
 
 function editListing(u: Update): Types.Mutable<SessionListing> {
@@ -658,6 +683,16 @@ function transcriptWork(
 // Run construction
 // ---------------------------------------------------------------------------
 
+// Shared by every run view without one, so frozen.
+const NO_SUGGESTIONS: RunView['suggestedFollowUps'] = Object.freeze([]);
+
+/** The listing keys (`listingKeyOf`) of rows about a run, not work of it. */
+const ASIDE_KEYS = [
+  'run.description/model',
+  'run.description/user',
+  'followup.suggested',
+] as const;
+
 /** Fields that live only as long as the subscription. The latest line
  *  stays on the listing after the transcript closes. */
 const emptyRunTranscript = () => ({
@@ -686,6 +721,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     facts: {},
     workingDirectory: null,
     standing: INTERRUPTED,
+    retrying: u.state.retrying.get(id) ?? null,
     controlledElsewhere: false,
     statusNotice: null,
     createdAt: event.commit,
@@ -711,7 +747,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
       event.provenance === null
         ? null
         : { id: event.provenance.from.id, at: event.provenance.at },
-    forkPoint: null,
+    finishedTurn: null,
     childIds: [],
     rollup: emptyRollup(),
     approval: 'none',
@@ -721,7 +757,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     maxCostUsd: event.maxCostUsd,
     latestLine: null,
     resultPreview: null,
-    suggestedFollowUp: null,
+    suggestedFollowUps: NO_SUGGESTIONS,
     ...emptyRunTranscript(),
   };
   const work: RunWork = {
@@ -778,10 +814,14 @@ const INTERRUPTED: RunStanding = Object.freeze({ kind: 'interrupted' });
  *  when nobody here holds it). An end outranks the holder, a wait is a
  *  wait whoever holds it, and anything else nobody holds is interrupted. */
 function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
-  const { position, outcome } = work.loop;
+  const { position, outcome, failed } = work.loop;
   if (outcome !== null) return { kind: 'ended', outcome };
   if (position === 'waiting')
-    return { kind: 'waiting', held: asking !== undefined };
+    return {
+      kind: 'waiting',
+      held: asking !== undefined,
+      ...(failed && { failed }),
+    };
   if (asking === undefined) return INTERRUPTED;
   if (position === 'ready') return CREATED;
   return { kind: 'running', since: asking ? null : work.turnStartedAt };
@@ -789,9 +829,6 @@ function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
 
 const turnIsOver = (run: RunView): boolean =>
   run.standing.kind !== 'created' && run.standing.kind !== 'running';
-
-const endsTurn = (run: RunView | undefined): boolean =>
-  run?.standing.kind === 'waiting' || run?.standing.kind === 'ended';
 
 /** Apply the holder and turn boundary in input order: a subsequent
  *  transcript row must already know whether the run is interrupted. */
@@ -812,7 +849,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
   u.activity.add(run.id);
   // The next end after leaving a wait belongs to a different turn, even
   // if the run has no further wait before it ends.
-  if (endsTurn(next) || endsTurn(before)) u.finished = true;
+  if (atTurnEnd(next) || (before && atTurnEnd(before))) u.finished = true;
   if (next === before) return;
   if (!before) return link(u, next);
   setRun(u, next);
@@ -825,7 +862,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
     transcriptWork(u, next, selected),
     selected.content,
   );
-  (u.transcripts ??= new Map()).set(run.id, 'summary');
+  summaryChanged(u, run.id);
 }
 
 /** A pending request pauses the timer for every client. Only the client
@@ -852,7 +889,6 @@ function withActivity(
     rollup,
     statusNotice,
     resultPreview: end?.preview ?? null,
-    suggestedFollowUp: end?.suggestedFollowUp ?? null,
   };
   // Only immutable derived fields are compared. A transcript can still
   // be written in place during this batch.
@@ -905,31 +941,45 @@ function applyRunEvent(
       // tool-call count carries over. Its turn starts here (`applyEvent`).
       run.activation = event.commit;
       run.turn = null;
+      work.suggested = undefined;
+      run.suggestedFollowUps = NO_SUGGESTIONS;
       return run;
     case 'run.position':
       run.turn = event.payload.turn;
-      if (event.payload.at === 'waiting') run.forkPoint = event.seq;
+      work.suggested = undefined;
+      run.suggestedFollowUps = NO_SUGGESTIONS;
+      if (event.payload.at === 'waiting') run.finishedTurn = event.payload.turn;
       return run;
     case 'followup.queued':
     case 'followup.consumed': {
-      const queue = (work.queue ??= new Map());
+      const queue: PendingQueue = (work.queue ??= new Map());
       const { followUpId } = event;
       if (event.type === 'followup.queued') {
-        const { content } = event;
+        const { content, holdUntil } = event;
+        const { from } = content;
+        const sender = messageSender(from, u.state.lookupRun);
+        const { media, skills } = 'text' in content ? content : {};
         queue.set(followUpId, {
           commit: event.commit,
           message: {
             followUpId,
             text: followUpDisplay(content),
-            ...('text' in content &&
-              content.from.kind === 'self' && { due: content.from.due }),
+            ...(sender && { sender }),
+            ...(media?.length && { media }),
+            ...(skills?.length && { skills }),
+            ...(from.kind === 'self' && { due: from.due }),
+            ...(holdUntil && { holdUntil }),
             ...(isRemovable(content) && { removable: true as const }),
           },
         });
       } else queue.delete(followUpId);
-      (u.queues ??= new Map()).set(work, queue);
+      queueChanged(u, work, queue);
       return run;
     }
+    case 'followup.suggested':
+      work.suggested = event;
+      run.suggestedFollowUps = event.messages;
+      return run;
     case 'run.config': {
       const { config } = event;
       // Only root conversations get automatic titles. For a delegated task
@@ -1005,7 +1055,7 @@ function applyEvent(u: Update, input: EventInput): boolean {
   )
     return false;
   if (event.type === 'run.removed') {
-    const removed = (u.state.removed ??= new Map());
+    const removed: Map<RunId, number> = (u.state.removed ??= new Map());
     const ids = new Set(event.runIds).add(runId);
     for (const id of ids) {
       const latest = u.state.runs.get(id)?.run.createdAt ?? removed.get(id);
@@ -1024,7 +1074,9 @@ function applyEvent(u: Update, input: EventInput): boolean {
   const transcriptChanged =
     existing &&
     read !== 'listing' &&
-    (isTranscriptEvent(event) || standing !== null)
+    (isTranscriptEvent(event) ||
+      standing !== null ||
+      event.type === 'followup.suggested')
       ? applyTranscriptRow(u, existing.run, event)
       : false;
   const listingType = listingKeyOf(event);
@@ -1051,7 +1103,10 @@ function applyEvent(u: Update, input: EventInput): boolean {
   if (starts && existing) removeRuns(u, new Set([runId]));
   const work = starts ? createRun(u, event) : existing;
   if (!work) return false;
-  if (!starts) (work.latest ??= new Map()).set(listingType, event.commit);
+  if (!starts) {
+    const latest: Map<string, number> = (work.latest ??= new Map());
+    latest.set(listingType, event.commit);
+  }
   if (event.type === 'run.position') {
     const problem = turnRegression(
       work.record.position?.payload.turn ?? 0,
@@ -1067,19 +1122,20 @@ function applyEvent(u: Update, input: EventInput): boolean {
     work.queue &&
     (pausedAt !== work.record.pausedAt || end !== work.record.end)
   )
-    (u.queues ??= new Map()).set(work, work.queue);
+    queueChanged(u, work, work.queue);
   const next = applyRunEvent(u, work, input);
   // An activation starts its own clock even after an interrupted turn.
   if (event.type === 'run.activate') work.turnStartedAt = null;
   if (standing !== null) {
-    work.loop = { position: standing.position, outcome: standing.outcome };
+    work.loop = standing;
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
   // A later read can repeat older rows without moving the clock back.
-  // A title is about the run, not work of it: one that lands after the
-  // answer was read must not mark the run unread.
-  if (event.type !== 'run.description')
+  // A title and the suggested messages are about the run, not work of it:
+  // one that lands after the answer was read must not mark the run unread.
+  // Neither must its charge, which shares its commit.
+  if (!ASIDE_KEYS.some((key) => work.latest?.get(key) === event.commit))
     next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
   next.grants = work.record.grants ?? before.grants;
   if (starts || standing !== null)
@@ -1117,8 +1173,12 @@ function applyTranscriptRow(
   // A filtered row advances the sequence without touching any visible state.
   if (next === selected.content) return true;
   selected.content = next;
-  (u.transcripts ??= new Map()).set(id, 'summary');
-  if (event.type !== 'run.description' && event.at > run.lastTimestamp) {
+  summaryChanged(u, id);
+  if (
+    event.type !== 'run.description' &&
+    event.type !== 'followup.suggested' &&
+    event.at > run.lastTimestamp
+  ) {
     const changed = ownCopy(u.owned, run, (held) => ({ ...held }));
     changed.lastTimestamp = event.at;
     if (changed !== run) setRun(u, changed);
@@ -1147,7 +1207,7 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
     // must read its own transcript from the beginning.
     if (state.transcripts.has(id)) {
       state.transcripts.set(id, { seq: 0, content: emptyTranscript() });
-      (u.transcripts ??= new Map()).set(id, 'summary');
+      summaryChanged(u, id);
     }
     if (run.parentId === null || !removed.has(run.parentId))
       parents.add(run.parentId);
@@ -1188,7 +1248,18 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
   if (Equal.equals(local, prior)) return false;
   u.state.local = local;
   u.view.historyId = local.historyId;
-  const { runsHere, requests, controlledElsewhere = [] } = local;
+  const { runsHere, requests, retrying = [], controlledElsewhere = [] } = local;
+  if (retrying.length || u.state.retrying.size) {
+    const known = u.state.retrying;
+    const next = new Map(retrying.map((retry) => [retry.runId, retry]));
+    u.state.retrying = next;
+    for (const id of new Set([...known.keys(), ...next.keys()])) {
+      const run = u.state.runs.get(id)?.run;
+      const retry = next.get(id) ?? null;
+      if (run && !Equal.equals(run.retrying, retry))
+        setRun(u, { ...run, retrying: retry });
+    }
+  }
   if (controlledElsewhere.length || u.state.controlledElsewhere.size) {
     const next = new Set(controlledElsewhere);
     for (const id of u.state.controlledElsewhere)
@@ -1237,12 +1308,12 @@ function applySubscriptions(
       seq: Math.max(0, fromSeq - 1),
       content: emptyTranscript(),
     });
-    (u.transcripts ??= new Map()).set(id, 'summary');
+    summaryChanged(u, id);
   }
   for (const [id, selected] of state.transcripts) {
     if (subscribed.has(id)) continue;
     state.transcripts.delete(id);
-    (u.transcripts ??= new Map()).set(id, 'summary');
+    summaryChanged(u, id);
     const run = state.runs.get(id)?.run;
     if (!run) continue;
     const { latestLine } = publishTranscript(selected, run, turnIsOver(run));

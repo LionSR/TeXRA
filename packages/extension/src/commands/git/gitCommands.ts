@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { CommandDirs } from '@texra-ai/worldline/node';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { copyText, inputBox, vscodeUi } from '@frontend/hosts/VscodeUiHost';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { announce, showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
@@ -32,11 +33,7 @@ import {
 } from '@ui/copy/clone';
 import { platformManagerInstalled } from '@texra/utils/system/toolChecks';
 import type { CredentialStore } from '@texra-ai/llm';
-import {
-  Secrets,
-  withLogChannel,
-  WorkspaceFs,
-} from '@texra-ai/worldline/plugins';
+import { Secrets, withLogChannel } from '@texra-ai/worldline/plugins';
 
 const CHANNEL = 'gitCommands';
 
@@ -56,7 +53,7 @@ const openUrl = (url: string) =>
 const promptInput = Effect.fn('promptInput')(function* (
   title: string,
   prompt: string,
-  password = false,
+  password: boolean = false,
 ): Effect.fn.Return<string | null, HostFailed> {
   const val = yield* inputBox({
     title,
@@ -90,9 +87,7 @@ const promptGitMissing = Effect.fnUntraced(function* () {
   ];
 
   yield* Effect.logError(message).pipe(withLogChannel(CHANNEL));
-  const selected = yield* announce(
-    vscodeUi.ask('error', message, { items: actions }),
-  );
+  const selected = yield* announce(vscodeUi.ask('error', message, actions));
   if (selected === 'Copy Command' && command) {
     yield* copyText(command).pipe(
       Effect.catch((error) =>
@@ -159,9 +154,11 @@ const presentCloneOutcome = Effect.fn('gitCommands.presentCloneOutcome')(
     if (notice.links.length === 0)
       return yield* vscodeUi.notify(notice.level, message);
     const picked = yield* announce(
-      vscodeUi.ask(notice.level, message, {
-        items: notice.links.map((link) => link.label),
-      }),
+      vscodeUi.ask(
+        notice.level,
+        message,
+        notice.links.map((link) => link.label),
+      ),
     );
     const link = notice.links.find(({ label }) => label === picked);
     if (link) yield* openUrl(link.url);
@@ -170,7 +167,7 @@ const presentCloneOutcome = Effect.fn('gitCommands.presentCloneOutcome')(
 );
 
 export const cloneOverleafProject = Effect.fn('cloneOverleafProject')(
-  function* () {
+  function* (roots: Pick<WorkspaceRoots, 'workspace'>) {
     const input = yield* promptInput(
       commandCatalogById['texra.cloneOverleafProject'].title,
       CLONE_COPY.projectPrompt,
@@ -183,9 +180,7 @@ export const cloneOverleafProject = Effect.fn('cloneOverleafProject')(
       return;
     }
 
-    // The session's workspace view names the clone target. The view is the
-    // one the command root provided; this depth only reads it.
-    const workspaceRoot = (yield* WorkspaceFs).root;
+    const workspaceRoot = roots.workspace;
     if (!workspaceRoot) {
       yield* showLoggedMessage('Open a project folder first.');
       return;

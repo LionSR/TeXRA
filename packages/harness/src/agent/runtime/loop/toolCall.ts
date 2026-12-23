@@ -24,7 +24,7 @@ import {
   type ToolResult,
 } from '@shared/schemas';
 import type { DraftBlob } from '@shared/session/historyTurns';
-import { readCause } from '@agent/runtime/causeReading';
+import { dieOfForeignInterrupt, readCause } from '@agent/runtime/causeReading';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
 import { consumedRow } from '@shared/session/runFacts';
 import { type RunHistoryDraft, type RunState } from '@shared/session/runState';
@@ -202,17 +202,15 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   // card, capped, never a row, refused once the call returned.
   let accepting = false;
   let streamed = 0;
-  const onToolOutput = (chunk: string): void => {
+  const onToolOutput = Effect.fnUntraced(function* (chunk: string) {
     if (!accepting) return;
     const text = appendHead('', chunk, STREAMED_OUTPUT_MAX - streamed);
     // A chunk cut short is the last one: a cut moved off a surrogate pair
     // stops one short of the cap, and the next chunk must not fill it.
     streamed =
       text.length < chunk.length ? STREAMED_OUTPUT_MAX : streamed + text.length;
-    if (text.length === 0) return;
-    const { logId: id } = fact;
-    log.publish(runId, { type: 'stream.chunk', id, text });
-  };
+    yield* log.streamText(runId, { id: fact.logId, text });
+  });
   // Its step's PreToolUse hooks, run before the chain decides.
   const pre =
     tool &&
@@ -268,6 +266,8 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
           }),
           Effect.provideService(RunCall, placed),
           Effect.provide(step.services),
+          // Inside the call's scope, so a script's calls end with it.
+          dieOfForeignInterrupt,
         ),
       ),
     );
@@ -276,18 +276,6 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
       result = invoked.value;
     } else {
       const failed = readCause(runId, invoked.cause);
-      if (failed.kind === 'interrupted')
-        // Keep a finalizer failure from the cancelled write beside the
-        // interrupt.
-        return yield* Effect.failCause(
-          Cause.fromReasons<never>(
-            invoked.cause.reasons.map((reason) =>
-              Cause.isFailReason(reason)
-                ? Cause.makeDieReason(reason.error)
-                : reason,
-            ),
-          ),
-        );
       if (failed.kind === 'refused') return yield* failed.rejection;
       if (failed.kind === 'defect') {
         const plugin = registered?.offer.plugin;
@@ -299,7 +287,7 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
       // The one writer of a failed call's text, whichever tool it was.
       result = failedCall(
         `${fact.toolName}: `,
-        failed.kind === 'error' ? failed.error : failed.defect,
+        failed.kind === 'error' ? failed.error : Cause.squash(invoked.cause),
       );
     }
   }
@@ -332,9 +320,8 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   // As the run history stores it: `consumedFollowUps` (own rows) and
   // `facts` dropped, `files` without their bytes.
   const stored = Schema.decodeUnknownSync(FinishedToolResultSchema)(valid);
-  // An executed call's PostToolUse hooks read the stored result; the
-  // follow-ups its result answers and its facts about the run commit too.
-  if (pre) yield* pre.after(stored);
+  // The follow-ups the result answers and its facts about the run commit
+  // with it.
   const answered = executedResult?.consumedFollowUps ?? [];
   yield* commit(
     call,
@@ -344,6 +331,9 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
     ],
     Effect.succeed(factRows(executedResult?.facts ?? [], runId)),
   );
+  // An executed call's PostToolUse hooks run once its result is stored: a
+  // stop that cuts a slow one keeps what the call did.
+  if (pre) yield* pre.after(stored);
 });
 
 /**

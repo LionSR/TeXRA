@@ -294,8 +294,8 @@ export const bearerHeaders = (token: string) => ({
 /**
  * The SDK client for one selected Responses deployment: no retries, no
  * ambient organization. A request names its token in its own headers
- * (`bearerHeaders`); the client's key is a fixed key's, for the Files API,
- * which only a fixed key reaches.
+ * (`bearerHeaders`); the client's own key serves the calls that set none:
+ * transcription and the WebSocket handshake.
  */
 export const openaiClient = (
   endpoint: string,

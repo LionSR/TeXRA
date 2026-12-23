@@ -41,7 +41,6 @@ import { CodingAgentName } from '@texra/tools/agentCli/externalAgents';
 import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 
 // Local imports - CLI
-import type { RunChatInit } from '@cli/chat/tui/runChatTui';
 import {
   CliUsageError,
   provideCliInvocation,
@@ -220,12 +219,11 @@ export const CLI_GLOBAL_FLAG_DESCRIPTORS = Completions.fromCommand(
 export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
   input: unknown = {},
 ) {
-  const cwd = Option.getOrUndefined(yield* Cwd);
   return {
     print: yield* Print,
     quiet: yield* Quiet,
     verbose: yield* Verbose,
-    cwd: cwd !== undefined && cwd.trim() !== '' ? cwd : undefined,
+    cwd: Option.getOrUndefined(yield* Cwd),
     outputFormat: Option.getOrUndefined(yield* OutputFormat),
     approvalPolicy:
       Predicate.hasProperty(input, 'approvalPolicy') &&
@@ -274,13 +272,20 @@ export const selectExitCode = (code: number) =>
   CliSelection.use((selection) => Ref.set(selection, code));
 
 /**
- * What a command's program finishes with: nothing, which is success, the
- * process exit code, or the chat session it hands the terminal to. The TUI
- * is not part of the program: `runChat` installs Ink, its own SIGINT/SIGTERM
- * pair and the teardown it owns, so it mounts after the program has finished
- * rather than inside a fiber of the runtime it outlives.
+ * An interactive session a command hands the terminal to (`chatSession`),
+ * which answers the process exit code. It is not part of the command's
+ * program: it owns its rendering, its SIGINT/SIGTERM pair and its teardown,
+ * so it mounts after the program has finished rather than inside a fiber of
+ * the runtime it outlives.
  */
-type CliCommandOutcome = number | void | { readonly chat: RunChatInit };
+export type TerminalSession = (
+  runtime: CliProcessRuntime,
+  context: CliContext,
+) => Promise<number>;
+
+/** What a command's program finishes with: nothing, which is success, the
+ *  process exit code, or the session it hands the terminal to. */
+type CliCommandOutcome = number | void | TerminalSession;
 
 /** The services a command's runtime serves by default. */
 type CliRuntimeServices = TexraProcessServices | CliPlatform;
@@ -324,8 +329,8 @@ function usageExit(error: CliUsageError): CliExitCode {
 }
 
 /**
- * Build the command's runtime, run `program` on it, mount the chat it names,
- * and dispose the runtime: the code it answers is the process exit code.
+ * Build the command's runtime, run `program` on it, mount the session it
+ * names, and dispose the runtime: the code it answers is the process exit code.
  * The command runs on its runtime from plain async code, never from inside
  * a default-runtime fiber: started from one, a headless run's Ctrl-C
  * shutdown drain never finished.
@@ -358,20 +363,20 @@ async function launchCliCommand<E, R extends CliRuntimeServices>(
   setLogSink(stderrDiagnosticSink(context.minimumLogLevel), { trusted: true });
   const { layer } = options;
   type Built =
-    | { readonly chat: true; readonly runtime: CliProcessRuntime }
+    | { readonly platform: true; readonly runtime: CliProcessRuntime }
     | {
-        readonly chat: false;
+        readonly platform: false;
         readonly runtime: ManagedRuntime.ManagedRuntime<R, never>;
       };
   const built = Result.try({
     try: (): Built =>
       layer === undefined
         ? {
-            chat: true,
+            platform: true,
             runtime: makeCliProcessRuntime(context, options.platform),
           }
         : {
-            chat: false,
+            platform: false,
             runtime: withForkFailureReporting(
               ManagedRuntime.make(layer(context)),
             ),
@@ -386,12 +391,9 @@ async function launchCliCommand<E, R extends CliRuntimeServices>(
     const outcome = exit.value;
     if (outcome === undefined) return CliExitCode.Success;
     if (typeof outcome === 'number') return outcome;
-    // The TUI mounts here, after the program has finished, on the runtime
-    // that program ran on: `runChat` owns Ink, its signals and its teardown.
-    // A command over its own layer has no platform to chat on.
-    if (!built.success.chat) return report(Cause.die(outcome));
-    const { runChat } = await import('@cli/chat/tui/runChatTui');
-    return await runChat(built.success.runtime, context, outcome.chat);
+    // A command over its own layer has no platform for a session.
+    if (!built.success.platform) return report(Cause.die(outcome));
+    return await outcome(built.success.runtime, context);
   } finally {
     // The command's one shutdown: its platform's sessions and project, then
     // the process services, the usage log drained.

@@ -3,9 +3,9 @@
  * model's documented reasoning controls and what the caller selected.
  *
  * llm-zoo records what each model accepts (`ModelConfig.reasoning`); this
- * module decides what to send. Every route and every agent (native, Claude
- * Code, Codex) goes through it, so the default, the handling of a level a
- * model lacks, and the report of what was changed are the same everywhere.
+ * module decides what to send. Every route goes through it, so the default,
+ * the handling of a level a model lacks, and the report of what was changed
+ * are the same everywhere.
  */
 import { Array as Arr, Order, Result, Schema } from 'effect';
 import {
@@ -44,7 +44,7 @@ export interface ReasoningChoice {
   /** The effort level to send; `null` sends none (the model has no effort control, or thinking is off without one). */
   readonly effort: ReasoningEffort | null;
   readonly mode: ReasoningMode | null;
-  /** Why `effort` is not the level asked for (explicitly or by default), for the run's log. */
+  /** Why `effort` is not the level asked for (explicitly or by default), for the caller's log. */
   readonly note?: string;
 }
 
@@ -63,8 +63,7 @@ const rank = (effort: ReasoningEffort) => EFFORT_SCALE.indexOf(effort);
  * The accepted level nearest to `wanted`; a tie goes to the higher level, so
  * a missing `medium` between `low` and `high` becomes `high`. Providers name
  * different levels, so a level chosen on one model is carried to another by
- * this rule: the run's own choice, and a picker moving a choice between
- * models.
+ * this rule.
  */
 export function nearestEffort(
   accepted: readonly ReasoningEffort[],
@@ -106,7 +105,7 @@ function snapped(
 
 /**
  * How long a persistent turn may run: the deadline a direct API request
- * states (`wire`), and the same span in milliseconds for an agent that
+ * states (`wire`), and the same span in milliseconds for a caller that
  * keeps the deadline itself.
  */
 export const PERSISTENT_DEADLINE = Object.freeze({
@@ -114,13 +113,14 @@ export const PERSISTENT_DEADLINE = Object.freeze({
   ms: 86_400_000,
 } as const);
 
-/** A ChatGPT plan uses the agent's deadline and instructions. Only a direct
- *  API request asks the provider for a clock and a deadline. */
-const agentKeepsDeadline = (route: ModelRoute | undefined): boolean =>
+/** On a ChatGPT plan the caller keeps the deadline and states it in its own
+ *  instructions. Only a direct API request asks the provider for a clock and
+ *  a deadline. */
+const callerKeepsDeadline = (route: ModelRoute | undefined): boolean =>
   route?.kind === 'session' && route.plan === 'chatgpt-subscription';
 
 /**
- * How long, in milliseconds, the agent itself lets a turn of `request` run
+ * How long, in milliseconds, the caller itself lets a turn of `request` run
  * on `route`: a persistent turn on a route whose provider keeps no deadline
  * for it. `undefined` when the provider keeps the deadline or the request
  * has none.
@@ -129,7 +129,7 @@ export const agentTurnLimit = (
   request: ReasoningRequest,
   route: ModelRoute,
 ): number | undefined =>
-  request.mode === 'persistent' && agentKeepsDeadline(route)
+  request.mode === 'persistent' && callerKeepsDeadline(route)
     ? PERSISTENT_DEADLINE.ms
     : undefined;
 
@@ -186,7 +186,7 @@ export function chooseReasoning(
     return Result.succeed({
       thinking: true,
       effort: null,
-      mode: agentKeepsDeadline(options.route) ? null : mode,
+      mode: callerKeepsDeadline(options.route) ? null : mode,
     });
   }
   const wanted = explicit ?? options.userEffort ?? DEFAULT_EFFORT;

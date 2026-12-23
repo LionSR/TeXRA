@@ -17,21 +17,21 @@ artifacts/
 # VitePress
 docs/.vitepress/cache/
 docs/.vitepress/dist/
-docs/.vitepress/.temp/core
+docs/.vitepress/.temp/
 # Generated at build time by `sync-content` (mirrors of root CHANGELOG.md / TERMS_OF_SERVICE.md)
 docs/changelog.md
 docs/changelog-0.x.md
 docs/terms.md
 docs/api/harness/
 docs/api/llm/
-
-resources/poster
-resources/poster-app
+# The API reference, written by `npm run docgen` when the SDK is packed and the
+# website is built.
+packages/harness/docs/api/
+packages/llm/docs/api/
 
 supabase/.temp
 supabase/migrations/
 
-slides/
 .texpadtmp
 
 .claude/projects
@@ -59,21 +59,11 @@ packages/desktop/extension/
 # Generated TypeScript compiler output
 out/
 
-
-errorLogs/
 # Playwright MCP debug artifacts
 .playwright-mcp/
 
 # The headless service bundle the extension ships (packages/extension/scripts/build-serve.mjs).
 packages/extension/serve/
-
-# Leftover @texra-ai/agent packaging smoke test: the agent package was
-# consolidated into packages/harness/src/agent. This directory holds only
-# generated output (dist/, node_modules/, example/agent.tgz). Runtime-only.
-# Spelled `/**` rather than `packages/agent/`: ripgrep matches the directory
-# form against every `agent/` directory when `packages` is the search path, so
-# `rg <pattern> packages` silently skipped packages/*/src/agent/.
-packages/agent/**
 
 # Real-model acceptance runs (`example:acceptance`): the session database a
 # run copies beside its text evidence stays local.

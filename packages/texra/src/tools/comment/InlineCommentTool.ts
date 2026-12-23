@@ -152,6 +152,8 @@ const addThread = Effect.fn('InlineCommentTool.addThread')(function* (
     endLine: endLine ?? line,
     body,
   });
+  if (!thread)
+    return yield* new ToolError('The editor opened no comment thread.');
   const summary = `Opened comment thread ${thread.threadId} at ${resolved.display}:${line}`;
   return executed(
     `${summary}\nThe user can reply or resolve it in the editor; read replies with the "list" command.`,

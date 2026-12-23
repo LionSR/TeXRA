@@ -7,6 +7,7 @@
  * from it; the structured-output tool builder shares it.
  */
 import {
+  Array as Arr,
   Iterable,
   type JsonSchema,
   Predicate,
@@ -46,8 +47,9 @@ function schemaLiteralValue(schema: JSONSchemaObject): unknown {
   if (Array.isArray(schema.enum) && schema.enum.length === 1) {
     return schema.enum[0];
   }
-  const members = schema.anyOf?.filter((member) => member.type !== 'null');
-  return members?.length === 1 ? schemaLiteralValue(members[0]) : undefined;
+  const [member, ...others] =
+    schema.anyOf?.filter(({ type }) => type !== 'null') ?? [];
+  return member && others.length === 0 ? schemaLiteralValue(member) : undefined;
 }
 
 /** A field's description, its value schema and whether it accepts `null`:
@@ -59,27 +61,22 @@ function splitField(schema: JSONSchemaObject): {
   readonly nullable: boolean;
 } {
   const { description, anyOf, ...rest } = schema;
-  const members = anyOf?.filter((member) => member.type !== 'null');
-  const acceptsNull = anyOf?.some((member) => member.type === 'null') ?? false;
+  if (anyOf === undefined && schema.type !== 'null')
+    return { description, shape: rest, nullable: false };
+  const [first, ...others] = anyOf?.filter(({ type }) => type !== 'null') ?? [];
   // An unused field on one branch can accept only null. Add null once
   // when combining the branches, alongside the other branch's value.
-  if (schema.type === 'null' || members?.length === 0)
+  if (first === undefined || schema.type === 'null')
     return { description, shape: { type: 'null' }, nullable: true };
-  if (members === undefined) {
+  const acceptsNull = anyOf?.some(({ type }) => type === 'null') ?? false;
+  if (others.length > 0) {
     return {
       description,
-      shape: anyOf ? { ...rest, anyOf } : rest,
-      nullable: false,
-    };
-  }
-  if (members.length > 1) {
-    return {
-      description,
-      shape: { ...rest, anyOf: members },
+      shape: { ...rest, anyOf: [first, ...others] },
       nullable: acceptsNull,
     };
   }
-  const { description: inner, ...member } = members[0];
+  const { description: inner, ...member } = first;
   return {
     description: description ?? inner,
     shape: { ...rest, ...member },
@@ -102,7 +99,9 @@ const nullable = (schema: JSONSchemaObject): JSONSchemaObject => ({
 function discriminatorOf(
   branches: readonly Record<string, JSONSchemaObject>[],
 ): { readonly name: string; readonly values: unknown[] } | undefined {
-  for (const name of Object.keys(branches[0])) {
+  const [first] = branches;
+  if (first === undefined) return undefined;
+  for (const name of Object.keys(first)) {
     const values = branches.map((properties) =>
       properties[name] === undefined
         ? undefined
@@ -138,7 +137,7 @@ function discriminatorOf(
  *   branch's struct ignores the keys it does not declare).
  */
 function flattenTopLevelUnion(schema: JSONSchemaObject): JSONSchemaObject {
-  if (schema.type === 'object') return schema;
+  if (schema.type === 'object') return plainObjectRoot(schema);
   const variants = schema.anyOf ?? schema.oneOf;
   if (
     variants === undefined ||
@@ -210,14 +209,14 @@ function flattenTopLevelUnion(schema: JSONSchemaObject): JSONSchemaObject {
           )
           .join(' | ') || undefined;
     } else {
-      const shapes = distinct(
+      const [shape, ...others] = distinct(
         copies
           .map(({ shape }) => shape)
           .filter((shape) => shape.type !== 'null'),
       );
-      if (shapes.length === 0)
+      if (shape === undefined)
         return { type: 'null', description: describe(copies) };
-      value = shapes.length === 1 ? shapes[0] : { anyOf: shapes };
+      value = others.length === 0 ? shape : { anyOf: [shape, ...others] };
       description = describe(copies);
     }
     // Optional here (another branch lacks it), or nullable as declared.
@@ -236,6 +235,75 @@ function flattenTopLevelUnion(schema: JSONSchemaObject): JSONSchemaObject {
   }
   if (schema.$defs !== undefined) flat.$defs = schema.$defs;
   return flat;
+}
+
+/** What a `$ref` into its own document names. */
+export const resolveRef = (root: unknown, ref: string): unknown =>
+  ref.startsWith('#/')
+    ? ref
+        .slice(2)
+        .split('/')
+        .reduce<unknown>(
+          (node, key) => (Predicate.isObject(node) ? node[key] : undefined),
+          root,
+        )
+    : undefined;
+
+/** An object schema's named fields and the ones it requires. */
+export const fieldsOf = (schema: Readonly<Record<string, unknown>>) => ({
+  properties: Predicate.isObject(schema.properties) ? schema.properties : {},
+  required: new Set(
+    Arr.isArray(schema.required)
+      ? schema.required.filter(Predicate.isString)
+      : [],
+  ),
+});
+
+/**
+ * An object root without the keywords those APIs reject beside it. A
+ * pre-built document writes "give `id` or `text`" as `anyOf: [{ required:
+ * ['id'] }, { required: ['text'] }]`: the fields its parts and branches add
+ * join the object's own, and its description says what the branches require.
+ * Its server validates the call against the whole schema.
+ */
+function plainObjectRoot(schema: JSONSchemaObject): JSONSchemaObject {
+  const { anyOf, oneOf, allOf, not: _not, enum: _enum, ...own } = schema;
+  const fields = (parts: unknown) =>
+    (Arr.isArray(parts) ? parts : []).map((part: unknown) => {
+      const target =
+        Predicate.isObject(part) && Predicate.isString(part.$ref)
+          ? resolveRef(schema, part.$ref)
+          : part;
+      return fieldsOf(Predicate.isObject(target) ? target : {});
+    });
+  const parts = [...fields(allOf), fieldsOf(own)];
+  const branches = fields(anyOf ?? oneOf);
+  const required = new Set(parts.flatMap((part) => [...part.required]));
+  const added = Map.groupBy(
+    branches.flatMap(({ properties }) => Object.entries(properties)),
+    ([name]) => name,
+  );
+  const choices = branches.map((branch) =>
+    [...branch.required].filter((name) => !required.has(name)),
+  );
+  const requires =
+    choices.length > 0 && choices.every((names) => names.length > 0)
+      ? `Requires ${choices.map((names) => names.join(' and ')).join(', or ')}.`
+      : undefined;
+  return {
+    ...own,
+    properties: Object.assign(
+      EffectRecord.fromIterableWith(added, ([name, copies]) => {
+        const shapes = distinct(copies.map(([, shape]) => shape));
+        return [name, shapes.length === 1 ? shapes[0] : { anyOf: shapes }];
+      }),
+      ...parts.map(({ properties }) => properties),
+    ),
+    ...(required.size > 0 ? { required: [...required] } : {}),
+    ...(requires === undefined
+      ? {}
+      : { description: [own.description, requires].filter(Boolean).join(' ') }),
+  };
 }
 
 /**
@@ -303,7 +371,7 @@ export function mapSubschemas(
       (SUBSCHEMA_KEYWORDS.list.has(keyword) ||
         SUBSCHEMA_KEYWORDS.one.has(keyword))
     )
-      return value.map((schema) => f(schema, keyword));
+      return value.map((schema: unknown) => f(schema, keyword));
     return SUBSCHEMA_KEYWORDS.one.has(keyword) ? f(value, keyword) : value;
   });
 }
@@ -340,7 +408,7 @@ function withArrayItems(node: unknown): unknown {
   if (![type].flat().includes('array')) return walked;
   // The legacy tuple form is `items: [...]`.
   const tuple = Array.isArray(items) ? items : prefixItems;
-  if (!Array.isArray(tuple)) return { items: {}, ...walked };
+  if (!Arr.isArray(tuple)) return { items: {}, ...walked };
   // A schema `items` beside `prefixItems` types the elements past the tuple.
   const tail = Predicate.isObject(items) ? [items] : [];
   const elements = distinct([...tuple, ...tail]);

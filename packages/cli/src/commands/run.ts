@@ -100,12 +100,7 @@ const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
       contextFiles,
       durable,
     }) {
-      const model = yield* selectCliRunModel(
-        context,
-        init.model,
-        'run',
-        services.roots,
-      );
+      const model = yield* selectCliRunModel(context, init.model, 'run');
       const launch = {
         model,
         inputFiles,
@@ -140,8 +135,7 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
 
   const agent = (yield* cliAgent(init.agent))?.launch(init.model);
   const model =
-    agent?.model ??
-    (yield* selectCliRunModel(context, init.model, 'chat', services.roots));
+    agent?.model ?? (yield* selectCliRunModel(context, init.model, 'chat'));
 
   return yield* withExpandedRunInputs(
     init.inputFiles,
@@ -197,7 +191,7 @@ const executeCliRun = Effect.fn('executeCliRun')(function* (
 
   yield* emitCliResult({
     json: result,
-    ndjson: { kind: 'agent-result', result },
+    ndjson: [{ kind: 'agent-result', result }],
     text: toolUseResultText(result),
   });
 

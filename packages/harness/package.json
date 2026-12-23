@@ -1,7 +1,7 @@
 {
   "name": "@texra-ai/worldline",
-  "version": "0.10.0",
-  "description": "Build agents that build agents: on any model, with every step saved. A TypeScript library in Effect.",
+  "version": "0.11.0",
+  "description": "Write long agent work as a program. Every step is saved, so a run can resume after a crash or be forked. A TypeScript library in Effect.",
   "keywords": [
     "agent",
     "llm",

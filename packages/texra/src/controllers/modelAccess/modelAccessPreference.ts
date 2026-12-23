@@ -9,10 +9,10 @@ import { Effect } from 'effect';
 
 // Local imports - harness and llm
 import {
+  type ConfigProvider,
   emitAppSignal,
   Secrets,
   Settings,
-  type SettingsStores,
 } from '@texra-ai/worldline/plugins';
 import { keyPlanOn } from '@texra-ai/worldline/host';
 import { isSubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
@@ -59,15 +59,15 @@ const planKeySet = (plan: CodingPlanSubscription) =>
  * the read: it is neither set nor missing.
  */
 export const readModelAccessStatus = Effect.fn('readModelAccessStatus')(
-  function* (stores: SettingsStores) {
+  function* (config: ConfigProvider) {
     const [subscriptions, codingPlanEntries] = yield* Effect.all(
       [
-        subscriptionAuthStatuses(stores),
+        subscriptionAuthStatuses(config),
         Effect.forEach(
           CODING_PLAN_SUBSCRIPTIONS,
           Effect.fnUntraced(function* (plan) {
             const keySet = yield* planKeySet(plan);
-            const on = yield* keyPlanOn(stores, plan.usageRoute);
+            const on = yield* keyPlanOn(config, plan.usageRoute);
             return [plan.usageRoute, { on, keySet }] as const;
           }),
           { concurrency: 'unbounded' },
@@ -105,14 +105,14 @@ const written = (enabled: boolean): ModelAccessPreferenceOutcome =>
  */
 export const setCodingPlanPreference = Effect.fn('setCodingPlanPreference')(
   function* (
-    stores: SettingsStores,
+    config: ConfigProvider,
     plan: CodingPlanSubscription,
     enabled: boolean,
   ) {
     if (enabled && !(yield* planKeySet(plan))) {
       return 'needs-key' satisfies ModelAccessPreferenceOutcome;
     }
-    yield* Settings.set(stores, plan.preference, enabled);
+    yield* Settings.set(config, plan.preference, enabled);
     yield* emitAppSignal('modelAccessChanged', undefined);
     return written(enabled);
   },
@@ -126,7 +126,7 @@ export const setCodingPlanPreference = Effect.fn('setCodingPlanPreference')(
  */
 export const setModelAccessPreference = Effect.fn('setModelAccessPreference')(
   function* (
-    stores: SettingsStores,
+    config: ConfigProvider,
     provider: ModelAccessProviderId,
     enabled: boolean,
   ) {
@@ -138,11 +138,11 @@ export const setModelAccessPreference = Effect.fn('setModelAccessPreference')(
       ) {
         return 'needs-sign-in' satisfies ModelAccessPreferenceOutcome;
       }
-      yield* subscription.setPreferSubscription(stores, enabled);
+      yield* subscription.setPreferSubscription(config, enabled);
       return written(enabled);
     }
     return yield* setCodingPlanPreference(
-      stores,
+      config,
       codingPlanForUsageRoute(provider),
       enabled,
     );

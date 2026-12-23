@@ -1,5 +1,13 @@
 // Third-party imports
-import { Effect, Predicate, Record, Result, Schema, Struct } from 'effect';
+import {
+  Array as Arr,
+  Effect,
+  Predicate,
+  Record,
+  Result,
+  Schema,
+  Struct,
+} from 'effect';
 
 // Local imports - canonical model contract
 import {
@@ -30,7 +38,7 @@ const snapshots = new WeakSet<ResolvedTurn>();
 function freeze(value: unknown): void {
   if (typeof value !== 'object' || value === null) return;
   if (Array.isArray(value)) {
-    for (const item of value) freeze(item);
+    value.forEach(freeze);
   } else if (Predicate.isObject(value)) {
     for (const key in value) if (Object.hasOwn(value, key)) freeze(value[key]);
   }
@@ -117,7 +125,7 @@ export function turnInputs<P extends ResolvedTurn['protocol'], Wire, Encoded>(
       const history = request?.messages;
       if (
         !previous ||
-        !Array.isArray(history) ||
+        !Arr.isArray(history) ||
         !Object.hasOwn(request, 'messages') ||
         previous.length > history.length
       )

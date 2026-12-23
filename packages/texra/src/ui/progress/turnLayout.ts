@@ -2,8 +2,8 @@
  * How the conversation groups a run's transcript for reading: a finished
  * turn's intermediate work stands behind one "Worked for …" line, leaving
  * the message, the edits it made and its answer, consecutive tool calls
- * read as one sentence, and a turn of several edits names the files it
- * changed. All are computed from the rows; which groups are open is the
+ * read as one sentence, and a turn of several file changes names the files
+ * it changed. All are computed from the rows; which groups are open is the
  * surface's.
  */
 import {
@@ -17,6 +17,7 @@ import {
 } from '@texra-ai/worldline/transcript';
 import type { TranscriptView } from '@texra-ai/worldline/schemas';
 import type { ToolRunClause, ToolRunCounts } from '@ui/copy/toolRun';
+import { fileChanges } from './fileChanges';
 
 export type DisplayRow = TranscriptRow & {
   readonly priorThoughts?: {
@@ -28,6 +29,7 @@ type Entry = TimelineEntry<DisplayRow>;
 type RowOf<K extends TranscriptRow['kind']> = TranscriptRow & { kind: K };
 /** A row a tool run holds: a call, a web search, or a thought between. */
 type RunRow = RowOf<'tool' | 'webSearch' | 'thinking'>;
+type RunEntry = { readonly kind: 'row'; readonly row: RunRow };
 
 /** Two or more consecutive finished calls, read as one sentence. */
 export interface ToolRunItem {
@@ -58,8 +60,9 @@ interface ChangedFile {
   readonly edits?: readonly NonNullable<ToolFileSection['hunks']>[];
 }
 
-/** The files a finished turn changed in two or more edits: what the edits'
- *  own rows show one at a time, by file. */
+/** The files a finished turn changed in two or more changes: its edits' rows
+ *  show them one at a time, and its writes and patches stand behind the
+ *  turn's work. */
 export interface ChangesItem {
   readonly kind: 'changes';
   /** The disclosure's key: the id of the message that opened the turn. */
@@ -82,30 +85,32 @@ function clauseOf(row: RowOf<'tool' | 'webSearch'>): ToolRunClause {
 const isEdit = (row: TranscriptRow): boolean =>
   row.kind === 'tool' && row.model.isEdit;
 
-/** The files `edits` changed, in first-edit order. A call that failed or
- *  was refused changed nothing. */
-function changedFiles(edits: readonly Entry[]): ChangedFile[] {
+/** The files `changes` left in place, in first-change order. */
+function changedFiles(
+  changes: Iterable<ReturnType<typeof fileChanges>[number]>,
+): ChangedFile[] {
   const files = new Map<string, ChangedFile['edits']>();
-  for (const entry of edits) {
-    if (entry.kind !== 'row' || entry.row.kind !== 'tool') continue;
-    const { status, sections } = entry.row.model;
-    const file = sections.find((section) => section.kind === 'file');
-    if (status !== 'completed' || !file) continue;
-    const earlier = files.has(file.path) ? files.get(file.path) : [];
-    files.set(file.path, earlier && file.hunks && [...earlier, file.hunks]);
+  for (const { path, deleted, hunks } of changes) {
+    if (deleted) {
+      files.delete(path);
+      continue;
+    }
+    const earlier = files.has(path) ? files.get(path) : [];
+    files.set(path, earlier && hunks && [...earlier, hunks]);
   }
   return Array.from(files, ([path, edits]) => ({ path, edits }));
 }
 
-/** A call still open keeps its own line, with its timer and live output,
- *  and an edit keeps its diff in view. */
-const joinsRun = (entry: Entry): entry is { kind: 'row'; row: RunRow } =>
+/** A call still open keeps its own line, with its timer and live output, an
+ *  edit keeps its diff in view, and a message to another agent its words. */
+const joinsRun = (entry: Entry): entry is RunEntry =>
   entry.kind === 'row' &&
   !isEdit(entry.row) &&
   (entry.row.kind === 'webSearch' ||
     (entry.row.kind === 'thinking' && !entry.row.streaming) ||
     (entry.row.kind === 'tool' &&
       entry.row.model.status !== 'in_progress' &&
+      entry.row.model.sent === undefined &&
       entry.row.model.userInstruction === undefined));
 
 /** Collapse each stretch of two or more calls into one run. */
@@ -113,45 +118,38 @@ export function groupToolRuns(
   entries: readonly Entry[],
 ): (Entry | ToolRunItem)[] {
   const items: (Entry | ToolRunItem)[] = [];
-  let i = 0;
-  while (i < entries.length) {
-    const first = entries[i];
-    if (!joinsRun(first)) {
-      items.push(first);
-      i++;
-      continue;
+  let stretch: RunEntry[] = [];
+  const endStretch = () => {
+    const rows = stretch.map(({ row }) => row);
+    const calls = rows.filter((row) => row.kind !== 'thinking');
+    const [first] = rows;
+    if (first && calls.length > 1) {
+      // A map keeps its keys in first-use order, the sentence's order.
+      const counts = new Map<ToolRunClause, number>();
+      for (const call of calls) {
+        const clause = clauseOf(call);
+        counts.set(clause, (counts.get(clause) ?? 0) + 1);
+      }
+      items.push({
+        kind: 'toolRun',
+        id: first.id,
+        rows,
+        counts: [...counts],
+        failed: calls.filter(
+          (call) => call.kind === 'tool' && call.model.status === 'failed',
+        ).length,
+      });
+    } else for (const entry of stretch) items.push(entry);
+    stretch = [];
+  };
+  for (const entry of entries) {
+    if (joinsRun(entry)) stretch.push(entry);
+    else {
+      endStretch();
+      items.push(entry);
     }
-    const start = i;
-    const rows: RunRow[] = [];
-    let calls = 0;
-    while (i < entries.length) {
-      const entry = entries[i];
-      if (!joinsRun(entry)) break;
-      rows.push(entry.row);
-      if (entry.row.kind !== 'thinking') calls++;
-      i++;
-    }
-    if (calls < 2) {
-      for (let j = start; j < i; j++) items.push(entries[j]);
-      continue;
-    }
-    // A map keeps its keys in first-use order, the sentence's order.
-    const counts = new Map<ToolRunClause, number>();
-    let failed = 0;
-    for (const row of rows) {
-      if (row.kind === 'thinking') continue;
-      const clause = clauseOf(row);
-      counts.set(clause, (counts.get(clause) ?? 0) + 1);
-      if (row.kind === 'tool' && row.model.status === 'failed') failed++;
-    }
-    items.push({
-      kind: 'toolRun',
-      id: first.row.id,
-      rows,
-      counts: [...counts],
-      failed,
-    });
   }
+  endStretch();
   return items;
 }
 
@@ -209,6 +207,12 @@ interface LayoutSource {
   readonly minimum: number;
 }
 
+/** A message and what followed it, up to the next message. */
+interface Turn {
+  readonly message: (Entry & { readonly row: RowOf<'user'> }) | undefined;
+  readonly entries: Entry[];
+}
+
 /** Update the list in place. A later message closes the preceding turn
  * for good, provided no earlier row or stage has changed. */
 export function updateTurnLayout(
@@ -249,11 +253,14 @@ export function updateTurnLayout(
   let firstStage = stages.length;
   let messages = 0;
   let keep = 0;
-  for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i];
+  for (let i = rows.length - 1, row = rows[i]; row; row = rows[--i]) {
     if (row.stageId !== undefined) pending.add(row.stageId);
-    while (firstStage > 0 && stages[firstStage - 1].seqNo >= row.seqNo)
-      pending.delete(stages[--firstStage].id);
+    for (
+      let opened = stages[firstStage - 1];
+      opened && opened.seqNo >= row.seqNo;
+      opened = stages[--firstStage - 1]
+    )
+      pending.delete(opened.id);
     if (row.kind !== 'user' || row.stageId !== undefined) continue;
     messages++;
     if (pending.size) continue;
@@ -271,30 +278,25 @@ export function updateTurnLayout(
   const turnStages = first ? stages.slice(firstStage) : stages;
   let grouped: DisplayRow[] | undefined;
   let stageIndex = 0;
-  for (let i = 0; i < turnRows.length; i++) {
-    const first = turnRows[i];
+  for (let i = 0, first = turnRows[i]; first; first = turnRows[++i]) {
     if (first.kind !== 'thinking' || turnRows[i + 1]?.kind !== 'thinking') {
       grouped?.push(first);
       continue;
     }
-    while (
-      stageIndex < turnStages.length &&
-      turnStages[stageIndex].seqNo <= first.seqNo
-    )
-      stageIndex++;
-    const boundary = turnStages[stageIndex]?.seqNo ?? Infinity;
+    let boundary = turnStages[stageIndex]?.seqNo ?? Infinity;
+    while (boundary <= first.seqNo)
+      boundary = turnStages[++stageIndex]?.seqNo ?? Infinity;
     const groupStart = i;
     let priorThoughts = '';
     let last = first;
     let streaming = first.streaming;
-    while (i + 1 < turnRows.length) {
-      const next = turnRows[i + 1];
-      if (
-        next.kind !== 'thinking' ||
-        next.stageId !== first.stageId ||
-        next.seqNo > boundary
-      )
-        break;
+    for (
+      let next = turnRows[i + 1];
+      next?.kind === 'thinking' &&
+      next.stageId === first.stageId &&
+      next.seqNo <= boundary;
+      next = turnRows[i + 1]
+    ) {
       priorThoughts += last.text.full.trim() + '\n\n';
       streaming ||= next.streaming;
       last = next;
@@ -310,69 +312,60 @@ export function updateTurnLayout(
     stages: turnStages,
   });
 
-  let index = 0;
-  while (index < timeline.length) {
-    // What precedes the first message has no turn to stand behind.
-    const first = timeline[index];
-    const message = isTurnStart(first) ? first : undefined;
-    if (message) {
-      layout.push(message);
-      index++;
-    }
-    const start = index;
+  // What precedes the first message has no turn to stand behind.
+  let turn: Turn = { message: undefined, entries: [] };
+  const turns = [turn];
+  for (const entry of timeline) {
+    if (isTurnStart(entry)) {
+      turn = { message: entry, entries: [] };
+      turns.push(turn);
+    } else turn.entries.push(entry);
+  }
+  const lastTurn = turn;
+  for (const { message, entries } of turns) {
+    if (message) layout.push(message);
     // Keep the last stretch of answers or errors and anything after it
     // (for example a Stop hook's warning) in view.
-    let outcome: number | undefined;
-    while (index < timeline.length && !isTurnStart(timeline[index])) {
-      if (
-        message &&
-        isOutcome(timeline[index]) &&
-        (index === start || !isOutcome(timeline[index - 1]))
-      )
-        outcome = index;
-      index++;
-    }
-    const end = outcome ?? index;
+    const outcome = message
+      ? entries.findLastIndex((entry, i) => {
+          const before = entries[i - 1];
+          return isOutcome(entry) && !(before && isOutcome(before));
+        })
+      : -1;
+    const worked = outcome < 0 ? entries : entries.slice(0, outcome);
+    const kept = outcome < 0 ? [] : entries.slice(outcome);
     // The last turn stays open while running or cut short before an answer.
-    if (
-      message &&
-      (index < timeline.length || (!running && outcome !== undefined))
-    ) {
-      const edits: Entry[] = [];
-      const behind: Entry[] = [];
-      let hasStages = false;
-      for (let i = start; i < end; i++) {
-        const entry = timeline[i];
-        if (entry.kind === 'row' && isEdit(entry.row)) edits.push(entry);
-        else {
-          hasStages ||= entry.kind === 'stage';
-          behind.push(entry);
-        }
-      }
-      if (behind.length > 0) {
-        const finishedAt =
-          outcome === undefined
-            ? endOf(timeline[end - 1])
-            : startOf(timeline[outcome]);
+    const superseded = entries !== lastTurn.entries;
+    if (message && (superseded || (!running && outcome >= 0))) {
+      const showsEdit = (entry: Entry) =>
+        entry.kind === 'row' && isEdit(entry.row);
+      const edits = worked.filter(showsEdit);
+      const behind = worked.filter((entry) => !showsEdit(entry));
+      const [answer] = kept;
+      const latest = worked.at(-1);
+      if (behind.length > 0 && latest) {
+        const finishedAt = answer ? startOf(answer) : endOf(latest);
         layout.push({
           kind: 'work',
           id: message.row.id,
           entries: behind,
-          hasStages,
+          hasStages: behind.some((entry) => entry.kind === 'stage'),
           durationMs: Math.max(0, finishedAt - message.row.timestamp),
         });
       }
       for (const edit of edits) layout.push(edit);
-      // One edit is already its own diff; several are also read by file.
-      if (edits.length > 1) {
-        const files = changedFiles(edits);
+      // One change is already its own row; several are also read by file.
+      const changes = worked.flatMap((entry) =>
+        entry.kind === 'row' ? fileChanges(entry.row) : [],
+      );
+      if (changes.length > 1) {
+        const files = changedFiles(changes);
         if (files.length > 0)
           layout.push({ kind: 'changes', id: message.row.id, files });
       }
     } else {
-      for (const item of groupToolRuns(timeline.slice(start, end)))
-        layout.push(item);
+      for (const item of groupToolRuns(worked)) layout.push(item);
     }
-    for (let i = end; i < index; i++) layout.push(timeline[i]);
+    for (const entry of kept) layout.push(entry);
   }
 }

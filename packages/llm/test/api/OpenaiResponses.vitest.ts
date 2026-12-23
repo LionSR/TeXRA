@@ -245,6 +245,40 @@ describe('native OpenAI Responses protocol', () => {
   );
 
   it.effect(
+    'does not repeat a response that reached its output limit inside a call',
+    () =>
+      Effect.gen(function* () {
+        const cut = {
+          ...CALLS[0],
+          status: 'incomplete',
+          arguments: '{"path":',
+        };
+        const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
+          response([
+            ...events([cut]).slice(0, -1),
+            {
+              type: 'response.incomplete',
+              response: snapshot([cut], {
+                status: 'incomplete',
+                incomplete_details: { reason: 'max_output_tokens' },
+                usage: { input_tokens: 5, output_tokens: 3, total_tokens: 8 },
+              }),
+            },
+          ]),
+        );
+        const model = yield* modelWith(fetch);
+        const turn = yield* model.prepareTurn(REQUEST);
+        assert(turn.mode === 'foreground');
+        const error = yield* Effect.flip(completedTurn(model.streamTurn(turn)));
+        expect(error).toMatchObject({
+          kind: 'provider-rejection',
+          retryable: false,
+          usage: { inputTokens: 5, outputTokens: 3 },
+        });
+      }),
+  );
+
+  it.effect(
     'rejects ambient header overrides and disables SDK diagnostic logging',
     () =>
       Effect.gen(function* () {
@@ -301,7 +335,7 @@ describe('native OpenAI Responses protocol', () => {
                 summary: REASONING.summary,
                 content: REASONING.content,
               },
-              CALLS[0],
+              ...CALLS.slice(0, 1),
             ],
             {
               usage: { input_tokens: 12, output_tokens: 3, total_tokens: 15 },
@@ -599,10 +633,11 @@ describe('native OpenAI Responses protocol', () => {
         const turn = yield* model.prepareTurn(REQUEST);
         assert(turn.mode === 'foreground');
         const result = yield* completedTurn(model.streamTurn(turn));
-        assert(result.usage !== null);
+        const priced = MODEL_CONFIGS['openai/gpt-6.1-sol'];
+        assert(result.usage !== null && priced);
         // gpt-6.1-sol: $2 input, $0.10 cached, $2.50 and $5 writes, $10 output.
         expect(
-          turnCost(MODEL_CONFIGS['openai/gpt-6.1-sol'], result.usage, {
+          turnCost(priced, result.usage, {
             route: 'api-key',
           }),
         ).toBeCloseTo(

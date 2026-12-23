@@ -2,7 +2,13 @@
  * The sections a tool states or its input describes, and what its output
  * adds to them. Only the latter changes as the call prints more text.
  */
-import { Option, Predicate, Record as EffectRecord, Schema } from 'effect';
+import {
+  Array as Arr,
+  Option,
+  Predicate,
+  Record as EffectRecord,
+  Schema,
+} from 'effect';
 import {
   AGENT_TOOL_NAME,
   DiffHunkSchema,
@@ -24,8 +30,10 @@ import {
 } from '@shared/toolUse';
 import {
   executionsAction,
+  executionsMessage,
   executionsPath,
   executionsSql,
+  type SentMessage,
 } from '@shared/tools/executionsDisplay';
 import {
   isEditLikeToolName,
@@ -143,7 +151,7 @@ function buildEditSections(
   // A file section labels every diff under it until the next file.
   // An unnamed edit reverts to the call's path or its fallback label.
   let labelledPath = filePath;
-  for (const raw of Array.isArray(input.edits) ? input.edits : [input]) {
+  for (const raw of Arr.isArray(input.edits) ? input.edits : [input]) {
     if (!Predicate.isObject(raw)) continue;
     const oldText = asString(raw.old_str) ?? asString(raw.old_string);
     const newText = asString(raw.new_str) ?? asString(raw.new_string);
@@ -182,9 +190,6 @@ function buildExecutionsSections(input: unknown): ToolSection[] {
     sections.push(textSection('Action:', `wait (timeout: ${timeout}s)`));
   } else if (action === 'kill') {
     sections.push(textSection('Action:', 'kill'));
-  } else if (action === 'send') {
-    const message = asString(input.message);
-    if (message !== undefined) sections.push(textSection('Message:', message));
   } else if (action === 'query') {
     const sql = executionsSql(input);
     if (sql !== undefined) sections.push(textSection('SQL:', sql));
@@ -408,9 +413,29 @@ export function inputSections(ctx: {
     };
   } else if (kind === 'script') {
     const code = Predicate.isObject(input) ? asString(input.code) : undefined;
-    if (code !== undefined)
-      return { kind, sections: [codeSection('', code, 'javascript')] };
+    if (code !== undefined && Predicate.isObject(input))
+      return {
+        kind,
+        sections: [
+          codeSection('', code, 'javascript'),
+          ...Object.entries(
+            Predicate.isObject(input.inputs) ? input.inputs : {},
+          ).flatMap(([name, text]) =>
+            typeof text === 'string'
+              ? [codeSection(`inputs.${name}:`, text, 'plaintext')]
+              : [],
+          ),
+        ],
+      };
   } else if (ctx.executions) {
+    // The header names the run it went to.
+    const sent = Predicate.isObject(input) && executionsMessage(input);
+    if (sent)
+      return {
+        kind: 'message',
+        sections: [textSection('Message:', sent.text)],
+        sent,
+      };
     const sections = buildExecutionsSections(input);
     if (sections.length) return { kind: 'executions', sections };
   } else if (DELEGATION_TOOLS.has(toolName) && Predicate.isObject(input)) {
@@ -439,17 +464,15 @@ type InputSections = { readonly sections: readonly ToolSection[] } & (
     }
   | { readonly kind: 'delegation'; readonly fallback: readonly ToolSection[] }
   | { readonly kind: 'edit'; readonly filePath: string }
+  | { readonly kind: 'message'; readonly sent: SentMessage }
 );
 
 /** How a matched builder's sections stand for the call's output:
- *  `rendered-by-sections` when they hold its text, `replaced-by-diff` when
- *  an applied edit's diff says what its confirmation would, and the file
- *  link the builder built (`read-link`, `write-link`) otherwise. */
-export type SectionsOutput =
-  | 'rendered-by-sections'
-  | 'replaced-by-diff'
-  | 'read-link'
-  | 'write-link';
+ *  `rendered-by-sections` when they hold its text, `withheld` when they say
+ *  it in another form (an applied edit's diff, the file a read links to, a
+ *  message sent), and `write-link` when a link stands for a bare
+ *  confirmation, which the output may say more than. */
+export type SectionsOutput = 'rendered-by-sections' | 'withheld' | 'write-link';
 
 export function dispatchSections(
   input: InputSections,
@@ -467,6 +490,7 @@ export function dispatchSections(
   if (kind === 'default') return { sections };
   if (kind === 'card')
     return { sections: withLineChanges(sections, result.parsed) };
+  if (kind === 'message') return { sections, output: 'withheld' };
 
   // MCP suppresses raw output even when another builder matched first.
   // For example, mcp:server/edit has a diff and suppresses raw output.
@@ -512,9 +536,8 @@ export function dispatchSections(
     sections = sections.filter((section) => section.kind !== 'diff');
   // An applied diff stands for its confirmation.
   if (holdsOutput) return { sections, output: 'rendered-by-sections' };
-  if (kind === 'edit' && !failed)
-    return { sections, output: 'replaced-by-diff' };
-  if (kind === 'read' || kind === 'write')
-    return { sections, output: `${kind}-link` };
+  if (kind === 'edit' && !failed) return { sections, output: 'withheld' };
+  if (kind === 'read') return { sections, output: 'withheld' };
+  if (kind === 'write') return { sections, output: 'write-link' };
   return { sections };
 }

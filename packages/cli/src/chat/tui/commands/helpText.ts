@@ -50,13 +50,14 @@ function keyboardSection(shiftEnterNewline: boolean): string {
     : '`Ctrl-J` inserts a newline';
   return [
     '**Keyboard**',
-    '- `Enter` sends · `Shift-Tab` queues for the end of the turn · ' + newline,
-    '- `↑`/`↓` browse input history · `Ctrl-R` searches history',
+    '- `Enter` sends; during a response the agent reads it at its next step · `Shift-Tab` holds it for the end of the turn · ' +
+      newline,
+    '- `↑` in an empty input takes back the newest queued message · `↓` steps through the next steps the agent offers, then earlier ones, and `Enter` sends the one shown · `↑`/`↓` browse input history · `Ctrl-R` searches history',
     // Generated from the editing keymap so this list can't drift from the
     // bindings that actually exist (see textInputBindings.ts).
     `- ${textInputEditingHelp()}`,
     '- `Esc` closes panels, returns to parent, or rejects an open prompt',
-    '- `Ctrl-C` stops the active response; press it twice to exit',
+    '- `Ctrl-C` stops the active response and takes back your queued messages; press it twice to exit',
     '- `Ctrl-T` opens the full output in a scrollable reader (PgUp/PgDn)',
     '- `Ctrl-O` opens script calls to inspect or skip',
     `- \`Tab\` ${AGENT_LIST.openHelp}`,
@@ -75,6 +76,5 @@ export function formatSlashCommandHelp(
   return [
     ...commandSections(commands),
     keyboardSection(shiftEnterNewline),
-    'Typing while a response is running queues a follow-up.',
   ].join('\n\n');
 }

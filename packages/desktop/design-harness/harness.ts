@@ -121,9 +121,7 @@ const scenes: Record<string, () => TemplateResult> = {
 };
 // shoot.mjs reads the scene list from here.
 document.documentElement.dataset.scenes = Object.keys(scenes).join(',');
-const scene =
-  new URLSearchParams(location.search).get('scene') ?? 'ext-session';
-render(
-  html`${style}${(scenes[scene] ?? scenes['ext-session'])()}`,
-  document.getElementById('app')!,
-);
+const name = new URLSearchParams(location.search).get('scene') ?? 'ext-session';
+const scene = scenes[name];
+if (!scene) throw new Error(`No scene is named ${name}.`);
+render(html`${style}${scene()}`, document.getElementById('app')!);

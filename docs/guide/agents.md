@@ -1,12 +1,12 @@
 # Agents
 
-Describe the problem to one assistant. It starts other agents, on different models, and checks what they return.
+Use more than one agent to work from several sides at once. Each can run on a different [subscription](./models.md).
 
 ```text
-Check every derivation in the appendices. Use one agent per appendix, and a second agent to recheck anything the first one flags.
+Try to prove Conjecture 2 with GPT, and to refute it with Grok. Have Claude Code test small cases. Then have each one look for the mistake in the others' work.
 ```
 
-<AppShot name="script" :beats="4" alt="The app running a script that starts three independent proofs, then has another model look for gaps." />
+<AppShot name="script" :beats="4" alt="One conjecture in the app: GPT tries to prove it, Grok to refute it, Claude Code tests small cases, and Grok finds the gap in GPT's proof." />
 
 You do not have to ask for agents. The assistant starts them when the work divides into parts. Select one to read its work.
 
@@ -20,7 +20,7 @@ Work on this conjecture with six groups: literature, two different proof strateg
 
 <AppShot name="society" :beats="5" :width="1240" :height="690" alt="One task in TeXRA, with groups of agents that started agents of their own." />
 
-Each group can use a different model. [Set a spending cap](#spending-limits) first.
+Each group can use a different subscription, and one script can start up to 1,000 agents. With API keys, [set a spending cap](#spending-limits) first. A subscription stops at its own limit.
 
 ## Long tasks
 
@@ -52,7 +52,7 @@ return reports.map((report) => report.response);
 
 ::: details What a script can call
 
-- `subagent(prompt, options)` starts an agent with the `system` text and `tools` you see here.
+- `subagent(prompt, options)` starts an agent with the `system` text and `tools` you see here. The agent goes by its `label`, or by a star's name such as Vega if it has none.
 - `self(prompt, options)` runs the assistant again. It knows the conversation, unless you pass `fork: false`.
 - `program(name, options)` starts a [program](#programs).
 - `tools.<name>(args)` calls any other tool the assistant has.
@@ -125,7 +125,7 @@ Under **Auto-approve**, the default, Codex has full access to your machine and A
 
 **OpenAI Codex**
 
-Install with `npm install -g @openai/codex`, or `brew install codex` on macOS.
+Install with `npm install -g @openai/codex`, or `brew install --cask codex` on macOS.
 On Windows, use OpenAI's installer:
 
 ```powershell
@@ -143,7 +143,8 @@ texra chat --agent codex
 
 Install with `npm install -g @anthropic-ai/claude-code`,
 `brew install --cask claude-code` on macOS, or
-`winget install Anthropic.ClaudeCode` on Windows. Sign in with `claude login`.
+`winget install Anthropic.ClaudeCode` on Windows. TeXRA needs version 2.1.326 or
+later: run `claude update` if yours is older. Sign in with `claude auth login`.
 Without a sign-in, it uses an Anthropic API key from your environment or from
 TeXRA.
 
@@ -182,5 +183,11 @@ On Windows, use these commands and not npm, which leaves wrapper scripts that Te
 The assistant also asks you before it delegates to one.
 
 :::
+
+### Conversations that message each other
+
+Any conversation can message another one, whichever agent runs each: ask Claude Code to "send this to the Codex session and use its answer". The message wakes an idle conversation, and a coding agent's answer comes back on its own.
+
+It works between all projects open in TeXRA. A conversation can see the titles and status of tasks in your other open projects, not their contents, and TeXRA asks you before each message to another project, also under **Auto-approve**. The answer comes back without asking again.
 
 To let a coding agent manage all your projects, choose it in [Bot](./desktop.md#bot), or run `texra chat --bot --agent codex`.

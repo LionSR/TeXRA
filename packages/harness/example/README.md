@@ -1,6 +1,6 @@
 # Examples
 
-Fourteen complete programs you can run without an API key. Each one gets its model answers from a script, so it costs nothing and gives the same result every time.
+Thirteen complete programs you can run without an API key. Each one gets its model answers from a script, so it costs nothing and gives the same result every time.
 
 ```bash
 git clone https://github.com/LionSR/TeXRA.git && cd TeXRA

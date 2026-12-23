@@ -15,7 +15,7 @@ import {
 } from 'effect';
 
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   Database,
   type DatabaseOpenFailed,
@@ -23,7 +23,7 @@ import {
 } from '@shared/session/database';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
-  earliestNoteDue,
+  continuesAt,
   isHeld,
   requireRun,
   runStatusKey,
@@ -39,7 +39,6 @@ import { projectStores } from './projectDatabase';
 import { cannotOpen } from './storeAside';
 import { requiredRead } from './sessionViewLayer';
 import { listSessions } from './sessionLayer';
-import { SessionWorkspace } from './sessionWorkspace';
 
 const CHANNEL = 'sessionView';
 
@@ -95,11 +94,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
           const database = Option.isSome(current)
             ? current.value
             : Context.get(
-                yield* Layer.build(
-                  databaseLayer('existing').pipe(
-                    Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
-                  ),
-                ),
+                yield* Layer.build(databaseLayer('existing', storage)),
                 Database,
               );
           const rows = yield* requiredRead(
@@ -131,7 +126,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
       const run = requireRun(view.listing, id);
       const live = isHeld(run);
       if (live) remaining -= 1;
-      const noteDue = earliestNoteDue(run);
+      const due = continuesAt(run);
       runs.push({
         workspace,
         historyId: view.historyId,
@@ -141,7 +136,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
         statusKey: runStatusKey(run),
         launchedAt: run.launchedAt,
         live,
-        ...(noteDue !== undefined && { noteDue }),
+        ...(due !== undefined && { continuesAt: due }),
       });
     }
   }

@@ -50,7 +50,11 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { type LocalSession, Sessions } from '@texra-ai/worldline';
-import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
+import {
+  continuesAt,
+  runViewOf,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -59,11 +63,10 @@ import {
   withLogChannel,
   AppState,
   GlobalValues,
-  StateStores,
 } from '@texra-ai/worldline/plugins';
 import {
   openGlobalConfig,
-  continueWakeHolders,
+  continueWaiting,
   openLocalSession,
   openProjectRoots,
   type ProjectOpenError,
@@ -129,7 +132,8 @@ type ServeExit = 'stopped' | 'drained' | 'idle';
 interface ServeOptions {
   /** The storage root every project's store sits under. */
   readonly storageRoot: string;
-  /** Exit after this long with no client and no task at work. */
+  /** How long a project nothing holds stays open, and how long the service
+   *  then stays with no project open and no task starting. */
   readonly idleAfter: Duration.Input;
   /** The host's own stop (a signal): ends the run as a `stop` would. */
   readonly shutdown: Deferred.Deferred<void>;
@@ -152,11 +156,11 @@ const openProjects = Effect.fn('server.openProjects')(function* (
 ) {
   // The process's sessions, which each project's session is opened through.
   const sessions = yield* Sessions;
+  // The service has no window: what a config open finds is in its log.
+  const logged = () => Effect.void;
   // The windows and the CLI write these files while the service runs: a
   // store's read serves what they hold now, so a setting changed in any
   // client reaches the next task and the next turn.
-  // The service has no window: what a config open finds is in its log.
-  const logged = () => Effect.void;
   const globalConfig = yield* openGlobalConfig(storageRoot, logged);
   // What opening a project reads, captured once: `open` is called from
   // handlers that hold no process context of their own. Exactly these
@@ -168,14 +172,9 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     ChildProcessSpawner,
     FileSystem.FileSystem,
     Path.Path,
-    StateStores,
   )(
     yield* Effect.context<
-      | AppState
-      | ChildProcessSpawner
-      | FileSystem.FileSystem
-      | Path.Path
-      | StateStores
+      AppState | ChildProcessSpawner | FileSystem.FileSystem | Path.Path
     >(),
   );
   const active = yield* SubscriptionRef.make<
@@ -195,9 +194,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     | ChildProcessSpawner
     | FileSystem.FileSystem
     | Path.Path
-    | StateStores
   > {
-    const projectScope = yield* Effect.scope;
     // A project still opening at the idle deadline keeps the service
     // alive. Closing its scope, even after a failed open, releases its
     // place and all claims on its conversations.
@@ -209,28 +206,24 @@ const openProjects = Effect.fn('server.openProjects')(function* (
           open.filter((entry) => entry !== owners),
         ),
     );
-    // The service is the process that holds each project's state.
     const roots = yield* openProjectRoots(
       storageRoot,
       root,
       globalConfig,
-      undefined,
       logged,
-    ).pipe(Scope.provide(projectScope));
+    );
     // A project store is held by one process, and one service serves a
     // storage root at a time (the client that replaces a service waits for
     // its exit), so a held store is another process's to answer for. The
-    // session closes as the project is released, before its roots
-    // (registered after them, so released first); the service's exit
-    // closes every session ahead of that (`serve`'s close of the sessions).
+    // session closes as the project is released; the service's exit closes
+    // every session ahead of that (`serve`'s close of the sessions).
     const session = yield* openLocalSession(sessions, roots);
-    yield* continueWakeHolders(session);
+    yield* continueWaiting(session);
     // A run at work holds the project through a lease of the project's
-    // own, and so does a run waiting with input still queued: a note it
-    // wrote itself for a later time (`wake`), which only its reader here
-    // delivers when due. A run waiting with nothing queued holds nothing:
-    // the service's close stops it, resumable. The entry exists inside its
-    // own lookup's scope.
+    // own, and so does a run waiting with input still queued or due to
+    // continue by itself (`continuesAt`), which only its loop here does. Any
+    // other waiting run holds nothing: the service's close stops it,
+    // resumable. The entry exists inside its own lookup's scope.
     const held = RcMap.get(projects, root).pipe(
       Effect.orDie,
       Effect.andThen(Effect.never),
@@ -246,7 +239,9 @@ const openProjects = Effect.fn('server.openProjects')(function* (
             // A launch counts even before the listing shows it.
             const run = runViewOf(listing, id);
             return (
-              run?.standing.kind !== 'waiting' || run.queuedFollowUps.length > 0
+              run?.standing.kind !== 'waiting' ||
+              run.queuedFollowUps.length > 0 ||
+              continuesAt(run) !== undefined
             );
           }),
         ),
@@ -438,6 +433,9 @@ export const serve = Effect.fn('server.serve')(function* (
   if (holder !== null)
     return yield* new ServiceAlreadyRunning({ info: holder });
   yield* Effect.addFinalizer(() => release);
+  // Tells whoever spawned this process, and still runs, that it listens
+  // (`spawnService`).
+  if (process.connected) process.disconnect();
   yield* Effect.logInfo(
     `TeXRA service ${BUILD_VERSION} listening on ${socket}`,
   ).pipe(withLogChannel(CHANNEL));

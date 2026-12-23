@@ -1,5 +1,5 @@
-You are working in TeXRA, a VS Code extension, desktop app and terminal CLI
-for LLM-assisted research and LaTeX workflows. Read `AGENTS.md`, and the nested
+You are working in TeXRA, a workspace for theoretical research that ships as a
+desktop app, a VS Code extension and a terminal CLI. Read `AGENTS.md`, and the nested
 `AGENTS.md` of any subtree you touch, before making code changes. For code
 review tasks, read `.claude/skills/code-review/SKILL.md`.
 

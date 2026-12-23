@@ -1,7 +1,8 @@
 /**
  * The host editor's capabilities TeXRA's tools use: a file's diagnostics, an
- * inline criticism, comment threads, and a PDF in the host's viewer, read by
- * a session's storage root. A composition's reading is its window table's
+ * inline criticism, comment threads, a PDF in the host's viewer and a page
+ * drawn, read by a session's storage root. A composition's reading is its
+ * window table's
  * (`makeWindowTable`): what the project's attached windows offer, routed to
  * the one focused last. The same reading serves the harness's
  * `HostCapabilities`, one capability per offered member, so a tool that
@@ -18,30 +19,8 @@ import {
   CriticismConfidenceSchema,
   CriticismSeveritySchema,
 } from '@texra/latex/criticismParser';
+import type { PageLook, PageReport } from '@texra/shared/session/livePage';
 import { DiagnosticCommandSchema } from '@texra/tools/diagnosticFormatting';
-
-/**
- * The host could not read a file's diagnostics. The message says why: the
- * LaTeX build the read triggers faulted, the host's diagnostics collection
- * threw, or, for a service window, it closed before answering or did not
- * answer in time.
- */
-export class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
-  'DiagnosticsReadFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
-/** The host's viewer refused a PDF the tool had already located on disk. */
-export class PdfOpenFailed extends Schema.TaggedError<PdfOpenFailed>()(
-  'PdfOpenFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
 
 /** A resolved path and the report to prepare before answering the service. */
 export const DiagnosticReadSchema = Schema.Struct({
@@ -112,12 +91,13 @@ type Coordinate = (
 export interface EditorCapabilities {
   /** Inspect or direct work in other projects of this window. */
   readonly coordinate?: Coordinate;
-  /** Use the connected member's Slack access. */
-  readonly slack?: Coordinate;
+  /** Whether `coordinate` also takes requests that use the connected
+   *  member's Slack access. */
+  readonly slack?: true;
   /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
     request: DiagnosticRead,
-  ) => Effect.Effect<string, DiagnosticsReadFailed>;
+  ) => Effect.Effect<string, Error>;
   /** Add one critique; false where inline criticism is off. */
   readonly addCriticism?: (
     entry: ManualCriticismEntry,
@@ -131,7 +111,10 @@ export interface EditorCapabilities {
   readonly openPdf?: (request: {
     readonly path: string;
     readonly preserveFocus: boolean;
-  }) => Effect.Effect<void, PdfOpenFailed>;
+  }) => Effect.Effect<void, Error>;
+  /** Draw a page of the project as a live view would, out of sight, or look
+   *  at the copy on the person's screen. */
+  readonly drawPage?: (look: PageLook) => Effect.Effect<PageReport, Error>;
 }
 
 /** The host capabilities an editor serves (`HostCapabilities`): its
@@ -157,17 +140,16 @@ export interface EditorRegistry extends EditorHostShape {
   readonly of: (storage: string) => ReadonlySet<string>;
 }
 
-/** The members of a host-capability record it offers: the keys whose value
- *  the host left defined. */
-const offeredMembers = <R extends object>(record: R): string[] =>
-  Object.entries(record).flatMap(([member, value]) =>
-    value === undefined ? [] : [member],
-  );
-
-/** The registry over `at`, whose offered members are its capabilities. */
+/** The registry over `at`: a storage root's capabilities are the members the
+ *  host left defined. */
 export const editorRegistry = (
   at: (storage: string) => EditorCapabilities,
 ): EditorRegistry => ({
   at,
-  of: (storage) => new Set(offeredMembers(at(storage))),
+  of: (storage) =>
+    new Set(
+      Object.entries(at(storage)).flatMap(([member, value]) =>
+        value === undefined ? [] : [member],
+      ),
+    ),
 });

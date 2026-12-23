@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 # A pull request and a push run only what is cheap and static: lint and the
-# invariants, the docs checks, typecheck + formatting and a compile of the
+# invariants, the guidance check, typecheck + formatting and a compile of the
 # extension. Nothing here runs a test suite, launches an app or needs a macOS
 # or Windows runner. Every suite (the kernel shards on Linux and Windows, both
 # hosts' e2e, the packed example, the VSIX package) and the Effect language
@@ -70,8 +70,8 @@ jobs:
           fi
 
   # The static gate is `npm run gate` (package.json): lint and the
-  # invariants, the docs checks, typecheck + formatting. CI runs the three
-  # groups as parallel jobs (the docs group ungated, see `guidance-refs`),
+  # invariants, the guidance check, typecheck + formatting. CI runs the three
+  # groups as parallel jobs (the guidance group ungated, see `guidance-refs`),
   # and a local `npm run gate` reproduces exactly what these jobs enforce.
   # The Effect language service's diagnostics (`npm run gate:effect`) run in
   # `nightly.yml`.
@@ -134,10 +134,8 @@ jobs:
       - name: Setup workspace
         uses: ./.github/actions/setup-workspace
 
-      # React Compiler smoke, formatting, then every tsconfig. Formatting
-      # remains a CI gate instead of an auto-committing workflow: the
-      # pre-commit hook formats staged files locally, avoiding a bot push and
-      # its token, retrigger, cancellation, and branch-race complexity.
+      # Formatting is a check here, not an auto-committing workflow: the
+      # pre-commit hook formats staged files locally, which needs no bot push.
       - name: Check types and formatting
         run: pnpm run gate:typecheck
 
@@ -146,8 +144,8 @@ jobs:
     # Deliberately ungated: this is the one check that must run on BOTH sides
     # of the docs/code split. A guidance-only PR (code=false) skips the static jobs,
     # and that is exactly the PR most likely to introduce a stale path; a
-    # code-only PR can break the prose by renaming what it cites. Every
-    # script here imports only Node built-ins, so this job installs nothing.
+    # code-only PR can break the prose by renaming what it cites. The script
+    # imports only Node built-ins, so this job installs nothing.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -163,12 +161,7 @@ jobs:
           node-version: '22'
           package-manager-cache: false
 
-      # `gate:docs`: guidance paths resolve; no note in `.agents/docs/proposed/`
-      # declares itself shipped (an agent would read it as a live
-      # direction); every docs-root file is classified (an unclassified one
-      # can freeze the texra.ai deploy, and `docs:build`, which also checks
-      # it, is gated off on code-only PRs and pushes to main).
-      - name: Check guidance, proposals and the docs root
+      - name: Check that the paths guidance cites exist
         run: npm run gate:docs
 
   compile:
@@ -242,7 +235,7 @@ jobs:
         # `needs` above is the one list of jobs. Every job that ran must have
         # succeeded; a skip passes unless the event requires the job:
         # - always: change detection (if it fails, everything skips) and the
-        #   ungated docs checks;
+        #   ungated guidance check;
         # - a code change: the static jobs and the compile;
         # - a docs-only PR: the docs build, which gates in their place.
         run: |

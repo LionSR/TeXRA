@@ -17,18 +17,11 @@ import {
   type SessionRowDraft,
 } from '@shared/schemas';
 import type {
-  StreamChunkEvent,
-  StreamEndEvent,
-  StreamStartEvent,
-} from './agentEvent';
-import type {
-  RunChanged,
   DatabaseAggregateClosed,
   DatabaseReadFailed,
   DatabaseWriteFailed,
 } from './database';
-import type { LiveText } from './liveText';
-import type { RowOf } from './runRowsShape';
+import type { LiveText, StreamedText } from './liveText';
 import type { RunStateRowType } from './runState';
 import type { WithBlobs } from './historyTurns';
 
@@ -52,6 +45,7 @@ export function noticeOf(row: DisplayRow) {
       runId: row.aggregateId,
       edits: row.result.edits,
     };
+  return undefined;
 }
 
 /** Display rows or notices in commit order. `through` is the last commit
@@ -91,7 +85,7 @@ export type Alongside = Effect.Effect<
 /** One ordered append to the log, as the publisher hands it to a job: a
  *  savepoint of the job's one transaction. A row that is part of a run's
  *  state goes through `runStateAppend` instead, which only the run's cell
- *  (`RunCell.append`) and the session's requests hold. */
+ *  (`RunCell.append`), a run's end and the session's requests hold. */
 export type Append = (
   events: readonly NonStateDraft[],
 ) => Effect.Effect<
@@ -129,30 +123,17 @@ export class SessionEvents extends Context.Service<
       { readonly value: A; readonly through: CommitOrdinal | null },
       E | DatabaseWriteFailed
     >;
-    /** Run one job synchronously and return: the door for a producer with
-     *  no fiber to wait on (a trace sink, a follow-up's acceptance). The job
-     *  has committed, or failed, when the call returns. A refused append is
-     *  never retried: the job hears it, `failed` hears the job's own
-     *  failure (a run's trace keeps either for the run's end, the session
-     *  log's `lost`), and the publisher logs it. A job given after the
-     *  publisher closed goes nowhere, and says so. */
-    readonly detach: (
-      job: (
-        append: Append,
-      ) => Effect.Effect<
-        unknown,
-        DatabaseAggregateClosed | DatabaseReadFailed | DatabaseWriteFailed
-      >,
-      failed?: (error: unknown) => void,
-    ) => void;
-    /** Apply one event of a stream to the session's live text, now: the
-     *  synchronous door beside {@link detach} for what is never a row. The
-     *  text a row finishes is dropped as the job that commits the row
-     *  publishes it, so nothing but this and a commit changes it. */
+    /** Append to the text a row of `runId` shows while it is open, which is
+     *  never stored. The text a row finishes is dropped as the job that
+     *  commits the row publishes it, so only this, {@link endStream} and a
+     *  commit change it. */
     readonly streamText: (
       runId: RunId,
-      event: StreamStartEvent | StreamChunkEvent | StreamEndEvent,
-    ) => void;
+      text: StreamedText,
+    ) => Effect.Effect<void>;
+    /** End the stream on row `id`, which nothing will fill: its row closes
+     *  on the text it streamed. */
+    readonly endStream: (runId: RunId, id: string) => Effect.Effect<void>;
     /** The live text as of now: the text of every row still open. A reader
      *  reads it in the step that reads {@link recentRows}, so the rows it is
      *  handed are the ones that text already left. */
@@ -161,10 +142,13 @@ export class SessionEvents extends Context.Service<
      *  launch here holds and the requests their calls wait on a person for.
      *  Each has one writer, which holds the fact and states it whole. */
     readonly local: () => LocalSnapshot;
-    /** Replace the parts of {@link local} that `part` names, now. A writer
+    /** Replace the parts of {@link local} that `part` names, read in the same
+     *  step, so of two writes the later never states an older fact. A writer
      *  that states a fact before it commits the rows the fact is about has
      *  it read before those rows. */
-    readonly setLocal: (part: Partial<LocalSnapshot>) => void;
+    readonly setLocal: (
+      part: () => Partial<LocalSnapshot>,
+    ) => Effect.Effect<void>;
     /** The head at subscription, then after changes the reader needs. A
      *  session's writer waits for each commit. A window follows the
      *  listing, local state and its selected runs. A run reads only the
@@ -183,16 +167,6 @@ export class SessionEvents extends Context.Service<
             readonly kind: 'input' | 'lifecycle' | 'transcript';
           },
     ) => Stream.Stream<CommitOrdinal>;
-    /** Remove a run and its dependents. If a new notice arrived since
-     *  the caller checked, return undefined without writing anything. */
-    readonly removeRun: (
-      id: RunId,
-      expectedStartCommit: CommitOrdinal,
-      noticesThrough: CommitOrdinal,
-    ) => Effect.Effect<
-      RowOf<'run.removed'> | undefined,
-      DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
-    >;
     /** Close the session events: no publication is taken after it, and
      *  each reader of {@link changed} and {@link eventBatches} ends after one
      *  more step. Nothing is left to wait for, every job having finished in

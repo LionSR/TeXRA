@@ -8,16 +8,23 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, FileSystem, Result, Schema } from 'effect';
+import {
+  Clock,
+  Duration,
+  Effect,
+  FileSystem,
+  Option,
+  Result,
+  Schema,
+} from 'effect';
 import {
   OWN_PROGRAM_PREFIX,
   SkillNameSchema,
   type InstalledPlugin,
 } from '@shared/schemas';
+import { isPathWithin } from '@utils/core/pathCore';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
 import { expandHome, readHomeDirectory } from '@utils/system/platformPaths';
-
-// Local imports - shared contracts
 
 // Local imports - plugin install record, reading and git
 import {
@@ -25,7 +32,6 @@ import {
   namedInstalled,
   readInstalled,
   updateInstalled,
-  type PluginEnv,
 } from './installRecord';
 import {
   githubCloneUrl,
@@ -46,6 +52,7 @@ import {
   ioError,
   PluginError,
   PluginRequestError,
+  readInstalledPlugin,
   readPlugin,
 } from './pluginManifest';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -57,22 +64,29 @@ export type PluginOrigin =
 
 /** Each fetched plugin lives in `<name>/` here. `<global storage>/plugins`
  *  holds an earlier build's checkouts and is left alone. */
-const pluginsDir = ({ globalStorage }: Pick<PluginEnv, 'globalStorage'>) =>
+const pluginsDir = (globalStorage: string) =>
   path.join(globalStorage, 'installed-plugins');
 
-/** The managed directory a fetched plugin named `name` lives in. */
-const managedDir = (env: Pick<PluginEnv, 'globalStorage'>, name: string) =>
-  path.join(pluginsDir(env), name);
+/** The managed directory of the fetched plugin named `name`: one checkout
+ *  per commit, each in a directory named for it. An update moves none to
+ *  another commit, since an open step runs the hooks and servers of the one
+ *  it opened with. */
+const managedDir = (globalStorage: string, name: string) =>
+  path.join(pluginsDir(globalStorage), name);
+
+/** How long a replaced checkout is kept for the steps, of any process, that
+ *  may still run from it. */
+const REPLACED_KEPT_MS = Duration.toMillis('1 week');
 
 /** Where the processes over `globalStorage` copy the native code they load
  *  (`@tools/nativePlugins`): beside the managed plugins, under a name no
  *  plugin has. */
 export const nativeCopiesDir = (globalStorage: string) =>
-  path.join(pluginsDir({ globalStorage }), '.native');
+  path.join(pluginsDir(globalStorage), '.native');
 
 // Remote transports only: a local repository is installed by its path, so a
 // marketplace cannot name `file://` to copy another checkout on this machine.
-const GIT_URL = /^(?:(?:https?|ssh|git):\/\/|[\w.-]+@[\w.-]+:)/;
+const GIT_URL = /^(?:(?:https|ssh|git):\/\/|[\w.-]+@[\w.-]+:)/;
 /** A ref git takes as a plain name: no leading dash, no option smuggling. */
 const SAFE_REF = /^[\w][\w./-]*$/;
 
@@ -147,7 +161,7 @@ const cleanupDir = (dir: string) =>
   );
 
 interface InstallRun {
-  readonly env: PluginEnv;
+  readonly globalStorage: string;
   /** Names claimed earlier in this install. */
   readonly taken: Set<string>;
   /** Managed directories this install created, removed if it fails. */
@@ -215,18 +229,19 @@ const installFromRoot = Effect.fn('installFromRoot')(function* (
     if (origin.kind === 'git') {
       // Each fetched plugin gets its own managed copy of the checkout, so
       // update and remove act on one plugin without touching another.
-      const dest = managedDir(run.env, plugin.name);
+      const managed = managedDir(run.globalStorage, plugin.name);
       // A plain mkdir claims the directory: it fails if anything is there.
-      yield* fs.makeDirectory(dest).pipe(
+      yield* fs.makeDirectory(managed).pipe(
         Effect.mapError((error) =>
           error.reason._tag === 'AlreadyExists'
             ? new PluginError({
-                message: `${dest} already exists but no installed plugin records it. Delete it, then install again.`,
+                message: `${managed} already exists but no installed plugin records it. Delete it, then install again.`,
               })
             : ioError(error),
         ),
       );
-      run.created.push(dest);
+      run.created.push(managed);
+      const dest = path.join(managed, origin.commit);
       // The checkout holds no symlinks (`checkoutDetached` writes them as
       // plain files), so the copy has none to rewrite.
       yield* fs.copy(root, dest).pipe(Effect.mapError(ioError));
@@ -242,6 +257,27 @@ const installFromRoot = Effect.fn('installFromRoot')(function* (
   }
   return records;
 });
+
+/** Run `use` on a new staging directory beside the managed ones, removed
+ *  however it ends. */
+const inStaging = <A, E, R>(
+  globalStorage: string,
+  use: (staging: string) => Effect.Effect<A, E, R>,
+) =>
+  Effect.acquireUseRelease(
+    FileSystem.FileSystem.use((fs) =>
+      fs.makeDirectory(pluginsDir(globalStorage), { recursive: true }).pipe(
+        Effect.andThen(
+          fs.makeTempDirectory({
+            directory: pluginsDir(globalStorage),
+            prefix: '.staging-',
+          }),
+        ),
+      ),
+    ).pipe(Effect.mapError(ioError)),
+    use,
+    cleanupDir,
+  );
 
 function installOrigin(
   origin: PluginOrigin,
@@ -280,32 +316,25 @@ function installOrigin(
       }),
     );
   }
-  // Fetch into a staging directory beside the managed ones; it is removed
-  // however the install ends, and each plugin is copied out of it.
-  return Effect.acquireUseRelease(
-    FileSystem.FileSystem.use((fs) =>
-      fs.makeDirectory(pluginsDir(run.env), { recursive: true }).pipe(
-        Effect.andThen(
-          fs.makeTempDirectory({
-            directory: pluginsDir(run.env),
-            prefix: '.staging-',
-          }),
+  // Each plugin is copied out of the one fetch.
+  return inStaging(run.globalStorage, (staging) =>
+    fetchPinned(staging, origin.url, origin.ref).pipe(
+      Effect.flatMap((commit) =>
+        installFromRoot(
+          staging,
+          {
+            kind: 'git',
+            url: origin.url,
+            // The store refuses a present `undefined`, which is not JSON.
+            ...(origin.ref !== undefined && { ref: origin.ref }),
+            commit,
+          },
+          only,
+          run,
+          nested,
         ),
       ),
-    ).pipe(Effect.mapError(ioError)),
-    (staging) =>
-      fetchPinned(staging, origin.url, origin.ref).pipe(
-        Effect.flatMap((commit) =>
-          installFromRoot(
-            staging,
-            { kind: 'git', url: origin.url, ref: origin.ref, commit },
-            only,
-            run,
-            nested,
-          ),
-        ),
-      ),
-    (staging) => cleanupDir(staging),
+    ),
   );
 }
 
@@ -318,17 +347,17 @@ function installOrigin(
 const installPlugins = Effect.fn('installPlugins')(function* (
   origin: PluginOrigin,
   only: readonly string[],
-  env: PluginEnv,
+  globalStorage: string,
 ) {
-  const installed = yield* readInstalled(env);
+  const installed = yield* readInstalled;
   const run: InstallRun = {
-    env,
+    globalStorage,
     taken: new Set(installed.map((plugin) => plugin.name)),
     created: [],
   };
   return yield* installOrigin(origin, only, run, false).pipe(
     Effect.tap((records) =>
-      modifyInstalled(env, (current) => {
+      modifyInstalled((current) => {
         const installed = new Set(current.map(({ name }) => name));
         const clash = records.find(({ name }) => installed.has(name));
         return clash === undefined
@@ -350,11 +379,11 @@ const installPlugins = Effect.fn('installPlugins')(function* (
  */
 const removePlugin = Effect.fn('removePlugin')(function* (
   name: string,
-  env: PluginEnv,
+  globalStorage: string,
 ) {
-  const dir = managedDir(env, name);
-  const dataDir = pluginDataDir(env.globalStorage, name);
-  const plugin = yield* modifyInstalled(env, (current) => {
+  const dir = managedDir(globalStorage, name);
+  const dataDir = pluginDataDir(globalStorage, name);
+  const plugin = yield* modifyInstalled((current) => {
     const found = current.find((entry) => entry.name === name);
     return Result.succeed([
       current.filter((entry) => entry !== found),
@@ -400,62 +429,80 @@ export interface PluginUpdate {
 
 /**
  * Update the named plugins, or every one. A fetched plugin refetches its ref
- * into its managed directory and pins the new commit; a local plugin, which
- * every read takes from its folder as it is, is only checked to read. Each
- * plugin is recorded as soon as it is updated, and one whose new commit
- * cannot be read is checked back out at its recorded commit, so the record
- * and the directory never disagree. An enabled plugin stays enabled; a new version,
- * or a change to what it runs, loads only once the user trusts it.
+ * and, when the new commit reads as a plugin, is recorded at that commit's own
+ * checkout in one write; a local plugin, which every read takes from its
+ * folder as it is, is only checked to read. An enabled plugin stays enabled;
+ * a new version, or a change to what it runs, loads only once the user trusts
+ * it, and a step already open keeps the checkout it opened with.
  */
 const updatePlugins = Effect.fn('updatePlugins')(function* (
   names: readonly string[],
-  env: PluginEnv,
+  globalStorage: string,
 ) {
-  const targets = yield* namedInstalled(yield* readInstalled(env), names);
+  const targets = yield* namedInstalled(yield* readInstalled, names);
+  const fs = yield* FileSystem.FileSystem;
   return yield* Effect.forEach(
     targets,
-    Effect.fnUntraced(function* (plugin) {
-      const { name, origin } = plugin;
-      if (origin.kind === 'local') {
-        yield* readPlugin(plugin.path, plugin);
-        return { name } satisfies PluginUpdate;
-      }
-      const dir = managedDir(env, name);
-      const commit = yield* fetchPinned(dir, origin.url, origin.ref);
-      // The new checkout must read as a plugin, or the record would pin a
-      // commit no host can load.
-      yield* readPlugin(plugin.path, plugin).pipe(
-        Effect.tapError(() =>
-          checkoutDetached(dir, origin.commit).pipe(
-            // The reread failure is the one to report; a failed restore is
-            // named beside it.
-            Effect.catch((error) =>
-              Effect.logWarning(
-                `Could not restore ${dir} to ${origin.commit}: ${error.message}`,
-              ),
-            ),
-          ),
-        ),
-      );
-      yield* updateInstalled(env, name, (found) => ({
-        ...found,
-        origin: { ...origin, commit },
-      }));
-      return {
-        name,
-        fetched: { from: origin.commit, to: commit },
-      } satisfies PluginUpdate;
-    }),
+    Effect.fnUntraced(
+      function* (plugin) {
+        const { name, origin } = plugin;
+        if (origin.kind === 'local') {
+          yield* readInstalledPlugin(plugin);
+          return { name } satisfies PluginUpdate;
+        }
+        const managed = managedDir(globalStorage, name);
+        const current = path.join(managed, origin.commit);
+        if (!isPathWithin(current, plugin.path))
+          return yield* new PluginRequestError({
+            message: `${name} is at ${plugin.path}, not in its checkout of ${origin.commit}. Remove it, then install it again.`,
+          });
+        const at = (checkout: string) =>
+          path.join(checkout, path.relative(current, plugin.path));
+        // An update dates the checkout it replaces, below.
+        const now = new Date(yield* Clock.currentTimeMillis);
+        for (const entry of yield* fs.readDirectory(managed)) {
+          const checkout = path.join(managed, entry);
+          if (checkout === current) continue;
+          const { mtime } = yield* fs.stat(checkout);
+          if (Option.exists(mtime, (then) => +now - +then > REPLACED_KEPT_MS))
+            yield* cleanupDir(checkout);
+        }
+        return yield* inStaging(
+          globalStorage,
+          Effect.fnUntraced(function* (staging) {
+            const commit = yield* fetchPinned(staging, origin.url, origin.ref);
+            // It must read as a plugin, or the record would pin a commit no
+            // host can load.
+            yield* readInstalledPlugin({ ...plugin, path: at(staging) });
+            yield* fs.utimes(current, now, now);
+            const checkout = path.join(managed, commit);
+            // A commit it is at or was at: what was edited there is put back.
+            if (yield* pathExists(fs, checkout))
+              yield* checkoutDetached(checkout, commit);
+            else yield* fs.rename(staging, checkout);
+            yield* updateInstalled(name, (found) => ({
+              ...found,
+              path: at(checkout),
+              origin: { ...origin, commit },
+            }));
+            return {
+              name,
+              fetched: { from: origin.commit, to: commit },
+            } satisfies PluginUpdate;
+          }),
+        );
+      },
+      Effect.catchTag('PlatformError', (error) => Effect.fail(ioError(error))),
+    ),
   );
 });
 
 /**
  * The Claude Code and Codex plugins installed for every host: the one
- * install record in a session's global state, the trust given to each, and
- * the managed plugins under its global storage, which the storage root the
- * host opened derives. Each operation takes those roots (`PluginEnv`; a
- * session's `WorkspaceRoots` is one), so a host acts on the record its
- * process opened.
+ * install record in the process's application state, the trust given to each,
+ * and the managed plugins under the global storage. An operation that writes
+ * or deletes a managed plugin takes that storage's path
+ * (`WorkspaceRoots.globalStorage`).
  */
 export const InstalledPlugins = Object.freeze({
   /** Parse a source as a user types it, refused before anything runs. */
@@ -475,10 +522,9 @@ export const InstalledPlugins = Object.freeze({
   disable: disablePlugin,
   /** The records of the plugins that load now: enabled, and trusted as
    *  they are. Never fails; a fault loads none. */
-  loaded: (env: Pick<PluginEnv, 'globalState'>) =>
-    Effect.map(readInstalledPluginLoad(env), ({ loadable }) =>
-      loadable.map(({ record }) => record),
-    ),
+  loaded: Effect.map(readInstalledPluginLoad, ({ loadable }) =>
+    loadable.map(({ record }) => record),
+  ),
   /** A hook's event, matcher and command, as the trust review shows it. */
   describeHook,
   /** What a native entry's `provides` declares, as the trust review says it. */

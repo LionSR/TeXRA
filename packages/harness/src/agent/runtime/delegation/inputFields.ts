@@ -19,7 +19,7 @@ import {
 // Local imports
 import { resolveOwnRunFile } from '@agent/storage/ownRunFile';
 import { runStorageLocationUnder } from '@common/storage/storageLayout';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { SpendCapUsdSchema, ToolError, type RunId } from '@shared/schemas';
 import type {
   RunHistory,
@@ -104,7 +104,7 @@ export const fileList = (
 /**
  * The fields every child launch takes, `self()` included: the directory the
  * child works in, the model it runs on, its card label, how long its call
- * waits for it (`withinTime`, `agentChild.ts`) and its spend cap
+ * waits for it (`awaitChild`, `childLaunch.ts`) and its spend cap
  * (`spendCap.ts`).
  */
 export const CHILD_FIELDS = Object.freeze({
@@ -115,7 +115,7 @@ export const CHILD_FIELDS = Object.freeze({
   ),
   label: optionalInput(
     Schema.String,
-    'Short name for the child, used as its card title and run name.',
+    'Short name for the child, such as `proof checker`. The person and other agents see it in listings, messages and results. A name already taken in this conversation gets a number, and an unnamed child gets a name.',
   ),
   timeoutMs: timeoutMsField.annotate({
     description:
@@ -161,7 +161,7 @@ export const handedPath = (
   resolved: ToolPathResolution,
 ): string =>
   env.cwd === env.roots.workspace && (childDirectory ?? env.cwd) === env.cwd
-    ? resolved.fsPath
+    ? resolved.named
     : resolved.absolute;
 
 /**

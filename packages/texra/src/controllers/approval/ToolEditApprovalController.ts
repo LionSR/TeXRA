@@ -65,18 +65,21 @@ export type ToolEditPreviewRead =
   | { readonly kind: 'preview'; readonly content: ToolEditContent }
   | { readonly kind: 'unavailable'; readonly reason: string };
 
+/** What sends a pending edit's preview: a session, or the service's client. */
+interface PreviewSource {
+  readonly request: (
+    request: Extract<RuntimeCommand, { kind: 'request.preview' }>,
+  ) => Effect.Effect<OutcomeOf<'request.preview'>, Error>;
+}
+
 /**
  * Read a pending tool edit's preview from the session holding it, as every
  * surface does before it shows the prompt. A session that does not send it
  * and one that holds none are the same answer for the prompt: no diff, with
  * the reason, logged here once.
  */
-export function readToolEditPreview(
-  session: {
-    readonly request: (
-      request: Extract<RuntimeCommand, { kind: 'request.preview' }>,
-    ) => Effect.Effect<OutcomeOf<'request.preview'>, Error>;
-  },
+function readToolEditPreview(
+  session: PreviewSource,
   runId: RunId,
   requestId: string,
 ): Effect.Effect<ToolEditPreviewRead> {
@@ -121,7 +124,7 @@ const isToolEdit = (request: PendingRequest): request is PendingToolEdit =>
  * the request's own, which closes then and releases what it holds.
  */
 export const followToolEditPreviews = <R>(
-  session: Pick<Session, 'request'> & {
+  session: PreviewSource & {
     readonly view: Pick<Session['view'], 'requests'>;
   },
   show: (
@@ -424,7 +427,7 @@ export class ToolEditApprovalController {
           (cause) =>
             new HostFailed({
               member: 'readProposedContent',
-              message: `${toErrorMessage(cause)} The proposed ${pending.payload.data.path} as you left it is kept at ${proposedPath}.`,
+              message: `${toErrorMessage(cause)} The proposed ${pending.payload.data.relativePath} as you left it is kept at ${proposedPath}.`,
               cause,
             }),
         ),

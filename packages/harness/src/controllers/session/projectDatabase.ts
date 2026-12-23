@@ -1,6 +1,6 @@
 /** One persistent connection per project root, shared by its scoped
- *  borrowers, and storage maintenance over the project stores under a
- *  storage root. */
+ *  borrowers, the record of which root each store serves, and storage
+ *  maintenance over the project stores under a storage root. */
 import * as path from 'node:path';
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
 import * as Reactivity from 'effect/reactivity/Reactivity';
@@ -13,22 +13,26 @@ import {
   Number as Num,
   Option,
   RcMap,
+  Result,
+  Schema,
 } from 'effect';
+
+import { logFailure } from '@logger/effectLog';
 
 import {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
 import { GlobalValues } from '@platform/processRuntime';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Database, ProjectDatabases } from '@shared/session/database';
+import type { ValueFamily } from '@shared/session/valueFamily';
 import { pathExists } from '@utils/files/fsEntryExists';
 import { AppNamespace } from '@utils/system/appNamespace';
 
-import { WORKSPACE_STORES } from './appStateStore';
 import { databaseLayer } from './databaseLayer';
 import { asideCopies, isBusy, isDamaged } from './storeAside';
 import { storeFileName } from './storeSchema';
-import { SessionWorkspace } from './sessionWorkspace';
 
 /** What is at a store's path, asked without creating it: no file
  *  (`absent`), a file another process holds open (its exclusive lock is
@@ -60,19 +64,55 @@ const probeStore = Effect.fn('probeStore')(function* (
   );
 });
 
-/** No idle retention or explicit invalidation: the project owns its state
- *  borrow and the session graph owns its borrow until their scopes unwind. */
+/** No idle retention or explicit invalidation: the session graph borrows its
+ *  store until its scope unwinds, and a listing read meanwhile
+ *  (`projectRuns`) shares the open connection. */
 export const projectDatabaseLayer = Layer.effect(
   ProjectDatabases,
   RcMap.make({
     lookup: (storage: string) =>
-      Layer.build(
-        databaseLayer('persistent').pipe(
-          Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
-        ),
-      ).pipe(Effect.map((context) => Context.get(context, Database))),
+      Layer.build(databaseLayer('persistent', storage)).pipe(
+        Effect.map((context) => Context.get(context, Database)),
+      ),
   }),
 );
+
+/**
+ * The global root's record of a workspace store, keyed by its storage
+ * directory id: the root it serves, so a storage prune can tell a store
+ * whose root is gone, and a listing finds every project.
+ */
+const WORKSPACE_STORES: ValueFamily<{ readonly root: string }> = Object.freeze({
+  name: 'workspace-store',
+  schema: Schema.Struct({ root: Schema.NonEmptyString }),
+});
+
+/**
+ * Record in the global root which workspace the store a session opened
+ * serves. An unchanged record is not rewritten (`values.modify`). One that
+ * cannot be written is logged at warn and the session still opens: a prune
+ * lists only a store whose recorded root is gone, so it never offers a store
+ * that has no record.
+ */
+export const recordProjectStore = Effect.fn('recordProjectStore')(function* ({
+  storage,
+  workspace,
+}: Pick<WorkspaceRoots, 'storage' | 'workspace'>) {
+  if (workspace === undefined) return;
+  const id = path.basename(storage);
+  yield* (yield* GlobalValues)
+    .modify(WORKSPACE_STORES, [id], () =>
+      Result.succeed([undefined, { [id]: { root: workspace } }] as const),
+    )
+    .pipe(
+      Effect.catch(
+        logFailure(
+          'sessionDatabase',
+          `Could not record that ${storage} serves ${workspace}; a listing across projects leaves it out, and a storage prune will not offer to delete the store once that folder is gone.`,
+        ),
+      ),
+    );
+});
 
 /**
  * What storage maintenance found under a storage root: the workspace stores
@@ -96,9 +136,10 @@ export interface StorageInventory {
   }[];
 }
 
-/** The project stores under `storageRoot`: each `workspace-store` record
- *  a host wrote as it opened a project, keyed by its storage directory's
- *  name beside the store of no workspace. */
+/** The project stores under `storageRoot`: each `workspace-store` record,
+ *  written as a project's session opened its store
+ *  ({@link recordProjectStore}), keyed by its storage directory's name
+ *  beside the store of no workspace. */
 export const projectStores = Effect.fn('projectStores')(function* (
   storageRoot: string,
 ) {
@@ -118,10 +159,10 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
   function* (storageRoot: string) {
     const fs = yield* FileSystem.FileSystem;
     const namespace = yield* AppNamespace;
-    const records = new Map(
+    const roots = new Map(
       (yield* projectStores(storageRoot)).map(
         ({ workspace, storage }) =>
-          [path.basename(storage), { root: workspace }] as const,
+          [path.basename(storage), workspace] as const,
       ),
     );
     const none = resolveWorkspaceStoragePath(storageRoot, undefined);
@@ -139,15 +180,15 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
       yield* Effect.gen(function* () {
         if ((yield* fs.stat(directory)).type !== 'Directory') return;
         const id = path.basename(directory);
-        const record =
+        const root =
           directory === global || id === path.basename(none)
             ? undefined
-            : records.get(id);
+            : roots.get(id);
         const database = path.join(
           directory,
           storeFileName(namespace, directory === global ? 'global' : 'project'),
         );
-        if (record === undefined || (yield* pathExists(fs, record.root))) {
+        if (root === undefined || (yield* pathExists(fs, root))) {
           asides.push(...(yield* asideCopies(database)));
           return;
         }
@@ -162,7 +203,7 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
         const bytes = Num.sumAll(sizes);
         // A store whose database is not SQLite is still an orphan.
         const unreadable = (yield* probeStore(fs, database)) === 'unreadable';
-        const why = `${record.root} no longer exists`;
+        const why = `${root} no longer exists`;
         orphans.push({
           directory,
           bytes,
@@ -196,7 +237,6 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
     inventory: Pick<StorageInventory, 'orphans' | 'asides'>,
   ) {
     const fs = yield* FileSystem.FileSystem;
-    const namespace = yield* AppNamespace;
     const fresh = yield* readStorageInventory(storageRoot);
     const listed = new Set([
       ...fresh.orphans.map(({ directory }) => directory),
@@ -222,11 +262,11 @@ export const deleteStorageInventory = Effect.fn('deleteStorageInventory')(
             message: `no longer listed in the inventory of ${storageRoot}; left in place`,
           };
         if (store) {
-          // Removing an orphan removes its entire directory. An older host may
-          // still hold its project database under the fixed pre-v1 filename,
-          // independent of the current global store's naming convention.
+          // Removing an orphan removes its entire directory. A different
+          // build may still hold one of the other SQLite files there.
+          const files = yield* fs.readDirectory(target);
           const open = yield* Effect.findFirst(
-            [storeFileName(namespace, 'project'), `${namespace}.db`],
+            files.filter((file) => file.endsWith('.db')),
             Effect.fnUntraced(function* (file) {
               return (
                 (yield* probeStore(fs, path.join(target, file))) === 'open'

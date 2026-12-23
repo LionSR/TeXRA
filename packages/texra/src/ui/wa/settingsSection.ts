@@ -121,6 +121,9 @@ export function renderSettingsRow(options: SettingsRowOptions): TemplateResult {
 interface SettingsToggleRowOptions {
   readonly label: string;
   readonly description?: string | TemplateResult;
+  /** Why the row cannot be changed now: its help says so, and its control
+   *  is disabled. */
+  readonly unavailable?: string | undefined;
   readonly checked: boolean;
   readonly disabled?: boolean;
   /** Called with the switch's new state. */
@@ -157,13 +160,13 @@ export function renderSettingsToggleRow(
   return renderSettingsRow({
     label: options.label,
     labelFor: id,
-    help: options.description,
+    help: options.unavailable ?? options.description,
     toggle: true,
     // prettier-ignore
     control: html`<wa-switch
       id=${id}
       .checked=${live(options.checked)}
-      ?disabled=${options.disabled}
+      ?disabled=${options.disabled || options.unavailable !== undefined}
       @change=${(event: Event) => {
         if (event.currentTarget instanceof WaSwitch)
           options.onChange(event.currentTarget.checked);
@@ -176,6 +179,8 @@ export function renderSettingsToggleRow(
 export interface SettingsNumberRowOptions {
   readonly label: string;
   readonly description: string;
+  /** As a switch row's. */
+  readonly unavailable?: string | undefined;
   readonly value: number;
   readonly min?: number;
   readonly max?: number;
@@ -212,12 +217,13 @@ export function renderSettingsNumberRow(
   return renderSettingsRow({
     label: options.label,
     labelFor: id,
-    help: options.description,
+    help: options.unavailable ?? options.description,
     control: html`
       <wa-input
         id=${id}
         class="setting-number-input"
         type="number"
+        ?disabled=${options.unavailable !== undefined}
         .value=${
           // Only a new value or an acknowledgement repaints the field: any
           // other re-render (a ticker, an unrelated row) would erase digits
@@ -242,6 +248,8 @@ interface SettingsChoiceRowOptions<T extends string> {
   readonly label: string;
   /** What the setting decides, for a chosen option that says nothing itself. */
   readonly description?: string;
+  /** As a switch row's. */
+  readonly unavailable?: string | undefined;
   readonly value: T;
   readonly choices: readonly {
     readonly value: T;
@@ -254,7 +262,8 @@ interface SettingsChoiceRowOptions<T extends string> {
 /**
  * The row of a Settings page for two to four exclusive options, all visible:
  * label and help on the left, a segmented radio group in the control slot.
- * The help is the chosen option's description, else the setting's.
+ * The help is why the row is unavailable, else the chosen option's
+ * description, else the setting's.
  * The group carries the label as well, visually hidden, because Web Awesome
  * names its internal radio group from it.
  */
@@ -265,7 +274,8 @@ export function renderSettingsChoiceRow<T extends string>(
   const chosen = options.choices.find(
     (choice) => choice.value === options.value,
   );
-  const help = chosen?.description ?? options.description;
+  const help =
+    options.unavailable ?? chosen?.description ?? options.description;
   return renderSettingsRow({
     label: options.label,
     help,
@@ -277,6 +287,7 @@ export function renderSettingsChoiceRow<T extends string>(
         label=${options.label}
         orientation="horizontal"
         aria-describedby=${help ? `${id}-help` : nothing}
+        ?disabled=${options.unavailable !== undefined}
         .value=${live(options.value)}
         @change=${(event: Event) => {
           const group = event.currentTarget;

@@ -49,6 +49,7 @@ export const BindingSchema = Schema.Struct({
 /**
  * Every wire surface the package speaks. Usage is billed per surface, so a
  * usage record's provider is the protocol of the turn that produced it.
+ * Callers store it with every turn: add a value, never rename or remove one.
  */
 export const TurnProtocolSchema = Schema.Literals([
   'google-interactions',
@@ -102,7 +103,7 @@ export const IMAGE_LIMITS = Object.freeze({
 /** A part's MIME type as every codec and check reads it: its essence
  *  (`type/subtype`), lowercased. */
 export const mediaTypeOf = (mimeType: string): string =>
-  mimeType.split(';', 1)[0].trim().toLowerCase();
+  mimeType.replace(/;.*/s, '').trim().toLowerCase();
 
 /**
  * The image MIME types Anthropic and Responses take, matched exactly against
@@ -346,7 +347,7 @@ function hasSupportedJsonKeys(
   if (value === null || typeof value !== 'object') return true;
   if (parents.has(value) || Object.hasOwn(value, '__proto__')) return false;
   parents.add(value);
-  const valid = Object.values(value).every((nested) =>
+  const valid = Object.values(value).every((nested: unknown) =>
     hasSupportedJsonKeys(nested, parents),
   );
   parents.delete(value);
@@ -370,12 +371,15 @@ export const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
  *  OpenAI's 30m/12h split of its cache writes. */
 export const TurnUsageSchema = Schema.Struct({
   inputTokens: Schema.NullOr(CountSchema),
+  /** Every token the model wrote, `reasoningTokens` included, whether or not
+   *  the provider's own output count includes them. */
   outputTokens: Schema.NullOr(CountSchema),
   totalTokens: Schema.NullOr(CountSchema),
   /** Prompt tokens read from the provider's cache. */
   cachedInputTokens: Schema.NullOr(CountSchema),
   /** Prompt tokens written to the provider's cache (Anthropic, OpenAI). */
   cacheWriteTokens: Schema.NullOr(CountSchema),
+  /** The part of `outputTokens` the model reasoned with. */
   reasoningTokens: Schema.NullOr(CountSchema),
   /** Prompt tokens a provider-run tool added (Google). */
   toolUsePromptTokens: Schema.NullOr(CountSchema),

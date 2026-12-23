@@ -288,7 +288,7 @@ export function useTranscriptRows(
   const merged = useMemo(() => {
     const rows = base?.rows ?? [];
     let finalRows = base?.finalRows ?? 0;
-    const through = finalRows === 0 ? 0 : rows[finalRows - 1].seqNo;
+    const through = rows[finalRows - 1]?.seqNo ?? 0;
     let rest = Chunk.fromArrayUnsafe(rows);
     let joined = Chunk.empty<TranscriptRow>();
     let next = 0;
@@ -301,7 +301,7 @@ export function useTranscriptRows(
       let end = rows.length;
       while (next < end) {
         const mid = Math.floor((next + end) / 2);
-        if (rows[mid].seqNo <= row.seqNo) next = mid + 1;
+        if (Arr.getUnsafe(rows, mid).seqNo <= row.seqNo) next = mid + 1;
         else end = mid;
       }
       const [before, after] = Chunk.splitAt(rest, next - start);

@@ -9,8 +9,8 @@ import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 /** The fields every file attachment names: its path, type and description. */
 const FileReferenceFieldsSchema = Schema.Struct({
   /** The file's name as the tool shows it; never read back. */
-  path: Schema.String,
-  mimeType: Schema.String,
+  path: Schema.NonEmptyString,
+  mimeType: Schema.NonEmptyString,
   /** Optional human readable description */
   description: Schema.optional(Schema.String),
 });
@@ -20,8 +20,9 @@ const anyExtraKeys = [Schema.Record(Schema.String, Schema.Unknown)] as const;
  *  address of bytes the store holds. */
 const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
-    /** The file's bytes. A tool that withholds them (an image too large for
-     *  the model) says why in `description`, and none are stored. */
+    /** The file's bytes. A tool that withholds them says why in
+     *  `description`. An image too large for a model has none stored,
+     *  whichever tool attached it (`captureAttachments`). */
     bytes: Schema.optional(Schema.Uint8Array),
     /** Bytes the session store already holds under this address: a file a
      *  script relays from one of its calls' finished attachments. */
@@ -140,6 +141,10 @@ const ExecutedResultFieldsSchema = Schema.Struct({
   /** The key a later call of the same tool in this run may take this result
    *  under instead of running again; only an executed result carries one. */
   reuseKey: Schema.optional(Schema.NonEmptyString),
+  /** With `reuseKey`, for a program's call: the revision its child ran
+   *  (`AgentConfig.script.revision`). A later call takes the result only
+   *  while a new child would run the same. */
+  revision: Schema.optional(Sha256Schema),
   /** The call whose result this one took under its `reuseKey`. */
   reusedFrom: Schema.optional(Schema.NonEmptyString),
   ...ToolResultSharedFields,
@@ -241,18 +246,17 @@ export const asToolError = (cause: unknown): ToolError =>
 /** A `tool.result` row holds the address of the captured base64 text or
  *  the reason capture failed. Reading the history leaves the bytes in the
  *  session store. */
-export const FinishedAttachmentSchema = Schema.Struct({
-  path: Schema.NonEmptyString,
-  mimeType: Schema.NonEmptyString,
-  description: Schema.optional(Schema.String),
-  content: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal('stored'), digest: Sha256Schema }),
-    Schema.Struct({
-      kind: Schema.Literal('metadata-only'),
-      reason: Schema.NonEmptyString,
-    }),
-  ]),
-});
+export const FinishedAttachmentSchema = FileReferenceFieldsSchema.mapFields(
+  Struct.assign({
+    content: Schema.Union([
+      Schema.Struct({ kind: Schema.Literal('stored'), digest: Sha256Schema }),
+      Schema.Struct({
+        kind: Schema.Literal('metadata-only'),
+        reason: Schema.NonEmptyString,
+      }),
+    ]),
+  }),
+);
 
 /** A call's result as its `tool.result` row stores it, decoded from the
  *  tool's result: `files` keep their path, mimeType and description (the

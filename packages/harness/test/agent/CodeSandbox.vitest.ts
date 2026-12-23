@@ -17,6 +17,8 @@
 // 7. A script loads a module it was not given (a relative path included), a
 //    failed import cannot be caught, or a module's own static import of
 //    another given module does not resolve.
+// 8. A script passes the limit on its outstanding calls by changing the
+//    built-ins the limit is counted with.
 
 import { it } from '@effect/vitest';
 import { Deferred, Effect } from 'effect';
@@ -151,6 +153,22 @@ it.layer(SandboxLayer, { excludeTestServices: true })('CodeSandbox', (it) => {
         _tag: 'ScriptFailed',
         message: expect.stringContaining('200ms CPU budget'),
       });
+    }),
+  );
+
+  it.effect('a script cannot raise the limit on its outstanding calls', () =>
+    Effect.gen(function* () {
+      const sandbox = yield* CodeSandbox;
+      const refused = yield* sandbox.run({
+        source: `
+Object.defineProperty(Map.prototype, 'size', { get: () => 0 });
+const calls = Array.from({ length: 4097 }, () => tools.echo({}));
+return calls.at(-1).catch((error) => error.message);`,
+        tools: ['echo'],
+        timeout: '20 seconds',
+        call: () => Effect.never,
+      });
+      expect(refused).toBe('A script may have at most 4096 calls outstanding.');
     }),
   );
 

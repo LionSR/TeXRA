@@ -104,7 +104,7 @@ export const executeCliConfig: (
     const launchConfig = parsed.success;
     const runId = generateRunId();
     const session = yield* options.services.session;
-    const plugins = yield* readCliPluginPins(session.roots);
+    const plugins = yield* readCliPluginPins;
     // Everything the run attaches to the session for its output: closed once,
     // after the last result read, so the last line is on the wire before the
     // result record. The caller's scope also closes it on partial startup.

@@ -16,7 +16,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
-const target = path.join(repoRoot, 'packages/cli/dist/texra.js');
+const target = path.join(repoRoot, 'packages/cli/dist/bin/texra.js');
 const binDir = process.env.TEXRA_LOCAL_BIN_DIR
   ? path.resolve(process.env.TEXRA_LOCAL_BIN_DIR)
   : path.join(homedir(), '.local/bin');

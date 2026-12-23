@@ -58,8 +58,28 @@ async function mailbox(
   args: Record<string, unknown>,
 ): Promise<unknown> {
   const { data, error } = await adminClient.rpc('slack_' + method, args);
-  if (error) throw new Error('Mailbox operation failed');
+  if (error) {
+    // The code alone: the message and details can quote what was sent.
+    console.error('Slack mailbox operation failed', method, error.code);
+    throw new Error('Mailbox operation failed');
+  }
   return data;
+}
+
+/** What the mailbox answers `method` with, or nothing when it has no such
+ * record. An answer of another shape counts as nothing, since the desktop
+ * would repeat a request that failed with a 5xx without end. It is logged by
+ * the method's name alone, because it can hold a token. */
+async function lookUp<T>(
+  schema: Schema.Codec<T, unknown>,
+  method: string,
+  args: Record<string, unknown>,
+): Promise<T | undefined> {
+  const answer = await mailbox(method, args);
+  if (Schema.is(schema)(answer)) return answer;
+  if (answer !== null)
+    console.error('Slack mailbox answered in another shape', method);
+  return undefined;
 }
 
 const app = new Hono<{ Variables: { credential: string } }>().basePath(
@@ -206,8 +226,8 @@ const Reminder = Schema.Struct({ nonce: Schema.String.check(Schema.isUUID()) });
 app.post('/remind', async (c) => {
   const input: unknown = await c.req.json().catch(() => null);
   if (!Schema.is(Reminder)(input)) return c.body(null, 400);
-  const address = await mailbox('reminder', { p_nonce: input.nonce });
-  if (Schema.is(Target)(address))
+  const address = await lookUp(Target, 'reminder', { p_nonce: input.nonce });
+  if (address)
     await postMessage(address, {
       text: 'TeXRA hasn’t heard from your computer. Open TeXRA there to pick up pending messages within 24 hours of sending them.',
     });
@@ -228,12 +248,12 @@ app.post('/pair', async (c) => {
   const input: unknown = await c.req.json().catch(() => null);
   if (!Schema.is(Pair)(input))
     return errorResponse(c.req.raw, 'Invalid code.', 400);
-  const profile = await mailbox('pair', {
+  const profile = await lookUp(Mailbox, 'pair', {
     p_credential: c.get('credential'),
     p_pin_hash: await sha256Hex(input.code),
     p_challenge: await sha256Hex(input.verifier),
   });
-  if (!Schema.is(Mailbox)(profile))
+  if (!profile)
     return errorResponse(c.req.raw, 'Invalid or expired code.', 401);
   return jsonResponse(c.req.raw, profile, 200);
 });
@@ -243,11 +263,11 @@ app.post('/permalink', async (c) => {
   const input: unknown = await c.req.json().catch(() => null);
   if (!Schema.is(ThreadAddress)(input))
     return errorResponse(req, 'Invalid Slack thread.', 400);
-  const grant = await mailbox('personal', {
+  const grant = await lookUp(Grant, 'personal', {
     p_credential: c.get('credential'),
     p_event: null,
   });
-  if (!Schema.is(Grant)(grant))
+  if (!grant)
     return errorResponse(req, 'Connect your Slack account in Settings.', 403);
   return jsonResponse(req, { url: await permalink(grant.token, input) }, 200);
 });
@@ -257,11 +277,11 @@ app.post('/personal', async (c) => {
   const input: unknown = await c.req.json().catch(() => null);
   if (!Schema.is(PersonalRequest)(input))
     return errorResponse(req, 'Invalid Slack request.', 400);
-  const grant = await mailbox('personal', {
+  const grant = await lookUp(Grant, 'personal', {
     p_credential: c.get('credential'),
     p_event: input.event,
   });
-  if (!Schema.is(Grant)(grant))
+  if (!grant)
     return errorResponse(req, 'Connect your Slack account in Settings.', 403);
   if (input.request.action === 'image')
     return jsonResponse(
@@ -288,11 +308,10 @@ const Inbox = Schema.Struct({ id: Schema.NonEmptyString, ...Delivery.fields });
 
 /** Only the signed event determines where the bot can post. */
 async function replyTarget(credential: string, id: string) {
-  const address = await mailbox('target', {
+  return await lookUp(Target, 'target', {
     p_credential: credential,
     p_id: id,
   });
-  return Schema.is(Target)(address) ? address : undefined;
 }
 
 // Keep the private Broadcast connection on the server. It carries no
@@ -316,14 +335,11 @@ app.post('/next', async (c) => {
     const client = makeAdminClient();
     const ready = Promise.withResolvers<void>();
     const mail = Promise.withResolvers<void>();
-    const timer = setTimeout(() => {
-      ready.resolve();
-      mail.resolve();
-    }, 45000);
     const stop = () => {
       ready.resolve();
       mail.resolve();
     };
+    const timer = setTimeout(stop, 45000);
     req.signal.addEventListener('abort', stop, { once: true });
     const channel = client.channel('slack:' + inbox.id, {
       config: { private: true },

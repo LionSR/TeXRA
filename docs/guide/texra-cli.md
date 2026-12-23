@@ -28,7 +28,7 @@ In a chat, enter `/key` to save an API key, or `/login` to use a ChatGPT or Grok
 
 ::: details From the shell or over SSH
 
-- Run `texra auth chatgpt login` or `texra auth grok login`. Over SSH this shows a one-time code. Add `--device` to ask for one yourself.
+- Run `texra auth chatgpt login` or `texra auth grok login`. Over SSH, Grok shows a one-time code. ChatGPT prints a link: forward its callback port, then open the link in your browser.
 - Or set the provider's variable, such as `ANTHROPIC_API_KEY`, in your environment or in the project's `.env` file.
 - `texra models list` shows the models you can use.
 
@@ -53,9 +53,9 @@ Enter `/help` for every command. The ones you need most:
 | `/key`, `/login`      | Add an API key or sign in to a subscription           |
 | `/approval`           | Change the approval policy                            |
 | `/status`             | Show the current task's state                         |
-| `/plan`               | Show the current plan                                 |
 | `/resume`             | Open an earlier task                                  |
 | `/tasks`              | Watch and answer background tasks from all projects   |
+| `/retry`              | Try again after a model request failed                |
 | `/compact`            | Shorten the conversation to free context              |
 | `/fork`               | Continue in a new task with the same history          |
 | `/rename <title>`     | Rename the task                                       |
@@ -67,16 +67,17 @@ Enter `/help` for every command. The ones you need most:
 
 ::: details All keys
 
-| Key         | What it does                                                              |
-| ----------- | ------------------------------------------------------------------------- |
-| `Enter`     | Send. During a response, the agent reads it at its next step              |
-| `Shift-Tab` | Send a message to be read when the current response ends                  |
-| `Ctrl-J`    | New line                                                                  |
-| `↑`, `↓`    | Take back a queued message, then earlier messages. `Ctrl-R` searches them |
-| `Ctrl-T`    | Read the full transcript                                                  |
-| `Tab`       | List open tasks and their agents                                          |
-| `Esc`       | Close a panel, or go back from an agent or another task                   |
-| `Ctrl-C`    | Stop the response and take back what you queued; press twice to exit      |
+| Key         | What it does                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `Enter`     | Send. During a response, the agent reads it at its next step                                 |
+| `Shift-Tab` | Send a message to be read when the current response ends                                     |
+| `Ctrl-J`    | New line                                                                                     |
+| `↑`         | Take back a queued message, then earlier messages. `Ctrl-R` searches them                    |
+| `↓`         | Step through the next steps the agent offers, then earlier ones. `Enter` sends the one shown |
+| `Ctrl-T`    | Read the full transcript                                                                     |
+| `Tab`       | List open tasks and their agents                                                             |
+| `Esc`       | Close a panel, or go back from an agent or another task                                      |
+| `Ctrl-C`    | Stop the response and take back what you queued; press twice to exit                         |
 
 :::
 
@@ -107,7 +108,7 @@ The last one runs a [program](./agents.md#programs).
 | `--model`, `-m`             | The model for this run                                          |
 | `--cwd <dir>`               | The project folder                                              |
 
-Inputs must be inside the project folder.
+For the assistant, inputs must be inside the project folder. A program also takes files outside it.
 
 :::
 
@@ -123,15 +124,15 @@ texra run --output-format json --instruction "Summarize main.tex" | jq -r .outpu
 
 `text` is the default. `json` prints one document at the end. `ndjson` prints one object per line as the work proceeds, and ends with `agent-result`, whose `result` holds `runId`, `outcome` and `output.response`.
 
-| Exit code    | Meaning                                      |
-| ------------ | -------------------------------------------- |
-| `0`          | Success                                      |
-| `1`          | The task failed                              |
-| `2`          | Wrong command or option                      |
-| `3`          | A model or network problem                   |
-| `124`        | The operation was cancelled                  |
-| `130`        | Interrupted or stopped                       |
-| `129`, `143` | The terminal closed, or TeXRA was terminated |
+| Exit code    | Meaning                                                |
+| ------------ | ------------------------------------------------------ |
+| `0`          | Success                                                |
+| `1`          | The task failed, including on a model or network error |
+| `2`          | Wrong command or option                                |
+| `3`          | `doctor`, `auth` or `models` found a problem           |
+| `124`        | `texra clone` was cancelled                            |
+| `130`        | Interrupted or stopped                                 |
+| `129`, `143` | The terminal closed, or TeXRA was terminated           |
 
 :::
 
@@ -141,7 +142,7 @@ On macOS and Linux, tasks continue after you close the terminal:
 
 ```bash
 texra tasks start --instruction "Check every citation in main.tex"  # prints an id
-texra tasks list                                  # all projects, * means running
+texra tasks list                                  # all projects, * = open in the service
 texra tasks attach <id>                           # watch; Ctrl-C detaches
 texra tasks send <id> "Start with section 4"
 texra tasks stop <id>                             # can be resumed later

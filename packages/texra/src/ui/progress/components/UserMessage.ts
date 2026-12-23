@@ -24,7 +24,6 @@ import {
   focusRingStyles,
   preservedTextDeclarations,
 } from '@ui/styles/controlStyles';
-import { markdownStyles } from '@ui/styles/markdownStyles';
 import {
   messageHeaderStyles,
   messageMetaStyles,
@@ -40,6 +39,7 @@ import type { ConversationOrigin } from '@ui/progress/sessionSurfaces';
 
 // Local imports - formatter helpers
 import { renderMarkdownHtml } from '../formatters/markdownRenderer';
+import { renderedMarkdownStyles } from '../styles/logStyles';
 import { messageTimestamp } from '../formatters/timestampUtils';
 import type { StoredMediaSchema } from '@texra-ai/worldline/schemas';
 import type { UserRow } from '@texra-ai/worldline/transcript';
@@ -64,12 +64,12 @@ export class UserMessage extends LitElement {
     buttonStyles,
     messageHeaderStyles,
     messageMetaStyles,
-    // The only markdownStyles consumer that does not compose commonViewStyles,
+    // The only rendered markdown that does not compose commonViewStyles,
     // so it is also the only one that would not inherit the shared focus ring.
     // A user message can contain \ref{}/\cref{}, which render as focusable
     // .latex-ref spans (role=button, tabindex=0) — they need the ring too.
     focusRingStyles,
-    markdownStyles,
+    ...renderedMarkdownStyles,
     css`
       :host {
         display: block;
@@ -205,7 +205,7 @@ export class UserMessage extends LitElement {
     const { row } = this;
     const text = row.text.full;
     const isStructuredDelivery = row.scriptDelivery === true;
-    const images = row.media?.filter((media) =>
+    const images = row.media.filter((media) =>
       media.mimeType.startsWith('image/'),
     );
 
@@ -246,7 +246,7 @@ export class UserMessage extends LitElement {
         ${attribution === nothing ? nothing : html`<div class="message-source">${attribution}</div>`}
         <div class="user-message-bubble" role="group" aria-label="User message">
           ${
-            images?.length
+            images.length
               ? html`<div class="user-message-media">
                   ${images.map(
                     (media) =>

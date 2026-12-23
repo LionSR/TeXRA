@@ -72,7 +72,8 @@ export class JsonRpcRequestError extends Schema.TaggedError<JsonRpcRequestError>
   },
 ) {}
 
-/** The peer sent bytes that are not an LSP frame. Ends the reader. */
+/** The peer's bytes are not a JSON-RPC message in the connection's framing,
+ *  or end inside one. Ends the reader. */
 class JsonRpcFrameError extends Schema.TaggedError<JsonRpcFrameError>()(
   'JsonRpcFrameError',
   { message: Schema.String },
@@ -146,12 +147,15 @@ const JsonRpcBodySchema = Schema.fromJsonString(
     method: Schema.optional(Schema.String),
     params: Schema.optional(Schema.Unknown),
     result: Schema.optional(Schema.Unknown),
+    // Some peers send a null beside a `result`, though the protocol has none.
     error: Schema.optional(
-      Schema.Struct({
-        code: Schema.optional(Schema.Number),
-        message: Schema.optional(Schema.String),
-        data: Schema.optional(Schema.Unknown),
-      }),
+      Schema.NullOr(
+        Schema.Struct({
+          code: Schema.optional(Schema.Number),
+          message: Schema.optional(Schema.String),
+          data: Schema.optional(Schema.Unknown),
+        }),
+      ),
     ),
   }),
 );

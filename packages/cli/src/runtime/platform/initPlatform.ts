@@ -21,7 +21,8 @@ import {
   type SessionOpenError,
 } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
-import { openNodeWorkspaceRoots } from '@texra-ai/worldline/node';
+import { nodeWorkspaceRoots } from '@texra-ai/worldline/node';
+import { AppState } from '@texra-ai/worldline/plugins';
 import { telemetryNoticeIfDue } from '@texra/telemetry/telemetryNotice';
 import {
   damagedSettingsNotice,
@@ -29,7 +30,6 @@ import {
 } from '@texra/controllers/session/openProjectSession';
 import {
   serviceHistory,
-  serviceProjectState,
   serviceSession,
 } from '@texra/controllers/server/serviceSession';
 import type {
@@ -85,9 +85,9 @@ export type CliPlatformServices = {
    */
   readonly session: Effect.Effect<LocalSession, SessionOpenError>;
   /** The storage root's service, linked for the platform's life, when one
-   *  answered (or was started, `startsService`); the project's state and
-   *  runs are then its ({@link runSession}), and this process opens no store
-   *  of the project. Else why none, which the caller says. */
+   *  answered (or was started, `startsService`); the project's runs are then
+   *  its ({@link runSession}), and this process opens no store of the
+   *  project. Else why none, which the caller says. */
   readonly service: Result.Result<ServiceLink, ServiceUnavailable>;
   /** The project's stored runs, also available before a chat opens. */
   readonly history: Effect.Effect<SessionHistory, SessionOpenError>;
@@ -177,7 +177,8 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   scope: Scope.Closeable,
 ): Effect.fn.Return<CliPlatformServices, Error, ProcessServices | Sessions> {
   const sessions = yield* Sessions;
-  // A running service holds the project's state and runs: this process
+  const appState = yield* AppState;
+  // A running service holds the project's runs: this process
   // links to it for the platform's life and opens no store of the project,
   // as a window does. None running (or none possible) is the in-process
   // path below.
@@ -201,29 +202,23 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   // `.texra/config.json` layered over the user-level
   // `~/.texra/v1/global-storage/config.json`. One provider per process is
   // what keeps a value `texra config` writes readable at the next startup.
-  // The project's `texra.project-v1.db` is owned by the platform's scope; AppState
-  // (global) is the runtime's.
-  const roots = yield* openNodeWorkspaceRoots({
+  const roots = nodeWorkspaceRoots({
     workspaceRoot: context.cwd,
     storageRoot: context.storageRoot,
     config: context.config,
-    ...(link !== undefined && {
-      workspaceState: serviceProjectState(link, context.cwd),
-    }),
-  }).pipe(
-    Effect.tapError(() => sayRunsHere),
-    Scope.provide(scope),
-  );
-  // The one open of the process session, memoized so the first step that
-  // needs a session opens it and every later one gets the same handle. Its
-  // close is registered after the roots', so the session closes first (its
-  // runs stopped and finished, its artifacts flushed): that stops
-  // agent-spawned OS children before the process exits, as the extension
-  // and desktop hosts do — a background `bash` run is its own process group
-  // (see execUtils), which its lifeline kills only once `texra` is gone.
+  });
+  // The one open of the process session, and with it of the project's
+  // store, memoized so the first step that needs a session opens it and
+  // every later one gets the same handle. It closes with the platform's
+  // scope (its runs stopped and finished, its artifacts flushed), before the
+  // runtime is disposed: that stops agent-spawned OS children before the
+  // process exits, as the extension and desktop hosts do — a background
+  // `bash` run is its own process group (see execUtils), which its lifeline
+  // kills only once `texra` is gone.
   const openSession = yield* Effect.cached(
     Effect.andThen(sayRunsHere, openLocalSession(sessions, roots)).pipe(
       Scope.provide(scope),
+      Effect.provideService(AppState, appState),
       Effect.mapError((error) =>
         link && error instanceof DatabaseOpenFailed && error.held
           ? new DatabaseOpenFailed({

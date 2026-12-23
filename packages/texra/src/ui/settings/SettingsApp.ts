@@ -1,5 +1,6 @@
 /** Main container for the unified settings view. */
 
+import { Array as Arr } from 'effect';
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -7,6 +8,8 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/scroller/scroller.js';
 
 // Local imports - shared schemas and constants
+import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
+import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 import type {
   SettingsSectionName,
   SettingsTabPanelName,
@@ -18,16 +21,18 @@ import { listMoveOfKey, nextListIndex } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - settings view
+import {
+  renderStateSettingChoiceRow,
+  renderStateSettingToggleRow,
+} from './components/shared/stateSettingRows';
 import { SETTINGS_NAV_ENTRIES, type SettingsNavEntry } from './settingsNav';
 import { settingsViewStyles } from './styles';
 
 // Side-effect: register tab components
 import './tabs/MemoryTab';
-import './tabs/PrivacyTab';
 import './tabs/SubscriptionsTab';
 import './tabs/ModelsTab';
 import './tabs/AgentsTab';
-import './tabs/ApprovalTab';
 import './tabs/PluginsTab';
 import './tabs/SkillsTab';
 import './tabs/GitTab';
@@ -42,6 +47,13 @@ import {
   selectSettingsPage,
   selectSettingsTarget,
 } from './settingsState';
+
+/** A section that holds one setting. */
+const oneRowSection = (row: TemplateResult): TemplateResult => html`
+  <div class="tab-content-container">
+    <div class="settings-section">${row}</div>
+  </div>
+`;
 
 @customElement('settings-app')
 export class SettingsApp extends TexraSignalElement {
@@ -105,12 +117,12 @@ export class SettingsApp extends TexraSignalElement {
         : 'horizontal',
     );
     if (move === undefined) return;
-    const next = nextListIndex(move, current, tabs.length);
+    const next = Arr.getUnsafe(tabs, nextListIndex(move, current, tabs.length));
     event.preventDefault();
-    tabs[next].click();
+    next.click();
     await this.updateComplete;
-    tabs[next].focus();
-    tabs[next].scrollIntoView({ block: 'nearest', inline: 'center' });
+    next.focus();
+    next.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   /**
@@ -179,7 +191,7 @@ export class SettingsApp extends TexraSignalElement {
                     className: 'settings-tab-icon',
                     slot: 'start',
                   })}
-                  <span class="settings-tab-label">${entry.label}</span>
+                  <span>${entry.label}</span>
                 </wa-button>
               `;
             })}
@@ -253,14 +265,19 @@ export class SettingsApp extends TexraSignalElement {
       case 'general':
         if (desktopHost && section === 'appearance')
           return html`<slot name="appearance"></slot>`;
-        if (section === 'approval') return html`<approval-tab></approval-tab>`;
+        if (section === 'approval')
+          return oneRowSection(
+            renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING),
+          );
         return section === 'git'
           ? html`<git-tab></git-tab>`
-          : html`<privacy-tab></privacy-tab><slot name="privacy"></slot>`;
+          : html`${oneRowSection(renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING))}<slot
+                name="privacy"
+              ></slot>`;
+      default:
+        // A panel in `SETTINGS_TAB_ORDER` with no case above does not compile.
+        return activePanel satisfies never;
     }
-    // A panel in `SETTINGS_TAB_ORDER` with no case above does not compile.
-    const unhandled: never = activePanel;
-    throw new Error(`Unhandled settings panel: ${unhandled}`);
   }
 
   override render(): TemplateResult {
@@ -268,7 +285,7 @@ export class SettingsApp extends TexraSignalElement {
     const entries = this.navEntries();
     const activeEntry =
       entries.find((entry) => entry.panel === selectedPanel.get()) ??
-      entries[0];
+      Arr.getUnsafe(entries, 0);
     const activePanel = activeEntry.panel;
     const remembered = selectedSections.get()[activePanel];
     const activeSection = (

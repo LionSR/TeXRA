@@ -17,7 +17,11 @@
 import { Equal, HashMap, Result } from 'effect';
 
 import { assistantMessageFromResult } from '@texra-ai/llm';
-import { responseCalls } from '@shared/schemas';
+import {
+  type HistoryMessage,
+  type ModelMessagePayload,
+  responseCalls,
+} from '@shared/schemas';
 import { formatResultCount } from '@utils/text/stringUtils';
 import { ownCopy, type BatchCopies } from './runRows';
 import { resultFacts, turnText, withInput } from './runFacts';
@@ -29,11 +33,7 @@ import {
   type PendingCall,
   type PendingResponse,
 } from './inFlight';
-import {
-  measureMessages,
-  type HistoryMessage,
-  type ModelMessagePayload,
-} from './historyTurns';
+import { measureMessages } from './historyTurns';
 import type {
   RowHandler,
   RowOutcome,

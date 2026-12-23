@@ -25,7 +25,7 @@ import { renderLoadingState } from '@ui/wa/loadingState';
 import { renderSettingsToggleRow } from '@ui/wa/settingsSection';
 import { renderStateSettingToggleRow } from '../components/shared/stateSettingRows';
 import { catalogDetailStyles } from '../components/shared/catalogDetailStyles';
-import { hostState, settingValue } from '../settingsState';
+import { hostState, settingValue, unavailableReason } from '../settingsState';
 import type { SettingsCatalogItem } from '../components/shared/SettingsCatalog';
 import '../components/shared/SettingsCatalog';
 
@@ -69,8 +69,13 @@ export class SkillsTab extends TexraSignalElement {
   ];
   @state() private selectedKey: string | null = null;
 
-  private get masterEnabled(): boolean {
-    return settingValue(AGENT_SKILLS_ENABLED_SETTING);
+  /** Whether a skill or a source can be switched: skills are on, and a
+   *  project is open to hold the lists. The master switch says why not. */
+  private get switchable(): boolean {
+    return (
+      settingValue(AGENT_SKILLS_ENABLED_SETTING) &&
+      unavailableReason(DISABLED_SKILLS_SETTING) === undefined
+    );
   }
 
   private get disabledSources(): readonly string[] {
@@ -93,7 +98,7 @@ export class SkillsTab extends TexraSignalElement {
     return html`<wa-switch
       id=${`skill-source-${scope}`}
       .checked=${live(!this.disabledSources.includes(scope))}
-      ?disabled=${!this.masterEnabled}
+      ?disabled=${!this.switchable}
       @change=${(event: Event) => {
         if (event.target instanceof WaSwitch)
           this.setEnabled(
@@ -121,7 +126,7 @@ export class SkillsTab extends TexraSignalElement {
         tooltip: item.enabled
           ? PLUGINS_PAGE.availableToAgents
           : 'Unavailable to agents',
-        disabled: !this.masterEnabled || item.locked,
+        disabled: !this.switchable || item.locked,
         onClick: (event) => {
           event.stopPropagation();
           this.setEnabled(
@@ -149,7 +154,7 @@ export class SkillsTab extends TexraSignalElement {
       ${renderSettingsToggleRow({
         label: PLUGINS_PAGE.availableToAgents,
         checked: item.enabled,
-        disabled: !this.masterEnabled || item.locked,
+        disabled: !this.switchable || item.locked,
         onChange: (checked) =>
           this.setEnabled(DISABLED_SKILLS_SETTING.key, item.name, checked),
       })}
@@ -186,6 +191,7 @@ export class SkillsTab extends TexraSignalElement {
       ${
         issues.length
           ? html`<wa-details
+              appearance="plain"
               class="collapsible-quiet skill-issues"
               summary=${skillLoadIssuesLabel(issues.length)}
               ><ul>
@@ -195,6 +201,7 @@ export class SkillsTab extends TexraSignalElement {
           : nothing
       }
       <wa-details
+        appearance="plain"
         class="collapsible-quiet skill-source-settings"
         summary="Skill sources"
       >

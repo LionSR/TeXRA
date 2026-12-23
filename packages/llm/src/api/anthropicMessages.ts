@@ -168,7 +168,6 @@ const assistantMessage = Effect.fnUntraced(function* (
 
 const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
   turn: Extract<ResolvedTurn, { protocol: 'anthropic-messages' }>,
-  config: AnthropicMessagesConfiguration,
   fileIdFor: FileIdFor,
   previous?: ResolvedTurn['messages'],
   encoded?: MessageCreateParamsStreaming,
@@ -228,17 +227,24 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
     thinking.mode === 'disabled'
       ? { type: 'disabled' }
       : { type: 'adaptive', display: thinking.display };
+  const cacheControl = { type: 'ephemeral', ttl: controls.cache } as const;
   const body: MessageCreateParamsStreaming = {
     model: turn.requestedModel,
     max_tokens: controls.maxOutputTokens,
     messages,
     stream: true,
-    ...(turn.system === undefined ? {} : { system: turn.system }),
+    ...(turn.system === undefined
+      ? {}
+      : {
+          system: turn.system && [
+            { type: 'text', text: turn.system, cache_control: cacheControl },
+          ],
+        }),
     ...(controls.effort === null
       ? {}
       : { output_config: { effort: controls.effort } }),
     thinking: wireThinking,
-    cache_control: { type: 'ephemeral', ttl: controls.cache },
+    cache_control: cacheControl,
     ...(tools.length === 0
       ? {}
       : {
@@ -246,16 +252,11 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
           tool_choice: { type: 'auto' },
         }),
   };
-  if (turn.system && body.cache_control) {
-    body.system = [
-      {
-        type: 'text',
-        text: turn.system,
-        cache_control: body.cache_control,
-      },
-    ];
-  }
-  return { encoded: body, prefix: prefix?.value };
+  return {
+    encoded: body,
+    prefix: prefix?.value,
+    fork: controls.fork ?? false,
+  };
 });
 
 const FINISH = {
@@ -271,9 +272,9 @@ type StartedMessage = Extract<
 
 /**
  * What a request to Anthropic's own API asks for when the history around a
- * thinking block has changed since the model wrote it. A run changes it on
- * purpose: a summary or the agent's own edit replaces earlier messages and
- * keeps later ones, a fork offers other tools, a plugin is switched on. The
+ * thinking block has changed since the model wrote it. A caller changes it on
+ * purpose: a summary replaces earlier messages and keeps later ones, or a
+ * fork of the conversation offers other tools. The
  * API refuses such a request by default; this drops the affected blocks and
  * reports each one. Requests with thinking off take no such setting.
  */
@@ -287,17 +288,20 @@ const dropStaleThinking = (
       }
     : thinking;
 
-/** The canonical receipt of Anthropic's cumulative counters. */
+/**
+ * The canonical receipt of Anthropic's cumulative counters. An endpoint
+ * without prompt caching leaves the cache counters out: beside an input
+ * count, that is a count of zero.
+ */
 function canonicalUsage(
   usage: typeof UsageSchema.Type,
 ): NonNullable<TurnResult['usage']> {
   const uncached = usage.input_tokens ?? null;
-  const cached = usage.cache_read_input_tokens ?? null;
-  const creation = usage.cache_creation_input_tokens ?? null;
+  const unreported = uncached === null ? null : 0;
+  const cached = usage.cache_read_input_tokens ?? unreported;
+  const creation = usage.cache_creation_input_tokens ?? unreported;
   const inputTokens =
-    uncached !== null && cached !== null && creation !== null
-      ? uncached + cached + creation
-      : null;
+    uncached === null ? null : uncached + (cached ?? 0) + (creation ?? 0);
   const outputTokens = usage.output_tokens ?? null;
   return {
     inputTokens,
@@ -366,7 +370,6 @@ function anthropicWire(
   onStart: (message: StartedMessage) => Effect.Effect<void>,
 ) {
   let started = false;
-  let called = false;
   /** Thinking blocks opened and not yet signed, by index. */
   const unsigned = new Set<number>();
   let stop: typeof StopSchema.Type = {};
@@ -444,9 +447,8 @@ function anthropicWire(
           retryable: false,
           usage: canonicalUsage(usage),
         });
-      // An incomplete response cannot leave a call to run, and thinking cut
-      // before its signature cannot be replayed.
-      if (reason === 'max_tokens' && (called || unsigned.size > 0))
+      // Thinking cut before its signature cannot be replayed.
+      if (reason === 'max_tokens' && unsigned.size > 0)
         return yield* new ModelError({
           kind: 'provider-rejection',
           message:
@@ -478,7 +480,6 @@ function anthropicWire(
         );
       if (block.type === 'thinking' && block.signature.length === 0)
         unsigned.add(event.index);
-      if (block.type === 'tool_use') called = true;
       const initial =
         (block.type === 'text' && block.text) ||
         (block.type === 'thinking' && block.thinking);
@@ -571,11 +572,9 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
           try: (signal) => call(signal, {}),
           catch: (cause) => sdkFailure(cause),
         }),
-      parseUploaded: Schema.decodeUnknownResult(
-        uploadedFileSchema(
-          Schema.DateTimeUtcFromString,
-          DateTime.toEpochMillis,
-        ),
+      uploaded: uploadedFileSchema(
+        Schema.DateTimeUtcFromString,
+        DateTime.toEpochMillis,
       ),
       create: async (upload, signal) =>
         client.files.upload(
@@ -598,10 +597,11 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         ...config.defaults,
         maxOutputTokens:
           input.maxOutputTokens ?? config.defaults.maxOutputTokens,
+        ...(input.fork && { fork: true }),
       }),
       uploads,
       (turn, fileIdFor, previous, encoded?: MessageCreateParamsStreaming) =>
-        invocationBody(turn, config, fileIdFor, previous, encoded),
+        invocationBody(turn, fileIdFor, previous, encoded),
     );
 
     // The beta fields go only to Anthropic's own API: a compatible endpoint
@@ -649,8 +649,12 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
     const streamTurn: Model['streamTurn'] = (input) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const { encoded: body, prefix } = yield* wire(input, 'foreground');
-          const { source, finalize } = yield* send(body, prefix);
+          const {
+            encoded: body,
+            prefix,
+            fork,
+          } = yield* wire(input, 'foreground');
+          const { source, finalize } = yield* send(body, prefix, fork);
           const chunks = yield* sdkStream(source, sdkFailure);
           return assembleTurn(
             chunks.pipe(

@@ -54,7 +54,7 @@ import {
   type ToolEntry,
 } from '@tools/catalogEntries';
 
-import { acquireMcpServer, type LoadedPluginTools } from './mcpServer';
+import type { LoadedPluginTools } from './mcpServer';
 
 const McpConfigFileSchema = Schema.Struct({
   mcpServers: Schema.Record(Schema.String, Schema.Unknown),
@@ -251,14 +251,28 @@ export const projectServers = Effect.fnUntraced(function* (
   spawner: ChildProcessSpawner['Service'],
   loader: PluginLoader,
 ) {
+  const pool = yield* Effect.scope;
   // A server outlives its last holder by `SERVER_IDLE`, so the project's
   // next run (a chat's next message) reuses the process and its state; a
   // superseded key's process stops once that idle time passes, and the
-  // session's close stops every one.
+  // session's close stops every one. One whose process exits leaves the
+  // pool, so the next holder starts it again.
   const servers: RcMap.RcMap<ServerKey, LoadedPluginTools> = yield* RcMap.make({
     lookup: (key: ServerKey) =>
-      acquireMcpServer(key.plugin.config).pipe(
+      // The MCP client and its protocol schemas load with the first server.
+      Effect.promise(() => import('./mcpServer.js')).pipe(
+        Effect.flatMap(({ acquireMcpServer }) =>
+          acquireMcpServer(key.plugin.config),
+        ),
         Effect.provideService(ChildProcessSpawner, spawner),
+        Effect.tap(({ exited = Effect.never }) =>
+          // Forked again in the pool's scope: the eviction can close the
+          // entry's, which waits for the fibers in it.
+          exited.pipe(
+            Effect.andThen(Effect.forkIn(RcMap.invalidate(servers, key), pool)),
+            Effect.forkScoped,
+          ),
+        ),
       ),
     idleTimeToLive: SERVER_IDLE,
   });

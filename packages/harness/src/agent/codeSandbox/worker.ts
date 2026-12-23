@@ -28,6 +28,7 @@ import { truncateSummary } from '@utils/text/stringUtils';
 
 import {
   MAX_FANOUT,
+  MAX_OUTSTANDING_TEXT,
   QUICKJS_MEMORY_LIMIT_BYTES,
   QUICKJS_STACK_LIMIT_BYTES,
   RUN_LOG_MAX_LINE_LENGTH,
@@ -175,19 +176,35 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
   let logsDropped = 0;
   let end: ScriptEndWire | undefined;
   let nextSeq = 0;
+  /** The characters each unanswered op holds, and their sum. */
+  const outstanding = new Map<number, number>();
+  let outstandingText = 0;
 
   yield* Effect.try({
     try: () => {
       defineHostFunction(context, '__csIssue', (name, json, section) => {
+        const text = context.getString(json);
+        const title =
+          context.typeof(section) === 'string'
+            ? context.getString(section)
+            : null;
+        const size = text.length + (title?.length ?? 0);
+        if (outstanding.size >= MAX_FANOUT)
+          throw new Error(
+            `A script may have at most ${MAX_FANOUT} calls outstanding.`,
+          );
+        if (outstandingText + size > MAX_OUTSTANDING_TEXT)
+          throw new Error(
+            `The inputs and sections of a script's outstanding calls may hold at most ${MAX_OUTSTANDING_TEXT} characters in all.`,
+          );
         const seq = nextSeq++;
+        outstanding.set(seq, size);
+        outstandingText += size;
         ops.push({
           seq,
           name: context.getString(name),
-          input: context.getString(json),
-          section:
-            context.typeof(section) === 'string'
-              ? context.getString(section)
-              : null,
+          input: text,
+          section: title,
         });
         return context.newNumber(seq);
       });
@@ -215,7 +232,7 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
         JSON.stringify({
           tools: input.tools,
           globals: input.globals,
-          maxFanout: MAX_FANOUT,
+          inputs: input.inputs,
         }),
       );
       context.setProp(context.global, '__csConfig', config);
@@ -312,6 +329,8 @@ const openRealm = Effect.fn('worker.openRealm')(function* (
       }),
     deliver: (message) =>
       step(() => {
+        outstandingText -= outstanding.get(message.seq) ?? 0;
+        outstanding.delete(message.seq);
         // A failure crosses as `{ name, message }` JSON; a value with no
         // JSON text resolves as undefined.
         const payload = message.ok

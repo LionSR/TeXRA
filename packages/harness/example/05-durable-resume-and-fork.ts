@@ -13,7 +13,6 @@
  *    read ends without waiting for the resumed one.
  */
 import { Effect, Layer, Option, Stream } from 'effect';
-import { runViewOf } from '@texra-ai/worldline/schemas';
 import { responseText, Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 
@@ -37,14 +36,8 @@ const program = Effect.gen(function* () {
     interactive: true,
   });
 
-  // Wait for turn 1 to settle at `waiting` so `forkPoint` is recorded
-  yield* Stream.runHead(
-    Stream.filter(
-      run1.view,
-      (view) =>
-        runViewOf(view.listing, run1.runId)?.standing.kind === 'waiting',
-    ),
-  );
+  // Wait for turn 1 to end: the conversation can be forked from there.
+  yield* session.view.rest(run1.runId);
 
   // A read of a run's events reads them back from the session: this one
   // while run1 waits for its next message.
@@ -66,26 +59,14 @@ const program = Effect.gen(function* () {
   });
 
   // Send a follow-up to the forked run; sending to a stopped interactive run
-  // resumes it from its committed history in SQLite. The turn it starts has
-  // ended once the fork waits again: its `forkPoint`, the seq of its newest
-  // wait, moves on.
-  yield* session.drained;
-  const forkedAt = runViewOf(
-    session.view.current().listing,
-    forkedRunId,
-  )?.forkPoint;
+  // resumes it from its committed history in SQLite.
   const sendOutcome = yield* session.request({
     kind: 'followUp.send',
     runId: forkedRunId,
     text: 'Replace the sketch with Lemma 1 and a formal proof.',
   });
   console.log('[05] fork followUp:', sendOutcome.status);
-  yield* Stream.runHead(
-    Stream.filter(session.view.listingsFor([forkedRunId]), (view) => {
-      const fork = runViewOf(view, forkedRunId);
-      return fork?.standing.kind === 'waiting' && fork.forkPoint !== forkedAt;
-    }),
-  );
+  yield* session.view.rest(forkedRunId);
 
   yield* session.request({
     kind: 'run.stop',
@@ -95,13 +76,7 @@ const program = Effect.gen(function* () {
   // Resume the stopped `run1`: a new activation of the same run id, live
   // and waiting for its next message.
   const resumed = yield* session.resume(run1.runId);
-  yield* Stream.runHead(
-    Stream.filter(
-      resumed.view,
-      (view) =>
-        runViewOf(view.listing, run1.runId)?.standing.kind === 'waiting',
-    ),
-  );
+  yield* session.view.rest(run1.runId);
   // The first handle still reads its own activation, and its read ends
   // while the resumed one is running, with that activation's stored end.
   const reread = yield* Stream.runCollect(run1.events.pipe(responseText));

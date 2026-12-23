@@ -12,7 +12,11 @@
 // Local imports - shared webview
 import type { TemplateResult } from 'lit';
 
-import { hostState, settingValue } from '@ui/settings/settingsState';
+import {
+  hostState,
+  settingValue,
+  unavailableReason,
+} from '@ui/settings/settingsState';
 import {
   settingEnumChoices,
   settingNumberBounds,
@@ -47,8 +51,9 @@ export const postSettingText = (row: SettingRow, text: string): void =>
  * The shared switch row, bound to a catalog row: the label and description
  * are the row's own (the same copy every other host shows for it), the value
  * is the row's in the host state, and flipping it posts the write itself, so a
- * tab supplies only the row. The calling component must be a `SignalWatcher`
- * so a new value repaints it.
+ * tab supplies only the row. A row that needs a project says so while none is
+ * open, as each row below does. The calling component must be a
+ * `SignalWatcher` so a new value repaints it.
  */
 export function renderStateSettingToggleRow(
   row: SettingRow<boolean>,
@@ -59,6 +64,7 @@ export function renderStateSettingToggleRow(
     description: row.description,
     checked: settingValue(row),
     disabled: options.disabled,
+    unavailable: unavailableReason(row),
     onChange: (checked) => postStateSetting(row.key, checked),
   });
 }
@@ -70,6 +76,7 @@ type StateSettingNumberRowOptions = Omit<
   SettingsNumberRowOptions,
   | 'label'
   | 'description'
+  | 'unavailable'
   | 'value'
   | 'onChange'
   | 'ackGeneration'
@@ -93,6 +100,7 @@ export function renderStateSettingNumberRow(
     description: entry.description,
     ...settingNumberBounds(row),
     ...options,
+    unavailable: unavailableReason(row),
     value: settingValue(row),
     ackGeneration: hostState.get().settings?.revision ?? 0,
     onChange: (text) => postSettingText(row, text),
@@ -111,6 +119,7 @@ export function renderStateSettingChoiceRow(
   return renderSettingsChoiceRow({
     label: entry.title,
     description: entry.description,
+    unavailable: unavailableReason(row),
     value: settingValue(row),
     choices: settingEnumChoices(entry) ?? [],
     onChange: (selected) => postStateSetting(row.key, selected),

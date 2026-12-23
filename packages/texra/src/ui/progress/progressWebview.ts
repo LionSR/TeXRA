@@ -21,8 +21,11 @@ export function mountProgressWebview(
     throw new Error('<progress-app> is missing its data-session key');
   }
   const sessions = createSessionSurfaces(source);
-  // The extension sends only session messages to this window.
-  const receive = (event: MessageEvent): void => sessions.receive(event.data);
+  // The extension sends only session messages to this window. A live view's
+  // page can post here too: its sandboxed frame has no origin of its own.
+  const receive = (event: MessageEvent): void => {
+    if (event.origin !== 'null') sessions.receive(event.data);
+  };
   if ('post' in source) window.addEventListener('message', receive);
   sessions.sync(sessionKey);
   const session = sessions.get(sessionKey);

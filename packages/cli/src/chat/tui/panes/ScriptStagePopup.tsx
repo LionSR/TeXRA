@@ -223,7 +223,7 @@ export function ScriptStagePopup({
       onViewChange({ stageId: stages[next]?.id, selectedId: undefined });
       return;
     }
-    if (input === 's' && stoppable && call?.child) onStop(call.child);
+    if (input === 's' && stoppable && call.child) onStop(call.child);
   });
 
   return (
@@ -237,7 +237,7 @@ export function ScriptStagePopup({
           <Text dimColor>No calls yet</Text>
         ) : (
           <Select
-            hotkeys={false}
+            arrowsOnly
             highlightedValue={call ?? null}
             items={items}
             maxVisibleItems={Math.max(1, layout.bodyRows)}
@@ -255,7 +255,6 @@ export function ScriptStagePopup({
               )
             }
             showOverflow
-            wrap={false}
           />
         )}
         {hasFacts ? (

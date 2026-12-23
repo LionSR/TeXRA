@@ -23,12 +23,10 @@ const configShow = {
     const { catalog, cliRows } = TEXRA_SETTINGS;
     // Named as `.texra/config.json` spells them.
     const settings = Object.fromEntries(
-      yield* Effect.forEach(cliRows, (entry) =>
-        Effect.map(Settings.get(roots, entry), (value) => [
-          catalog.storedKey(entry.key),
-          value,
-        ]),
-      ),
+      cliRows.map((entry) => [
+        catalog.storedKey(entry.key),
+        Settings.get(roots.config, entry),
+      ]),
     );
     yield* emitCliResult(
       cliResult(

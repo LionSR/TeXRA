@@ -1,9 +1,11 @@
 // Node imports
 import { hash } from 'node:crypto';
+import { setImmediate } from 'node:timers/promises';
 
 // Third-party imports
 import { it } from '@effect/vitest';
 import { Deferred, Effect, Fiber, Logger } from 'effect';
+import { TestClock } from 'effect/testing';
 import { FetchHttpClient } from 'effect/http';
 import { describe, expect, vi } from 'vitest';
 
@@ -167,6 +169,18 @@ function parkedRefresh() {
   return { pending, refreshTokens, refreshStarted: Deferred.await(started) };
 }
 
+/** `program`, while the clock passes the moment a refused refresh waits for
+ *  the session of another process. */
+const throughAdoptionWait = <A, E>(program: Effect.Effect<A, E>) =>
+  Effect.raceFirst(
+    program,
+    TestClock.adjust('200 millis').pipe(
+      // The refused exchange itself takes real turns of the event loop.
+      Effect.andThen(Effect.promise(() => setImmediate())),
+      Effect.forever,
+    ),
+  );
+
 /** The typed failure of a fiber the test started with {@link forkNow}. */
 const joinFailure = <A>(fiber: Fiber.Fiber<A, unknown>) =>
   Effect.flip(Fiber.join(fiber));
@@ -278,7 +292,7 @@ describe('ChatGPT session coordinator', () => {
         const signedIn = yield* forkNow(coordinator.signIn(NO_PROMPTS));
         pending.resolve(revoked());
 
-        const error = yield* joinFailure(token);
+        const error = yield* throughAdoptionWait(joinFailure(token));
         yield* Fiber.join(signedIn);
         expect(error).toMatchObject({
           kind: 'fatal',
@@ -319,6 +333,45 @@ describe('ChatGPT session coordinator', () => {
   );
 
   it.effect(
+    'waits for the session another process has yet to store when its own refresh is rejected',
+    () =>
+      Effect.gen(function* () {
+        const storage = memoryStorage(expiredSession());
+        let rejected = false;
+        const coordinator = yield* makeCoordinator(
+          {
+            ...storage,
+            // The other process stores right after this one read the record.
+            get: (name) =>
+              Effect.tap(storage.get(name), () =>
+                rejected && name === RECORD
+                  ? storage.set(
+                      RECORD,
+                      JSON.stringify(
+                        session({
+                          accessToken: 'access-other',
+                          refreshToken: 'refresh-other',
+                        }),
+                      ),
+                    )
+                  : Effect.void,
+              ),
+          },
+          {
+            refreshTokens: async () => {
+              rejected = true;
+              return revoked();
+            },
+          },
+        );
+
+        expect(
+          yield* throughAdoptionWait(withHttp(freshToken(coordinator))),
+        ).toBe('access-other');
+      }),
+  );
+
+  it.effect(
     'keeps the previous refresh token when the response omits a new one',
     () =>
       Effect.gen(function* () {
@@ -331,18 +384,30 @@ describe('ChatGPT session coordinator', () => {
       }),
   );
 
-  it.effect('keeps the session on a transient refresh failure', () =>
+  it.effect("keeps the session when a proxy's page answers the refresh", () =>
     Effect.gen(function* () {
       const storage = memoryStorage(expiredSession());
       const refreshTokens = async () =>
-        Response.json({ error: 'upstream' }, { status: 502 });
+        new Response('<html>Blocked</html>', { status: 403 });
       const coordinator = yield* makeCoordinator(storage, { refreshTokens });
 
       const error = yield* Effect.flip(withHttp(freshToken(coordinator)));
       expect(error).toMatchObject({
         kind: 'transient',
+        message: 'Token refresh failed (HTTP 403)',
       });
-      expect(storage.peek()).toMatchObject({ refreshToken: 'refresh-0' });
+      const status = yield* coordinator.getStatus();
+      expect(status.active).toMatchObject({ signedIn: true });
+    }),
+  );
+
+  it.effect('serves an unexpired session whose early refresh fails', () =>
+    Effect.gen(function* () {
+      const storage = memoryStorage(session({ expiresAtMs: NOW + 60_000 }));
+      const refreshTokens = async () => new Response(null, { status: 503 });
+      const coordinator = yield* makeCoordinator(storage, { refreshTokens });
+
+      expect(yield* withHttp(freshToken(coordinator))).toBe('access-0');
     }),
   );
 
@@ -403,7 +468,9 @@ describe('ChatGPT session coordinator', () => {
             refreshTokens: async () => revoked(),
           });
 
-          yield* Effect.flip(withHttp(freshToken(coordinator)));
+          yield* throughAdoptionWait(
+            Effect.flip(withHttp(freshToken(coordinator))),
+          );
 
           const status = yield* coordinator.getStatus();
           expect(status.active).toMatchObject({

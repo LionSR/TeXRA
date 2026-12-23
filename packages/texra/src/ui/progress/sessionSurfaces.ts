@@ -20,6 +20,7 @@ import {
   type HostOutcome,
 } from '@texra/shared/session/sessionFrames';
 import {
+  appendDraft,
   applySurfaceAction,
   canSend,
   clearLaunched,
@@ -41,7 +42,13 @@ import {
   type SurfaceAction,
   type SurfaceCommand,
 } from '@texra/shared/session/surface';
+import {
+  PageFileUnreadable,
+  type PageLook,
+  type PageReport,
+} from '@texra/shared/session/livePage';
 import { requestErrorText } from '@ui/copy/requestErrors';
+import { drawPage } from '@ui/liveView/LiveView';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
@@ -50,7 +57,13 @@ import type { IconName } from '@ui/wa/iconNames';
 import { agentAncestors } from './desktopActivity';
 import { readFileAsBase64 } from './clipboardImages';
 import { editedProposal, proposalApproval } from './proposalEdit';
-import type { PastedImage, ProjectImage, ProjectImageSource } from './uiEvents';
+import type {
+  PageSession,
+  PastedImage,
+  ProjectImage,
+  ProjectImageSource,
+  ShownPage,
+} from './uiEvents';
 import {
   connectSession,
   type SessionConnection,
@@ -59,10 +72,10 @@ import {
 } from './sessionTransport';
 import {
   runViewOf,
+  selectedRunOf,
   transcriptOf,
   type SelectedRunSchema,
   type OutcomeSchema,
-  type RuntimeCommand,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 
@@ -88,6 +101,11 @@ export interface SessionSurface extends Pick<
   /** A delivered job's answer. The disclosure alone holds its text. */
   readonly readJobResult: (
     job: typeof SelectedRunSchema.Type,
+  ) => Signal.State<string>;
+  /** The opening of a task's newest answer; empty until it is read, and for
+   *  a task with none. */
+  readonly readLatestReply: (
+    task: typeof SelectedRunSchema.Type,
   ) => Signal.State<string>;
   /** A picture named by a project path or a stored media item. */
   readonly readImage: (
@@ -137,6 +155,32 @@ function withPickedPaths(
   return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
+/** Pages the person used, by the page's own key. */
+type PagesUsed = Map<string, { readonly page: ShownPage }>;
+
+/** The longest state of a page that a message carries. */
+const MAX_PAGE_STATE = 4000;
+
+/**
+ * What a message says of the pages used since the last one: their names, and
+ * the state each keeps with `tell`. It is part of the message, so the person
+ * sees what was sent. The page wrote its title and its state, which could say
+ * anything, so each stays on one line in a code span that it cannot close.
+ */
+function pagesUsed(pages: Iterable<{ readonly page: ShownPage }>): string {
+  const code = (text: string) =>
+    `\`${text.replaceAll(/[\r\n\u2028\u2029]+/g, ' ').replaceAll('`', '\\u0060')}\``;
+  const uses = Array.from(pages, ({ page }) => {
+    const name = code(page.name);
+    const { state } = page;
+    if (state === undefined) return name;
+    if (state.length > MAX_PAGE_STATE)
+      return `${name} (its state is too long to send: ${state.length} characters)`;
+    return `${name} ${code(state)}`;
+  });
+  return uses.length === 0 ? '' : `\n\n[Pages used: ${uses.join(', ')}]`;
+}
+
 export function createSessionSurfaces(
   options: SessionSource & {
     readonly storage: KeyValueStore;
@@ -149,6 +193,12 @@ export function createSessionSurfaces(
     ManagedRuntime.make(viewDiagnosticsLayer),
   );
   interface Held extends SessionSurface, SessionConnection {
+    /** The live pages on the person's screen. */
+    readonly pages: Set<ShownPage>;
+    /** Those the person used since their last message to each run, by the
+     *  page itself: a conversation shown again draws its pages anew. Each use
+     *  is a new record, so one made while a message is sent outlives it. */
+    readonly pagesUsed: Map<RunId, PagesUsed>;
     followSelection(): void;
     close(): void;
   }
@@ -228,10 +278,29 @@ export function createSessionSurfaces(
       string,
       { cursor: number; image: Signal.State<ProjectImage> }
     >();
+    const readText = (request: HostCommand, loading: string) => {
+      const text = signal(loading);
+      session.run(
+        session.hostRequest(request).pipe(
+          Effect.match({
+            onFailure: (error) => text.set(requestErrorText(error)),
+            onSuccess: (answer) =>
+              text.set(
+                answer.kind === 'text'
+                  ? answer.text
+                  : 'No result was returned.',
+              ),
+          }),
+        ),
+      );
+      return text;
+    };
     const entry: Held = {
       ...session,
       key,
       surface$,
+      pages: new Set(),
+      pagesUsed: new Map(),
       readImage(source) {
         const { cursor } = session.view$.get();
         const key =
@@ -273,23 +342,9 @@ export function createSessionSurfaces(
         );
         return image;
       },
-      readJobResult(run) {
-        const text = signal('Loading result…');
-        session.run(
-          session.hostRequest({ kind: 'readJobResult', run }).pipe(
-            Effect.match({
-              onFailure: (error) => text.set(requestErrorText(error)),
-              onSuccess: (answer) =>
-                text.set(
-                  answer.kind === 'text'
-                    ? answer.text
-                    : 'No result was returned.',
-                ),
-            }),
-          ),
-        );
-        return text;
-      },
+      readJobResult: (run) =>
+        readText({ kind: 'readJobResult', run }, 'Loading result…'),
+      readLatestReply: (run) => readText({ kind: 'readLatestReply', run }, ''),
       followSelection() {
         const selected = shownRun(surface$.get());
         if (selected !== (subscribed ?? null))
@@ -567,7 +622,12 @@ export function createSessionSurfaces(
     entry.run(exchange);
   }
 
-  function runtimeRequestFor(entry: Held, request: SurfaceCommand): void {
+  /** `draft` is what a follow-up sends, which its acceptance clears. */
+  function runtimeRequestFor(
+    entry: Held,
+    request: SurfaceCommand,
+    draft?: FollowUpDraft,
+  ): void {
     const runId = 'runId' in request ? request.runId : null;
     if (
       (request.kind === 'followUp.send' &&
@@ -593,7 +653,10 @@ export function createSessionSurfaces(
     // no restoration, and a later edit remains independent of this send.
     const submitted =
       request.kind === 'followUp.send'
-        ? entry.surface$.get().drafts.get(request.runId)
+        ? {
+            draft,
+            pages: [...(entry.pagesUsed.get(request.runId) ?? [])],
+          }
         : undefined;
     // Read before the answer: the view may retire the request, and the
     // form's hold on it, before the response arrives.
@@ -626,9 +689,14 @@ export function createSessionSurfaces(
 
   function applyRuntimeAnswer(
     entry: Held,
-    request: RuntimeCommand,
+    request: SurfaceCommand,
     result: Answer<Outcome>,
-    submitted: FollowUpDraft | undefined,
+    submitted:
+      | {
+          readonly draft: FollowUpDraft | undefined;
+          readonly pages: readonly (readonly [string, object])[];
+        }
+      | undefined,
     fromForm: boolean,
   ): void {
     const runId = 'runId' in request ? request.runId : null;
@@ -666,10 +734,22 @@ export function createSessionSurfaces(
         draft: null,
       });
     }
-    if (request.kind !== 'followUp.send' || Result.isFailure(result)) return;
+    if (Result.isFailure(result)) return;
+    if (request.kind === 'followUp.remove' && request.draft !== undefined) {
+      const { runId, draft } = request;
+      act(entry, {
+        kind: 'draft',
+        runId,
+        patch: appendDraft(runDraft(entry.surface$.get(), runId), draft),
+      });
+    }
+    if (request.kind !== 'followUp.send' || submitted === undefined) return;
+    const used = entry.pagesUsed.get(request.runId);
+    for (const [key, use] of submitted.pages)
+      if (used?.get(key) === use) used.delete(key);
     if (
-      submitted !== undefined &&
-      entry.surface$.get().drafts.get(request.runId) === submitted
+      submitted.draft !== undefined &&
+      entry.surface$.get().drafts.get(request.runId) === submitted.draft
     ) {
       act(entry, {
         kind: 'draft',
@@ -680,14 +760,18 @@ export function createSessionSurfaces(
   }
 
   /** Send the shown message, to its run or as a new task, under the
-   *  composer's own rule ({@link canSend}). */
-  function submit(entry: Held): void {
+   *  composer's own rule ({@link canSend}). A `step` the person chose goes in
+   *  its place, and the draft stays as it is. */
+  function submit(entry: Held, step: string | null = null): void {
     const surface = entry.surface$.get();
     const { listing: view, historyId } = entry.view$.get();
     const runId = shownRun(surface);
     if (runId !== null) {
       const run = runViewOf(view, runId);
-      const draft = runDraft(surface, runId);
+      const draft =
+        step === null
+          ? runDraft(surface, runId)
+          : { ...EMPTY_DRAFT, text: step };
       if (!historyId || !run || !canSend(run, draft)) return;
       const text = draft.text.trim();
       const media = [];
@@ -696,12 +780,32 @@ export function createSessionSurfaces(
         else if (image.path !== null)
           media.push({ path: image.path, reference: image.reference });
       }
-      runtimeRequestFor(entry, {
-        kind: 'followUp.send',
-        runId,
-        target: { historyId, createdAt: run.createdAt },
-        text: text === '' ? '(image)' : text,
-        ...(media.length > 0 && { media }),
+      runtimeRequestFor(
+        entry,
+        {
+          kind: 'followUp.send',
+          runId,
+          target: { historyId, createdAt: run.createdAt },
+          text:
+            (text === '' ? '(image)' : text) +
+            pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
+          ...(media.length > 0 && { media }),
+        },
+        draft,
+      );
+      return;
+    }
+    if (step !== null) {
+      // The text and files in the form are the person's own task, not this one.
+      hostRequestFor(entry, {
+        kind: 'launch',
+        launch: {
+          ...surface.launch,
+          instruction: step,
+          mediaFiles: [],
+          skills: [],
+          chat: null,
+        },
       });
       return;
     }
@@ -739,18 +843,22 @@ export function createSessionSurfaces(
 
   function dispatch(entry: Held, action: SurfaceAction): void {
     // A click can reach us after a deletion but before the next paint.
-    if (action.kind === 'select' && action.target) {
-      const { historyId, listing } = entry.view$.get();
-      if (
-        action.target.historyId !== historyId ||
-        runViewOf(listing, action.runId)?.createdAt !== action.target.createdAt
-      ) {
-        act(entry, {
-          kind: 'reportError',
-          reason: 'The sending run is no longer available.',
-        });
-        return;
-      }
+    if (
+      action.kind === 'select' &&
+      action.target &&
+      !(
+        action.runId &&
+        selectedRunOf(entry.view$.get(), {
+          ...action.target,
+          runId: action.runId,
+        })
+      )
+    ) {
+      act(entry, {
+        kind: 'reportError',
+        reason: 'The sending run is no longer available.',
+      });
+      return;
     }
     act(entry, action);
     if (
@@ -764,6 +872,15 @@ export function createSessionSurfaces(
   function receiveAction(entry: Held, action: WireSurfaceAction): void {
     if (held.get(entry.key) !== entry) return;
     if (action.kind === 'submit') submit(entry);
+    else if (action.kind === 'drawPage')
+      entry.run(
+        look(entry, action.look).pipe(
+          Effect.flatMap((report) =>
+            entry.hostRequest({ kind: 'pageDrawn', id: action.id, report }),
+          ),
+          Effect.ignore({ log: 'Warn', message: 'A drawn page was not taken' }),
+        ),
+      );
     else if (action.kind !== 'showSessions') dispatch(entry, action);
     // Show Sessions opens the newest session only from the New-task state,
     // and not over a run the window just started that is still on its way.
@@ -774,6 +891,64 @@ export function createSessionSurfaces(
       dispatch(entry, { kind: 'select', runId: action.runId });
     }
   }
+
+  /** A page as the model asked to see it: its own drawing of a file, or the
+   *  person's copy, which the script then runs in. */
+  function look(entry: Held, asked: PageLook): Effect.Effect<PageReport> {
+    if (asked.open === undefined) return drawPage(asked, pageSession(entry));
+    const pages = [...entry.pages];
+    const page = pages.findLast(
+      ({ name }) => name === asked.path || name === asked.open,
+    );
+    if (page) return page.look(asked.script);
+    return Effect.succeed({
+      errors: [],
+      said: [],
+      onScreen: pages.map(({ name }) => name),
+    });
+  }
+
+  /** The conversation `entry` shows, as a live view in it reaches it. */
+  const pageSession = (entry: Held): PageSession => ({
+    pages: entry.pages,
+    used(page) {
+      const runId = shownRun(entry.surface$.get());
+      if (runId === null) return;
+      const used: PagesUsed = entry.pagesUsed.get(runId) ?? new Map();
+      // The page used last is named last.
+      used.delete(page.key);
+      entry.pagesUsed.set(runId, used.set(page.key, { page }));
+    },
+    run: (program) => entry.run(program),
+    readFile: (path) =>
+      entry
+        .hostRequest({
+          kind: 'workspaceFile',
+          action: { kind: 'readData', path },
+        })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new PageFileUnreadable({
+                message: `${path}: ${requestErrorText(error)}`,
+              }),
+          ),
+          Effect.flatMap((answer) =>
+            answer.kind === 'data'
+              ? Effect.succeed(answer.url)
+              : Effect.fail(
+                  new PageFileUnreadable({
+                    message: `${path}: the host returned no file.`,
+                  }),
+                ),
+          ),
+        ),
+    reply(text) {
+      const origin = shownRun(entry.surface$.get());
+      const current = draftText(entry, origin).trimEnd();
+      setDraftText(entry, origin, current ? `${current}\n${text}` : text);
+    },
+  });
 
   function seen(key: string | undefined): void {
     const entry = key === undefined ? undefined : held.get(key);
@@ -834,9 +1009,13 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) dispatch(entry, event.detail);
       };
-      const onSubmit = (event: Event) => {
+      const onSubmit = (event: CustomEvent<string | null>) => {
         const entry = entryOf(event);
-        if (entry) submit(entry);
+        if (entry) submit(entry, event.detail);
+      };
+      const onPage = (event: HTMLElementEventMap['live-view-session']) => {
+        const entry = entryOf(event);
+        if (entry) event.detail(pageSession(entry));
       };
       const onImage = (event: HTMLElementEventMap['project-image']) => {
         const entry = entryOf(event);
@@ -846,6 +1025,7 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) storePastedImage(entry, event.detail);
       };
+      root.addEventListener('live-view-session', onPage);
       root.addEventListener('project-image', onImage);
       root.addEventListener('pasted-image', onPaste);
       root.addEventListener('runtime-request', onRuntime);
@@ -853,6 +1033,7 @@ export function createSessionSurfaces(
       root.addEventListener('surface-action', onSurface);
       root.addEventListener('composer-submit', onSubmit);
       return () => {
+        root.removeEventListener('live-view-session', onPage);
         root.removeEventListener('project-image', onImage);
         root.removeEventListener('pasted-image', onPaste);
         root.removeEventListener('runtime-request', onRuntime);

@@ -25,19 +25,17 @@ import {
   ScopedRef,
 } from 'effect';
 
-import { wakeNoteOf, wakeNoteText } from '@agent/followUp/followUpMessages';
 import {
   type FollowUpBatch,
-  FollowUpReader,
+  followUpReader,
 } from '@agent/followUp/FollowUpReader';
-import { withMessageSource } from '@shared/transcript/conversationFormat';
-import { logFollowUps } from '@agent/trace/traceLogs';
+import { logFollowUp } from '@agent/trace/traceLogs';
 import {
   ACTIVATED_SKILLS_MAX,
   type MediaAttachmentKind,
   type StoredInputPart,
 } from '@shared/schemas';
-import { consumedRow, isInstruction } from '@shared/session/runFacts';
+import { consumedRow } from '@shared/session/runFacts';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { RunHistoryDraft, RunState } from '@shared/session/runState';
 import type { StateReadFailed } from '@shared/config/settings';
@@ -47,7 +45,7 @@ import {
   type RunCell,
 } from '@shared/session/runHistory';
 import { followUpDisplay } from '@shared/subagentFollowup';
-import { formatDelivery } from './deliveryEnvelope';
+import { followUpText } from './messageText';
 import { ModelAccess } from './modelAccess/ModelAccess';
 import type { RunControls } from './runs';
 import { skippedMediaPart, storedMediaParts } from './run/mediaInput';
@@ -78,11 +76,11 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   const { runId, logger } = run;
   const log = yield* SessionLog;
 
-  /** Keep each item's text, media and badges together until the reader
-   *  knows which messages it can still deliver. Render a child's
-   *  delivery here, once, as the envelope the model
-   *  reads (`formatDelivery`), and a note the run wrote to itself as its
-   *  own (`wakeNoteText`). The media is the row's by address; a PDF for
+  /** Keep what each item adds to the turn together (its text, media and
+   *  badges, the context the step's UserPromptSubmit hooks give what a
+   *  person typed, and the skills activated with it) until the reader
+   *  knows which messages it can still deliver. The media is the row's by
+   *  address; a PDF for
    *  a model that takes images but no PDF is sent as its pages, as an
    *  opening message's is. A medium the model does not take, or one whose
    *  pages cannot be rendered, is a text part saying so
@@ -104,24 +102,20 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
       ),
     );
     for (const row of followUps) {
-      const parts: (InputPart | StoredInputPart)[] = [];
-      const kinds: MediaAttachmentKind[] = [];
-      messages.push({ row, parts, kinds });
       const { content } = row;
+      const text = { kind: 'text' as const, text: followUpText(row, now) };
       if ('delivery' in content) {
-        parts.push({ kind: 'text', text: formatDelivery(content.delivery) });
+        messages.push({
+          row,
+          parts: [text],
+          kinds: [],
+          context: [],
+          skills: [],
+        });
         continue;
       }
-      const note = wakeNoteOf(row);
-      parts.push({
-        kind: 'text',
-        text:
-          content.from.kind === 'user'
-            ? withMessageSource(content.text, content.from.source)
-            : note === undefined
-              ? content.text
-              : wakeNoteText(note, now),
-      });
+      const parts: (InputPart | StoredInputPart)[] = [text];
+      const kinds: MediaAttachmentKind[] = [];
       for (const media of content.media ?? []) {
         const sent = yield* storedMediaParts(media, blobs(media.digest), bound);
         if ('notSent' in sent)
@@ -131,6 +125,12 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
           if (sent.kind !== undefined) kinds.push(sent.kind);
         }
       }
+      const context =
+        content.from.kind === 'user'
+          ? yield* (yield* hooksOf(run)).prompt(followUpDisplay(content))
+          : [];
+      const { skills = [] } = content;
+      messages.push({ row, parts, kinds, context, skills });
     }
     return messages;
   });
@@ -147,86 +147,72 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
     FileSystem.FileSystem | ChildProcessSpawner | SessionServices
   > {
     const state = yield* cell.current;
-    const followUps = batch.kind === 'followUps' ? batch.followUps : [];
-    let messages =
-      batch.kind === 'synthetic' ? [] : yield* prepareMessages(followUps);
-    // Each message the user typed runs the step's UserPromptSubmit hooks,
-    // whose context joins the turn while that message does.
-    const hooked = new Map<QueuedFollowUp, readonly InputPart[]>();
-    for (const row of followUps) {
-      const { content } = row;
-      if (content.from.kind === 'user' && !('delivery' in content))
-        hooked.set(
-          row,
-          yield* (yield* hooksOf(run)).prompt(followUpDisplay(content)),
-        );
-    }
+    const before = options.rows ?? [];
+    /** The user message the batch becomes, after the rows it reads. */
+    const messageRows = (
+      content: (InputPart | StoredInputPart)[],
+      read: readonly RunHistoryDraft[] = [],
+      input: { readonly activated?: string[] } = {},
+    ): readonly RunHistoryDraft[] => [
+      ...before,
+      ...read,
+      appendRow(runId, [{ role: 'user', content }], { input }),
+      ...(options.position === false
+        ? []
+        : [positionRow(runId, state, 'turn.ready')]),
+    ];
+    if (batch.kind === 'synthetic')
+      return yield* cell.append(
+        messageRows([{ kind: 'text', text: batch.text }]),
+      );
+
+    let messages = yield* prepareMessages(batch.followUps);
     // A skill the user activated, and the run's current step resolves,
     // joins the run's recorded activations by name, the latest
     // `ACTIVATED_SKILLS_MAX` kept; each step resolves them again.
-    const skillsOf = ({ content }: QueuedFollowUp) =>
-      isInstruction(content) ? (content.skills ?? []) : [];
     const resolved = yield* resolveActivations(
       run,
-      followUps.flatMap(skillsOf),
+      messages.flatMap(({ skills }) => skills),
     );
     const current = state.input.activated ?? [];
-    const rows = (): readonly RunHistoryDraft[] => {
-      const before = options.rows ?? [];
-      if (batch.kind === 'followUps' && messages.length === 0) return before;
-      const content =
-        batch.kind === 'synthetic'
-          ? [{ kind: 'text' as const, text: batch.text }]
-          : [
-              ...messages.flatMap(({ parts }) => parts),
-              ...messages.flatMap(({ row }) => hooked.get(row) ?? []),
-            ];
-      const asked = messages.flatMap(({ row }) => skillsOf(row));
-      const found = resolved.filter((name) => asked.includes(name));
-      const input = found.some((name) => !current.includes(name))
-        ? {
-            activated: [
-              ...new Set([...Arr.difference(current, found), ...found]),
-            ].slice(-ACTIVATED_SKILLS_MAX),
-          }
-        : {};
-      return [
-        ...before,
-        ...messages.map(({ row }) =>
-          consumedRow(runId, row.followUpId, 'turn'),
-        ),
-        appendRow(runId, [{ role: 'user', content }], { input }),
-        ...(options.position === false
-          ? []
-          : [positionRow(runId, state, 'turn.ready')]),
-      ];
-    };
-    // A person or a background call can remove a message after selection.
-    // Intersect with the inbox at commit so a later send stays for the next
-    // read and the message, consumed rows and trace all name the same items.
-    const selected = rows();
     const committed = yield* cell.append(
-      batch.kind === 'followUps'
-        ? Effect.gen(function* () {
-            if (log.now() === batch.from) return selected;
-            const inbox = yield* log.inbox(runId);
-            const pending = new Set(inbox.followUps.map((row) => row.commit));
-            messages = messages.filter(({ row }) => pending.has(row.commit));
-            return messages.length === followUps.length ? selected : rows();
-          })
-        : selected,
+      Effect.gen(function* () {
+        // A person or a background call can remove a message after selection.
+        // Intersect with the inbox at commit so a later send stays for the
+        // next read and the message, consumed rows and trace all name the
+        // same items.
+        if (log.now() !== batch.from) {
+          const inbox = yield* log.inbox(runId);
+          const pending = new Set(inbox.followUps.map((row) => row.commit));
+          messages = messages.filter(({ row }) => pending.has(row.commit));
+        }
+        if (messages.length === 0) return before;
+        const asked = messages.flatMap(({ skills }) => skills);
+        const found = resolved.filter((name) => asked.includes(name));
+        return messageRows(
+          [
+            ...messages.flatMap(({ parts }) => parts),
+            ...messages.flatMap(({ context }) => context),
+          ],
+          messages.map(({ row }) => consumedRow(runId, row.followUpId, 'turn')),
+          found.some((name) => !current.includes(name))
+            ? {
+                activated: [
+                  ...new Set([...Arr.difference(current, found), ...found]),
+                ].slice(-ACTIVATED_SKILLS_MAX),
+              }
+            : {},
+        );
+      }),
     );
-    logFollowUps(
-      logger,
-      messages.map(({ row }) => row),
-      messages.map(({ kinds }) => kinds),
-    );
+    for (const { row, kinds } of messages)
+      yield* logFollowUp(logger, row, kinds);
     return committed;
   });
 
   // A request can reach the reader as soon as the activation is returned,
   // even when a child is still waiting for its turn to run.
-  const reader = new FollowUpReader(runId, log);
+  const reader = yield* followUpReader(runId, log);
   const access = yield* ModelAccess;
   const controls: RunControls = {
     modelSwitchDisabledReason: (model) =>
@@ -234,8 +220,9 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
         access.switchRejection(model, ScopedRef.getUnsafe(run.model)),
         (refused) => refused ?? undefined,
       ),
-    switchModel: (model) => reader.switchModel(model),
-    compact: () => reader.compact(),
+    switchModel: reader.switchModel,
+    compact: reader.compact,
+    retry: reader.retry,
   };
   return { reader, consume, controls };
 });

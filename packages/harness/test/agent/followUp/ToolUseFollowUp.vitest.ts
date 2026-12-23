@@ -4,8 +4,16 @@
  * that does not land.
  */
 import { layer } from '@effect/vitest';
-import { Context, Effect, Exit, Fiber, Scheduler, Schema } from 'effect';
-import { assert, expect } from 'vitest';
+import {
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Scheduler,
+  Schema,
+} from 'effect';
+import { assert, expect, vi } from 'vitest';
 
 import {
   AgentConfigSchema,
@@ -13,10 +21,10 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import { Inbox } from '@agent/followUp/Inbox';
-import { FollowUpReader, needsWake } from '@agent/followUp/FollowUpReader';
+import { followUpReader, needsWake } from '@agent/followUp/FollowUpReader';
 import { openToolUse } from '@agent/runtime/loop/runLoop';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { RunRegistry } from '@agent/runtime/runRegistry';
+import { LaunchKeys, openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import {
@@ -50,7 +58,7 @@ const queuedTexts = (session: Context.Context<SessionServices>, runId: RunId) =>
   });
 
 /** What `input` takes now without blocking (nothing is consumed). */
-const taken = (input: FollowUpReader) =>
+const taken = (input: Effect.Success<ReturnType<typeof followUpReader>>) =>
   Effect.gen(function* () {
     const seen = yield* input.read;
     const batch = seen.pending ? yield* input.next(seen) : null;
@@ -112,6 +120,37 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             'two',
             'three',
           ]);
+        }),
+    );
+
+    it.effect(
+      "resumes a run for a message it left, with the sender's keys",
+      () =>
+        Effect.gen(function* () {
+          const session = yield* isolatedTestSession();
+          const runId = yield* startedRun(session);
+          const runs = Context.get(session, RunRegistry);
+          const left = yield* Deferred.make<void>();
+          yield* runs.start(
+            runId,
+            Effect.succeed(
+              openedRun(undefined, Deferred.await(left), () => Effect.void),
+            ),
+          );
+          const apiKeys = { OPENAI_API_KEY: 'from-the-sender' };
+          yield* Context.get(session, Inbox)
+            .submit(runId, user('next'), { apiKeys, holdUntil: 'turn' })
+            .pipe(Effect.provide(session));
+
+          // The resume, seen as it asks for the id.
+          const resumed = yield* Deferred.make<typeof LaunchKeys.Service>();
+          vi.spyOn(runs, 'start').mockImplementationOnce(() =>
+            Effect.flatMap(LaunchKeys, (keys) =>
+              Effect.andThen(Deferred.succeed(resumed, keys), Effect.interrupt),
+            ),
+          );
+          yield* Deferred.succeed(left, undefined);
+          expect(yield* Deferred.await(resumed)).toEqual(apiKeys);
         }),
     );
 
@@ -310,7 +349,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
             .submit(id, user('continue'))
             .pipe(Effect.provide(session));
           expect(needsWake(yield* log.inbox(id), 0)).toBe(true);
-          const reader = new FollowUpReader(id, log);
+          const reader = yield* followUpReader(id, log);
           expect(yield* taken(reader)).toEqual(['one', 'two', 'continue']);
         }),
     );

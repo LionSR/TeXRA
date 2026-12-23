@@ -1,7 +1,14 @@
-import { Effect, Option, RegExp as EffectRegExp, Result } from 'effect';
+import { join } from 'node:path';
+
+import {
+  Effect,
+  FileSystem,
+  Option,
+  RegExp as EffectRegExp,
+  Result,
+} from 'effect';
 
 import { readNormalizedFile } from '@texra-ai/worldline/node';
-import { WorkspaceFs } from '@texra-ai/worldline/plugins';
 import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import {
@@ -12,7 +19,7 @@ import { locateLatexMatches } from '@texra/latex/latexParsingUtils';
 
 /**
  * Reveal the first input or context file of the workspace that defines
- * `\label{label}`, read through the session's workspace view; `open` is the
+ * `\label{label}`; `open` is the
  * host's verb, given the match's absolute path and 1-based line. `false`
  * when no file defines it or no workspace is open.
  *
@@ -44,19 +51,15 @@ export const findLabelInWorkspace = Effect.fn(
       ? 'inputs'
       : 'others';
   });
-  const workspaceFs = yield* WorkspaceFs;
+  const fs = yield* FileSystem.FileSystem;
   const pattern = new RegExp(
     `\\\\label\\{${EffectRegExp.escape(label)}\\}`,
     'g',
   );
-  const openAt = (file: string, line: number) =>
-    workspaceFs
-      .resolve(file)
-      .pipe(Effect.flatMap((absolutePath) => open(absolutePath, line)));
-  let unopened: Option.Option<Effect.Error<ReturnType<typeof openAt>>> =
-    Option.none();
+  let unopened: Option.Option<OpenError> = Option.none();
   for (const file of [...inputs, ...others]) {
-    const content = yield* Effect.result(readNormalizedFile(workspaceFs, file));
+    const absolutePath = join(workspaceRoot, file);
+    const content = yield* Effect.result(readNormalizedFile(fs, absolutePath));
     if (Result.isFailure(content)) {
       yield* Effect.logWarning(`Skipping ${file} in the label search`).pipe(
         Effect.annotateLogs({ data: content.failure }),
@@ -67,7 +70,9 @@ export const findLabelInWorkspace = Effect.fn(
     // A commented-out `\label` is not a definition.
     const [definition] = locateLatexMatches(text, text.matchAll(pattern));
     if (!definition) continue;
-    const opened = yield* Effect.result(openAt(file, definition.line + 1));
+    const opened = yield* Effect.result(
+      open(absolutePath, definition.line + 1),
+    );
     if (Result.isSuccess(opened)) return true;
     yield* Effect.logWarning(
       `The match for ${label} in ${file} could not be opened`,

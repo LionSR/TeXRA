@@ -163,6 +163,8 @@ export class SessionBridge {
   /** The session key on every message: the session's storage root. */
   readonly key: string;
   private readonly placements = new Map<string, Placement>();
+  /** The port the person last sent a command from. */
+  private lastCommanded?: string;
 
   private readonly options: SessionBridgeOptions;
   private readonly scope: Scope.Scope;
@@ -182,8 +184,16 @@ export class SessionBridge {
   /** The host acting on surface-owned state: every attached port
    *  applies it, so the sidebar and the editor tab follow together. */
   surfaceAction(action: HostSurfaceAction): void {
-    for (const { current } of this.placements.values())
-      current?.surfaceAction(action);
+    for (const port of this.attached()) port.surfaceAction(action);
+  }
+
+  /** The ports attached now, the one the person last sent a command from
+   *  first. */
+  attached(): readonly AttachedPort[] {
+    const last = this.placements.get(this.lastCommanded ?? '');
+    return [...new Set([last, ...this.placements.values()])].flatMap(
+      (slot) => slot?.current ?? [],
+    );
   }
 
   /** Attach for the caller's scope. A disposed view waiting for its turn
@@ -298,7 +308,10 @@ export class SessionBridge {
         request,
       }: {
         readonly request: Parameters<Session['request']>[0];
-      }) => this.answer(port, session.request(request)),
+      }) => {
+        this.lastCommanded = port;
+        return this.answer(port, session.request(request));
+      },
       'host.request': ({ request }: { readonly request: HostCommand }) =>
         this.answer(
           port,

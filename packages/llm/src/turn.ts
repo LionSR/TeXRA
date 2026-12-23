@@ -107,9 +107,13 @@ export const TurnRequestSchema = Schema.Struct({
    *  takes no output limit ignores it. */
   maxOutputTokens: Schema.optional(PositiveIntSchema),
   continuation: Schema.optional(ContinuationSchema),
-  /** Groups the requests that share a prefix (a run's), for a provider
-   *  that routes its prompt cache by key. */
+  /** Groups the requests that share a prefix (one conversation's), for a
+   *  provider that routes its prompt cache by key. */
   cacheKey: Schema.optional(Schema.NonEmptyString),
+  /** This request branches off a conversation whose next request will not
+   *  include it: a provider that continues each response only once keeps
+   *  the last one for that next request. */
+  fork: Schema.optional(Schema.Boolean),
 });
 /** A turn as the caller asks for it, before the binding's defaults apply. */
 export type TurnRequest = typeof TurnRequestSchema.Type;
@@ -139,6 +143,7 @@ const AnthropicControlsSchema = Schema.Struct({
   thinking: AnthropicThinkingSchema,
   effort: EffortSchema,
   cache: CacheSchema,
+  fork: Schema.optional(Schema.Boolean),
 });
 type Binding = typeof BindingSchema.Type;
 
@@ -194,7 +199,7 @@ export type ModelConfiguration =
       readonly protocol: 'anthropic-messages';
       readonly defaults: Omit<
         typeof AnthropicControlsSchema.Type,
-        'toolChoice'
+        'toolChoice' | 'fork'
       >;
     });
 
@@ -287,7 +292,7 @@ const IdentitySchema = Schema.Struct({
   requestedOrigin: ModelOriginSchema,
 });
 
-/** A completed provider turn, not a completed agent execution. */
+/** One completed provider turn. */
 export const TurnResultSchema = Schema.Struct({
   ...IdentitySchema.fields,
   /** Null for a stateless Google response with no retrievable ID. */

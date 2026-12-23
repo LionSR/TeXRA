@@ -7,7 +7,7 @@ import { ModelError, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports
 import { generateRunId, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
+import { agentTrace } from '@shared/session/agentTrace';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import {
   RunHistory,
@@ -15,7 +15,7 @@ import {
   SessionViewAccess,
 } from '@shared/session/runHistory';
 import type { TranscriptRow } from '@shared/transcript/transcriptRow';
-import { ContextTool } from '@tools/codemode/ContextTool';
+import { ContextTool } from '@builtins/codemode/ContextTool';
 import {
   scriptedModel,
   startedRun,
@@ -96,7 +96,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             expect(result).toMatchObject({
               outcome: RUN_OUTCOME.FAILED,
               output: { response: 'I checked the tool.' },
-              failure: {
+              error: {
                 kind: 'model',
                 failure: { message: 'Later provider failure' },
               },
@@ -526,7 +526,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 runId,
                 session,
                 tools: {},
-                logger: new TraceEmitter((event) => log.publish(runId, event)),
+                logger: agentTrace((event) => log.publish(runId, event)),
                 model: {
                   ...model,
                   streamTurn: (turn) =>

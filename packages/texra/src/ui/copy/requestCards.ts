@@ -14,10 +14,21 @@ import {
   type AgentProposalRequest,
   type PluginTrustRequest,
   type RequestPayload,
+  type ToolCallRequest,
   modelSelectionLabel,
+  proposalOptionFlags,
 } from '@texra-ai/worldline/schemas';
+import {
+  displayToolName,
+  stringifyPayload,
+} from '@texra-ai/worldline/transcript';
 import { pluginNameWithVersion } from '@ui/copy/plugins';
-import { SCRIPT_REQUEST_COPY } from '@ui/copy/scriptRequest';
+import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
+import {
+  SCRIPT_REQUEST_COPY,
+  scriptRequestCallLine,
+  scriptRequestFirstAgentLine,
+} from '@ui/copy/scriptRequest';
 
 /** The decline's word, by how the kind declines. */
 const DECLINE_LABEL = Object.freeze({
@@ -62,6 +73,7 @@ export const pluginTrustLines = (
  *  user: the terminal's child list. */
 export const REQUEST_NOUN = Object.freeze({
   bash: 'bash',
+  toolCall: 'tool',
   toolEdit: 'edit',
   proposal: 'proposal',
   userQuestion: 'question',
@@ -79,7 +91,7 @@ export const declineNotePrompt = (kind: RequestPayload['kind']): string =>
  *  runs in. */
 export const WORKING_DIRECTORY_LABEL = 'Working directory';
 
-/** The label of a proposed program's switched-on arguments. */
+/** The label of a proposed program's arguments. */
 export const PROGRAM_OPTIONS_LABEL = 'Options';
 
 /**
@@ -90,6 +102,8 @@ export const PROGRAM_OPTIONS_LABEL = 'Options';
 export const REQUEST_ASK = Object.freeze({
   /** A host showing the directory inline adds `in <dir>`. */
   command: 'Run a command',
+  /** The words before the tool's name: `Use the tool deploy`. */
+  toolCall: 'Use the tool',
   /** The words before the edited file: `Edit draft.tex`. */
   edit: 'Edit',
   /** The words before the plugin's name; one with native code says so
@@ -108,6 +122,24 @@ export const REQUEST_ASK = Object.freeze({
     count === 1 ? 'Answer a question' : `Answer ${count} questions`,
 });
 
+/** What a tool call's request shows on every surface: its ask as plain
+ *  text, the tool's name in it, and its whole input as YAML. */
+export const toolCallFacts = ({
+  tool,
+  input,
+}: ToolCallRequest): {
+  readonly ask: string;
+  readonly name: string;
+  readonly input: string;
+} => {
+  const name = displayToolName(tool);
+  return {
+    ask: `${REQUEST_ASK.toolCall} ${name}`,
+    name,
+    input: stringifyPayload(input).text.full,
+  };
+};
+
 /** A proposal's ask as plain text: a script's request names the script,
  *  any other proposal the agent it starts and its model (`Delegate a task
  *  to drafter on GPT-5`). */
@@ -118,7 +150,100 @@ export const proposalAsk = (
     ? SCRIPT_REQUEST_COPY.title(proposal.script)
     : `${REQUEST_ASK.proposal(proposal.task)} ${proposal.label} ${REQUEST_ASK.proposalModel(proposal.model)}`;
 
+/** One line of a proposal's facts, with the label it stands under. */
+interface ProposalLine {
+  readonly label?: string;
+  readonly text: string;
+  /** Evidence rather than the thing approved. */
+  readonly secondary?: boolean;
+}
+
+/**
+ * What a proposal states between its ask and its text on a surface of plain
+ * lines, its files aside (`getProposalFileGroups`): a chat child's name and
+ * tools (a program's child has no system text to name), then, for a script,
+ * what approving allows, the first agent and the calls it issued first, and
+ * for any other the directory and the program's arguments.
+ */
+export function proposalLines(proposal: AgentProposalRequest): ProposalLine[] {
+  const { label, model, options, script, system, tools } = proposal;
+  const lines: ProposalLine[] = [];
+  if (system !== '')
+    lines.push(
+      { text: CHILD_AGENT_COPY.heading(label, tools) },
+      { text: CHILD_AGENT_COPY.summary(system) },
+    );
+  if (script) {
+    lines.push(
+      { text: SCRIPT_REQUEST_COPY.grant },
+      {
+        text: scriptRequestFirstAgentLine(
+          label,
+          modelSelectionLabel(model),
+          proposal.instruction,
+        ),
+      },
+    );
+    if (script.calls.length > 0)
+      lines.push(
+        { text: `${SCRIPT_REQUEST_COPY.callsHeading}:`, secondary: true },
+        ...script.calls.map((call) => ({
+          text: `  ${scriptRequestCallLine(call)}`,
+          secondary: true,
+        })),
+      );
+    return lines;
+  }
+  if (proposal.workingDirectory)
+    lines.push({
+      label: WORKING_DIRECTORY_LABEL,
+      text: proposal.workingDirectory,
+    });
+  const flags = proposalOptionFlags({ options });
+  if (flags.length > 0)
+    lines.push({ label: PROGRAM_OPTIONS_LABEL, text: flags.join(', ') });
+  return lines;
+}
+
+/** The text a proposal asks someone to read in full: a chat child's system
+ *  text, then the script's code or the agent's task. */
+export function proposalText(proposal: AgentProposalRequest): string {
+  const { script, system } = proposal;
+  const body = script
+    ? `${SCRIPT_REQUEST_COPY.code(script)}:\n${script.source}`
+    : proposal.instruction;
+  if (system === '') return body;
+  const task = script ? body : `${CHILD_AGENT_COPY.instructionLabel}:\n${body}`;
+  return `${CHILD_AGENT_COPY.promptLabel}:\n${system}\n\n${task}`;
+}
+
 /** A plugin trust request's ask as plain text: `Trust and load plugin
  *  notes 1.2.0`. */
 export const pluginTrustAsk = (request: PluginTrustRequest): string =>
   `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(request).plugin}`;
+
+/** A request's ask in one line of plain text, for a row that shows what a
+ *  task waits for: the words its card leads with, or the question itself. */
+export function requestAsk(payload: RequestPayload): string {
+  switch (payload.kind) {
+    case 'bash':
+      return `${REQUEST_ASK.command}: ${payload.data.command}`;
+    case 'toolCall':
+      return `${toolCallFacts(payload.data).ask}: ${JSON.stringify(payload.data.input)}`;
+    case 'toolEdit':
+      return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
+    case 'proposal':
+      return proposalAsk(payload.data);
+    case 'userQuestion': {
+      const { questions } = payload.data;
+      const [first] = questions;
+      return first && questions.length === 1
+        ? first.question
+        : REQUEST_ASK.questions(questions.length);
+    }
+    case 'pluginTrust':
+      return pluginTrustAsk(payload.data);
+    default:
+      return payload satisfies never;
+  }
+}

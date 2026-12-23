@@ -43,7 +43,7 @@ import { TexraElement } from '@ui/litBase';
 import { requestCardStyles } from './BaseRequestPanel.styles';
 import {
   renderLabeledActionButton,
-  renderLabeledActionButtonParts,
+  renderActionButtonParts,
 } from '@ui/wa/actionButtons';
 import {
   renderSplitButtonMenuParts,
@@ -143,14 +143,14 @@ export abstract class BaseRequestPanel<
   }
 
   /** The run-scoped grant on the primary's ▾ menu: the one that answers the
-   *  request on its run (`offeredGrant`). The delegated-work grant's scope
-   *  names the edits and commands it also turns on. */
+   *  request on its run (`offeredGrant`). The scope of `all` names
+   *  the edits and commands it also turns on. */
   private get grant(): RunGrant | null {
     const kind = this.grantKind;
     if (kind === null) return null;
     return {
       label: runGrantLabel(kind),
-      ...(kind === 'superYolo' && {
+      ...(kind === 'all' && {
         scope: DELEGATION_APPROVAL_COPY.progressViewToggle,
       }),
     };
@@ -318,7 +318,7 @@ export abstract class BaseRequestPanel<
     if (!grant)
       return renderLabeledActionButton({ ...button, kind: 'primary' });
 
-    const main = renderLabeledActionButtonParts({
+    const main = renderActionButtonParts({
       ...button,
       splitMain: true,
     });
@@ -336,10 +336,7 @@ export abstract class BaseRequestPanel<
       ],
     });
     return html`
-      <wa-button-group
-        class="request-card__primary split-group"
-        label="Approve"
-      >
+      <wa-button-group class="split-group" label="Approve">
         ${main.button} ${menu}
       </wa-button-group>
       ${tooltip}

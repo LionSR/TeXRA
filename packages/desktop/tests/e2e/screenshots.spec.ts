@@ -201,7 +201,7 @@ test('settings across themes and window sizes', async () => {
       path: test.info().outputPath(`settings-subscription-${theme}.png`),
       animations: 'disabled',
     });
-    await settings.locator('.desktop-settings-close').click();
+    await settings.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(settings).toHaveJSProperty('open', false);
     await page.screenshot({
       path: test.info().outputPath(`launcher-compact-${theme}.png`),
@@ -220,7 +220,10 @@ test('appearance settings', async () => {
       path: test.info().outputPath(`appearance-theme-${theme}.png`),
       animations: 'disabled',
     });
-    await page.locator('.desktop-settings-close').click();
+    await page
+      .locator('.desktop-settings-overlay')
+      .getByRole('button', { name: 'Close', exact: true })
+      .click();
   }
   await chooseDesktopTheme(page, 'system');
 });

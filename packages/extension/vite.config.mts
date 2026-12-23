@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 
-// Shared path aliases from tsconfig.json (single source of truth)
-import { aliases } from '../../scripts/aliases.mjs';
+// Shared with the desktop renderer, which mounts the same modules.
+import { viteResolve } from '../../scripts/aliases.mjs';
 
 // Each webview's entry module, in the app's UI kit.
 const webviewEntries = {
@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
       outDir: `dist/${webviewName}`,
       emptyOutDir: true,
       sourcemap: isDev ? 'inline' : false,
-      minify: isDev ? false : 'esbuild',
+      minify: !isDev,
       target: 'es2022',
       // Each webview is intentionally a single bundle for the nonce-only CSP.
       // Keep a tight budget above the largest current production bundle.
@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => {
       // This is required because VS Code webview CSP font-src doesn't allow data: URIs
       // Note: KaTeX_Size3-Regular.woff2 (3.6KB) would otherwise be inlined and blocked by CSP
       assetsInlineLimit: 0,
-      rollupOptions: {
+      rolldownOptions: {
         input: resolve(
           import.meta.dirname,
           webviewEntries[webviewName as keyof typeof webviewEntries],
@@ -60,12 +60,6 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    resolve: { alias: aliases },
-    define: {
-      'process.env.NODE_ENV': JSON.stringify(
-        isDev ? 'development' : 'production',
-      ),
-    },
-    esbuild: { keepNames: true, target: 'es2022' },
+    resolve: viteResolve(),
   };
 });

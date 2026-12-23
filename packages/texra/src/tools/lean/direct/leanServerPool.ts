@@ -69,22 +69,6 @@ const LAKE_PROJECT_ARGS = {
   fetch_cache: ['exe', 'cache', 'get'],
 } satisfies Partial<Record<LeanProjectCommand, readonly string[]>>;
 
-/**
- * The session errors that mean the root's server ended under the call or its
- * connection closed: a stop or a crash, never a missing toolchain. A request
- * error is the server's answer, not an end, so it is not one of them.
- */
-const SERVER_ENDED = [
-  'LeanSessionNotRunning',
-  'JsonRpcConnectionDisposed',
-] as const;
-
-/** Whether `error` is one of {@link SERVER_ENDED}. */
-const serverEnded = <E extends { readonly _tag: string }>(
-  error: E,
-): error is Extract<E, { readonly _tag: (typeof SERVER_ENDED)[number] }> =>
-  SERVER_ENDED.some((tag) => tag === error._tag);
-
 /** A root the map holds, with its server's start once it has finished. */
 interface HeldRoot {
   readonly root: string;
@@ -159,11 +143,11 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     return yield* serverFor(root).pipe(
       Effect.catchIf(
         (error) => isFileTableExhausted(error),
-        Effect.fnUntraced(function* (error) {
+        Effect.fnUntraced(function* (error: LeanFailed) {
           const others = (yield* heldRoots).filter(
             (held) => held.root !== root && startedServer(held),
           );
-          if (others.length === 0) return yield* Effect.fail(error);
+          if (others.length === 0) return yield* error;
           yield* Effect.logWarning(
             `Lean spawn hit a full file table; stopping other servers and retrying (${toErrorMessage(error)})`,
           ).pipe(withLogChannel(LOG_CHANNEL));
@@ -229,29 +213,35 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
    * held for the call and in the caller's scope. The server ending under
    * the call (a stop or a crash) is worded here as `LeanFailed`.
    */
-  const withServer = <A, E extends LeanRequestError>(
+  const withServer = <A>(
     filePath: string,
     use: (
       server: LeanServer['Service'],
       absolute: string,
-    ) => Effect.Effect<A, E>,
+    ) => Effect.Effect<A, LeanRequestError>,
   ) =>
-    Effect.catchIf(
-      Effect.gen(function* () {
-        const owner = yield* Scope.Scope;
-        const { root, absolute } = yield* requireRoot(filePath);
-        return yield* Effect.scoped(
-          Effect.flatMap(lease(root, owner), (server) => use(server, absolute)),
-        );
+    Effect.gen(function* () {
+      const owner = yield* Scope.Scope;
+      const { root, absolute } = yield* requireRoot(filePath);
+      return yield* Effect.scoped(
+        Effect.flatMap(lease(root, owner), (server) => use(server, absolute)),
+      );
+    }).pipe(
+      Effect.mapError((error) => {
+        switch (error._tag) {
+          case 'LeanFailed':
+            return error;
+          // The server's answer, not its end.
+          case 'JsonRpcRequestError':
+            return new LeanFailed({ message: error.message, cause: error });
+          case 'LeanSessionNotRunning':
+          case 'JsonRpcConnectionDisposed':
+            return new LeanFailed({
+              message: `The Lean server stopped: ${error.message}`,
+              cause: error,
+            });
+        }
       }),
-      serverEnded,
-      (error) =>
-        Effect.fail(
-          new LeanFailed({
-            message: `The Lean server stopped: ${error.message}`,
-            cause: error,
-          }),
-        ),
     );
 
   const runLake = Effect.fn('LeanServerPool.runLake')(function* (
@@ -286,7 +276,15 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     if (failed.length > 0) {
       return yield* new LeanFailed({
         message: `lake ${args.join(' ')} failed in ${formatResultCount(failed.length, 'workspace')}:\n${failed
-          .map((r) => r.stderr.trim() || r.stdout.trim())
+          .map(
+            ({ stderr, stdout, end }) =>
+              stderr ||
+              stdout ||
+              // A command that printed nothing still says why it failed.
+              (end._tag === 'Exited'
+                ? `lake exited with code ${end.code}: lake ${args.join(' ')}`
+                : ''),
+          )
           .join('\n---\n')}`,
       });
     }

@@ -1,5 +1,5 @@
 /**
- * `<progress-app>`: the one conversation shell of the extension.
+ * `<progress-app>`: the one conversation shell of every web host.
  * It is the root, the only element that holds the three records, and it
  * renders exactly one of two states from `shownRun(surface)`: the New task
  * empty state (hero, the context disclosure, the Active now strip, the
@@ -19,7 +19,7 @@
 
 // Third-party imports
 import { signal } from '@lit-labs/signals';
-import { runViewOf, getBasename } from '@texra-ai/worldline/schemas';
+import { runViewOf, getBasename, topRuns } from '@texra-ai/worldline/schemas';
 import { requestsForRun } from '@texra-ai/worldline/transcript';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
@@ -27,7 +27,6 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import '@awesome.me/webawesome/dist/components/callout/callout.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -46,13 +45,14 @@ import { designTokens } from '@ui/styles';
 import { renderFilterField } from '@ui/wa/filterField';
 import {
   renderIconActionButton,
-  renderIconActionButtonParts,
+  renderActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
+import { renderNotice } from '@ui/wa/notice';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { requestErrorText } from '@ui/copy/requestErrors';
-import { statusGlyph } from '@ui/copy/runStatus';
+import { runStatusLabel } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
 import { progressAppStyles } from './progressAppStyles';
@@ -66,6 +66,7 @@ import './components/NewTaskHero';
 import './components/LaunchAttachments';
 import './components/SessionDrawer';
 import './components/FileSelectGroup';
+import './components/ProjectOverview';
 import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
@@ -108,11 +109,13 @@ export class ProgressApp extends LitElement {
   >;
 
   private readJobResult?: SessionSurface['readJobResult'];
+  private readLatestReply?: SessionSurface['readLatestReply'];
 
   /** Show `session` as its records stand now, or nothing without one. A
    *  host's root calls this on every change of its sessions. */
   showSession(session: SessionSurface | undefined): void {
     this.readJobResult = session?.readJobResult;
+    this.readLatestReply = session?.readLatestReply;
     this.view = session?.view$.get() ?? null;
     this.surface = session?.surface$.get() ?? null;
     this.host = session?.host$.get() ?? null;
@@ -126,7 +129,9 @@ export class ProgressApp extends LitElement {
 
   private resizeEditor(event: WaResizeEvent): void {
     if (event.target !== event.currentTarget) return;
-    const width = event.detail.entries[0].contentRect.width;
+    const [entry] = event.detail.entries;
+    if (!entry) return;
+    const { width } = entry.contentRect;
     this.editorTasks =
       width === 0 ? undefined : width >= 720 ? 'dock' : 'drawer';
   }
@@ -221,22 +226,22 @@ export class ProgressApp extends LitElement {
   private renderRequestError(): TemplateResult | typeof nothing {
     const error = this.surface?.requestError;
     if (!error) return nothing;
-    return html`<wa-callout class="request-notice" variant="danger">
-      ${waIcon(statusGlyph({ tone: 'danger' }), { slot: 'icon' })}
-      <div class="request-notice-content">
-        <div>${requestErrorText(error)}</div>
-        ${renderIconActionButton({
-          id: 'dismiss-request-notice',
-          icon: ACTION_ICON.dismiss,
-          label: 'Dismiss message',
-          onClick: () => {
-            this.dispatchEvent(
-              SessionUiEvents.surface({ kind: 'dismissRequestError' }),
-            );
-          },
-        })}
-      </div>
-    </wa-callout>`;
+    return renderNotice({
+      className: 'request-notice',
+      tone: 'danger',
+      role: 'alert',
+      body: requestErrorText(error),
+      actions: renderIconActionButton({
+        id: 'dismiss-request-notice',
+        icon: ACTION_ICON.dismiss,
+        label: 'Dismiss message',
+        onClick: () => {
+          this.dispatchEvent(
+            SessionUiEvents.surface({ kind: 'dismissRequestError' }),
+          );
+        },
+      }),
+    });
   }
 
   private renderHeader(
@@ -252,17 +257,19 @@ export class ProgressApp extends LitElement {
     const elsewhere =
       !surface.drawerOpen &&
       view.requests.some(({ runId }) => runId !== shownId);
-    const sessions = renderIconActionButtonParts({
+    const sessions = renderActionButtonParts({
       id: 'shell-sessions',
       icon: ACTION_ICON.tasks,
-      label: elsewhere ? 'Tasks (waiting for input)' : 'Tasks',
+      label: elsewhere
+        ? `Tasks (${runStatusLabel('waitingOnUser').toLowerCase()})`
+        : 'Tasks',
       className: `sessions-button ${elsewhere ? 'has-request' : ''}`,
       slot: 'start',
       pressed: surface.drawerOpen,
       onClick: this.toggleDrawer,
     });
     const newTaskTitle = commandCatalogById['texra.showMainView'].title;
-    const newTask = renderIconActionButtonParts({
+    const newTask = renderActionButtonParts({
       id: 'shell-new-task',
       icon: ACTION_ICON.add,
       label: newTaskTitle,
@@ -279,7 +286,6 @@ export class ProgressApp extends LitElement {
           <span class="shell-title">${host.project.name}</span>
         </div>
         <div class="header-main">
-          <slot name="header-start"></slot>
           ${
             origin
               ? renderLabeledActionButton({
@@ -321,7 +327,6 @@ export class ProgressApp extends LitElement {
                 })
               : nothing
           }
-          <slot name="header-end"></slot>
         </div>
       </header>
     `;
@@ -356,7 +361,7 @@ export class ProgressApp extends LitElement {
         })}
       </div>
       <run-tabs
-        sections
+        list="sections"
         .view=${view}
         .runs=${surface.runs}
         .selected=${shownRun(surface)}
@@ -475,8 +480,7 @@ export class ProgressApp extends LitElement {
             ? html`<section class="active-now" aria-label="Active now">
                 <div class="active-label">Active now</div>
                 <run-tabs
-                  activeOnly
-                  topLevelOnly
+                  list="active"
                   .view=${view}
                   .runs=${surface.runs}
                   .search=${surface.search}
@@ -490,10 +494,21 @@ export class ProgressApp extends LitElement {
         <launch-attachments .files=${documentPass ? [] : launch.mediaFiles}
           ><session-composer
             class="launch-composer"
+            .tasks=${topRuns(view)}
             .surface=${surface}
             .host=${host}
           ></session-composer
         ></launch-attachments>
+        ${
+          // Beside its own task list an editor needs no second one.
+          this.placement === 'embedded' && view.order.length > 0
+            ? html`<project-overview
+                .view=${view}
+                .historyId=${this.snapshots.get()?.historyId}
+                .readLatestReply=${this.readLatestReply}
+              ></project-overview>`
+            : nothing
+        }
       </div>
     `;
   }

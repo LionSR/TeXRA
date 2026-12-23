@@ -4,7 +4,11 @@
 // objects.
 
 import { Schema } from 'effect';
-import { NonNegativeIntSchema, PositiveFiniteSchema } from '@shared/schemas';
+// Not the schema index: each script's worker evaluates all this file imports.
+import {
+  NonNegativeIntSchema,
+  PositiveFiniteSchema,
+} from '@shared/schemas/nonNegativeInt';
 
 /** What the worker is started with: one script and the limits it runs under. */
 export const WorkerInputSchema = Schema.Struct({
@@ -14,6 +18,8 @@ export const WorkerInputSchema = Schema.Struct({
   /** Names the realm installs as global functions: `name(...args)` issues
    *  an op named `name()` whose input is the argument list. */
   globals: Schema.Array(Schema.String),
+  /** Text the realm installs as the frozen global `inputs`, by name. */
+  inputs: Schema.Record(Schema.String, Schema.String),
   /** The modules the script may import, source by specifier. */
   modules: Schema.Record(Schema.String, Schema.String),
   cpuBudgetMs: PositiveFiniteSchema,

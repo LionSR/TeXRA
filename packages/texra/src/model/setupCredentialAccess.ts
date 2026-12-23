@@ -5,7 +5,7 @@ import { Array as Arr, Effect } from 'effect';
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 import {
-  type SettingsStores,
+  type ConfigProvider,
   StateReadFailed,
 } from '@texra-ai/worldline/plugins';
 
@@ -83,8 +83,8 @@ export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
  * unreadable store is not the fact "no credential", and each caller decides
  * what an unknown answer means for its surface.
  */
-export const resolveSetupLaunchModel = (stores: SettingsStores) =>
-  modelOptionsFor(stores).pipe(
+export const resolveSetupLaunchModel = (config: ConfigProvider) =>
+  modelOptionsFor(config).pipe(
     Effect.flatMap(readSetupModels),
     Effect.flatMap(setupLaunchModelOf),
   );

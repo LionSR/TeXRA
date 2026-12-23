@@ -7,11 +7,13 @@ Folder-scoped addition to the root [AGENTS.md](../../AGENTS.md) for
 
 ## Layer order
 
-`scripts/check-import-boundaries.mjs` defines the ordered source directories
-and runs in `npm run gate:invariants`: an import between directories points to a
-lower layer, and `agent/` and `tools/` are the one pair that may use each other.
-Lint also refuses runtime import cycles.
+`HARNESS_LAYERS` in `oxlint.config.mts` lists the source directories lowest
+first, and lint enforces it: an import between directories points to a lower
+layer. Lint also refuses runtime import cycles.
 
+- `tools/` is what a tool and a plugin are: the contract, the plugin table and
+  the process's catalog. `agent/` runs them. `builtins/` is the harness's own
+  tools, written against both, so nothing in `agent/` can name one.
 - `utils/` is host-agnostic, not browser-safe. A module in the closure of the
   `./schemas` or `./transcript` entry must stay browser-safe.
 - `shared/` holds wire contracts and UI-shared message types and takes no new
@@ -22,34 +24,31 @@ Lint also refuses runtime import cycles.
 
 ## Configuration, storage, and workspace files
 
-- **Raw config paths.** Read with `config.get(path)` on the `ConfigProvider` the
-  caller holds and write with its `update(...)`. There is no change-notification
-  API.
-- **Catalog settings.** A setting is a row declared by its owner: the harness's
-  in `packages/harness/src/shared/state/stateSettings.ts` (provider rows in
-  `providerSettings.ts` beside it), TeXRA's in
+- **Settings.** A setting is a row declared by its owner: the harness's in
+  `packages/harness/src/shared/state/stateSettings.ts`, TeXRA's in
   `packages/texra/src/shared/settings/texraSettings.ts`, a plugin's in its own
-  settings module.
-  - Read and write with `Settings.get(stores, ROW)` / `.set` / `.reset`
-    (`packages/harness/src/shared/config/settings.ts`), passing the row, never
-    its key. `stores` are the slots the caller holds; there is no ambient reader.
-  - Keys in code are relative to the catalog's `namespace`; the catalog's
-    `storedKey` adds it where a key is stored or shown. Look a stored key up
-    once with `byStoredKey`.
-  - Every row carries a `title` and `description`. Where TeXRA shows a harness
-    row is the app's fact, in
-    `packages/texra/src/shared/settings/settingSurfaces.ts`.
-  - The config provider alone decides which scope answers for a key: a
-    `configTarget: 'global'` or `'local'` row ignores the project file, except
-    that a `projectMayOptOut` row takes a project's opt-out, never its opt-in.
-  - A write reachable from a settings UI goes through `applyStateSettingUpdate`
-    (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which
-    guards the open workspace and announces the write's consequences.
-- **Files.** Inside Effect, use the rooted services (`WorkspaceFs` and
-  `StorageFs` in `@platform/rootedFs`), which refuse a path escaping their root.
-  Outside it, the helpers in `@utils/files/workspaceFS` and
-  `@common/storage/storageLayout` take the root as an argument. In the app,
-  discover files with `workspaceFiles`
+  module. The config files alone store it. Read it with the synchronous
+  `Settings.get(config, ROW)` and write it with `.set` / `.reset`, passing the row,
+  never its key. Every row has a `title` and `description`; where TeXRA shows it is
+  in `packages/texra/src/shared/settings/settingSurfaces.ts`.
+- **Application state** is what the app remembers that is not a setting (the
+  switched-off tools, the installed plugins, the models shown): the `AppState`
+  service over the global SQLite store, through `Settings.state` / `.setState`.
+- **Keys** in code are relative to the catalog's `namespace`. `storedKey` adds it
+  where a key is stored or shown, and `byStoredKey` looks one up.
+- **Scope.** The config provider alone decides which file answers. A
+  `configTarget: 'global'` or `'local'` row ignores the project file, except that a
+  `projectMayOptOut` row takes a project's opt-out, never its opt-in. With no
+  folder open only a `global` row can be written.
+- **Following a setting.** A read sees another process's edit; nothing announces it.
+  A write in this process emits `settingChanged` with the row's key.
+- **A write a settings UI can reach** goes through `applyStateSettingUpdate`
+  (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which guards
+  the open workspace and announces the consequences.
+- **Files.** Read and write through the process `FileSystem` with absolute paths. A
+  path a model names is resolved by `resolveToolPath`, and a run's own files by
+  `@common/storage/storageLayout`, which takes the storage root as an argument. The
+  app discovers files with `workspaceFiles`
   (`packages/texra/src/common/files/workspaceFileListing.ts`).
 
 ## Agent execution
@@ -59,13 +58,12 @@ Lint also refuses runtime import cycles.
   `tools` and `label`, so a resume reads nothing else. Which options a start
   takes is stated on `StartOptionsSchema`
   (`packages/harness/src/shared/session/runtimeRequest.ts`).
-- Launch a root run with `session.start`, and resume a stored one with
-  `session.resume`. Only a caller that owns the `runId` reaches `executeAgent`.
-- Every child is a run that ends. Its `run.end` transaction queues its report on
-  the input of each run it worked for, and a later message to it is a resume.
-- Attach presentation and approval behavior to the session's `Interactions`.
-- A new provider or subscription plan is data, not a handler class:
-  `docs/dev/adding-a-model-provider.md` lists what each one touches.
+- Launch a root run with `session.start` and resume one with `session.resume`. Only a
+  caller that owns the `runId` reaches `executeAgent`.
+- Every child is a run that ends. Its `run.end` transaction queues its report on the
+  input of each run it worked for, and a later message to it is a resume.
+- A new provider or plan is data, not a handler class:
+  `docs/dev/adding-a-model-provider.md`.
 
 ## Run loop architecture
 
@@ -79,8 +77,8 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   `packages/harness/src/shared/schemas/runRecords.ts`, never the raw field.
 - **Services come from context**, provided once at the `executeAgent` boundary
   or captured by the session layer. No services bag.
-- **Write points are the contract.** The request context's blobs commit before a
-  billed request leaves the process; an accepted background operation's
+- **Write points are the contract.** What a step offers (`tools.offered` and its
+  blobs) commits before a billed request leaves the process; an accepted background operation's
   `accepted` row before it is observed; the `response` row before any tool
   dispatches; `tool.intent`, naming the call alone, as each call's body starts
   (after hooks, guard and approval); `tool.result` before the loop continues; a
@@ -89,10 +87,12 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   scope (`claimFollowUps`), and a launch hands it nothing of the launcher's
   context but its `LaunchKeys`. Only the run's reader delivers a scheduled note,
   once and no earlier than its due time.
-- **Model calls retry in memory.** A turn's attempts live in
-  `ModelInvoker.invoke`, a call off the rows in `callModel`
-  (`runtime/run/modelCall.ts`). A failed attempt writes nothing, and a resume
-  sends the turn anew unless the provider accepted a background operation.
+- **Model calls retry in memory**, through one loop (`resending`,
+  `packages/harness/src/agent/runtime/resend.ts`), for a turn's call and a call
+  off the rows alike. A failed attempt writes nothing, and a resume
+  sends the turn anew unless the provider accepted a background operation. The
+  failure that ends a turn is a field of the `waiting` it leaves, with the time
+  the loop sends the turn again when a plan's limit resets.
   Provider SDK retries stay disabled.
 - **Hooks leave no row.** After a restart, a point whose effect had not
   committed runs its hooks again.
@@ -113,19 +113,16 @@ The plugins a run sees are the app's listed ones (`processLayer`'s `plugins`)
 and the native ones the process loaded
 (`packages/harness/src/tools/nativePlugins.ts`).
 
-- Native plugins load once per process, from their own copy, when the table is
-  first read. Trusting, enabling, disabling or editing one takes effect at the
-  next process start, and listing, installing or reviewing one runs none of its
-  code. One that fails to load is withheld with its reason in every step's
-  warnings; nothing stands in for it.
-- A native plugin contributes no row kinds, switch, probe, external agents or
-  injected tools. The host, not its definition, decides how its tool runs: every
-  call has the gate and deadline of an MCP server's tool.
+- They load once per process, when the table is first read. Trusting, enabling,
+  disabling or editing one takes effect at the next start, and listing, installing or
+  reviewing one runs none of its code. One that fails to load is withheld with its
+  reason in every step's warnings.
+- One contributes no row kinds, switch, probe, external agents or injected tools, and
+  its tools run under the gate and deadline of an MCP server's.
 - A resumed step offers a native tool only while the trust digest it recorded is
-  loaded. A resume runs no started call again: it ends with its outcome unknown.
-- Only a person can trust native code, whatever the approval policy, and that
-  includes enabling again one they disabled. If no person can be asked, it is
-  denied.
+  loaded. A call that had started is not run again: its outcome is unknown.
+- Only a person can trust native code, whatever the policy, and that includes
+  enabling again one they disabled. With nobody to ask, it is denied.
 
 ## Event channels and cards
 
@@ -162,18 +159,12 @@ store's (`GLOBAL_SCHEMA`).
   fails the open unchanged; there is no migration.
 - Row kinds carry their own versions
   (`packages/harness/src/shared/schemas/rowVersions.ts`), read only by the row
-  codec. A row this build cannot read is skipped with a warning, and its run
-  reads and resumes from the rest. Bump a kind's version when an older build's
-  row would read wrong; delete a kind outright.
+  codec. A row this build cannot read is skipped with a warning. Raise a kind's
+  version when an older build's row would read wrong; delete a kind outright.
+- From the first release on, a kind a run is rebuilt from (that file names them)
+  only gains optional fields: raising its version makes every earlier
+  conversation that holds such a row unreadable.
 - A file SQLite reports damaged is renamed aside and a fresh store opened.
-
-## Core quality
-
-`npm run gate:invariants` fails when `config/api-reports/` or the API reference
-in `packages/{harness,llm}/docs/api/` differs from the package exports, so a
-public-surface or TSDoc edit lands with the diff of `npm run docgen`. A merge
-keeps the branch's copy of those files: after merging `main`, run
-`npm run docgen` before committing.
 
 ## Tool input schemas
 

@@ -1,13 +1,15 @@
 // The one write path every settings surface goes through: the extension and
 // desktop settings views and the CLI `/config` panel.
 //
-// The write announces what it changed for the rest of the process (a row
-// that re-routes models, the approval policy); a host owns only its own
-// feedback. `applyStateSettingUpdate` owns the subtle boundary rules once:
+// The write announces a row that re-routes models to the rest of the
+// process, as `Settings` announces every write (`settingChanged`); a host
+// owns only its own feedback. `applyStateSettingUpdate` owns the subtle
+// boundary rules once:
 //   - null explicitly resets a setting; every other value is decoded by
 //     its row's schema, and the type has no absent value, which a row's
 //     decoding default would silently turn into a written default,
-//   - a workspace-target config write needs an open workspace folder,
+//   - a write to the project's or the user's file for the project needs an
+//     open folder,
 //   - a coding plan's switch is a model-access preference, written by its
 //     one operation, which turns it on only when the plan's key is set.
 // Which rows a surface may write is the caller's: a settings view looks the
@@ -20,16 +22,15 @@ import {
   type AppSignals,
   type Secrets,
   type PerKeyLane,
-  type SettingsStores,
   withPerKeyLane,
 } from '@texra-ai/worldline/plugins';
 import {
-  APPROVAL_POLICY_SETTING,
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
   formatError,
   type SettingRow,
 } from '@texra-ai/worldline/schemas';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { providerDisplayName } from '@texra-ai/llm';
 import { Effect, Result, Schema } from 'effect';
 
@@ -39,6 +40,7 @@ import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
 
 import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import type { TexraSettingRow } from '@texra/shared/settings/settingSurfaces';
+import { isProjectSetting } from '@texra/shared/settingsView/settingRows';
 import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
 
 /** A row the write path accepts: any catalog row, with TeXRA's write
@@ -82,9 +84,8 @@ const writeFailed = (entry: WritableRow, error: unknown) =>
 
 /**
  * Host-neutral write path for a catalog-backed setting: guard, persist, and
- * announce an applied write to the process: `modelAccessChanged` for a row
- * whose change re-routes models, `approvalPolicyChanged` for the approval
- * policy. The extension and desktop `updateStateSetting` procedure and the
+ * announce `modelAccessChanged` for a row whose change re-routes models. The
+ * extension and desktop `updateStateSetting` procedure and the
  * CLI `/config` panel call it, and each caller adds its UI feedback and its
  * repaint. A write that did not land returns as the `failed`
  * result.
@@ -94,18 +95,14 @@ const writeFailed = (entry: WritableRow, error: unknown) =>
 export function applyStateSettingUpdate(
   entry: WritableRow,
   value: StateSettingValue,
-  roots: SettingsStores & { readonly workspace: string | undefined },
+  roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
 ): Effect.Effect<StateSettingUpdateResult, never, AppSignals | Secrets> {
   const parsed =
     value === null ? null : Schema.decodeUnknownResult(entry.schema)(value);
   if (parsed && !Result.isSuccess(parsed)) {
     return Effect.succeed(invalidValue(entry, parsed.failure));
   }
-  if (
-    entry.slot === 'config' &&
-    entry.configTarget !== 'global' &&
-    roots.workspace === undefined
-  ) {
+  if (isProjectSetting(entry) && roots.workspace === undefined) {
     return Effect.succeed({
       kind: 'failed',
       shownAs: 'notice',
@@ -118,7 +115,7 @@ export function applyStateSettingUpdate(
     ({ preference }) => preference.key === entry.key,
   );
   if (plan !== undefined && typeof parsed?.success === 'boolean') {
-    return setCodingPlanPreference(roots, plan, parsed.success).pipe(
+    return setCodingPlanPreference(roots.config, plan, parsed.success).pipe(
       Effect.match({
         onSuccess: (outcome) =>
           outcome === 'needs-key'
@@ -139,17 +136,12 @@ export function applyStateSettingUpdate(
   }
   const persist =
     parsed === null
-      ? Settings.reset(roots, entry)
-      : Settings.set(roots, entry, parsed.success);
+      ? Settings.reset(roots.config, entry)
+      : Settings.set(roots.config, entry, parsed.success);
   return persist.pipe(
     Effect.andThen(
       entry.invalidatesModelOptions
         ? emitAppSignal('modelAccessChanged', undefined)
-        : Effect.void,
-    ),
-    Effect.andThen(
-      entry.key === APPROVAL_POLICY_SETTING.key
-        ? emitAppSignal('approvalPolicyChanged', undefined)
         : Effect.void,
     ),
     Effect.match({
@@ -178,20 +170,16 @@ export function setSkillEnabled(
   row: SkillListRow,
   item: string,
   enabled: boolean,
-  roots: SettingsStores & { readonly workspace: string | undefined },
+  roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
 ): Effect.Effect<StateSettingUpdateResult, never, AppSignals | Secrets> {
-  return Settings.get(roots, row).pipe(
-    Effect.flatMap((disabled: readonly string[]) =>
-      applyStateSettingUpdate(
-        row,
-        enabled
-          ? disabled.filter((candidate) => candidate !== item)
-          : [...new Set([...disabled, item])],
-        roots,
-      ),
-    ),
-    // A list that cannot be read is a failed write: nothing was changed.
-    Effect.catch((error) => Effect.succeed(writeFailed(row, error))),
-    withPerKeyLane(skillListLanes, row.key),
-  );
+  return Effect.suspend(() => {
+    const disabled: readonly string[] = Settings.get(roots.config, row);
+    return applyStateSettingUpdate(
+      row,
+      enabled
+        ? disabled.filter((candidate) => candidate !== item)
+        : [...new Set([...disabled, item])],
+      roots,
+    );
+  }).pipe(withPerKeyLane(skillListLanes, row.key));
 }

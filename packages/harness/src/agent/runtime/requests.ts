@@ -1,12 +1,12 @@
 /**
  * A tool can ask the user a question. The runtime decides who can approve
- * an operation, from the request itself, the command a tool declared and
- * the call's hooks. A grant must cover the same operation on opening and
- * while it waits. Only the result of the call reaches stored history.
+ * an operation, from the request itself and the call's hooks. A grant must
+ * cover the same operation on opening and while it waits. Only the result
+ * of the call reaches stored history.
  */
 import { Context, Effect, HashMap, Option, Scope } from 'effect';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
 
 import { ancestry, resolveBypass } from '@shared/approvalBypassKind';
@@ -25,10 +25,10 @@ import type {
   HookAnswer,
   SessionApprovals,
 } from '@shared/session/sessionApprovals';
-import type { ToolCommand, ToolContextShape } from '@tools/core/ToolTypes';
+import type { ToolContextShape } from '@tools/core/ToolTypes';
 import type { ToolStep } from '@tools/sessionTools';
 
-import { HostCapabilities, type StepToolInputs } from './agentToolResolution';
+import { HostCapabilities } from './agentToolResolution';
 import { Interactions } from './HostInteractions';
 import type { RunToolCall } from './RunCall';
 import { runPolicy } from './runGrants';
@@ -118,14 +118,13 @@ const policyAnswer = (
 
 /** The policy's answer for a run's approval-gated tools: whether a step
  *  withholds them, and whether the run's work runs unasked
- *  ({@link workAutoApproved}). A run whose delegated work is bypassed (an
- *  Auto-approve launch) is asked nothing: every approval it would open is
- *  granted. */
+ *  ({@link workAutoApproved}). A run granted `all` (an Auto-approve launch)
+ *  is asked nothing: every approval it would open is granted. */
 const decideExecutable = (
   owners: PolicyOwners,
   runId: RunId,
   policy = owners.approvals.policy(runId),
-  granted = owners.approvals.bypass(runId, 'superYolo'),
+  granted = owners.approvals.bypass(runId, 'all'),
 ): ApprovalDecision =>
   policyAnswer(
     owners,
@@ -145,15 +144,12 @@ export const workAutoApproved = (
     (owners) => decideExecutable(owners, runId) === 'allow',
   );
 
-// A command brings the grant from its declaration, and a pending edit
-// has a separate preview. Neither belongs in the published payload.
+// A pending edit has a separate preview, which the published payload lacks.
 type Approval =
-  | (Extract<RequestPayload, { kind: 'bash' }> &
-      Pick<ToolCommand<never>, 'grant'>)
   | (Extract<RequestPayload, { kind: 'toolEdit' }> & {
       readonly preview: ToolEditContent;
     })
-  | Exclude<RequestPayload, { kind: 'bash' | 'toolEdit' | 'userQuestion' }>;
+  | Exclude<RequestPayload, { kind: 'toolEdit' | 'userQuestion' }>;
 
 type Question = Extract<RequestPayload, { kind: 'userQuestion' }>;
 
@@ -166,13 +162,14 @@ function answererOf(
   if (hook === 'ask') return 'person';
   switch (request.kind) {
     case 'bash':
-      return request.grant ?? 'superYolo';
+      return 'bash';
     case 'toolEdit':
       return 'toolEdit';
+    case 'toolCall':
     case 'proposal':
-      return 'superYolo';
+      return 'all';
     case 'pluginTrust':
-      return request.data.native ? 'person' : 'superYolo';
+      return request.data.native ? 'person' : 'all';
     case 'userQuestion':
       return 'person';
   }
@@ -212,13 +209,15 @@ export const operationPermission = (
 /** Whether a step's approval-gated tools are withheld, read live from its
  *  session's policy, its grants and its host. A fresh run's opening reads
  *  its uncommitted `run.start`. */
-export const liveToolGates = Effect.fn('liveToolGates')(function* ({
+export const approvalPromptsUnavailable = Effect.fn(
+  'approvalPromptsUnavailable',
+)(function* ({
   runId,
   entry,
 }: Pick<AgentRunShape, 'runId'> & {
   readonly entry: Pick<AgentRunShape['entry'], 'start' | 'opening'>;
 }): Effect.fn.Return<
-  Pick<StepToolInputs, 'approvalPromptsUnavailable'>,
+  boolean,
   never,
   SessionViewAccess | Approvals | Interactions
 > {
@@ -230,11 +229,8 @@ export const liveToolGates = Effect.fn('liveToolGates')(function* ({
       ? [start.grants, ...ancestry(view, start.parent?.id)]
       : [...ancestry(view, runId)];
   const policy = runPolicy(owners.approvals.policy(), line);
-  const bypassed = resolveBypass(line, 'superYolo');
-  return {
-    approvalPromptsUnavailable:
-      typeof decideExecutable(owners, runId, policy, bypassed) === 'object',
-  };
+  const bypassed = resolveBypass(line, 'all');
+  return typeof decideExecutable(owners, runId, policy, bypassed) === 'object';
 });
 
 /** What the session's host serves now: the union of what each plugin of
@@ -307,11 +303,9 @@ function openRequest<P extends Approval | Question>(
         answer === 'allow' ? { action: 'approve' } : answer,
       );
     const payload: RequestPayload =
-      request.kind === 'bash'
-        ? { kind: 'bash', data: request.data }
-        : request.kind === 'toolEdit'
-          ? { kind: 'toolEdit', data: request.data }
-          : request;
+      request.kind === 'toolEdit'
+        ? { kind: 'toolEdit', data: request.data }
+        : request;
     const decision = yield* owners.approvals.ask(
       { runId, payload, answeredBy },
       request.kind === 'toolEdit' ? request.preview : undefined,

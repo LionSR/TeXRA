@@ -1,8 +1,8 @@
 ---
 layout: home
-title: 'Worldline: build agents that build agents'
+title: 'Worldline: write long agent work as a program'
 titleTemplate: false
-description: A TypeScript library for agents that start other agents, on any model, with every step saved.
+description: A TypeScript library for long agent work. Every step is saved, so a run can resume after a crash or be forked.
 ---
 
 <script setup>
@@ -115,7 +115,7 @@ const answers = Effect.forEach(questions, ask, {
 </FeatureCard>
 
 <FeatureCard title="It runs TeXRA." text="The desktop app, the VS Code extension and the terminal are all built on it." link="/" more="See TeXRA" :view="{ zoom: 1.9, x: 0.3, y: -0.1 }">
-<AppShot name="script" :beats="4" alt="The TeXRA app running a script that starts three independent proofs, then has another model look for gaps." />
+<AppShot name="script" :beats="4" alt="The TeXRA app running a script: GPT tries to prove a conjecture, Grok to refute it, and Grok then finds the gap in GPT's proof." />
 </FeatureCard>
 
 </div>
@@ -128,7 +128,7 @@ const answers = Effect.forEach(questions, ask, {
 <li><a href="/api/plugins-and-codemode#writing-custom-tools-definetool">Add a tool</a>One function with a typed input.</li>
 <li><a href="/api/durable-protocol#approvals-commands-and-resume-in-code">Ask before it acts</a>Approve each command and edit.</li>
 <li><a href="/api/views-and-transcripts">Show it live</a>Follow every agent from a browser.</li>
-<li><a href="https://github.com/LionSR/TeXRA/tree/main/packages/harness/example">Copy an example</a>Fourteen programs, no key needed.</li>
+<li><a href="https://github.com/LionSR/TeXRA/tree/main/packages/harness/example">Copy an example</a>Thirteen programs, no key needed.</li>
 </ul>
 
 <InstallLine command="npm install @texra-ai/worldline effect" />

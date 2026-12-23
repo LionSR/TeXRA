@@ -30,7 +30,6 @@ import {
   harnessToolOfClaudeTool,
 } from '@tools/claudeTools';
 import { withLogChannel } from '@logger/effectLog';
-import type { SettingsStores } from '@shared/config/settings';
 import { qualifiedName, splitQualifiedName, ToolError } from '@shared/schemas';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -179,20 +178,15 @@ export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
  * and web tools, and the injected and installed plugins' tools at each of
  * its steps, wherever it runs.
  */
-export const pluginAgent = Effect.fn('pluginAgent')(function* (
-  name: string,
-  stores: Pick<SettingsStores, 'globalState'>,
-) {
+export const pluginAgent = Effect.fn('pluginAgent')(function* (name: string) {
   const qualified = splitQualifiedName(name);
   if (qualified === undefined)
     return yield* new ToolError(
       `'${name}' is not an installed plugin's agent (those are named <plugin>:<name>). Write the child with \`system\` and \`tools\` instead.`,
     );
-  // Agent names belong to the installed record, even when the plugin's
-  // manifest has been renamed. Only a miss needs the other plugins for
-  // the list of available agents. Keep this lookup's results for that
+  // Only a miss needs the other plugins, for the list of available agents. Keep this lookup's results for that
   // list so that it reports exactly what the launch read.
-  const enabled = yield* enabledPluginSources(stores);
+  const enabled = yield* enabledPluginSources;
   if ('issue' in enabled)
     yield* Effect.logWarning(enabled.issue).pipe(
       withLogChannel('pluginAgents'),
@@ -227,9 +221,9 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
   if (entry === undefined) {
     const [all] = yield* inspect(sources);
     const entries = all.flatMap(({ entries }) => entries);
-    const issue = all
+    const issue = owners
       .flatMap(({ issues }) => issues)
-      .find(({ path: file }) => file.endsWith(`${qualified.name}.md`));
+      .find(({ path: file }) => path.basename(file, '.md') === qualified.name);
     return yield* new ToolError(
       `Unknown agent '${name}'${issue ? ` (${issue.message})` : ''}. Available: ${entries.map((agent) => agent.name).join(', ') || 'none'}`,
     );

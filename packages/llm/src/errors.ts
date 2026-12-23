@@ -11,8 +11,6 @@ import {
 import type { TurnUsage } from './protocol.js';
 import type { ApiKeyProviderId } from './providers/providerPlugins.js';
 
-// Local imports - canonical messages
-
 /** Remote work a provider accepted: enough to observe or cancel it later. */
 export const RemoteOperationSchema = Schema.Struct({
   origin: ModelOriginSchema.mapFields(
@@ -33,13 +31,12 @@ export type RemoteOperation = typeof RemoteOperationSchema.Type;
  * API credit, keyed by the route that bills through each. `provider` is the
  * account the plan bills; a route names its plan as `plan`, so it bills
  * `plan ?? 'api-key'`. A `session` plan is the `plan` of a `session` route:
- * it signs in with an OAuth session and renews its token once on a 401, and
- * a resumed run keeps it only on the backend it ran on. A `key` plan is the
- * `plan` of an `api-key` route on a provider console key (`null` for a key
- * paid per token). For either kind a used-up quota never switches the run to
- * the model's own key, because that starts spending API credit: the turn
- * ends, and the person turns the plan off to use the key.
- * Hosts store these spellings, so a key is never renamed.
+ * it signs in with an OAuth session and renews its token once on a 401. A
+ * `key` plan is the `plan` of an `api-key` route on a provider console key
+ * (`null` for a key paid per token). For either kind a used-up quota never
+ * switches a request to the model's own key, because that starts spending API
+ * credit: the turn fails, and the caller chooses the next route.
+ * Callers store these spellings: add a key, never rename or remove one.
  */
 export const PLAN_ROUTES = Object.freeze({
   'chatgpt-subscription': Object.freeze({
@@ -70,7 +67,9 @@ export type PlanRoute = keyof typeof PLAN_ROUTES;
 
 /** A plan, as its stored spelling: a key of {@link PLAN_ROUTES}. */
 export const PlanRouteSchema = Schema.Literals(Struct.keys(PLAN_ROUTES));
-/** The route a binding bills through: a plan, or the caller's API key. */
+/** The route a binding bills through: a plan, or the caller's API key.
+ *  Callers store it beside a turn's usage: add a value, never rename or
+ *  remove one. */
 export const BillingRouteSchema = Schema.Literals([
   ...PlanRouteSchema.literals,
   'api-key',
@@ -87,7 +86,8 @@ export const ModelErrorFieldsSchema = Schema.Struct({
    *  unchained), the network (the route's), or the provider's own
    *  rejection, a reply it ended or could not be read included. What else
    *  a failure says is its `message`, its `status`, its `quota` and its
-   *  `retryAfterMs`. */
+   *  `retryAfterMs`. Callers store it: add a value, never rename or remove
+   *  one. */
   kind: Schema.Literals([
     'invalid-request',
     'authentication',
@@ -111,12 +111,13 @@ export const ModelErrorFieldsSchema = Schema.Struct({
    */
   retryAfterMs: Schema.optional(CountSchema),
   /** What a failure that used up a quota used up: a plan, or the account's
-   *  credit (`plan: null`). Such a failure is not retryable as it is: a
-   *  retry carries the route's switch. */
+   *  credit (`plan: null`), and when it resets, in epoch milliseconds, where
+   *  the reply says. Such a failure is not retryable: until then the same
+   *  request meets the same limit. */
   quota: Schema.optional(
     Schema.Struct({
       plan: Schema.NullOr(PlanRouteSchema),
-      resetsInMs: Schema.optional(CountSchema),
+      resetAt: Schema.optional(Schema.Int),
     }),
   ),
   operation: Schema.optional(RemoteOperationSchema),
@@ -180,7 +181,7 @@ export const invalidRequest = (message: string, cause?: unknown): ModelError =>
   new ModelError({ kind: 'invalid-request', message, cause });
 
 /** A persistent turn past its 24-hour deadline, whoever keeps it (the
- *  provider, which bills what it `usage` ran, or the agent): the turn
+ *  provider, which bills what it `usage` ran, or the caller): the turn
  *  cannot be sent again. */
 export const persistentDeadlineExpired = (usage?: TurnUsage): ModelError =>
   new ModelError({
@@ -219,26 +220,12 @@ export const toErrorMessage = (error: unknown): string =>
 
 /**
  * Whether an HTTP status is 401 or 403, the statuses an API answers a
- * credential it refuses with. The one reading of that status test, for a
- * model provider, an OAuth token endpoint and any other HTTP API a TeXRA
- * package calls. A caller whose API gives a 403 another meaning refines it
- * first: GitHub answers a valid token over its rate limit with a 403 and
- * rate-limit headers.
+ * credential it refuses with. A caller whose API gives a 403 another meaning
+ * refines it first: GitHub answers a valid token over its rate limit with a
+ * 403 and rate-limit headers.
  */
 export const isAuthFailureStatus = (status: number | undefined): boolean =>
   status === 401 || status === 403;
-
-/**
- * Every provider's failure mapping treats an {@link isAuthFailureStatus}
- * status as `authentication` and anything else the provider rejected as
- * `provider-rejection`, except where a provider's own reply names the
- * credential (Google answers an invalid key with a 400;
- * `SdkHttpFailure.credentialRejected`).
- */
-const authOrRejectionKind = (
-  status: number | undefined,
-): 'authentication' | 'provider-rejection' =>
-  isAuthFailureStatus(status) ? 'authentication' : 'provider-rejection';
 
 /**
  * The delay one response asks the caller to wait, in milliseconds:
@@ -310,8 +297,9 @@ export const sdkHttpFailure = (
  * The one classification of a provider SDK failure. A `SyntaxError` is a
  * reply that could not be read (the provider's rejection, as its message
  * says), a failure with an HTTP reply is an authentication or provider
- * rejection by its status, and anything else is transport. Each protocol
- * only extracts `http` from its own SDK's error type.
+ * rejection by its status (or by a reply that names the credential: Google
+ * answers an invalid key with a 400), and anything else is transport. Each
+ * protocol only extracts `http` from its own SDK's error type.
  */
 export function sdkModelError(
   cause: unknown,
@@ -325,7 +313,10 @@ export function sdkModelError(
   let kind: ModelError['kind'] = 'transport';
   if (cause instanceof SyntaxError) kind = 'provider-rejection';
   else if (http?.credentialRejected) kind = 'authentication';
-  else if (http) kind = authOrRejectionKind(http.status);
+  else if (http)
+    kind = isAuthFailureStatus(http.status)
+      ? 'authentication'
+      : 'provider-rejection';
   return new ModelError({
     kind,
     message: cause instanceof Error ? cause.message : fallbackMessage,

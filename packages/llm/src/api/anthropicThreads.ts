@@ -29,8 +29,8 @@ import type {
 // The server keeps a thread 5 minutes after its last stored response; the
 // margin covers the time between storing and the next request leaving.
 const THREAD_LIFETIME_MS = 270_000;
-// Each entry is one live conversation on this binding (a run and its
-// concurrent turns), so a handful is the working set.
+// Each entry is one live conversation on this binding, so a handful is the
+// working set.
 const MAX_THREADS = 16;
 
 /**
@@ -182,6 +182,7 @@ export function messageThreads(options: {
   return Effect.fnUntraced(function* (
     body: MessageCreateParamsStreaming,
     prefix: MessageCreateParamsStreaming | undefined,
+    fork: boolean,
   ) {
     const attempt = (
       request: MessageCreateParamsStreaming,
@@ -193,6 +194,9 @@ export function messageThreads(options: {
         mode,
       }));
     const whole = attempt(body, { threaded: false });
+    // Nothing continues a fork's answer, so it takes and stores no thread.
+    if (fork)
+      return { source: (yield* whole).source, finalize: Effect.succeed };
     const create = (replayed: boolean) =>
       attempt(body, { threaded: true, replayed }, { type: 'create' });
     const request = supported

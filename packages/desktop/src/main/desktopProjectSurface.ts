@@ -13,7 +13,7 @@ import {
   type DesktopSettingsIpc,
   type DesktopSettingsIpcOptions,
 } from './desktopSettingsIpc.js';
-import { desktopSignInPresenters } from './desktopSignInPresenters.js';
+import { desktopSignInPresenter } from './desktopSignInPresenters.js';
 import { installDesktopWindowTitle } from './desktopWindowTitle.js';
 import { desktopSpawner } from './desktopWindows.js';
 import {
@@ -112,14 +112,13 @@ export const openProjectSurface = Effect.fn('desktop.openProjectSurface')(
         fork,
         send: (message) =>
           host.post({ command: DESKTOP_SETTINGS_COMMAND, ...message }),
-        signInPresentation: {
-          // The sign-in flow reports a missing browser itself and falls back
-          // to a device code, so the window shows no dialog of its own.
-          openSubscriptionSignInUrl: previewHost.openExternal,
-          ...desktopSignInPresenters(host.window, previewHost.openExternal),
-        },
+        signInPresenter: desktopSignInPresenter({
+          window: host.window,
+          openExternal: previewHost.openExternal,
+          notify: dialogs.notify,
+          spawn: desktopSpawner(runtime, owner),
+        }),
         roots: project.roots,
-        spawn: desktopSpawner(runtime, owner, project.roots.workspace),
       }).pipe(
         Effect.tap(() => installDesktopWindowTitle(host.window, project)),
         Scope.provide(owner),

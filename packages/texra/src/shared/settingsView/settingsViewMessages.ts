@@ -33,7 +33,7 @@ import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAu
 import {
   KnownPlanUsageSchema,
   PlanUsageSchema,
-} from '@texra/shared/model/subscriptionUsage';
+} from '@texra-ai/worldline/schemas';
 import {
   RpcClientMessageSchema,
   RpcServerMessageSchema,
@@ -58,6 +58,9 @@ const SettingsValuesPageSchema = Schema.Struct({
   /** Grows with each send, also one that repeats the values after a rejected
    *  write, so a number row repaints the stored value over the edit. */
   revision: Schema.Int,
+  /** Whether a project folder is open. Without one, the rows written for a
+   *  project (`isProjectSetting`) are shown as unavailable. */
+  hasProject: Schema.Boolean,
   values: Schema.Struct(
     Object.fromEntries(
       // A present value, without the row's decoding default.

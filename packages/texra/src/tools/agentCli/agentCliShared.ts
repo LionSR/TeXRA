@@ -10,6 +10,7 @@ import {
   Clock,
   Effect,
   Exit,
+  Ref,
   Schema,
   Scope,
   type Context,
@@ -50,90 +51,96 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import { threadClaimsLayer, type ClaimThread } from './agentCliSessionStores';
-import { openAgentMcp, type AgentMcp } from './agentMcp';
+import type { AgentMcp } from './agentMcp';
 
 /** How much of its prompt a delivery echoes. */
 const DELIVERY_PROMPT_MAX = 200;
 
 /**
- * The trace of one agent CLI invocation. A CLI can take several turns to
- * answer a single prompt. Each turn has its own cards and text. The parent
- * gets the last turn's response and the sum of the reported usage.
+ * The trace of one agent CLI invocation, for the caller's scope. A CLI can
+ * take several turns to answer a single prompt. Each turn has its own cards
+ * and text. The parent gets the last turn's response and the sum of the
+ * reported usage.
  */
-export class AgentCliTurnRecord {
-  private readonly cards = new Map<string, ToolCardHandle>();
-  private readonly responses: string[] = [];
-  private usage: TokenUsageStats | null = null;
+export const agentCliTurnRecord = Effect.fnUntraced(function* (
+  logger: AgentTrace,
+) {
+  const cards = yield* Ref.make<ReadonlyMap<string, ToolCardHandle>>(new Map());
+  const responses = yield* Ref.make<readonly string[]>([]);
+  const spent = yield* Ref.make<TokenUsageStats | null>(null);
+  /** Fail what a turn, or the invocation, left open. */
+  const closeCards = Effect.flatMap(
+    Ref.getAndSet(cards, new Map()),
+    Effect.forEach(([, card]) => card.failIfOpen, { discard: true }),
+  ).pipe(Effect.uninterruptible);
+  yield* Effect.addFinalizer(() => closeCards);
+  const respond = (text: string) =>
+    Ref.update(responses, (earlier) => [...earlier, text]);
 
-  private readonly logger: AgentTrace;
-  private constructor(logger: AgentTrace) {
-    this.logger = logger;
-  }
+  return {
+    /** Show `log` on the card of `id`, opening it on the first log. A log
+     *  with a final status closes the card. */
+    show: Effect.fnUntraced(function* (id: string, log: ToolUseLog) {
+      const card = (yield* Ref.get(cards)).get(id);
+      if (card) return yield* card.update(() => log);
+      const opened = yield* logger.openToolCard(log);
+      yield* Ref.update(cards, (held) => new Map(held).set(id, opened));
+    }, Effect.uninterruptible),
+    /** Show what `next` makes of the log on the card of `id`, if it has
+     *  one. */
+    update: (id: string, next: (shown: ToolUseLog) => ToolUseLog) =>
+      Effect.flatMap(
+        Ref.get(cards),
+        (held) => held.get(id)?.update(next) ?? Effect.void,
+      ),
+    /** Text the agent said: logged, and part of the response. Blank text is
+     *  neither. */
+    said: (text: string) =>
+      text.trim() === ''
+        ? Effect.void
+        : Effect.andThen(
+            logger.info(text, { messageType: MESSAGE_TYPES.MODEL_RESPONSE }),
+            respond(text),
+          ),
+    /** The agent's thinking, logged unless blank. */
+    thought: (text: string) =>
+      text.trim() === ''
+        ? Effect.void
+        : logger.info(text, { messageType: MESSAGE_TYPES.THINKING }),
+    /** The turn's final answer, added to the response without logging it:
+     *  skipped when blank or when it repeats the text said last, as a turn
+     *  that ended on its answer reports it twice. */
+    answer: (text: string) =>
+      Effect.flatMap(Ref.get(responses), (said) =>
+        text.trim() === '' || text === said.at(-1)
+          ? Effect.void
+          : respond(text),
+      ),
+    /** Record each charge when the CLI reports it. A later turn can fail or
+     *  be stopped before the invocation returns a result. */
+    finish: Effect.fnUntraced(function* ({
+      usage,
+      ...turn
+    }: Omit<AgentCliTurn, 'response'>): Effect.fn.Return<AgentCliTurn> {
+      yield* closeCards;
+      if (usage !== null) {
+        yield* logger.emit({ type: 'usage', usage });
+        yield* Ref.update(spent, (before) =>
+          before === null ? usage : sumUsageStats([before, usage]),
+        );
+      }
+      return {
+        ...turn,
+        response: (yield* Ref.getAndSet(responses, [])).join('\n\n'),
+        usage: yield* Ref.get(spent),
+      };
+    }),
+  };
+});
 
-  /** Fail any open cards at the end of the turn. */
-  static make(
-    logger: AgentTrace,
-  ): Effect.Effect<AgentCliTurnRecord, never, Scope.Scope> {
-    return Effect.acquireRelease(
-      Effect.sync(() => new AgentCliTurnRecord(logger)),
-      (record) => Effect.sync(() => record.closeCards()),
-    );
-  }
-
-  private closeCards(): void {
-    for (const card of this.cards.values()) card.failIfOpen();
-    this.cards.clear();
-  }
-
-  /** Show `log` on the card of `id`, opening it on the first log. A log with
-   *  a final status closes the card. */
-  show(id: string, log: ToolUseLog): void {
-    const card = this.cards.get(id);
-    if (card) card.update(log);
-    else this.cards.set(id, this.logger.openToolCard(log));
-  }
-
-  /** The log the card of `id` shows, for a caller that merges onto it. */
-  last(id: string): ToolUseLog | undefined {
-    return this.cards.get(id)?.log;
-  }
-
-  /** Text the agent said: logged, and part of the response. Blank text is
-   *  neither. */
-  said(text: string): void {
-    if (text.trim() === '') return;
-    this.logger.info(text, { messageType: MESSAGE_TYPES.MODEL_RESPONSE });
-    this.responses.push(text);
-  }
-
-  /** The agent's thinking, logged unless blank. */
-  thought(text: string): void {
-    if (text.trim() === '') return;
-    this.logger.info(text, { messageType: MESSAGE_TYPES.THINKING });
-  }
-
-  /** The turn's final answer, added to the response without logging it:
-   *  skipped when blank or when it repeats the text said last, as a turn
-   *  that ended on its answer reports it twice. */
-  answer(text: string): void {
-    if (text.trim() === '' || text === this.responses.at(-1)) return;
-    this.responses.push(text);
-  }
-
-  /** Record each charge when the CLI reports it. A later turn can fail or
-   *  be stopped before the invocation returns a result. */
-  finish({ usage, ...turn }: Omit<AgentCliTurn, 'response'>): AgentCliTurn {
-    this.closeCards();
-    if (usage !== null) {
-      this.logger.emit({ type: 'usage', usage });
-      this.usage =
-        this.usage === null ? usage : sumUsageStats([this.usage, usage]);
-    }
-    const response = this.responses.join('\n\n');
-    this.responses.length = 0;
-    return { ...turn, response, usage: this.usage };
-  }
-}
+export type AgentCliTurnRecord = Effect.Success<
+  ReturnType<typeof agentCliTurnRecord>
+>;
 
 interface AgentWorkspaceOptions {
   workingDirectory?: string;
@@ -212,9 +219,6 @@ interface AgentCliProvider<I, S, R> {
   readonly description: string;
   /** Decodes the model's input. */
   readonly schema: Schema.Codec<I, unknown>;
-  /** Where the approved command runs, when the call's own directory is not
-   *  it (`ToolCommand.cwd`). */
-  readonly cwd?: 'unknown';
   /** What the receipt and a failed registration call it ("Codex"). */
   readonly label: string;
   /** What one of its threads is called ("Codex thread"). */
@@ -290,6 +294,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       logger,
       runId,
       prompt,
+      asked,
       model,
       previous,
       autoApproved,
@@ -300,12 +305,16 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       return childTurn<R | S>({
         family,
         attribute,
-        prompt,
+        prompt: asked,
         runId,
         logger,
         resumeId: thread,
         claim: undefined,
         turn: Effect.gen(function* () {
+          // The MCP server and its protocol schemas load with the first turn.
+          const { openAgentMcp } = yield* Effect.promise(
+            () => import('./agentMcp.js'),
+          );
           const launch = yield* provider.prepare(
             provider.input({ prompt, model, thread }),
             env,
@@ -384,10 +393,7 @@ export function agentCliTool<
           : []),
       ],
     }),
-    command: {
-      text: (input) => `[${provider.name}] ${input.prompt}`,
-      ...(provider.cwd !== undefined && { cwd: provider.cwd }),
-    },
+    requiresApproval: true,
     execute: agentCliExecute(provider),
   });
   return {
@@ -480,11 +486,12 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
           prompt: input.prompt,
           runId,
           logger,
-          turn: Effect.sync(() =>
+          turn: Effect.andThen(
             logger.info(input.prompt, {
               messageType: MESSAGE_TYPES.USER_MESSAGE,
             }),
-          ).pipe(Effect.andThen(launch.turn(logger))),
+            launch.turn(logger),
+          ),
           resumeId: claim?.thread,
           claim: claim?.scope,
         }),
@@ -545,7 +552,7 @@ function childTurn<R = never>(params: {
     const turn = yield* params.turn;
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
     if (turn.failure !== undefined) {
-      logger.error(turn.failure);
+      yield* logger.error(turn.failure);
       return {
         report: {
           ...delivery(turn.thread ?? params.resumeId),

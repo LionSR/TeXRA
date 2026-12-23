@@ -52,6 +52,13 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   completed: Object.freeze({ word: 'Completed', tone: 'success' }),
   cancelled: Object.freeze({ word: 'Stopped', tone: 'neutral' }),
   failed: Object.freeze({ word: 'Failed', tone: 'danger' }),
+  // Not a failure of the task: the plan's reset, or another way to pay,
+  // lets it go on.
+  limited: Object.freeze({
+    word: 'Usage limit',
+    tone: 'warning',
+    glyph: 'clock',
+  }),
   interrupted: Object.freeze({ word: 'Interrupted', tone: 'warning' }),
   // A question, not a warning: nothing went wrong, the run asks the person.
   waitingOnUser: Object.freeze({
@@ -64,7 +71,7 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
 /** How each section reads, in the order the sections are painted: its
  *  label, and the tone of a count of its runs, the tone of the status that
  *  puts a run there. */
-const RUN_SECTIONS = Object.freeze({
+export const RUN_SECTIONS = Object.freeze({
   waiting: RUN_STATUS.waitingOnUser,
   running: RUN_STATUS.running,
   interrupted: RUN_STATUS.interrupted,
@@ -164,7 +171,6 @@ export const COMPACTION_ACTIVITY_TONE: Readonly<
   running: 'running',
   completed: 'success',
   failed: 'danger',
-  cancelled: 'neutral',
   skipped: 'neutral',
   interrupted: 'warning',
 });
@@ -179,11 +185,9 @@ export function runStatusLabel(key: RunStatusKey): string {
   return RUN_STATUS[key].word;
 }
 
-/** How a status key is painted, for a row that reads as that status
- *  without being a run in it (a call or a parent a request waits under). */
-export function runStatusLook(key: RunStatusKey): StatusWord {
-  return RUN_STATUS[key];
-}
+/** How waiting on the user is painted, for a row that reads so without
+ *  being the waiting run (a call or a parent a request waits under). */
+export const WAITING_ON_USER = RUN_STATUS.waitingOnUser;
 
 /** A run's news as a notification says it, in the status's word:
  *  `Draft review: Waiting for input.` Every host that announces a run reads

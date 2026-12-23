@@ -329,7 +329,9 @@ function chatgptReplyUsage(
       name,
       { used: numberField(fields, 'used') },
       timestampField(fields, 'resetAt') ??
-        (after === undefined ? undefined : receivedAt + after * 1000),
+        (after === undefined
+          ? undefined
+          : receivedAt + Math.round(after * 1000)),
       numberField(fields, 'minutes'),
     );
     return window === undefined ? [] : [window];
@@ -508,7 +510,7 @@ function parseKimiCodeUsage(body: unknown): PlanUsage {
   };
   const limits = data?.limits;
 
-  if (Array.isArray(limits)) {
+  if (Arr.isArray(limits)) {
     for (const [index, item] of limits.entries()) {
       const rawName = stringField(asObject(item), 'name', 'type', 'quota_type');
       add(rawName ?? (index === 0 ? 'five_hour' : `limit_${index + 1}`), item);

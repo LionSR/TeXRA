@@ -14,14 +14,10 @@ import {
   formatResultCount,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
-import {
-  pluginTrustAsk,
-  proposalAsk,
-  REQUEST_ASK,
-} from '@ui/copy/requestCards';
+import { requestAsk } from '@ui/copy/requestCards';
 import {
   runStatusLabel,
-  runStatusLook,
+  WAITING_ON_USER,
   sectionCountLabel,
   type StatusLook,
 } from '@ui/copy/runStatus';
@@ -59,33 +55,17 @@ const SCRIPT_CALL_STATUS_LOOK: Readonly<Record<ScriptCallStatus, StatusLook>> =
  *  waiting on the user reads as a run waiting on the user does. */
 export function scriptCallLook(call: ScriptCallView): StatusLook {
   return call.detail?.kind === 'request'
-    ? runStatusLook('waitingOnUser')
+    ? WAITING_ON_USER
     : SCRIPT_CALL_STATUS_LOOK[call.status];
 }
 
 /** What a row says before its answer, in one line. */
 function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
   if (detail.kind === 'error') return detail.text;
-  if (detail.kind !== 'request')
-    return detail.kind === 'notRun'
-      ? 'The task ended before this call started.'
-      : 'Stopped with the task.';
-  // The ask its card leads with, in the card's words.
-  const { payload } = detail;
-  switch (payload.kind) {
-    case 'bash':
-      return `${REQUEST_ASK.command}: ${payload.data.command}`;
-    case 'toolEdit':
-      return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
-    case 'proposal':
-      return proposalAsk(payload.data);
-    case 'userQuestion':
-      return REQUEST_ASK.questions(payload.data.questions.length);
-    case 'pluginTrust':
-      return pluginTrustAsk(payload.data);
-    default:
-      return payload satisfies never;
-  }
+  if (detail.kind === 'request') return requestAsk(detail.payload);
+  return detail.kind === 'notRun'
+    ? 'The task ended before this call started.'
+    : 'Stopped with the task.';
 }
 
 /** A row's one line: its `detail`, else its answer. */

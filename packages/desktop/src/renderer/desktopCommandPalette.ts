@@ -24,8 +24,8 @@ import {
 } from '../shared/desktopCommandSurface';
 import type { RailProject } from './desktopShell';
 
-// Commands have keyboard shortcuts. History entries identify the
-// conversation by source and date, both of which are searchable.
+// A command shows its shortcut, a past task where it is and how long ago it
+// ran. Both are searchable, as is the day a task is listed under.
 interface CommandPaletteEntry {
   /** Unique among the rows shown together. */
   readonly id: string;
@@ -39,23 +39,28 @@ interface CommandPaletteEntry {
 
 /** One list the palette shows: its rows and the words around them. */
 interface CommandPaletteList {
+  /** Shown before anything is typed. */
   readonly entries: readonly CommandPaletteEntry[];
-  readonly searchEntries?: readonly CommandPaletteEntry[];
+  /** What a search covers instead, in the order its matches are listed. */
+  readonly searched?: readonly CommandPaletteEntry[];
   readonly searchLabel: string;
   /** Shown when the list has no rows at all, before any filtering. */
   readonly emptyLabel: string;
   readonly noMatchLabel: string;
 }
 
-// Keep opening history quick even after years of conversations. A search
-// covers the complete history, including conversations outside this list.
-const RECENT_CONVERSATIONS = 30;
+/** Tasks above the commands before anything is typed. */
+const RECENT_TASKS = 5;
+/** Rows drawn at once, so the list opens and answers each key quickly after
+ *  years of tasks. A search covers them all, and the list says how many more
+ *  match. */
+const SHOWN_ROWS = 60;
 
 const NO_LIST: CommandPaletteList = {
   entries: [],
-  searchLabel: 'Search commands',
-  emptyLabel: 'No matching commands',
-  noMatchLabel: 'No matching commands',
+  searchLabel: 'Search tasks and commands',
+  emptyLabel: 'No matching tasks or commands',
+  noMatchLabel: 'No matching tasks or commands',
 };
 
 interface CommandPaletteController {
@@ -73,7 +78,9 @@ interface CommandPaletteController {
 interface DesktopCommandPaletteOptions {
   document: Document;
   actions: DesktopCommandActions;
-  botHistory(): readonly CommandPaletteEntry[];
+  /** The tasks of every open project, or Bot's alone: those waiting for the
+   *  person, those at work, then the newest. */
+  tasks(only?: 'bot'): readonly CommandPaletteEntry[];
   platform: OsPlatform;
 }
 
@@ -105,27 +112,38 @@ function filterCommandPaletteEntries(
 export function createDesktopCommandPalette({
   document,
   actions,
-  botHistory,
+  tasks,
   platform,
 }: DesktopCommandPaletteOptions): CommandPaletteController {
-  const commandList = (): CommandPaletteList => ({
-    ...NO_LIST,
-    searchEntries: botHistory(),
-    entries: paletteEntries(platform).map((entry) => ({
+  const commandList = (): CommandPaletteList => {
+    const history = tasks();
+    const commands = paletteEntries(platform).map((entry) => ({
       id: entry.id,
       label: entry.label,
       icon: entry.icon,
       shortcut: formatDesktopAccelerator(entry.accelerator, platform),
       category: entry.category,
       run: () => dispatchDesktopCommand(entry.id, actions),
-    })),
-  });
+    }));
+    return {
+      ...NO_LIST,
+      entries: [
+        ...history
+          .slice(0, RECENT_TASKS)
+          .map((task) => ({ ...task, category: 'Recent tasks' })),
+        ...commands,
+      ],
+      // A command's name is typed to run it, so Enter still reaches it first.
+      searched: [...commands, ...history],
+    };
+  };
 
   // Reactive state: every mutation calls renderTemplate() to keep the DOM in
   // sync. wa-dialog handles modal backdrop, focus trap, escape key, and focus
   // restoration natively, so none of those are managed here.
   let list = NO_LIST;
   let visibleEntries: CommandPaletteEntry[] = [];
+  let hiddenCount = 0;
   let activeIndex = -1;
   let query = '';
 
@@ -146,11 +164,12 @@ export function createDesktopCommandPalette({
 
   const applyQuery = (nextQuery: string): void => {
     query = nextQuery;
-    const entries =
-      query.trim() && list.searchEntries
-        ? [...list.entries, ...list.searchEntries]
-        : list.entries;
-    visibleEntries = filterCommandPaletteEntries(entries, query);
+    const matches = filterCommandPaletteEntries(
+      query.trim() ? (list.searched ?? list.entries) : list.entries,
+      query,
+    );
+    visibleEntries = matches.slice(0, SHOWN_ROWS);
+    hiddenCount = matches.length - visibleEntries.length;
     activeIndex = visibleEntries.length > 0 ? 0 : -1;
     renderTemplate();
   };
@@ -193,6 +212,7 @@ export function createDesktopCommandPalette({
           <wa-input
             class="desktop-command-palette-input input-plain"
             type="search"
+            autofocus
             autocomplete="off"
             spellcheck="false"
             placeholder=${list.searchLabel}
@@ -286,6 +306,11 @@ export function createDesktopCommandPalette({
               </section>
             `,
           )}
+          ${
+            hiddenCount > 0
+              ? renderEmptyMessage(`${hiddenCount} more. Type to narrow them.`)
+              : nothing
+          }
         </div>
       `,
       dialog,
@@ -302,7 +327,8 @@ export function createDesktopCommandPalette({
   const show = (next: CommandPaletteList): void => {
     list = next;
     applyQuery('');
-    if (dialog.open) focusFilter();
+    if (dialog.open)
+      dialog.querySelector<WaInput>('.desktop-command-palette-input')?.focus();
     else dialog.open = true;
   };
 
@@ -332,23 +358,14 @@ export function createDesktopCommandPalette({
     dialog.open = false;
   };
 
-  // wa-dialog focuses its first focusable child on show. Override that to
-  // focus the filter input directly so users can start typing immediately.
-  const focusFilter = (): void => {
-    dialog.querySelector<WaInput>('.desktop-command-palette-input')?.focus();
-  };
-  dialog.addEventListener('wa-after-show', focusFilter);
-
   renderTemplate();
   return {
     element: dialog,
     open,
     showProjects,
     showBotHistory: () => {
-      const history = botHistory();
       show({
-        entries: history.slice(0, RECENT_CONVERSATIONS),
-        searchEntries: history.slice(RECENT_CONVERSATIONS),
+        entries: tasks('bot'),
         searchLabel: 'Search Bot history',
         emptyLabel: 'No conversations yet',
         noMatchLabel: 'No matching conversations',

@@ -5,18 +5,15 @@
  * answers the commit of that batch to the launcher; the loop with the
  * per-run layer; and the one terminal (`endRun`, `AgentRunLifecycle`). A
  * root launch reaches it through `rootRun` (`session.start`), a resume
- * through `resumeRun`, and a child's launch through `childLaunch`
+ * through `resumeRun`, and a child through `startChild` or `awaitChild`
  * (`delegation/childLaunch.ts`).
  */
-import { Clock, ConfigProvider, Effect, Layer, Record } from 'effect';
+import { Clock, ConfigProvider, Effect, Layer, Record, Ref } from 'effect';
 
-import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
 import { registrationRows, type EndError } from '@agent/storage/runLifecycle';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
-import { runEventDraft } from '@agent/trace/TraceEmitter';
+import { openTrace, runEventDraft } from '@shared/session/agentTrace';
 import { withLogChannel } from '@logger/effectLog';
-import type { AgentEvent } from '@shared/session/agentEvent';
+import type { StoredAgentEvent } from '@shared/session/agentEvent';
 import {
   backgroundScriptOf,
   runsScript,
@@ -24,13 +21,10 @@ import {
   type CommitOrdinal,
   type RunId,
   type RunIdentity,
-  type SubagentProgressNotify,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
-import { SessionRoots } from '@platform/rootedFs';
 import { SessionLog } from '@shared/session/runHistory';
-import type { NonStateDraft } from '@shared/session/sessionEvents';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
@@ -40,37 +34,37 @@ import { type LoopError, openToolUse, runToolUse } from './loop/runLoop';
 import { endLeftoverChildren } from './leftoverChildren';
 import { ProjectTools } from './loop/step';
 import { modelInvokerLayer } from './ModelInvoker';
-import { agentRunLayer, type RunLaunch } from './run/AgentRun';
+import {
+  agentRunLayer,
+  type AgentRunLayerInput,
+  type RunLaunch,
+} from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
 import { type Launch, LaunchKeys, openedRun } from './runRegistry';
-import { parseWorkingDirectory, validateLaunch } from './AgentLaunchContext';
+import { launchEnv, validateLaunch } from './AgentLaunchContext';
 
 const CHANNEL = 'executeAgent';
 
 /** Options for {@link executeAgent}. */
-export interface ExecuteAgentOptions {
+export interface ExecuteAgentOptions extends AgentRunLayerInput {
   /** How the run is entered: fresh, with the registration its opening
    *  batch commits (the run is born with its opening or not at all), or
    *  resumed, from the `run.start` its resume read, less a parent the
    *  store no longer lists. What the run is and whether it takes messages
    *  follow from its config and its place, so a launch site's
-   *  registration leaves them out. */
+   *  registration leaves them out. A child's launch names it (`nameChild`). */
   readonly entry:
     | {
         readonly kind: 'fresh';
         readonly registration: Omit<
           RegisterRunOptions,
           'takesFollowUps' | 'identity'
-        >;
+        > & { readonly name?: string };
       }
     | {
         readonly kind: 'resume';
         readonly start: NonNullable<RunRows['start']>;
       };
-  /** Run-scoped tools added to the agent without mutating the default registry. */
-  readonly tools?: readonly ITool<Error, PluginToolServices>[];
-  /** Fires on the run's first model call and each completed turn. */
-  readonly onProgress?: SubagentProgressNotify;
   /** The caller asks a root to end after one model/tool cycle instead of
    *  waiting for input (a launch that is not interactive). A child, a
    *  script and a root launched to run once end after it whatever this
@@ -79,13 +73,16 @@ export interface ExecuteAgentOptions {
 }
 
 /** What a run this program drives is (`run.start.identity`), read from its
- *  config: a background script's run is that script, any other the agent
- *  its label names. A process run, which this program does not drive,
- *  names its own at its launch. */
-const identityOf = (config: AgentConfig): RunIdentity => {
+ *  config: a background script's run is that script, any other an agent,
+ *  under the name its launch gave it or else its label. A process run, which
+ *  this program does not drive, names its own at its launch. */
+const identityOf = (
+  config: AgentConfig,
+  name: string = config.label,
+): RunIdentity => {
   const script = backgroundScriptOf(config);
   return script === null
-    ? { kind: 'agent', agent: config.label }
+    ? { kind: 'agent', agent: name }
     : { kind: 'script', title: script.title };
 };
 
@@ -152,14 +149,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
 ) {
   yield* validateLaunch(config);
   const log = yield* SessionLog;
-  // The run's working directory is decided here, once: absolute or absent,
-  // and with it the directory the run works in. Every tool call of the run
-  // carries both on its `ToolContext.env` and trusts them rather than
-  // re-validating.
-  const workingDirectory = yield* Effect.fromResult(
-    parseWorkingDirectory(config.workingDirectory),
-  );
-  const cwd = workingDirectory ?? (yield* SessionRoots).workspace;
+  const env = yield* launchEnv(config);
   const { entry } = options;
   // A script's run (its call is its only turn) and a root its caller asks
   // to end after one cycle.
@@ -172,7 +162,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
       : yield* Effect.map(
           registrationRows(runId, {
             ...entry.registration,
-            identity: identityOf(config),
+            identity: identityOf(config, entry.registration.name),
             takesFollowUps: !oneShot,
           }),
           ({ rows, start }): Pick<RunLaunch['entry'], 'start' | 'opening'> => ({
@@ -185,50 +175,47 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   // run once, which no message may reach, whoever resumes it.
   const stopAfterCycle =
     entered.start.parent !== null || oneShot || !entered.start.takesFollowUps;
-  let held: AgentEvent[] | null = [];
-  const publish = (event: AgentEvent) => log.publish(runId, event);
-  const buffer = (event: AgentEvent) =>
-    held === null ? publish(event) : held.push(event);
-  const logger = yield* Effect.acquireRelease(
-    Effect.sync(() => new TraceEmitter(buffer)),
-    (trace) => Effect.sync(() => trace.close()),
-  );
-  const enter: RunLaunch['entry']['enter'] = (commit) => {
-    // How many held events the batch took, counted as its job reads them.
-    let carried = 0;
-    const alongside = Effect.sync((): readonly NonStateDraft[] => {
-      const events = held ?? [];
-      carried = events.findIndex((e) => e.type.startsWith('stream.'));
-      if (carried < 0) carried = events.length;
-      return events
-        .slice(0, carried)
-        .flatMap((e) => runEventDraft(runId, e) ?? []);
-    });
-    return commit(alongside).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          held?.slice(carried).forEach(publish);
-          held = null;
-        }),
+  // What the run says before its opening commits, held for that batch; null
+  // from then on.
+  const held = yield* Ref.make<readonly StoredAgentEvent[] | null>([]);
+  const publish = (event: StoredAgentEvent) => log.publish(runId, event);
+  const logger = yield* openTrace((event) =>
+    Effect.flatten(
+      Ref.modify(held, (waiting) =>
+        waiting === null
+          ? [publish(event), null]
+          : [Effect.void, [...waiting, event]],
       ),
-      Effect.uninterruptible,
-    );
-  };
+    ),
+  );
+  const enter: RunLaunch['entry']['enter'] = (commit) =>
+    Effect.gen(function* () {
+      // How many the batch took: an event said while it is applied comes
+      // after it.
+      let carried = 0;
+      const entered = yield* commit(
+        Effect.map(Ref.get(held), (events) => {
+          carried = events?.length ?? 0;
+          return (events ?? []).map((event) => runEventDraft(runId, event));
+        }),
+      );
+      const said = (yield* Ref.getAndSet(held, null)) ?? [];
+      yield* Effect.forEach(said.slice(carried), publish, { discard: true });
+      return entered;
+    }).pipe(Effect.uninterruptible);
   const launch: RunLaunch = {
     runId,
     startedAt: yield* Clock.currentTimeMillis,
-    workingDirectory,
-    cwd,
+    env,
     config,
     stopAfterCycle,
     logger,
     entry: { ...entered, enter },
   };
-  // Said as the launch opens, before the model binds: a host's e2e reads
-  // the service's log for it, and a launch refused for want of a key
-  // still names the run it was asked for.
+  // Said as the launch opens, before the model binds: a launch refused for
+  // want of a key still names the run it was asked for.
   if (launch.entry.opening.kind === 'register')
-    yield* Effect.logInfo(`Starting run (runId: ${runId})`).pipe(
+    yield* Effect.logDebug(`Starting run (runId: ${runId})`).pipe(
       Effect.annotateLogs({
         data: {
           agent: launch.config.label,
@@ -240,26 +227,16 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
     );
   const services = yield* Layer.build(
     modelInvokerLayer().pipe(
-      Layer.provideMerge(
-        agentRunLayer(launch, {
-          tools: options.tools,
-          onProgress: options.onProgress,
-        }),
-      ),
+      Layer.provideMerge(agentRunLayer(launch, options)),
     ),
   );
   const opening = yield* openToolUse().pipe(Effect.provide(services));
-  return {
-    activation: opening.activation,
-    launch,
-    services,
-    opening,
-  };
+  return { launch, services, opening };
 });
 
 /** What an agent run's opening answered: the commit of its entry batch
- *  (`activation`), which its launcher holds, and what the run goes on
- *  with. */
+ *  (`opening.activation`), which its launcher holds, and what the run goes
+ *  on with. */
 type OpenedAgent = Effect.Success<ReturnType<typeof openAgent>>;
 
 /**
@@ -323,11 +300,18 @@ export const executeAgent = (
     const opened = yield* withLaunchKeys(
       openAgent(runId, config, options),
     ).pipe(onTable(table));
+    const { activation, followUps } = opened.opening;
     return openedRun(
-      opened.activation,
+      activation,
       withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
+      // The loop has gone, and its controls with it: nobody asks a switch of
+      // its reader any more.
       (exit) =>
-        withLaunchKeys(endRun(opened.launch, exit)).pipe(onTable(table)),
-      opened.opening.followUps.controls,
+        withLaunchKeys(
+          Effect.flatMap(followUps.reader.askedModel, (model) =>
+            endRun(opened.launch, exit, model),
+          ),
+        ).pipe(onTable(table)),
+      followUps.controls,
     );
   });

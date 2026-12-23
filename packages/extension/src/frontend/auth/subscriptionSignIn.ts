@@ -16,7 +16,7 @@ import {
   type SubscriptionSignInPresenter,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import type { AppSignals, SettingsStores } from '@texra-ai/worldline/plugins';
+import type { AppSignals, ConfigProvider } from '@texra-ai/worldline/plugins';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { HttpClient } from 'effect/http';
 
@@ -34,9 +34,9 @@ function vscodePresenter(
         copy: copyText,
         ask: (heading, steps) =>
           vscodeUi
-            .ask('info', heading === null ? steps : `${heading}\n${steps}`, {
-              items: [SIGN_IN_PROMPT.openVerificationLabel],
-            })
+            .ask('info', heading === null ? steps : `${heading}\n${steps}`, [
+              SIGN_IN_PROMPT.openVerificationLabel,
+            ])
             .pipe(
               Effect.map(
                 (choice) => choice === SIGN_IN_PROMPT.openVerificationLabel,
@@ -55,10 +55,8 @@ function vscodePresenter(
         const choice = yield* vscodeUi.ask(
           'info',
           `${signInLabel}. ${SIGN_IN_PROMPT.otherBrowser(sessionName)}`,
-          {
-            modal: true,
-            items: [OPEN_DEFAULT_BROWSER, SIGN_IN_PROMPT.copyLinkLabel],
-          },
+          [OPEN_DEFAULT_BROWSER, SIGN_IN_PROMPT.copyLinkLabel],
+          { modal: true },
         );
         if (choice === SIGN_IN_PROMPT.copyLinkLabel) {
           yield* copyText(url);
@@ -83,7 +81,7 @@ function vscodePresenter(
  * `Cancelled`.
  */
 export function signInWithSubscription(
-  stores: SettingsStores,
+  config: ConfigProvider,
   providerId: SubscriptionProviderId,
   account?: string,
 ): Effect.Effect<
@@ -101,7 +99,7 @@ export function signInWithSubscription(
     () =>
       provider.signIn({
         present: vscodePresenter(provider),
-        stores,
+        config,
         account,
       }),
   );

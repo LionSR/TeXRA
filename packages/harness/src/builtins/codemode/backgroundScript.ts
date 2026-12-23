@@ -1,0 +1,74 @@
+/**
+ * A `script` call sent to the background: the call returns, once that run's
+ * opening has committed, with the id of a child run that makes the same
+ * call, `{ kind: 'script', title }`. A launch that fails before the run
+ * exists fails the call, so the model reads the failure in the call's own
+ * result instead of waiting for a follow-up that never comes.
+ * That run is the parent's agent with the parent's tools, model and working
+ * directory, opened on the call (`AgentConfig.script`); its result reaches
+ * the parent as one follow-up (`childEndReport`).
+ */
+import { Effect, ScopedRef } from 'effect';
+
+import { offeredBy } from '@agent/runtime/loop/step';
+import { type RunToolCall } from '@agent/runtime/RunCall';
+import type { ScriptCall } from '@agent/runtime/programRun';
+import { startChild } from '@agent/runtime/delegation/childLaunch';
+import {
+  type AgentConfig,
+  generateRunId,
+  RUN_TOOLS_PLUGIN,
+  SCRIPT_TOOL_NAME,
+  type RunId,
+} from '@shared/schemas';
+import { executed } from '@tools/core/result';
+
+/** What the model reads for a script sent to the background. */
+const receipt = (title: string, runId: RunId) => ({
+  ...executed(
+    [
+      `The script '${title}' runs in the background; its result and summary arrive as one follow-up message when it ends. Continue other work meanwhile.`,
+      `Run ID: ${runId}`,
+      `To look at its calls without waiting: executions tool with path=/executions/${runId}.`,
+    ].join('\n'),
+    `Script '${title}' running in the background`,
+  ),
+  value: { runId },
+});
+
+/** Start the background run of a `script` call and answer the call. */
+export const backgroundScript = Effect.fn('script.background')(function* (
+  call: RunToolCall,
+  input: Pick<ScriptCall, 'code' | 'inputs' | 'timeoutMs'>,
+  title: string,
+) {
+  const { run } = call;
+  const bound = yield* ScopedRef.get(run.model);
+  const runId = generateRunId();
+  const offered = yield* offeredBy(run);
+  // The parent's agent, model and tools, opened on the call rather than on
+  // a prompt: it reads no input files and renders no instruction.
+  const config: AgentConfig = {
+    ...run.config,
+    model: bound.modelId,
+    instruction: '',
+    displayInstruction: undefined,
+    inputFiles: [],
+    contextFiles: [],
+    mediaFiles: [],
+    outputSchema: undefined,
+    workingDirectory: call.env.workingDirectory,
+    script: {
+      ...input,
+      title,
+      // The tools its parent's step offered it, less the parent's own
+      // terminal tool and the script tool its run adds itself.
+      tools: offered.flatMap(({ name, plugin }) =>
+        plugin === RUN_TOOLS_PLUGIN || name === SCRIPT_TOOL_NAME ? [] : [name],
+      ),
+      kind: 'background',
+    },
+  };
+  yield* startChild(call, runId, config, { description: title });
+  return receipt(title, runId);
+});

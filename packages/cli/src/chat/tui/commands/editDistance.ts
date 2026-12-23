@@ -1,3 +1,5 @@
+import { Array as Arr } from 'effect';
+
 /**
  * Edit distance between two strings where an adjacent transposition counts as
  * one edit (optimal string alignment). A plausible typo is at most a third
@@ -11,22 +13,25 @@ export function typoDistance(a: string, b: string): number | undefined {
   if (a.length === 0) return b.length;
   if (b.length === 0) return a.length;
   // Row i starts at i (i deletions); row 0 is j (j insertions).
-  const d = Array.from({ length: a.length + 1 }, (_row, i) =>
-    Array.from({ length: b.length + 1 }, (_cell, j) => (i === 0 ? j : i)),
-  );
+  const rows = [Array.from({ length: b.length + 1 }, (_cell, j) => j)];
+  const at = (i: number, j: number) => Arr.getUnsafe(Arr.getUnsafe(rows, i), j);
   for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    rows.push(row);
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      d[i][j] = Math.min(
-        d[i - 1][j] + 1,
-        d[i][j - 1] + 1,
-        d[i - 1][j - 1] + cost,
+      const transposed =
+        i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1];
+      row.push(
+        Math.min(
+          at(i - 1, j) + 1,
+          at(i, j - 1) + 1,
+          at(i - 1, j - 1) + cost,
+          transposed ? at(i - 2, j - 2) + 1 : Infinity,
+        ),
       );
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-      }
     }
   }
-  const distance = d[a.length][b.length];
+  const distance = at(a.length, b.length);
   return distance <= limit ? distance : undefined;
 }

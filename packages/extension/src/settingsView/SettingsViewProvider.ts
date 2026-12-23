@@ -62,7 +62,7 @@ export class SettingsViewProvider {
           openPath: (filePath) => openFile(filePath),
           openDirectory,
           signInSubscription: (providerId, account) =>
-            signInWithSubscription(roots, providerId, account),
+            signInWithSubscription(roots.config, providerId, account),
           runInTerminal: (name, command) =>
             Effect.sync(() => {
               const terminal = vscode.window.createTerminal({ name });
@@ -151,7 +151,7 @@ export class SettingsViewProvider {
         Stream.fromQueue(targets),
       );
       yield* scopedDisposable(() =>
-        webview.onDidReceiveMessage((raw) => {
+        webview.onDidReceiveMessage((raw: unknown) => {
           this.fork(
             Schema.decodeUnknownEffect(SettingsClientEnvelopeSchema)(raw).pipe(
               Effect.flatMap(({ client, message }) => receive(client, message)),

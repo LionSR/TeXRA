@@ -57,7 +57,7 @@ export function formatRenderError(
 ): TemplateResult {
   console.error(`Error rendering ${label}:`, cause);
   // prettier-ignore
-  return html`<div class="log-line log-line--render-error"><span class="render-error-icon">${waIcon(statusGlyph({ tone: 'warning' }))}</span><span class="render-error-text">Failed to render ${label}: ${toErrorMessage(cause)}</span></div>`;
+  return html`<div class="log-line log-line--render-error"><span class="render-error-icon">${waIcon(statusGlyph({ tone: 'warning' }))}</span><span>Failed to render ${label}: ${toErrorMessage(cause)}</span></div>`;
 }
 
 /** Build a tool-use section template. Empty label omits the label element. */
@@ -266,7 +266,7 @@ export function fileLinkTarget(
   const link = getComposedPathElement(event, FILE_LINK, HTMLElement);
   const path = link?.dataset.file;
   if (!path) return undefined;
-  const line = Number(link?.dataset.fileLine);
+  const line = Number(link.dataset.fileLine);
   return { path, ...(Number.isInteger(line) && line > 0 && { line }) };
 }
 
@@ -299,7 +299,7 @@ export function buildCodeBlock(
   // prettier-ignore
   const codeTemplate = html`<pre class=${classMap(preClasses)} dir="ltr"><code>${code}</code></pre>`;
   // prettier-ignore
-  return html`<div class="code-block" data-language=${language}><div class="code-block-copy">${copyButton}</div>${codeTemplate}</div>`;
+  return html`<div class="code-block"><div class="code-block-copy">${copyButton}</div>${codeTemplate}</div>`;
 }
 
 // ============================================================================
