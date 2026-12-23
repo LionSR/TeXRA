@@ -13,7 +13,10 @@ import { usageCostLabel } from '@ui/copy/modelAccess';
 import { OWN_USAGE_LABEL, agentsSpent } from '@ui/copy/tokenUsage';
 import { runStatus } from '@ui/copy/runStatus';
 import { nestedRollupLabel } from '@ui/copy/nestedRuns';
-import { queuedMessageLine } from '@ui/copy/queuedMessages';
+import {
+  queuedMessageLine,
+  queuedMessagesTitle,
+} from '@ui/copy/queuedMessages';
 
 import { safeTerminalText } from '../../runtime/terminal/terminalText';
 import {
@@ -69,8 +72,10 @@ function queuedMessageStatusLines(
 ): string[] {
   if (messages.length === 0) return [];
 
+  // Headed as the panel above the input heads the same list, wake-up notes
+  // included: each line says which one it is.
   return [
-    `queued messages: ${messages.length}`,
+    queuedMessagesTitle(messages.length),
     ...messages.map(
       (message, index) =>
         `${index + 1}. ${truncateSummary(
