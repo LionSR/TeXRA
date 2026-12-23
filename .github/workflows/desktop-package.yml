@@ -277,3 +277,38 @@ jobs:
               --notes-file "$notes_file" \
               ${prerelease_flag:+"$prerelease_flag"}
           fi
+
+  preview-archives:
+    name: Build preview archives from the release commit
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 5e5adba350f963a35ce7161f1c038ea83d3b4b8d
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - name: Pack and install the CLI
+        run: |
+          npm install -g npm@^11.5.1
+          mkdir -p releases
+          cd packages/cli
+          npm pack --pack-destination ../../releases
+          npm install --prefix "$RUNNER_TEMP/installed" ../../releases/*.tgz
+          "$RUNNER_TEMP/installed/node_modules/.bin/texra" --version | grep -Fx 1.0.0-preview.13
+      - name: Package the extension
+        env:
+          VSCE_PACKAGE_FLAGS: --pre-release
+        run: |
+          (cd packages/extension && npm pkg set version=1.1.13)
+          pnpm --filter texra build:fast
+          node scripts/verify-vsix-contents.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview-13-archives
+          path: |
+            releases/*.tgz
+            releases/*.vsix
+          if-no-files-found: error
