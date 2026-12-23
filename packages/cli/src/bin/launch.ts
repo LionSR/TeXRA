@@ -3,7 +3,15 @@
  * has to happen before the program's own modules load, then the program. It
  * imports nothing but Node, so nothing else loads ahead of it.
  */
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from 'node:fs';
 import {
   enableCompileCache,
   flushCompileCache,
@@ -28,13 +36,25 @@ process.emitWarning = (warning: string | Error, ...rest: unknown[]) => {
 
 // Compiled code is kept under the user's own home, not Node's default shared
 // temporary directory, where another user could plant code for this process
-// to load. A new version has new file names, so it starts the cache over
-// rather than adding to it. With no home directory (`homedir` throws) the
-// program starts without one.
+// to load. Each version has its own, since its file names are its own, and
+// several can be installed: the CLI beside the extension's and the desktop's
+// service. A version's first start removes the ones no start has used for a
+// month. With no home directory (`homedir` throws) the program starts
+// without one.
 try {
   const caches = join(homedir(), '.texra', 'compile-cache');
   const cache = join(caches, process.env.TEXRA_BUILD_VERSION || 'unknown');
-  if (!existsSync(cache)) rmSync(caches, { recursive: true, force: true });
+  const now = new Date();
+  if (!existsSync(cache)) {
+    mkdirSync(cache, { recursive: true });
+    const monthAgo = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+    for (const name of readdirSync(caches)) {
+      const other = join(caches, name);
+      if (statSync(other).mtimeMs < monthAgo)
+        rmSync(other, { recursive: true, force: true });
+    }
+  }
+  utimesSync(cache, now, now);
   enableCompileCache(cache);
 } catch {}
 
