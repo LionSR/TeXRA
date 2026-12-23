@@ -252,10 +252,11 @@ const BY_TYPE = `${RANGE} AND e.type IN (SELECT value FROM json_each(?))
   ORDER BY e."commit"`;
 const CALL_PAGE = `${BY_TYPE} LIMIT ${PAGE_ROWS}`;
 
-/** How a store is opened: the project store under a storage root, created if
- *  absent (`persistent`) or only opened (`existing`), is held exclusively by
- *  this process for the connection's life; `ephemeral` runs in memory. */
-type StoreLocation =
+/** Which store a database is over: the project store under a storage root,
+ *  created if absent (`persistent`) or only opened (`existing`), which this
+ *  process then holds for the connection's life, or one in memory
+ *  (`ephemeral`). */
+type ProjectStore =
   | readonly ['persistent' | 'existing', storage: string]
   | readonly ['ephemeral'];
 
@@ -264,7 +265,7 @@ export const STORE_HELD_MESSAGE =
   'Another process already has this project open; close it there first.';
 
 export const databaseLayer = (
-  ...[mode, storage]: StoreLocation
+  ...[mode, storage]: ProjectStore
 ): Layer.Layer<
   Database,
   DatabaseOpenFailed,
@@ -284,7 +285,7 @@ export const databaseLayer = (
               held: true,
             })
           : new DatabaseOpenFailed({ path, cause });
-      const { sql, movedAside, reclaim } = yield* (yield* StoreDriver)
+      const opened = yield* (yield* StoreDriver)
         .open(
           mode === 'ephemeral'
             ? 'memory'
@@ -303,7 +304,8 @@ export const databaseLayer = (
       const table = yield* ToolRegistry;
       const { factKinds } = table;
       const shown = shownOver(table);
-      const store = storeConnection(sql, path, { shared: false });
+      const { movedAside, reclaim } = opened;
+      const store = storeConnection(opened, path);
       const {
         exec,
         execOne,

@@ -3,10 +3,10 @@
  * the layer that opened the file and handed whole to everything that runs on
  * it (the current values, the row reader, the projections).
  *
- * The two kinds of store differ in one fact, `shared`. A project store is
- * held exclusively by this process: it never meets another's lock. The
- * global store is opened by every TeXRA process on the machine: a read or a
- * transaction that meets another process's lock is run again.
+ * Stores differ here in one fact, which their driver states: whether another
+ * process can write (`foreignWrites`). Where one can, as to a global store in
+ * a file, a read or a transaction that meets its lock is run again. A
+ * project's store has one holder and meets none.
  */
 import { Effect, Schedule, Scheduler } from 'effect';
 import { isSqlError, type SqlError } from 'effect/sql/SqlError';
@@ -16,7 +16,11 @@ import {
   DatabaseReadFailed,
   DatabaseWriteFailed,
 } from '@shared/session/database';
-import { isBusy, type StoreSql } from '@shared/session/storeDriver';
+import {
+  isBusy,
+  type OpenedStore,
+  type StoreSql,
+} from '@shared/session/storeDriver';
 import type { SqlRow } from './rowCodec';
 
 /** A busy read's or transaction's retry: from 5 ms, doubling and jittered,
@@ -66,8 +70,8 @@ export interface StoreConnection {
    * another fiber could run between BEGIN and COMMIT is the scheduler
    * taking the fiber off after its step budget. With that off, a
    * transaction is one uninterrupted turn: transactions on this connection
-   * run in the order they are called, and none waits for another. On a
-   * shared store, one that meets another process's lock runs again whole.
+   * run in the order they are called, and none waits for another. One that
+   * meets another process's lock runs again whole.
    */
   readonly own: <A, E>(
     body: Effect.Effect<A, E>,
@@ -97,11 +101,10 @@ export interface StoreConnection {
   readonly afterCommit: StoreSql['afterCommit'];
 }
 
-/** The connection over an opened store's client. */
+/** The connection over an opened store, which its failures name `path`. */
 export function storeConnection(
-  sql: StoreSql,
+  { sql, foreignWrites }: Pick<OpenedStore, 'sql' | 'foreignWrites'>,
   path: string,
-  { shared }: { shared: boolean },
 ): StoreConnection {
   const readFailed = (cause: unknown) =>
     new DatabaseReadFailed({ path, cause });
@@ -110,7 +113,7 @@ export function storeConnection(
   const exec: StoreConnection['exec'] = (statement, params) =>
     sql.unsafe<Record<string, unknown>>(statement, params);
   const retryBusy = <A, E>(effect: Effect.Effect<A, E>) =>
-    shared
+    foreignWrites !== null
       ? Effect.retry(effect, { schedule: BUSY_RETRY, while: isBusy })
       : effect;
   const own: StoreConnection['own'] = (body) =>

@@ -52,13 +52,14 @@ export const globalDatabaseLayer = (
       const path = join(storage, name);
       const openFailed = (cause: unknown) =>
         new DatabaseOpenFailed({ path, cause });
-      const { sql, movedAside, foreignWrites } = yield* (yield* StoreDriver)
+      const opened = yield* (yield* StoreDriver)
         .open(
           { kind: 'global', directory: storage, name, create: true },
           applySchema(path, GLOBAL_SCHEMA),
         )
         .pipe(mapDatabaseFailure(openFailed));
-      const store = storeConnection(sql, path, { shared: true });
+      const { movedAside, foreignWrites } = opened;
+      const store = storeConnection(opened, path);
       const { exec, execOne, query, transact } = store;
       const changes = yield* Reactivity.Reactivity;
       // The database says only that another process wrote to it. Check all
