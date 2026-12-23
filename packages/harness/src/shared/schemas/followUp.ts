@@ -40,7 +40,8 @@ export const FollowUpSenderSchema = Schema.Union([
   }),
   /** The run itself, earlier: a note it arranged to read at a later time
    *  (the `wake` tool). The row is queued when the run asks and is not read
-   *  before `due`, in epoch milliseconds (`readableMessages`). */
+   *  before `due`, in epoch milliseconds (the input rules in
+   *  `FollowUpReader.ts`). */
   Schema.Struct({ kind: Schema.Literal('self'), due: Schema.Int }),
 ]);
 /** Who sent a run a follow-up message. */
@@ -186,7 +187,7 @@ export const heldByStop = (
  *  it. */
 export const FollowUpRequestSchema = Schema.Struct({
   content: FollowUpContentSchema,
-  /** When the row may be read; the rules are `readableMessages`. */
+  /** When the row may be read; the rules are in `FollowUpReader.ts`. */
   holdUntil: Schema.optional(Schema.Literal('turn')),
 });
 

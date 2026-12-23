@@ -3,8 +3,9 @@
  * readable and which readable rows a reader takes at each point of its loop
  * are decided here, and what a person's Stop does to each kind of input in
  * `followUp.ts` (`heldByStop`), which the session view reads too: the inbox
- * that accepts a send, the session that resumes a run for its input and the
- * stop that ends a run ask these rules, and write none of their own.
+ * that accepts a send, the session that resumes a run for its input, the
+ * stop that ends a run and every reader that takes a batch ask these rules,
+ * and write none of their own.
  *
  * At each step the reader selects the messages due from the durable queue.
  * They remain there until the step commits the corresponding
@@ -33,8 +34,9 @@ import { wakeNoteOf } from './followUpMessages';
 const COMPACTION_REQUEST =
   'The user requested immediate context compaction. Do not start a new task. Continue only far enough for the runtime to process any available compaction, and do not claim that compaction has completed.';
 
-/** Messages due by `now`, in commit order, and the next time a waiting
- *  reader must check again even if nothing else is sent. */
+/** Messages due by `now`, in commit order: a run's own note from its due
+ *  time, any other at once. `nextDue` is the next time a waiting reader
+ *  must check again even if nothing else is sent. */
 function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
   let nextDue: number | undefined;
   const ready = rows.filter((row) => {
@@ -45,6 +47,37 @@ function readableMessages(rows: readonly QueuedFollowUp[], now: number) {
   });
   return { ready, nextDue };
 }
+
+/**
+ * The messages a reader takes from `ready` at `at`, in commit order. Within
+ * a turn (`request`) a message held for the turn's end stays queued. A
+ * message a service delivered is read alone at a turn's end: the service
+ * matches one reply to each delivery. Later messages stay for the next read.
+ */
+function taken(
+  ready: readonly QueuedFollowUp[],
+  at: 'request' | 'turn',
+): QueuedFollowUp[] {
+  const followUps: QueuedFollowUp[] = [];
+  for (const row of ready) {
+    const { from } = row.content;
+    if (from.kind === 'user' && from.source?.deliveryId !== undefined) {
+      if (at === 'request') continue;
+      if (!followUps.length) followUps.push(row);
+      break;
+    }
+    if (at === 'turn' || row.holdUntil === undefined) followUps.push(row);
+  }
+  return followUps;
+}
+
+/** What a run that answers one turn per activation takes from its pending
+ *  `rows` when the clock reads `now`: what a reader takes at a turn's end.
+ *  What it leaves wakes the run again once the turn has ended. */
+export const turnInput = (
+  rows: readonly QueuedFollowUp[],
+  now: number,
+): QueuedFollowUp[] => taken(readableMessages(rows, now).ready, 'turn');
 
 /**
  * Whether the inbox holds a message that starts the run's reader: one
@@ -108,19 +141,8 @@ const inputOf = (
   const { ready, nextDue } = readableMessages(rows, now);
   return {
     batch: (at) => {
-      if (compacting || ready.length === 0) return null;
-      const followUps: QueuedFollowUp[] = [];
-      for (const row of ready) {
-        const { from } = row.content;
-        // A service matches one reply to each delivery. Give it its own
-        // turn, leaving later messages on the queue for the next read.
-        if (from.kind === 'user' && from.source?.deliveryId !== undefined) {
-          if (at === 'request') continue;
-          if (!followUps.length) followUps.push(row);
-          break;
-        }
-        if (at === 'turn' || row.holdUntil === undefined) followUps.push(row);
-      }
+      if (compacting) return null;
+      const followUps = taken(ready, at);
       return followUps.length > 0
         ? { kind: 'followUps', from, followUps }
         : null;
