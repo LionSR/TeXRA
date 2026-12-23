@@ -20,7 +20,6 @@ import type { LaunchRefused } from '@common/errors/agentErrors';
 import type { StepToolInputs } from '@agent/runtime/agentToolResolution';
 import {
   ModelAccess,
-  modelAccessLayer,
   type BoundModel,
 } from '@agent/runtime/modelAccess/ModelAccess';
 import { resolveChildRunConcurrencyBudget } from '@agent/runtime/childRunBudget';
@@ -48,7 +47,7 @@ import type { HttpClient } from 'effect/http';
 
 /** Model access over the session's roots. */
 const sessionModelAccess = Layer.unwrap(
-  Effect.map(SessionRoots, ({ config }) => modelAccessLayer(config)),
+  Effect.map(SessionRoots, ({ config }) => ModelAccess.layer(config)),
 );
 
 /**
@@ -154,129 +153,129 @@ export interface AgentRunShape extends RunLaunch {
  */
 export type SubagentProgressNotify = (phrase: string) => Effect.Effect<void>;
 
-export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
-  '@texra-ai/worldline/agent/AgentRun',
-) {}
-
 export interface AgentRunLayerInput {
   /** Run-scoped tools added to the agent without mutating the default registry. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
   readonly onProgress?: SubagentProgressNotify;
 }
 
-/**
- * Build the run's service, and the model access its bindings go through,
- * from its launch context. A resumed run is on its newest `run.config`'s
- * model and backend, never a file's; a fresh run binds the launch's model
- * under the route the launch context already resolved. Model access is
- * built here, in the run's fiber, under its project's environment.
- */
-export const agentRunLayer = (
-  launch: RunLaunch,
-  input: AgentRunLayerInput,
-): Layer.Layer<
-  AgentRun | ModelAccess,
-  CellError | LaunchRefused | StateReadFailed | CallFailure,
-  | SessionLog
-  | ProjectTools
-  | ToolRegistry
-  | SessionRoots
-  | HttpClient.HttpClient
-  | Secrets
-  | SubscriptionAccounts
-  | PlanQuotas
-  // A program read from a file is read from that file as it is now.
-  | AppState
-  | FileSystem.FileSystem
-> =>
-  Layer.effect(
-    AgentRun,
-    Effect.gen(function* () {
-      const { runId, logger, config } = launch;
-      const roots = yield* SessionRoots;
-      const layerScope = yield* Effect.scope;
-      // One parallel child holds what the run holds for its life; at close
-      // each release runs concurrently under its own deadline.
-      const scope = yield* Scope.fork(layerScope, 'parallel');
+export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
+  '@texra-ai/worldline/agent/AgentRun',
+) {
+  /**
+   * Build the run's service, and the model access its bindings go through,
+   * from its launch context. A resumed run is on its newest `run.config`'s
+   * model and backend, never a file's; a fresh run binds the launch's model
+   * under the route the launch context already resolved. Model access is
+   * built here, in the run's fiber, under its project's environment.
+   */
+  static readonly layer = (
+    launch: RunLaunch,
+    input: AgentRunLayerInput,
+  ): Layer.Layer<
+    AgentRun | ModelAccess,
+    CellError | LaunchRefused | StateReadFailed | CallFailure,
+    | SessionLog
+    | ProjectTools
+    | ToolRegistry
+    | SessionRoots
+    | HttpClient.HttpClient
+    | Secrets
+    | SubscriptionAccounts
+    | PlanQuotas
+    // A program read from a file is read from that file as it is now.
+    | AppState
+    | FileSystem.FileSystem
+  > =>
+    Layer.effect(
+      AgentRun,
+      Effect.gen(function* () {
+        const { runId, logger, config } = launch;
+        const roots = yield* SessionRoots;
+        const layerScope = yield* Effect.scope;
+        // One parallel child holds what the run holds for its life; at close
+        // each release runs concurrently under its own deadline.
+        const scope = yield* Scope.fork(layerScope, 'parallel');
 
-      // Unforced structured-output floor: when the config declares an output
-      // schema, a synthetic `submit_output` terminal tool joins the run's own
-      // tools. The model finishes by calling it; its own input schema
-      // validates the call, and its finished result is the run's structured
-      // output (`RunState.structured`).
-      const outputSchema = config.outputSchema ?? undefined;
-      const terminalTool = outputSchema
-        ? buildTerminalTool(outputSchema)
-        : undefined;
-      // A script's run offers its script and exactly the tools its call
-      // names (a background script's parent's, a program's registered ones).
-      const script = yield* scriptCallOf(config, roots);
-      // A run that declares no tools writes text only: the injected tools
-      // stay out, and its turns get the model's whole output budget.
-      const textOnly = script === null && config.tools.length === 0;
-      const root = launch.entry.start.parent === null;
-      // A run is offered what its own definition and launch declare, under
-      // the session's gates; its launcher's tools do not bound it. A script
-      // run offers its script and the tools its call names; any other run
-      // what its config declares.
-      const tools =
-        script === null ? config.tools : [SCRIPT_TOOL_NAME, ...script.tools];
-      // The loaded plugins (MCP servers) the declared tools name, held in
-      // the project's catalog for the run's life and started with its
-      // variables; the read's problems reach its transcript.
-      const held = yield* (yield* ProjectTools)
-        .hold(tools, root)
-        .pipe(Scope.provide(scope));
-      for (const warning of held.warnings) yield* logger.warn(warning);
-      const injects =
-        script === null && !textOnly && config.toolScope !== 'declared';
-      const toolInputs: AgentRunShape['toolInputs'] = {
-        tools,
-        runTools: terminalTool
-          ? [...(input.tools ?? []), terminalTool]
-          : (input.tools ?? []),
-        // A script's run, a text-only run and one whose launch named exactly
-        // its tools inject none.
-        injectTools: injects,
-        // The installed plugins' tools reach a top-level run and a run its
-        // launch scoped as one (`toolScope`); any other child gets what it
-        // declares and the injected tools.
-        injectInstalled: injects && (root || config.toolScope === 'topLevel'),
-        held,
-      };
-      // Only a resume has a stored binding. The activation transaction
-      // reads and validates the conversation once the model is bound.
-      const { opening } = launch.entry;
-      const backend =
-        opening.kind === 'register'
-          ? opening.seed?.binding?.backend
-          : ((yield* readRunBinding(runId)).backend ?? undefined);
-      const modelId = config.model;
-      // The ref masks its acquisition; a stop must still cut a bind in
-      // progress.
-      const model = yield* ScopedRef.fromAcquire(
-        (yield* ModelAccess)
-          .bind({
-            modelId,
-            backend,
-            textOnly,
-          })
-          .pipe(Effect.interruptible),
-      ).pipe(Scope.provide(scope));
+        // Unforced structured-output floor: when the config declares an output
+        // schema, a synthetic `submit_output` terminal tool joins the run's own
+        // tools. The model finishes by calling it; its own input schema
+        // validates the call, and its finished result is the run's structured
+        // output (`RunState.structured`).
+        const outputSchema = config.outputSchema ?? undefined;
+        const terminalTool = outputSchema
+          ? buildTerminalTool(outputSchema)
+          : undefined;
+        // A script's run offers its script and exactly the tools its call
+        // names (a background script's parent's, a program's registered ones).
+        const script = yield* scriptCallOf(config, roots);
+        // A run that declares no tools writes text only: the injected tools
+        // stay out, and its turns get the model's whole output budget.
+        const textOnly = script === null && config.tools.length === 0;
+        const root = launch.entry.start.parent === null;
+        // A run is offered what its own definition and launch declare, under
+        // the session's gates; its launcher's tools do not bound it. A script
+        // run offers its script and the tools its call names; any other run
+        // what its config declares.
+        const tools =
+          script === null ? config.tools : [SCRIPT_TOOL_NAME, ...script.tools];
+        // The loaded plugins (MCP servers) the declared tools name, held in
+        // the project's catalog for the run's life and started with its
+        // variables; the read's problems reach its transcript.
+        const held = yield* (yield* ProjectTools)
+          .hold(tools, root)
+          .pipe(Scope.provide(scope));
+        for (const warning of held.warnings) yield* logger.warn(warning);
+        const injects =
+          script === null && !textOnly && config.toolScope !== 'declared';
+        const toolInputs: AgentRunShape['toolInputs'] = {
+          tools,
+          runTools: terminalTool
+            ? [...(input.tools ?? []), terminalTool]
+            : (input.tools ?? []),
+          // A script's run, a text-only run and one whose launch named exactly
+          // its tools inject none.
+          injectTools: injects,
+          // The installed plugins' tools reach a top-level run and a run its
+          // launch scoped as one (`toolScope`); any other child gets what it
+          // declares and the injected tools.
+          injectInstalled: injects && (root || config.toolScope === 'topLevel'),
+          held,
+        };
+        // Only a resume has a stored binding. The activation transaction
+        // reads and validates the conversation once the model is bound.
+        const { opening } = launch.entry;
+        const backend =
+          opening.kind === 'register'
+            ? opening.seed?.binding?.backend
+            : ((yield* readRunBinding(runId)).backend ?? undefined);
+        const modelId = config.model;
+        // The ref masks its acquisition; a stop must still cut a bind in
+        // progress.
+        const model = yield* ScopedRef.fromAcquire(
+          (yield* ModelAccess)
+            .bind({
+              modelId,
+              backend,
+              textOnly,
+            })
+            .pipe(Effect.interruptible),
+        ).pipe(Scope.provide(scope));
 
-      return {
-        ...launch,
-        toolInputs,
-        steps: yield* ScopedRef.make<OpenStep | null>(() => null).pipe(
-          Scope.provide(scope),
-        ),
-        script,
-        model,
-        scope,
-        onProgress: input.onProgress,
-        awaitedCalls: yield* Semaphore.make(
-          resolveChildRunConcurrencyBudget(roots.config),
-        ),
-      };
-    }),
-  ).pipe(Layer.provideMerge(sessionModelAccess));
+        return {
+          ...launch,
+          toolInputs,
+          steps: yield* ScopedRef.make<OpenStep | null>(() => null).pipe(
+            Scope.provide(scope),
+          ),
+          script,
+          model,
+          scope,
+          onProgress: input.onProgress,
+          awaitedCalls: yield* Semaphore.make(
+            resolveChildRunConcurrencyBudget(roots.config),
+          ),
+        };
+      }),
+    ).pipe(Layer.provideMerge(sessionModelAccess));
+}

@@ -33,9 +33,9 @@ import { ChildRunBudget } from './childRunBudget';
 import { type LoopError, openToolUse, runToolUse } from './loop/runLoop';
 import { endLeftoverChildren } from './leftoverChildren';
 import { ProjectTools } from './loop/step';
-import { modelInvokerLayer } from './ModelInvoker';
+import { ModelInvoker } from './ModelInvoker';
 import {
-  agentRunLayer,
+  AgentRun,
   type AgentRunLayerInput,
   type RunLaunch,
 } from './run/AgentRun';
@@ -226,8 +226,8 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
       withLogChannel(CHANNEL),
     );
   const services = yield* Layer.build(
-    modelInvokerLayer().pipe(
-      Layer.provideMerge(agentRunLayer(launch, options)),
+    ModelInvoker.layer().pipe(
+      Layer.provideMerge(AgentRun.layer(launch, options)),
     ),
   );
   const opening = yield* openToolUse().pipe(Effect.provide(services));

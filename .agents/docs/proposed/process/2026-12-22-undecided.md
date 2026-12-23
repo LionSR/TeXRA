@@ -9,7 +9,6 @@ deleted. Read the row at the commit before acting.
 | Item                                                                                                  | State on 2026-12-22                                                          | Full text at `e7d8900a:.agents/docs/`                       |
 | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Which tree the 0.40 server functions are deployed from; they exist in two copies on two branches (W7) | Open. `supabase/README.md` calls the copy here canonical and names no branch | `evidence/2026-11-07-design-red-flags-lenses/catalogue.md`  |
-| One form for where a service's layer lives                                                            | Open: both `fooLayer` constants and `static layer` are in use                | same, L2-8.2                                                |
 | `bindSessionView` as a component context instead of a module global                                   | Open: still a module global in `packages/cli`                                | same, L2-5.1                                                |
 | One orchestrator over several projects                                                                | Parked by the owner. Bot now covers part of it                               | `proposed/feature/2026-09-26-orchestrator-over-projects.md` |
 

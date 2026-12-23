@@ -21,7 +21,7 @@ import {
 import { UsageLog } from '@texra-ai/worldline/host';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@tools/toolServices';
-import { modelInvokerLayer } from '@agent/runtime/ModelInvoker';
+import { ModelInvoker } from '@agent/runtime/ModelInvoker';
 import {
   AgentRun,
   type AgentRunShape,
@@ -184,7 +184,7 @@ export const toolCallTurn = (
  * the binding the run holds, usage is not recorded, and resends wait on the
  * process's route gate, as `processLayer` serves it.
  */
-export const scriptedInvokerLayer = modelInvokerLayer().pipe(
+export const scriptedInvokerLayer = ModelInvoker.layer().pipe(
   Layer.provideMerge(
     Layer.mergeAll(
       UsageLog.disabled,

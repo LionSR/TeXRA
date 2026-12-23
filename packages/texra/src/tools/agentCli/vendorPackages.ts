@@ -192,7 +192,7 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
 
 /**
  * The binaries a CLI plugin found, by lookup config, kept while the plugin's
- * process layer is up (its `processLayer` serves {@link cliBinariesLayer}): a
+ * process layer is up (its `processLayer` serves `CliBinaries.layer`): a
  * probe spawns `npm prefix -g`. Concurrent lookups of one config share one
  * probe; a miss or a failed probe is not kept, so a CLI installed meanwhile
  * is found by the next lookup. A config is a module constant, its key.
@@ -200,18 +200,18 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
 export class CliBinaries extends Context.Service<
   CliBinaries,
   Cache.Cache<ResolveBinaryConfig, string | undefined>
->()('@texra-ai/texra/tools/agentCli/CliBinaries') {}
-
-export const cliBinariesLayer = Layer.effect(
-  CliBinaries,
-  Cache.makeWith(resolveBinary, {
-    capacity: Number.POSITIVE_INFINITY,
-    timeToLive: (exit) =>
-      Exit.isSuccess(exit) && exit.value !== undefined
-        ? Duration.infinity
-        : Duration.zero,
-  }),
-);
+>()('@texra-ai/texra/tools/agentCli/CliBinaries') {
+  static readonly layer = Layer.effect(
+    CliBinaries,
+    Cache.makeWith(resolveBinary, {
+      capacity: Number.POSITIVE_INFINITY,
+      timeToLive: (exit) =>
+        Exit.isSuccess(exit) && exit.value !== undefined
+          ? Duration.infinity
+          : Duration.zero,
+    }),
+  );
+}
 
 /**
  * The binary {@link resolveBinary} finds for `config`, through the plugin's
