@@ -37,13 +37,19 @@ export interface ToolEntry {
   readonly digest: string;
 }
 
-/** What a run's hold found: the configuration problems the read found,
- *  each configured plugin by id with why it offers no tools, if so, and the
- *  tools of those that do, which the run's steps offer beside the rest. */
+/** A held server's tools as catalog entries, or why it has none. */
+export interface HeldServer {
+  readonly entries: ReadonlyMap<string, ToolEntry>;
+  /** Why the server offers no tools (it failed to start). */
+  readonly failure?: string;
+}
+
+/** What a run's hold found: the configuration problems the read found, and
+ *  each configured server by its plugin's id, whose tools the run's steps
+ *  offer beside the rest. */
 export interface HeldPlugins {
   readonly warnings: readonly string[];
-  readonly loaded: ReadonlyMap<string, string | undefined>;
-  readonly entries: ReadonlyMap<string, ToolEntry>;
+  readonly loaded: ReadonlyMap<string, HeldServer>;
 }
 
 /**

@@ -385,9 +385,11 @@ describe('MCP server plugins', () => {
             .session;
           const open = Effect.map(
             session.hold(['mcp__fixture__*'], true),
-            ({ entries }) => ({
+            ({ loaded }) => ({
               pid: Number(readFileSync(pidFile, 'utf8')),
-              offered: [...entries.keys()],
+              offered: [...loaded.values()].flatMap(({ entries }) => [
+                ...entries.keys(),
+              ]),
             }),
           );
           const first = yield* Effect.scoped(open);

@@ -51,7 +51,7 @@ import { sha256 } from '@utils/core/idHash';
 import {
   entriesOf,
   type HeldPlugins,
-  type ToolEntry,
+  type HeldServer,
 } from '@tools/catalogEntries';
 
 import type { LoadedPluginTools } from './mcpServer';
@@ -212,13 +212,6 @@ export interface ProjectServers {
   ) => Effect.Effect<HeldPlugins, never, Scope.Scope>;
 }
 
-/** A held server's tools as catalog entries, or why it has none. */
-interface HeldServer {
-  readonly entries: ReadonlyMap<string, ToolEntry>;
-  /** Why the server offers no tools (it failed to start). */
-  readonly failure?: string;
-}
-
 /** One MCP server process, equal by its plugin's id and revision and the
  *  installed plugin's load key ('' if configured): a changed one is a new
  *  process beside the open ones. */
@@ -320,11 +313,7 @@ export const projectServers = Effect.fnUntraced(function* (
           ),
         { concurrency: 'unbounded' },
       );
-      return {
-        warnings: read.warnings,
-        loaded: new Map(held.map(([id, { failure }]) => [id, failure])),
-        entries: new Map(held.flatMap(([, { entries }]) => [...entries])),
-      };
+      return { warnings: read.warnings, loaded: new Map(held) };
     },
   );
   return { holdServer, hold } satisfies ProjectServers;

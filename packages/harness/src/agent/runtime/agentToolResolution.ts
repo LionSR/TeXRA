@@ -173,7 +173,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
       );
       return [];
     }
-    const failure = input.held.loaded.get(id);
+    const failure = input.held.loaded.get(id)?.failure;
     if (failure !== undefined) {
       reportServer(server, `${failure}; its tools are not offered.`);
       return [];
