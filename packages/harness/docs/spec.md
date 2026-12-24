@@ -1162,7 +1162,7 @@ its title.
 - **2.1 file and schema**:
   `src/test-kernel/controllers/session/sessionEvents.vitest.ts#'moves a truncated store aside and opens a fresh one'`,
   `#'refuses a store of a newer schema and changes nothing'`;
-  every driver: `packages/harness/example/_stores.ts#checkStoreDriver`, run on
+  every driver: `packages/harness/src/testing.ts#checkStoreDriver`, run on
   Node, on Bun and in a Durable Object by
   `packages/harness/scripts/example-packed.mjs`;
   a run whose Durable Object ends mid-run, resumed by the next instance:

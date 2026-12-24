@@ -114,4 +114,12 @@ A store is a `StoreDriver`: it opens a SQLite database and runs statements on it
 
 It must answer in the same call. A database reached over a network, such as Postgres or D1, cannot be a store.
 
-[`_stores.ts`](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/_stores.ts) checks everything Worldline relies on. [Run it on yours](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/15-store-drivers.ts) before you trust it with a project.
+`checkStoreDriver` checks everything Worldline relies on. Run it on yours before you trust it with a project:
+
+```ts
+import { checkStoreDriver } from '@texra-ai/worldline/testing';
+
+await Effect.runPromise(
+  checkStoreDriver('/tmp/check').pipe(Effect.provide(myStore)),
+);
+```

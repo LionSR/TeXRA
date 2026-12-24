@@ -40,6 +40,7 @@
     "./node": "./src/node.ts",
     "./bun": "./src/bun.ts",
     "./cloudflare": "./src/cloudflare.ts",
+    "./testing": "./src/testing.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -81,6 +82,10 @@
       "./cloudflare": {
         "types": "./dist/types/cloudflare.d.ts",
         "import": "./dist/cloudflare.js"
+      },
+      "./testing": {
+        "types": "./dist/types/testing.d.ts",
+        "import": "./dist/testing.js"
       },
       "./package.json": "./package.json"
     }

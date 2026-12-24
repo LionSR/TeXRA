@@ -18,6 +18,7 @@
       "@texra-ai/worldline/node": ["./dist/types/node.d.ts"],
       "@texra-ai/worldline/bun": ["./dist/types/bun.d.ts"],
       "@texra-ai/worldline/cloudflare": ["./dist/types/cloudflare.d.ts"],
+      "@texra-ai/worldline/testing": ["./dist/types/testing.d.ts"],
       "acme-notes": ["./example/acme-notes/index.d.ts"]
     }
   }

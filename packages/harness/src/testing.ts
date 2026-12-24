@@ -1,20 +1,41 @@
 /**
- * What Worldline relies on from a `StoreDriver`, as a program: give it yours,
- * and it fails with the first thing that does not hold. `15-store-drivers.ts`
- * runs it on Node and Bun, and `16-durable-object.ts` in a Durable Object.
+ * Checks for what you plug into Worldline: `checkStoreDriver`, for a store of
+ * your own. It needs no test runner, and runs wherever the store does.
+ *
+ * > **Guide:** Read [Bun, Cloudflare and other stores](/api/runtimes) for the
+ * > stores Worldline comes with.
  */
 import { Cause, Effect, Exit, PlatformError, References, Result } from 'effect';
 import { isSqlError } from 'effect/sql/SqlError';
+
 import {
+  isBusy,
   StoreCheckFailed,
   StoreDriver,
   type StoreClient,
   type StoreLocation,
-} from '@texra-ai/worldline';
+} from '@shared/session/storeDriver';
 
 /** Fail the check `what` unless it holds. */
-export const holds = (what: string, ok: boolean): Effect.Effect<void> =>
-  ok ? Effect.void : Effect.die(new Error(`The driver does not hold: ${what}`));
+const holds = (
+  what: string,
+  ok: boolean,
+): Effect.Effect<void, StoreCheckFailed> =>
+  ok
+    ? Effect.void
+    : Effect.fail(
+        new StoreCheckFailed({ message: `The driver does not hold: ${what}` }),
+      );
+
+/** Fail the check `what` unless `effect` fails with an error `takes` takes. */
+const rejects = <E, R>(
+  what: string,
+  effect: Effect.Effect<unknown, E, R>,
+  takes: (error: E) => boolean,
+): Effect.Effect<void, StoreCheckFailed, R> =>
+  Effect.flatMap(Effect.result(effect), (result) =>
+    holds(what, Result.isFailure(result) && takes(result.failure)),
+  );
 
 /** One table and its stamp, created once. */
 const prepareTable = (table: string) =>
@@ -30,16 +51,22 @@ const prepareTable = (table: string) =>
     );
     yield* client.setStamp(7);
   });
-export const prepareItems = prepareTable('item');
+const prepareItems = prepareTable('item');
 /** A table of its own: a driver may keep a project's store and the global one
  *  in one database, and Worldline's two schemas allow it. */
 const prepareNotes = prepareTable('note');
 
-const isBusy = (error: unknown): boolean =>
-  isSqlError(error) && error.reason._tag === 'LockTimeoutError';
-
-/** Check the driver in context with stores of its own under `directory`,
- *  where none may exist yet. */
+/**
+ * Check what Worldline relies on from the `StoreDriver` in context, and fail
+ * with the first thing that does not hold. It opens stores of its own under
+ * `directory`, where none may exist yet, and leaves them there.
+ *
+ * ```ts
+ * await Effect.runPromise(
+ *   checkStoreDriver('/tmp/check').pipe(Effect.provide(myStore)),
+ * );
+ * ```
+ */
 export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
   directory: string,
 ) {
@@ -51,20 +78,16 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
     create: true,
   };
 
-  const absent = yield* driver
-    .open({ ...project, create: false }, prepareItems)
-    .pipe(Effect.scoped, Effect.flip);
-  yield* holds(
+  yield* rejects(
     'an open that may not create a store fails as NotFound where there is none',
-    PlatformError.isPlatformError(absent) && absent.reason._tag === 'NotFound',
+    Effect.scoped(driver.open({ ...project, create: false }, prepareItems)),
+    (error) =>
+      PlatformError.isPlatformError(error) && error.reason._tag === 'NotFound',
   );
-
-  const refused = yield* driver
-    .open(project, () => Effect.fail('not this schema'))
-    .pipe(Effect.scoped, Effect.flip);
-  yield* holds(
+  yield* rejects(
     'an open whose `prepare` fails, fails as it did',
-    refused === 'not this schema',
+    Effect.scoped(driver.open(project, () => Effect.fail('not this schema'))),
+    (error) => error === 'not this schema',
   );
 
   const blob = new Uint8Array([0, 1, 254, 255]);
@@ -92,6 +115,7 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
         sql.afterCommit(Effect.sync(() => void ran.push(name)));
 
       let finished = false;
+      let early = true;
       Effect.runSync(
         sql.withTransaction(
           Effect.gen(function* () {
@@ -109,10 +133,7 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
             yield* sql.withTransaction(
               Effect.andThen(add(3, 'nested'), after('nested')),
             );
-            yield* holds(
-              'nothing registered with afterCommit runs before the commit',
-              ran.length === 0,
-            );
+            early = ran.length > 0;
             finished = true;
           }),
         ),
@@ -120,6 +141,10 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
       yield* holds(
         'a transaction that awaits nothing finishes in the call that ran it',
         finished,
+      );
+      yield* holds(
+        'nothing registered with afterCommit runs before the commit',
+        !early,
       );
       yield* holds(
         'a nested transaction that fails undoes only itself',
@@ -212,12 +237,10 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
         (yield* names) === 'kept,nested',
       );
 
-      const second = yield* driver
-        .open(project, prepareItems)
-        .pipe(Effect.scoped, Effect.flip);
-      yield* holds(
+      yield* rejects(
         'an open project store refuses a second holder as busy',
-        isBusy(second),
+        Effect.scoped(driver.open(project, prepareItems)),
+        isBusy,
       );
     }),
   );
@@ -266,9 +289,12 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
       const add = foreign.unsafe(
         "INSERT INTO note (id, name) VALUES (2, 'foreign')",
       );
-      yield* holds(
-        'a transaction holds the write lock before its first statement',
-        isBusy(yield* sql.withTransaction(Effect.flip(add))),
+      yield* sql.withTransaction(
+        rejects(
+          'a transaction holds the write lock before its first statement',
+          add,
+          isBusy,
+        ),
       );
       yield* add;
       yield* holds(
@@ -278,11 +304,10 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
     }),
   );
 
+  const stamps: number[] = [];
   const inMemory = driver.open('memory', (client) =>
     Effect.andThen(
-      Effect.flatMap(client.stamp, (stamp) =>
-        holds('every store in memory starts empty', stamp === 0),
-      ),
+      Effect.map(client.stamp, (stamp) => void stamps.push(stamp)),
       prepareItems(client),
     ),
   );
@@ -293,5 +318,9 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
   yield* holds(
     'a driver without stores in memory fails their open as StoreCheckFailed',
     Result.isSuccess(memory) || memory.failure instanceof StoreCheckFailed,
+  );
+  yield* holds(
+    'every store in memory starts empty',
+    stamps.every((stamp) => stamp === 0),
   );
 });

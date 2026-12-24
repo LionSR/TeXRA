@@ -32,6 +32,7 @@ const apiSidebar = [
       { text: 'worldline/bun', link: '/api/harness/bun' },
       { text: 'worldline/cloudflare', link: '/api/harness/cloudflare' },
       { text: 'worldline/host', link: '/api/harness/host' },
+      { text: 'worldline/testing', link: '/api/harness/testing' },
     ],
   },
   {

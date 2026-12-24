@@ -40,8 +40,7 @@ import {
   executed,
 } from '@texra-ai/worldline/plugins';
 import { pendingWork, settingsCatalog } from '@texra-ai/worldline/schemas';
-
-import { checkStoreDriver } from './_stores.ts';
+import { checkStoreDriver } from '@texra-ai/worldline/testing';
 
 const countWords = defineTool({
   name: 'count_words',

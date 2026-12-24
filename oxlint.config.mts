@@ -271,6 +271,7 @@ const CORE = [
   'packages/harness/src/node.ts',
   'packages/harness/src/plugins.ts',
   'packages/harness/src/schemas.ts',
+  'packages/harness/src/testing.ts',
   'packages/harness/src/transcriptEntry.ts',
 ];
 
@@ -300,6 +301,8 @@ const HARNESS_CONSUMERS = [
 const RUNTIME_ENTRIES = [
   'packages/harness/src/platform/processRuntime.ts',
   'packages/harness/src/agent/codeSandbox/worker.ts',
+  // Checks that a store answers in the call that asks it.
+  'packages/harness/src/testing.ts',
   'packages/texra/src/ui/progress/sessionTransport.ts',
   'packages/texra/src/ui/settings/settingsHost.ts',
   'packages/trace-viewer/src/main.ts',

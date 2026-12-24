@@ -211,8 +211,8 @@ else is classified under §15 of the review checklist.
 ## Packages and state
 
 - **App → harness → llm, one way.** The harness names no app plugin. An execution
-  port waits for an embedder that needs it, as does a `./testing` entry: the
-  checks a store driver must pass are an example (`packages/harness/example/_stores.ts`).
+  port waits for an embedder that needs it. The checks a store driver must pass
+  are published (`@texra-ai/worldline/testing`): whoever writes a driver runs them.
 - **A tool checks `working_directory` when it runs**, not in its schema, which cannot
   know the project.
 - **`config.json` is additive-only from 1.0.** A released key keeps its meaning.

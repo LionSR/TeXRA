@@ -16,8 +16,8 @@ import { join } from 'node:path';
 
 import { Effect } from 'effect';
 import { StoreDriver, type StoreLocation } from '@texra-ai/worldline';
+import { checkStoreDriver } from '@texra-ai/worldline/testing';
 
-import { checkStoreDriver, holds, prepareItems } from './_stores.ts';
 import { makeExampleWorkspace } from './_support.ts';
 
 const { workspace, platform } = await makeExampleWorkspace();
@@ -33,12 +33,11 @@ const program = Effect.gen(function* () {
     name: 'files.db',
     create: true,
   };
-  yield* Effect.scoped(driver.open(project, prepareItems));
+  const open = Effect.scoped(driver.open(project, () => Effect.void));
+  yield* open;
   writeFileSync(join(project.directory, project.name), 'not a database');
-  const { movedAside } = yield* Effect.scoped(
-    driver.open(project, prepareItems),
-  );
-  yield* holds('a damaged store is moved aside', movedAside !== null);
+  const { movedAside } = yield* open;
+  if (movedAside === null) throw new Error('the damaged store was not moved');
   console.log('[15] a damaged store was moved aside, and a new one opened');
 }).pipe(Effect.provide(platform.services));
 
