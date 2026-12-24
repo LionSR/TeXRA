@@ -184,6 +184,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const script = call.script ?? undefined;
   const { runId: parentId } = run;
   const { program } = launch;
+  const namedAgent = program === null && launch.agentName != null;
   const offered =
     program === null ? undefined : (yield* ScopedRef.get(run.steps))?.script;
   // What the child is, decided once, the one place a chat and a program
@@ -228,7 +229,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       contextFiles: [],
       mediaFiles: launch.mediaFiles,
     };
-    if (launch.agentName != null) {
+    if (namedAgent) {
       const state = yield* call.state;
       const context =
         state.offeredContext === null
@@ -304,16 +305,16 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     return errorResult(
       '`timeoutMs` limits how long a call waits for its child, and this call runs in the background. Call it from a script without `run_in_background: true`, or drop the limit; `maxCostUsd` holds for a background child too.',
     );
-  // The requested model, not the one availability resolves to, so a reuse
-  // does not depend on which credentials are configured now.
+  // Key by what the caller chose, including the requested model. A named
+  // agent's system and tools belong to its revision: putting them in the
+  // key would repeat the call instead of finding and checking its result.
   const key =
     awaited && script !== undefined
       ? yield* reuseKey(
           {
             prompt: launch.prompt,
             agent: agent.name,
-            system: agent.system,
-            tools: agent.tools,
+            ...(!namedAgent && { system: agent.system, tools: agent.tools }),
             model: launch.model ?? null,
             schema: outputSchema ?? null,
             ...files,
@@ -341,8 +342,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   // A plugin's agent and a program are named for what they are unless the
   // call says otherwise; a custom agent has only the name its call gives.
-  const wanted =
-    program === null && launch.agentName == null ? undefined : agent.name;
+  const wanted = program !== null || namedAgent ? agent.name : undefined;
   const name = yield* nameChild(parentId, launch.label?.trim() || wanted);
 
   const model = yield* childModel(call, launch.model);
