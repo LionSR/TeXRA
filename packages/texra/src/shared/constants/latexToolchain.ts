@@ -178,8 +178,6 @@ interface LatexToolEntry {
    * as "a compiler is available".
    */
   readonly drivesCompile?: true;
-  /** Probed by the dependency banner (`missingDependencyTools`). */
-  readonly core?: true;
 }
 
 /**
@@ -270,7 +268,6 @@ const LATEX_TOOLS = [
     },
     alternates: ['gswin64c', 'gswin32c'],
     probe: 'required',
-    core: true,
   },
   {
     // The Overleaf clone runs it; a missing git is reported there, not
@@ -374,18 +371,11 @@ const toolsThat = <Entry extends CatalogEntry>(
 
 /**
  * The dependency set the setup assistant and the settings view probe: the
- * LaTeX toolchain plus both image-tool candidates. Wider than
- * {@link CORE_DEPENDENCY_TOOLS} on purpose: setup installs a whole toolchain,
- * while the banner names only what TeXRA's own features run.
+ * LaTeX toolchain plus both image-tool candidates. Wider than the dependency
+ * banner's (`missingDependencyTools`) on purpose: setup installs a whole
+ * toolchain, while the banner names only what TeXRA's own features run.
  */
 export const PROBED_LATEX_TOOLS = toolsThat((tool) => 'probe' in tool);
-
-/**
- * The named tools the dependency banner probes, with the image tools: the
- * ones TeXRA's own features (figure conversion) run, whatever
- * toolchain compiles the document. Derived, not restated.
- */
-export const CORE_DEPENDENCY_TOOLS = toolsThat((tool) => 'core' in tool);
 
 /** The image tools; either one alone satisfies the image capability. */
 export const IMAGE_LATEX_TOOLS = toolsThat(

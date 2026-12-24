@@ -4,12 +4,10 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import {
-  CORE_DEPENDENCY_TOOLS,
   HEALTH_LATEX_TOOLS,
-  IMAGE_LATEX_TOOLS,
+  LATEX_DEPENDENCIES,
   LATEX_TOOL_ENTRIES,
   missingLatexTools,
-  SUPPORTED_LATEX_COMPILERS,
   type HealthLatexTool,
 } from '@texra/shared/constants/latexToolchain';
 import type { MissingTool } from '@texra/shared/session/hostSnapshot';
@@ -40,22 +38,21 @@ export const latexToolchainHealth = Effect.fn('latex.latexToolchainHealth')(
     never,
     ChildProcessSpawner
   > {
-    const names = new Set([
-      ...SUPPORTED_LATEX_COMPILERS,
-      ...HEALTH_LATEX_TOOLS.map((tool) => tool.name),
-    ]);
-    const tools = yield* Effect.forEach(names, probeTool, {
-      concurrency: 'unbounded',
-    });
-    const installed = new Set(
-      tools.filter((tool) => tool.installed).map((tool) => tool.name),
+    const tools = yield* Effect.forEach(
+      HEALTH_LATEX_TOOLS,
+      (tool) =>
+        Effect.map(probeTool(tool.name), ({ installed }) => ({
+          ...tool,
+          installed,
+        })),
+      { concurrency: 'unbounded' },
     );
     return {
-      compiler: SUPPORTED_LATEX_COMPILERS.some((name) => installed.has(name)),
-      tools: HEALTH_LATEX_TOOLS.map((tool) => ({
-        ...tool,
-        installed: installed.has(tool.name),
-      })),
+      compiler: tools.some(
+        ({ name, installed }) =>
+          installed && LATEX_TOOL_ENTRIES[name].drivesCompile === true,
+      ),
+      tools,
     };
   },
 );
@@ -69,7 +66,7 @@ export const latexToolchainHealth = Effect.fn('latex.latexToolchainHealth')(
 export const missingDependencyTools = Effect.fn('latex.missingDependencyTools')(
   function* (): Effect.fn.Return<MissingTool[], never, ChildProcessSpawner> {
     const tools = yield* Effect.forEach(
-      [...CORE_DEPENDENCY_TOOLS, ...IMAGE_LATEX_TOOLS],
+      LATEX_DEPENDENCIES.image.needs.flat(),
       probeTool,
       { concurrency: 'unbounded' },
     );
