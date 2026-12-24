@@ -4,12 +4,7 @@
  * toggle picks. Keys are platform-specific (a moonshot.cn key does not work on
  * moonshot.ai), so the key page follows the same toggle the endpoint does.
  */
-import {
-  Settings,
-  type SettingsStores,
-  type StateReadFailed,
-} from '@texra-ai/worldline/plugins';
-import { Effect } from 'effect';
+import { type ConfigProvider, Settings } from '@texra-ai/worldline/plugins';
 
 import type { ApiKeyProviderId } from '@texra-ai/llm';
 import { providerRegionSetting } from '@texra-ai/worldline/schemas';
@@ -17,12 +12,9 @@ import { KEY_PAGES, type Regional } from '@texra/shared/model/keyPages';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
 /** Whether `provider`'s region toggle picks its China platform. */
-function useChinaRegion(
-  stores: SettingsStores,
-  provider: string,
-): Effect.Effect<boolean, StateReadFailed> {
+function useChinaRegion(config: ConfigProvider, provider: string): boolean {
   const toggle = providerRegionSetting(provider);
-  return toggle ? Settings.get(stores, toggle) : Effect.succeed(false);
+  return toggle ? Settings.get(config, toggle) : false;
 }
 
 /** Whether `provider`'s region toggle picks its China platform while unset. */
@@ -52,10 +44,8 @@ export function providerKeyUrl(provider: ApiKeyProviderId): string {
  * toggle picks. Every key provider has one.
  */
 export function getProviderKeyUrl(
-  stores: SettingsStores,
+  config: ConfigProvider,
   provider: ApiKeyProviderId,
-): Effect.Effect<string, StateReadFailed> {
-  return Effect.map(useChinaRegion(stores, provider), (chinaRegion) =>
-    keyPageOn(provider, chinaRegion),
-  );
+): string {
+  return keyPageOn(provider, useChinaRegion(config, provider));
 }

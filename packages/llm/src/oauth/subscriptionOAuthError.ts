@@ -5,7 +5,8 @@ import { Schema } from 'effect';
  *
  * - `fatal`     — refresh/grant rejected: session is dead, re-auth required.
  * - `expired`   — no usable session / cannot refresh.
- * - `transient` — 5xx / network blip: keep the session, retry later.
+ * - `transient` — any other answer or none (a 5xx, a proxy's page, the
+ *   network): keep the session, retry later.
  * - `config`    — misconfiguration (e.g. missing refresh token).
  */
 export const SubscriptionOAuthErrorKindSchema = Schema.Literals([

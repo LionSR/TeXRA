@@ -182,7 +182,7 @@ const ROOT_PROPOSAL: PendingRequest = {
       },
     },
   },
-  answeredBy: 'superYolo',
+  answeredBy: 'all',
 };
 
 /** A session's view before any input. */

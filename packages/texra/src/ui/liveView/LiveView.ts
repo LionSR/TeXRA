@@ -109,9 +109,8 @@ export class LiveView extends TexraElement implements ShownPage {
         border: 0;
       }
 
-      .failure {
-        color: var(--color-error);
-        font-size: var(--font-size);
+      iframe + wa-callout {
+        margin-top: var(--wa-space-xs);
       }
     `,
   ];
@@ -355,22 +354,23 @@ export class LiveView extends TexraElement implements ShownPage {
     }${
       this.failure === ''
         ? nothing
-        : html`<div class="failure">
-            ${
+        : renderNotice({
+            tone: 'danger',
+            role: 'alert',
+            body: `${
               this.page === ''
                 ? 'This view could not be shown.'
                 : 'This view reported an error.'
-            }
-            ${this.failure}
-            ${renderLabeledActionButton({
-              kind: 'link',
+            } ${this.failure}`,
+            actions: renderLabeledActionButton({
+              kind: 'secondary',
               text: 'Ask for a fix',
               onClick: () =>
                 this.session?.reply(
                   `The interactive view ${this.path || this.alt || 'in your answer'} reported an error: ${this.failure}\nPlease fix it.`,
                 ),
-            })}
-          </div>`
+            }),
+          })
     }`;
   }
 }

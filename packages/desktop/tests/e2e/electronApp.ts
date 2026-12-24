@@ -17,6 +17,7 @@ import {
   stopServices,
 } from '../../../../scripts/texra-services.mjs';
 import type { SettingsTabPanelName } from '@texra/shared/settingsView/settingsTarget';
+import { APP_ORIGIN } from '../../src/shared/appScheme.js';
 import type { DesktopOutboundMessageSchema } from '../../src/shared/desktopOutboundMessages.js';
 import { ELECTRON_WEBVIEW_PUSH_CHANNEL } from '../../src/shared/hostBridgeChannels.js';
 import { cleanupDirectory } from './workspaceStorageFixture.js';
@@ -234,6 +235,13 @@ async function launchTexraApp(
     },
   });
 
+  // The page that carries an earlier preview's state over (`carryPageState.ts`)
+  // counts as a window, and closes before the app's own opens.
+  await expect
+    .poll(() => app.windows().map((window) => window.url()), {
+      timeout: 30_000,
+    })
+    .toEqual([`${APP_ORIGIN}/index.html`]);
   const page = await app.firstWindow();
   const rendererErrors: string[] = [];
   page.on('console', (message) => {

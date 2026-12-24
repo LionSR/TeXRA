@@ -14,7 +14,7 @@ import {
   subscriptionAccountLabel,
   type SubscriptionAuthStatus,
 } from '@texra/shared/model/subscriptionAuthStatus';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { askHost } from '@ui/settings/settingsHost';
 import { ACCOUNT_LIST } from '@ui/copy/accountAuth';
 import { ACTION_ICON } from '@ui/copy/actionIcons';

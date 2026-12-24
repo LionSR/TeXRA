@@ -1,8 +1,9 @@
 /**
  * What TeXRA's settings UIs read off a catalog row: the enum choices a
- * dropdown lists, the bounds a number widget takes and what typed text means. Plain
- * functions of a row, so the extension webview, the desktop renderer and the
- * CLI `/config` panel render the same choices.
+ * dropdown lists, the bounds a number widget takes, what typed text means and
+ * whether the row needs an open project. Plain functions of a row, so the
+ * extension webview, the desktop renderer and the CLI `/config` panel render
+ * the same choices.
  */
 import { Predicate, Schema, SchemaAST } from 'effect';
 
@@ -91,6 +92,12 @@ export function settingTextValue(
     ? parsed
     : text;
 }
+
+/** Whether a row is written for one project: to its own file, or to this
+ *  user's file for it. With no project folder open it has no value to
+ *  change. */
+export const isProjectSetting = (entry: SettingRow): boolean =>
+  entry.configTarget !== 'global';
 
 interface SettingEnumChoice {
   readonly value: string;

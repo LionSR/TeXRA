@@ -45,7 +45,9 @@ describe('agent package sessions', () => {
           // cast: the activation has left the registry.
           Context.add(RunRegistry, { get: () => undefined } as never),
         );
-        const run = yield* runView(session, ROOT, activation.commit);
+        const run = yield* runView(ROOT, activation.commit).pipe(
+          Effect.provide(session),
+        );
         const pull = yield* Stream.toPull(run.view);
         yield* pull;
         yield* Deferred.fail(failed, new Error('view failed'));

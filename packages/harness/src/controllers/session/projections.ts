@@ -384,12 +384,13 @@ export function projectionUpkeep(
         if (names) names.push(name);
         else groups.set(through, [name]);
       }
-      if (!groups.size) return true;
       // Read once for every projection at the earliest checkpoint. Stop
       // at the next checkpoint so the groups advance together thereafter.
-      const [[through, names], [until] = [top]] = [...groups].toSorted(
+      const [earliest, [until] = [top]] = [...groups].toSorted(
         ([a], [b]) => a - b,
       );
+      if (!earliest) return true;
+      const [through, names] = earliest;
       // A projection not in this group covers the entire selected interval.
       // Use its compact display rows and skip private model appends.
       const columns = names.includes('listing') ? RAW_COLUMNS : EVENT_COLUMNS;

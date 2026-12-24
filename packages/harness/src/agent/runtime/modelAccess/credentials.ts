@@ -30,7 +30,7 @@ import {
 } from '@model/computeModelOptions';
 import { readEndpointFacts } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
-import type { SettingsStores } from '@shared/config/settings';
+import type { ConfigProvider } from '@shared/config/settings';
 
 /**
  * The credential of one route: `bearer` is what the transport sends, a key
@@ -59,7 +59,7 @@ interface KeyCredential {
  * reads that account's token before each request and renews it once when
  * the provider rejects it. The binding stays with that account when another
  * becomes active; the next binding takes the new one. A session failure
- * inside a request is llm's `authentication` failure, its cause this route's
+ * inside a request is a `ModelError`, its cause this route's
  * {@link RouteUnavailable}.
  */
 const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
@@ -74,8 +74,9 @@ const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
   const http = yield* HttpClient.HttpClient;
   const unavailable = (error: SubscriptionFailure) =>
     RouteUnavailable.ofSession(route, error);
-  /** A read of the session inside a request: its failures llm's
-   *  `authentication`, caused by this route's own. */
+  /** A read of the session inside a request. A sign-in service that failed
+   *  in passing is a `transport` failure, which the call is resent after; any
+   *  other is `authentication`. */
   const inRequest = <A>(
     effect: Effect.Effect<A, SubscriptionFailure, HttpClient.HttpClient>,
   ): Effect.Effect<A, ModelError> =>
@@ -84,7 +85,11 @@ const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
       Effect.mapError((error) => {
         const cause = unavailable(error);
         return new ModelError({
-          kind: 'authentication',
+          kind:
+            error._tag === 'SubscriptionOAuthError' &&
+            error.kind === 'transient'
+              ? 'transport'
+              : 'authentication',
           message: cause.message,
           cause,
         });
@@ -152,7 +157,7 @@ export function routeCredential(
  * request llm does not model (audio transcription).
  */
 export const ownKeyCredential = Effect.fn('ownKeyCredential')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   provider: ApiKeyProviderId,
 ): Effect.fn.Return<
   { readonly bearer: string; readonly endpoint: string },
@@ -160,10 +165,7 @@ export const ownKeyCredential = Effect.fn('ownKeyCredential')(function* (
   Secrets
 > {
   // The key and its endpoint only: no other model setting can refuse it.
-  const endpoints = yield* readEndpointFacts(stores).pipe(
-    Effect.mapError(RouteUnavailable.of),
-  );
-  const route = ownKeyRoute(provider, endpoints);
+  const route = ownKeyRoute(provider, readEndpointFacts(config));
   if (route.kind !== 'api-key') {
     return yield* new RouteUnavailable({
       message: `${providerDisplayName(provider)} has no endpoint of its own.`,

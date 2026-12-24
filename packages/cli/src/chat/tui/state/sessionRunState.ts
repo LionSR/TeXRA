@@ -2,7 +2,10 @@ import { computed, signal } from '@lit-labs/signals';
 import { Array as Arr, Deferred, Effect, HashMap } from 'effect';
 
 import {
+  acceptsFollowUp,
   isChildRun,
+  outcomeOf,
+  RUN_OUTCOME,
   runViewOf,
   transcriptOf,
   isInterrupted,
@@ -14,6 +17,7 @@ import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { runOutcomeExitCode } from '@cli/runtime/headless/terminalStatus';
 import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import { SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
 import { Bot } from '@texra/tools/CoordinateTool';
 import { MAP_PROJECT_STEP } from '@ui/copy/nextSteps';
 
@@ -40,8 +44,7 @@ export type RootLaunch =
   | {
       /** On its way. Done once the session holds the launch's run, with
        *  its id, or the launch ended without one, with null: a stop asked
-       *  meanwhile waits for it, then lands on the root the chat holds, and
-       *  a message typed meanwhile goes to that run. */
+       *  meanwhile waits for it, then lands on the root the chat holds. */
       readonly launched: Deferred.Deferred<RunId | null>;
     }
   | {
@@ -260,12 +263,24 @@ export class TuiSession {
     return launchInFlight() === undefined && !(root && isHeld(root));
   }
 
+  /** The root the next message continues, if any: one the session holds,
+   *  stopping or not, one the user stopped, or a coding agent's thread
+   *  between turns. With none, a message starts a fresh run. */
+  continuedRoot(): RunView | undefined {
+    const root = rootRun();
+    return root !== undefined &&
+      (isHeld(root) ||
+        ((outcomeOf(root) === RUN_OUTCOME.CANCELLED ||
+          runCodingAgent(root.identity) !== undefined) &&
+          acceptsFollowUp(root)))
+      ? root
+      : undefined;
+  }
+
   /**
    * Claim the root launch: the check that no root run is in flight and the
    * claim are one synchronous step, so no other launch or resume
-   * lands between them, and a message typed while the claimant still
-   * chooses its model already sees it. Undefined when a root run is in
-   * flight. The claimant ends it with {@link endLaunch}.
+   * lands between them. Undefined when a root run is in flight. The claimant ends it with {@link endLaunch}.
    */
   claimLaunch(): Deferred.Deferred<RunId | null> | undefined {
     if (!this.canStartRootRun()) return undefined;

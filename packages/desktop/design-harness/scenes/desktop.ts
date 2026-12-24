@@ -36,7 +36,7 @@ import {
   ALL_RUNS,
   tail,
 } from '@test/shared/session/fanOutScenario';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { emptySurface, type Surface } from '@texra/shared/session/surface';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 

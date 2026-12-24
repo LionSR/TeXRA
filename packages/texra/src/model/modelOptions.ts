@@ -24,7 +24,7 @@ import {
   type ModelVerdict,
   type RunModelCandidate,
 } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   formatCompactTokenCount,
   formatCostUsd,
@@ -125,7 +125,7 @@ function reasoningLevelLabel(
 }
 
 /** One verdict as a picker row. */
-function optionRow(verdict: ModelVerdict): ModelOptionData {
+export function modelOptionFrom(verdict: ModelVerdict): ModelOptionData {
   const { model, availability, unavailableReason } = verdict;
   if (!('config' in verdict)) {
     return { value: model, label: model, availability, unavailableReason };
@@ -159,10 +159,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
     value: model,
     label: config.label,
     provider: source,
-    context:
-      config.contextWindow === undefined
-        ? undefined
-        : formatCompactTokenCount(config.contextWindow),
+    context: formatCompactTokenCount(config.contextWindow),
     cost: formatCost(config.inputPrice, config.outputPrice),
     // The tooltip describes the model as published; the window and prices
     // are the ones it runs with on its route.
@@ -180,7 +177,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
 export function modelOptionsFrom(
   options: readonly ModelVerdict[],
 ): ModelOptionData[] {
-  return options.map(optionRow);
+  return options.map(modelOptionFrom);
 }
 
 /**
@@ -189,10 +186,10 @@ export function modelOptionsFrom(
  * availability verdict, which every host words itself.
  */
 export const loadModelOptions = (
-  stores: SettingsStores,
+  config: ConfigProvider,
   models?: readonly string[],
 ) =>
-  modelOptionsFor(stores).pipe(
+  modelOptionsFor(config).pipe(
     Effect.flatMap((read) =>
       models === undefined ? read.enabled : read.named(models),
     ),
@@ -213,10 +210,10 @@ export const loadModelOptions = (
  * model and none can run.
  */
 export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   candidates: readonly RunModelCandidate[],
 ) {
-  const read = yield* modelOptionsFor(stores);
+  const read = yield* modelOptionsFor(config);
   const listed = modelOptionsFrom(yield* read.enabled);
   const unlisted = [
     ...new Set(

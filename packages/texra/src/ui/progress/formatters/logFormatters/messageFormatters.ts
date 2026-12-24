@@ -13,7 +13,7 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/progress/components/UserMessage';
 
 // Third-party imports - Lit template utilities
-import { html, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
 // Local imports - shared schemas and utilities
@@ -207,16 +207,18 @@ export function formatUserMessageTemplate(
 /**
  * Format error message as TemplateResult. The detail field set and its display
  * order are the row's, and a model failure reads in the app's words
- * (`errorRowText`).
+ * (`errorRowText`), which the closed row shows: only the diagnostics are
+ * behind it.
  */
 export function formatErrorTemplate(row: ErrorRow): TemplateResult {
   const { timestamp } = row;
+  const summaryText = row.summary.full;
 
-  const worded = errorRowText(row);
-  const summaryText = worded.summary;
-  const detailText = worded.detailText.full;
+  const { reason, detailText } = errorRowText(row);
   const hasDetails = row.details.length > 0;
-  const rawContent = detailText || summaryText;
+  const rawContent = [summaryText, reason, detailText.full]
+    .filter(Boolean)
+    .join('\n');
 
   // Do not expose a disclosure control when the row has nothing to reveal.
   // The level icon supplies a non-color error cue for the static row.
@@ -227,11 +229,11 @@ export function formatErrorTemplate(row: ErrorRow): TemplateResult {
 
   // Build modular template parts to avoid overly long single-line templates.
   // prettier-ignore
-  const detailTemplate = html`<pre class="error-details">${detailText}</pre>`;
+  const detailTemplate = html`<pre class="error-details">${detailText.full}</pre>`;
   // prettier-ignore
   const contentTemplate = html`<div class="banner-content log-entry-content banner-content--error">${detailTemplate}</div>`;
   // prettier-ignore
-  const labelSpan = html`<span class="label">${summaryText}</span>`;
+  const labelSpan = html`<span class="label">${summaryText}${reason === undefined ? nothing : html`<span class="error-reason">${reason}</span>`}</span>`;
   // prettier-ignore
   const copyButton = html`<copy-button .text=${rawContent} .label=${'Copy error details'} .look=${'labeled'}></copy-button>`;
   // prettier-ignore

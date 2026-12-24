@@ -42,7 +42,6 @@ import {
   subscriptionProvider,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { allSubscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
   settingsPresentation,
@@ -54,6 +53,7 @@ import {
 } from '@texra/controllers/settingsView/settingsHostBindings';
 import { buildModelSelectionPage } from '@texra/controllers/settingsView/modelSelection';
 import { settingsPluginCommands } from '@texra/controllers/settingsView/settingsPluginCommands';
+import { buildSubscriptionUsagePage } from '@texra/controllers/settingsView/subscriptionUsagePage';
 import {
   buildProfilePage,
   removeProviderKey,
@@ -112,28 +112,28 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // Each row read with its own default and validation.
       {
         follows: ['settings'],
-        build: Effect.map(
-          Effect.forEach(TEXRA_SETTINGS.settingsPageRows, (entry) =>
-            Effect.map(
-              Settings.get(roots, entry),
-              (value) => [entry.key, value] as const,
+        build: Effect.sync(() => ({
+          settings: {
+            revision: ++revision,
+            hasProject: roots.workspace !== undefined,
+            values: Object.fromEntries(
+              TEXRA_SETTINGS.settingsPageRows.map((entry) => [
+                entry.key,
+                Settings.get(roots.config, entry),
+              ]),
             ),
-          ),
-          (values) => ({
-            settings: {
-              revision: ++revision,
-              values: Object.fromEntries(values),
-            },
-          }),
-        ),
+          },
+        })),
       },
       {
         follows: ['settings', 'credentials'],
-        build: Effect.map(buildProfilePage(roots), (profile) => ({ profile })),
+        build: Effect.map(buildProfilePage(roots.config), (profile) => ({
+          profile,
+        })),
       },
       {
         follows: ['settings', 'credentials', 'models'],
-        build: Effect.map(buildModelSelectionPage(roots), (models) => ({
+        build: Effect.map(buildModelSelectionPage(roots.config), (models) => ({
           models,
         })),
       },
@@ -145,15 +145,16 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       {
         follows: ['subscriptions'],
         build: Effect.map(
-          subscriptionAuthStatuses(roots),
+          subscriptionAuthStatuses(roots.config),
           (subscriptionAuth) => ({ subscriptionAuth }),
         ),
       },
       {
         follows: ['usage'],
-        build: Effect.map(allSubscriptionUsage(roots), (subscriptionUsage) => ({
-          subscriptionUsage,
-        })),
+        build: Effect.map(
+          buildSubscriptionUsagePage(roots.config),
+          (subscriptionUsage) => ({ subscriptionUsage }),
+        ),
       },
       ...toolsPage.pages,
     ];
@@ -228,7 +229,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       subscriptionChange(
         `Could not update the ${SUBSCRIPTION_AUTH_COPY[providerId].label} subscription preference`,
         Effect.flatMap(
-          setModelAccessPreference(roots, providerId, enabled),
+          setModelAccessPreference(roots.config, providerId, enabled),
           (outcome) =>
             outcome === 'needs-sign-in'
               ? signInSubscription(providerId)
@@ -304,7 +305,14 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // The Models page and the launcher both follow the stored selection,
       // including edits by the terminal or another window.
       setModelEnabled: ({ modelName, enabled }) =>
-        run(setModelEnabled({ model: modelName, enabled, stores: roots })),
+        run(
+          // A refused switch goes back to the stored value.
+          setModelEnabled({
+            model: modelName,
+            enabled,
+            config: roots.config,
+          }).pipe(Effect.tapError(() => changed('models'))),
+        ),
       updateStateSetting: ({ key, value }) =>
         run(updateStateSetting(key, value)),
       setSkillEnabled: ({ key, item, enabled }) =>
@@ -324,7 +332,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       refreshSubscriptionUsage: () =>
         run(
           Effect.andThen(
-            PlanQuotas.use((quotas) => quotas.invalidate()),
+            PlanQuotas.use((quotas) => quotas.invalidate),
             changed('usage'),
           ),
         ),
@@ -443,12 +451,10 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           followSignal('credentialChanged', ({ key }) => {
             const provider = routedApiKeyProvider(key);
             if (provider === undefined) return undefined;
-            const plan = CODING_PLAN_BY_API_PROVIDER.get(provider)?.usageRoute;
-            if (plan === undefined) return changed('credentials');
-            return PlanQuotas.use((quotas) => quotas.invalidate(plan)).pipe(
-              Effect.andThen(changed('credentials')),
-              Effect.andThen(changed('usage')),
-            );
+            const credentials = changed('credentials');
+            return CODING_PLAN_BY_API_PROVIDER.get(provider)?.usageRoute
+              ? Effect.andThen(credentials, changed('usage'))
+              : credentials;
           }),
           // An account, a subscription preference or a row that re-routes
           // models, changed here, by a command or in another process.

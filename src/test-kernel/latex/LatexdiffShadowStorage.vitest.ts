@@ -6,7 +6,6 @@ import { Context, Effect, Layer } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { latexdiff } from '@texra/latex/latexdiff';
-import { MemoryStateStore } from '@platform/defaults/memoryState';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { makeTempDir, useTempDirs } from '@test/support/tempDirs';
@@ -40,21 +39,15 @@ describe('latexdiff shadow output', () => {
         return [
           await stage(sourceDir, 'base.tex', 'old'),
           await stage(sourceDir, 'revised.tex', 'new'),
-        ];
+        ] as const;
       });
       const { roots } = Context.get(
         yield* Layer.build(
-          FakeHost.layer(
-            {
-              app: TEXRA_APP,
-              workspaceRoot: sourceDir,
-              storageRoot,
-            },
-            {
-              globalState: new MemoryStateStore(),
-              workspaceState: new MemoryStateStore(),
-            },
-          ),
+          FakeHost.layer({
+            app: TEXRA_APP,
+            workspaceRoot: sourceDir,
+            storageRoot,
+          }),
         ),
         FakeHost,
       );
@@ -99,21 +92,15 @@ describe('latexdiff shadow output', () => {
             'revised.tex',
             'See refs. % \\bibliography{old}\n\\bibliography{refs}',
           ),
-        ];
+        ] as const;
       });
       const { roots } = Context.get(
         yield* Layer.build(
-          FakeHost.layer(
-            {
-              app: TEXRA_APP,
-              workspaceRoot: sourceDir,
-              storageRoot: path.join(tempDir, 'storage'),
-            },
-            {
-              globalState: new MemoryStateStore(),
-              workspaceState: new MemoryStateStore(),
-            },
-          ),
+          FakeHost.layer({
+            app: TEXRA_APP,
+            workspaceRoot: sourceDir,
+            storageRoot: path.join(tempDir, 'storage'),
+          }),
         ),
         FakeHost,
       );

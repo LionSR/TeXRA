@@ -6,7 +6,7 @@ import { apiKeySecretName } from '@texra-ai/llm';
 import { selectAvailableDelegationModel } from '@agent/runtime/delegation/delegationAvailability';
 import { decideDelegation } from '@agent/runtime/delegation/proposalFlow';
 import { RunCall } from '@agent/runtime/RunCall';
-import type { AgentProposalRequest } from '@shared/schemas';
+import type { AgentConfig } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { decideRequest } from '@test/agent/progressTestUtils';
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -36,7 +36,7 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
           selectAvailableDelegationModel({
             requestedModel: 'anthropic/claude-opus-5-6',
             parentModel: 'anthropic/claude-sonnet-5-6',
-            settings: host.roots,
+            config: host.roots.config,
           }),
         );
 
@@ -56,7 +56,7 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
       yield* host.secrets.set(apiKeySecretName('openai'), 'sk-key');
       const selected = yield* selectAvailableDelegationModel({
         parentModel: 'openai/gpt-6.2-sol',
-        settings: host.roots,
+        config: host.roots.config,
       });
 
       expect(selected).toMatchObject({
@@ -88,9 +88,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ),
           ),
         );
-        const proposal: AgentProposalRequest = {
-          task: false,
-          label: 'review',
+        const config: AgentConfig = {
+          label: 'agent',
           system: '',
           tools: [],
           model: 'test-model',
@@ -98,6 +97,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           inputFiles: [],
           contextFiles: [],
           mediaFiles: [],
+          skills: [],
         };
         const decided = yield* Effect.forkScoped(
           Effect.gen(function* () {
@@ -106,7 +106,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               ...(yield* RunCall),
               hook: 'ask' as const,
             };
-            return yield* decideDelegation(parent, proposal);
+            return yield* decideDelegation(parent, 'review', config);
           }).pipe(
             Effect.provide(nativeToolTestLayer({ run: { runId, session } })),
           ),

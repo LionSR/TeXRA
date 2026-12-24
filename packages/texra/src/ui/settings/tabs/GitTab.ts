@@ -20,7 +20,7 @@ import {
   postSettingText,
   renderStateSettingToggleRow,
 } from '../components/shared/stateSettingRows';
-import { hostState, settingValue } from '../settingsState';
+import { hostState, settingValue, unavailableReason } from '../settingsState';
 
 /** The identity agent commits use while a field is blank: the default
  *  TeXRA's catalog gives the row (the harness names none). */
@@ -74,6 +74,7 @@ export class GitTab extends TexraSignalElement {
                       name="git-author-name"
                       autocomplete="name"
                       spellcheck="false"
+                      ?disabled=${unavailableReason(GIT_AUTHOR_NAME_SETTING) !== undefined}
                       .value=${settingValue(GIT_AUTHOR_NAME_SETTING) ?? ''}
                       placeholder=${DEFAULT_GIT_AUTHOR_NAME}
                       @change=${(event: Event) =>
@@ -96,6 +97,7 @@ export class GitTab extends TexraSignalElement {
                       autocapitalize="off"
                       spellcheck="false"
                       dir="ltr"
+                      ?disabled=${unavailableReason(GIT_AUTHOR_EMAIL_SETTING) !== undefined}
                       .value=${settingValue(GIT_AUTHOR_EMAIL_SETTING) ?? ''}
                       placeholder=${DEFAULT_GIT_AUTHOR_EMAIL}
                       @change=${(event: Event) =>

@@ -61,6 +61,4 @@ export const DesktopSelectProjectMessageSchema = Schema.Struct({
 export const DesktopCloseProjectMessageSchema = Schema.Struct({
   command: Schema.Literal(DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT),
   key: Schema.String,
-  /** Dirtiness belongs to the addressed project's editor, including when hidden. */
-  hasUnsavedChanges: Schema.Boolean,
 });

@@ -1,21 +1,20 @@
 /**
- * Shared bypass-kind vocabulary for per-stream approval grants.
- *
- * Serialized wire values (`bash` | `toolEdit` | `superYolo`) are pinned —
- * rename the TypeScript aliases freely, but do not change these strings.
- * `superYolo` here is the delegated-work scoped bypass, not an approval
- * policy value.
+ * The approvals a run can stand granted, and how its own grants and its
+ * ancestry's resolve.
  */
 import { HashMap, Option, Schema } from 'effect';
 
 import type { RunId } from './schemas/identifiers';
 
 /** The kinds of approval a run can stand granted: shell commands, tool
- *  edits, and everything (`superYolo`). */
+ *  edits, and `all`, which answers every request a grant can answer: those
+ *  two, a delegation, a call of any other tool that asks. A question, a
+ *  hook's ask and trust in native code are a person's. Rows store these
+ *  names. */
 export const APPROVAL_BYPASS_KINDS = Object.freeze([
   'bash',
   'toolEdit',
-  'superYolo',
+  'all',
 ] as const);
 
 /** One of {@link APPROVAL_BYPASS_KINDS}. */
@@ -47,7 +46,7 @@ export const ApprovalGrantsSchema = Schema.Struct({
   ),
   /** The most permissive policy the run and its descendants run under: a
    *  launch that asked for a stricter policy than the project's narrows it
-   *  for this run only, never widened (`policyLimit`). */
+   *  for this run only, never widened. */
   limit: Schema.optional(ApprovalPolicyLimitSchema),
 });
 /** A run's own approval grants ({@link ApprovalGrantsSchema}). */
@@ -74,6 +73,13 @@ export function* ancestry(
 /** No grants of its own: every kind defers to the run's ancestry. */
 export const NO_APPROVAL_GRANTS: ApprovalGrants = Object.freeze({
   own: Object.freeze({}),
+});
+
+/** The grants of a run whose own cannot be read: every kind off, whatever
+ *  its ancestry grants, under Ask. */
+export const STRICTEST_GRANTS: ApprovalGrants = Object.freeze({
+  own: Object.freeze({ bash: 'off', toolEdit: 'off', all: 'off' }),
+  limit: 'ask',
 });
 
 /** A run and the parent edge along which it inherits approval grants. */
@@ -112,6 +118,6 @@ export function runBypasses(
   return {
     bash: resolveBypass(line, 'bash'),
     toolEdit: resolveBypass(line, 'toolEdit'),
-    superYolo: resolveBypass(line, 'superYolo'),
+    all: resolveBypass(line, 'all'),
   };
 }

@@ -65,7 +65,7 @@ export function botReviewDetails(review: BotReview) {
 export const RUN_GRANT_NOUN = Object.freeze({
   toolEdit: 'edits',
   bash: 'commands',
-  superYolo: 'agent work',
+  all: 'agent work',
 } as const satisfies Record<ApprovalBypassKind, string>);
 
 /** The one order grants are listed in, read off {@link RUN_GRANT_NOUN}, so a
@@ -100,7 +100,7 @@ export const RUN_GRANT_COPY = Object.freeze({
     `Stop auto-approving ${RUN_GRANT_NOUN[kind]}`,
 });
 
-/** Host-specific user copy for the delegated-work approval grant. */
+/** Host-specific user copy for the `all` grant, offered on a delegation. */
 export const DELEGATION_APPROVAL_COPY = Object.freeze({
   cliExplanation:
     'Press y to approve only this agent. Press a to approve agent work, file edits, and commands for this task. Other prompts still ask.',

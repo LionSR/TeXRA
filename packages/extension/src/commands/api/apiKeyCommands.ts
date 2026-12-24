@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { type ApiKeyProviderId, providerDisplayName } from '@texra-ai/llm';
 import {
   withLogChannel,
-  type SettingsStores,
+  type ConfigProvider,
 } from '@texra-ai/worldline/plugins';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
@@ -48,7 +48,7 @@ function promptForApiKey(
       const getKeyButton: vscode.QuickInputButton = {
         iconPath: new vscode.ThemeIcon('link-external'),
         tooltip: `Get ${displayName} API key`,
-        location: vscode.QuickInputButtonLocation?.Input,
+        location: vscode.QuickInputButtonLocation.Input,
       };
       ib.buttons = [getKeyButton];
       // The portal opens beside the prompt, for as long as it is open; a
@@ -76,12 +76,12 @@ function promptForApiKey(
 }
 
 const pickApiProvider = Effect.fn('pickApiProvider')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   placeHolder: string,
   prompt: string,
 ) {
   // The pick shows each provider's stored or environment state.
-  const rows = yield* providerKeyRows(stores);
+  const rows = yield* providerKeyRows(config);
   const providerPick = yield* quickPick<ApiProviderQuickPickItem>(
     rows.map(({ provider, displayName, status }) => ({
       label: displayName,
@@ -98,20 +98,20 @@ const pickApiProvider = Effect.fn('pickApiProvider')(function* (
  * the optional `provider` is parsed at the dispatch boundary.
  */
 export const setApiKey = Effect.fn('setApiKey')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   provider?: ApiKeyProviderId,
 ) {
   const target =
     provider ??
     (yield* pickApiProvider(
-      stores,
+      config,
       'Select API provider',
       'Keys stay on this machine, in an owner-only folder (~/.texra/secrets).',
     ));
 
   if (!target) return;
 
-  const keyUrl = yield* getProviderKeyUrl(stores, target);
+  const keyUrl = getProviderKeyUrl(config, target);
   const apiKey = yield* promptForApiKey(providerDisplayName(target), keyUrl);
   if (!apiKey) return;
 
@@ -131,10 +131,10 @@ export const setApiKey = Effect.fn('setApiKey')(function* (
 
 /** Remove an API key after a confirmation prompt. */
 export const removeApiKey = Effect.fn('removeApiKey')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
 ) {
   const provider = yield* pickApiProvider(
-    stores,
+    config,
     'Select API provider to remove key',
     'Only removes the key from TeXRA — does not delete it from the provider.',
   );

@@ -103,8 +103,8 @@ Core logic must not import `vscode` (`VSCODE_FREE` in `oxlint.config.mts`). In
 
 - Take process services from the Effect context and per-workspace ones from the
   `WorkspaceRoots` the caller holds. A host-only capability is a typed port.
-- Carry the workspace root as data (`session.roots`, `ToolContext.env.roots`,
-  `WorkspaceFs`). There is no ambient fallback.
+- Carry the workspace root as data (`session.roots`, `ToolContext.env.roots`).
+  There is no ambient fallback.
 - Use `meansAbsent` (`packages/harness/src/utils/files/fsEntryExists.ts`) for
   "nothing is there".
 
@@ -141,6 +141,11 @@ Effect is v4; v3 material often differs. Check `node_modules/effect`.
   interruption. `Effect.cachedWithTTL` caches failures too. The acquire step of
   `acquireUseRelease` ignores a timeout outside it. `restore(Effect.void)` inside
   `uninterruptibleMask` is where a pending cancel takes effect, not dead code.
+- **A service's layer is `static layer` on its class** when the class's module
+  builds it, a function when it takes arguments or each build needs a new one.
+  A port built elsewhere (declared in `shared/` or another package:
+  `databaseLayer`, `usageLogLayer`) or a graph of several services
+  (`sessionGraphLayer`) gets a module function named for what it builds.
 - **Serialize through Effect or `withPerKeyLane`**, never a promise chain.
 - **A failure is a tagged error**, one `Schema.TaggedError` per subsystem; a tool
   fails with `ToolError`. Convert a foreign rejection in the `catch` of

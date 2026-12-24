@@ -110,7 +110,9 @@ export const revokeRefreshToken = Effect.fn(
     }),
   ).pipe(
     Effect.flatMap((response) =>
-      response.ok ? Effect.void : oauthHttpError(response, 'Token revocation'),
+      response.ok
+        ? Effect.void
+        : Effect.fail(oauthHttpError(response, 'Token revocation')),
     ),
     Effect.retry({
       times: 2,

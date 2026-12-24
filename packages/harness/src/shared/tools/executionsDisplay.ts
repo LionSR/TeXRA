@@ -61,13 +61,12 @@ interface RunPathTarget {
 function runTargetFromPath(path: unknown): RunPathTarget | undefined {
   const value = asString(path);
   if (value === undefined) return undefined;
-  const segments = value.split('/').filter(Boolean);
-  if (segments[0] !== EXECUTIONS_ROOT || segments.length < 2) return undefined;
-  if (segments[1] === EXECUTIONS_CURRENT_RUN) return undefined;
+  const [root, id, ...resource] = value.split('/').filter(Boolean);
+  if (root !== EXECUTIONS_ROOT || id === undefined) return undefined;
+  if (id === EXECUTIONS_CURRENT_RUN) return undefined;
   return {
-    id: segments[1],
-    resourceSuffix:
-      segments.length > 2 ? `/${segments.slice(2).join('/')}` : '',
+    id,
+    resourceSuffix: resource.length > 0 ? `/${resource.join('/')}` : '',
   };
 }
 

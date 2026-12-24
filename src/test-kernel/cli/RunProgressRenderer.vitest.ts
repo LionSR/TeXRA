@@ -245,7 +245,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 eventBatches: () =>
                   Stream.fail(
                     new DatabaseReadFailed({
-                      path: 'texra.project-v1.db',
+                      path: 'project.db',
                       cause: new Error('disk I/O error'),
                     }),
                   ),

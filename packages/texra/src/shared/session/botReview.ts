@@ -72,13 +72,17 @@ export const BotReview = Schema.Union([
 export type BotReview = typeof BotReview.Type;
 
 /** The same action is offered in the window or in the originating thread. */
-export function botReviewLabels({ name, kind }: BotReview) {
-  return {
+export function botReviewLabels({
+  name,
+  kind,
+}: BotReview): readonly [title: string, action: string] {
+  const labels: Record<BotReview['kind'], readonly [string, string]> = {
     slack: [`Send a Slack message in ${name}?`, 'Send'],
     start: [`Start a task in ${name}?`, 'Start task'],
     send: [`Send a message in ${name}?`, 'Send message'],
     open: [`Add ${name} to Projects?`, 'Open project'],
     show: [`Open and switch to ${name}?`, 'Show project'],
     close: [`Close ${name} in TeXRA?`, 'Close project'],
-  }[kind];
+  };
+  return labels[kind];
 }

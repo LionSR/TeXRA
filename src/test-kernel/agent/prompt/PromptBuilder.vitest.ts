@@ -11,7 +11,7 @@ import {
   buildOpeningSystemPrompt,
   promptLines,
 } from '@agent/prompt/PromptBuilder';
-import { systemTextAt } from '@agent/runtime/run/recordedRequest';
+import { systemTextAt } from '@agent/runtime/run/requestContext';
 import { freshRunState } from '@shared/session/runState';
 import { sha256 } from '@utils/core/idHash';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';

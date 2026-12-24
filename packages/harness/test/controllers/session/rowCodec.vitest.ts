@@ -36,7 +36,6 @@ const read = (factKinds: FactKinds, version: number, value: number) =>
 it("reads a fact at its kind's version and skips any other", () => {
   const factKinds: FactKinds = {
     [factName({ plugin: 'example', kind: 'count' })]: {
-      plugin: 'example',
       kind: 'count',
       version: 4,
       schema: Schema.Int,

@@ -84,8 +84,11 @@ class RunSections extends TexraElement {
     ]);
   }
 
-  private countRows(event: Event): void {
-    const slot = event.currentTarget as HTMLSlotElement;
+  private countRows({
+    currentTarget: slot,
+  }: {
+    readonly currentTarget: HTMLSlotElement;
+  }): void {
     this.counts.set(slot.name, slot.assignedElements().length);
     this.requestUpdate();
   }

@@ -83,7 +83,7 @@ export function discoverTerminalCapabilities(
   return Effect.acquireUseRelease(
     Effect.sync(() => {
       const wasRaw = runs.stdin.isRaw;
-      runs.stdin.setRawMode?.(true);
+      runs.stdin.setRawMode(true);
       runs.stdin.resume();
       return wasRaw;
     }),
@@ -111,7 +111,7 @@ export function discoverTerminalCapabilities(
     },
     (wasRaw) =>
       Effect.sync(() => {
-        if (!wasRaw) runs.stdin.setRawMode?.(false);
+        if (!wasRaw) runs.stdin.setRawMode(false);
       }),
   ).pipe(
     Effect.map((result) => {

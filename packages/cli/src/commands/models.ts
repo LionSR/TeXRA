@@ -4,12 +4,12 @@ import { Argument, Command, Flag } from 'effect/cli';
 import { MODEL_CONFIGS, modelRefOf } from '@texra-ai/llm';
 
 import { modelOptionsFor, setModelEnabled } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   isModelOptionAvailable,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { loadModelOptions, modelOptionsFrom } from '@texra/model/modelOptions';
+import { loadModelOptions, modelOptionFrom } from '@texra/model/modelOptions';
 import type {
   AgentModelOption,
   ModelOptionData,
@@ -103,7 +103,7 @@ const listModels = Effect.fn('listModels')(function* (
     );
   }
   const models = yield* loadModelOptions(
-    services.roots,
+    services.roots.config,
     includeUnavailable ? Object.keys(MODEL_CONFIGS) : undefined,
   );
 
@@ -144,11 +144,11 @@ const listModels = Effect.fn('listModels')(function* (
  */
 const readShownVerdict = Effect.fn('readShownVerdict')(function* (
   model: string,
-  stores: SettingsStores,
+  config: ConfigProvider,
 ) {
   const id = resolveKnownCliModelId(model);
   if (id === undefined) return undefined;
-  const [verdict] = yield* (yield* modelOptionsFor(stores)).named([id]);
+  const [verdict] = yield* (yield* modelOptionsFor(config)).named([id]);
   return verdict;
 });
 
@@ -175,7 +175,7 @@ function formatCliModelDetails(model: ModelOptionData): string {
 
 const showModel = Effect.fn('showModel')(function* (id: string) {
   const services = yield* cliPlatform;
-  const verdict = yield* readShownVerdict(id, services.roots);
+  const verdict = yield* readShownVerdict(id, services.roots.config);
 
   if (!verdict) {
     return yield* failUsage(unknownCliModelMessage(id));
@@ -188,7 +188,7 @@ const showModel = Effect.fn('showModel')(function* (id: string) {
     return yield* failUsage(`Cannot use ${id}: ${sent.refused}`);
   }
 
-  const [entry] = modelOptionsFrom([verdict]);
+  const entry = modelOptionFrom(verdict);
   yield* emitCliResult(
     cliResult('model', cliModelRecord(entry), formatCliModelDetails(entry)),
   );
@@ -241,15 +241,14 @@ const modelSwitchCommand = (name: 'enable' | 'disable', description: string) =>
       const list = yield* setModelEnabled({
         model,
         enabled: name === 'enable',
-        stores: roots,
+        config: roots.config,
       }).pipe(Effect.catch((error) => failUsage(toErrorMessage(error))));
       const enabled = list.includes(model);
       yield* emitCliResult({
         json: { model, enabled, list },
-        ndjson: {
-          kind: 'model-enabled',
-          model: { id: model, enabled, list },
-        },
+        ndjson: [
+          { kind: 'model-enabled', model: { id: model, enabled, list } },
+        ],
         text: `${enabled ? 'Enabled' : 'Disabled'} ${model} in the model picker.`,
       });
     }),

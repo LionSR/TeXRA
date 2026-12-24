@@ -46,6 +46,7 @@ import {
   PageFileUnreadable,
   type PageLook,
   type PageReport,
+  pagesUsed,
 } from '@texra/shared/session/livePage';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { drawPage } from '@ui/liveView/LiveView';
@@ -155,28 +156,8 @@ function withPickedPaths(
   return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
-/** The longest state of a page that a message carries. */
-const MAX_PAGE_STATE = 4000;
-
-/**
- * What a message says of the pages used since the last one: their names, and
- * the state each keeps with `tell`. It is part of the message, so the person
- * sees what was sent. The page wrote its title and its state, which could say
- * anything, so each stays on one line in a code span that it cannot close.
- */
-function pagesUsed(pages: Iterable<{ readonly page: ShownPage }>): string {
-  const code = (text: string) =>
-    `\`${text.replaceAll(/[\r\n\u2028\u2029]+/g, ' ').replaceAll('`', '\\u0060')}\``;
-  const uses = Array.from(pages, ({ page }) => {
-    const name = code(page.name);
-    const { state } = page;
-    if (state === undefined) return name;
-    if (state.length > MAX_PAGE_STATE)
-      return `${name} (its state is too long to send: ${state.length} characters)`;
-    return `${name} ${code(state)}`;
-  });
-  return uses.length === 0 ? '' : `\n\n[Pages used: ${uses.join(', ')}]`;
-}
+/** Pages the person used, by the page's own key. */
+type PagesUsed = Map<string, { readonly page: ShownPage }>;
 
 export function createSessionSurfaces(
   options: SessionSource & {
@@ -195,7 +176,7 @@ export function createSessionSurfaces(
     /** Those the person used since their last message to each run, by the
      *  page itself: a conversation shown again draws its pages anew. Each use
      *  is a new record, so one made while a message is sent outlives it. */
-    readonly pagesUsed: Map<RunId, Map<string, { readonly page: ShownPage }>>;
+    readonly pagesUsed: Map<RunId, PagesUsed>;
     followSelection(): void;
     close(): void;
   }
@@ -911,7 +892,7 @@ export function createSessionSurfaces(
     used(page) {
       const runId = shownRun(entry.surface$.get());
       if (runId === null) return;
-      const used = entry.pagesUsed.get(runId) ?? new Map();
+      const used: PagesUsed = entry.pagesUsed.get(runId) ?? new Map();
       // The page used last is named last.
       used.delete(page.key);
       entry.pagesUsed.set(runId, used.set(page.key, { page }));

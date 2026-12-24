@@ -55,6 +55,7 @@ Enter `/help` for every command. The ones you need most:
 | `/status`             | Show the current task's state                         |
 | `/resume`             | Open an earlier task                                  |
 | `/tasks`              | Watch and answer background tasks from all projects   |
+| `/retry`              | Try again after a model request failed                |
 | `/compact`            | Shorten the conversation to free context              |
 | `/fork`               | Continue in a new task with the same history          |
 | `/rename <title>`     | Rename the task                                       |

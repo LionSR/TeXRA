@@ -133,7 +133,8 @@ export function configurationFor(spec: BindSpec): Result.Result<
     );
   // The model's default reasoning on the route, unless the spec names one;
   // a default the route cannot carry is the spec's invalid request.
-  let reasoning = spec.options?.reasoning;
+  const given = spec.options ?? {};
+  let { reasoning } = given;
   if (reasoning === undefined) {
     const chosen = chooseReasoning(config, {}, { route });
     if (Result.isFailure(chosen))
@@ -154,13 +155,14 @@ export function configurationFor(spec: BindSpec): Result.Result<
       ),
     );
   const options: Options = {
-    maxOutputTokens: config.maxOutputTokens,
+    maxOutputTokens: given.maxOutputTokens ?? config.maxOutputTokens,
+    temperature: given.temperature,
     reasoning,
-    serverState: false,
-    fastTier: false,
-    webSocket: false,
-    background: false,
-    ...spec.options,
+    serverState: given.serverState ?? false,
+    fastTier: given.fastTier ?? false,
+    webSocket: given.webSocket ?? false,
+    background: given.background ?? false,
+    fetch: given.fetch,
   };
   // A request that does not think is sampled at the caller's temperature;
   // a route that refuses one says so in its own configuration.
@@ -192,7 +194,7 @@ export function configurationFor(spec: BindSpec): Result.Result<
     acceptedEfforts: onRoute.acceptedEfforts,
     effort: onRoute.wireEffort(options.reasoning),
   });
-  // The harness prepares attachments from the bound route's capabilities.
+  // A caller prepares attachments from the bound route's capabilities.
   return Result.succeed({
     config:
       configuration.protocol === 'openai-responses'

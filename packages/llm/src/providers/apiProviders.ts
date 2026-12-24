@@ -47,8 +47,8 @@ export const API_KEY_ENV_NAMES: readonly string[] = Object.freeze(
 /**
  * What a secret-store entry is, the inverse of {@link apiKeySecretName}: the
  * provider whose API key it holds, `'unknown'` for an API-key entry of no
- * provider this build knows, or `undefined` for every other entry (OAuth
- * tokens, the GitHub token).
+ * provider this build knows, or `undefined` for every other entry (an
+ * OAuth session, a secret of the caller's own).
  */
 export function apiKeyEntry(
   key: string,
@@ -96,8 +96,8 @@ export function exposeApiKey(key: Redacted.Redacted<string>): string {
 }
 
 /**
- * The provider's key and where it came from, through the one credential
- * ladder: the secret store (the authority; no copy of it is cached here),
+ * The provider's key and where it came from: the secret store (the
+ * authority; no copy of it is cached here),
  * then the provider's conventional environment variable. A program: a caller
  * yields it and matches {@link SecretsFailed} instead of catching `unknown`
  * from a rejected read.

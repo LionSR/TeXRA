@@ -42,7 +42,6 @@ import type { LocalSession } from './sessions.js';
 /** What this process holds of one run ({@link LocalSession.held}): a launch
  *  of it in flight here; a run with none has no record. */
 export interface HeldRun {
-  readonly runId: RunId;
   /** Resolves once every owner of it here has left. */
   readonly drained: Effect.Effect<void>;
   /** Why its running loop would refuse to switch to `model`; undefined
@@ -54,35 +53,33 @@ export interface HeldRun {
 
 /** One deletion removes a whole tree. Try its children separately only
  *  when the tree must stay, as when a single child is still running. */
-const deleteRuns =
-  (session: Context.Context<SessionServices>): LocalSession['deleteRuns'] =>
-  (target) =>
-    Effect.gen(function* () {
-      const listed = yield* (yield* SessionViewAccess).latest;
-      const named = target === 'all' ? [...listed.order] : [target];
-      const runs = yield* RunRegistry;
-      const deleted: RunId[] = [];
-      const active: RunId[] = [];
-      const failed: RunDeletion['failed'][number][] = [];
-      for (const id of named) {
-        const run = runViewOf(listed, id);
-        if (!run) continue;
-        const result = yield* Effect.result(runs.remove(run));
-        if (Result.isSuccess(result)) {
-          if (target === 'all')
-            for (const removed of result.success) deleted.push(removed);
-          else deleted.push(id);
-          continue;
-        }
-        const error = result.failure;
-        if (error._tag === 'RunActive' || error._tag === 'Rejected')
-          active.push(id);
-        else failed.push({ runId: id, error });
-        if (target === 'all')
-          for (const child of run.childIds) named.push(child);
-      }
-      return { deleted, active, failed };
-    }).pipe(Effect.provide(session));
+export const deleteRuns = Effect.fn('deleteRuns')(function* (
+  target: Parameters<LocalSession['deleteRuns']>[0],
+): Effect.fn.Return<RunDeletion, never, SessionViewAccess | RunRegistry> {
+  const listed = yield* (yield* SessionViewAccess).latest;
+  const named = target === 'all' ? [...listed.order] : [target];
+  const runs = yield* RunRegistry;
+  const deleted: RunId[] = [];
+  const active: RunId[] = [];
+  const failed: RunDeletion['failed'][number][] = [];
+  for (const id of named) {
+    const run = runViewOf(listed, id);
+    if (!run) continue;
+    const result = yield* Effect.result(runs.remove(run));
+    if (Result.isSuccess(result)) {
+      if (target === 'all')
+        for (const removed of result.success) deleted.push(removed);
+      else deleted.push(id);
+      continue;
+    }
+    const error = result.failure;
+    if (error._tag === 'RunActive' || error._tag === 'Rejected')
+      active.push(id);
+    else failed.push({ runId: id, error });
+    if (target === 'all') for (const child of run.childIds) named.push(child);
+  }
+  return { deleted, active, failed };
+});
 
 /** The members of the {@link LocalSession} over `session` (its owners'
  *  services) that read it. */
@@ -97,7 +94,6 @@ export function sessionReads(
   | 'listRuns'
   | 'held'
   | 'heldIds'
-  | 'deleteRuns'
   | 'emit'
   | 'drained'
 > {
@@ -211,13 +207,15 @@ export function sessionReads(
       const run = runs.get(runId);
       if (!run) return undefined;
       return {
-        runId,
         drained: Effect.asVoid(run.drained),
         modelSwitchDisabledReason: (model) =>
-          run.controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
+          Effect.flatMap(
+            run.controls,
+            (controls) =>
+              controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
+          ),
       };
     },
-    deleteRuns: deleteRuns(session),
     emit: interactions.emit,
     drained: log.drained,
   };

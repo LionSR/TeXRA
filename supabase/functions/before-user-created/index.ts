@@ -24,15 +24,8 @@ const webhook = createWebhookVerifier(
 
 const GITHUB_FETCH_TIMEOUT_MS = 3000;
 
-interface HookUser {
-  email?: string;
-  app_metadata?: { provider?: string };
-  user_metadata?: Record<string, unknown>;
-}
-
-interface HookRequest {
-  user?: HookUser;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
 
 function warn(message: string): void {
   console.warn(`[before-user-created] ${message}`);
@@ -72,10 +65,9 @@ async function fetchGitHubCreatedAt(login: string): Promise<string | null> {
   }
 }
 
-function extractGitHubLogin(
-  meta: Record<string, unknown> | undefined,
-): string | null {
-  const candidates = [meta?.user_name, meta?.preferred_username];
+function extractGitHubLogin(meta: unknown): string | null {
+  if (!isRecord(meta)) return null;
+  const candidates = [meta.user_name, meta.preferred_username];
   return (
     candidates.find(
       (value): value is string => typeof value === 'string' && value.length > 0,
@@ -90,9 +82,9 @@ Deno.serve(async (req) => {
 
   const rawBody = await req.text();
 
-  let payload: HookRequest;
+  let payload: unknown;
   try {
-    payload = JSON.parse(rawBody) as HookRequest;
+    payload = JSON.parse(rawBody);
   } catch {
     return new Response('Invalid JSON', { status: 400 });
   }
@@ -111,26 +103,37 @@ Deno.serve(async (req) => {
     return new Response('Unauthorized', { status: 401 });
   }
 
-  const user = payload.user;
-  if (!user?.email) {
+  const user = isRecord(payload) ? payload.user : undefined;
+  if (!isRecord(user)) {
+    // GoTrue names a user in every payload, so its contract has changed and
+    // no sign-up is being checked. Fail-open like the checks below, and say so.
+    warn('The payload names no user; allowing without any check');
+    return allow();
+  }
+  const { email } = user;
+  if (!email) {
     // Nothing to check (e.g. anonymous signups). Don't reject — fail-open.
     return allow();
   }
+  if (typeof email !== 'string') {
+    warn("The payload's email is not a string; allowing without any check");
+    return allow();
+  }
 
-  const emailDecision = checkEmailDomain(user.email);
+  const emailDecision = checkEmailDomain(email);
   if (!emailDecision.allowed) {
-    warn(`Rejected ${user.email}: ${emailDecision.reason}`);
+    warn(`Rejected ${email}: ${emailDecision.reason}`);
     return block(emailDecision.userMessage);
   }
 
-  if (user.app_metadata?.provider === 'github') {
+  if (isRecord(user.app_metadata) && user.app_metadata.provider === 'github') {
     const login = extractGitHubLogin(user.user_metadata);
     if (login) {
       const createdAt = await fetchGitHubCreatedAt(login);
       if (createdAt) {
         const ageDecision = checkGitHubAccountAge(createdAt);
         if (!ageDecision.allowed) {
-          warn(`Rejected ${user.email} (gh=${login}): ${ageDecision.reason}`);
+          warn(`Rejected ${email} (gh=${login}): ${ageDecision.reason}`);
           return block(ageDecision.userMessage);
         }
       } else {
@@ -139,9 +142,7 @@ Deno.serve(async (req) => {
         warn(`Could not fetch GitHub created_at for ${login}; allowing`);
       }
     } else {
-      warn(
-        `GitHub OAuth but no user_name in metadata for ${user.email}; allowing`,
-      );
+      warn(`GitHub OAuth but no user_name in metadata for ${email}; allowing`);
     }
   }
 

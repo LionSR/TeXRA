@@ -69,12 +69,10 @@ function fileGroupLine(group: {
 function fileGroupLines(
   fileGroups: ReturnType<typeof getProposalFileGroups>,
 ): MetadataLine[] {
-  if (fileGroups.length === 0) {
-    return [];
-  }
-  const lines = fileGroups.map((group) => fileGroupLine(group));
-  const [first, ...rest] = lines;
-  return [{ ...first, marginTop: true }, ...rest];
+  return fileGroups.map((group, index) => ({
+    ...fileGroupLine(group),
+    ...(index === 0 && { marginTop: true }),
+  }));
 }
 
 function agentProposalMetadataLines({

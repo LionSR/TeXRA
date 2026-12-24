@@ -24,10 +24,6 @@ import {
 // Local imports
 import type { SettingRow } from '@shared/state/stateSettings';
 
-/** The schema of a boolean setting: `value` when the key is absent. */
-export const booleanWithDefault = (value: boolean) =>
-  decodingDefault(Schema.Boolean, value);
-
 /**
  * A custom endpoint as the base URL requests go to: the protocol written (a
  * local OpenAI-compatible server speaks plain `http:`), `https:` for a bare
@@ -70,7 +66,7 @@ const endpointRow = <const Id extends BackendProviderId>(id: Id) =>
     invalidValue: REJECTED_ENDPOINT,
     title: `${providerDisplayName(id)} endpoint`,
     description: `Custom base URL for ${providerDisplayName(id)} requests, which use the ${PROTOCOL_API_NAMES[BACKEND_PROTOCOLS[id]]}. Leave empty to use the default endpoint.`,
-    slot: 'globalState',
+    configTarget: 'global',
   }) as const satisfies SettingRow<string> & { readonly id: Id };
 
 /** The custom-endpoint row of every backend provider, in catalog order. */
@@ -91,29 +87,29 @@ type RegionSettingRow = SettingRow<boolean> & { readonly provider: string };
 export const MOONSHOT_REGION_SETTING = {
   provider: 'moonshot',
   key: 'moonshot.useChina',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   title: 'Kimi/Moonshot China region',
   description: 'Keys work only in the region that issued them. On by default.',
-  slot: 'globalState',
+  configTarget: 'global',
 } as const satisfies RegionSettingRow;
 
 export const DASHSCOPE_REGION_SETTING = {
   provider: 'dashscope',
   key: 'dashscope.useChina',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   title: 'Qwen China region (Bailian)',
   description: 'Use the China endpoint instead of the international one.',
-  slot: 'globalState',
+  configTarget: 'global',
 } as const satisfies RegionSettingRow;
 
 export const MINIMAX_REGION_SETTING = {
   provider: 'minimax',
   key: 'minimax.useChina',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   title: 'MiniMax China region',
   description:
     'Keys, Coding Plan keys included, work only in the region that issued them.',
-  slot: 'globalState',
+  configTarget: 'global',
 } as const satisfies RegionSettingRow;
 
 // China is the default since bigmodel.cn is the primary platform; when
@@ -121,10 +117,10 @@ export const MINIMAX_REGION_SETTING = {
 export const GLM_REGION_SETTING = {
   provider: 'glm',
   key: 'glm.useChina',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   title: 'GLM China region',
   description: 'Keys work in either region. On by default.',
-  slot: 'globalState',
+  configTarget: 'global',
 } as const satisfies RegionSettingRow;
 
 /** The China-region toggles, in catalog order. */

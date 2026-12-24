@@ -4,6 +4,7 @@ import { decodingDefault } from './schemaDefaults.js';
 
 import { ActivatedSkillsSchema } from './activeSkills';
 import { FileFieldsSchema } from './fileFields';
+import { Sha256Schema } from './identifiers';
 import { PositiveIntSchema } from './nonNegativeInt';
 
 /** Where the user wrote a message. The link opens the original when available. */
@@ -87,15 +88,20 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
           /** The script's wall-clock limit, when it set one. */
           timeoutMs: Schema.optional(PositiveIntSchema),
         }),
-        /** A plugin's program, by the name its plugin registers it under
-         *  (`Plugin.programs`): the run's script imports that module and
+        /** A plugin's program, by the name of the module that declares it
+         *  (`Plugin.scriptModules`): the run's script imports that module and
          *  calls its default export with `args` and the run's instruction
-         *  and files. The registration lists
+         *  and files. The module's header lists
          *  its tools, and its `subagent` calls were approved with its launch. */
         Schema.Struct({
           kind: Schema.Literal('program'),
           name: Schema.NonEmptyString,
           args: Schema.Record(Schema.String, Schema.Json),
+          /** The revision of the modules the run's script must run with
+           *  (`moduleRevision`) for an installed program a step launches or
+           *  a call that can reuse its result. A mismatch fails the run
+           *  before the script starts. */
+          revision: Schema.optional(Sha256Schema),
         }),
       ]),
     ),

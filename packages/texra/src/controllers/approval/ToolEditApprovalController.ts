@@ -427,7 +427,7 @@ export class ToolEditApprovalController {
           (cause) =>
             new HostFailed({
               member: 'readProposedContent',
-              message: `${toErrorMessage(cause)} The proposed ${pending.payload.data.path} as you left it is kept at ${proposedPath}.`,
+              message: `${toErrorMessage(cause)} The proposed ${pending.payload.data.relativePath} as you left it is kept at ${proposedPath}.`,
               cause,
             }),
         ),

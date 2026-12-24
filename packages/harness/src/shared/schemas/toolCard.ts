@@ -6,7 +6,7 @@
 import { Schema, Struct } from 'effect';
 
 import { FollowUpSenderSchema } from './followUp';
-import { StoredMediaSchema } from './storedTurn';
+import { StoredMediaSchema } from './historyMessage';
 import type { FinishedToolResult } from './toolResult';
 
 // ============================================================

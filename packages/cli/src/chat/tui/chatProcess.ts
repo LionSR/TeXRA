@@ -15,7 +15,7 @@ export interface ChatProcess {
    *  as a form's write, runs here. A component's own reads and timers run
    *  on its mount's runner (`useMountScope`). */
   readonly chat: ScopeRunner;
-  /** The project's roots: its files, its storage and its settings slots. */
+  /** The project's roots: its files, its storage and its settings. */
   readonly roots: WorkspaceRoots;
 }
 

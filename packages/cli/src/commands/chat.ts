@@ -8,6 +8,7 @@ import {
 import { interactiveTerminalRejection } from '../runtime/terminal/terminalRequirements';
 import { notifyCliUpdate } from '../runtime/platform/updateChecker';
 
+import { chatSession } from './_helpers/chatSession';
 import {
   AGENT_CONFIG,
   APPROVAL_POLICY_CONFIG,
@@ -64,11 +65,7 @@ export const chatOptions: CliCommandOptions<typeof chatConfig, Error> = {
         });
       const agent = plugin?.launch(model);
       const code = yield* notifyCliUpdate(context);
-      return (
-        code ?? {
-          chat: { agent, modelOverride, bot: input.bot },
-        }
-      );
+      return code ?? chatSession({ agent, modelOverride, bot: input.bot });
     });
   },
 };

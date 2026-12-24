@@ -24,8 +24,12 @@ import {
 } from '@texra/shared/session/surfaceDecision';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 import type { ProjectRun } from '@texra-ai/worldline';
-import { EMPTY_TASK_LIST, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
-import { noteDueLabel } from '@ui/copy/queuedMessages';
+import {
+  EMPTY_TASK_LIST,
+  SERVICE_TASK_MARK,
+  TASK_VIEW_ONLY,
+} from '@ui/copy/nestedRuns';
+import { continuesLabel } from '@ui/copy/queuedMessages';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
 import { PromptInput } from '../input/TextInput';
@@ -84,10 +88,10 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
         items: {
           values: tasks,
           display: (entry) => ({
-            label: `${entry.live ? '* ' : ''}${entry.label}`,
+            label: `${entry.live ? `${SERVICE_TASK_MARK.mark} ` : ''}${entry.label}`,
             description: joinFacts([
               runStatusLabel(entry.statusKey),
-              noteDueLabel(entry.noteDue),
+              continuesLabel(entry.continuesAt),
               entry.workspace === workspace
                 ? undefined
                 : projectName(entry.workspace),
@@ -96,7 +100,7 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
         },
       })}
       availableRows={props.availableRows}
-      description="Every project's tasks, with the folder of those outside this one. * runs in the service."
+      description={`Every project's tasks, with the folder of those outside this one. ${SERVICE_TASK_MARK.legend}.`}
       emptyMessage={EMPTY_TASK_LIST.line}
       selectMarginTop={1}
       action="attach"
@@ -219,9 +223,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const title = joinFacts([
     task.label,
     status,
-    ...(level.run?.controlledElsewhere
-      ? ['View only', TASK_OPEN_ELSEWHERE]
-      : []),
+    level.run?.controlledElsewhere && TASK_VIEW_ONLY,
   ]);
   // While a request is on screen its card owns Esc (reject or skip);
   // detaching waits until it is answered.

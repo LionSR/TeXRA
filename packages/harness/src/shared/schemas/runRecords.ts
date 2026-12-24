@@ -9,7 +9,7 @@ import {
   MessageSourceSchema,
   type AgentConfig,
 } from './agentConfig';
-import { ModelFailureSchema, modelFailureMessage } from './errors';
+import { ModelFailureSchema, modelFailureText } from './errors';
 import { RunOutcomeSchema } from './run';
 import { splitQualifiedName } from './skillName';
 import { TokenUsageStatsSchema } from './usage';
@@ -236,10 +236,10 @@ const RunEndErrorSchema = Schema.Union([
 export type RunEndError = typeof RunEndErrorSchema.Type;
 
 /** A run's failure in plain words: a model failure's verdict worded
- *  ({@link modelFailureMessage}), a local one's own words. */
+ *  ({@link modelFailureText}), a local one's own words. */
 export function runEndErrorMessage(error: RunEndError): string {
   return error.kind === 'model'
-    ? modelFailureMessage(error.failure)
+    ? modelFailureText(error.failure)
     : error.message;
 }
 

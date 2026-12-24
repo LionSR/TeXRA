@@ -8,7 +8,7 @@ import { Effect, Predicate, Result, Schema } from 'effect';
 // Local imports
 import { API_KEY_PROVIDER_IDS, apiKeyEntry, apiKey } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
@@ -111,9 +111,9 @@ const probeFallback =
  * No account identifier belongs in the report.
  */
 export const setupCredentialReport = Effect.fn('setupCredentialReport')(
-  function* (stores: SettingsStores) {
+  function* (config: ConfigProvider) {
     const models = yield* Effect.result(
-      modelOptionsFor(stores).pipe(Effect.flatMap(readSetupModels)),
+      modelOptionsFor(config).pipe(Effect.flatMap(readSetupModels)),
     );
     const hasAnyUsableCredential = yield* Effect.fromResult(models).pipe(
       Effect.flatMap(setupLaunchModelOf),
@@ -214,7 +214,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
           ),
           { concurrency: 'unbounded' },
         ),
-        setupCredentialReport(roots),
+        setupCredentialReport(roots.config),
         secrets.listStoredKeys().pipe(
           // An unreadable store is not an empty one: the report names it
           // unavailable rather than listing no stored secrets.

@@ -10,7 +10,6 @@ import { Effect } from 'effect';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
 import { type ProcessServices } from '@texra-ai/worldline/host';
-import type { WorkspaceFs } from '@texra-ai/worldline/plugins';
 import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
@@ -93,10 +92,10 @@ export function createExtensionHostRequests(
   /** What each getting-started action runs. */
   const gettingStarted = (
     action: GettingStartedAction,
-  ): Effect.Effect<void, Error, ProcessServices | WorkspaceFs> => {
+  ): Effect.Effect<void, Error, ProcessServices> => {
     switch (action) {
       case 'cloneOverleaf':
-        return cloneOverleafProject();
+        return cloneOverleafProject(roots);
       case 'downloadArxiv':
         return downloadArXivSource(roots);
     }
@@ -111,7 +110,7 @@ export function createExtensionHostRequests(
       runHandler('openSettings', options.openSettings(target)),
     // The key store announces the write (`credentialChanged`), which the
     // launcher's credential check and catalogs follow.
-    setApiKey: runHandler('setApiKey', setApiKey(roots)),
+    setApiKey: runHandler('setApiKey', setApiKey(roots.config)),
     openExternal: (url) => vscodeOpener.openExternal(url),
     onboarding: {
       signInSubscription: (provider) =>

@@ -19,9 +19,10 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { readSubscriptionStatus, Secrets } from '@platform/secrets';
 import { subscriptionOn } from '@shared/model/subscriptionAuth';
 import {
+  AppState,
+  type ConfigProvider,
   Settings,
-  StateReadFailed,
-  type SettingsStores,
+  type StateReadFailed,
 } from '@shared/config/settings';
 import {
   customEndpoint,
@@ -79,44 +80,21 @@ export interface ModelSettings {
  * provider and the regional providers switched to their China platform.
  * Which URL a provider then takes is llm's decision (`decideModelRoute`).
  */
-export const readEndpointFacts = Effect.fn('readEndpointFacts')(function* (
-  stores: SettingsStores,
-): Effect.fn.Return<
-  Pick<RouteFacts, 'endpoints' | 'chinaPlatforms'>,
-  StateReadFailed
-> {
-  const [endpoints, regions] = yield* Effect.all(
-    [
-      Effect.forEach(
-        PROVIDER_ENDPOINT_SETTINGS,
-        (row) =>
-          Effect.map(
-            Settings.get(stores, row),
-            (url) => [row.id, url] as const,
-          ),
-        { concurrency: 'unbounded' },
-      ),
-      Effect.forEach(
-        PROVIDER_REGION_SETTINGS,
-        (row) =>
-          Effect.map(
-            Settings.get(stores, row),
-            (china) => [row.provider, china] as const,
-          ),
-        { concurrency: 'unbounded' },
-      ),
-    ],
-    { concurrency: 'unbounded' },
-  );
+export function readEndpointFacts(
+  config: ConfigProvider,
+): Pick<RouteFacts, 'endpoints' | 'chinaPlatforms'> {
   return {
     endpoints: Object.fromEntries(
-      endpoints.flatMap(([id, url]) =>
-        url ? [[id, customEndpoint(url)] as const] : [],
-      ),
+      PROVIDER_ENDPOINT_SETTINGS.flatMap((row) => {
+        const url = Settings.get(config, row);
+        return url ? [[row.id, customEndpoint(url)] as const] : [];
+      }),
     ),
-    chinaPlatforms: regions.flatMap(([id, china]) => (china ? [id] : [])),
+    chinaPlatforms: PROVIDER_REGION_SETTINGS.flatMap((row) =>
+      Settings.get(config, row) ? [row.provider] : [],
+    ),
   };
-});
+}
 
 /**
  * Whether a key plan pays for its models: its switch is on. A switch a
@@ -126,12 +104,12 @@ export const readEndpointFacts = Effect.fn('readEndpointFacts')(function* (
  * a key that cannot be read counts as there, and fails the bind.
  */
 export const keyPlanOn = Effect.fn('keyPlanOn')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   route: KeyPlanRoute,
-): Effect.fn.Return<boolean, StateReadFailed, Secrets> {
+): Effect.fn.Return<boolean, never, Secrets> {
   const row = PLAN_SETTINGS[route];
-  if (!(yield* Settings.get(stores, row))) return false;
-  if ((yield* stores[row.slot].get(row.key)) !== undefined) return true;
+  if (!Settings.get(config, row)) return false;
+  if (config.get(row.key) !== undefined) return true;
   return yield* hasUsableApiKey(
     yield* Secrets,
     PLAN_ROUTES[route].provider,
@@ -139,22 +117,23 @@ export const keyPlanOn = Effect.fn('keyPlanOn')(function* (
 });
 
 /**
- * Read every model-access setting from `stores` and the process
- * {@link Secrets}, once. The credential a plan bills is read when a model
- * binds there, so a session the provider ended, an account list that cannot
- * be read, or a missing plan key fails that bind with what to do about it
- * rather than reading as off, which would bill the user's API key unasked.
+ * Read every model-access setting from `config`, the process's
+ * {@link AppState} and its {@link Secrets}, once. The credential a plan
+ * bills is read when a model binds there, so a session the provider ended, an
+ * account list that cannot be read, or a missing plan key fails that bind
+ * with what to do about it rather than reading as off, which would bill the
+ * user's API key unasked.
  */
 export const readModelSettings = Effect.fn('readModelSettings')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.fn.Return<
   ModelSettings,
   StateReadFailed,
-  Secrets | SubscriptionAccounts
+  AppState | Secrets | SubscriptionAccounts
 > {
   const accounts = yield* SubscriptionAccounts;
   const session = Effect.fnUntraced(function* (route: SessionPlanRoute) {
-    const preferred = yield* Settings.get(stores, PLAN_SETTINGS[route]);
+    const preferred = Settings.get(config, PLAN_SETTINGS[route]);
     // With the switch off, the accounts are not read.
     const status = preferred
       ? yield* readSubscriptionStatus(accounts, route)
@@ -164,28 +143,13 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
       signedIn: status && status.active?.signedIn === true,
     };
   });
-  const [chatgpt, grok, kimi, glm, endpoints, rest, wire] = yield* Effect.all(
+  const [chatgpt, grok, kimi, glm, reasoningLevels] = yield* Effect.all(
     [
       session('chatgpt-subscription'),
       session('xai-subscription'),
-      keyPlanOn(stores, 'kimi-code-subscription'),
-      keyPlanOn(stores, 'glm-coding-plan-subscription'),
-      readEndpointFacts(stores),
-      Effect.all({
-        reasoningLevels: reasoningEffortOverrides(stores.globalState),
-        automaticRetries: Settings.get(
-          stores,
-          MODEL_RETRY_MAX_ATTEMPTS_SETTING,
-        ),
-      }),
-      Effect.all({
-        serverState: Settings.get(
-          stores,
-          GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
-        ),
-        fastTier: Settings.get(stores, OPENAI_FAST_TIER_SETTING),
-        webSocket: Settings.get(stores, WEBSOCKET_OPENAI_SETTING),
-      }),
+      keyPlanOn(config, 'kimi-code-subscription'),
+      keyPlanOn(config, 'glm-coding-plan-subscription'),
+      reasoningEffortOverrides,
     ],
     { concurrency: 'unbounded' },
   );
@@ -197,14 +161,22 @@ export const readModelSettings = Effect.fn('readModelSettings')(function* (
   } satisfies Record<PlanRoute, boolean>;
   return {
     route: {
-      ...endpoints,
+      ...readEndpointFacts(config),
       plans: Struct.keys(on).filter((plan) => on[plan]),
     },
     signedIn: {
       'chatgpt-subscription': chatgpt.signedIn,
       'xai-subscription': grok.signedIn,
     },
-    wire,
-    ...rest,
+    reasoningLevels,
+    automaticRetries: Settings.get(config, MODEL_RETRY_MAX_ATTEMPTS_SETTING),
+    wire: {
+      serverState: Settings.get(
+        config,
+        GOOGLE_INTERACTIONS_SERVER_STATE_SETTING,
+      ),
+      fastTier: Settings.get(config, OPENAI_FAST_TIER_SETTING),
+      webSocket: Settings.get(config, WEBSOCKET_OPENAI_SETTING),
+    },
   };
 });

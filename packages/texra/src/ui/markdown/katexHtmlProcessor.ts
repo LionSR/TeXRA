@@ -9,6 +9,7 @@
  * bundle. Import directly from `@ui/markdown/katexHtmlProcessor`.
  */
 
+import { Array as Arr } from 'effect';
 import katex, { type KatexOptions } from 'katex';
 import { LRUCache } from 'lru-cache';
 import type { Token } from 'markdown-it';
@@ -20,6 +21,7 @@ import { highlightCode } from '@ui/highlighting/highlightCode';
 import {
   MARKDOWN_CACHE_LIMITS,
   createMarkdownProcessor,
+  latexRestorersOf,
   type MarkdownProcessor,
 } from './createMarkdownProcessor';
 import {
@@ -108,8 +110,8 @@ export function createKatexHtmlProcessor({
       // would also split the placeholder in), an image's alternative text
       // and an attribute's value such as a link's address.
       md.core.ruler.push('katex_reference_sources', (state) => {
-        const restore: unknown = state.env?.restoreLatexReferenceSources;
-        if (typeof restore !== 'function') return;
+        const restore = latexRestorersOf(state.env)?.referenceSources;
+        if (restore === undefined) return;
         const restoreIn = (token: Token, plain: boolean): void => {
           // Display equations use the opening delimiter as their tag.
           if (
@@ -118,7 +120,9 @@ export function createKatexHtmlProcessor({
             PLAIN_TOKENS.has(token.type)
           )
             token.content = restore(token.content);
-          for (const attr of token.attrs ?? []) attr[1] = restore(attr[1]);
+          // A list's `start` is a number, which holds no reference.
+          for (const attr of token.attrs ?? [])
+            if (typeof attr[1] === 'string') attr[1] = restore(attr[1]);
           for (const child of token.children ?? [])
             restoreIn(child, plain || token.type === 'image');
         };
@@ -132,7 +136,7 @@ export function createKatexHtmlProcessor({
       // Windows drive letter is a path.
       const drawImage = md.renderer.rules.image;
       md.renderer.rules.image = (tokens, idx, options, env, self) => {
-        const token = tokens[idx];
+        const token = Arr.getUnsafe(tokens, idx);
         const src = String(token.attrGet('src') ?? '');
         if (drawImage && /^[a-z][a-z\d+.-]+:/i.test(src))
           return drawImage(tokens, idx, options, env, self);
@@ -148,7 +152,7 @@ export function createKatexHtmlProcessor({
       // that was cut short, and stays code.
       const drawFence = md.renderer.rules.fence;
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-        const { info, content, map } = tokens[idx];
+        const { info, content, map } = Arr.getUnsafe(tokens, idx);
         const lines = content.split('\n').length - 1;
         const closed = map !== null && map[1] - map[0] === lines + 2;
         if (livePages && closed && info.trim() === LIVE_VIEW_FENCE)

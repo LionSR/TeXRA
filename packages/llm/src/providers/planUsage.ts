@@ -35,27 +35,7 @@ import {
   KIMI_CODE_BASE_URL,
   type RegionalBaseUrl,
 } from './providerPlugins.js';
-
-/** One quota window of a plan, as a share of its limit. */
-export interface PlanUsageWindow {
-  /** The provider's own name for the window (`five_hour`, `weekly`). */
-  readonly name: string;
-  /** The model the window limits, when the plan meters one model on its
-   *  own; absent for a window of the whole plan. */
-  readonly model?: string;
-  readonly percentUsed: number;
-  /** When the window resets, in epoch milliseconds. */
-  readonly resetAt?: number;
-  /** How long the window is, in minutes, when the provider says. */
-  readonly windowMinutes?: number;
-}
-
-/** A plan's reported usage. No window means the body named none it reads. */
-export interface PlanUsage {
-  /** The plan's tier as the provider names it, when the body says. */
-  readonly planName?: string;
-  readonly windows: readonly PlanUsageWindow[];
-}
+import type { PlanUsage, PlanUsageWindow } from './planUsageSchema.js';
 
 /**
  * How each plan states its quota: asked at its endpoint with its key, read
@@ -329,7 +309,9 @@ function chatgptReplyUsage(
       name,
       { used: numberField(fields, 'used') },
       timestampField(fields, 'resetAt') ??
-        (after === undefined ? undefined : receivedAt + after * 1000),
+        (after === undefined
+          ? undefined
+          : receivedAt + Math.round(after * 1000)),
       numberField(fields, 'minutes'),
     );
     return window === undefined ? [] : [window];
@@ -508,7 +490,7 @@ function parseKimiCodeUsage(body: unknown): PlanUsage {
   };
   const limits = data?.limits;
 
-  if (Array.isArray(limits)) {
+  if (Arr.isArray(limits)) {
     for (const [index, item] of limits.entries()) {
       const rawName = stringField(asObject(item), 'name', 'type', 'quota_type');
       add(rawName ?? (index === 0 ? 'five_hour' : `limit_${index + 1}`), item);

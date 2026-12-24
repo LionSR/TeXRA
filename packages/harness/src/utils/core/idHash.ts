@@ -2,11 +2,12 @@
 import { hash, type BinaryLike } from 'node:crypto';
 
 // Third-party imports
+import type { Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
 
 /** Hex sha256 of a value's stable JSON form. */
-export const sha256 = (value: unknown): string =>
-  hash('sha256', stableStringify(value) ?? '', 'hex');
+export const sha256 = (value: Schema.Json | object): string =>
+  hash('sha256', stableStringify(value), 'hex');
 
 /** Hex sha256 of raw text or bytes. */
 export const sha256Hex = (source: BinaryLike): string =>

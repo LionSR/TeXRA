@@ -11,7 +11,7 @@
  *   [`NodePlatformOptions`](#nodeplatformoptions) build an `AgentPlatform` from
  *   `storageDir`, `workspaceDir`, and `settings`.
  * - **Workspace roots & paths**:
- *   [`openNodeWorkspaceRoots`](#opennodeworkspaceroots),
+ *   [`nodeWorkspaceRoots`](#nodeworkspaceroots),
  *   [`canonicalizeWorkspaceRoot`](#canonicalizeworkspaceroot),
  *   [`workspaceRelativePath`](#workspacerelativepath),
  *   [`resolveGlobalStoragePath`](#resolveglobalstoragepath), and
@@ -27,6 +27,9 @@
  * - **Diagnostics**: [`setLogSink`](#setlogsink) and [`LogSink`](#logsink)
  *   name where the log entries go, and
  *   [`effectDiagnosticsLayer`](#effectdiagnosticslayer) at which level.
+ *
+ * No stability promise beyond the names above: the rest is what TeXRA's own
+ * hosts share, and it changes with them.
  */
 // The default platform of an SDK embedder.
 export {
@@ -40,7 +43,7 @@ export {
 // spawner), the canonical spelling of a workspace path, a path's
 // workspace-relative form, and the storage layout under a root.
 export {
-  openNodeWorkspaceRoots,
+  nodeWorkspaceRoots,
   type NodeWorkspaceRootsInit,
 } from '@platform/defaults/nodeHost';
 export { nodePlatformServices } from '@platform/defaults/nodeServices';
@@ -62,18 +65,19 @@ export {
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
 // Running a program on this machine: run it, in the project or outside it,
-// probe a tool's version, and start one nobody approved without the
-// project's `.env`.
+// and probe a tool's version.
 export {
   executeCommand,
   executeOutsideProject,
   probeVersion,
+  type Command,
   type CommandOutput,
   type ExecEnd,
   type ExecResult,
   type ExecuteCommandBaseOptions,
 } from '@utils/system/execUtils';
-export { onMachineEnvironment } from '@utils/system/nodeWorkspace';
+export { MachineEnvironmentReady } from '@utils/system/nodeWorkspace';
+export { installProcessHttpDispatcher } from '@platform/defaults/longRunningModelTransport';
 // The PATH any other child gets, extended with the directories an app adds;
 // the home directory, logged at warn where none resolves, and another agent
 // tool's home folder under it; and whether a process id is running.
@@ -82,7 +86,6 @@ export {
   CommandDirs,
   commandPath,
   existsAtAbsolute,
-  expandHome,
   homeDirectory,
   HomeDirectoryUnresolved,
   IS_WINDOWS,
@@ -97,19 +100,20 @@ export { default as isWsl } from 'is-wsl';
 // environment: the settings catalog's namespace, as the process serves it.
 export { AppNamespace } from '@utils/system/appNamespace';
 // The process environment as the harness reads it: a flag (any value but
-// unset, empty, `0`, `false`, `no` or `off` is on), and the environment a
-// child agent CLI starts from (no provider key but the one it authenticates
-// with), and the person's shell.
+// unset, empty, `0`, `false`, `no` or `off` is on); the environment a child
+// starts from, and the one an agent CLI does (with the project's `.env`, and
+// no provider key but the one it authenticates with); and the person's shell.
 export {
   approvalPolicyEnv,
   envFlag,
   inheritedEnv,
+  inheritedProjectEnv,
   userShell,
 } from '@utils/system/envFlags';
 // git: the reads of a repository, under one timeout and never failing, and
 // the one runner of a command that changes something, under the machine git
 // environment (no helper-invoking key, no terminal prompt).
-export { gitRepositoryName, machineGit } from '@utils/system/git';
+export { machineGit } from '@utils/system/git';
 // The file reads `FileSystem` has no form for: crash-safe replace, existence
 // with a path under a file read as absent, text with a leading BOM kept and
 // line endings normalized and written back in the file's own line endings, a listing that types each entry from its dirent
@@ -117,7 +121,7 @@ export { gitRepositoryName, machineGit } from '@utils/system/git';
 // failures a probe reads as absent (`NotFound`, or a parent that is a file)
 // or a walk reads as an entry that went away (`listedEntryGone`).
 export {
-  readDirectoryTypedTolerant,
+  readDirectoryTyped,
   readEditorText,
   readNormalizedFile,
   writeEditorText,

@@ -52,7 +52,7 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
             ),
           );
           yield* Deferred.await(ended);
-          registry.interruptAll();
+          yield* registry.interruptAll;
           expect(registry.get(runId)).toBeDefined();
           const drain = yield* Effect.forkChild(
             registry

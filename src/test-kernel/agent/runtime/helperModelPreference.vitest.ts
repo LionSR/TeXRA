@@ -21,7 +21,7 @@ layer(texraHosted, { excludeTestServices: true })(
         Effect.gen(function* () {
           const selected = 'anthropic/claude-sonnet-5-6';
           const model = yield* servableHelperModel(
-            (yield* FakeHost).roots,
+            (yield* FakeHost).roots.config,
             selected,
           ).pipe(withEnv({}));
 

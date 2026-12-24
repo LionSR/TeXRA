@@ -52,10 +52,6 @@ export const listedEntryGone = (error: PlatformError.PlatformError): boolean =>
  * One `lstat`, so a dangling or circular link is still an entry. Only
  * absence ({@link meansAbsent}, `ENOTDIR` included) is recovered; every other
  * failure propagates, so an unreadable entry is never read as a missing one.
- *
- * The caller passes the filesystem it probes with, so a rooted view answers
- * for the paths inside its root and the process filesystem answers for the
- * rest.
  */
 export const entryTypeIn = Effect.fn('fsEntryExists.entryTypeIn')(function* (
   fs: FileSystem.FileSystem,
@@ -115,10 +111,6 @@ export const entryExists = (
  * caller asking whether a dependency, figure, bibliography or input *file* is
  * unusable wants the follow; a caller asking whether the path names an entry
  * wants `entryExists`.
- *
- * The caller passes the filesystem it probes with, so a rooted view answers
- * for the paths inside its root and the process filesystem answers for the
- * rest.
  */
 export const pathExists = (
   fs: FileSystem.FileSystem,

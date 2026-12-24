@@ -110,7 +110,7 @@ function host(): HostSnapshot {
         label: 'Opus 5.6',
         availability: 'missing-key',
         unavailableReason:
-          'Missing API key for Anthropic. Set a provider API key in settings.',
+          'Missing API key for Anthropic. Add one in the settings or set ANTHROPIC_API_KEY.',
       },
     ],
     workspaceRoots: [{ value: '/paper', label: 'ldt-lean' }],
@@ -247,33 +247,27 @@ function firstRunHost(
 const found = (
   path: string,
   sessions: number,
-  lastActive: string,
+  daysAgo: number,
   sources: FoundProject['sources'],
 ): FoundProject => ({
   path,
   name: projectName(path),
   sources,
   sessions,
-  lastActive,
-  suggested: sessions >= 3 && !lastActive.includes('month'),
+  lastActiveMs: Date.now() - daysAgo * 86_400_000,
+  suggested: sessions >= 3 && daysAgo <= 30,
 });
 const FOUND_PROJECTS: FoundProject[] = [
-  found('/Users/ada/papers/tensor-network-bounds', 41, 'yesterday', [
+  found('/Users/ada/papers/tensor-network-bounds', 41, 1, [
     'claude-code',
     'codex',
   ]),
-  found('/Users/ada/papers/lattice-gauge-notes', 12, '6 days ago', [
-    'codex',
-    'orca',
+  found('/Users/ada/papers/lattice-gauge-notes', 12, 6, ['codex', 'orca']),
+  found('/Users/ada/code/dmrg-sweeps', 7, 21, ['claude-code']),
+  found('/Users/ada/teaching/qft-problem-sets', 2, 40, ['codex']),
+  found('/Users/ada/papers/archive/2024-entanglement-review', 9, 125, [
+    'claude-code',
   ]),
-  found('/Users/ada/code/dmrg-sweeps', 7, '3 weeks ago', ['claude-code']),
-  found('/Users/ada/teaching/qft-problem-sets', 2, 'last month', ['codex']),
-  found(
-    '/Users/ada/papers/archive/2024-entanglement-review',
-    9,
-    '4 months ago',
-    ['claude-code'],
-  ),
 ];
 
 /** A first run as the desktop reports it: no setup notices, and the folders
@@ -366,7 +360,8 @@ function interruptedTasksView(): SessionView {
       by: 'model',
     });
   }
-  const referees = [runId('a3a3a3a3a3a3'), runId('a4a4a4a4a4a4')];
+  const finished = runId('a3a3a3a3a3a3');
+  const referees = [finished, runId('a4a4a4a4a4a4')];
   for (const [index, id] of referees.entries()) {
     log.emit(id, T.childProgress, {
       type: 'run.start',
@@ -379,7 +374,7 @@ function interruptedTasksView(): SessionView {
     });
     log.emit(id, T.childProgress, { type: 'run.activate' });
   }
-  log.emit(referees[0], T.grandchildDone, {
+  log.emit(finished, T.grandchildDone, {
     type: 'run.end',
     outcome: 'completed',
   });
@@ -897,7 +892,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
               mediaFiles: [],
             },
           },
-          answeredBy: 'superYolo',
+          answeredBy: 'all',
         },
       ]),
     ]);

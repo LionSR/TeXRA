@@ -34,7 +34,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 // Local imports
 import type { ModelRef } from '@texra-ai/llm';
 import {
-  inheritedEnv,
+  inheritedProjectEnv,
   machineGit,
   probeVersion,
 } from '@texra-ai/worldline/node';
@@ -50,7 +50,7 @@ import {
 import { CodexCloudThreads } from './agentCliSessionStores';
 import { agentCliModelOptions, agentCliRun } from './agentCliModel';
 import { agentCliTool, namedThread, type AgentCliTurn } from './agentCliShared';
-import { runStreamedTurn, type CodexThread } from './codex';
+import { runStreamedTurn } from './codex';
 import { CODEX_MODEL_RULE, CODEX_MODELS } from './codexConfig';
 import { findCodexBinaryPath } from './codexImport';
 
@@ -185,7 +185,7 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
         stdout: 'pipe',
         stderr: 'pipe',
         // Other providers' keys never reach the CLI or what it prints.
-        env: yield* inheritedEnv('openai'),
+        env: yield* inheritedProjectEnv('openai'),
         extendEnv: false,
         // On SIGINT the CLI stops the turn in the cloud before it exits.
         // SIGTERM ends only the CLI, and the cloud agent works on.
@@ -218,7 +218,7 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
     );
   }).pipe(Effect.mapError(asToolError));
   let id = launch.thread ?? null;
-  const events = yield* handle.stdout.pipe(
+  const events = handle.stdout.pipe(
     Stream.decodeText(),
     Stream.splitLines,
     Stream.filter((line) => line.trim() !== ''),
@@ -230,15 +230,13 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
       }),
     ),
     Stream.concat(Stream.fromEffectDrain(exited)),
-    Stream.toAsyncIterableEffect,
   );
   return {
     get id() {
       return id;
     },
-    // The scope, not the signal, stops the CLI.
-    runStreamed: () => Promise.resolve({ events }),
-  } satisfies CodexThread;
+    events,
+  };
 });
 
 // ============================================================================
@@ -292,8 +290,8 @@ const prepareLaunch = Effect.fn('codexCloud.prepareLaunch')(function* (
     launchedLine: `Codex Cloud agent launched${run ? ` (model: ${model})` : ''}. ${files.line}`,
     turn: (logger: AgentTrace): Effect.Effect<AgentCliTurn, ToolError> =>
       Effect.gen(function* () {
-        if (files.missing) logger.warn(files.line);
-        else logger.info(files.line);
+        if (files.missing) yield* logger.warn(files.line);
+        else yield* logger.info(files.line);
         const cloud = yield* openCloudThread({
           binary: cli.binary,
           args: [
@@ -311,7 +309,7 @@ const prepareLaunch = Effect.fn('codexCloud.prepareLaunch')(function* (
           prompt: input.prompt,
           thread,
         });
-        return yield* runStreamedTurn(cloud, input.prompt, logger).pipe(
+        return yield* runStreamedTurn(cloud, cloud.events, logger).pipe(
           // A thread exists in Codex Cloud from the moment it is named, so a
           // turn that broke off here still says how to continue it.
           Effect.catch((error) =>
@@ -341,8 +339,6 @@ export const codexCloudCli = agentCliTool({
     'What it edits stays in Codex Cloud: only its answer comes back, so ask for the result or patch you need in the answer. ' +
     'It uses the ChatGPT sign-in of the Codex CLI (`codex login`); an API key does not work.',
   schema: CodexCloudInputSchema,
-  // It runs on another computer.
-  cwd: 'unknown',
   label: 'Codex Cloud',
   threadLabel: 'Codex Cloud thread',
   idField: 'thread_id',

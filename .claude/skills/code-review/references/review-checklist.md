@@ -9,8 +9,8 @@ diff under `packages/cli/`, also load the **texra-cli** skill.
 
 - `vscode.workspace.getConfiguration`, `workspace.fs`, `secrets` or
   `window.show*Message` outside the extension's host files. Configuration is the
-  `ConfigProvider` on the caller's `WorkspaceRoots`, files are the rooted
-  `WorkspaceFs` / `StorageFs`, secrets are the `Secrets` service.
+  `ConfigProvider` on the caller's `WorkspaceRoots`, files are Effect's
+  `FileSystem` on absolute paths, secrets are the `Secrets` service.
 - `process.env`, `os.homedir()`, raw `fs/promises` or `child_process.exec` in
   agnostic code. Processes run through `executeCommand`
   (`@utils/system/execUtils`).
@@ -41,8 +41,9 @@ diff under `packages/cli/`, also load the **texra-cli** skill.
 
 - A setting read by key instead of its row, or a write a settings UI can reach
   that skips `applyStateSettingUpdate`.
-- `path.join(root, input)` on input a model or user controls. The rooted view
-  refuses an escape; workspace contents are untrusted.
+- `path.join(root, input)` on input a model or user controls. A tool's path goes
+  through `resolveToolPath` and an editor's through `workspaceFileRequest.ts`,
+  which follow links too; workspace contents are untrusted.
 - A shell command built from strings instead of an argument array.
 
 ## 5. Webviews

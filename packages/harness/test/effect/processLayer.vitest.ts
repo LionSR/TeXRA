@@ -5,7 +5,11 @@
  * Failure modes:
  * - the harness replaces the embedder's Effect loggers with its own console
  *   sink, so its log lines reach the process's stdout and never the logger
- *   layer the embedder's program provides.
+ *   layer the embedder's program provides;
+ * - a start with no key for its model fails as an unexplained `RunFailure`,
+ *   or does not say which variable to set;
+ * - application state lives in memory beside the store the process opens, so
+ *   every start digests an MCP server's env values under a new key.
  */
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,12 +17,29 @@ import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
 import { Effect, Layer, Logger, References } from 'effect';
-import { describe, expect } from 'vitest';
+import { describe, expect, vi } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
 import { nodePlatform } from '@texra-ai/worldline/node';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
+import { revisionKey } from '@common/plugins/mcpServers';
 import { HARNESS_APP } from '@test/support/FakePlatform';
+
+const embedded = (dir = mkdtempSync(join(tmpdir(), 'texra-embedder-'))) => {
+  const platform = nodePlatform({
+    storageDir: join(dir, 'storage'),
+    workspaceDir: dir,
+    settings: HARNESS_APP.settings,
+  });
+  return {
+    open: Effect.flatMap(Sessions, ({ open }) => open(platform.roots)),
+    layer: Sessions.layer({
+      platform,
+      plugins: harnessBuiltins,
+      client: HARNESS_APP.client,
+    }),
+  };
+};
 
 describe('Sessions.layer', () => {
   it.live("logs through the embedder's own logger", () => {
@@ -27,24 +48,16 @@ describe('Sessions.layer', () => {
       for (const part of Array.isArray(message) ? message : [message])
         lines.push(String(part));
     });
-    const dir = mkdtempSync(join(tmpdir(), 'texra-embedder-log-'));
-    const platform = nodePlatform({
-      storageDir: join(dir, 'storage'),
-      workspaceDir: dir,
-    });
+    const { open, layer } = embedded();
     return Effect.gen(function* () {
-      yield* (yield* Sessions).open(platform.roots);
+      yield* open;
       expect(lines.some((line) => line.startsWith('First install:'))).toBe(
         true,
       );
     }).pipe(
       Effect.scoped,
       Effect.provide(
-        Sessions.layer({
-          platform,
-          plugins: harnessBuiltins,
-          client: HARNESS_APP.client,
-        }).pipe(
+        layer.pipe(
           Layer.provideMerge(
             Layer.merge(
               Logger.layer([captured]),
@@ -55,5 +68,39 @@ describe('Sessions.layer', () => {
         ),
       ),
     );
+  });
+
+  it.live('names the variable a start without a key needs', () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    const { open, layer } = embedded();
+    return Effect.gen(function* () {
+      const session = yield* open;
+      const refused = yield* session
+        .start({
+          system: 'Reply.',
+          instruction: 'Hello',
+          model: 'anthropic/claude-opus-5-6',
+        })
+        .pipe(
+          Effect.as('started'),
+          Effect.catchTag('LaunchRefused', ({ message }) =>
+            Effect.succeed(message),
+          ),
+        );
+      expect(refused).toContain('ANTHROPIC_API_KEY');
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(layer),
+      Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())),
+    );
+  });
+
+  it.live('keeps application state across a restart', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'texra-embedder-state-'));
+    const start = () => revisionKey.pipe(Effect.provide(embedded(dir).layer));
+    return Effect.gen(function* () {
+      const first = yield* start();
+      expect(yield* start()).toBe(first);
+    });
   });
 });

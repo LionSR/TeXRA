@@ -129,7 +129,9 @@ export class ProgressApp extends LitElement {
 
   private resizeEditor(event: WaResizeEvent): void {
     if (event.target !== event.currentTarget) return;
-    const width = event.detail.entries[0].contentRect.width;
+    const [entry] = event.detail.entries;
+    if (!entry) return;
+    const { width } = entry.contentRect;
     this.editorTasks =
       width === 0 ? undefined : width >= 720 ? 'dock' : 'drawer';
   }

@@ -31,6 +31,9 @@ import {
   RUN_OUTCOME,
   type RunOutcome,
   FactNameSchema,
+  FailedTurnSchema,
+  ModelRetrySchema,
+  usedUpPlanOf,
   NonNegativeIntSchema,
   PositiveIntSchema,
 } from '@shared/schemas';
@@ -53,8 +56,13 @@ const RunStandingSchema = Schema.Union([
     since: Schema.NullOr(PositiveIntSchema),
   }),
   /** Between turns, its next message continuing it; `held` while a launch
-   *  here still drives it. */
-  Schema.Struct({ kind: Schema.Literal('waiting'), held: Schema.Boolean }),
+   *  here still drives it, `failed` when its last turn ended on a failed
+   *  model call. */
+  Schema.Struct({
+    kind: Schema.Literal('waiting'),
+    held: Schema.Boolean,
+    failed: Schema.optionalKey(FailedTurnSchema),
+  }),
   /** Cut while it worked: not ended, not between turns, and nobody here
    *  drives it (its process stopped before it finished). A resume
    *  continues it. */
@@ -109,7 +117,8 @@ const QueuedMessageSchema = Schema.Struct({
   due: Schema.optionalKey(Schema.Int),
   /** Read when the run's current turn ends, not at its next step. */
   holdUntil: Schema.optionalKey(Schema.Literal('turn')),
-  /** Still in the queue when the run was stopped or failed. */
+  /** Waits for the person to continue the run: queued before an end that
+   *  did not complete, or held back by their Stop (`heldByStop`). */
   interrupted: Schema.optionalKey(Schema.Literal(true)),
   /** A person can take it back while it waits (`followUp.remove`). */
   removable: Schema.optionalKey(Schema.Literal(true)),
@@ -117,15 +126,19 @@ const QueuedMessageSchema = Schema.Struct({
 /** One message waiting for its run. */
 export type QueuedMessage = ReadonlyDeep<typeof QueuedMessageSchema.Type>;
 
-/** When a run continues with nobody asking: the earliest time among the
- *  notes it wrote itself for later (`wake`), in epoch milliseconds;
- *  undefined when it holds none. A time already past is a note that came
- *  due while no process held the run. */
-export const earliestNoteDue = ({
+/** When a run continues with nobody asking, in epoch milliseconds: the
+ *  earliest among the notes it wrote itself for later (`wake`) and the time
+ *  its failed turn is sent again; undefined when nothing will continue it.
+ *  A time already past came while no process held the run. */
+export const continuesAt = ({
   queuedFollowUps,
-}: Pick<RunView, 'queuedFollowUps'>): number | undefined => {
-  const dues = queuedFollowUps.flatMap(({ due }) => due ?? []);
-  return dues.length > 0 ? Math.min(...dues) : undefined;
+  standing,
+}: Pick<RunView, 'queuedFollowUps' | 'standing'>): number | undefined => {
+  const times = queuedFollowUps.flatMap(({ due }) => due ?? []);
+  const resendAt =
+    standing.kind === 'waiting' ? standing.failed?.resendAt : undefined;
+  if (resendAt !== undefined) times.push(resendAt);
+  return times.length > 0 ? Math.min(...times) : undefined;
 };
 
 /** A task summary. A live text fragment leaves it in place. */
@@ -163,6 +176,9 @@ const RunViewSchema = Schema.Struct({
    *  is the one-word status a model reads of a run (the run listing, the
    *  `runs` table of the history query). */
   standing: RunStandingSchema,
+  /** The failed model call it is about to send again by itself, while its
+   *  process waits to; null otherwise. */
+  retrying: Schema.NullOr(ModelRetrySchema),
   /** Another client controls this run's conversation, including its children. */
   controlledElsewhere: Schema.Boolean,
   /** What the run's banner says: its end lost its result, in that
@@ -199,12 +215,11 @@ const RunViewSchema = Schema.Struct({
   /** The top-level task of this conversation, itself for a root. */
   rootId: RunIdSchema,
   /** Its launch edge (`run.start.parent`), kept when its launcher is no
-   *  longer listed: the run that launched it, and that run's tool card it
-   *  was launched from (`parent.call.card`; null for a launch no call
-   *  made). Null for a root. */
+   *  longer listed: the launcher's tool card it was launched from
+   *  (`parent.call.card`; null for a launch no call made). Null for a
+   *  root. */
   launch: Schema.NullOr(
     Schema.Struct({
-      id: RunIdSchema,
       card: Schema.NullOr(Schema.String),
       /** The script stage that issued the call, even when its transcript is closed. */
       stageId: CardStageIdSchema,
@@ -215,10 +230,11 @@ const RunViewSchema = Schema.Struct({
   forkedFrom: Schema.NullOr(
     Schema.Struct({ id: RunIdSchema, at: PositiveIntSchema }),
   ),
-  /** The `seq` of the run's newest wait (a `run.position` at `waiting`):
-   *  the point a whole-task fork cuts at; null before its first turn ends,
-   *  when there is nothing to fork. */
-  forkPoint: Schema.NullOr(PositiveIntSchema),
+  /** The turn its newest wait follows (a `run.position` at `waiting`); null
+   *  before its first turn ends, when there is nothing to fork. A run
+   *  resumed while it waits writes that wait again, so this alone tells
+   *  whether another turn has ended. */
+  finishedTurn: Schema.NullOr(NonNegativeIntSchema),
   /** `runOrdering` rule. */
   childIds: Schema.Array(RunIdSchema),
   /** Descendants: `open` counts those without an outcome, including idle
@@ -276,8 +292,8 @@ const RunViewSchema = Schema.Struct({
   /** A finished child's answer preview, even without a transcript. */
   resultPreview: Schema.NullOr(Schema.String),
   /** The next steps the agent offers, each a message the person can send, the
-   *  one it recommends first (`followup.suggested`); empty without any, and again once input
-   *  is queued or the run goes on. */
+   *  one it recommends first (`followup.suggested`); empty without any, once
+   *  the run goes on, and while a message queued after them waits. */
   suggestedFollowUps: Schema.Array(Schema.String),
   /** The name of the registered program the run opened on
    *  (`script.name`); null otherwise. A program's run takes no messages. */
@@ -297,18 +313,19 @@ export function runFields<Key extends keyof RunView>(
   return fields as Pick<RunView, Key>;
 }
 
-const RUN_SUMMARY_FIELDS = [
+/** When a run launched and where it stands: what its status reads. */
+const RUN_STATUS_FIELDS = [
   'launchedAt',
-  'description',
   'standing',
   'approval',
   'turn',
-  'forkPoint',
+  'finishedTurn',
 ] as const;
 
 /** A run's current status and its launch details, without its transcript. */
 export const RUN_SETUP_FIELDS = Object.freeze([
-  ...RUN_SUMMARY_FIELDS,
+  ...RUN_STATUS_FIELDS,
+  'description',
   'identity',
   'model',
   'parentId',
@@ -329,7 +346,13 @@ export type RunSetup = typeof RunSetupSchema.Type;
 const RunStatusKeySchema = Schema.Union([
   RunPositionSchema,
   RunOutcomeSchema,
-  Schema.Literals(['starting', 'resuming', 'interrupted', 'waitingOnUser']),
+  Schema.Literals([
+    'starting',
+    'resuming',
+    'interrupted',
+    'waitingOnUser',
+    'limited',
+  ]),
 ]);
 
 /** A run's outcome, loop position or more specific status while in progress. */
@@ -378,9 +401,9 @@ export const ProjectRunSchema = Schema.Struct({
   launchedAt: RunViewSchema.fields.launchedAt,
   /** This process holds the run, including while it waits for a message. */
   live: Schema.Boolean,
-  /** When the task continues with nobody asking (`earliestNoteDue`), in
-   *  epoch milliseconds; absent when it holds no note for a later time. */
-  noteDue: Schema.optionalKey(Schema.Int),
+  /** When the task continues with nobody asking, in epoch milliseconds;
+   *  absent when nothing will continue it. */
+  continuesAt: Schema.optionalKey(Schema.Int),
 });
 /** The project and status of one top-level run. */
 export type ProjectRun = typeof ProjectRunSchema.Type;
@@ -402,12 +425,11 @@ export const ProjectTurnSchema = Schema.Struct({
   ]),
 });
 
-/** The title, status and launch details history lists take from a run. */
+/** The title and status history lists take from a run. */
 export const LISTED_RUN_FIELDS = Object.freeze([
   'id',
-  ...RUN_SUMMARY_FIELDS,
+  ...RUN_STATUS_FIELDS,
   'title',
-  'inputFiles',
   'program',
 ] as const);
 
@@ -517,18 +539,36 @@ export const isLive = (run: Pick<RunView, 'standing' | 'approval'>): boolean =>
     ? run.standing.held && run.approval === 'own'
     : isHeld(run);
 
+/** Whether the run is between turns: it waits for input or has ended. */
+export const atTurnEnd = ({ standing }: Pick<RunView, 'standing'>): boolean =>
+  standing.kind === 'waiting' || standing.kind === 'ended';
+
+/** Whether the run is between turns and has read what it was sent, so its
+ *  latest reply answers all of it. A note it wrote itself for later, a
+ *  message a stop or a failure left in its queue and work it left running
+ *  in the background do not count: each starts another turn if it is read. */
+export const atRest = (
+  run: Pick<RunView, 'standing' | 'queuedFollowUps'>,
+): boolean =>
+  atTurnEnd(run) &&
+  run.queuedFollowUps.every(
+    ({ due, interrupted }) => due !== undefined || interrupted,
+  );
+
 /** Whether the run was cut while it worked (its `interrupted` standing). */
 export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'interrupted';
 
 /**
  * The one reading of a run's status: a request waiting on the user, its own
- * or one of a run under it, outranks its standing.
+ * or one of a run under it, outranks its standing. A run waiting after a
+ * failed turn reads as the failure: `limited` when a plan ran out, which its
+ * reset clears, else `failed`.
  */
 export function runStatusKey(
   run: Pick<
     RunView,
-    'standing' | 'approval' | 'turn' | 'identity' | 'forkPoint'
+    'standing' | 'approval' | 'turn' | 'identity' | 'finishedTurn'
   >,
 ): RunStatusKey {
   const { standing } = run;
@@ -541,7 +581,8 @@ export function runStatusKey(
     case 'created':
       return 'ready';
     case 'waiting':
-      return 'waiting';
+      if (standing.failed === undefined) return 'waiting';
+      return usedUpPlanOf(standing.failed.failure) ? 'limited' : 'failed';
     case 'running':
       if (run.turn === null && isPlainAgentIdentity(run.identity))
         return hasSavedSteps(run) ? 'resuming' : 'starting';
@@ -584,10 +625,10 @@ export const hasOpenWork = (run: RunView): boolean =>
   run.standing.kind !== 'ended' || run.rollup.open > 0;
 
 /** Whether the run has saved steps to continue from: a turn under way
- *  (`turn`) or a finished one (`forkPoint`). A run whose first activation
+ *  (`turn`) or a finished one (`finishedTurn`). A run whose first activation
  *  has taken no loop step has none. */
-export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'forkPoint'>) =>
-  run.turn !== null || run.forkPoint !== null;
+export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'finishedTurn'>) =>
+  run.turn !== null || run.finishedTurn !== null;
 
 /**
  * Whether a run takes a follow-up at all, the one rule every host reads (it
@@ -652,9 +693,9 @@ export type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
 /** The selected transcript, absent when the reader has no subscription. */
 export function transcriptOf(
   view: SessionView,
-  id: RunId | null | undefined,
+  id: RunId | undefined,
 ): TranscriptView | undefined {
-  return id == null
+  return id === undefined
     ? undefined
     : Option.getOrUndefined(HashMap.get(view.transcripts, id));
 }
@@ -667,10 +708,10 @@ export type PendingRequest = SessionListing['requests'][number];
 /** Look up a run in this view. A selection can be absent or name a run
  *  removed since the user made it. */
 export function runViewOf<Run extends RunView = RunView>(
-  view: { readonly runs: HashMap.HashMap<RunId, Run> } | null | undefined,
+  view: { readonly runs: HashMap.HashMap<RunId, Run> } | undefined,
   id: RunId | null | undefined,
 ): Run | undefined {
-  return !view || id == null
+  return view === undefined || id == null
     ? undefined
     : Option.getOrUndefined(HashMap.get(view.runs, id));
 }
@@ -795,11 +836,11 @@ export function emptySessionView(): SessionView {
 
 /**
  * The run and its descendants in breadth-first order, indexed by id.
- * An absent root has no descendants in this view.
+ * A root this view does not list has no descendants in it.
  */
 export function descendantRuns(
   view: Pick<SessionListing, 'runs'>,
-  rootRunId: RunId | undefined,
+  rootRunId: RunId,
 ): ReadonlyMap<RunId, RunView> {
   const tree = new Map<RunId, RunView>();
   const root = runViewOf(view, rootRunId);

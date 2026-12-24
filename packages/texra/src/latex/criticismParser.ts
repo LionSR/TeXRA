@@ -41,8 +41,10 @@ interface CriticismAnnotation {
 
 const INTEGER = /^\d+$/;
 
-function parseIntegerOrNaN(text: string): number {
-  return INTEGER.test(text) ? Number.parseInt(text, 10) : NaN;
+function parseIntegerOrNaN(text: string | undefined): number {
+  return text !== undefined && INTEGER.test(text.trim())
+    ? Number.parseInt(text, 10)
+    : NaN;
 }
 
 export function parseCriticismAnnotations(
@@ -52,9 +54,13 @@ export function parseCriticismAnnotations(
   const calls = findBraceBalancedMacroCalls(source, '\\criticize', 3);
   for (const { match, line, column } of locateLatexMatches(source, calls)) {
     const [message, severityText, confidenceText] = match.args;
-    const severity = parseIntegerOrNaN(severityText.trim());
-    const confidence = parseIntegerOrNaN(confidenceText.trim());
-    if (isSeverity(severity) && isConfidence(confidence)) {
+    const severity = parseIntegerOrNaN(severityText);
+    const confidence = parseIntegerOrNaN(confidenceText);
+    if (
+      message !== undefined &&
+      isSeverity(severity) &&
+      isConfidence(confidence)
+    ) {
       const lines = source.slice(match.index, match.end).split('\n');
       const last = lines.at(-1) ?? '';
       out.push({

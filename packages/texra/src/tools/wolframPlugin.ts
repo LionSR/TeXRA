@@ -18,15 +18,10 @@ export const wolfram: TexraPlugin = texraPlugin({
       : '',
   // Interruption reaches the spawned `wolframscript -version`, so an
   // interrupted dashboard refresh kills the probe instead of abandoning it.
-  availability: {
-    check: () =>
-      Effect.map(
-        probeCommand('wolframscript', ['-version']),
-        ({ installed: available }) => ({
-          available,
-        }),
-      ),
-  },
+  availability: Effect.map(
+    probeCommand('wolframscript', ['-version']),
+    ({ installed: available }) => ({ available }),
+  ),
   dashboard: {
     name: 'Wolfram Language',
     description:

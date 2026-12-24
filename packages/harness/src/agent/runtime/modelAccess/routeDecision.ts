@@ -87,7 +87,7 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
  * the run's next model boundary will decide it, as a sentence; null when it
  * can. A route that would serve the model from another backend, or a
  * reasoning request the route cannot carry (`@none` on a model that always
- * thinks), is refused here, not by that bind inside the loop.
+ * thinks), is refused as it is asked, before that bind.
  */
 export const acceptSwitch = Effect.fn('acceptSwitch')(
   function* (

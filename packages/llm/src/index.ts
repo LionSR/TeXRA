@@ -1,6 +1,7 @@
 /**
  * Browser-safe entry of `@texra-ai/llm`: the turn contract, model and provider
- * catalogs, route decisions, reasoning selection, turn cost, and `ModelError`.
+ * catalogs, route decisions, reasoning selection, turn cost, a plan's
+ * reported usage, and `ModelError`.
  *
  * > **Guide:** Read [Models](/api/model-layer) for how
  * > catalog selection, route resolution, `prepareTurn` / `streamTurn`, and
@@ -168,4 +169,9 @@ export type {
   ReasoningRequest,
 } from './models/reasoningChoice.js';
 export { listCost, turnCost } from './models/turnCost.js';
+export { PlanUsageSchema } from './providers/planUsageSchema.js';
+export type {
+  PlanUsage,
+  PlanUsageWindow,
+} from './providers/planUsageSchema.js';
 export { chatgptPlanName } from './oauth/chatgpt/chatgptPlanName.js';

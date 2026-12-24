@@ -16,7 +16,7 @@
  *      are unavailable is withheld; so is one whose plugin is off (not
  *      pinned).
  *   2. The injected tools not already declared, under the same gates: the
- *      plugins' (`injectedWhen`), and every tool of an installed plugin (its
+ *      plugins' (`injected`), and every tool of an installed plugin (its
  *      MCP servers'), which the plugin's enablement offers every top-level
  *      tool-use run but a plugin agent that names its tools. The script-only
  *      functions (`scriptGlobal.withScript`, `self()`) come with `script`,
@@ -35,21 +35,20 @@
  * edge (`resolveBypass`).
  *
  * The plugins the probe found missing are returned (`unavailable`), so the
- * step withholds their programs and prompt sections with their tools: this
- * module is the one reader of the probe's results for a run.
+ * step withholds their programs and prompt sections with their tools.
  *
  * Disabled and unavailable plugins and capabilities the host does not serve
  * are withheld silently: a launch declares every tool it could use, and the
  * plugin list says which plugins are not available and why.
  */
 
-import { Context, Effect, Iterable, Result, SubscriptionRef } from 'effect';
+import { Context, Effect } from 'effect';
 
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { ITool } from '@tools/core/ToolTypes';
 import { mcpPluginId } from '@common/plugins/mcpServers';
 import { isInstalledPluginId } from '@common/plugins/pluginTrust';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   isMcpServerWildcard,
   mcpServerOfToolName,
@@ -60,13 +59,12 @@ import {
   sameIdentity,
   type OfferedTool,
 } from '@shared/schemas';
-import { Settings } from '@shared/config/settings';
 import {
   toolEntry,
   type HeldPlugins,
   type ToolEntry,
 } from '@tools/catalogEntries';
-import { ToolAvailability } from '@tools/toolAvailabilityService';
+import { ToolAvailability } from '@tools/toolAvailability';
 import { ToolRegistry } from '@tools/toolTable';
 
 /** Whether `tool` may ask a person, so a run nobody can ask withholds it. */
@@ -125,27 +123,9 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   const roots = yield* SessionRoots;
   const warnings: string[] = [];
   const injected = input.injectTools
-    ? yield* Effect.filterMapEffect(
-        Iterable.flatMap(table.entries.values(), ({ injectedWhen }) =>
-          Object.entries(injectedWhen ?? {}),
-        ),
-        Effect.fnUntraced(function* ([name, setting]) {
-          return setting === true || (yield* Settings.get(roots, setting))
-            ? Result.succeed(name)
-            : Result.failVoid;
-        }),
-      )
+    ? [...table.entries.values()].flatMap((plugin) => plugin.injected ?? [])
     : [];
-  // A plugin whose dependency the workspace's last probe found missing is
-  // off. Before any probe has answered for the workspace, nothing is
-  // withheld on its account.
-  const probed =
-    (yield* SubscriptionRef.get((yield* ToolAvailability).results)).get(
-      roots.workspace,
-    ) ?? [];
-  const probedOff = new Set(
-    probed.flatMap(({ id, status }) => (status === 'not-found' ? [id] : [])),
-  );
+  const missing = yield* ToolAvailability.missing(roots.workspace);
   // A step can declare many tools of one server. Index the enabled names
   // once, in catalog order. An installed plugin can own several servers,
   // while each configured server has its own plugin id.
@@ -162,7 +142,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     else groups.set(key, new Set([name]));
   };
   for (const [name, { plugin, tool }] of catalog) {
-    if (probedOff.has(plugin)) continue;
+    if (missing.has(plugin)) continue;
     if (tool.scriptGlobal?.withScript === true) scriptOnly.add(name);
     if (isInstalledPluginId(plugin)) {
       if (input.injectInstalled) injected.push(name);
@@ -193,7 +173,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
       );
       return [];
     }
-    const failure = input.held.loaded.get(id);
+    const failure = input.held.loaded.get(id)?.failure;
     if (failure !== undefined) {
       reportServer(server, `${failure}; its tools are not offered.`);
       return [];
@@ -223,7 +203,7 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     }
     const { tool, plugin } = entry;
     // Before the approval check: a plugin that is not here needs no approval.
-    if (probedOff.has(plugin)) return;
+    if (missing.has(plugin)) return;
     if (
       tool.hostCapability !== undefined &&
       !input.hostCapabilities.has(tool.hostCapability)
@@ -293,6 +273,6 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     withheldForApproval,
     // What else a step takes from a plugin (its programs, its prompt
     // section) is withheld with its tools.
-    unavailable: probedOff,
+    unavailable: missing,
   };
 });

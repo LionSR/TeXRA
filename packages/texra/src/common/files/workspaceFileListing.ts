@@ -16,7 +16,7 @@ import { normalizeFilePath } from '@texra-ai/worldline/schemas';
 import {
   listedEntryGone,
   meansAbsent,
-  readDirectoryTypedTolerant,
+  readDirectoryTyped,
 } from '@texra-ai/worldline/node';
 import {
   passesFileFilters,
@@ -59,7 +59,7 @@ function workspacePaths(
   const visit = (
     directory: string,
     relative: string,
-    read: ReturnType<typeof readDirectoryTypedTolerant>,
+    read: ReturnType<typeof readDirectoryTyped>,
   ): Paths =>
     Stream.unwrap(
       Effect.map(read, (entries) => {
@@ -76,7 +76,7 @@ function workspacePaths(
             if (!shouldVisitDirectory(path, filters)) continue;
             const child = join(directory, name);
             children.push(
-              visit(child, path, readDirectoryTypedTolerant(child)).pipe(
+              visit(child, path, readDirectoryTyped(child)).pipe(
                 Stream.catchIf(meansAbsent, () => Stream.empty),
               ),
             );
@@ -105,7 +105,7 @@ function workspacePaths(
           : Stream.concat(paths, Stream.mergeAll(children, { concurrency: 8 }));
       }),
     );
-  return visit(root, '', readDirectoryTypedTolerant(root));
+  return visit(root, '', readDirectoryTyped(root));
 }
 
 /** Paths a file picker, label search or formatter accepts, relative to the root. */

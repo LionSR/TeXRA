@@ -7,7 +7,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 
 export interface ResponsesRequest {
   readonly model: string;
@@ -19,14 +18,28 @@ export interface ResponsesRequest {
   }[];
 }
 
-/** What the endpoint answers: text, or one call of the `script` tool. */
-type Answer = string | { readonly title: string; readonly code: string };
+/** A request the endpoint refuses, as a provider does: its status, the
+ *  `error` of its body, and how many seconds it asks the client to wait. */
+export class ProviderFailure {
+  readonly status: number;
+  readonly error: object;
+  readonly retryAfter: number | undefined;
+  constructor(status: number, error: object, retryAfter?: number) {
+    this.status = status;
+    this.error = error;
+    this.retryAfter = retryAfter;
+  }
+}
+
+/** What the endpoint answers with: text, or one call of the `script` tool. */
+type Reply = string | { readonly title: string; readonly code: string };
+type Answer = Reply | ProviderFailure;
 
 /** The reply stream of the Responses API for one answer. */
 function responseStream(
   id: number,
   model: string,
-  answer: Answer,
+  answer: Reply,
   usage: object | null,
 ): string {
   const item =
@@ -87,12 +100,18 @@ export async function serveModel(
     const body: ResponsesRequest = JSON.parse(
       Buffer.concat(chunks).toString('utf8'),
     );
-    const stream = responseStream(
-      ++served,
-      body.model,
-      await answer(body),
-      usage,
-    );
+    const answered = await answer(body);
+    if (answered instanceof ProviderFailure) {
+      const { status, error, retryAfter } = answered;
+      reply
+        .writeHead(status, {
+          'content-type': 'application/json',
+          ...(retryAfter !== undefined && { 'retry-after': `${retryAfter}` }),
+        })
+        .end(JSON.stringify({ error }));
+      return;
+    }
+    const stream = responseStream(++served, body.model, answered, usage);
     reply.writeHead(200, { 'content-type': 'text/event-stream' }).end(stream);
   });
   server.listen(0, '127.0.0.1');
@@ -102,18 +121,15 @@ export async function serveModel(
   return { server, url: `http://127.0.0.1:${port}` };
 }
 
-/** Send the profile's DeepSeek requests to `url`. Its database exists once a
- *  project is remembered in it. */
+/** Send the profile's DeepSeek requests to `url`: the endpoint a person sets,
+ *  in their own config file. */
 export function useModelAt(url: string, dataRoot: string): void {
-  const store = new DatabaseSync(
-    join(dataRoot, 'v1', 'global-storage', 'texra.db'),
+  const global = join(dataRoot, 'v1', 'global-storage');
+  mkdirSync(global, { recursive: true });
+  writeFileSync(
+    join(global, 'config.json'),
+    JSON.stringify({ 'texra.endpoint.deepseek.openai-responses': url }),
   );
-  store
-    .prepare(
-      "INSERT INTO current_value (family, key, value, at) VALUES ('app-state', 'texra.endpoint.deepseek.openai-responses', ?, 0)",
-    )
-    .run(JSON.stringify(url));
-  store.close();
   // A saved key: the service resumes an agent for its messages with it.
   const secrets = join(dataRoot, 'secrets');
   mkdirSync(secrets, { recursive: true, mode: 0o700 });

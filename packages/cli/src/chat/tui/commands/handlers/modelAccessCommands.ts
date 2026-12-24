@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
 import { loadCliDetailedAccountStatusLines } from '@cli/chat/tui/apiStatus';
 import { type CliModelAccessSelection } from '@cli/runtime/models/modelAccessRoute';
@@ -30,7 +30,7 @@ export const applyCliModelAccessSelection = Effect.fn(
 ) {
   output.appendOutcome(
     yield* updateCliModelAccess(
-      context.stores,
+      context.cliContext.config,
       context.cliContext,
       selection,
       output.writeProgress,
@@ -40,8 +40,8 @@ export const applyCliModelAccessSelection = Effect.fn(
 
 /** `/login status`: every sign-in, route preference, and quota in one list. */
 export const showCliAccountStatus = Effect.fn('showCliAccountStatus')(
-  function* (stores: SettingsStores) {
-    const lines = yield* loadCliDetailedAccountStatusLines(stores);
+  function* (config: ConfigProvider) {
+    const lines = yield* loadCliDetailedAccountStatusLines(config);
     transcriptSlashCommandOutput.appendOutcome(lines.join('\n'));
   },
 );

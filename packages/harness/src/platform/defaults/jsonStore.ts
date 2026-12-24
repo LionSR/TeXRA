@@ -75,21 +75,20 @@ const readJsonRecord = (filePath: string) =>
 
 /**
  * Persist one mutation as a read-modify-write: prepare the directory, re-read
- * the file (falling back to `missingFallback` when it is gone), apply the
- * mutation, and write the result atomically.
+ * the file (a missing one is empty), apply the mutation, and write the result
+ * atomically.
  */
 const flush = Effect.fn('JsonStore.flush')(function* (
   filePath: string,
   key: string,
   value: unknown,
-  missingFallback: JsonRecord,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs
     .makeDirectory(path.dirname(filePath), { recursive: true })
     .pipe(Effect.mapError(storageError));
-  const record = (yield* readJsonRecord(filePath)) ?? { ...missingFallback };
+  const record = (yield* readJsonRecord(filePath)) ?? {};
   if (value === undefined) {
     delete record[key];
   } else {
@@ -219,41 +218,15 @@ export class JsonStore {
   }
 
   /**
-   * Commit one mutation: take the file's write lane (`withFileWriteLane`,
+   * Commit one mutation under the file's write lane (`withFileWriteLane`,
    * shared with every other writer of the file: another `JsonStore` on it,
-   * an approved edit, an editor's save), flush it, and only once the flush
-   * has succeeded apply it to this instance's record — a failed flush (e.g.
-   * a store opened over an unreadable file, {@link JsonStore.unreadable})
-   * leaves `get` serving what it served before, never a value that did not
-   * reach disk. Because the lane serializes every commit on the file, no
-   * later `set` can apply between this one's flush and its in-memory apply,
-   * so there is nothing to roll back and no ordering to reconcile; a failed
-   * flush doesn't stop the lane from running subsequent commits.
-   *
-   * Waiting for the lane is interruptible, the commit behind it is not — and
-   * the in-memory mutation is the tail of that commit, not part of the wait.
-   * A writer cancelled while queued leaves the record and the file exactly as it found
-   * them; one that has entered the lane runs its read-modify-write to
-   * completion rather than leaving the file holding a record it read before
-   * another writer's mutation, or leaving this instance serving a value that
-   * never reached disk — the store outlives the fiber that wrote through it,
-   * so a mutation applied ahead of the wait would survive a cancellation that
-   * wrote nothing and read as committed until the process restarts. There is
-   * one mutator: removal uses `set(key, undefined)` in this same region.
+   * an approved edit, an editor's save). Reads then follow the file, so a
+   * failed write leaves `get` serving what the file still holds. Waiting for
+   * the lane is interruptible, the read-modify-write behind it is not.
+   * Removal is `set(key, undefined)`.
    */
   set(key: string, value: unknown): Effect.Effect<void, JsonFileFailed> {
-    return Effect.suspend(() =>
-      flush(this.filePath, key, value, this.snapshot()),
-    ).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          if (value === undefined) {
-            delete this.data[key];
-          } else {
-            this.data[key] = value;
-          }
-        }),
-      ),
+    return flush(this.filePath, key, value).pipe(
       Effect.uninterruptible,
       withFileWriteLane(this.filePath),
       Effect.provide(nodeFileServices),

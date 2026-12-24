@@ -85,19 +85,14 @@ export function createFakeHost(
   options: FakePlatformOptions = {},
   overrides: FakeHostOverrides = {},
 ): HostRecord {
-  const { config, workspaceState, globalState, secrets, ...platformOverrides } =
-    overrides;
+  const { config, secrets, ...platformOverrides } = overrides;
   const root = makeHostRoot();
   return {
     root,
     path: (...segments) => path.join(root, ...segments),
     app: options.app ?? HARNESS_APP,
     platform: createFakePlatform(root, options, platformOverrides),
-    roots: createFakeWorkspaceRoots(
-      options,
-      { config, workspaceState, globalState },
-      root,
-    ),
+    roots: createFakeWorkspaceRoots(options, { config }, root),
     secrets: secrets ?? new FakeSecrets(options.secrets),
   };
 }

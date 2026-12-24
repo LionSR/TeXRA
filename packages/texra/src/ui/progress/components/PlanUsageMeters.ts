@@ -16,22 +16,19 @@ import '@awesome.me/webawesome/dist/components/popover/popover.js';
 
 // Local imports
 import { PLAN_ROUTES } from '@texra-ai/llm';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { planCompactName } from '@ui/copy/modelAccess';
 import {
   PLAN_USAGE,
   currentUsageWindows,
-  formatSubscriptionUsageReset,
   formatSubscriptionUsageUpdated,
   limitingUsageWindow,
   planUsageName,
   subscriptionQuotaTone,
   subscriptionQuotaPercent,
-  subscriptionQuotaUsed,
   subscriptionUsageUnavailable,
-  subscriptionUsageWindowLabel,
 } from '@ui/copy/subscriptionUsage';
 import { TexraElement } from '@ui/litBase';
 import { TickerController } from '@ui/litControllers/TickerController';
@@ -40,7 +37,12 @@ import { popoverPanelStyles } from '@ui/styles/popoverPanelStyles';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { buttonResetDeclarations } from '@ui/styles/controlStyles';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
-import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
+import {
+  quotaBarStyles,
+  renderMeterBar,
+  renderUsageWindows,
+  usageWindowStyles,
+} from '@ui/wa/quotaBar';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 @customElement('plan-usage-meters')
@@ -50,6 +52,7 @@ export class PlanUsageMeters extends TexraElement {
     toneStyles,
     popoverPanelStyles,
     quotaBarStyles,
+    usageWindowStyles,
     css`
       :host {
         --popover-panel-width: 24rem;
@@ -107,19 +110,6 @@ export class PlanUsageMeters extends TexraElement {
         font-weight: var(--font-weight-medium);
         margin-inline-end: auto;
       }
-      .window {
-        display: grid;
-        grid-template-columns: 4.5rem minmax(0, 1fr) auto;
-        align-items: center;
-        column-gap: var(--wa-space-xs);
-        font-variant-numeric: tabular-nums;
-      }
-      .window-reset {
-        grid-column: 2 / -1;
-      }
-      .window-used {
-        color: var(--tone-color, inherit);
-      }
     `,
   ];
 
@@ -133,9 +123,11 @@ export class PlanUsageMeters extends TexraElement {
     this.dispatchEvent(SessionUiEvents.host({ kind: 'refreshUsage', force }));
   }
 
-  private renderChip(usage: PlanUsage): TemplateResult {
+  private renderChip(usage: PlanUsage, now: number): TemplateResult {
     const window =
-      'unknown' in usage ? undefined : limitingUsageWindow(usage.windows);
+      'unknown' in usage
+        ? undefined
+        : limitingUsageWindow(currentUsageWindows(usage, now));
     const mark = makerIcon(PLAN_ROUTES[usage.plan].provider);
     const name = html`${mark ? waIcon(mark) : nothing}${planCompactName(usage.plan)}`;
     if (window === undefined) return html`<span class="chip">${name}</span>`;
@@ -164,31 +156,15 @@ export class PlanUsageMeters extends TexraElement {
           ? html`<span class="caption"
               >${subscriptionUsageUnavailable(usage.unknown)}</span
             >`
-          : usage.windows.map((window) => {
-              const tone = subscriptionQuotaTone(window);
-              const toneClass = tone === undefined ? '' : `tone-${tone}`;
-              const reset = formatSubscriptionUsageReset(window.resetAt, now);
-              return html`<div class="window ${toneClass}">
-                <span>${subscriptionUsageWindowLabel(window)}</span>
-                ${renderMeterBar(window.percentUsed, tone, PLAN_USAGE.windowOf(planUsageName(usage), subscriptionUsageWindowLabel(window)))}
-                <span class="window-used"
-                  >${subscriptionQuotaUsed(window)}</span
-                >
-                ${reset ? html`<span class="window-reset caption">${reset}</span>` : nothing}
-              </div>`;
-            })
+          : renderUsageWindows(usage, now)
       }
     </section>`;
   }
 
   override render(): TemplateResult | typeof nothing {
-    const now = this.ticker.now;
-    const usage = this.usage.map((plan): PlanUsage =>
-      'unknown' in plan
-        ? plan
-        : { ...plan, windows: currentUsageWindows(plan, now) },
-    );
+    const { usage } = this;
     if (usage.length === 0) return nothing;
+    const { now } = this.ticker;
     return html`
       <button
         id="plan-usage"
@@ -196,7 +172,7 @@ export class PlanUsageMeters extends TexraElement {
         class="chips focus-ring-inset"
         aria-label=${PLAN_USAGE.title}
       >
-        ${usage.map((plan) => this.renderChip(plan))}
+        ${usage.map((plan) => this.renderChip(plan, now))}
       </button>
       <wa-popover
         for="plan-usage"

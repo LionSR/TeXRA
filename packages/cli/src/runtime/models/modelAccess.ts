@@ -8,7 +8,7 @@ import type {
   RunModelCandidate,
   RunModelDecision,
 } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
 import {
   isModelOptionData,
@@ -41,7 +41,7 @@ interface CliRunnableModelResolution {
 }
 
 interface CliRunnableModelOptions {
-  readonly stores: SettingsStores;
+  readonly config: ConfigProvider;
   /** What to do about a model that cannot run, as one sentence, on a surface
    *  with its own way to add a key. With no model at all, the shell's
    *  `texra setup` stands in for it. */
@@ -145,7 +145,7 @@ export const selectCliRunnableModel = Effect.fn('selectCliRunnableModel')(
       return [{ ...candidate, model }];
     });
     const { decision, rows, runnable } = yield* chooseLaunchModel(
-      options.stores,
+      options.config,
       resolved,
     );
     const unavailable = (model: string) =>

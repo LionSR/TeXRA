@@ -4,6 +4,8 @@
 // close is the window's teardown, awaited by whoever closes it (see
 // `desktopWindows.ts`). Finalizers run in the reverse of their registration.
 
+import { existsSync } from 'node:fs';
+
 import {
   Effect,
   FiberHandle,
@@ -18,6 +20,7 @@ import { app, Menu } from 'electron';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
+import { pdfOfFrame } from '../shared/appScheme.js';
 import {
   DESKTOP_PROJECT_COMMANDS,
   type DesktopDrainProgress,
@@ -93,8 +96,8 @@ interface DesktopWindowOptions {
   readonly draining: SubscriptionRef.SubscriptionRef<DesktopDrainProgress>;
   /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
-  /** Where this build's preload script and renderer page are. */
-  readonly layout: Pick<DesktopLayout, 'preload' | 'rendererPage'>;
+  /** This build's preload script. */
+  readonly preload: DesktopLayout['preload'];
   /** The process runtime the composition root built. Every Effect this window
    *  runs runs on it. */
   readonly runtime: TexraProcessRuntime;
@@ -103,10 +106,9 @@ interface DesktopWindowOptions {
 /** The one field every session message carries: which project it names. */
 const SessionMessageEnvelopeSchema = Schema.Struct({ session: Schema.String });
 
-/** Chromium's net error codes for a load a newer one replaced, which is not a
- *  failure, and for a `file:` URL that names nothing. */
+/** Chromium's net error code for a load a newer one replaced, which is not a
+ *  failure. */
 const CHROMIUM_ERR_ABORTED = -3;
-const CHROMIUM_ERR_FILE_NOT_FOUND = -6;
 
 /**
  * The window exists and its page loads before the projects are open: the
@@ -123,7 +125,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const logFollowing = yield* FiberHandle.make<void>();
   const window = yield* openDesktopBrowserWindow({
     title: NATIVE_WINDOW_TITLE.brand,
-    preload: options.layout.preload,
+    preload: options.preload,
   });
   // What the page posted before the surfaces below existed, in order; unset
   // once they do. The routes and bindings a message is handed to are read
@@ -200,7 +202,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       Effect.sync(postStartup),
     ),
   );
-  loadDesktopWindow(window, options.layout.rendererPage);
+  loadDesktopWindow(window);
 
   const projects = yield* options.projects;
   // Closed while the projects opened: nothing is left to wire.
@@ -278,14 +280,18 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
 
   /** A document reload destroys its request correlations (an open prompt
    *  answers undefined) and recording ownership: new ports, same sessions. */
-  const resetForNewDocument = projects.withSelection(
-    Effect.gen(function* () {
-      pageAskedForProjects = false;
-      yield* prompts.reset;
-      yield* bindings.releaseAll;
-      yield* projects.replay(bindings.bind);
-      yield* surface.attach(projects.state.active);
-    }),
+  const resetForNewDocument = Effect.andThen(
+    // First: a project being closed holds the selection while it asks the
+    // old document, which can no longer answer.
+    prompts.reset,
+    projects.withSelection(
+      Effect.gen(function* () {
+        pageAskedForProjects = false;
+        yield* bindings.releaseAll;
+        yield* projects.replay(bindings.bind);
+        yield* surface.attach(projects.state.active);
+      }),
+    ),
   );
 
   // Which binding answers a renderer message is read on this lane. A reload's
@@ -295,21 +301,20 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const routing = Semaphore.makeUnsafe(1).withPermit;
 
   // A PDF tab is a frame of this window, and a frame that cannot load tells
-  // only the main process. A failure of any other frame does not decode as
-  // a PDF's and is left to the frame.
+  // only the main process. A failure of any other frame is left to it.
   window.webContents.on(
     'did-fail-load',
     (_event, errorCode, errorDescription, url, isMainFrame) => {
-      if (isMainFrame || errorCode === CHROMIUM_ERR_ABORTED) return;
+      const pdfUrl = pdfOfFrame(url);
+      if (isMainFrame || errorCode === CHROMIUM_ERR_ABORTED || !pdfUrl) return;
       const failed = Schema.decodeUnknownResult(
         DesktopPdfLoadFailedMessageSchema,
       )({
         command: DESKTOP_PDF_COMMANDS.LOAD_FAILED,
-        pdfUrl: url,
-        reason:
-          errorCode === CHROMIUM_ERR_FILE_NOT_FOUND
-            ? 'The file is no longer on disk. Build the document again to reload it.'
-            : `The viewer reported ${errorDescription}.`,
+        pdfUrl,
+        reason: existsSync(new URL(pdfUrl))
+          ? `The viewer reported ${errorDescription}.`
+          : 'The file is no longer on disk. Build the document again to reload it.',
       });
       if (Result.isSuccess(failed)) host.post(failed.success);
     },
@@ -361,8 +366,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     [DESKTOP_PROJECT_COMMANDS.OPEN_BOT]: () => navigation.openBot,
     [DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT]: ({ key }) =>
       navigation.select(key),
-    [DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT]: ({ key, hasUnsavedChanges }) =>
-      navigation.close(key, hasUnsavedChanges),
+    [DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT]: ({ key }) =>
+      navigation.close(key),
     // The renderer names a folder, so only one the recent list holds opens:
     // a stale or forged root is dropped, never opened.
     [DESKTOP_PROJECT_COMMANDS.OPEN_RECENT]: ({ root }) =>

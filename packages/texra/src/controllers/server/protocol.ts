@@ -9,7 +9,8 @@
  * class its handler failed with.
  *
  * - `service.hello`: the handshake; a client compares `protocol` (the
- *   digest of the procedure shapes and project store format, {@link PROTOCOL})
+ *   digest of the procedure shapes and project store format,
+ *   {@link protocolDigest})
  *   with its own.
  * - `service.stop`: stop now (`drain: false`), or stop taking new work and
  *   exit once the running tasks end (`drain: true`, the upgrade path).
@@ -27,8 +28,6 @@
  * - `host.attach` / `host.focus` / `host.answer`: a window offering its host
  *   capabilities to its project's tasks, which the service calls over the
  *   attachment's stream and the window answers (see `hostCalls.ts`).
- * - `state.get` / `state.set`: the project's state store, which a window
- *   reads and writes here rather than opening the project's store itself.
  * - `file.write`: a window's write of a project file on a person's word
  *   (the editor's save, the accept of a task's output), which the service
  *   runs so it takes the write lane its tasks' edits take.
@@ -72,6 +71,7 @@ import {
   SessionViewInputSchema,
 } from '@texra-ai/worldline/transcript';
 import { Internal } from '@texra/shared/session/bridgeErrors';
+import { RelayedViewInputSchema } from '@texra/shared/session/sessionFrames';
 import { ExpectedFileSchema } from '@texra/controllers/session/projectFileWrite';
 import {
   HostCapabilitySchema,
@@ -99,7 +99,7 @@ export const WATCH_END_DEADLINE = '5 seconds';
 
 /** What `service.hello` and `texra service status` report. */
 export const ServiceInfoSchema = Schema.Struct({
-  /** The protocol the service speaks: {@link PROTOCOL}'s digest. */
+  /** The protocol the service speaks: {@link protocolDigest}. */
   protocol: Schema.NonEmptyString,
   /** The build that is serving: the package version. */
   version: Schema.String,
@@ -148,9 +148,8 @@ export const HISTORY_REPLACED =
 /** Why the service could not answer about a task for a reason of its own:
  *  it is shutting down, could not open the project, or its store refused a
  *  read or a write (a `task.start`/`task.resume` that reached no run, a
- *  watch, a listing, a deletion, a run's records, or the project's
- *  state). The service shows it nowhere: the window that asked presents
- *  it. */
+ *  watch, a listing, a deletion or a run's records). The service shows it
+ *  nowhere: the window that asked presents it. */
 export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
   message: Schema.String,
 }) {}
@@ -170,13 +169,6 @@ const TaskResumeFailed = Schema.Union([
   ...TaskStartFailed.members,
   ResumeRefused,
 ]);
-
-/** State keys' stored values, by key: a key's `value` absent when it is
- *  unset. */
-const StoredStatesSchema = Schema.Record(
-  Schema.String,
-  Schema.Struct({ value: Schema.optional(Schema.Json) }),
-);
 
 /** The project a call addresses: its folder, as the client spells it. */
 const workspace = Schema.String;
@@ -224,7 +216,7 @@ export const TexraRpcs = RpcGroup.make(
   Rpc.make('task.watch', {
     // `workspace` names the project.
     payload: { workspace, subscribe: SessionSubscriptionSchema },
-    success: SessionViewInputSchema,
+    success: RelayedViewInputSchema,
     error: TaskFailed,
     stream: true,
   }),
@@ -300,24 +292,6 @@ export const TexraRpcs = RpcGroup.make(
     error: TaskFailed,
     stream: true,
   }),
-  /** Keys of the project's state store, as they are stored now. */
-  Rpc.make('state.get', {
-    payload: { workspace, keys: Schema.Array(Schema.String) },
-    success: StoredStatesSchema,
-    error: TaskFailed,
-  }),
-  /** Store `next` under keys of the project's state store in one step (an
-   *  absent value clears its key); with `ifCurrent`, only while the stored
-   *  values are still those. Answers whether it was written. */
-  Rpc.make('state.set', {
-    payload: {
-      workspace,
-      next: StoredStatesSchema,
-      ifCurrent: Schema.NullOr(StoredStatesSchema),
-    },
-    success: Schema.Boolean,
-    error: TaskFailed,
-  }),
   /** `writeFileIfUnchanged` in the service: write the file at the absolute
    *  `path` while it is as `expected`. Answers whether it was written. The
    *  service is not a containment boundary: it runs as the user whose
@@ -358,39 +332,42 @@ const shapeOf = (rpc: Rpc.AnyWithProps): string => {
   return digest12(schemas.map((schema) => Schema.toJsonSchemaDocument(schema)));
 };
 
-/** Every procedure's shape: the service's, and the ones a window serves
- *  it over `host.attach` and `host.answer` (`window.<tag>`), whose messages
- *  those two carry as JSON. */
-const shapes: Readonly<Record<string, string>> = Object.freeze(
+/** Every procedure's shape by name: the service's, and the ones a window
+ *  serves it over `host.attach` and `host.answer` (`window.<tag>`), whose
+ *  messages those two carry as JSON. */
+export const procedureShapes = (): Readonly<Record<string, string>> =>
   Object.fromEntries([
-    ...[...TexraRpcs.requests].map(([tag, rpc]) => [tag, shapeOf(rpc)]),
-    ...[...WindowRpcs.requests].map(([tag, rpc]) => [
-      `window.${tag}`,
-      shapeOf(rpc),
-    ]),
-  ]),
-);
+    ...[...TexraRpcs.requests].map(
+      ([tag, rpc]) => [tag, shapeOf(rpc)] as const,
+    ),
+    ...[...WindowRpcs.requests].map(
+      ([tag, rpc]) => [`window.${tag}`, shapeOf(rpc)] as const,
+    ),
+  ]);
+
+let digest: string | undefined;
 
 /**
- * The protocol's identity: `shapes`, each procedure's shape as the module
- * loads, and `digest`, the digest of the shapes and the project store format.
- * A client and a service
+ * The protocol's identity: the digest of {@link procedureShapes}, the view
+ * inputs `task.watch` relays unread and the project store format. A client
+ * and a service
  * with one digest speak the same protocol; with two, the newer build
  * retires the older (`isOlder`, `client.ts`), and a build that is neither
  * (a development build) restarts the service. `service.hello` and
  * `service.stop` keep their shapes across versions, so an older client can
  * still stop a newer service (`protocolStability.vitest.ts` pins them).
+ *
+ * Computed by the first hello, not at import: it walks every schema of the
+ * protocol, and most commands never reach the service.
  */
-export const PROTOCOL: {
-  readonly digest: string;
-  readonly shapes: Readonly<Record<string, string>>;
-} = Object.freeze({
-  // A service that understands the RPCs but writes a different project
-  // history must finish its tasks before the new host attaches.
-  digest: digest12([
+export const protocolDigest = (): string =>
+  (digest ??= digest12([
+    // A service that understands the RPCs but writes a different project
+    // history must finish its tasks before the new host attaches.
     PROJECT_STORE_FORMAT,
+    Schema.toJsonSchemaDocument(SessionViewInputSchema),
     // Code-unit order: the two ends of a link may run under different locales.
-    Object.entries(shapes).toSorted(([a], [b]) => Order.String(a, b)),
-  ]),
-  shapes,
-});
+    Object.entries(procedureShapes()).toSorted(([a], [b]) =>
+      Order.String(a, b),
+    ),
+  ]));

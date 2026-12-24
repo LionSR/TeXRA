@@ -1,13 +1,12 @@
 /**
- * The one decision of which route serves a model's next request. The picker,
- * the run binding and the run's backend all read {@link decideModelRoute}
- * over the same {@link RouteFacts}, and carry the decided {@link ModelRoute}
- * instead of re-asking any of its questions.
+ * The one decision of which route serves a model's next request. A model
+ * picker and a binding both read {@link decideModelRoute} over the same
+ * {@link RouteFacts}, and carry the decided {@link ModelRoute} instead of
+ * re-asking any of its questions.
  *
- * The decision is pure. The host reads its facts once (its settings, its
- * secret store); the per-call facts (a resumed conversation's format) are the
- * caller's. Precedence: the ChatGPT and Grok subscriptions, then the direct
- * provider key, which may pay through Kimi Code or the GLM Coding Plan.
+ * The decision is pure: every fact it reads is the caller's. Precedence: the
+ * ChatGPT and Grok subscriptions, then the direct provider key, which may pay
+ * through Kimi Code or the GLM Coding Plan.
  *
  * The decision names the route's endpoint too, as an explicit URL: the
  * package binds a model to a stated deployment, never an SDK default. A
@@ -125,8 +124,8 @@ export function isCodexModel(config: ModelConfig): boolean {
   return config.provider === ModelProvider.OPENAI;
 }
 
-/** Whether the Claude Code CLI runs `config` for TeXRA: an Anthropic model
- *  TeXRA serves. The Claude Code CLI's model choices are these. */
+/** Whether the Claude Code CLI runs `config`: every Anthropic model. The
+ *  Claude Code CLI's model choices are these. */
 export function isClaudeCodeModel(config: ModelConfig): boolean {
   return config.provider === ModelProvider.ANTHROPIC;
 }
@@ -192,7 +191,7 @@ export function ownKeyRoute(
  * all off or ineligible takes its own key.
  */
 const PLAN_DECISIONS = Object.freeze({
-  // Pro requires a key. On a ChatGPT plan the agent manages persistence.
+  // Pro requires a key. On a ChatGPT plan the caller manages persistence.
   'chatgpt-subscription': (config, facts) =>
     facts.plans.includes('chatgpt-subscription') &&
     facts.mode !== 'pro' &&

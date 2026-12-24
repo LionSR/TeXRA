@@ -45,4 +45,4 @@ export const makerIcon = (provider: string): IconName | undefined =>
 /** The mark of a model's maker: a reference names its provider before its
  *  slash, a registered model's and an external agent's own alike. */
 export const modelMakerIcon = (model: string): IconName | undefined =>
-  makerIcon(model.split('/', 1)[0]);
+  makerIcon(model.replace(/\/.*/s, ''));

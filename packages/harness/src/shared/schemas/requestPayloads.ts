@@ -15,7 +15,9 @@ import { NonNegativeIntSchema } from './nonNegativeInt';
  *  original and proposed text with their diff) is what `request.preview`
  *  answers while the request waits. */
 export const ToolEditRequestSchema = Schema.Struct({
+  /** The file's absolute path. */
   path: Schema.String,
+  /** The path as a surface shows it: relative inside the workspace folder. */
   relativePath: Schema.String,
   sourceTool: Schema.String,
   lineChanges: LineChangesSchema,
@@ -57,6 +59,16 @@ export const BashRequestSchema = Schema.Struct({
 });
 /** A request to approve one shell command. */
 export type BashRequest = typeof BashRequestSchema.Type;
+
+export const ToolCallRequestSchema = Schema.Struct({
+  tool: Schema.String,
+  /** The call's input as the tool reads it. A message to another project's
+   *  run also says which task and project its run id names. */
+  input: Schema.Json,
+});
+/** A request to approve one call of a tool that is not the shell: an app's
+ *  own, an MCP server's, or a plugin's. */
+export type ToolCallRequest = typeof ToolCallRequestSchema.Type;
 
 /**
  * A run asks a person to trust an installed plugin as it is now, and load

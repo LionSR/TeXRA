@@ -15,11 +15,7 @@
 import { Effect, Layer, Option, type Scope, Stream } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import {
-  runViewOf,
-  transcriptOf,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { transcriptOf } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -69,15 +65,6 @@ const inSession = <A, E>(
     ),
   );
 
-/** The view once the run waits for input with `turn` turns behind it. */
-const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
-  Stream.runHead(
-    Stream.filter(session.view.listingsFor([runId]), (view) => {
-      const run = runViewOf(view, runId);
-      return run?.standing.kind === 'waiting' && (run.turn ?? 0) >= turn;
-    }),
-  ).pipe(Effect.map(Option.getOrThrow), Effect.timeout('10 seconds'));
-
 /** A request's messages as the model reads them, without the cache
  *  markers a request places on its newest blocks. */
 const sentMessages = (request: Readonly<Record<string, unknown>>) =>
@@ -96,7 +83,7 @@ const runId = await inSession((session) =>
       interactive: true,
     });
     yield* session.view.subscribe([run.runId]);
-    yield* waitsAtTurn(session, run.runId, 1);
+    yield* session.view.rest(run.runId);
     yield* session.drained;
     return run.runId;
   }),
@@ -146,7 +133,7 @@ await inSession((session) =>
       runId,
       text: 'Which were they?',
     });
-    yield* waitsAtTurn(session, runId, 2);
+    yield* session.view.rest(runId);
     yield* session.drained;
     const resumed = requests[3];
     if (resumed === undefined)

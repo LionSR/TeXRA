@@ -34,6 +34,7 @@ const RELEASES: Readonly<Record<string, string>> = Object.freeze({
   'minimax/MiniMax-M3': '2026-06-01',
   'minimax/MiniMax-M3.1-Flash': '2026-10-19',
   'minimax/MiniMax-M4': '2026-12-03',
+  'minimax/MiniMax-M4-Highspeed': '2026-12-14',
   'moonshot/kimi-k3': '2026-07-16',
   'moonshot/kimi-k3.1-pro': '2026-10-23',
   'moonshot/kimi-k3.1-pro-highspeed': '2026-10-23',

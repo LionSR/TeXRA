@@ -195,7 +195,7 @@ const isTelemetryEnabledBySetting = Effect.fnUntraced(function* (
   // Which scope answers is the config store's rule (`projectValue`):
   // a project file may opt out but never opt in. A value that is not a
   // boolean reads as off by the row's own `invalidValue`.
-  return Settings.getConfig(config, TELEMETRY_ENABLED_SETTING);
+  return Settings.get(config, TELEMETRY_ENABLED_SETTING);
 });
 
 /** Why usage logging is off, or `null` when it is on. */

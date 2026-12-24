@@ -11,14 +11,14 @@
  *      {@link makeInlineCriticism} here, for agents that want to flag issues
  *      without inserting the macro.
  *
- * Gated on the `texra.inlineCriticism.enabled` catalog row (global state,
- * default false), a switch on the LaTeX settings page. The settings write goes
- * through the generic catalog path; its `follow` follows the
- * stored value, here or written by another window.
+ * Gated on the `texra.inlineCriticism.enabled` catalog row (the user's
+ * global config, default false), a switch on the LaTeX settings page. Its
+ * `follow` follows every write this window makes; one another window makes
+ * takes effect here when this window next starts.
  */
 
 // Third-party imports
-import { Effect, FileSystem, Predicate, Stream } from 'effect';
+import { Effect, FileSystem, Stream } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports
@@ -28,12 +28,11 @@ import { lineToRange } from '@frontend/vscode/vscodeEditor';
 import { isLatexFile } from '@texra/shared/latexFileTypes';
 import type { ManualCriticismEntry } from '@texra/tools/editorHost';
 import { parseCriticismAnnotations } from '@texra/latex/criticismParser';
-import { appSignalStream } from '@texra-ai/worldline/host';
+import { appSignalStream, subscribeAppSignal } from '@texra-ai/worldline/host';
 import {
   withLogChannel,
   Settings,
-  type SettingsStores,
-  AppState,
+  type ConfigProvider,
   type AppSignals,
 } from '@texra-ai/worldline/plugins';
 import { INLINE_CRITICISM_SETTING } from '@texra/shared/settings/texraSettings';
@@ -74,17 +73,12 @@ function buildDiagnostic(
 interface InlineCriticism {
   /**
    * Show the diagnostics while the setting is on, following every write to
-   * it. Runs until interrupted; the activation scope holds it, so
-   * deactivation closes the collection. A setting that cannot be read is
-   * logged, and the diagnostics stay as they were.
+   * it in this process. Runs until interrupted; the activation scope holds
+   * it, so deactivation closes the collection.
    */
   readonly follow: (
-    stores: SettingsStores,
-  ) => Effect.Effect<
-    void,
-    never,
-    AppState | FileSystem.FileSystem | AppSignals
-  >;
+    config: ConfigProvider,
+  ) => Effect.Effect<void, never, FileSystem.FileSystem | AppSignals>;
   /** Append a criticism entry from an agent. Answers false when the
    *  feature is off, so the tool can report the no-op back to the agent. */
   readonly add: (entry: ManualCriticismEntry) => boolean;
@@ -182,21 +176,15 @@ export function makeInlineCriticism(): InlineCriticism {
     Effect.scoped,
   );
 
-  const follow: InlineCriticism['follow'] = (stores) => {
-    const enabled = Settings.get(stores, INLINE_CRITICISM_SETTING).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning(
-          `Could not read whether inline criticism is on: ${error.message}`,
-        ).pipe(Effect.as(undefined)),
-      ),
-    );
-    return Stream.unwrap(
-      Effect.map(AppState, (appState) =>
-        appState.changes([INLINE_CRITICISM_SETTING.key]),
+  // Subscribed before the first read, so a write during it is not missed.
+  const follow: InlineCriticism['follow'] = (config) =>
+    Stream.unwrap(
+      Effect.map(subscribeAppSignal('settingChanged'), (written) =>
+        Stream.concat(Stream.succeed(INLINE_CRITICISM_SETTING), written),
       ),
     ).pipe(
-      Stream.mapEffect(() => enabled),
-      Stream.filter(Predicate.isNotUndefined),
+      Stream.filter(({ key }) => key === INLINE_CRITICISM_SETTING.key),
+      Stream.map(() => Settings.get(config, INLINE_CRITICISM_SETTING)),
       Stream.changes,
       Stream.switchMap((on) =>
         on ? Stream.fromEffectDrain(showDiagnostics) : Stream.empty,
@@ -204,7 +192,6 @@ export function makeInlineCriticism(): InlineCriticism {
       Stream.runDrain,
       withLogChannel(CHANNEL),
     );
-  };
 
   const add = (entry: ManualCriticismEntry): boolean => {
     if (!collection) return false;

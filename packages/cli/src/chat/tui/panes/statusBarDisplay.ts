@@ -24,7 +24,7 @@ import {
   firstFittingCandidate,
   truncateSummaryToWidth,
 } from '@cli/runtime/terminal/terminalText';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import {
   contextGaugeTone,
   contextUsageText,
@@ -42,6 +42,7 @@ import {
   RUN_GRANT_TONE,
   runStatus,
   sectionCountLabel,
+  waitingRequestNoun,
   type RunTone,
 } from '@ui/copy/runStatus';
 import {
@@ -59,14 +60,6 @@ import type {
   RunView,
   SessionListing,
 } from '@texra-ai/worldline/schemas';
-
-/** What the count of waiting requests names: approvals, questions, or both. */
-function waitingRequestNoun(kinds: readonly RequestKind[]): string {
-  if (!kinds.includes('userQuestion')) return 'approval';
-  return kinds.every((kind) => kind === 'userQuestion')
-    ? 'question'
-    : 'request';
-}
 
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
 
@@ -136,7 +129,7 @@ interface StatusBarChrome {
 interface StatusBarChildListInput {
   /** True while the persistent child list, rather than the input, owns keys. */
   readonly focused: boolean;
-  readonly selectionKillable: boolean;
+  readonly selectionStoppable: boolean;
   readonly selectionResumable: boolean;
 }
 
@@ -294,23 +287,22 @@ function fitStatusBarLeftSegments(
   if (statusBarSegmentsWidth(segments) <= innerWidth) return segments;
 
   // Lowest priority first, the later of two equals first.
-  const priority = (index: number) =>
-    STATUS_BAR_SLOTS[segments[index].slot].priority;
+  const priority = (segment: StatusBarSegment) =>
+    STATUS_BAR_SLOTS[segment.slot].priority;
   const policy = (segment: StatusBarSegment) =>
     STATUS_BAR_SLOTS[segment.slot].policy;
-  const yieldOrder = [...segments.keys()].toSorted(
-    (a, b) => priority(a) - priority(b) || b - a,
+  const yieldOrder = [...segments.entries()].toSorted(
+    ([a, one], [b, other]) => priority(one) - priority(other) || b - a,
   );
   const fitted: Array<StatusBarSegment | undefined> = [...segments];
   const row = (): StatusBarSegment[] => fitted.filter(Predicate.isNotNullish);
-  for (const index of yieldOrder) {
-    const segment = segments[index];
+  for (const [index, segment] of yieldOrder) {
     if (segment.compactText === undefined) continue;
     fitted[index] = { ...segment, text: segment.compactText };
     if (statusBarSegmentsWidth(row()) <= innerWidth) return row();
   }
-  for (const index of yieldOrder) {
-    if (policy(segments[index]) !== 'drop') continue;
+  for (const [index, segment] of yieldOrder) {
+    if (policy(segment) !== 'drop') continue;
     fitted[index] = undefined;
     if (statusBarSegmentsWidth(row()) <= innerWidth) return row();
   }
@@ -318,7 +310,7 @@ function fitStatusBarLeftSegments(
   const given: Array<StatusBarSegment | undefined> = segments.map(
     () => undefined,
   );
-  for (const index of yieldOrder.toReversed()) {
+  for (const [index] of yieldOrder.toReversed()) {
     const segment = fitted[index];
     if (segment === undefined) continue;
     given[index] = segment;
@@ -412,7 +404,7 @@ function statusBarKeyHints(
 }
 
 function childListKeyHints(
-  { selectionKillable, selectionResumable }: StatusBarChildListInput,
+  { selectionStoppable, selectionResumable }: StatusBarChildListInput,
   ctrlC: KeyHint,
   maxColumns: number,
 ): readonly KeyHint[] {
@@ -421,13 +413,13 @@ function childListKeyHints(
     action: selectionResumable ? 'resume' : 'focus',
   };
   const expand = { key: LEFT_RIGHT_KEYS, action: 'collapse/expand' };
-  const kill = selectionKillable ? { key: 'x', action: 'kill' } : undefined;
+  const stop = selectionStoppable ? { key: 'x', action: 'stop' } : undefined;
   const select = { key: UP_DOWN_KEYS, action: 'select' };
   const input = { key: 'Tab/Esc', action: 'input' };
   return fittingKeyHints(
     [
-      [select, enter, expand, kill, input, ctrlC],
-      selectionKillable && [select, kill, input, ctrlC],
+      [select, enter, expand, stop, input, ctrlC],
+      selectionStoppable && [select, stop, input, ctrlC],
       [enter, input, ctrlC],
       // The narrow row keeps the way back to input; Esc alone still fits.
       [enter, { key: 'Esc', action: 'input' }, ctrlC],

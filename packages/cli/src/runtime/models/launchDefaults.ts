@@ -22,7 +22,7 @@ import {
 } from '../platform/cliContext';
 import { writeTextStderr } from '../platform/logSinks';
 import { selectCliRunnableModel } from './modelAccess';
-import { type SettingsStores, ToolCatalog } from '@texra-ai/worldline/plugins';
+import { type ConfigProvider, ToolCatalog } from '@texra-ai/worldline/plugins';
 
 /** Trim `-m`; throw a Usage error for unknown ids; undefined when absent. */
 export function assertExplicitModelKnown(
@@ -65,7 +65,7 @@ const CLI_DEFAULT_MODEL_CANDIDATE = Object.freeze({
  * (`assertExplicitModelKnown`) or comes from a stored run.
  */
 function cliModelCandidates(
-  stores: SettingsStores,
+  config: ConfigProvider,
   role: 'chat' | 'run',
   explicit: string | undefined,
   envModel: string | undefined,
@@ -73,22 +73,19 @@ function cliModelCandidates(
   return [
     { model: explicit, reason: 'explicit-override' },
     { model: envModel, reason: 'environment' },
-    { model: cliCommandModel(stores, role), reason: 'command-config' },
+    { model: cliCommandModel(config, role), reason: 'command-config' },
     CLI_DEFAULT_MODEL_CANDIDATE,
   ];
 }
 
 /**
  * The model a headless command (`texra run`, `texra tasks start`) runs on,
- * from the four tiers over what this machine can run. `stores` is the three
- * setting slots availability and the command's configured default are read
- * from, handed over by the command's own `CliPlatform` services.
+ * from the four tiers over what this machine can run.
  */
 export const selectCliRunModel = Effect.fn('selectCliRunModel')(function* (
   context: CliContext,
   modelOverride: string | undefined,
   role: 'chat' | 'run',
-  stores: SettingsStores,
 ) {
   // One failure channel for the whole resolution: an unknown `--model` and
   // an unavailable choice both reach the caller as the `CliUsageError` the
@@ -98,7 +95,7 @@ export const selectCliRunModel = Effect.fn('selectCliRunModel')(function* (
   const resolution = yield* Effect.try({
     try: () =>
       cliModelCandidates(
-        stores,
+        context.config,
         role,
         assertExplicitModelKnown(modelOverride),
         context.envModel,
@@ -106,7 +103,7 @@ export const selectCliRunModel = Effect.fn('selectCliRunModel')(function* (
     catch: usageError,
   }).pipe(
     Effect.flatMap((candidates) =>
-      selectCliRunnableModel(candidates, { stores }).pipe(
+      selectCliRunnableModel(candidates, { config: context.config }).pipe(
         Effect.mapError(usageError),
       ),
     ),
@@ -118,8 +115,7 @@ export const selectCliRunModel = Effect.fn('selectCliRunModel')(function* (
 });
 
 interface ResolveChatDefaultsInit {
-  /** The setting slots the `texra.chat` section is read from. */
-  readonly stores: SettingsStores;
+  readonly config: ConfigProvider;
   /** `--model` (checked by the chat command), the resumed run's model or a
    *  setup conversation's. */
   readonly modelOverride?: string;
@@ -136,7 +132,7 @@ export function resolveChatDefaults(
   init: ResolveChatDefaultsInit,
 ): RunModelDecision {
   const modelDecision = decideRunModel(
-    cliModelCandidates(init.stores, 'chat', init.modelOverride, init.envModel),
+    cliModelCandidates(init.config, 'chat', init.modelOverride, init.envModel),
   );
   // The built-in default is always a candidate and every candidate is
   // runnable here, so the decision always names one.

@@ -1,58 +1,8 @@
 import { describe, expect } from 'vitest';
 import { it as effectIt } from '@effect/vitest';
-import { Cause, Effect, Exit, FileSystem, Path } from 'effect';
+import { Effect, FileSystem, Path } from 'effect';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { entryExists } from '@utils/files/fsEntryExists';
-import { rootedFileSystem } from '@utils/files/rootedFileSystem';
-
-// ---------------------------------------------------------------------------
-// Rooted filesystem confinement
-// ---------------------------------------------------------------------------
-
-describe('rootedFileSystem confinement', () => {
-  const escapes: ReadonlyArray<
-    readonly [
-      string,
-      (
-        view: ReturnType<typeof rootedFileSystem>,
-      ) => Effect.Effect<unknown, unknown>,
-    ]
-  > = [
-    [
-      'an escaping glob root',
-      (view) => view.glob('**', { root: '../outside' }),
-    ],
-    [
-      'a `../`-prefixed temp name',
-      (view) => view.makeTempFile({ prefix: '../escape-' }),
-    ],
-  ];
-
-  effectIt.live.each(escapes)('rejects %s with BadArgument', ([, operate]) =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      // The root sits alone in a scoped parent, so anything an escape
-      // created beside it shows up there and is removed with the parent.
-      const parent = yield* fs.makeTempDirectoryScoped({
-        prefix: 'texra-rooted-fs-',
-      });
-      const root = path.join(parent, 'root');
-      yield* fs.makeDirectory(root);
-      const exit = yield* Effect.exit(
-        operate(rootedFileSystem(root, fs, path)),
-      );
-      expect(
-        Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined,
-      ).toMatchObject({ reason: { _tag: 'BadArgument' } });
-      expect(yield* fs.readDirectory(parent)).toEqual(['root']);
-    }).pipe(Effect.scoped, Effect.provide(nodePlatformLayer)),
-  );
-});
-
-// ---------------------------------------------------------------------------
-// entryExists
-// ---------------------------------------------------------------------------
 
 describe('entryExists', () => {
   effectIt.live('reads a dangling symlink as an entry', () =>

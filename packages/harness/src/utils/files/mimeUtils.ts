@@ -56,30 +56,21 @@ export function getMimeType(filePath: string): string | null {
   return mime.lookup(filePath) || null;
 }
 
-/** True when the MIME type is in the `image/*` family. */
-export function isImageMimeType(mimeType: string | null | undefined): boolean {
-  return mimeType?.startsWith('image/') ?? false;
-}
-
-/** An image a model can be shown. An SVG is XML no model takes as an image,
- *  so it is read as the text it is. */
-export function isViewableImageMimeType(
-  mimeType: string | null | undefined,
-): boolean {
-  return isImageMimeType(mimeType) && mimeType !== 'image/svg+xml';
-}
+/** A file a model can be given as itself rather than as text. */
+export type Medium = 'pdf' | 'image' | 'audio';
 
 /**
- * Whether the type is a medium a model can be given as itself: a PDF, audio
- * or an image. A file of any other type is text, or cannot be read.
+ * The medium a MIME type is, or `null` for a file that is text or cannot be
+ * read at all: the one reading of a type that `read_file`, an attached
+ * message and a tool's stored result share. An SVG is XML no model takes
+ * as an image, so it is text.
  */
-export function isMediaMimeType(mimeType: string | null): mimeType is string {
-  return (
-    mimeType !== null &&
-    (mimeType === 'application/pdf' ||
-      mimeType.startsWith('audio/') ||
-      isImageMimeType(mimeType))
-  );
+export function mediumOf(mimeType: string | null): Medium | null {
+  if (mimeType === 'application/pdf') return 'pdf';
+  if (mimeType?.startsWith('audio/')) return 'audio';
+  if (mimeType?.startsWith('image/') && mimeType !== 'image/svg+xml')
+    return 'image';
+  return null;
 }
 
 /** MIME types for binary office document formats. */

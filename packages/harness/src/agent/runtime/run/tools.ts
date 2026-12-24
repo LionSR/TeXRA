@@ -8,8 +8,7 @@
 import { Result } from 'effect';
 import type { StepTool } from '@agent/runtime/agentToolResolution';
 import { safeParseJson } from '@common/parsing/safeParseJson';
-import type { CallDispatch } from '@shared/schemas';
-import type { HistoryMessage } from '@shared/session/historyTurns';
+import type { CallDispatch, HistoryMessage } from '@shared/schemas';
 
 /** One local call of a pending response. */
 interface LocalCall {
