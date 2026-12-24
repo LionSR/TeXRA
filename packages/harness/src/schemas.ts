@@ -95,6 +95,9 @@ export {
   type SessionView,
   type TranscriptView,
 } from '@shared/session/sessionView';
+// What a project still has to do with nobody asking, for a host that starts
+// its process again itself.
+export { pendingWork, type PendingWork } from '@shared/session/pendingWork';
 // Why a run no longer takes an action its `actions` once listed.
 export { runActionRejection } from '@shared/session/runActions';
 // What makes the views read-only all the way down.

@@ -1,7 +1,8 @@
 // Runs `16-durable-object.ts` in `workerd`, the runtime behind Cloudflare
 // Workers, bundled and served by wrangler as a deployment is. Two projects run
-// at once in one JavaScript process. Each is ended while it waits on the
-// model, and its alarm alone finishes the run.
+// at once in one JavaScript process. Each is ended twice: while it waits on the
+// model, and while it waits for the time the agent asked to go on. Only its
+// alarm continues it.
 import { deepStrictEqual, rejects, strictEqual } from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -15,8 +16,11 @@ const eachProject = (step) => Promise.all(PROJECTS.map(step));
 /** What the agent answers the question with, and the calls that makes. */
 const SCRIPT = `
 const { output } = await tools.count_words({ text: 'We prove a sharp bound.' });
+await tools.wake({ afterSeconds: 8, note: 'Look for reviews.' });
 return 'Counted: ' + output;`;
-const calls = ['script', 'count_words'];
+const calls = ['script', 'count_words', 'wake'];
+const COUNTED = 'The abstract has five words.';
+const LOOKED = 'No reviews yet.';
 
 /** Whether the objects have been ended. Until then the model stays silent
  *  once it has the script's result. */
@@ -27,11 +31,14 @@ let ended = false;
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
   strictEqual(request.url, 'https://api.anthropic.com/v1/messages');
-  const counted = (await request.text()).includes('Counted: 5 words');
+  const body = await request.text();
+  const counted = body.includes('Counted: 5 words');
   if (counted && !ended) return new Promise(() => {});
-  const turn = counted
-    ? { text: 'The abstract has five words.' }
-    : { toolCalls: [{ name: 'script', input: { code: SCRIPT } }] };
+  const turn = body.includes('<wake-note')
+    ? { text: LOOKED }
+    : counted
+      ? { text: COUNTED }
+      : { toolCalls: [{ name: 'script', input: { code: SCRIPT } }] };
   return new Response(formatAnthropicSse(turn, counted ? 1 : 0), {
     headers: { 'content-type': 'text/event-stream' },
   });
@@ -75,24 +82,17 @@ try {
   await server.listen();
   console.log(`[16] ${await ask('checks', '/check')}`);
   await eachProject((project) => ask(project, '/start'));
-  await eachProject((project) =>
-    runBecomes(project, { standing: 'running', calls }),
-  );
   // The request that ends an object fails with it.
-  await eachProject((project) =>
-    rejects(server.fetch(`http://${project}/abort`), /ended mid-run/),
-  );
+  const end = (project) =>
+    rejects(server.fetch(`http://${project}/abort`), /ended by the check/);
+  const become = (standing, answers) =>
+    eachProject((project) => runBecomes(project, { standing, calls, answers }));
+  await become('running', []);
+  await eachProject(end);
   ended = true;
-  await eachProject((project) =>
-    runBecomes(project, {
-      standing: 'ended',
-      calls,
-      answer: {
-        kind: 'assistant-text',
-        text: 'The abstract has five words.',
-      },
-    }),
-  );
+  await become('waiting', [COUNTED]);
+  await eachProject(end);
+  await become('waiting', [COUNTED, LOOKED]);
 } catch (error) {
   server.debug();
   throw error;

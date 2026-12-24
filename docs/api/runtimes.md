@@ -56,24 +56,32 @@ Open each session with `persistent: true`. API keys come from the Worker's secre
 
 ### Continue a run after a restart
 
-Cloudflare restarts an object at every deployment, and at other times. It does not wait for a run to finish. An alarm finds the run and continues it:
+Cloudflare restarts an object at every deployment, and at other times. It does not wait for a run to finish. An alarm continues it. `pendingWork` tells you which runs to resume, and when to look again:
 
 <!-- prettier-ignore -->
 ```ts
 // Also call `setAlarm` before you start a run.
 async alarm() {
-  const busy = await this.runtime.runPromise(
+  const { working, nextAt } = await this.runtime.runPromise(
     Effect.gen(function* () {
       const session = yield* openSession;
-      const runs = yield* session.listRuns();
-      const cut = runs.filter(isInterrupted);
-      for (const run of cut) yield* session.resume(run.id);
-      return cut.length > 0 || runs.some(isLive);
+      const read = () =>
+        pendingWork(session.view.current().listing, Date.now());
+      for (const id of read().resumable)
+        yield* session
+          .resume(id, { interactive: true })
+          .pipe(Effect.ignore({ log: 'Warn' }));
+      return read();
     }),
   );
-  if (busy) await this.ctx.storage.setAlarm(Date.now() + 30_000);
+  const next = working ? Date.now() + 30_000 : nextAt;
+  if (next !== undefined) await this.ctx.storage.setAlarm(next);
 }
 ```
+
+While a run works, the alarm rings every half minute, which keeps the object in memory. Once none does, it rings at `nextAt`: the time an agent asked to go on with `wake`, or the time a failed turn is sent again. The object can leave memory until then.
+
+This works for any host that starts its own process: a scheduled job can read `pendingWork` too.
 
 [The complete program](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/16-durable-object.ts) runs on your machine in Cloudflare's runtime, without an API key. Before you deploy one like it, check who is calling.
 
@@ -89,7 +97,7 @@ If a run itself ends the object, for example by using all its memory, the alarm 
 | `codemode`: scripts                    | `web_fetch`                           |
 | `multiAgent`: agents that start agents | Sessions in memory                    |
 | `web_search`                           |                                       |
-| `wake`, while the object is in memory  |                                       |
+| `wake`, from `memoryWorkflow`          |                                       |
 
 Take `codemode` from `@texra-ai/worldline/cloudflare`, as above. The one in `harnessBuiltins` runs each script on a thread of its own, which a Worker cannot start. So do not pass `harnessBuiltins` here.
 

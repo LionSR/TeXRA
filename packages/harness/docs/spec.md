@@ -964,6 +964,12 @@ which its end delivers
 of these reports can resume immediately. Interrupted descendants retain
 their messages for a later resume.
 
+Opening a session starts no run. A host whose process can end at any time
+reads what is left to do from the listing: the runs to resume, whether one
+works here, and the time the next goes on by itself
+(`shared/session/pendingWork.ts#pendingWork`). A conversation
+that waits for its next message is in none of them.
+
 The activation is one transaction: it folds the stored rows and commits the
 activation rows (`agent/runtime/makeRunHistory.ts#activate`). A request the
 previous process left waiting went with it: nothing of it is stored, so

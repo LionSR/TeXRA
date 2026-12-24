@@ -134,7 +134,9 @@ export const continuesAt = ({
   queuedFollowUps,
   standing,
 }: Pick<RunView, 'queuedFollowUps' | 'standing'>): number | undefined => {
-  const times = queuedFollowUps.flatMap(({ due }) => due ?? []);
+  const times = queuedFollowUps.flatMap(({ due, interrupted }) =>
+    interrupted ? [] : (due ?? []),
+  );
   const resendAt =
     standing.kind === 'waiting' ? standing.failed?.resendAt : undefined;
   if (resendAt !== undefined) times.push(resendAt);

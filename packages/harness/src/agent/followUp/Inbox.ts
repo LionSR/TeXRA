@@ -35,12 +35,8 @@ import type {
   LogWriteError,
   SessionLogShape,
 } from '@shared/session/sessionLog';
-import { wakeNotes } from './followUpMessages';
 
 const CLOSED = describeRejection({ kind: 'missing', record: 'run' });
-
-/** The most scheduled turns one conversation can have pending. */
-export const MAX_PENDING_WAKES = 20;
 
 /** One message a producer sends: a text, with what surfaces show instead
  *  (`displayText`) and a user's media (e.g. pasted images) with its blobs
@@ -260,21 +256,11 @@ export const queueMessage = Effect.fnUntraced(function* (
   if (!input?.start || input.inputClosed || !takesMessages(input.start))
     return yield* new Rejected({ reason: CLOSED });
   if (input.delivered) return [];
-  const kind = followUpKind(item);
-  if (input.pausedAt !== null && refusedAfterStop(kind))
+  if (input.pausedAt !== null && refusedAfterStop(followUpKind(item)))
     return yield* new Rejected({
       reason:
         "Its user stopped this run, and only the user's own message continues it.",
     });
-  if (kind === 'note') {
-    // A background script and its parent share the queue. Either may
-    // have taken the last place while this send waited for its turn.
-    const pending = wakeNotes((yield* log.inbox(runId)).followUps).length;
-    if (pending >= MAX_PENDING_WAKES)
-      return yield* new Rejected({
-        reason: `This run already has ${pending} wakes pending. Cancel one first. Use \`list\` to see them.`,
-      });
-  }
   const { holdUntil, skills } = accepted ?? {};
   const row = {
     type: 'followup.queued',

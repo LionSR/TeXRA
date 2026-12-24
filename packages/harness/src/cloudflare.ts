@@ -6,7 +6,7 @@
  * `nodePlatform({ …, store: durableObjectStore(ctx.storage) })`.
  *
  * > **Guide:** Read [Bun, Cloudflare and other stores](/api/runtimes) for the
- * > plugins to leave out and the alarm that resumes a run.
+ * > plugins to leave out and the alarm that continues a run.
  *
  * Workers start no child process, so commands are unavailable there. Needs the
  * optional peer `@effect/sql-sqlite-do`.

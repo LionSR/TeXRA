@@ -9,9 +9,11 @@
  * 2. `/runs` reads the same session: the object builds one `Sessions.layer`
  *    and runs every request on it. A second one would be refused, because a
  *    store has one holder.
- * 3. The alarm looks at the runs every half minute. That keeps an object with
- *    a run in memory, and on a new instance it resumes the run the last one
- *    left: a tool that finished is not called again.
+ * 3. The alarm asks what is left to do (`pendingWork`). On a new instance it
+ *    resumes the run the last one left: a tool that finished is not called
+ *    again. While a run works it looks again every half minute, which keeps
+ *    the object in memory. Once none does, it sets itself to the time the
+ *    agent asked to go on (`wake`), and the object can leave memory until then.
  *
  * Give each project an object of its own, open its session with
  * `persistent: true`, and list the plugins that work there. `codemode` comes
@@ -30,17 +32,14 @@ import {
   durableObjectStore,
   type DurableObjectStorage,
 } from '@texra-ai/worldline/cloudflare';
+import { memoryWorkflow } from '@texra-ai/worldline/builtins';
 import { nodePlatform } from '@texra-ai/worldline/node';
 import {
   definePlugin,
   defineTool,
   executed,
 } from '@texra-ai/worldline/plugins';
-import {
-  isInterrupted,
-  isLive,
-  settingsCatalog,
-} from '@texra-ai/worldline/schemas';
+import { pendingWork, settingsCatalog } from '@texra-ai/worldline/schemas';
 
 import { checkStoreDriver } from './_stores.ts';
 
@@ -62,7 +61,7 @@ interface Env {
       readonly fetch: (request: Request) => Promise<Response>;
     };
   };
-  /** How long after one look at the runs the next one is. */
+  /** How long after one look at a working run the next one is. */
   readonly HEARTBEAT_MS: number;
 }
 
@@ -95,7 +94,11 @@ export class ProjectObject {
     this.#runtime = ManagedRuntime.make(
       Sessions.layer({
         platform,
-        plugins: [definePlugin({ id: 'words', tools: [countWords] }), codemode],
+        plugins: [
+          definePlugin({ id: 'words', tools: [countWords] }),
+          codemode,
+          memoryWorkflow,
+        ],
         client: { name: 'Example App', id: 'example-app' },
       }),
     );
@@ -110,7 +113,7 @@ export class ProjectObject {
     switch (pathname) {
       case '/start': {
         // First, so that nothing can end the run before it is set.
-        await this.#lookAgain();
+        await this.#ctx.storage.setAlarm(this.#heartbeat());
         const start = Effect.gen(function* () {
           const session = yield* openSession;
           const run = yield* session.start({
@@ -119,6 +122,11 @@ export class ProjectObject {
             tools: ['count_words'],
             instruction: 'How long is my abstract? "We prove a sharp bound."',
             model: 'anthropic/claude-sonnet-5-6',
+            // A conversation: it stays open for what comes after its answer.
+            interactive: true,
+            // Arranging to go on later asks a person first. Nobody is
+            // attached here to answer.
+            approval: 'autoApprove',
           });
           return run.runId;
         });
@@ -135,7 +143,9 @@ export class ProjectObject {
               calls: nodes.flatMap((node) =>
                 node.kind === 'tool-call' ? [node.name] : [],
               ),
-              answer: nodes.findLast(({ kind }) => kind === 'assistant-text'),
+              answers: nodes.flatMap((node) =>
+                node.kind === 'assistant-text' ? [node.text] : [],
+              ),
             })),
           );
         });
@@ -150,7 +160,7 @@ export class ProjectObject {
         );
         return Response.json('the driver holds what Worldline relies on');
       case '/abort':
-        this.#ctx.abort('ended mid-run');
+        this.#ctx.abort('ended by the check');
         return new Response();
       default:
         return new Response('Not found', { status: 404 });
@@ -163,16 +173,24 @@ export class ProjectObject {
     const openSession = this.#openSession;
     const look = Effect.gen(function* () {
       const session = yield* openSession;
-      const runs = yield* session.listRuns();
-      const interrupted = runs.filter(isInterrupted);
-      for (const run of interrupted) yield* session.resume(run.id);
-      return interrupted.length > 0 || runs.some(isLive);
+      const read = () =>
+        pendingWork(session.view.current().listing, Date.now());
+      for (const id of read().resumable)
+        yield* (
+          session
+            .resume(id, { interactive: true })
+            // One that cannot go on must not keep the others waiting.
+            .pipe(Effect.ignore({ log: 'Warn' }))
+        );
+      return read();
     });
-    if (await this.#runtime.runPromise(look)) await this.#lookAgain();
+    const { working, nextAt } = await this.#runtime.runPromise(look);
+    const next = working ? this.#heartbeat() : nextAt;
+    if (next !== undefined) await this.#ctx.storage.setAlarm(next);
   }
 
-  #lookAgain(): Promise<void> {
-    return this.#ctx.storage.setAlarm(Date.now() + this.#env.HEARTBEAT_MS);
+  #heartbeat(): number {
+    return Date.now() + this.#env.HEARTBEAT_MS;
   }
 }
 
