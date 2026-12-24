@@ -6,7 +6,7 @@ import { Context, Effect, Layer, RcMap, Result, Schema } from 'effect';
 
 import { logFailure } from '@logger/effectLog';
 
-import { resolveWorkspaceStoragePath } from '@platform/defaults/workspaceStorage';
+import { resolveWorkspaceStoresPath } from '@platform/defaults/workspaceStorage';
 import { GlobalValues } from '@platform/processRuntime';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Database, ProjectDatabases } from '@shared/session/database';
@@ -29,9 +29,9 @@ export const projectDatabaseLayer = Layer.effect(
 
 const WorkspaceStoreSchema = Schema.Struct({
   root: Schema.NonEmptyString,
-  /** The root is on another machine (`OpenOptions.machine`), so its absence
-   *  here says nothing. */
-  elsewhere: Schema.optional(Schema.Literal(true)),
+  /** The id of the machine the root is on, when that is not this one: its
+   *  absence here then says nothing. */
+  machine: Schema.optional(Schema.String),
 });
 
 /**
@@ -49,17 +49,18 @@ const WORKSPACE_STORES: ValueFamily<typeof WorkspaceStoreSchema.Type> =
  * lists only a store whose recorded root is gone, so it never offers a store
  * that has no record.
  */
-export const recordProjectStore = Effect.fn('recordProjectStore')(function* (
-  { storage, workspace }: Pick<WorkspaceRoots, 'storage' | 'workspace'>,
-  elsewhere: boolean,
-) {
+export const recordProjectStore = Effect.fn('recordProjectStore')(function* ({
+  storage,
+  workspace,
+  machine,
+}: Pick<WorkspaceRoots, 'storage' | 'workspace' | 'machine'>) {
   if (workspace === undefined) return;
   const id = path.basename(storage);
   yield* (yield* GlobalValues)
     .modify(WORKSPACE_STORES, [id], () =>
       Result.succeed([
         undefined,
-        { [id]: { root: workspace, ...(elsewhere && { elsewhere }) } },
+        { [id]: { root: workspace, ...(machine && { machine: machine.id }) } },
       ] as const),
     )
     .pipe(
@@ -79,13 +80,11 @@ export const recordProjectStore = Effect.fn('recordProjectStore')(function* (
 export const projectStores = Effect.fn('projectStores')(function* (
   storageRoot: string,
 ) {
-  const stores = path.dirname(
-    resolveWorkspaceStoragePath(storageRoot, undefined),
-  );
+  const stores = resolveWorkspaceStoresPath(storageRoot);
   return (yield* (yield* GlobalValues).list(WORKSPACE_STORES)).map(
     ({ key, value }) => ({
       workspace: value.root,
-      elsewhere: value.elsewhere === true,
+      machine: value.machine,
       storage: path.join(stores, key),
     }),
   );

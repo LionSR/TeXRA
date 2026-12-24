@@ -45,7 +45,9 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
     Schema.decodeUnknownSync(ProjectRunQuerySchema)(query);
   let remaining = limit;
   const runs: ProjectRun[] = [];
-  for (const { workspace, storage } of yield* projectStores(storageRoot)) {
+  for (const { workspace, machine, storage } of yield* projectStores(
+    storageRoot,
+  )) {
     const active = held.get(storage);
     if (!active && limit === 0) continue;
     const view = active
@@ -93,6 +95,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
       const due = continuesAt(run);
       runs.push({
         workspace,
+        ...(machine !== undefined && { machine }),
         historyId: view.historyId,
         createdAt: run.createdAt,
         runId: id,

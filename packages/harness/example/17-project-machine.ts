@@ -1,17 +1,17 @@
 /**
- * Example 17 — projects on machines of their own (`OpenOptions.machine`).
+ * Example 17 — projects on machines of their own (`ProjectMachine`).
  *
  * A project's files need not be on the machine Worldline runs on, nor its
- * commands run there. Give the open of its session a `FileSystem` and a
- * `ChildProcessSpawner`, the two services of Effect that reach them.
+ * commands run there. Name the machine with the folder, and say how to reach
+ * it: a `FileSystem` and a `ChildProcessSpawner`, two services of Effect.
  *
- * 1. Opens two projects at once, each on its own machine. Their folders,
- *    `/projects/thesis` and `/projects/paper`, do not exist here.
+ * 1. Opens two projects at once, each on its own machine. Both machines call
+ *    the folder `/workspace`, which does not exist here.
  * 2. In each, an agent follows the project's `AGENTS.md`, writes a file, runs
  *    a command on it with a variable from the project's `.env`, and reads what
  *    the command wrote.
- * 3. Checks that each machine holds its own files, and that the run history
- *    stayed here.
+ * 3. Checks that each machine holds its own files, that the run history stayed
+ *    here, and that the list of runs says which machine each is on.
  *
  * `folderMachine` stands in for a container. A real one asks the container for
  * each file, and starts each command in it: `docker exec`, or its own API.
@@ -37,8 +37,9 @@ import {
 
 const TWO_PATHS = new Set(['copy', 'copyFile', 'link', 'rename', 'symlink']);
 
-/** A machine whose disk is the folder `disk`: `/a` there is `<disk>/a`. */
-const folderMachine = (disk: string): ProjectMachine =>
+/** Reaches a machine whose disk is the folder `disk`: `/a` there is
+ *  `<disk>/a`. */
+const folderMachine = (disk: string): ProjectMachine['services'] =>
   Layer.effectContext(
     Effect.gen(function* () {
       const here = (file: unknown) =>
@@ -81,6 +82,7 @@ const folderMachine = (disk: string): ProjectMachine =>
   ).pipe(Layer.provide(nodePlatformServices));
 
 const PROJECTS = ['thesis', 'paper'] as const;
+const FOLDER = '/workspace';
 const turnsOf = (project: string): ScriptedTurn[] => [
   {
     expect: `Write in the voice of the ${project}.`,
@@ -107,7 +109,7 @@ const turnsOf = (project: string): ScriptedTurn[] => [
   {
     expect: `The ${project} proves a bound.`,
     toolCalls: [
-      { name: 'read_file', input: { path: `/projects/${project}/words.txt` } },
+      { name: 'read_file', input: { path: `${FOLDER}/words.txt` } },
       { name: 'glob', input: { pattern: '*.md' } },
     ],
   },
@@ -120,27 +122,27 @@ const { workspace, platform, route } = await makeExampleWorkspace(
 
 const work = Effect.fn(function* (project: (typeof PROJECTS)[number]) {
   const disk = join(workspace, 'machines', project);
-  const folder = `/projects/${project}`;
-  mkdirSync(join(disk, folder), { recursive: true });
+  mkdirSync(join(disk, FOLDER), { recursive: true });
   writeFileSync(
-    join(disk, folder, 'AGENTS.md'),
+    join(disk, FOLDER, 'AGENTS.md'),
     `Write in the voice of the ${project}.`,
   );
-  writeFileSync(join(disk, folder, '.env'), 'WORDS_FILE=words.txt\n');
+  writeFileSync(join(disk, FOLDER, '.env'), 'WORDS_FILE=words.txt\n');
   const session = yield* (yield* Sessions).open(
     nodeWorkspaceRoots({
-      workspaceRoot: folder,
+      workspaceRoot: FOLDER,
+      machine: { id: project, services: folderMachine(disk) },
       storageRoot: platform.roots.storageRoot,
       config: platform.roots.config,
     }),
-    { persistent: true, machine: folderMachine(disk) },
+    { persistent: true },
   );
-  return { project, session, folder, disk };
+  return { project, session, disk };
 });
 
 const program = Effect.gen(function* () {
   const open = yield* Effect.forEach(PROJECTS, work);
-  for (const { project, session, folder, disk } of open) {
+  for (const { project, session, disk } of open) {
     const run = yield* session.start({
       system: 'You prepare the abstract.',
       tools: ['write_file', 'bash', 'read_file', 'glob'],
@@ -150,8 +152,12 @@ const program = Effect.gen(function* () {
     });
     const { outcome } = yield* run.result;
     const edited = yield* session.records.readWorkspaceFiles(run.runId);
-    const words = readFileSync(join(disk, folder, 'words.txt'), 'utf8').trim();
-    if (outcome !== 'completed' || words !== '5' || existsSync(folder))
+    const words = readFileSync(join(disk, FOLDER, 'words.txt'), 'utf8').trim();
+    if (
+      outcome !== 'completed' ||
+      words !== '5' ||
+      existsSync(join(FOLDER, 'words.txt'))
+    )
       throw new Error(`${project}: ${outcome}, ${words} words`);
     if (edited.map((file) => file.path).join() !== 'abstract.md')
       throw new Error(`${project}: the file it wrote is not listed`);
@@ -159,6 +165,10 @@ const program = Effect.gen(function* () {
       `[17] ${project}: written, counted and read on its own machine; history in ${relative(workspace, session.roots.storage).split('/')[0]}/ here`,
     );
   }
+  const listed = yield* (yield* Sessions).projectRuns();
+  const where = listed.map((run) => `${run.machine}:${run.workspace}`);
+  if (where.toSorted().join() !== 'paper:/workspace,thesis:/workspace')
+    throw new Error(`The runs are listed on ${where.join()}`);
 }).pipe(
   Effect.scoped,
   Effect.provide(

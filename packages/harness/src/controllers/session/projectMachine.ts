@@ -1,12 +1,11 @@
 /**
- * The machine a project is on (`OpenOptions.machine`), as the project's
+ * The machine a project is on (`WorkspaceRoots.machine`), as the project's
  * session reaches it: the project's files and commands there, the files the
  * host keeps for itself here.
  */
 import * as path from 'node:path';
 
 import { Effect, FileSystem, Layer, PlatformError } from 'effect';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { HostSkillSources } from '@skills/runtimeSkills';
@@ -14,11 +13,6 @@ import { ToolAvailability } from '@tools/toolAvailability';
 import type { ToolCatalog, ToolRegistry } from '@tools/toolTable';
 import { isPathWithin } from '@utils/core/pathCore';
 import { canonicalizeWorkspaceRoot } from '@utils/system/nodeWorkspace';
-
-/** Where a project's files are and its commands run. */
-export type ProjectMachine = Layer.Layer<
-  FileSystem.FileSystem | ChildProcessSpawner
->;
 
 /** The folders of `roots` and of the host's skills, each as it is spelled
  *  and where it really is. */
@@ -103,7 +97,7 @@ function split(
  * machines can each have a `/workspace`.
  */
 export const onProjectMachine =
-  (machine: ProjectMachine | undefined, roots: WorkspaceRoots) =>
+  (roots: WorkspaceRoots) =>
   <A, E, R>(
     session: Layer.Layer<A, E, R>,
   ): Layer.Layer<
@@ -111,6 +105,7 @@ export const onProjectMachine =
     E,
     R | FileSystem.FileSystem | ToolCatalog | ToolRegistry
   > => {
+    const { machine } = roots;
     if (machine === undefined) return session;
     const project = Layer.unwrap(
       Effect.gen(function* () {
@@ -125,7 +120,7 @@ export const onProjectMachine =
                 : there,
             ),
           ),
-        ).pipe(Layer.provideMerge(machine));
+        ).pipe(Layer.provideMerge(machine.services));
       }),
     );
     return session.pipe(

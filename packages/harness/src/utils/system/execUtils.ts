@@ -76,7 +76,7 @@ const MAX_OUTPUT_CHARS = 100_000_000;
  * shell reaps the sentinel itself: an orphaned one would stay in the
  * process group as a zombie until init reaps it, and the spawner's teardown
  * waits for the group to empty (seconds per command under a slow-reaping
- * init). A project's own machine (`OpenOptions.machine`) may pass no fd 3:
+ * init). A project's own machine (`WorkspaceRoots.machine`) may pass no fd 3:
  * the command then runs without a sentinel, which would read the missing
  * descriptor as this process's end. The command starts on line 2, so the
  * shell's error messages number its lines as before.

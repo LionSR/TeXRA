@@ -47,7 +47,7 @@ layer. Lint also refuses runtime import cycles.
   the open workspace and announces the consequences.
 - **Files.** Read and write through the `FileSystem` in context, never `node:fs`,
   with absolute paths: a session's project can be on another machine
-  (`OpenOptions.machine`), and the host's own folders are not. A
+  (`WorkspaceRoots.machine`), and the host's own folders are not. A
   path a model names is resolved by `resolveToolPath`, and a run's own files by
   `@common/storage/storageLayout`, which takes the storage root as an argument. The
   app discovers files with `workspaceFiles`

@@ -126,34 +126,30 @@ await Effect.runPromise(
 );
 ```
 
+const session = yield* sessions.open(roots, { persistent: true });
 ## Files and commands on another machine
 
-A project can be in a container or a virtual machine, away from the process that runs Worldline. Say how to reach it when you open its session:
+A project can be in a container or a virtual machine, away from the process that runs Worldline. Name that machine with the project's folder, and say how to reach it:
 
 <!-- prettier-ignore -->
 ```ts
-const session = yield* sessions.open(roots, {
-  persistent: true,
-  machine: Layer.merge(filesOfMyContainer, commandsInMyContainer),
+const roots = nodeWorkspaceRoots({
+  workspaceRoot: '/workspace',
+  machine: {
+    id: containerName,
+    services: Layer.merge(filesOfMyContainer, commandsInMyContainer),
+  },
+  storageRoot: platform.roots.storageRoot,
+  config: platform.roots.config,
 });
 ```
 
-`machine` holds two services of Effect: a `FileSystem` and a `ChildProcessSpawner`. The file tools and `bash` use them as they are. Each project can have its own.
+`services` holds two services of Effect: a `FileSystem` and a `ChildProcessSpawner`. The file tools and `bash` use them as they are. The `id` and the folder together say which project it is, so give the machine the same `id` each time. Two machines can both call their folder `/workspace`.
 
 - **On the machine:** the project's files, commands, `AGENTS.md`, `.env` and skills, and the programs that plugins look for.
 - **Still here:** the run history, the agents' notes, saved outputs and your own skills. An agent can read them with its file tools, but not from a command.
 - **Also here:** MCP servers, and agents such as Codex.
 
 A command arrives as a line for `/bin/sh`, with the variables your process would give it. Pass on only those the machine should see.
-
-Two sessions are the same one when their `roots.storage` is the same, and `nodeWorkspaceRoots` derives that from the folder's path. If two machines both call the folder `/workspace`, give each a `storage` of its own:
-
-<!-- prettier-ignore -->
-```ts
-const session = yield* sessions.open(
-  { ...roots, storage: `${roots.storage}-${containerId}` },
-  { persistent: true, machine },
-);
-```
 
 [The complete program](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/17-project-machine.ts) opens two projects, each on a machine of its own.

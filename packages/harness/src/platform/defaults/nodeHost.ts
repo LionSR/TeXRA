@@ -13,7 +13,7 @@ import {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
 } from './workspaceStorage';
-import type { WorkspaceRoots } from '../workspaceRoots';
+import type { ProjectMachine, WorkspaceRoots } from '../workspaceRoots';
 import type { JsonConfigProviderOptions } from './jsonConfigProvider';
 
 /** What a Node host names to compose one workspace folder's roots. */
@@ -21,6 +21,9 @@ export interface NodeWorkspaceRootsInit {
   /** The canonical workspace root (`canonicalizeWorkspaceRoot`), decided by
    *  the host where it reads it; undefined when no folder is open. */
   readonly workspaceRoot: string | undefined;
+  /** The machine that folder is on, when not this one; `workspaceRoot` is
+   *  then its path there. */
+  readonly machine?: ProjectMachine;
   /** The storage root this process opened (`WorkspaceRoots.storageRoot`). */
   readonly storageRoot: string;
   /** The workspace, local and global config stores to build the file-backed
@@ -36,13 +39,19 @@ export interface NodeWorkspaceRootsInit {
  */
 export function nodeWorkspaceRoots({
   workspaceRoot,
+  machine,
   storageRoot,
   config,
 }: NodeWorkspaceRootsInit): WorkspaceRoots {
   return {
     workspace: workspaceRoot,
+    ...(machine && { machine }),
     storageRoot,
-    storage: resolveWorkspaceStoragePath(storageRoot, workspaceRoot),
+    storage: resolveWorkspaceStoragePath(
+      storageRoot,
+      workspaceRoot,
+      machine?.id,
+    ),
     globalStorage: resolveGlobalStoragePath(storageRoot),
     config: 'workspace' in config ? new JsonConfigProvider(config) : config,
   };

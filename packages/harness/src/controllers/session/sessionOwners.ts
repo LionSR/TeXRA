@@ -53,7 +53,6 @@ import {
 import { SessionEvents } from '@shared/session/sessionEvents';
 import { ToolCatalogOwner } from '@tools/liveTools';
 import { ToolAvailability } from '@tools/toolAvailability';
-import type { ProjectMachine } from './projectMachine';
 import { resumeForInput } from './resumeRun';
 import { SessionRequests } from './SessionRequests';
 import { makeSessionStore } from './sessionStore';
@@ -80,27 +79,6 @@ export interface OpenOptions {
    * left unfinished is listed as interrupted and continues on a resume.
    */
   readonly answeredFromView?: boolean;
-  /**
-   * Where the project's files are and its commands run, when not on this
-   * machine: a container, a virtual machine, a file system in a database.
-   * Each session can have its own. The runs' file tools, commands, hooks,
-   * instructions, `.env` and project skills all go there, and the plugins'
-   * probes look for their programs there. Absent, the project is on this
-   * machine.
-   *
-   * What the host keeps stays here, whatever folder holds it: run history,
-   * the agents' notes, saved outputs and its skills. The file tools reach
-   * those; a command there does not. MCP servers and agents outside the
-   * harness run here too.
-   *
-   * It is built with the session and released when that closes. It cannot
-   * fail to build: one that is out of reach fails the call that needs it.
-   * A command names the working directory and variables it would have here,
-   * and the shell of a POSIX machine (`/bin/sh`). Only the open that builds
-   * the session reads this, and `roots.storage` says which session that is:
-   * two machines whose folders have one path need a `storage` each.
-   */
-  readonly machine?: ProjectMachine;
 }
 
 /**

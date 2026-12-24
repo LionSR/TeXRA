@@ -14,7 +14,7 @@ import { Context, Effect } from 'effect';
 import { Inbox } from '@agent/followUp/Inbox';
 import { openProject, projectOfRun } from '@agent/runtime/peerSessions';
 import { requestApproval } from '@agent/runtime/requests';
-import { SessionRoots } from '@platform/workspaceRoots';
+import { projectName, SessionRoots } from '@platform/workspaceRoots';
 import { ToolError, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { acceptsFollowUp, runViewOf } from '@shared/session/sessionView';
@@ -51,11 +51,11 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     return yield* new ToolError(
       `Run not found: ${target}. List the runs to choose one.`,
     );
-  const { workspace } = yield* SessionRoots;
+  const home = projectName(yield* SessionRoots);
   if (!across && target === caller)
     return yield* new ToolError('A run cannot send a message to itself.');
   if (across) {
-    if (workspace === undefined)
+    if (home === undefined)
       return yield* new ToolError(
         'Open a project folder first: a reply is addressed to it.',
       );
@@ -88,9 +88,7 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
     }
   }
   const elsewhere =
-    across && workspace !== undefined
-      ? { project: workspace, label }
-      : undefined;
+    across && home !== undefined ? { project: home, label } : undefined;
   const submit = Effect.gen(function* () {
     const { historyId } = (yield* SessionViewAccess).reader;
     return yield* (yield* Inbox).submit(

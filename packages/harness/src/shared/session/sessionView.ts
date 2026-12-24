@@ -393,6 +393,9 @@ export type AgentRunQuery = typeof AgentRunQuerySchema.Type;
 export const ProjectRunSchema = Schema.Struct({
   /** The project folder. */
   workspace: Schema.String,
+  /** The id of the machine the folder is on, when that is not this one
+   *  (`WorkspaceRoots.machine`). */
+  machine: Schema.optionalKey(Schema.String),
   /** The store and creation commit identify this task even if its id is reused. */
   historyId: Schema.NonEmptyString,
   createdAt: RunViewSchema.fields.createdAt,

@@ -18,7 +18,7 @@ import {
 } from '@agent/storage/runLifecycle';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/workspaceRoots';
+import { projectName, SessionRoots } from '@platform/workspaceRoots';
 import {
   type CellError,
   SessionLog,
@@ -128,7 +128,7 @@ const reportAway = Effect.fn('reportAway')(function* (
   recipients: readonly AwayRecipient[],
 ) {
   if (recipients.length === 0) return;
-  const { workspace = '' } = yield* SessionRoots;
+  const own = projectName(yield* SessionRoots) ?? '';
   const label =
     runViewOf(yield* (yield* SessionViewAccess).latest, runId)?.label ?? runId;
   yield* Effect.forEach(recipients, ({ id, project, uid }) =>
@@ -145,7 +145,7 @@ const reportAway = Effect.fn('reportAway')(function* (
           from: {
             kind: 'run',
             runId,
-            elsewhere: { project: workspace, label },
+            elsewhere: { project: own, label },
           },
         })
         .pipe(Effect.provide(peer));

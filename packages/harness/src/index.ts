@@ -66,10 +66,9 @@ export {
 } from './shared/session/storeDriver.js';
 export type { Composition } from './effect/sessions.js';
 export type { OpenOptions } from '@controllers/session/sessionOwners';
-export type { ProjectMachine } from '@controllers/session/projectMachine';
 // Where a composition's skills come from.
 export type { HostSkillOptions } from '@skills/skillSources';
-export type { WorkspaceRoots } from '@platform/workspaceRoots';
+export type { ProjectMachine, WorkspaceRoots } from '@platform/workspaceRoots';
 // The fetch model requests go through, merged beneath `Sessions.layer`:
 // a fake model for a test, or the harness's own transport when absent.
 export { ModelFetch } from '@platform/defaults/longRunningModelTransport';

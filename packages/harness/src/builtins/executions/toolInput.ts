@@ -40,7 +40,7 @@ const PathFieldSchema = Schema.String.annotate({
 /** Which project's runs a listing shows. */
 export const projectField = optionalInput(
   Schema.NonEmptyString,
-  'Another open project, by absolute path. Omit for this project.',
+  'Another open project, by its path as the listing names it. Omit for this project.',
 );
 
 const ViewActionSchema = Schema.Struct({

@@ -8,7 +8,7 @@ import { Effect, FileSystem, Number as Num, Option } from 'effect';
 import { asideCopies, probeFile } from '@platform/defaults/fileStore';
 import {
   resolveGlobalStoragePath,
-  resolveWorkspaceStoragePath,
+  resolveWorkspaceStoresPath,
 } from '@platform/defaults/workspaceStorage';
 import { pathExists } from '@utils/files/fsEntryExists';
 import { AppNamespace } from '@utils/system/appNamespace';
@@ -46,31 +46,25 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
     const namespace = yield* AppNamespace;
     const roots = new Map(
       (yield* projectStores(storageRoot))
-        .filter(({ elsewhere }) => !elsewhere)
-        .map(
-          ({ workspace, storage }) =>
-            [path.basename(storage), workspace] as const,
-        ),
+        .filter(({ machine }) => machine === undefined)
+        .map(({ workspace, storage }) => [storage, workspace] as const),
     );
-    const none = resolveWorkspaceStoragePath(storageRoot, undefined);
     const global = resolveGlobalStoragePath(storageRoot);
-    const ids = (yield* pathExists(fs, path.dirname(none)))
-      ? yield* fs.readDirectory(path.dirname(none))
+    const stores = resolveWorkspaceStoresPath(storageRoot);
+    const ids = (yield* pathExists(fs, stores))
+      ? yield* fs.readDirectory(stores)
       : [];
     const orphans: StorageInventory['orphans'][number][] = [];
     const asides: StorageInventory['asides'][number][] = [];
     const skipped: StorageInventory['skipped'][number][] = [];
     for (const directory of [
       ...((yield* pathExists(fs, global)) ? [global] : []),
-      ...ids.toSorted().map((id) => path.join(path.dirname(none), id)),
+      ...ids.toSorted().map((id) => path.join(stores, id)),
     ]) {
       yield* Effect.gen(function* () {
         if ((yield* fs.stat(directory)).type !== 'Directory') return;
-        const id = path.basename(directory);
-        const root =
-          directory === global || id === path.basename(none)
-            ? undefined
-            : roots.get(id);
+        // None is recorded for the global store or that of no workspace.
+        const root = roots.get(directory);
         const database = path.join(
           directory,
           storeFileName(namespace, directory === global ? 'global' : 'project'),

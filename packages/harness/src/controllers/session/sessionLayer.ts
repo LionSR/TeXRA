@@ -101,10 +101,7 @@ const sessionDatabase = (
             yield* ProjectDatabases,
             key.storage,
           );
-          yield* recordProjectStore(
-            key.open.roots,
-            key.open.machine !== undefined,
-          );
+          yield* recordProjectStore(key.open.roots);
           return database;
         }),
       )
@@ -162,7 +159,7 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
       Layer.build(
         sessionOwnersLayer(key.open).pipe(
           // The session's runs alone: its store stays on this machine.
-          onProjectMachine(key.open.machine, key.open.roots),
+          onProjectMachine(key.open.roots),
           Layer.provide(sessionGraphLayer(sessionDatabase(key))),
           Layer.provide(Layer.succeed(PeerSessions)(others(key))),
           Layer.fresh,
