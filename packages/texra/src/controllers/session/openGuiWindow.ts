@@ -18,6 +18,7 @@ import {
   Effect,
   Exit,
   FileSystem,
+  Option,
   Scope,
   Semaphore,
   Stream,
@@ -82,7 +83,11 @@ import {
   type ProjectOpener,
   type RunsWhere,
 } from './hostSnapshotSource';
-import { SessionBridge, type AttachedPort } from './SessionBridge';
+import {
+  SessionBridge,
+  type AttachedPort,
+  whileAttached,
+} from './SessionBridge';
 import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
 import { answerWorkspaceFile } from './workspaceFileRequest';
@@ -338,31 +343,36 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   const window: WindowHost = {
     ...host.window,
     drawPage: Effect.fnUntraced(function* (look) {
+      const noView = new Unavailable({
+        reason:
+          'No TeXRA view is open to draw the page. It is drawn when the user opens the message that shows it.',
+      });
+      // A view that closes before it answers is not asked any longer.
       const lookIn = Effect.fnUntraced(function* (port: AttachedPort) {
         const id = crypto.randomUUID();
         const drawn = yield* Deferred.make<PageReport>();
         looks.set(id, drawn);
         port.surfaceAction({ kind: 'drawPage', id, look });
         return yield* Deferred.await(drawn).pipe(
+          whileAttached(port.scope),
           Effect.ensuring(Effect.sync(() => looks.delete(id))),
         );
       });
       const views = bridge.attached();
-      if (views.length === 0)
-        return yield* new Unavailable({
-          reason:
-            'No TeXRA view is open to draw the page. It is drawn when the user opens the message that shows it.',
-        });
+      if (views.length === 0) return yield* noView;
       // Any view can draw a new copy, and a hidden one is slow to.
       if (look.open === undefined)
-        return yield* Effect.raceAllFirst(views.map(lookIn));
+        return yield* Effect.raceAll(views.map(lookIn)).pipe(
+          Effect.catchTag('Cancelled', () => Effect.fail(noView)),
+        );
       // The sidebar and the editor tab can show different conversations, or
       // two copies of one page. The script runs in the first that has it.
       const onScreen: string[] = [];
       for (const view of views) {
-        const report = yield* lookIn(view);
-        if (report.onScreen === undefined) return report;
-        onScreen.push(...report.onScreen);
+        const report = yield* Effect.option(lookIn(view));
+        if (Option.isNone(report)) continue;
+        if (report.value.onScreen === undefined) return report.value;
+        onScreen.push(...report.value.onScreen);
       }
       return yield* new Unavailable({
         reason: `The user does not have ${look.open} on screen. On screen now: ${onScreen.join(', ') || 'no page'}.`,
