@@ -83,6 +83,23 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         ),
     );
 
+    it.effect('lists files only, and nothing under `.git`', () =>
+      withGlobWorkspace((workspaceRoot) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(async () => {
+            await mkdir(path.join(workspaceRoot, '.git'));
+            await writeFile(path.join(workspaceRoot, '.git', 'HEAD'), 'ref');
+            await mkdir(path.join(workspaceRoot, 'sections'));
+          });
+          const output = outputOf(yield* GlobTool.call({ pattern: '**/*' }));
+
+          expect(output).toContain('vanished.tex');
+          expect(output).not.toContain('.git/');
+          expect(output).not.toContain('sections');
+        }),
+      ),
+    );
+
     it.effect('rejects a pattern that leaves the search directory', () =>
       withGlobWorkspace(() =>
         Effect.gen(function* () {

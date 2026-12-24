@@ -85,15 +85,28 @@ const runGlob = Effect.fn('GlobTool.execute')(function* (
 
   const resolveMatch = listedToolPaths(call, fs);
   const statMatch = Effect.fnUntraced(function* (match: string) {
-    const resolved = yield* resolveMatch(nodePath.join(root, match));
+    const found = nodePath.join(root, match);
+    // As `grep` searches: version control's own `.git` only when `path` is in it.
+    if (
+      nodePath
+        .relative(path.absolute, found)
+        .split(nodePath.sep)
+        .includes('.git')
+    )
+      return null;
+    const resolved = yield* resolveMatch(found);
 
     // `display` keeps the leading `/` of a match outside the workspace.
     const relativePath = resolved.display;
     return yield* fs.stat(resolved.absolute).pipe(
-      Effect.map((stat): GlobMatchInfo | null => ({
-        relativePath,
-        mtime: Option.getOrUndefined(stat.mtime)?.getTime() ?? 0,
-      })),
+      Effect.map((stat): GlobMatchInfo | null =>
+        stat.type === 'Directory'
+          ? null
+          : {
+              relativePath,
+              mtime: Option.getOrUndefined(stat.mtime)?.getTime() ?? 0,
+            },
+      ),
       Effect.catchIf(listedEntryGone, () => Effect.succeed(null)),
     );
   });
