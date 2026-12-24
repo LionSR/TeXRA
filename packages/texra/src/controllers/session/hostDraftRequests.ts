@@ -189,9 +189,7 @@ export class HostDraftRequests {
     // Closing this scope stops sox and waits for its file before transcription.
     const captured = yield* Effect.scoped(
       Effect.gen(function* () {
-        const recorder = yield* startRecording(roots).pipe(
-          Effect.mapError(reject),
-        );
+        const recorder = yield* startRecording(roots);
         yield* SubscriptionRef.set(active, take);
         const unexpectedExit = recorder.handle.exitCode.pipe(
           Effect.match({
@@ -211,7 +209,7 @@ export class HostDraftRequests {
         return recorder.path;
       }),
     );
-    yield* validateRecordingFile(captured).pipe(Effect.mapError(reject));
+    yield* validateRecordingFile(captured);
     const text = yield* transcribeAudio(captured, credential).pipe(
       Effect.tapError((error) =>
         Effect.logError(`Transcription failed: ${error.message}`),
