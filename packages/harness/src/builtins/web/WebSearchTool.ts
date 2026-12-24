@@ -55,10 +55,13 @@ const DuckDuckGoResultSchema: Schema.Codec<DuckDuckGoResult> = Schema.suspend(
 
 const DuckDuckGoInfoboxContentItemSchema = Schema.Struct({
   label: Schema.optional(Schema.NullOr(Schema.String)),
-  value: Schema.optional(Schema.NullOr(Schema.String)),
+  /** Text for a fact; an object or a list for a link to another record. */
+  value: Schema.optional(Schema.Unknown),
 });
 
 const DuckDuckGoResponseSchema = Schema.Struct({
+  /** A direct answer in words; an object for one its page would compute. */
+  Answer: Schema.optional(Schema.Unknown),
   Abstract: Schema.optional(Schema.NullOr(Schema.String)),
   AbstractText: Schema.optional(Schema.NullOr(Schema.String)),
   AbstractURL: Schema.optional(Schema.NullOr(Schema.String)),
@@ -66,13 +69,17 @@ const DuckDuckGoResponseSchema = Schema.Struct({
   RelatedTopics: Schema.optional(
     Schema.NullOr(Schema.Array(DuckDuckGoResultSchema)),
   ),
+  /** The empty string where there is none. */
   Infobox: Schema.optional(
     Schema.NullOr(
-      Schema.Struct({
-        content: Schema.optional(
-          Schema.NullOr(Schema.Array(DuckDuckGoInfoboxContentItemSchema)),
-        ),
-      }),
+      Schema.Union([
+        Schema.Literal(''),
+        Schema.Struct({
+          content: Schema.optional(
+            Schema.NullOr(Schema.Array(DuckDuckGoInfoboxContentItemSchema)),
+          ),
+        }),
+      ]),
     ),
   ),
 });
@@ -133,6 +140,7 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
 
   const results: string[] = [];
 
+  if (typeof data.Answer === 'string' && data.Answer) results.push(data.Answer);
   if (data.AbstractText && data.AbstractURL) {
     const source = data.AbstractSource ? ` [${data.AbstractSource}]` : '';
     results.push(`${data.AbstractText}${source} (${data.AbstractURL})`);
@@ -159,9 +167,9 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
     extractTopics(data.RelatedTopics, max_results);
   }
 
-  if (data.Infobox?.content && results.length < max_results) {
+  if (data.Infobox && data.Infobox.content && results.length < max_results) {
     const facts = data.Infobox.content
-      .filter((c) => c.label && c.value)
+      .filter((c) => c.label && typeof c.value === 'string' && c.value)
       .slice(0, max_results - results.length)
       .map((c) => `${c.label}: ${c.value}`);
     if (facts.length > 0) {
