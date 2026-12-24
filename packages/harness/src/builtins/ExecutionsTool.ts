@@ -62,6 +62,7 @@ import {
   ToolOutputSchema,
   type ToolAnswer,
 } from '@tools/core/result';
+import type { ToolContext } from '@tools/core/ToolTypes';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
   formatBytes,
@@ -128,7 +129,7 @@ type RouteHandler<A extends ExecutionsAction, Target> = (
 ) => Effect.Effect<
   ToolAnswer<typeof ExecutionsReturnsSchema.Encoded>,
   Error,
-  FileSystem.FileSystem | SessionServices
+  FileSystem.FileSystem | SessionServices | ToolContext
 >;
 type RouteActions<Target> = {
   readonly [A in ExecutionsAction]?: RouteHandler<A, Target>;
@@ -195,7 +196,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
       }),
       kill: ({ caller, run }) => handleKill(caller, run),
       send: ({ caller, input, run }) =>
-        sendToRun(EXECUTIONS_TOOL_NAME, caller, run.id, input.message),
+        sendToRun(caller, run.id, input.message),
     },
   },
   {

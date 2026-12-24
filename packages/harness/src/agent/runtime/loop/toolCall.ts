@@ -65,7 +65,7 @@ export interface CallAttempt<
   readonly cell: RunCell;
   readonly step: StepTools;
   readonly responseId: string;
-  readonly toolContext: Omit<ToolContextShape, 'callId' | 'emit'>;
+  readonly toolContext: Omit<ToolContextShape, 'callId' | 'toolName' | 'emit'>;
   readonly fact: Fact;
   readonly input: unknown;
   readonly stage: string | null;
@@ -262,6 +262,7 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
           Effect.provideService(ToolContext, {
             ...toolContext,
             callId: fact.callId,
+            toolName: fact.toolName,
             emit: onToolOutput,
           }),
           Effect.provideService(RunCall, placed),

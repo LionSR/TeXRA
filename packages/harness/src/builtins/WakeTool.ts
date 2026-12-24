@@ -163,7 +163,7 @@ const runWake = Effect.fn('wake.call')(function* (
       return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
     const rejected = yield* callApproval(call.runId, call.hook, {
       kind: 'toolCall',
-      data: { tool: WAKE_TOOL_NAME, input: toJsonValue(input) },
+      data: { tool: call.toolName, input: toJsonValue(input) },
     });
     if (rejected !== undefined) return rejected;
   }

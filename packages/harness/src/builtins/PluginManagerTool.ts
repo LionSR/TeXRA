@@ -162,8 +162,6 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
 const NEXT_STEP =
   'It takes effect from your next step; a native module, if it has one, loads or stops at the next start of this process.';
 
-const PLUGIN_MANAGER_TOOL_NAME = 'plugin_manager';
-
 /** Whether the command asks the person itself. */
 const asksInBody = ({ command }: PluginManagerInput) =>
   command === 'enable' || command === 'disable' || command === 'remove';
@@ -177,7 +175,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
     new ToolError(error.message);
   const askAboutCall = callApproval(call.runId, call.hook, {
     kind: 'toolCall',
-    data: { tool: PLUGIN_MANAGER_TOOL_NAME, input: toJsonValue(input) },
+    data: { tool: call.toolName, input: toJsonValue(input) },
   });
   switch (input.command) {
     case 'list': {
@@ -274,7 +272,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
 
 /** The `plugin_manager` tool. */
 export const PluginManagerTool = defineTool({
-  name: PLUGIN_MANAGER_TOOL_NAME,
+  name: 'plugin_manager',
   // A listing and an install ask nothing.
   requiresApproval: { inBody: asksInBody },
   description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.

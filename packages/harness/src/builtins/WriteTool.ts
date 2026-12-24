@@ -3,13 +3,9 @@ import { Effect, FileSystem, Schema } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports - tools
-import type { AppSignals } from '@shared/appSignals';
 import type { ToolResult } from '@shared/schemas';
 import { TRIVIAL_WRITE_OUTPUT } from '@shared/transcript/toolRowModel';
-import {
-  applyApprovedFileEdit,
-  resolveWritableTarget,
-} from '@builtins/fileEditFlow';
+import { proposeFileEdit, resolveWritableTarget } from '@builtins/fileEditFlow';
 import { countLines, formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
@@ -27,19 +23,14 @@ type WriteInput = typeof WriteInputSchema.Type;
 
 const write = Effect.fn('WriteFileTool.execute')(function* (
   input: WriteInput,
-): Effect.fn.Return<
-  ToolResult,
-  Error,
-  ToolContext | FileSystem.FileSystem | AppSignals
-> {
+): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
   const prepared = yield* resolveWritableTarget(input.path);
   const { original } = prepared;
   const displayPath = prepared.file.display;
 
-  return yield* applyApprovedFileEdit({
+  return yield* proposeFileEdit({
     target: prepared,
     proposedContent: input.content,
-    sourceTool: 'write_file',
     present: (appliedContent) => {
       const originalLineCount = countLines(original ?? '');
       const newLineCount = countLines(appliedContent);

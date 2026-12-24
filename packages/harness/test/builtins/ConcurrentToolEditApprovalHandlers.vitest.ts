@@ -4,7 +4,7 @@ import { Effect, Fiber, Layer, Context } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
-import { requestToolEditApproval } from '@texra-ai/worldline/plugins';
+import { requestToolEditApproval } from '@builtins/approval/toolEditApproval';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { autoDecideRequests } from '@test/agent/progressTestUtils';
@@ -34,7 +34,6 @@ layer(perTest, { buildPerTest: true, excludeTestServices: true })(
             path: `/workspace/${tag}.tex`,
             originalContent: `old-${tag}`,
             proposedContent: `new-${tag}`,
-            sourceTool: 'write_file',
           };
         }
 

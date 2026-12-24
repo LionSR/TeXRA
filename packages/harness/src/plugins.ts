@@ -15,9 +15,9 @@
  *   [`executed`](#executed), [`errorResult`](#errorresult),
  *   [`ToolError`](#toolerror), [`nullishWithDefault`](#nullishwithdefault),
  *   [`optionalInput`](#optionalinput),
- *   [`resolveToolPath`](#resolvetoolpath), and file-edit approval helpers
- *   ([`requestToolEditApproval`](#requesttooleditapproval),
- *   [`approvedWriteConflict`](#approvedwriteconflict)).
+ *   [`resolveToolPath`](#resolvetoolpath), and, for a tool that edits a file,
+ *   [`resolveWritableTarget`](#resolvewritabletarget) and
+ *   [`proposeFileEdit`](#proposefileedit).
  * - **Native plugins**: an installed plugin folder's `harness.mjs` is a
  *   module whose default export ([`NativeEntryModule`](#nativeentrymodule))
  *   receives this surface and the host's `effect` modules
@@ -89,17 +89,14 @@ export {
   type RequiresApproval,
 } from '@tools/core/ToolTypes';
 export { errorResult, executed, type ToolAnswer } from '@tools/core/result';
-// Asking the person for an edit, and the write of the approved content (a
-// conflict is the value, not a failure).
+// An edit of a file: read it, propose its new text, and answer the call with
+// what the person let through.
 export {
-  requestToolEditApproval,
-  type ToolEditApprovalResult,
-  type ToolEditProposal,
-} from '@builtins/approval/toolEditApproval';
-export {
-  approvedWriteConflict,
-  type ApprovedEditConflictError,
-} from '@builtins/approval/approvedWrite';
+  proposeFileEdit,
+  resolveWritableTarget,
+  type FileEdit,
+  type WritableFileTarget,
+} from '@builtins/fileEditFlow';
 // The diff engine behind every edit card's counts and diff body: a change's
 // unified-diff hunks, their line counts, and the warning a diff that ran
 // past its bound logs.

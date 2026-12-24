@@ -498,6 +498,7 @@ const externalTools = Effect.fn('externalTools')(function* (
               runScope,
               env,
               callId: crypto.randomUUID(),
+              toolName: name,
               canReceiveReplies: true,
               emit: (text) => logger.output('stdout', text),
             }),
