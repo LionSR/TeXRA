@@ -20,6 +20,7 @@ import { HttpClient } from 'effect/http';
 
 import {
   ToolAvailability,
+  scopedFork,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import {
@@ -38,6 +39,7 @@ import type {
   AttachedPort,
   SessionBridge,
 } from '@texra/controllers/session/SessionBridge';
+import { DESKTOP_SETTINGS_COMMAND } from '../shared/desktopSettingsMessages.js';
 import {
   DESKTOP_WORKSPACE_COMMANDS,
   type DesktopWorkspaceInboundMessage,
@@ -45,7 +47,11 @@ import {
 } from '../shared/desktopWorkspaceMessages.js';
 import { createDesktopHostRequests } from './desktopHostRequests.js';
 import { createDesktopPtyHost } from './desktopPtyHost.js';
-import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
+import {
+  createDesktopSettingsIpc,
+  type DesktopSettingsIpc,
+} from './desktopSettingsIpc.js';
+import { desktopSignInPresenter } from './desktopSignInPresenters.js';
 import type {
   DesktopProject,
   DesktopProjectRegistry,
@@ -56,6 +62,10 @@ interface ProjectBinding {
   readonly bridge: SessionBridge;
   /** This window's port on the project's bridge. */
   readonly port: AttachedPort;
+  /** The project's settings. The first use starts them, and they then last
+   *  as long as the binding: they hold the results of probing the project's
+   *  tools, which the launcher's coding agents are read from too. */
+  readonly settings: Effect.Effect<DesktopSettingsIpc, never, ProcessServices>;
   /** The project's terminals, which answer its workspace messages. */
   readonly terminals: ReturnType<typeof createDesktopPtyHost>;
   /** The binding's lifetime; closing it releases everything above. */
@@ -84,18 +94,17 @@ interface ProjectBindingsOptions {
   readonly projects: DesktopProjectRegistry;
   /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
-  /** The window's settings surface, built after these bindings and again
-   *  when the window switches projects. */
-  readonly settings: Effect.Effect<DesktopSettingsIpc>;
 }
 
 export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
   function* (
     options: ProjectBindingsOptions,
-  ): Effect.fn.Return<ProjectBindings, never, Scope.Scope> {
+  ): Effect.fn.Return<ProjectBindings, never, Scope.Scope | ProcessServices> {
     const { host, projects } = options;
-    // Window shutdown stops the surfaces registered later before their bindings.
+    const { dialogs, previewHost } = host;
     const bindingsScope = yield* Scope.fork(yield* Scope.Scope);
+    // A settings command, a sign-in above all, outlives its project's binding.
+    const fork = yield* scopedFork<ProcessServices>();
     const bindings = new Map<string, ProjectBinding>();
     const focused = () => bindings.get(projects.state.active.key)?.focus();
     yield* Effect.acquireRelease(
@@ -120,6 +129,45 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         post,
         onError: host.reportTerminalError,
       });
+      const settings = yield* Effect.cached(
+        createDesktopSettingsIpc({
+          roots: project.roots,
+          fork,
+          send: (message) =>
+            host.post({ command: DESKTOP_SETTINGS_COMMAND, ...message }),
+          signInPresenter: desktopSignInPresenter({
+            window: host.window,
+            openExternal: previewHost.openExternal,
+            notify: dialogs.notify,
+            spawn: fork,
+          }),
+          bindings: {
+            // The window's dialogs behind the host-neutral port. A prompt the
+            // window closes or reloads under answers "no answer"; one the
+            // renderer could not show fails, as the native confirmation does
+            // once the window it anchors to is gone.
+            dialogs: {
+              notify: dialogs.notify,
+              confirm: dialogs.confirm,
+              input: host.prompts.request,
+            },
+            // The one browser hand-off every settings URL takes. Its failure
+            // reaches the settings body's own report, so the opener shows no
+            // dialog of its own: one failed open, one dialog. The same holds
+            // for a file the body opens.
+            externalOpener: previewHost,
+            openPath: previewHost.openPath,
+            openDirectory: previewHost.openPath,
+            runInTerminal: (_name, command) =>
+              Effect.sync(() => {
+                post({
+                  command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_OPEN_COMMAND,
+                  initialCommand: command,
+                });
+              }),
+          },
+        }).pipe(Scope.provide(owner)),
+      );
       const now = () =>
         projects.state.active === project && host.window.isFocused();
       // Each focus the window gains while this project is shown.
@@ -158,7 +206,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           window: host,
           project,
           projects,
-          settings: options.settings,
+          settings,
         }),
       });
       const { bridge, snapshot } = gui;
@@ -185,6 +233,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       return {
         bridge,
         port,
+        settings,
         terminals,
         focus,
       };
