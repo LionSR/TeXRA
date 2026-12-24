@@ -366,24 +366,11 @@ function freezeInstall(record: InstallRecord): InstallRecord {
   return Object.freeze(record);
 }
 
-type ProbedEntry = Extract<CatalogEntry, { probe: ProbeRole }>;
-
-type ImageEntry = Extract<CatalogEntry, { probe: 'image' }>;
-
-type CompilerEntry = Extract<CatalogEntry, { drivesCompile: true }>;
-
-type CoreEntry = Extract<CatalogEntry, { core: true }>;
-
-type HealthEntry = Extract<CatalogEntry, { health: HealthRole }>;
-
-/** A dependency the setup assistant and the settings view both probe. */
-type ProbedLatexTool = ProbedEntry['name'];
-
-/** One of the interchangeable image tools. */
-type ImageLatexTool = ImageEntry['name'];
-
-/** A compiler `compileLatex2Pdf` can drive. */
-type SupportedLatexCompiler = CompilerEntry['name'];
+/** The names of the catalog tools `has` picks, in catalog order. */
+const toolsThat = <Entry extends CatalogEntry>(
+  has: (tool: CatalogEntry) => tool is Entry,
+): readonly Entry['name'][] =>
+  Object.freeze(LATEX_TOOLS.filter(has).map((tool) => tool.name));
 
 /**
  * The dependency set the setup assistant and the settings view probe: the
@@ -391,27 +378,18 @@ type SupportedLatexCompiler = CompilerEntry['name'];
  * {@link CORE_DEPENDENCY_TOOLS} on purpose: setup installs a whole toolchain,
  * while the banner names only what TeXRA's own features run.
  */
-export const PROBED_LATEX_TOOLS: readonly ProbedLatexTool[] = Object.freeze(
-  LATEX_TOOLS.filter((tool): tool is ProbedEntry => 'probe' in tool).map(
-    (tool) => tool.name,
-  ),
-);
+export const PROBED_LATEX_TOOLS = toolsThat((tool) => 'probe' in tool);
 
 /**
  * The named tools the dependency banner probes, with the image tools: the
  * ones TeXRA's own features (figure conversion) run, whatever
  * toolchain compiles the document. Derived, not restated.
  */
-export const CORE_DEPENDENCY_TOOLS: readonly CoreEntry['name'][] =
-  Object.freeze(
-    LATEX_TOOLS.filter((t): t is CoreEntry => 'core' in t).map((t) => t.name),
-  );
+export const CORE_DEPENDENCY_TOOLS = toolsThat((tool) => 'core' in tool);
 
 /** The image tools; either one alone satisfies the image capability. */
-export const IMAGE_LATEX_TOOLS: readonly ImageLatexTool[] = Object.freeze(
-  LATEX_TOOLS.filter(
-    (tool): tool is ImageEntry => 'probe' in tool && tool.probe === 'image',
-  ).map((tool) => tool.name),
+export const IMAGE_LATEX_TOOLS = toolsThat(
+  (tool) => 'probe' in tool && tool.probe === 'image',
 );
 
 /**
@@ -440,23 +418,18 @@ export function missingLatexTools<T extends string>(
   return missing;
 }
 
-/** A dependency the toolchain health report lists. */
-type HealthLatexToolName = HealthEntry['name'];
-
 /** What one dependency means to the toolchain health report. */
 export interface HealthLatexTool extends HealthRole {
   /** The binary name; `texra doctor`'s row id is `latex.<name>`. */
-  readonly name: HealthLatexToolName;
+  readonly name: LatexToolName;
 }
 
 /** The dependencies the toolchain health report lists, in row order. */
 export const HEALTH_LATEX_TOOLS: readonly HealthLatexTool[] = Object.freeze(
-  LATEX_TOOLS.filter((tool): tool is HealthEntry => 'health' in tool).map(
-    (tool) =>
-      Object.freeze({
-        name: tool.name,
-        ...tool.health,
-      }),
+  LATEX_TOOLS.flatMap((tool) =>
+    'health' in tool
+      ? [Object.freeze({ name: tool.name, ...tool.health })]
+      : [],
   ),
 );
 
@@ -465,12 +438,9 @@ export const HEALTH_LATEX_TOOLS: readonly HealthLatexTool[] = Object.freeze(
  * answer (the health report, the compile option enum, and the settings view's
  * TeX-distribution row), so none of them can disagree with the advice text.
  */
-export const SUPPORTED_LATEX_COMPILERS: readonly SupportedLatexCompiler[] =
-  Object.freeze(
-    LATEX_TOOLS.filter(
-      (tool): tool is CompilerEntry => 'drivesCompile' in tool,
-    ).map((tool) => tool.name),
-  );
+export const SUPPORTED_LATEX_COMPILERS = toolsThat(
+  (tool) => 'drivesCompile' in tool,
+);
 
 // ============================================================
 // Install advice
@@ -514,7 +484,7 @@ export const LATEX_DEPENDENCIES = Object.freeze({
     string,
     {
       readonly label: string;
-      readonly needs: readonly (readonly ProbedLatexTool[])[];
+      readonly needs: readonly (readonly (typeof PROBED_LATEX_TOOLS)[number][])[];
       readonly installs: readonly LatexToolName[];
     }
   >
