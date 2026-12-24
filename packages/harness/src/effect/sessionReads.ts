@@ -5,7 +5,7 @@
  * the user's run listing and its deletion, and the notices it presents. No
  * row type the run history keeps private and no store facet leaves here.
  */
-import { Context, Effect, Result, Schema } from 'effect';
+import { Context, Effect, Result, Schema, Struct } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { RunRegistry } from '@agent/runtime/runRegistry';
@@ -29,11 +29,7 @@ import {
   type RunDeletion,
   type RunReference,
 } from '@shared/session/storeReads';
-import {
-  RUN_SETUP_FIELDS,
-  runFields,
-  runViewOf,
-} from '@shared/session/sessionView';
+import { RUN_SETUP_FIELDS, runViewOf } from '@shared/session/sessionView';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { assembleTrace } from '@agent/storage/traceAssembler';
 
@@ -154,7 +150,7 @@ export function sessionReads(
             const config = yield* readAgentConfig(facts);
             if (launch.config && !config) return null;
             return {
-              ...runFields(listed, RUN_SETUP_FIELDS),
+              ...Struct.pick(listed, RUN_SETUP_FIELDS),
               config,
               continues: launch.failed === undefined,
             };

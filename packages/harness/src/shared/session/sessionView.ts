@@ -302,17 +302,6 @@ const RunViewSchema = Schema.Struct({
 /** One stream of the {@link SessionListing}. */
 export type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
 
-/** Copy only the launch and status fields a reader needs. */
-export function runFields<Key extends keyof RunView>(
-  run: RunView,
-  keys: readonly Key[],
-): Pick<RunView, Key> {
-  const fields: { [K in Key]?: RunView[K] } = {};
-  for (const key of keys) fields[key] = run[key];
-  // cast: the loop filled every key the caller selected.
-  return fields as Pick<RunView, Key>;
-}
-
 /** When a run launched and where it stands: what its status reads. */
 const RUN_STATUS_FIELDS = [
   'launchedAt',
