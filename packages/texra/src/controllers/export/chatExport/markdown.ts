@@ -11,6 +11,7 @@ import {
   type ExportNode,
   type MediaAttachmentKind,
 } from '@texra-ai/worldline/schemas';
+import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 
 /** The fields of the run's config an export's header shows. */
 type ExportConfig = Pick<
@@ -46,7 +47,7 @@ const ATTACHMENT_LABELS = {
  *  summary, its instruction and its files. */
 function header({ timestamp, description, config }: ChatExportInput): string {
   const fields = [
-    ['Date', new Date(timestamp).toLocaleString()],
+    ['Date', formatShortDateTime(timestamp)],
     ['Agent', config.label],
     ['Model', config.model],
     ['Summary', description],
