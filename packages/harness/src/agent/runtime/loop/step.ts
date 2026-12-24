@@ -302,11 +302,11 @@ const openStep = Effect.fn('Step.open')(function* (
     let pluginModules = pinned.modules;
     let pluginPrograms = programs
       ? [
-          ...available.flatMap(({ programs = {} }) =>
-            Object.entries(programs).map(([name, program]) => ({
-              ...program,
-              name,
-            })),
+          ...[...(yield* ToolRegistry).programs].flatMap(
+            ([name, { plugin, ...program }]) =>
+              available.some(({ id }) => id === plugin)
+                ? [{ ...program, name }]
+                : [],
           ),
           ...[...pinned.installed.values()].flatMap(
             ({ plugin }) => plugin.programs.loaded,

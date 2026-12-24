@@ -15,7 +15,7 @@ import { LeanLanguageServices } from './leanLanguageServices';
 import { isLeanServerActive, summarizeLeanServers } from './leanServerInfo';
 import { LeanLoogleTool } from './LoogleTool';
 import { LEAN4_EXTENSION_ID } from './leanTypes';
-import { LEAN_MODULES, LEAN_PROGRAMS } from './programs';
+import { LEAN_MODULES } from './programs';
 import {
   LeanDiagnosticsTool,
   LeanFileTool,
@@ -43,7 +43,6 @@ export const lean4: TexraPlugin = texraPlugin({
       LeanLoogleTool,
     ],
     scriptModules: LEAN_MODULES,
-    programs: LEAN_PROGRAMS,
     availability: Effect.gen(function* () {
       // A probe reads the plugin's servers while its layer is up; it never
       // brings that layer up itself.

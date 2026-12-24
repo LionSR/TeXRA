@@ -27,7 +27,7 @@ import {
 import { AskUserQuestionTool } from '@texra/tools/userQuestion/UserQuestionTool';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
-import { THEORY_MODULES, THEORY_PROGRAMS } from './theory/programs';
+import { THEORY_MODULES } from './theory/programs';
 
 // Local file imports
 import type { InstallCommands } from './agentCli/availabilityProbes';
@@ -186,7 +186,6 @@ const setup = (
 const theory: TexraPlugin = texraPlugin({
   id: 'theory',
   scriptModules: THEORY_MODULES,
-  programs: THEORY_PROGRAMS,
 });
 
 /** TeXRA's plugins, in dashboard order. */

@@ -11,7 +11,9 @@
 //   export const provides = ['tool:word_count', 'processLayer', 'prompt'];
 //
 // `provides` names each contribution, in the words of `NAMED_KINDS` and
-// `SINGLE_KINDS`.
+// `SINGLE_KINDS`. A program is a script module that begins with a program
+// file's header (`./pluginPrograms`), so it is named both as `module:` and
+// as `program:`.
 
 // Node imports
 import * as path from 'node:path';

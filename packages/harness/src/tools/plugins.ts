@@ -15,8 +15,8 @@
  * Rules: an id is persisted (the disabled-tools key, and the plugin a run's
  * offered tool records), so it never changes and is never reused; every
  * tool belongs to exactly one plugin (checked when the table is built). No
- * hooks or second event channels. A program
- * (`programs`) is one of its script modules, started by name. A plugin
+ * hooks or second event channels. A program is one of its script modules,
+ * started by name, that begins with a program file's header. A plugin
  * holds state only in its process or session layer and writes rows only of
  * its own kinds (`factKinds`), through the one publisher.
  */
@@ -39,7 +39,6 @@ import {
 import type {
   PluginHold,
   ProcessPluginLayer,
-  Program,
   PromptSection,
   SessionPluginLayer,
 } from '@tools/toolTable';
@@ -118,11 +117,11 @@ export interface Plugin {
   readonly sessionLayer?: SessionPluginLayer;
   /** The row kinds it owns (`plugin.fact`), on or off: rows outlive it. */
   readonly factKinds?: readonly FactKind[];
-  /** Script module sources by name, imported as `builtIn:<name>`. */
+  /** Script module sources by name, imported as `builtIn:<name>`. One that
+   *  begins as a program file does, with `export const description = '...';`
+   *  and `export const uses = ['...'];`, is also a program (`Program`) a
+   *  person or a model starts by its name. */
   readonly scriptModules?: Readonly<Record<string, string>>;
-  /** Those of its `scriptModules` a person or a model starts by name
-   *  (`Program`), each under its module's name. */
-  readonly programs?: Readonly<Record<string, Program>>;
   /** The external agents a listed plugin runs while on, keyed by the name
    *  a task starts on (`StartOptionsSchema.externalAgent`). Names are
    *  unique, nonempty and contain no colon. A task records `<plugin id>:<name>`. */
@@ -181,7 +180,7 @@ export const frozenLiterals = <T>(
 /** A plugin value from its definition, its own services erased: the
  *  harness's built-ins and an app's plugins are written the same way. The
  *  value is `plugin` itself, frozen with the arrays and records it is
- *  written with (its tools, its probe, its programs): every session of the
+ *  written with (its tools, its probe, its modules): every session of the
  *  process shares the one definition, and none can change it for the
  *  others. */
 export const definePlugin = <RProcess = never, RSession = never>(

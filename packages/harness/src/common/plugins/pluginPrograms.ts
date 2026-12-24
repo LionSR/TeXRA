@@ -1,7 +1,9 @@
 // The programs read from files: each `<name>.js` of a directory of programs
 // is a script module a person or a model starts by name. An installed
 // plugin carries its own in `programs/`, started as `<plugin>:<name>`; an
-// agent writes its own into its memory, started as `own:<name>`.
+// agent writes its own into its memory, started as `own:<name>`. A
+// plugin's code declares a program the same way: a script module of its
+// that begins with this header (`programHeader`, `@tools/toolTable`).
 //
 // Such a file is not the app's code, so nothing here runs it: a program's
 // description and tools are read from the text of the file, and
@@ -117,11 +119,24 @@ export const readDeclaredFile = Effect.fn('readDeclaredFile')(function* (
   if (text.success === null)
     return Result.fail('it is not a regular file (a link is not followed)');
   const source = text.success;
-  return Result.map(readDeclarations(source, list), (declared) => ({
-    source,
-    ...declared,
-  }));
+  return Result.flatMap(readDeclarations(source, list), (declared) =>
+    declared === undefined
+      ? Result.fail(notDeclared(list, ['description', list.name]))
+      : Result.succeed({ source, ...declared }),
+  );
 });
+
+/** Why a header that lacks the declarations `missing` is refused. */
+const notDeclared = (list: HeaderList, missing: readonly string[]): string =>
+  `it must begin with \`export const description = '...';\` and \`export const ${list.name} = ['...'];\` (${list.holds}), each a quoted literal; ${formatWordList(
+    missing.map((name) => `\`${name}\``),
+    'and',
+  )} ${pluralize(missing.length, 'is', 'are')} not declared there`;
+
+/** A plugin's script module's header, read as a program file's is:
+ *  `undefined` for a module that is not a program (it begins with neither
+ *  declaration), else its description and tools (`names`). */
+export const programHeader = (source: string) => readDeclarations(source, USES);
 
 /** The escapes a quoted literal may hold, by the character after `\`. */
 const ESCAPES: Readonly<Record<string, string>> = {
@@ -134,18 +149,18 @@ const ESCAPES: Readonly<Record<string, string>> = {
 
 /**
  * The two declarations a program file begins with, read from its text, or
- * why it has none. A cursor walks whitespace, comments and the two
- * `export const` statements and stops there: the rest of the file is never
- * looked at.
+ * why it has them wrong; `undefined` when it begins with neither. A cursor
+ * walks whitespace, comments and the two `export const` statements and
+ * stops there: the rest of the file is never looked at.
  */
 function readDeclarations(
   source: string,
   list: HeaderList,
 ): Result.Result<
-  { readonly description: string; readonly names: readonly string[] },
+  | { readonly description: string; readonly names: readonly string[] }
+  | undefined,
   string
 > {
-  const headerForm = `it must begin with \`export const description = '...';\` and \`export const ${list.name} = ['...'];\` (${list.holds}), each a quoted literal`;
   let at = 0;
   const refuse = (reason: string) => Result.fail(reason);
   /** Advance past `pattern` when the text at the cursor matches it. */
@@ -201,15 +216,13 @@ function readDeclarations(
       new RegExp(`export\\s+const\\s+(description|${list.name})\\b\\s*=`),
     );
     if (declared === null) {
-      const missing = [
-        ...(description === undefined ? ['description'] : []),
-        ...(tools === undefined ? [list.name] : []),
-      ];
+      if (description === undefined && tools === undefined)
+        return Result.succeed(undefined);
       return refuse(
-        `${headerForm}; ${formatWordList(
-          missing.map((name) => `\`${name}\``),
-          'and',
-        )} ${pluralize(missing.length, 'is', 'are')} not declared there`,
+        notDeclared(list, [
+          ...(description === undefined ? ['description'] : []),
+          ...(tools === undefined ? [list.name] : []),
+        ]),
       );
     }
     skip();

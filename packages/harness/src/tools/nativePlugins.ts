@@ -71,7 +71,7 @@ import { errorResult, failedCall, logCrash } from '@tools/core/result';
 import type { ITool } from '@tools/core/ToolTypes';
 import type { Plugin } from '@tools/plugins';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
-import type { NativePlugin } from '@tools/toolTable';
+import { programsOf, type NativePlugin } from '@tools/toolTable';
 import { ensureError } from '@utils/errors/errorMessage';
 import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { processRunning } from '@utils/system/platformPaths';
@@ -124,16 +124,6 @@ const NativeShape = Schema.Struct({
   sessionLayer: Schema.optional(LayerValue),
   prompt: Schema.optional(FunctionValue),
   scriptModules: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  programs: Schema.optional(
-    Schema.Record(
-      Schema.String,
-      Schema.Struct({
-        description: Schema.String,
-        tools: Schema.Array(Schema.String),
-        outputs: Schema.optional(Schema.Array(Schema.String)),
-      }),
-    ),
-  ),
   requires: Schema.optional(Schema.Array(Schema.String)),
 });
 
@@ -153,24 +143,24 @@ const REFUSED_FIELDS = {
     'it declares injected tools; its tools reach every run that takes the installed plugins’ tools',
 } as const;
 
-/** The names a plugin has of each named kind. */
-const NAMED = {
-  tool: (plugin) =>
-    (plugin.tools ?? []).map(({ definition }) => definition.name),
-  program: (plugin) => Object.keys(plugin.programs ?? {}),
-  module: (plugin) => Object.keys(plugin.scriptModules ?? {}),
-} satisfies Record<
-  keyof typeof NAMED_KINDS,
-  (plugin: Plugin) => readonly string[]
->;
-
-/** What a plugin contributes, in `provides` words. */
-const contributions = (plugin: Plugin): readonly string[] => [
-  ...Struct.keys(NAMED).flatMap((word) =>
-    NAMED[word](plugin).map((name) => namedContribution(word, name)),
-  ),
-  ...Struct.keys(SINGLE_KINDS).filter((word) => plugin[word] !== undefined),
-];
+/** What a plugin with the programs `programs` contributes, in `provides`
+ *  words. */
+const contributions = (
+  plugin: Plugin,
+  programs: ReadonlyMap<string, unknown>,
+): readonly string[] => {
+  const named = {
+    tool: (plugin.tools ?? []).map(({ definition }) => definition.name),
+    program: [...programs.keys()],
+    module: Object.keys(plugin.scriptModules ?? {}),
+  } satisfies Record<keyof typeof NAMED_KINDS, readonly string[]>;
+  return [
+    ...Struct.keys(named).flatMap((word) =>
+      named[word].map((name) => namedContribution(word, name)),
+    ),
+    ...Struct.keys(SINGLE_KINDS).filter((word) => plugin[word] !== undefined),
+  ];
+};
 
 /**
  * The tool `tool` of the native plugin `name` as the host runs it: the
@@ -267,7 +257,9 @@ const checked = (
     Object.hasOwn(plugin, field),
   );
   if (refused !== undefined) return Result.fail(refused[1]);
-  const contributed = new Set(contributions(plugin));
+  const programs = programsOf(plugin);
+  if (Result.isFailure(programs)) return Result.fail(programs.failure);
+  const contributed = new Set(contributions(plugin, programs.success));
   const declared = new Set(provides);
   const undeclared = Arr.filter(contributed, (item) => !declared.has(item));
   const absent = Arr.filter(declared, (item) => !contributed.has(item));

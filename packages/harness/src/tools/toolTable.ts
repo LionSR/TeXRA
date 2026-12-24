@@ -40,6 +40,7 @@ import {
   RUN_TOOLS_PLUGIN,
   type FactName,
 } from '@shared/schemas';
+import { programHeader } from '@common/plugins/pluginPrograms';
 import type { FactKind, FactKinds, Plugin } from '@tools/plugins';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -138,9 +139,9 @@ export type PromptSection = (ctx: {
 }) => string;
 
 /**
- * One of a plugin's script modules that a person or a model starts by name
- * (`Plugin.programs`): the module's default export is
- * `async (args, launch) => result`, and a run opened on it
+ * One of a plugin's script modules that a person or a model starts by name,
+ * as the module's header declares it ({@link Plugin.scriptModules}): its
+ * default export is `async (args, launch) => result`, and a run opened on it
  * (`AgentConfig.script` of kind `program`) is a script run that imports the
  * module and calls that export with the launch's `args` and
  * `{ instruction, inputFiles, contextFiles, mediaFiles }`; what it returns
@@ -150,6 +151,8 @@ export type PromptSection = (ctx: {
  * approval, and its prompts and files pass as written.
  */
 export interface Program {
+  /** The id of the plugin whose module it is. */
+  readonly plugin: string;
   /** One line: what the program does and the `args` it reads. The script
    *  tool's description lists it. */
   readonly description: string;
@@ -167,7 +170,7 @@ export interface ToolTable {
   /** The tool registered under `name` in any plugin, typed as plugins
    *  declare their tools (`Plugin.tools`). */
   readonly get: (name: string) => ITool<Error, PluginToolServices> | undefined;
-  /** The programs the plugins register, by name (`Plugin.programs`). */
+  /** The programs the plugins' script modules declare, by name. */
   readonly programs: ReadonlyMap<string, Program>;
   /** The row kinds the plugins own, by `plugin/kind`
    *  (`Plugin.factKinds`): what a store opened in this process reads. A native plugin owns none. */
@@ -224,6 +227,27 @@ export const registeredAgent = Effect.fn('registeredAgent')(function* ({
   return undefined;
 });
 
+/** The programs among `plugin`'s script modules, by name: those that begin
+ *  with a program file's header (`@common/plugins/pluginPrograms`), so a
+ *  program is declared one way whoever carries it. Fails on a wrong one. */
+export const programsOf = (
+  plugin: Pick<Plugin, 'id' | 'scriptModules'>,
+): Result.Result<ReadonlyMap<string, Program>, string> => {
+  const programs = new Map<string, Program>();
+  for (const [name, source] of Object.entries(plugin.scriptModules ?? {})) {
+    const header = programHeader(source);
+    if (Result.isFailure(header))
+      return Result.fail(
+        `the program header of script module ${name} of plugin ${plugin.id} is wrong: ${header.failure}.`,
+      );
+    if (header.success !== undefined) {
+      const { description, names: tools } = header.success;
+      programs.set(name, { plugin: plugin.id, description, tools });
+    }
+  }
+  return Result.succeed(programs);
+};
+
 /**
  * The table over `listed` and `natives`, or why it is not one. A listed
  * plugin's id is lowercase letters, digits and dashes, and not the id a
@@ -231,8 +255,8 @@ export const registeredAgent = Effect.fn('registeredAgent')(function* ({
  * its installed plugin's, checked where it is loaded. Over both: a
  * repeated plugin id, tool name, external agent name or script module name,
  * an empty agent name, an agent or script module named with a colon,
- * a program that is not one of its plugin's script
- * modules, a row kind of another plugin's id or one already contributed,
+ * a script module whose program header is wrong, a row kind of another
+ * plugin's id or one already contributed,
  * or a plugin another `requires` that is missing.
  */
 const tableOf = (
@@ -311,14 +335,11 @@ const tableOf = (
   // A program is started by its module's name, which the check above keeps
   // unique across the table.
   const programs = new Map<string, Program>();
-  for (const { id, programs: own = {}, scriptModules = {} } of plugins)
-    for (const [name, program] of Object.entries(own)) {
-      if (!Object.hasOwn(scriptModules, name))
-        return Result.fail(
-          `program ${name} of plugin ${id} is not one of its modules.`,
-        );
-      programs.set(name, program);
-    }
+  for (const plugin of plugins) {
+    const own = programsOf(plugin);
+    if (Result.isFailure(own)) return Result.fail(own.failure);
+    for (const [name, program] of own.success) programs.set(name, program);
+  }
   const factKinds = new Map<FactName, FactKind>();
   for (const { id, factKinds: own = [] } of plugins)
     for (const factKind of own) {
