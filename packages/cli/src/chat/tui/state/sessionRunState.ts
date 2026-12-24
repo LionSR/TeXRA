@@ -323,10 +323,11 @@ export class TuiSession {
     return true;
   }
 
-  /** Model selection is open with no root in flight, or while the root
-   *  waits between turns, where the switch reaches the live run. */
+  /** Model selection is closed only while a launch is on its way: there is
+   *  no run yet to take the switch, and the launch already has its model.
+   *  What a run can switch to, and when it takes it, the session decides. */
   canSelectModel(): boolean {
-    return this.canStartRootRun() || rootWaiting();
+    return launchInFlight() === undefined;
   }
 
   /**
