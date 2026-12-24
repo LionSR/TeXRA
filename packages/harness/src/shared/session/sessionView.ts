@@ -693,9 +693,9 @@ export type SessionView = ReadonlyDeep<typeof SessionViewSchema.Type>;
 /** The selected transcript, absent when the reader has no subscription. */
 export function transcriptOf(
   view: SessionView,
-  id: RunId | null | undefined,
+  id: RunId | undefined,
 ): TranscriptView | undefined {
-  return id == null
+  return id === undefined
     ? undefined
     : Option.getOrUndefined(HashMap.get(view.transcripts, id));
 }
@@ -708,10 +708,10 @@ export type PendingRequest = SessionListing['requests'][number];
 /** Look up a run in this view. A selection can be absent or name a run
  *  removed since the user made it. */
 export function runViewOf<Run extends RunView = RunView>(
-  view: { readonly runs: HashMap.HashMap<RunId, Run> } | null | undefined,
+  view: { readonly runs: HashMap.HashMap<RunId, Run> } | undefined,
   id: RunId | null | undefined,
 ): Run | undefined {
-  return !view || id == null
+  return view === undefined || id == null
     ? undefined
     : Option.getOrUndefined(HashMap.get(view.runs, id));
 }
@@ -836,11 +836,11 @@ export function emptySessionView(): SessionView {
 
 /**
  * The run and its descendants in breadth-first order, indexed by id.
- * An absent root has no descendants in this view.
+ * A root this view does not list has no descendants in it.
  */
 export function descendantRuns(
   view: Pick<SessionListing, 'runs'>,
-  rootRunId: RunId | undefined,
+  rootRunId: RunId,
 ): ReadonlyMap<RunId, RunView> {
   const tree = new Map<RunId, RunView>();
   const root = runViewOf(view, rootRunId);
