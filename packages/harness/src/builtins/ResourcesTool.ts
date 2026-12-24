@@ -10,8 +10,12 @@
 // Third-party imports
 import { Clock, Effect, Result, Schema, Struct } from 'effect';
 import { runViewOf } from '@shared/session/sessionView';
-import { PLAN_ROUTES, requestRates, type ModelConfig } from '@texra-ai/llm';
-import type { PlanUsageWindow } from '@texra-ai/llm/node';
+import {
+  PLAN_ROUTES,
+  type PlanUsageWindow,
+  requestRates,
+  type ModelConfig,
+} from '@texra-ai/llm';
 
 // Local imports
 import { isEndpointPlan, PlanQuotas } from '@model/planQuotas';

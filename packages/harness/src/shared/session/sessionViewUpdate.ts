@@ -745,7 +745,6 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
       event.parent === null
         ? null
         : {
-            id: event.parent.id,
             card: event.parent.call?.card ?? null,
             stageId: event.stageId,
           },

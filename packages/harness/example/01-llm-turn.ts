@@ -122,9 +122,7 @@ const program = Effect.gen(function* () {
     ),
     completedTurn,
   );
-  const cost = completed.usage
-    ? turnCost(okBinding.config, completed.usage, { route: 'api-key' })
-    : null;
+  const cost = completed.usage ? turnCost(okBinding, completed.usage) : null;
   console.log(
     `[01] streamed: "${deltas.join('')}" (finish=${completed.finishReason}, tokens=${completed.usage?.totalTokens ?? 0}, cost=$${cost?.toFixed(6) ?? '0'})`,
   );
