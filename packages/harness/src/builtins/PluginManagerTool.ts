@@ -30,11 +30,12 @@ import {
 import { callApproval } from '@agent/runtime/loop/toolGuard';
 import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
-import { declineCopy } from '@tools/core/declineCopy';
+import { declineResult } from '@tools/core/declineCopy';
 import {
   toJsonValue,
   ToolError,
   type PluginTrustRequest,
+  type ToolResult,
 } from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { executed } from '@tools/core/result';
@@ -138,8 +139,10 @@ const listingLine = (plugin: PluginListing, table: ToolTable): string => {
   ].join('\n');
 };
 
-/** A plugin carrying native code always needs a person's own answer. */
-const trusted = Effect.fn('plugin_manager.trusted')(function* (
+/** Ask to trust what `review` shows: `undefined` once approved, else the
+ *  result that replaces the call's. A plugin carrying native code always
+ *  needs a person's own answer. */
+const askTrust = Effect.fn('plugin_manager.askTrust')(function* (
   call: RunToolCall,
   review: PluginTrustRequest,
 ) {
@@ -151,11 +154,11 @@ const trusted = Effect.fn('plugin_manager.trusted')(function* (
     return yield* new ToolError(
       `Trusting the native module of ${review.plugin} takes the user's own answer, and this run cannot ask them: ${decision.reason.replace(/\.$/, '')}. The user must enable ${review.plugin} themselves, outside this run.`,
     );
-  if (decision.action === 'approve') return true;
-  const copy = declineCopy('Plugin change', decision);
-  return yield* new ToolError(
-    [copy.summary, copy.detail, copy.feedback].filter(Boolean).join(': '),
-  );
+  if (decision.action === 'approve') return undefined;
+  return declineResult('Plugin change', decision, {
+    rejected: `User rejected plugin change: ${review.plugin}`,
+    target: review.plugin,
+  });
 });
 
 /** What a change answers: what happened, and when it reaches the run. */
@@ -230,14 +233,19 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
         if (rejected !== undefined) return rejected;
       }
       const shown: string[] = [];
+      let declined: ToolResult | undefined;
       yield* enableAsRead(asRead, (review) => {
         shown.push(...review.review);
-        return trusted(call, review);
+        return askTrust(call, review).pipe(
+          Effect.map((result) => {
+            declined = result;
+            return result === undefined;
+          }),
+        );
       }).pipe(
         Effect.catchTags({ PluginError: fail, PluginRequestError: fail }),
       );
-      // A person who declines fails the call (`trusted`), so it is enabled
-      // here.
+      if (declined !== undefined) return declined;
       return executed(
         [
           `Enabled ${input.name}. ${NEXT_STEP}`,
