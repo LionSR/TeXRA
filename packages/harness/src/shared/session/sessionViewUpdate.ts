@@ -745,7 +745,6 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
       event.parent === null
         ? null
         : {
-            id: event.parent.id,
             card: event.parent.call?.card ?? null,
             stageId: event.stageId,
           },
@@ -1285,14 +1284,9 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
   const held = new Map<RunId, boolean>();
   for (const id of runsHere) held.set(id, asking.has(id));
   editListing(u).local = held;
-  for (const id of previous.keys()) {
-    if (held.has(id)) continue;
-    const run = u.state.runs.get(id)?.run;
-    (u.local ??= new Set()).add(id);
-    if (run) updateRun(u, run, run);
-  }
-  for (const [id, waiting] of held) {
-    if (waiting === previous.get(id)) continue;
+  const released = [...previous.keys()].filter((id) => !held.has(id));
+  for (const id of [...released, ...held.keys()]) {
+    if (held.get(id) === previous.get(id)) continue;
     const run = u.state.runs.get(id)?.run;
     (u.local ??= new Set()).add(id);
     if (run) updateRun(u, run, run);

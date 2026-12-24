@@ -193,7 +193,7 @@ export const grantAnswering = (
  *  there). The one reading every surface renders the offer from. */
 export const offeredGrant = (
   request: { readonly answeredBy: AnsweredBy },
-  run: { readonly actions: readonly RunAction[] } | null | undefined,
+  run: { readonly actions: readonly RunAction[] } | undefined,
 ): ApprovalBypassKind | null =>
   request.answeredBy === 'person' || run?.actions.includes('grant') !== true
     ? null
@@ -227,7 +227,7 @@ export function answerMismatch(
     readonly answeredBy: AnsweredBy;
   },
   decision: RequestDecision,
-  grant?: ApprovalBypassKind | null,
+  grant?: ApprovalBypassKind,
 ): string | null {
   const { action } = decision;
   const { payload, answeredBy } = request;
@@ -238,7 +238,7 @@ export function answerMismatch(
       ? `A ${kind} request's approval cannot carry a ${edit.kind} edit.`
       : `A ${kind} request is not answered with "${action}".`;
   if (
-    grant != null &&
+    grant !== undefined &&
     (action !== 'approve' ||
       !grantAnswering((held) => held === grant, answeredBy))
   )

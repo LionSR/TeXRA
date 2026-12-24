@@ -384,7 +384,10 @@ export class ToolEditApprovalController {
 
   /** The session already holds the proposal. Only send a replacement when
    *  this window has an edited copy, including an intentionally empty one. */
-  private approve(entry: StagedPreview, grant?: Grant): PreviewCall<void> {
+  private approve(
+    entry: StagedPreview,
+    grant: Grant | undefined,
+  ): PreviewCall<void> {
     return Effect.gen({ self: this }, function* () {
       const proposed = entry.preview.request.proposedContent;
       const staged = yield* entry.preview.staged;
@@ -437,7 +440,7 @@ export class ToolEditApprovalController {
 
   private decide(
     pending: PendingRequest,
-    grant?: Grant,
+    grant: Grant | undefined,
     content?: string,
   ): Effect.Effect<void, HostCommandFailure> {
     const { runId, requestId } = pending;

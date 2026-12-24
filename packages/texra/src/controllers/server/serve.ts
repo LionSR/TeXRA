@@ -50,7 +50,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { type LocalSession, Sessions } from '@texra-ai/worldline';
-import { continuesAt, runViewOf } from '@texra-ai/worldline/schemas';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -66,6 +66,7 @@ import {
   openLocalSession,
   openProjectRoots,
   type ProjectOpenError,
+  isIdle,
 } from '@texra/controllers/session/openProjectSession';
 import {
   probeService,
@@ -212,10 +213,9 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     const session = yield* openLocalSession(sessions, roots);
     yield* continueWaiting(session);
     // A run at work holds the project through a lease of the project's
-    // own, and so does a run waiting with input still queued or due to
-    // continue by itself (`continuesAt`), which only its loop here does. Any
-    // other waiting run holds nothing: the service's close stops it,
-    // resumable. The entry exists inside its own lookup's scope.
+    // own, and so does any run that is not idle (`isIdle`). The service's
+    // close stops an idle one, resumable. The entry exists inside its own
+    // lookup's scope.
     const held = RcMap.get(projects, root).pipe(
       Effect.orDie,
       Effect.andThen(Effect.never),
@@ -230,11 +230,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
           session.heldIds().some((id) => {
             // A launch counts even before the listing shows it.
             const run = runViewOf(listing, id);
-            return (
-              run?.standing.kind !== 'waiting' ||
-              run.queuedFollowUps.length > 0 ||
-              continuesAt(run) !== undefined
-            );
+            return !run || !isIdle(run);
           }),
         ),
         Stream.concat(Stream.succeed(false)),

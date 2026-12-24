@@ -1,7 +1,7 @@
 // Chat-session controller: owns run start/resume/stop state-change
-// orchestration and the composer's submit path for the CLI chat session.
-// Host-neutral (no Ink/TUI rendering dependencies): the Ink component
-// consumes narrow commands exposed here.
+// orchestration and the composer's submit path for the CLI chat session. It
+// writes the chat's shared state and renders nothing: the Ink component calls
+// the commands exposed here.
 
 import {
   Cause,

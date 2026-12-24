@@ -3,10 +3,10 @@
  * (`AgentConfig.script`) makes, and what a completed program's run reports.
  * A background script records its call whole. A program records its name
  * and arguments; its call is two generated lines over the module its plugin
- * registers (`Plugin.programs`) or, for a program read from a file (an
+ * lists (`Plugin.scriptModules`) or, for a program read from a file (an
  * installed plugin's `<plugin>:<name>`, the agent's own `own:<name>`), the
- * module that file holds, and its tools are the ones its registration or
- * its file lists for it.
+ * module that file holds, and its tools are the ones its module's header
+ * lists for it.
  */
 import { Effect, FileSystem, Result, Schema } from 'effect';
 
@@ -83,7 +83,7 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
   name: string,
   roots: Pick<WorkspaceRoots, 'storage'>,
 ): Effect.fn.Return<
-  Program,
+  Pick<Program, 'tools'>,
   LaunchRefused,
   ToolRegistry | AppState | FileSystem.FileSystem
 > {

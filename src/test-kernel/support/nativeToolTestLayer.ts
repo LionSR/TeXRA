@@ -51,7 +51,7 @@ export const testRunTools = (
     runTools: Object.values(tools),
     injectTools: false,
     injectInstalled: false,
-    held: { warnings: [], loaded: new Map(), entries: new Map() },
+    held: { warnings: [], loaded: new Map() },
   },
 });
 

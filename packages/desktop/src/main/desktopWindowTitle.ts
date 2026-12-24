@@ -1,5 +1,5 @@
 import { type BrowserWindow } from 'electron';
-import { Effect, type Scope, Stream } from 'effect';
+import { Effect, FiberHandle, Stream } from 'effect';
 import { sessionActivity } from '@texra-ai/worldline/schemas';
 import { formatSessionTitle, NATIVE_WINDOW_TITLE } from '@ui/copy/sessionTitle';
 import type { Session } from '@texra-ai/worldline';
@@ -19,8 +19,7 @@ type DesktopTitleWindow = Pick<
   'isDestroyed' | 'setTitle' | 'webContents'
 >;
 
-/** Compute the current title synchronously, including before a window opens. */
-export function getDesktopWindowTitle(project: DesktopTitleProject): string {
+function windowTitle(project: DesktopTitleProject): string {
   return formatSessionTitle(
     project.roots.workspace === undefined ? undefined : project.display.name,
     sessionActivity(project.session.view.current().listing),
@@ -29,15 +28,11 @@ export function getDesktopWindowTitle(project: DesktopTitleProject): string {
 }
 
 /**
- * Keep the window's title on its project's view for this scope's life.
- * Switching projects closes the previous scope before installing the next
- * title follower. Renderer titles cannot replace this host-owned projection.
+ * Keep the window's title on the project last given to the answered function.
+ * Renderer titles cannot replace this host-owned projection.
  */
-export const installDesktopWindowTitle = Effect.fn('installDesktopWindowTitle')(
-  function* (
-    window: DesktopTitleWindow,
-    project: DesktopTitleProject,
-  ): Effect.fn.Return<void, never, Scope.Scope> {
+export const openDesktopWindowTitle = Effect.fn('desktop.openWindowTitle')(
+  function* (window: DesktopTitleWindow) {
     const preventRendererTitle = (event: { preventDefault(): void }): void => {
       event.preventDefault();
     };
@@ -57,22 +52,24 @@ export const installDesktopWindowTitle = Effect.fn('installDesktopWindowTitle')(
           }
         }),
     );
-    // Registered last, so the scope interrupts and joins this follower before
-    // releasing the renderer-title listener.
-    yield* project.session.view.activity.pipe(
-      Stream.map(() => getDesktopWindowTitle(project)),
-      Stream.changes,
-      Stream.runForEach((title) =>
-        Effect.sync(() => {
-          if (!window.isDestroyed()) window.setTitle(title);
-        }),
-      ),
-      Effect.catchDefect((defect) =>
-        Effect.logWarning(
-          'The window title stopped following its session',
-        ).pipe(Effect.annotateLogs({ data: defect })),
-      ),
-      Effect.forkScoped({ startImmediately: true }),
-    );
+    const following = yield* FiberHandle.make<void>();
+    return (project: DesktopTitleProject): Effect.Effect<void> =>
+      FiberHandle.run(
+        following,
+        project.session.view.activity.pipe(
+          Stream.map(() => windowTitle(project)),
+          Stream.changes,
+          Stream.runForEach((title) =>
+            Effect.sync(() => {
+              if (!window.isDestroyed()) window.setTitle(title);
+            }),
+          ),
+          Effect.catchDefect((defect) =>
+            Effect.logWarning(
+              'The window title stopped following its session',
+            ).pipe(Effect.annotateLogs({ data: defect })),
+          ),
+        ),
+      );
   },
 );

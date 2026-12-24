@@ -35,27 +35,7 @@ import {
   KIMI_CODE_BASE_URL,
   type RegionalBaseUrl,
 } from './providerPlugins.js';
-
-/** One quota window of a plan, as a share of its limit. */
-export interface PlanUsageWindow {
-  /** The provider's own name for the window (`five_hour`, `weekly`). */
-  readonly name: string;
-  /** The model the window limits, when the plan meters one model on its
-   *  own; absent for a window of the whole plan. */
-  readonly model?: string;
-  readonly percentUsed: number;
-  /** When the window resets, in epoch milliseconds. */
-  readonly resetAt?: number;
-  /** How long the window is, in minutes, when the provider says. */
-  readonly windowMinutes?: number;
-}
-
-/** A plan's reported usage. No window means the body named none it reads. */
-export interface PlanUsage {
-  /** The plan's tier as the provider names it, when the body says. */
-  readonly planName?: string;
-  readonly windows: readonly PlanUsageWindow[];
-}
+import type { PlanUsage, PlanUsageWindow } from './planUsageSchema.js';
 
 /**
  * How each plan states its quota: asked at its endpoint with its key, read

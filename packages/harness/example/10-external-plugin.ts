@@ -113,11 +113,9 @@ await writeFile(
   `
 export const description = 'Sync the notebook.';
 export const provides = ['processLayer'];
-export default ({ plugins, effect: { Effect, Layer } }) =>
-  plugins.definePlugin({
-    id: 'note-sync',
-    processLayer: Layer.effectDiscard(Effect.interrupt),
-  });
+export default ({ effect: { Effect, Layer } }) => ({
+  processLayer: Layer.effectDiscard(Effect.interrupt),
+});
 `,
 );
 const runId = await Effect.runPromise(

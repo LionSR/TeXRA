@@ -276,8 +276,6 @@ export const transcribeAudio = (
   );
 export type {
   EndpointPlanRoute,
-  PlanUsage,
-  PlanUsageWindow,
   ProviderRegion,
   ReplyPlanRoute,
 } from './providers/planUsage.js';

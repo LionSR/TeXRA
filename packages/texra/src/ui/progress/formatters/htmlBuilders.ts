@@ -24,8 +24,8 @@ import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - shared utilities
 import { formatLineRange } from '@ui/copy/format';
-import { statusGlyph } from '@ui/copy/runStatus';
 import { isOwnDetailsToggle } from '@ui/litControllers/detailsToggle';
+import { renderNotice } from '@ui/wa/notice';
 import { waSpinner } from '@ui/wa/spinner';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -56,8 +56,10 @@ export function formatRenderError(
   cause: unknown,
 ): TemplateResult {
   console.error(`Error rendering ${label}:`, cause);
-  // prettier-ignore
-  return html`<div class="log-line log-line--render-error"><span class="render-error-icon">${waIcon(statusGlyph({ tone: 'warning' }))}</span><span>Failed to render ${label}: ${toErrorMessage(cause)}</span></div>`;
+  return renderNotice({
+    tone: 'warning',
+    body: `Failed to render ${label}: ${toErrorMessage(cause)}`,
+  });
 }
 
 /** Build a tool-use section template. Empty label omits the label element. */
@@ -285,7 +287,7 @@ export function buildLineChangeStats(changes: LineChanges): TemplateResult {
 export function buildCodeBlock(
   text: string,
   language: string,
-  className = '',
+  className: string,
 ): TemplateResult {
   const preClasses = { hljs: true, [className]: Boolean(className) };
   // A command keeps its source while each new line of output replaces the row.

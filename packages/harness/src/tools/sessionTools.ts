@@ -58,8 +58,8 @@ export interface ToolStep {
    *  on built-in and loaded native plugins' `scriptModules` as
    *  `builtIn:<name>`, and each program of the installed plugins it loaded
    *  as `<plugin>:<name>`. The programs its scripts may start are those
-   *  plugins' `programs`. The step adds the programs its project's agent
-   *  wrote for itself. */
+   *  modules that declare themselves programs. The step adds the programs
+   *  its project's agent wrote for itself. */
   readonly modules: {
     readonly [specifier: string]: {
       readonly source: string;
@@ -305,12 +305,9 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
       ({ id, held }) =>
         [id, new Map(held.flatMap(({ entries }) => [...entries]))] as const,
     ),
-    ...[
-      ...Map.groupBy(
-        held?.entries ?? new Map<string, ToolEntry>(),
-        ([, entry]) => entry.plugin,
-      ),
-    ].map(([owner, own]) => [owner, new Map(own)] as const),
+    ...[...(held?.loaded ?? [])].map(
+      ([id, { entries }]) => [id, entries] as const,
+    ),
   ]);
   const failures = loads.flatMap(({ held }) =>
     held.flatMap(({ failure }) => failure ?? []),
@@ -320,14 +317,14 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     plugins,
     modules: Object.fromEntries([
       ...sources.flatMap((entry) => {
-        const { id, scriptModules, programs } = entry.plugin;
+        const { id, scriptModules } = entry.plugin;
         if (scriptModules === undefined) return [];
         // A native entry can return different code on the next start even
-        // at the same trust digest. Include the modules and their grants.
+        // at the same trust digest. Include the modules, whose headers
+        // hold their programs' grants.
         const revision = sha256({
           id,
           scriptModules,
-          programs,
           trust: 'digest' in entry ? entry.digest : undefined,
         });
         return Object.entries(scriptModules).map(

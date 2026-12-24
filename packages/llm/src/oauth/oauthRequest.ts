@@ -5,55 +5,18 @@
  * One request is one fiber: headers and body are read under one
  * `Effect.timeoutOrElse`, and fiber interruption reaches `fetch` and the body
  * stream through the request scope owned by `HttpClient.withScope`.
- * Expected transport failures are yieldable tagged errors carrying the
- * user-facing message; the flows above pass them up unchanged and the hosts
- * render `message` at their run edge.
+ * Each failure is a {@link SubscriptionOAuthError} carrying the user-facing
+ * message; the flows above pass it up unchanged and the hosts render `message`
+ * at their run edge.
  */
 // Third-party imports
 import { Effect, Option, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 
 // Local imports
-import { isRetryableStatus, toErrorMessage } from '../errors.js';
+import { toErrorMessage } from '../errors.js';
 import { absentWhenInvalid } from './jwtDecode.js';
-import { SubscriptionOAuthErrorKindSchema } from './subscriptionOAuthError.js';
-
-/**
- * The endpoint could not be reached, or did not answer (headers and body)
- * within the timeout.
- */
-export class OAuthNetworkError extends Schema.TaggedError<OAuthNetworkError>()(
-  'OAuthNetworkError',
-  { message: Schema.String, cause: Schema.Defect() },
-) {}
-
-/** The endpoint answered with a non-2xx status the flow does not recover from. */
-export class OAuthHttpError extends Schema.TaggedError<OAuthHttpError>()(
-  'OAuthHttpError',
-  {
-    message: Schema.String,
-    status: Schema.Number,
-    kind: SubscriptionOAuthErrorKindSchema,
-  },
-) {}
-
-/** A 2xx body that did not match the expected schema. */
-export class OAuthUnexpectedResponse extends Schema.TaggedError<OAuthUnexpectedResponse>()(
-  'OAuthUnexpectedResponse',
-  { message: Schema.String, cause: Schema.Defect() },
-) {}
-
-/** Every failure one OAuth request can raise. */
-export type OAuthRequestError =
-  | OAuthNetworkError
-  | OAuthHttpError
-  | OAuthUnexpectedResponse;
-
-/** Whether repeating the same request can succeed: the endpoint was not
- *  reached, or answered with a retryable status. */
-export const isTransientOAuthError = (error: OAuthRequestError): boolean =>
-  error._tag === 'OAuthNetworkError' ||
-  (error._tag === 'OAuthHttpError' && isRetryableStatus(error.status));
+import { SubscriptionOAuthError } from './subscriptionOAuthError.js';
 
 /**
  * The error codes that end a session at any status: the endpoint refused its
@@ -88,13 +51,17 @@ interface OAuthResponse {
 
 /**
  * A form-encoded POST that expects a JSON answer, read whole. Fails with
- * {@link OAuthNetworkError} when the request or its body cannot complete
- * within the timeout; status handling is the caller's.
+ * a transient error without a status when the request or its body cannot
+ * complete within the timeout; status handling is the caller's.
  */
 export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
   url: string,
   body: URLSearchParams,
-): Effect.fn.Return<OAuthResponse, OAuthNetworkError, HttpClient.HttpClient> {
+): Effect.fn.Return<
+  OAuthResponse,
+  SubscriptionOAuthError,
+  HttpClient.HttpClient
+> {
   const client = yield* HttpClient.HttpClient;
   const networkErrorMessage = `Network error contacting ${url}`;
   return yield* Effect.gen(function* () {
@@ -116,8 +83,9 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       // Keep the underlying transport error only: HTTP error wrappers also
       // retain the request body, which contains OAuth credentials.
       const cause = error.reason.cause;
-      return new OAuthNetworkError({
+      return new SubscriptionOAuthError({
         message: `${networkErrorMessage}: ${toErrorMessage(cause)}`,
+        kind: 'transient',
         cause,
       });
     }),
@@ -125,9 +93,9 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       duration: '30 seconds',
       orElse: () =>
         Effect.fail(
-          new OAuthNetworkError({
+          new SubscriptionOAuthError({
             message: `${networkErrorMessage}: The operation was aborted due to timeout`,
-            cause: undefined,
+            kind: 'transient',
           }),
         ),
     }),
@@ -147,9 +115,9 @@ export function oauthErrorCode(response: OAuthResponse): string | undefined {
 export function oauthHttpError(
   response: OAuthResponse,
   label: string,
-): OAuthHttpError {
+): SubscriptionOAuthError {
   const code = oauthErrorCode(response);
-  return new OAuthHttpError({
+  return new SubscriptionOAuthError({
     message: `${label} failed (HTTP ${response.status})${code ? `: ${code}` : ''}`,
     status: response.status,
     kind:
@@ -171,7 +139,11 @@ export const parseOAuthJson = Effect.fn('oauthRequest.parseOAuthJson')(
     ).pipe(
       Effect.mapError(
         (cause) =>
-          new OAuthUnexpectedResponse({ message: unexpectedMessage, cause }),
+          new SubscriptionOAuthError({
+            message: unexpectedMessage,
+            kind: 'transient',
+            cause,
+          }),
       ),
     );
   },

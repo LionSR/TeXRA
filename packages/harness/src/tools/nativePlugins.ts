@@ -1,5 +1,5 @@
 /**
- * Native plugins: the `Plugin` an installed plugin's native entry
+ * Native plugins: the plugin an installed plugin's native entry
  * (`harness.mjs`, `@common/plugins/nativeEntry`) returns, loaded once per
  * process for each installed plugin enabled and trusted at its digest then:
  * trusting, enabling, disabling or editing one later takes effect at the
@@ -16,8 +16,9 @@
  * `import.meta.url` names its copy. This process's copies go when the
  * catalog's scope closes.
  *
- * The returned value is checked at this boundary: its shape, its id (its
- * installed plugin's name), that it contributes exactly what its header's
+ * The returned value is checked at this boundary: its shape, that it names
+ * no id (its plugin is `plugin:<name>` of the installed plugin's manifest
+ * name), that it contributes exactly what its header's
  * `provides` declared to the trust review, and that it asks for nothing a
  * native plugin may not have: row kinds (a store reads them when it opens and
  * the rows outlive the plugin), a switch or a dependency probe (its switch
@@ -69,9 +70,9 @@ import { toolEntry } from '@tools/catalogEntries';
 import { declarationOf } from '@tools/core/declarations';
 import { errorResult, failedCall, logCrash } from '@tools/core/result';
 import type { ITool } from '@tools/core/ToolTypes';
-import type { Plugin } from '@tools/plugins';
+import { frozenLiterals, type Plugin } from '@tools/plugins';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
-import type { NativePlugin } from '@tools/toolTable';
+import { programsOf, type NativePlugin } from '@tools/toolTable';
 import { ensureError } from '@utils/errors/errorMessage';
 import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { processRunning } from '@utils/system/platformPaths';
@@ -108,13 +109,15 @@ const FunctionValue = Schema.declare(Predicate.isFunction);
 /** The shape a native entry's plugin is checked against. Decoding only
  *  checks it: the plugin loaded is the value the module returned. */
 const NativeShape = Schema.Struct({
-  id: Schema.String,
   tools: Schema.optional(
     Schema.Array(
       Schema.Struct({
+        // Its input is an Effect Schema (`defineTool`'s): a JSON Schema
+        // `parameters` is an MCP server's tool's alone.
         definition: Schema.Struct({
           name: Schema.String,
           description: Schema.String,
+          schema: Schema.declare(Schema.isSchema),
         }),
         call: FunctionValue,
       }),
@@ -124,21 +127,12 @@ const NativeShape = Schema.Struct({
   sessionLayer: Schema.optional(LayerValue),
   prompt: Schema.optional(FunctionValue),
   scriptModules: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  programs: Schema.optional(
-    Schema.Record(
-      Schema.String,
-      Schema.Struct({
-        description: Schema.String,
-        tools: Schema.Array(Schema.String),
-        outputs: Schema.optional(Schema.Array(Schema.String)),
-      }),
-    ),
-  ),
   requires: Schema.optional(Schema.Array(Schema.String)),
 });
 
 /** What a native plugin may not declare, and why, by field. */
 const REFUSED_FIELDS = {
+  id: 'it names an id; a native plugin is its installed plugin, under that plugin’s name',
   externalTools:
     'it exports tools to external agents, which only listed plugins can do',
   externalAgents:
@@ -153,24 +147,24 @@ const REFUSED_FIELDS = {
     'it declares injected tools; its tools reach every run that takes the installed plugins’ tools',
 } as const;
 
-/** The names a plugin has of each named kind. */
-const NAMED = {
-  tool: (plugin) =>
-    (plugin.tools ?? []).map(({ definition }) => definition.name),
-  program: (plugin) => Object.keys(plugin.programs ?? {}),
-  module: (plugin) => Object.keys(plugin.scriptModules ?? {}),
-} satisfies Record<
-  keyof typeof NAMED_KINDS,
-  (plugin: Plugin) => readonly string[]
->;
-
-/** What a plugin contributes, in `provides` words. */
-const contributions = (plugin: Plugin): readonly string[] => [
-  ...Struct.keys(NAMED).flatMap((word) =>
-    NAMED[word](plugin).map((name) => namedContribution(word, name)),
-  ),
-  ...Struct.keys(SINGLE_KINDS).filter((word) => plugin[word] !== undefined),
-];
+/** What a plugin with the programs `programs` contributes, in `provides`
+ *  words. */
+const contributions = (
+  plugin: Plugin,
+  programs: ReadonlyMap<string, unknown>,
+): readonly string[] => {
+  const named = {
+    tool: (plugin.tools ?? []).map(({ definition }) => definition.name),
+    program: [...programs.keys()],
+    module: Object.keys(plugin.scriptModules ?? {}),
+  } satisfies Record<keyof typeof NAMED_KINDS, readonly string[]>;
+  return [
+    ...Struct.keys(named).flatMap((word) =>
+      named[word].map((name) => namedContribution(word, name)),
+    ),
+    ...Struct.keys(SINGLE_KINDS).filter((word) => plugin[word] !== undefined),
+  ];
+};
 
 /**
  * The tool `tool` of the native plugin `name` as the host runs it: the
@@ -231,9 +225,6 @@ const unreadableDefinition = (
   tool: NonNullable<Plugin['tools']>[number],
 ): string | undefined => {
   const { definition } = tool;
-  // As the command guard reads it: a null `parameters` is none.
-  if (!definition.schema && !definition.parameters)
-    return 'declares neither a schema nor parameters';
   try {
     toolEntry(plugin, tool, '');
     declarationOf(definition, true);
@@ -257,17 +248,18 @@ const checked = (
       `its default export returned no plugin: ${shape.failure.message}`,
     );
   // cast: the shape above checked every field the harness reads; the value
-  // kept is the module's own, not the decoded copy.
-  const plugin = value as Plugin;
-  if (plugin.id !== name)
-    return Result.fail(
-      `its plugin's id is ${JSON.stringify(plugin.id)}, not its installed name ${JSON.stringify(name)}`,
-    );
+  // kept is the module's own, not the decoded copy, which has no field the
+  // shape does not name. It is frozen as `definePlugin` freezes a listed
+  // plugin's.
+  const own = frozenLiterals(value as Omit<Plugin, 'id'>);
   const refused = Object.entries(REFUSED_FIELDS).find(([field]) =>
-    Object.hasOwn(plugin, field),
+    Object.hasOwn(own, field),
   );
   if (refused !== undefined) return Result.fail(refused[1]);
-  const contributed = new Set(contributions(plugin));
+  const plugin: Plugin = { ...own, id: installedPluginId(name) };
+  const programs = programsOf(plugin);
+  if (Result.isFailure(programs)) return Result.fail(programs.failure);
+  const contributed = new Set(contributions(plugin, programs.success));
   const declared = new Set(provides);
   const undeclared = Arr.filter(contributed, (item) => !declared.has(item));
   const absent = Arr.filter(declared, (item) => !contributed.has(item));
@@ -295,7 +287,6 @@ const checked = (
   }
   return Result.succeed({
     ...plugin,
-    id: installedPluginId(name),
     ...(plugin.tools !== undefined && {
       tools: plugin.tools.map((tool) => hostRun(name, tool)),
     }),

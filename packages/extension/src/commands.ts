@@ -98,7 +98,6 @@ export function registerHandlers(
   context: vscode.ExtensionContext,
   runtime: TexraProcessRuntime,
   fork: ScopedFork<ProcessServices | Sessions>,
-  roots: WorkspaceRoots,
   handlers: Partial<Record<RegisteredCommandId, CommandHandler>>,
 ): void {
   for (const id of Struct.keys(handlers)) {
@@ -184,7 +183,7 @@ export function registerCommands(
     ),
   } as const satisfies Record<RegisteredCommandId, CommandHandler>;
 
-  registerHandlers(context, runtime, fork, roots, handlers);
+  registerHandlers(context, runtime, fork, handlers);
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(

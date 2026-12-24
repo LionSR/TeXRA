@@ -16,7 +16,7 @@ import type {
   ModelSelectionGroup,
   ModelSelectionItem,
 } from '@texra/shared/settingsView/settingsViewMessages';
-import { isExpensiveModel, modelOptionsFrom } from '@texra/model/modelOptions';
+import { isExpensiveModel, modelOptionFrom } from '@texra/model/modelOptions';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
 import { modelReleaseDate } from '@texra/model/modelReleaseDate';
@@ -78,16 +78,14 @@ export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
     const catalog = yield* enableableModelRows(config);
     const read = yield* modelOptionsFor(config);
     const options = yield* read.named(catalog.map((row) => row.ref));
-    const rows = modelOptionsFrom(options);
 
     const groups = new Map<string, ModelSelectionItem[]>();
     for (const [index, decided] of options.entries()) {
-      const option = rows[index];
       const row = catalog[index];
-      if (!option || !row || !('config' in decided)) continue;
+      if (!row || !('config' in decided)) continue;
 
       const item: ModelSelectionItem = {
-        ...option,
+        ...modelOptionFrom(decided),
         enabled: row.enabled,
         locked: row.locked,
         isExpensive: isExpensiveModel(decided.published.outputPrice),

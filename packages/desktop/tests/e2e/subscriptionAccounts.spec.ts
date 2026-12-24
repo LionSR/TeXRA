@@ -347,7 +347,12 @@ test('pin Bot above other projects and keep its draft', async ({
   await expect(page.locator('.shell-workspace-project')).toHaveText('Bot');
   const rows = page.locator('.shell-project-row');
   await expect(rows.first()).toHaveText('Bot');
-  await expect(page.locator('.shell-project-mark')).toHaveText(['🤖', 'PR']);
+  const marks = page.locator('.shell-project-mark');
+  await expect(marks).toHaveText(['', 'PR']);
+  await expect(marks.first().locator('wa-icon')).toHaveAttribute(
+    'name',
+    'robot',
+  );
   await expect(page.locator('#shellNewTask')).toBeVisible();
   await expect(
     page.locator('session-composer:visible model-picker'),

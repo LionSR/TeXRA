@@ -186,9 +186,7 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
     if (key.leftArrow || key.rightArrow || input === ' ') {
       const next = key.rightArrow || (!key.leftArrow && !expanded);
       actOnSurface({ kind: 'expand', runId: run.id, expanded: next });
-    } else if (input === 'x') {
-      if (canStopChild(run)) props.onStopRun(run);
-    }
+    } else if (input === 'x' && canStopChild(run)) props.onStopRun(run);
   });
   return (
     <Box

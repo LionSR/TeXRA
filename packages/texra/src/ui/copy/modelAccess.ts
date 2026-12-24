@@ -127,7 +127,7 @@ const DETAIL_MAX_LENGTH = 200;
 
 const FAILURE_NAMES: FailureNames = Object.freeze({
   plans: PLAN_NAMES,
-  time: (at: number) => formatShortDateTime(at) ?? '',
+  time: formatShortDateTime,
 });
 
 /** `failure` with no more of the provider's message than a person reads. */

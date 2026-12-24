@@ -381,7 +381,7 @@ export function transcriptEntryLayout(
 export function fullTranscriptEntryLayout(
   row: TranscriptRow,
   width: number,
-  previousEntry?: TranscriptRow,
+  previousEntry: TranscriptRow | undefined,
 ): TranscriptEntryLayout {
   // Ordinary Ink rows spend this inset as paddingX. Printed text has no Box
   // padding, so add it back before the shared layout subtracts it.

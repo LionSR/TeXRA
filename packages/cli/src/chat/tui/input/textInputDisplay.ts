@@ -204,7 +204,7 @@ export function textInputLayout(value: string, width: number, maxRows: number) {
 export function textInputDisplayWindow(
   value: string,
   cursor: number,
-  layout?: ReturnType<typeof textInputLayout>,
+  layout: ReturnType<typeof textInputLayout> | undefined,
 ): TextInputDisplayWindow {
   const sourceCursor = clampCursor(cursor, value.length);
   if (!layout) return { value, cursor: sourceCursor };

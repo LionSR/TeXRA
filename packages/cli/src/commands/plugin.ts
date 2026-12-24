@@ -226,7 +226,9 @@ const switches = Effect.gen(function* () {
       externalTools: (plugin.externalTools ?? []).map(
         ({ definition }) => definition.name,
       ),
-      programs: Object.keys(plugin.programs ?? {}),
+      programs: [...registry.programs]
+        .filter(([, program]) => program.plugin === plugin.id)
+        .map(([name]) => name),
     };
     const text = [
       `${listing.name} (${listing.enabled ? 'on' : 'off'})`,

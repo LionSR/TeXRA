@@ -34,7 +34,8 @@ describe('postOAuthForm', () => {
       yield* TestClock.adjust('30 seconds');
       const error = yield* Fiber.join(request);
       expect(error).toMatchObject({
-        _tag: 'OAuthNetworkError',
+        _tag: 'SubscriptionOAuthError',
+        kind: 'transient',
         message:
           'Network error contacting https://example.test/token: The operation was aborted due to timeout',
       });

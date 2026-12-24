@@ -4,8 +4,6 @@
 import { Effect, Schema } from 'effect';
 import { definePlugin, defineTool } from '@texra-ai/worldline/plugins';
 
-export const PLUGIN_ID = 'acme-notes';
-
 /** The value of a `note` fact, at version 1. */
 export const NoteSchema = Schema.Struct({ text: Schema.String });
 
@@ -21,38 +19,26 @@ const noteAdd = defineTool({
       output: `noted: ${text}`,
       value: { text },
       // The run's latest note: a fact of this plugin's own kind.
-      facts: [{ plugin: PLUGIN_ID, kind: 'note', version: 1, value: { text } }],
+      facts: [{ kind: 'note', version: 1, value: { text } }],
     }),
 });
 
 export const acmeNotes = definePlugin({
-  id: PLUGIN_ID,
+  id: 'acme-notes',
   tools: [noteAdd],
   scriptModules: {
-    // `add` for a script that imports the module; the default export is the
-    // program below, which keeps each of `args.notes` in turn.
-    notes: `export const add = (text) => tools.note_add({ text });
+    // A program, as its header says: started by name, by a model's
+    // `program('notes', …)` from a script, and offered `note_add` alone.
+    // Its default export keeps each of `args.notes` in turn; `add` is for a
+    // script that imports the module.
+    notes: `export const description = 'Keep notes on the draft. args: { notes: string[] }, each kept in turn; returns the kept notes.';
+export const uses = ['note_add'];
+export const add = (text) => tools.note_add({ text });
 export default async ({ notes }) => {
   const kept = [];
   for (const text of notes) kept.push(await add(text));
   return kept;
 };`,
   },
-  // The module above, started by name: by a model's `program('notes', …)`
-  // from a script. Its run is offered `note_add` alone.
-  programs: {
-    notes: {
-      description:
-        'Keep notes on the draft. args: { notes: string[] }, each kept in turn; returns the kept notes.',
-      tools: ['note_add'],
-    },
-  },
-  factKinds: [
-    {
-      plugin: PLUGIN_ID,
-      kind: 'note',
-      version: 1,
-      schema: NoteSchema,
-    },
-  ],
+  factKinds: [{ kind: 'note', version: 1, schema: NoteSchema }],
 });

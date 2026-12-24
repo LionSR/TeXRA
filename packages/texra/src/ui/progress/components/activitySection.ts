@@ -5,6 +5,10 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import type { RunSurface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { dispatchDisclosureToggle } from './disclosureToggle';
 
@@ -68,9 +72,8 @@ export function renderActivitySection(
 export const activitySectionStyles = css`
   .activity-section::part(header) {
     padding: var(--wa-space-2xs) var(--wa-space-xs);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     font-weight: var(--font-weight-medium);
-    font-size: var(--font-size);
   }
   .activity-section::part(content) {
     padding: var(--wa-space-3xs) 0 0;
@@ -95,7 +98,6 @@ export const activitySectionStyles = css`
     background: var(--surface-hover);
   }
   .summary-meta {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-caption);
+    ${captionDeclarations}
   }
 `;

@@ -86,7 +86,7 @@ describe('the Claude Code hooks protocol at our edge', () => {
       });
       const dir =
         yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
-      const { run } = yield* runHook(
+      const run = yield* runHook(
         {
           id: 'test/SessionStart/0/0',
           event: 'SessionStart',
@@ -124,7 +124,7 @@ describe('the Claude Code hooks protocol at our edge', () => {
         console.error('no rm here');
         process.exitCode = 2;
       `;
-      const { run } = yield* runHook(
+      const run = yield* runHook(
         {
           id: 'test/PreToolUse/0/0',
           event: 'PreToolUse',
