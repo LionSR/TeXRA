@@ -7,6 +7,7 @@ import { nothing, render } from 'lit';
 import { filePathOfFileUrl } from '@texra-ai/worldline/schemas';
 
 import { renderNotice } from '@ui/wa/notice';
+import { pdfFrameUrl } from '../shared/appScheme';
 import type { WorkbenchTabOf } from '../shared/desktopShellState';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -39,7 +40,7 @@ export function createPdfPane(options: {
   function load(view: PdfView, tab: WorkbenchTabOf<'pdf'>): void {
     report(view, undefined);
     view.frame.dataset.build = String(tab.build);
-    view.frame.src = tab.target;
+    view.frame.src = pdfFrameUrl(tab.target);
   }
 
   /** The pane for a `pdf` tab, created on first render of that tab and
@@ -65,8 +66,7 @@ export function createPdfPane(options: {
     // load with ERR_BLOCKED_BY_CLIENT. The viewer and the PDF's content run
     // in two other processes, and the preload's API exists in the window's
     // main frame only. The frame's own document is the page Chromium wraps
-    // around a PDF, which shares the app page's origin and process: that it
-    // runs no script is Chromium's behavior, which nothing here enforces.
+    // around a PDF, of an origin other than the app page's (`PDF_ORIGIN`).
     const view: PdfView = { element, frame, notice };
     // The tab's URL is a `file:` URL of a PDF (`PdfUrlSchema`); one whose
     // percent-escapes do not decode names no path.
@@ -95,7 +95,7 @@ export function createPdfPane(options: {
      *  says so in place of the viewer, until a rebuild reloads it. */
     reportLoadFailure(pdfUrl: string, reason: string): void {
       for (const view of views.values()) {
-        if (view.frame.src === pdfUrl)
+        if (view.frame.src === pdfFrameUrl(pdfUrl))
           report(view, `Couldn't load ${view.frame.title}. ${reason}`);
       }
     },

@@ -5,6 +5,7 @@
 import {
   type RunId,
   type RunOutcome,
+  type FailedTurn,
   type RunPosition,
   type SessionRow,
   factName,
@@ -152,6 +153,8 @@ const isRecordRow = (
 export interface LoopStanding {
   readonly position: RunPosition;
   readonly outcome: RunOutcome | null;
+  /** The failed model call its last turn ended on, while it waits. */
+  readonly failed?: FailedTurn;
 }
 
 /**
@@ -172,10 +175,12 @@ export function standingAfter(row: SessionRow):
     case 'run.activate':
       return { position: 'running', outcome: null, closesWindow: true };
     case 'run.position': {
-      const waiting = row.payload.at === 'waiting';
+      const { at, failed } = row.payload;
+      const waiting = at === 'waiting';
       return {
         position: waiting ? 'waiting' : 'running',
         outcome: null,
+        ...(failed && { failed }),
         closesWindow: waiting,
       };
     }

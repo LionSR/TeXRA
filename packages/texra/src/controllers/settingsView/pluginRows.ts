@@ -15,13 +15,8 @@ import {
   mcpConfigPathOf,
   readMcpConfig,
   type ExternalToolCheckResult,
-  type PluginEnv,
 } from '@texra-ai/worldline/host';
-import {
-  type Plugin,
-  ToolRegistry,
-  ToolCatalog,
-} from '@texra-ai/worldline/plugins';
+import { ToolRegistry, ToolCatalog } from '@texra-ai/worldline/plugins';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
 import type { CliAgent } from '@texra/shared/pickerOptions';
 import type {
@@ -30,6 +25,7 @@ import type {
   ToolDashboardItem,
   ToolInstallAction,
 } from '@texra/shared/settingsView/settingsViewMessages';
+import { preferredInstallCommand } from '@texra/tools/agentCli/availabilityProbes';
 import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import type { PluginCard, TexraPlugin } from '@texra/tools/registry';
 
@@ -37,9 +33,21 @@ import { SettingsRequestFailed } from './settingsHostBindings';
 
 /** The card a plugin of TeXRA's list carries (`texraPlugins`), which the
  *  table holds as listed; none for a plugin another list adds. */
-const cardOf = (plugin: Plugin | undefined): PluginCard | undefined =>
-  // cast: the registry holds TeXRA's plugin list as listed, each a `TexraPlugin`.
-  (plugin as TexraPlugin | undefined)?.dashboard;
+const cardOf = (plugin: TexraPlugin | undefined): PluginCard | undefined =>
+  plugin?.dashboard;
+
+/** The steps `card` offers on this machine: its install command chosen. */
+const setupActions = (card: PluginCard) =>
+  Effect.forEach(
+    card.setup?.actions ?? [],
+    (action): Effect.Effect<ToolInstallAction> =>
+      action.kind === 'install'
+        ? Effect.map(preferredInstallCommand(action.commands), (command) => ({
+            kind: 'install',
+            command,
+          }))
+        : Effect.succeed(action),
+  );
 
 /**
  * The terminal command, and the terminal's name, of a tool-dashboard
@@ -57,7 +65,7 @@ export const toolTerminalCommand = Effect.fn('toolTerminalCommand')(function* (
     });
   const card = cardOf((yield* ToolRegistry).entries.get(toolId));
   if (card?.setup === undefined) return yield* noCommand('unknownTool');
-  const action = card.setup.actions.find(
+  const action = (yield* setupActions(card)).find(
     (each): each is Extract<ToolInstallAction, { kind: ToolCommandKind }> =>
       each.kind === commandKind,
   );
@@ -77,45 +85,36 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
   results: readonly ExternalToolCheckResult[],
 ) {
   const editor = yield* EditorIntegration;
-  const visible = [...(yield* ToolRegistry).entries.values()].flatMap(
-    (plugin) => {
-      const card = cardOf(plugin);
-      return card === undefined
-        ? []
-        : [
-            {
-              card,
-              plugin,
-              shown: {
-                id: plugin.id,
-                name: card.name,
-                description: card.description,
-                tools: (plugin.tools ?? []).map(
-                  ({ definition }) => definition.name,
-                ),
-              },
-            },
-          ];
-    },
-  );
-  const builtinItems: ToolDashboardItem[] = visible
-    .filter(({ plugin }) => plugin.availability === undefined)
-    .map(({ shown }) => ({ ...shown, setup: null, switch: 'always-on' }));
-
-  const resultById = new Map(results.map((result) => [result.id, result]));
-
-  const disabledIds = yield* Effect.flatMap(
-    ToolCatalog,
-    (catalog) => catalog.disabled,
-  );
-  const externalItems: ToolDashboardItem[] = [];
-  for (const { card, plugin, shown } of visible) {
-    const result = resultById.get(plugin.id);
+  const { disabled } = yield* ToolCatalog;
+  const disabledIds = yield* disabled;
+  const found = new Map(results.map((result) => [result.id, result]));
+  const builtin: ToolDashboardItem[] = [];
+  const probed: ToolDashboardItem[] = [];
+  for (const plugin of (yield* ToolRegistry).entries.values()) {
+    const card = cardOf(plugin);
+    if (card === undefined) continue;
+    const item = {
+      id: plugin.id,
+      name: card.name,
+      description: card.description,
+      tools: (plugin.tools ?? []).map(({ definition }) => definition.name),
+      switch:
+        plugin.toggle === undefined
+          ? 'always-on'
+          : disabledIds.has(plugin.id)
+            ? 'off'
+            : 'on',
+    } as const;
+    if (plugin.availability === undefined) {
+      builtin.push({ ...item, setup: null });
+      continue;
+    }
+    const result = found.get(plugin.id);
     if (result === undefined) continue;
     const { status, statusLabel, statusDetail } = result;
-    const { actions, configNotes } = card.setup ?? { actions: [] };
-    externalItems.push({
-      ...shown,
+    const actions = yield* setupActions(card);
+    probed.push({
+      ...item,
       setup: {
         status,
         statusLabel,
@@ -125,19 +124,12 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
         installActions: actions.filter(
           (action) => action.kind !== 'extension' || editor !== undefined,
         ),
-        configNotes,
+        configNotes: card.setup?.configNotes,
         statusDetail,
       },
-      switch:
-        plugin.toggle === undefined
-          ? 'always-on'
-          : disabledIds.has(plugin.id)
-            ? 'off'
-            : 'on',
     });
   }
-
-  return [...builtinItems, ...externalItems];
+  return [...builtin, ...probed];
 });
 
 /**
@@ -155,10 +147,9 @@ export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
     ToolCatalog,
     (catalog) => catalog.disabled,
   );
-  // cast: the table holds TeXRA's list as listed, each entry a `TexraPlugin`.
-  const plugins = [
+  const plugins: readonly TexraPlugin[] = [
     ...(yield* ToolRegistry).entries.values(),
-  ] as readonly TexraPlugin[];
+  ];
   return plugins.flatMap((plugin): CliAgent[] => {
     const launchesAgent = Object.keys(plugin.externalAgents ?? {}).some(
       (name) => codingAgent(name) !== undefined,
@@ -176,13 +167,9 @@ export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
   });
 });
 
-/** The roots a plugins page reads: the install record and switches in its
- *  global state, the managed plugins under its global storage, and its
- *  folder and configuration for the availability probes. */
-export type PluginPageRoots = Pick<
-  WorkspaceRoots,
-  'workspace' | 'config' | 'globalState' | 'globalStorage' | 'storageRoot'
->;
+/** The roots a plugins page reads: the user's `mcp.json` under its storage
+ *  root, and its folder. */
+export type PluginPageRoots = Pick<WorkspaceRoots, 'workspace' | 'storageRoot'>;
 
 /**
  * Build the rows from the availability `results` the caller holds or
@@ -191,15 +178,15 @@ export type PluginPageRoots = Pick<
  * `mcpWarnings`.
  */
 export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
-  inputs: PluginEnv & Pick<WorkspaceRoots, 'storageRoot'>,
+  { storageRoot }: Pick<WorkspaceRoots, 'storageRoot'>,
   results: readonly ExternalToolCheckResult[],
 ) {
   // The three loads are independent.
   const [items, installed, mcp] = yield* Effect.all(
     [
       buildToolDashboardItems(results),
-      InstalledPlugins.list([], inputs),
-      readMcpConfig(mcpConfigPathOf(inputs.storageRoot)),
+      InstalledPlugins.list([]),
+      readMcpConfig(mcpConfigPathOf(storageRoot)),
     ],
     { concurrency: 'unbounded' },
   );

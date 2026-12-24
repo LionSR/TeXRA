@@ -17,7 +17,7 @@ import {
 import {
   Secrets,
   Settings,
-  type SettingsStores,
+  type ConfigProvider,
 } from '@texra-ai/worldline/plugins';
 import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
 import type { Dialogs, HostFailed } from '@texra/hosts/uiHosts';
@@ -35,50 +35,40 @@ import { planFallbackName } from '@ui/copy/modelAccess';
  * list shows.
  */
 export const providerKeyRows = Effect.fn('providerKeyRows')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
 ) {
   const origins = yield* apiKeyOrigins(yield* Secrets);
-  return yield* Effect.forEach(API_KEY_PROVIDER_IDS, (provider) =>
-    Effect.map(getProviderKeyUrl(stores, provider), (keyUrl) => ({
-      provider,
-      displayName: providerDisplayName(provider),
-      keyUrl,
-      status: origins[provider],
-    })),
-  );
+  return API_KEY_PROVIDER_IDS.map((provider) => ({
+    provider,
+    displayName: providerDisplayName(provider),
+    keyUrl: getProviderKeyUrl(config, provider),
+    status: origins[provider],
+  }));
 });
 
 /**
- * The settings view's profile page: each key row with its native controls,
- * read from the three setting slots.
+ * The settings view's profile page: each key row with its native controls.
  */
 export const buildProfilePage = Effect.fn('buildProfilePage')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.fn.Return<NonNullable<SettingsHostState['profile']>, Error, Secrets> {
-  return yield* Effect.forEach(
-    yield* providerKeyRows(stores),
-    Effect.fnUntraced(function* (row) {
-      const { provider } = row;
-      const endpoint = providerEndpointSetting(provider);
-      return {
-        ...row,
-        customEndpoint: endpoint ? yield* Settings.get(stores, endpoint) : null,
-        providerSettings: yield* Effect.forEach(
-          TEXRA_SETTINGS.modelsTab(provider),
-          ({ entry, control: { label, description, link } }) =>
-            Settings.get(stores, entry).pipe(
-              Effect.map((value) => ({
-                key: entry.key,
-                label: label ?? entry.title,
-                description: description ?? entry.description,
-                ...(link !== undefined && { link }),
-                value: value === true,
-              })),
-            ),
-        ),
-      };
-    }),
-  );
+  return (yield* providerKeyRows(config)).map((row) => {
+    const { provider } = row;
+    const endpoint = providerEndpointSetting(provider);
+    return {
+      ...row,
+      customEndpoint: endpoint ? Settings.get(config, endpoint) : null,
+      providerSettings: TEXRA_SETTINGS.modelsTab(provider).map(
+        ({ entry, control: { label, description, link } }) => ({
+          key: entry.key,
+          label: label ?? entry.title,
+          description: description ?? entry.description,
+          ...(link !== undefined && { link }),
+          value: Settings.get(config, entry) === true,
+        }),
+      ),
+    };
+  });
 });
 
 /**

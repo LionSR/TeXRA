@@ -17,8 +17,7 @@ import * as CommandLine from 'effect/process/CommandLine';
 
 import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { inheritedEnv } from '@utils/system/envFlags';
-import { onMachineEnvironment } from '@utils/system/nodeWorkspace';
+import { inheritedEnv, inheritedProjectEnv } from '@utils/system/envFlags';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
 import { appendTail } from '@utils/text/appendTail';
@@ -103,7 +102,7 @@ const releaseLifeline = (handle: ChildProcessHandle): Effect.Effect<void> =>
   );
 
 /**
- * The complete environment a command runs with: {@link inheritedEnv} on the
+ * The complete environment a command runs with: the inherited one on the
  * extended PATH, the caller's overrides, and the project context an agent
  * orients by; a command that runs in no project sees none.
  */
@@ -136,8 +135,11 @@ function execResult(stdout: string, stderr: string, end: ExecEnd): ExecResult {
 
 /** How {@link executeCommand} runs one command. */
 export interface ExecuteCommandBaseOptions {
-  /** Variables set over the process's own environment for this command. */
+  /** Variables set over the inherited environment for this command. */
   readonly env?: Record<string, string>;
+  /** Inherit the project's `.env` too (`inheritedProjectEnv`): only for a
+   *  command the run's approval policy let through. */
+  readonly projectEnv?: true;
   /** Milliseconds; undefined or `<= 0` sets no deadline. */
   readonly timeout?: number;
   /**
@@ -202,13 +204,13 @@ interface ProcessRun {
 }
 
 /**
- * A consumer for each output stream, called with each decoded chunk as it
+ * A consumer for each output stream, run with each decoded chunk as it
  * arrives. The command retains a stream only when the caller has no consumer
  * for it: the result's `stdout` or `stderr` is then empty.
  */
 export interface CommandOutput {
-  readonly stdout?: (chunk: string) => void;
-  readonly stderr?: (chunk: string) => void;
+  readonly stdout?: (chunk: string) => Effect.Effect<void>;
+  readonly stderr?: (chunk: string) => Effect.Effect<void>;
   /** Decoded character ceiling on each stream, even when consumed; absent,
    *  the shared ceiling of 100,000,000. */
   readonly maxChars?: number;
@@ -239,6 +241,9 @@ export const commandShell: Effect.Effect<string> = Effect.sync(() =>
   IS_WINDOWS ? process.env.ComSpec || 'cmd.exe' : '/bin/sh',
 );
 
+/** A line for the shell, or a program and its arguments. */
+export type Command = string | readonly [program: string, ...args: string[]];
+
 /** Output kept so far; partial text survives a deadline. */
 interface Captured {
   stdout: string;
@@ -246,7 +251,7 @@ interface Captured {
 }
 
 function buildCommand(
-  command: string | string[],
+  command: Command,
   options: ExecuteCommandBaseOptions,
   env: Record<string, string | undefined>,
 ): ChildProcess.StandardCommand {
@@ -258,7 +263,7 @@ function buildCommand(
     // `Path`/`PATH` duplicate `commandEnv` removed.
     extendEnv: false,
   };
-  if (Array.isArray(command)) {
+  if (typeof command !== 'string') {
     const [argv0, ...args] = command;
     // A process group only when asked: without one, a descendant that
     // inherited stdio is left alone by an interruption or timeout.
@@ -298,33 +303,39 @@ function drain(
 ): Effect.Effect<void, OutputLimitExceeded | PlatformError> {
   const consume =
     options[name] ??
-    ((text: string) => {
-      captured[name] += text;
-    });
+    ((text: string) =>
+      Effect.sync(() => {
+        captured[name] += text;
+      }));
   const limit = options.maxChars ?? MAX_OUTPUT_CHARS;
   let room = limit;
-  const emit = (text: string): Effect.Effect<void, OutputLimitExceeded> => {
-    if (text === '') return Effect.void;
-    consume(text.slice(0, Math.max(room, 0)));
-    room -= text.length;
-    return room < 0
-      ? Effect.fail(new OutputLimitExceeded({ stream: name, limit }))
-      : Effect.void;
-  };
-  return source.pipe(Stream.decodeText(), Stream.runForEach(emit));
+  return source.pipe(
+    Stream.decodeText(),
+    Stream.runForEach(
+      Effect.fnUntraced(function* (text) {
+        if (text === '') return;
+        yield* consume(text.slice(0, Math.max(room, 0)));
+        room -= text.length;
+        if (room < 0)
+          return yield* new OutputLimitExceeded({ stream: name, limit });
+      }),
+    ),
+  );
 }
 
 /** The command for a log or a message: argv quoted as this platform's
  *  programs split a command line, with control characters escaped. */
-function displayCommand(command: string | string[]): string {
-  return Array.isArray(command)
-    ? CommandLine.display(command, { format: IS_WINDOWS ? 'windows' : 'posix' })
-    : command;
+function displayCommand(command: Command): string {
+  return typeof command === 'string'
+    ? command
+    : CommandLine.display(command, {
+        format: IS_WINDOWS ? 'windows' : 'posix',
+      });
 }
 
 function resultFromOutcome(
   { end: outcome, stdout, stderr }: ProcessRun,
-  command: string | string[],
+  command: Command,
   options: ExecuteCommandBaseOptions,
 ): ExecResult {
   switch (outcome._tag) {
@@ -480,7 +491,7 @@ export const runProcess = Effect.fn('runProcess')(function* (
 /** {@link executeCommand}'s body, with the project its child sees: a command
  *  outside any project has its own cwd and a null project. */
 const runCommand = Effect.fn('executeCommand')(function* (
-  command: string | string[],
+  command: Command,
   options: ExecuteCommandBaseOptions,
   project: string | null,
 ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
@@ -491,7 +502,11 @@ const runCommand = Effect.fn('executeCommand')(function* (
       );
     return execResult('', 'No workspace path found', { _tag: 'NotStarted' });
   }
-  const env = yield* commandEnv(yield* inheritedEnv(), project, options.env);
+  const env = yield* commandEnv(
+    yield* options.projectEnv ? inheritedProjectEnv() : inheritedEnv,
+    project,
+    options.env,
+  );
   if (!options.quiet) {
     yield* Effect.logDebug(`Running command: ${displayCommand(command)}`);
   }
@@ -512,9 +527,8 @@ const runCommand = Effect.fn('executeCommand')(function* (
 });
 
 /**
- * Execute an external command in `cwd` with the workspace env, over the
- * process's `ChildProcessSpawner`. Its lines take the caller's log channel.
- * A command nobody approved runs under `onMachineEnvironment`.
+ * Execute an external command in `cwd`, over the process's
+ * `ChildProcessSpawner`. Its lines take the caller's log channel.
  *
  * Never fails: how the command ended (an exit code, a timeout, a max-buffer
  * trip, no start at all, or no exit of its own: a signal or an unreadable
@@ -531,7 +545,7 @@ const runCommand = Effect.fn('executeCommand')(function* (
  * without running the release.
  */
 export const executeCommand = (
-  command: string | string[],
+  command: Command,
   options: ExecuteCommandBaseOptions,
 ): Effect.Effect<ExecResult, never, ChildProcessSpawner> =>
   runCommand(command, options, options.cwd ?? null);
@@ -541,16 +555,15 @@ export const executeCommand = (
  * or lookup probe, or a tool given only absolute paths. It runs in the
  * system's temporary directory, never the process's own working directory
  * (`/` for an app started from the Dock) or a project's, and its child sees
- * no `PROJECT_DIR` or `PROJECT_NAME` and nothing of the project's `.env`.
+ * no `PROJECT_DIR` or `PROJECT_NAME`.
  */
 export const executeOutsideProject = Effect.fn('executeOutsideProject')(
   function* (
-    command: string | string[],
-    options: Omit<ExecuteCommandBaseOptions, 'cwd'>,
+    command: Command,
+    options: Omit<ExecuteCommandBaseOptions, 'cwd' | 'projectEnv'>,
   ): Effect.fn.Return<ExecResult, never, ChildProcessSpawner> {
     return yield* runCommand(command, { ...options, cwd: os.tmpdir() }, null);
   },
-  onMachineEnvironment,
 );
 
 /**
@@ -587,13 +600,13 @@ export const keepStderrTail = <E>(
  * ended. The one reading of "this tool is installed" a probe makes.
  */
 export const probeVersion = Effect.fn('probeVersion')(function* (
-  command: readonly string[],
+  command: Command,
 ): Effect.fn.Return<
   { readonly answered: boolean; readonly result: ExecResult },
   never,
   ChildProcessSpawner
 > {
-  const result = yield* executeOutsideProject([...command], {
+  const result = yield* executeOutsideProject(command, {
     timeout: 5000,
     quiet: true,
   });

@@ -1,18 +1,11 @@
 /**
- * Helpers for the Claude Code CLI tool.
- *
- * 1. `importClaudeAgentSdk()` — import `query` from `@anthropic-ai/claude-agent-sdk`.
- *    The SDK is ESM-only; esbuild converts it to CJS at bundle time (so it must
- *    NOT be listed in esbuild's `external` array). The dynamic import() below
- *    is rewritten to require() by esbuild.
- *
- * 2. `findClaudeBinaryPath()` — locate the native Claude Code CLI binary. The
- *    SDK bundles its own platform binary as an optional dependency, but in a
- *    packaged Electron/VSIX build it cannot resolve that binary via Node's
- *    package resolution. We probe Electron's `app.asar.unpacked` resources,
- *    the local `node_modules`, the global npm prefix, and PATH (in that
- *    priority order) and pass the result as `pathToClaudeCodeExecutable` to
- *    `query()`. A found path is kept while the plugin's process layer is up.
+ * Locating the native Claude Code CLI binary. The SDK bundles its own
+ * platform binary as an optional dependency, but in a packaged Electron/VSIX
+ * build it cannot resolve that binary via Node's package resolution. We
+ * probe Electron's `app.asar.unpacked` resources, the local `node_modules`,
+ * the global npm prefix, and PATH (in that priority order) and pass the
+ * result as `pathToClaudeCodeExecutable` to `query()`. A found path is kept
+ * while the plugin's process layer is up.
  */
 
 import * as path from 'node:path';
@@ -21,40 +14,7 @@ import { Effect } from 'effect';
 
 import { IS_WINDOWS } from '@texra-ai/worldline/node';
 
-import {
-  binaryIfPresent,
-  findCliBinary,
-  importForeignSdk,
-} from './vendorPackages';
-
-// ---------------------------------------------------------------------------
-// SDK import
-// ---------------------------------------------------------------------------
-
-/**
- * Import the `query` function from `@anthropic-ai/claude-agent-sdk`.
- *
- * The SDK is ESM-only ("type": "module"). esbuild converts the dynamic import
- * to a CJS require at build time — keep the package OUT of esbuild's
- * `external` array. The dynamic import is this module's one foreign edge,
- * kept inline as a literal for esbuild's benefit; {@link importForeignSdk}
- * wraps everything downstream of it (the shape shared with `importCodexClass`).
- *
- * No memo of its own: `import()` resolves an already-loaded module from Node's
- * module cache, so a repeat call is a cache hit — the same shape
- * `importCodexClass` has.
- */
-export function importClaudeAgentSdk() {
-  return importForeignSdk({
-    load: () => import('@anthropic-ai/claude-agent-sdk'),
-    exportName: 'query',
-    specifier: '@anthropic-ai/claude-agent-sdk',
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Binary resolution
-// ---------------------------------------------------------------------------
+import { binaryIfPresent, findCliBinary } from './vendorPackages';
 
 /**
  * Platform key → npm package names for the bundled `claude` binary.

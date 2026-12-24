@@ -151,8 +151,12 @@ export const attentionRequests = computed((): readonly ChatRequest[] => {
   const ordered: ChatRequest[] = [];
   let next = 0;
   for (const request of others) {
-    while (next < local.length && request.ahead.has(local[next].requestId))
-      ordered.push(local[next++]);
+    for (
+      let ahead = local[next];
+      ahead && request.ahead.has(ahead.requestId);
+      ahead = local[++next]
+    )
+      ordered.push(ahead);
     ordered.push(request);
   }
   return [...ordered, ...local.slice(next)];
@@ -167,6 +171,7 @@ export function presentedPayload(
   const payload = request.payload;
   switch (payload.kind) {
     case 'bash':
+    case 'toolCall':
     case 'proposal':
     case 'userQuestion':
     case 'pluginTrust':
@@ -176,8 +181,9 @@ export function presentedPayload(
       const tui = staged.get(request.requestId);
       return tui === undefined ? undefined : { ...payload, tui };
     }
+    default:
+      return absurd(payload);
   }
-  absurd(payload);
 }
 
 /** Whether a request's card shows over the selected run: one of its own or

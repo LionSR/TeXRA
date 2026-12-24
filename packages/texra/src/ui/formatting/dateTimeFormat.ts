@@ -11,14 +11,7 @@ const SHORT_DATE_TIME = new Intl.DateTimeFormat(undefined, {
 
 /**
  * A moment as every host prints it in a list or a row: locale-aware, short
- * month, no seconds (`Nov 14, 2026, 09:12 AM`). `null` for a missing or
- * unparseable value, which its caller words.
+ * month, no seconds (`Nov 14, 2026, 09:12 AM`).
  */
-export function formatShortDateTime(
-  value: string | number | Date | null | undefined,
-): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return SHORT_DATE_TIME.format(date);
-}
+export const formatShortDateTime = (at: number | Date): string =>
+  SHORT_DATE_TIME.format(at);

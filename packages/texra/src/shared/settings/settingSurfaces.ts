@@ -18,6 +18,7 @@ import {
   APPROVAL_POLICY_SETTING,
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
+  MODEL_RETRY_AT_RESET_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   type HarnessRowKey,
   type SettingRow,
@@ -162,6 +163,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [OPENAI_FAST_TIER_SETTING.key]: providerToggle({ provider: 'openai' }),
   [MODEL_COMPACTION_THRESHOLD_SETTING.key]: shown('settings', 'model'),
   [MODEL_RETRY_MAX_ATTEMPTS_SETTING.key]: shown('settings', 'model'),
+  [MODEL_RETRY_AT_RESET_SETTING.key]: shown('settings', 'model'),
   [SUGGEST_FOLLOW_UPS_SETTING.key]: shown('settings', 'agents'),
   // The subscription switches have their own controls on the Models page.
   [PLAN_SETTINGS['chatgpt-subscription'].key]: null,

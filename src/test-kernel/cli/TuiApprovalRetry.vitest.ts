@@ -9,10 +9,7 @@ import { Context, Effect, Fiber, Layer, Schema } from 'effect';
 import { expect } from 'vitest';
 
 import { RunIdSchema, type SessionRow } from '@texra-ai/worldline/schemas';
-import {
-  attachInteractions,
-  Interactions,
-} from '@agent/runtime/HostInteractions';
+import { Interactions } from '@agent/runtime/HostInteractions';
 import { requestApproval } from '@agent/runtime/requests';
 import { currentApproval } from '@cli/chat/tui/state/approvalQueue';
 import { scopeRunner } from '@cli/chat/scopeRunner';
@@ -70,7 +67,7 @@ const tui = Effect.gen(function* () {
   yield* setTestApprovalPolicy('ask');
   const session = yield* testSessionHandle;
   yield* Effect.addFinalizer(() => cancelOpenRequests);
-  yield* attachInteractions(Context.get(session, Interactions), {
+  yield* Context.get(session, Interactions).attach({
     emit: () => undefined,
   });
 });
@@ -87,7 +84,7 @@ const openRequest = Effect.gen(function* () {
   yield* holdTestRun(session, runId);
   return yield* requestApproval(
     { runId },
-    { kind: 'bash', data: { command: 'echo ok' }, grant: 'bash' },
+    { kind: 'bash', data: { command: 'echo ok' } },
   ).pipe(Effect.provide(session));
 });
 

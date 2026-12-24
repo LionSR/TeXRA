@@ -106,7 +106,7 @@ const lowerInputPart = Effect.fnUntraced(function* (part: InputPart) {
 const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
   messages: ResolvedTurn['messages'],
   origin: ModelOrigin,
-  from = 0,
+  from: number = 0,
   prefix?: readonly Interactions.Step[],
 ) {
   const steps = prefix?.slice() ?? [];
@@ -206,7 +206,8 @@ const HttpFailureSchema = Schema.Struct({
   status: Schema.Int.check(Schema.isBetween({ minimum: 400, maximum: 599 })),
   // The reply's headers, so a 429's `retry-after` reaches the resend.
   headers: Schema.optional(Schema.instanceOf(Headers)),
-  // The raw reply the SDK keeps; it names a refused key, which is a 400.
+  // The reply's raw text. Google's gateway refuses a key with a list of one
+  // error, which the SDK's decoded `error` drops.
   body: Schema.optional(Schema.String),
 });
 
@@ -322,9 +323,13 @@ const stepPart = Effect.fn('llm.google.stepPart')(function* (
   }
 });
 
+/** Google counts and bills thought tokens beside its output count. */
 const googleUsage = (usage: typeof WireUsageSchema.Type): TurnUsage => ({
   inputTokens: usage.total_input_tokens ?? null,
-  outputTokens: usage.total_output_tokens ?? null,
+  outputTokens:
+    usage.total_output_tokens == null && usage.total_thought_tokens == null
+      ? null
+      : (usage.total_output_tokens ?? 0) + (usage.total_thought_tokens ?? 0),
   totalTokens: usage.total_tokens ?? null,
   cachedInputTokens: usage.total_cached_tokens ?? null,
   cacheWriteTokens: null,
@@ -360,7 +365,7 @@ const InteractionReceiptSchema = WireInteractionSchema.mapFields(
 
 const interactionEnd = (
   interaction: typeof WireStreamInteractionSchema.Type,
-): PartEvent[] => [
+): [PartEvent, ...PartEvent[]] => [
   {
     kind: 'identity',
     id: interaction.id || null,
@@ -711,9 +716,11 @@ export function googleInteractionsModel(
       );
       // The identity leads, so a failing step names the returned model.
       const [identity, ...end] = interactionEnd(interaction);
-      const batch = [identity, ...parts.flat(), ...end];
       return yield* completedTurn(
-        assembleTurn(Stream.make(batch), { origin, provider: 'Google' }),
+        assembleTurn(Stream.make([identity, ...parts.flat(), ...end]), {
+          origin,
+          provider: 'Google',
+        }),
       );
     },
   );

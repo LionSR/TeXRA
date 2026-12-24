@@ -34,11 +34,13 @@ import type {
 import {
   formatCostUsd,
   joinFacts,
-  modelFailureMessage,
+  modelFailureText,
+  modelFailureWords,
   subscriptionOn,
-  usageLimitMessage,
-  usedUpPlanOf,
+  truncateSummary,
+  type FailureNames,
 } from '@texra-ai/worldline/schemas';
+import { formatShortDateTime } from '@ui/formatting/dateTimeFormat';
 
 /** A key plan's names: its display name, and that name as a subscription. */
 const codingPlanNames = (route: KeyPlanRoute) => {
@@ -48,21 +50,22 @@ const codingPlanNames = (route: KeyPlanRoute) => {
 
 /**
  * Each plan a model call can bill through, as a person knows it: its name,
- * which a used-up plan is called by, the name where width is short, and what
- * the model takes with the plan's switch off, which a retry moves onto once
- * the plan is used up. Keyed by the route that bills through the plan, the
- * route the harness's failure and fallback notice record.
+ * which its switch and its failures go by, the name where width is short,
+ * what the model takes with the plan's switch off, and its sign-in. Keyed by
+ * the route that bills through the plan, which a run's failure records.
  */
 const PLAN_NAMES = Object.freeze({
   'chatgpt-subscription': {
     plan: SUBSCRIPTION_AUTH_COPY.chatgpt.subscriptionLabel,
     compact: SUBSCRIPTION_AUTH_COPY.chatgpt.label,
     fallback: 'your own OpenAI API key',
+    signIn: SUBSCRIPTION_AUTH_COPY.chatgpt.signInLabel,
   },
   'xai-subscription': {
     plan: SUBSCRIPTION_AUTH_COPY.grok.subscriptionLabel,
     compact: SUBSCRIPTION_AUTH_COPY.grok.label,
     fallback: 'your own xAI API key',
+    signIn: SUBSCRIPTION_AUTH_COPY.grok.signInLabel,
   },
   'kimi-code-subscription': {
     ...codingPlanNames('kimi-code-subscription'),
@@ -74,7 +77,7 @@ const PLAN_NAMES = Object.freeze({
   },
 } satisfies Record<
   PlanRoute,
-  { plan: string; compact: string; fallback: string }
+  FailureNames['plans'][PlanRoute] & { compact: string }
 >);
 
 /** `route`'s plan where width is short. */
@@ -86,13 +89,6 @@ export function planCompactName(route: PlanRoute): string {
 export function planFallbackName(route: PlanRoute): string {
   return PLAN_NAMES[route].fallback;
 }
-
-/** The account each subscription session signs in to, by the route it
- *  bills: its switch and its sign-in, which a lapsed session names. */
-const SESSION_ACCOUNTS = Object.freeze({
-  'chatgpt-subscription': SUBSCRIPTION_AUTH_COPY.chatgpt,
-  'xai-subscription': SUBSCRIPTION_AUTH_COPY.grok,
-});
 
 /** The words for each availability kind but a subscription's, which its
  *  plan names. */
@@ -125,34 +121,33 @@ export function modelAvailabilityLabel({
     : AVAILABILITY_LABEL[availability];
 }
 
-/**
- * A model call's failure as a person reads it, from the verdict the run
- * recorded: a used-up plan (the plan, its tier and when it resets), or a
- * subscription that could not bill (the session's failure, and whether a
- * sign-in fixes it), in these words; any other failure in the harness's
- * plain words, with what to do about a credential the provider rejected.
- */
-function modelFailureText(failure: ModelFailure): string {
-  if (failure.source === 'route' && failure.session !== undefined) {
-    const { subscriptionLabel, signInLabel } =
-      SESSION_ACCOUNTS[failure.session.route];
-    const remedy = failure.session.needsReauth
-      ? `${signInLabel} again`
-      : 'Try again in a moment';
-    const detail = failure.message.endsWith('.')
-      ? failure.message
-      : `${failure.message}.`;
-    return `${subscriptionLabel} unavailable: ${detail} ${remedy}, or turn off "${subscriptionLabel}".`;
-  }
-  const used = usedUpPlanOf(failure);
-  if (used !== undefined) return usageLimitMessage(used, PLAN_NAMES[used.plan]);
-  const plain = modelFailureMessage(failure);
-  return failure.source === 'model' && failure.kind === 'authentication'
-    ? `${plain.replace(/\.$/, '')}. Check the API key or sign in again.`
-    : plain;
-}
+/** How much of a provider's own message the words quote. Some answer with a
+ *  whole page; the row's details hold all of it. */
+const DETAIL_MAX_LENGTH = 200;
 
-/** A failure a host shows: a model call's in {@link modelFailureText}'s
+const FAILURE_NAMES: FailureNames = Object.freeze({
+  plans: PLAN_NAMES,
+  time: (at: number) => formatShortDateTime(at) ?? '',
+});
+
+/** `failure` with no more of the provider's message than a person reads. */
+const quotable = (failure: ModelFailure): ModelFailure =>
+  failure.source === 'model'
+    ? {
+        ...failure,
+        message: truncateSummary(failure.message, DETAIL_MAX_LENGTH),
+      }
+    : failure;
+
+/** Why a model call failed, without what to do about it. */
+export const modelFailureReason = (failure: ModelFailure): string =>
+  modelFailureWords(quotable(failure), FAILURE_NAMES).reason;
+
+/** A model call's failure and what to do about it, in TeXRA's names. */
+export const shownModelFailure = (failure: ModelFailure): string =>
+  modelFailureText(quotable(failure), FAILURE_NAMES);
+
+/** A failure a host shows: a model call's in {@link shownModelFailure}'s
  *  words, any other in its own. */
 export function shownFailureText({
   message,
@@ -161,38 +156,28 @@ export function shownFailureText({
   readonly message: string;
   readonly failure?: ModelFailure;
 }): string {
-  return failure === undefined ? message : modelFailureText(failure);
+  return failure === undefined ? message : shownModelFailure(failure);
 }
 
 /**
- * An error row as a person reads it: its headline, and its details as one
- * `key: value` line each (the block a copy or a full-output reader takes). A
- * model failure reads in {@link modelFailureText}'s words wherever the row
- * shows the harness's plain words for it: its headline, or its `message`
- * detail.
+ * What a person reads under an error row's headline: why a model call
+ * failed, in {@link shownModelFailure}'s words, and the row's details as one
+ * `key: value` line each (the block a copy or a full-output reader takes),
+ * where a model failure's `message` is what the provider said.
  */
-export function errorRowText({ summary, details, failure }: ErrorRow): {
-  readonly summary: string;
-  /** Why the request failed, when the summary does not say it. */
+export function errorRowText({ details, failure }: ErrorRow): {
   readonly reason: string | undefined;
   readonly detailText: TranscriptText;
 } {
-  const plain =
-    failure === undefined ? undefined : modelFailureMessage(failure);
-  const worded = (text: string): string =>
-    failure !== undefined && text === plain ? modelFailureText(failure) : text;
+  const said = failure?.source === 'model' ? failure.message : '';
   return {
-    summary: worded(summary.full),
-    reason:
-      failure === undefined || summary.full === plain
-        ? undefined
-        : modelFailureText(failure),
+    reason: failure && shownModelFailure(failure),
     detailText: transcriptText(
       details
-        .map(
-          ({ key, value }) =>
-            `${key}: ${key === 'message' ? worded(value) : value}`,
-        )
+        .flatMap(({ key, value }) => {
+          const shown = failure && key === 'message' ? said : value;
+          return shown === '' ? [] : [`${key}: ${shown}`];
+        })
         .join('\n'),
     ),
   };

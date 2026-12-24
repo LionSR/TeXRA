@@ -1,10 +1,11 @@
-import { Effect, Fiber, FiberSet, type Scope } from 'effect';
+import { Cause, Effect, Fiber, FiberSet, type Scope } from 'effect';
 import { RpcClient } from 'effect/rpc';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { Rejected } from '@texra-ai/worldline/schemas';
 import type { BotReview } from '@texra/shared/session/botReview';
-import type { InputField } from '@texra/hosts/uiHosts';
+import type { HostFailed, InputField } from '@texra/hosts/uiHosts';
+import { hostFailed } from '@texra/controllers/session/hostCallFailure';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
 import {
   DESKTOP_PROMPT_COMMANDS,
@@ -16,18 +17,22 @@ import type { DesktopRoutes } from './desktopRoutes.js';
 /**
  * The window's prompts: main's client of the renderer's `DesktopPromptRpcs`,
  * for the window's scope. Every prompt finishes: with the renderer's answer,
- * or with no answer when the window closes or its document reloads
- * (`reset`) first, since nothing else would answer it.
+ * with no answer when the window closes or its document reloads (`reset`)
+ * first, since nothing else would answer it, or with the renderer's failure.
  */
 export const makeDesktopPrompts = Effect.fnUntraced(function* (
   post: (message: DesktopPush) => void,
 ): Effect.fn.Return<
   {
     readonly routes: DesktopRoutes<typeof DESKTOP_PROMPT_COMMANDS.ANSWER>;
-    readonly request: (field: InputField) => Effect.Effect<string | undefined>;
+    readonly request: (
+      field: InputField,
+    ) => Effect.Effect<string | undefined, HostFailed>;
     reviewBot(review: BotReview): Effect.Effect<boolean, Rejected>;
-    /** Ask the current renderer immediately before closing a project. */
-    checkProjectClean(key: string): Effect.Effect<void, Rejected>;
+    /** Whether an editor of the project holds unsaved changes, a hidden
+     *  project's included, asked of the current document; null while the
+     *  document has not loaded the project. */
+    hasUnsavedChanges(key: string): Effect.Effect<boolean | null, Rejected>;
     readonly reset: Effect.Effect<void>;
   },
   never,
@@ -56,14 +61,21 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
     request: ({ prompt, secret }) =>
       ask(client.prompt({ prompt, password: secret ?? false })).pipe(
         Effect.map((value) => value ?? undefined),
-        // Ended by a reset or the window's close (or a renderer that could
-        // not answer): no answer.
+        // Ended by a reset or the window's close: no answer. A renderer that
+        // could not show or answer the prompt is a failure, not a cancel.
         Effect.catchCause((cause) =>
-          Effect.logDebug('A prompt ended with no answer').pipe(
-            Effect.annotateLogs({ data: cause }),
-            withLogChannel('desktop'),
-            Effect.as(undefined),
-          ),
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.logDebug('A prompt ended with no answer').pipe(
+                withLogChannel('desktop'),
+                Effect.as(undefined),
+              )
+            : Effect.fail(
+                hostFailed(
+                  'prompt',
+                  Cause.squash(cause),
+                  'Could not show the prompt',
+                ),
+              ),
         ),
       ),
     reviewBot: (review) =>
@@ -75,10 +87,8 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
             }),
         ),
       ),
-    checkProjectClean: Effect.fn('desktop.checkProjectClean')(function* (
-      key: string,
-    ) {
-      const dirty = yield* ask(client.hasUnsavedChanges({ key })).pipe(
+    hasUnsavedChanges: (key) =>
+      ask(client.hasUnsavedChanges({ key })).pipe(
         Effect.timeout('5 seconds'),
         Effect.mapError(
           () =>
@@ -87,15 +97,7 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
                 'Could not verify unsaved changes. The project was not closed.',
             }),
         ),
-      );
-      if (dirty !== false)
-        return yield* new Rejected({
-          reason:
-            dirty === true
-              ? 'Save or discard unsaved changes in the project before closing it.'
-              : 'The project is not loaded. Check the Projects list and try again.',
-        });
-    }),
+      ),
     reset: FiberSet.clear(asking),
   };
 });

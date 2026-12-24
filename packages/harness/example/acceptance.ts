@@ -32,7 +32,11 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import { HashMap, Effect, Layer, Option, Schema, Stream } from 'effect';
-import { Sessions, type LocalSession } from '@texra-ai/worldline';
+import {
+  runEndErrorMessage,
+  Sessions,
+  type LocalSession,
+} from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
   definePlugin,
@@ -43,7 +47,6 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   outcomeOf,
-  runEndErrorMessage,
   RunIdSchema,
   type RunId,
 } from '@texra-ai/worldline/schemas';

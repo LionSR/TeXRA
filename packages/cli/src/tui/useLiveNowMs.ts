@@ -21,7 +21,7 @@ export function subscribeToClock(subscriber: ClockSubscriber): () => void {
       const nowMs = Date.now();
       for (const sub of subscribers) sub(nowMs);
     }, 1000);
-    timer.unref?.();
+    timer.unref();
   }
   return () => {
     if (!subscribers.delete(subscriber) || subscribers.size > 0) return;

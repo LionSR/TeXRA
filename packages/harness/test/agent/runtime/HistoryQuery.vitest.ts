@@ -1,11 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Context, Result } from 'effect';
+import { Effect, Fiber, Context } from 'effect';
 import { TestClock } from 'effect/testing';
 import { assert, expect } from 'vitest';
 
-import { storedDraft } from '@agent/runtime/providerMessages';
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -125,9 +124,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const child = yield* publishTestRunStart(session, undefined, {
             parent: id,
           });
-          yield* publishTestRows(session, [
-            Result.getOrThrow(storedDraft(toolUseTurn(child).response)),
-          ]);
+          yield* publishTestRows(session, [toolUseTurn(child).response]);
           // A synchronous snapshot can lag a commit. Keep the real
           // session's wait for the latest committed view.
           const lagging = {

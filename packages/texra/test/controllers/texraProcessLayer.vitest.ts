@@ -27,7 +27,7 @@ it.live(
         const storageRoot = join(root, 'storage');
         const external = new FileSecrets(
           secretsDirectory(storageRoot),
-          () => {},
+          () => Effect.void,
         );
         const previous: string[][] = [];
         for (const cycle of [0, 1]) {

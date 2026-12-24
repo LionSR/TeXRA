@@ -1,5 +1,6 @@
 /** Main container for the unified settings view. */
 
+import { Array as Arr } from 'effect';
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -116,12 +117,12 @@ export class SettingsApp extends TexraSignalElement {
         : 'horizontal',
     );
     if (move === undefined) return;
-    const next = nextListIndex(move, current, tabs.length);
+    const next = Arr.getUnsafe(tabs, nextListIndex(move, current, tabs.length));
     event.preventDefault();
-    tabs[next].click();
+    next.click();
     await this.updateComplete;
-    tabs[next].focus();
-    tabs[next].scrollIntoView({ block: 'nearest', inline: 'center' });
+    next.focus();
+    next.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   /**
@@ -273,10 +274,10 @@ export class SettingsApp extends TexraSignalElement {
           : html`${oneRowSection(renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING))}<slot
                 name="privacy"
               ></slot>`;
+      default:
+        // A panel in `SETTINGS_TAB_ORDER` with no case above does not compile.
+        return activePanel satisfies never;
     }
-    // A panel in `SETTINGS_TAB_ORDER` with no case above does not compile.
-    const unhandled: never = activePanel;
-    throw new Error(`Unhandled settings panel: ${unhandled}`);
   }
 
   override render(): TemplateResult {
@@ -284,7 +285,7 @@ export class SettingsApp extends TexraSignalElement {
     const entries = this.navEntries();
     const activeEntry =
       entries.find((entry) => entry.panel === selectedPanel.get()) ??
-      entries[0];
+      Arr.getUnsafe(entries, 0);
     const activePanel = activeEntry.panel;
     const remembered = selectedSections.get()[activePanel];
     const activeSection = (

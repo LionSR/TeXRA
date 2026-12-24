@@ -3,8 +3,8 @@
  *
  * Abstracts API key storage/retrieval. Every host serves it from one
  * owner-only file (`FileSecrets`). The store answers only what it
- * holds; a credential that may also come from the environment is read through
- * {@link resolveCredential}, the one secret-then-env ladder.
+ * holds; an API key that may also come from the environment is read through
+ * `apiKey` (`@texra-ai/llm`).
  */
 // Third-party imports
 import { Context, Effect, Layer, Stream } from 'effect';
@@ -20,7 +20,7 @@ import {
   AppSignals,
   emitAppSignal,
   subscribeAppSignal,
-} from '@platform/appSignals';
+} from '@shared/appSignals';
 import { SUBSCRIPTION_ROUTES } from '@shared/model/subscriptionAuth';
 
 /**
@@ -82,7 +82,7 @@ export class Secrets extends Context.Service<Secrets, CredentialStore>()(
    * each write it commits. The host reads the store back from context.
    */
   static announcing(
-    make: (announce: (key: string) => void) => CredentialStore,
+    make: (announce: (key: string) => Effect.Effect<void>) => CredentialStore,
     client: ClientIdentity,
   ): Layer.Layer<Secrets | SubscriptionAccounts, never, AppSignals> {
     return withAccounts(
@@ -99,7 +99,9 @@ export class Secrets extends Context.Service<Secrets, CredentialStore>()(
       // Watch the read-only account status once per store, including changes
       // another host made and sessions a rejected refresh removed.
       Layer.tap(
-        Effect.fnUntraced(function* (context) {
+        Effect.fnUntraced(function* (
+          context: Context.Context<SubscriptionAccounts>,
+        ) {
           const accounts = Context.get(context, SubscriptionAccounts);
           const writes = yield* subscribeAppSignal('credentialChanged');
           const read = Effect.forEach(

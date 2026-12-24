@@ -33,15 +33,6 @@
 
   const pending = new Map();
   const call = (name, input, label) => {
-    if (pending.size >= config.maxFanout) {
-      return RealPromise.reject(
-        new RealError(
-          'A script may have at most ' +
-            config.maxFanout +
-            ' calls outstanding.',
-        ),
-      );
-    }
     let json;
     try {
       json = stringify(input === undefined ? {} : input);
@@ -53,9 +44,9 @@
         new RealTypeError(label + '() takes a JSON-serializable argument.'),
       );
     }
-    const seq = issue(name, json, currentSection);
+    // The worker throws for a call past its limits, which rejects the promise.
     return new RealPromise((resolve, reject) =>
-      pending.set(seq, { resolve, reject }),
+      pending.set(issue(name, json, currentSection), { resolve, reject }),
     );
   };
   const tools = Object.create(null);
@@ -82,19 +73,30 @@
     freeze({ log: (...values) => log(values.map(show).join(' ')) }),
   );
 
-  const describe = (err) =>
-    stringify({
-      name:
-        err && typeof err === 'object' && err.name ? String(err.name) : 'Error',
-      message:
-        err && typeof err === 'object' && 'message' in err
-          ? String(err.message)
-          : String(err),
-      stack:
-        err && typeof err === 'object' && err.stack
-          ? String(err.stack)
-          : undefined,
-    });
+  const describe = (err) => {
+    try {
+      return stringify({
+        name:
+          err && typeof err === 'object' && err.name
+            ? String(err.name)
+            : 'Error',
+        message:
+          err && typeof err === 'object' && 'message' in err
+            ? String(err.message)
+            : String(err),
+        stack:
+          err && typeof err === 'object' && err.stack
+            ? String(err.stack)
+            : undefined,
+      });
+    } catch {
+      // `Object.create(null)`, or a getter that throws.
+      return stringify({
+        name: 'Error',
+        message: 'a value that cannot be read as text',
+      });
+    }
+  };
 
   return freeze({
     start: (body) => {

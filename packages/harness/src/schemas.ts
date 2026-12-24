@@ -21,6 +21,9 @@
  * - **Settings & trace export**: [`settingsCatalog`](#settingscatalog),
  *   the harness's setting rows ([`SettingRow`](#settingrow), each a
  *   [`StateKey`](#statekey)), [`TraceDocumentSchema`](#tracedocumentschema).
+ *
+ * No stability promise beyond the names above: the rest is what TeXRA's own
+ * views read, and it changes with them.
  */
 export { PROJECT_STORE_FORMAT } from '@utils/system/appNamespace';
 export type {
@@ -41,11 +44,14 @@ export {
   subscriptionOn,
   type SubscriptionAuthProvider,
 } from '@shared/model/subscriptionAuth';
-// Why a plan's quota endpoint answered no usage windows.
+// What a process knows of a subscription plan's quota.
 export {
-  PlanQuotaFailureSchema,
-  type PlanQuotaFailure,
-} from '@shared/model/planQuota';
+  KnownPlanUsageSchema,
+  PlanUsageSchema,
+  type KnownPlanUsage,
+  type PlanReading,
+  type PlanUsage,
+} from '@shared/model/planUsage';
 // Reads of a `SessionView` for a renderer: what needs a person, how busy
 // the session is, where each run stands, what `acceptsFollowUp` reads.
 export {
@@ -71,7 +77,8 @@ export {
   rootRunOf,
   runViewOf,
   selectedRunOf,
-  earliestNoteDue,
+  atRest,
+  continuesAt,
   type RunSetup,
   AgentRunListingEntrySchema,
   AgentRunQuerySchema,
@@ -237,6 +244,7 @@ export {
   HELPER_MODEL_SETTING,
   MEMORY_ENABLED_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
+  MODEL_RETRY_AT_RESET_SETTING,
   MODEL_RETRY_MAX_ATTEMPTS_SETTING,
   OPENAI_FAST_TIER_SETTING,
   PLAN_SETTINGS,
@@ -250,7 +258,6 @@ export {
   settingName,
   type SettingRow,
   type SettingsCatalog,
-  type SettingStore,
   type StateKey,
 } from '@shared/state/stateSettings';
 // Where a `ConfigProvider` (`./plugins`) writes.
@@ -285,7 +292,6 @@ export {
   formatBytes,
   formatCompactTokenCount,
   formatCostUsd,
-  formatResetDuration,
   formatResultCount,
   formatUtcSecond,
   formatWordList,
@@ -303,17 +309,17 @@ export { appendTail, headExcerpt } from '@utils/text/appendTail';
 // How a host that prints log entries as text words one: its line and what
 // it carries beyond it.
 export { entryDetail, entryLine } from '@logger/logSink';
-// A model call's failure as a run records it (its verdict), its plain
-// words and a run end's, and the used-up plan it names, for an app that
-// words it itself.
+// A model call's failure as a run records it (its verdict) in words, with an
+// app's own names for the plans in them; a run end's words; and the used-up
+// plan a failure names.
 export {
   describeRejection,
-  modelFailureMessage,
+  modelFailureText,
+  modelFailureWords,
   runEndErrorMessage,
-  usageLimitMessage,
   usedUpPlanOf,
+  type FailureNames,
   type RunEndError,
-  type UsedUpPlan,
 } from '@shared/schemas';
 // Escaping for an XML or HTML attribute value and for element text.
 export { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
@@ -361,6 +367,7 @@ export {
   FileFieldsSchema,
   type PluginTrustRequest,
   type RequestKind,
+  type ToolCallRequest,
   // Who answers a request: a person, or the run grant that answers it.
   type AnsweredBy,
   type ProposalFileFields,

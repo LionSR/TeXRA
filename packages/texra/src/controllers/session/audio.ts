@@ -11,14 +11,14 @@ import {
 } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 
-import { normalizeProviderError } from '@texra-ai/worldline/host';
+import { classifyAgentError } from '@texra-ai/worldline/host';
 import { withLogChannel, Settings } from '@texra-ai/worldline/plugins';
 import {
   inheritedEnv,
-  onMachineEnvironment,
   statIfPresent,
   pathExists,
 } from '@texra-ai/worldline/node';
+import { runEndErrorMessage } from '@texra-ai/worldline/schemas';
 import { SOX_PATH_SETTING } from '@texra/shared/settings/texraSettings';
 import {
   findCommand,
@@ -62,7 +62,7 @@ class AudioRecorderError extends Schema.TaggedError<AudioRecorderError>()(
  *  by its errno text: the message drops a filesystem wrapper. */
 const recorderError = (cause: unknown): AudioRecorderError =>
   new AudioRecorderError({
-    message: normalizeProviderError(cause).message,
+    message: runEndErrorMessage(classifyAgentError(cause)),
     cause,
   });
 
@@ -99,7 +99,7 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
   AudioRecorderError,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
-  const configuredPath = Settings.getConfig(roots.config, SOX_PATH_SETTING);
+  const configuredPath = Settings.get(roots.config, SOX_PATH_SETTING);
   if (configuredPath) {
     // The path is validated before being probed, so a non-absolute
     // `soxPath` fails "Path must be absolute: ..." and the recording
@@ -181,7 +181,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
     soxCommand.command,
     [...soxCommand.args, ...soxArgs],
     {
-      env: yield* inheritedEnv().pipe(onMachineEnvironment),
+      env: yield* inheritedEnv,
       extendEnv: false,
       stdin: 'ignore',
       stdout: 'ignore',

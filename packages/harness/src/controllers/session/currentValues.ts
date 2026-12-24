@@ -2,7 +2,8 @@
  * A root's current values: application state, not history, and the one
  * writer of `current_value`. Each family's row is replaced in place in one
  * `BEGIN IMMEDIATE`, and decodes with its family's
- * schema where it is read; a row that no longer decodes fails that read.
+ * schema where it is read; one that no longer decodes fails a read of its
+ * key, and a list goes on without it.
  * Local writes notify readers of the affected keys after commit. On a
  * change by another process, SQLite identifies only the database.
  */
@@ -83,6 +84,9 @@ export const changeRead = <E>(
 };
 
 const decodeString = Schema.decodeUnknownSync(Schema.String);
+const decodeJson = Schema.decodeUnknownResult(
+  Schema.fromJsonString(Schema.Unknown),
+);
 
 /** One current value, decoded by its family's schema; one that no longer
  *  decodes fails the read naming itself, as a failure the read's caller
@@ -91,9 +95,12 @@ function decodeValue<T>(
   family: ValueFamily<T>,
   row: SqlRow,
 ): Effect.Effect<T, StoreCheckFailed> {
-  const parsed = Schema.decodeUnknownResult(
-    Schema.fromJsonString(family.schema),
-  )(decodeString(row.value));
+  // Effect keeps a schema's compiled parser with the schema. Wrapping the
+  // family's in a new `fromJsonString` here would compile it on every read.
+  const parsed = Result.flatMap(
+    decodeJson(row.value),
+    Schema.decodeUnknownResult(family.schema),
+  );
   return Result.isSuccess(parsed)
     ? Effect.succeed(parsed.success)
     : Effect.fail(
@@ -227,12 +234,18 @@ export const currentValues = Effect.fnUntraced(function* ({
         ).pipe(
           Effect.flatMap((rows) =>
             Effect.forEach(rows, (row) =>
-              Effect.map(decodeValue(family, row), (value) => ({
-                key: decodeString(row.key),
-                value,
-              })),
+              decodeValue(family, row).pipe(
+                Effect.map((value) => [{ key: decodeString(row.key), value }]),
+                Effect.catch((error) =>
+                  logFailure(
+                    'sessionDatabase',
+                    'Left a value out of a list',
+                  )(error).pipe(Effect.as([])),
+                ),
+              ),
             ),
           ),
+          Effect.map((entries) => entries.flat()),
         ),
       ),
     changes: (family, keys) =>

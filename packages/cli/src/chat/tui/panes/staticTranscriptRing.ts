@@ -139,12 +139,11 @@ function appendRows(
   const start = items[0]?.kind === 'header' ? 1 : 0;
   let keep = start;
   if (rows > ROW_LIMIT || bytes > BYTE_LIMIT) {
-    while (
-      keep + 1 < items.length &&
-      (rows > ROW_LIMIT * 0.75 || bytes > BYTE_LIMIT * 0.75)
-    ) {
-      const dropped = items[keep++];
-      rows -= dropped.rows - Math.min(dropped.bottom, items[keep].top);
+    while (rows > ROW_LIMIT * 0.75 || bytes > BYTE_LIMIT * 0.75) {
+      const [dropped, next] = items.slice(keep, keep + 2);
+      if (!dropped || !next) break;
+      keep++;
+      rows -= dropped.rows - Math.min(dropped.bottom, next.top);
       bytes -= dropped.bytes;
     }
   }

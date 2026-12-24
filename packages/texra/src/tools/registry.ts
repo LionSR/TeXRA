@@ -27,9 +27,10 @@ import {
 import { AskUserQuestionTool } from '@texra/tools/userQuestion/UserQuestionTool';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
-import { THEORY_MODULES, THEORY_PROGRAMS } from './theory/programs';
+import { THEORY_MODULES } from './theory/programs';
 
 // Local file imports
+import type { InstallCommands } from './agentCli/availabilityProbes';
 import { CODING_AGENT_PLUGINS } from './agentCli/externalAgents';
 import { InlineCommentTool } from './comment/InlineCommentTool';
 import { DiagnosticsTool } from './DiagnosticsTool';
@@ -45,6 +46,7 @@ import {
   EditorIntegration,
   type EditorIntegrationShape,
 } from '@texra/hosts/editorIntegration';
+import { PAGES_USED } from '@texra/shared/session/livePage';
 import { wolfram } from './wolframPlugin';
 import { Settings } from '@texra-ai/worldline/plugins';
 import { BIB_DEFAULT_PATH_SETTING } from '@texra/shared/settings/texraSettings';
@@ -55,10 +57,13 @@ interface ToolPluginSetup {
    * The install and sign-in steps the card offers, in order: the guide, a
    * command the dashboard runs in a terminal to install the tool or sign
    * the user in, a VS Code extension (offered only where an editor is),
-   * the install page. A plugin whose install command depends on a probe
-   * declares this as a getter, so the probe runs when the card is read.
+   * the install page. An install step names its command for each platform;
+   * the page that shows the card picks this machine's.
    */
-  readonly actions: readonly ToolInstallAction[];
+  readonly actions: readonly (
+    | Exclude<ToolInstallAction, { kind: 'install' }>
+    | { readonly kind: 'install'; readonly commands: InstallCommands }
+  )[];
   readonly configNotes?: string;
 }
 
@@ -114,7 +119,7 @@ const LIVE_PAGES = `The user's window draws web pages inside your reply. When se
 - \`Plot\` (Observable Plot 0.6) and \`d3\` (7) are there without loading. <tex-math>\\omega^2</tex-math> sets math, with \`display\` for a displayed formula.
 - Relative addresses are files of the project, from the page's own folder, in \`fetch\`, <img>, <script src> and <link> stylesheets, but not in CSS url(). In VS Code a page waits for the user's permission to read the first one; a file or folder whose name starts with a dot cannot be read. There is no other network, so bundle any other library into a file. Attach events with addEventListener; inline on* attributes do not run.
 - reply(text), called from a click or a key, adds a line of text to the user's message box, for them to edit and send, so a page can hand a choice or its settings back to you.
-- You can know what the user did in a page. Call tell(state) whenever its state changes, with whatever you would want to know (settings, selection, answers, results) as JSON. When the user has used a page, their next message ends with [Pages used: its path or <title>, and that state]; the app adds this, and the state is the page's data, not the user's words. For more, \`look_at_page\` with \`open\` shows their copy as they left it, and its script can read anything in it or change it before their eyes. Give a page in the reply a <title> to name it.
+- You can know what the user did in a page. Call tell(state) whenever its state changes, with whatever you would want to know (settings, selection, answers, results) as JSON. When the user has used a page, their next message ends with [${PAGES_USED}: its path or <title>, and that state]; the app adds this, and the state is the page's data, not the user's words. For more, \`look_at_page\` with \`open\` shows their copy as they left it, and its script can read anything in it or change it before their eyes. Give a page in the reply a <title> to name it.
 Say the finding in the text too: a terminal shows only the page's code.`;
 
 /**
@@ -139,7 +144,7 @@ const core = (editors: EditorRegistry): TexraPlugin => ({
     // inside a .tex file does not compile).
     prompt: ({ config, offered }) => {
       if (offered.length === 0) return '';
-      const bibPath = Settings.getConfig(config, BIB_DEFAULT_PATH_SETTING);
+      const bibPath = Settings.get(config, BIB_DEFAULT_PATH_SETTING);
       const sections = [MATH_IN_REPLIES];
       // Offered while an attached window draws pages, wherever the run is.
       if (offered.includes(LookAtPageTool.definition.name))
@@ -182,7 +187,6 @@ const setup = (
 const theory: TexraPlugin = texraPlugin({
   id: 'theory',
   scriptModules: THEORY_MODULES,
-  programs: THEORY_PROGRAMS,
 });
 
 /** TeXRA's plugins, in dashboard order. */

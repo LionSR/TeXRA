@@ -4,7 +4,11 @@
 // objects.
 
 import { Schema } from 'effect';
-import { NonNegativeIntSchema, PositiveFiniteSchema } from '@shared/schemas';
+// Not the schema index: each script's worker evaluates all this file imports.
+import {
+  NonNegativeIntSchema,
+  PositiveFiniteSchema,
+} from '@shared/schemas/nonNegativeInt';
 
 /** What the worker is started with: one script and the limits it runs under. */
 export const WorkerInputSchema = Schema.Struct({

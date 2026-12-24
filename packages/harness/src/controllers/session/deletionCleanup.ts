@@ -8,7 +8,6 @@ import { logFailure, withLogChannel } from '@logger/effectLog';
 import type { RunId } from '@shared/schemas';
 import type { RowOf } from '@shared/session/runRowsShape';
 import { Database } from '@shared/session/database';
-import { SessionWorkspace } from './sessionWorkspace';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { isPathWithin } from '@utils/core/pathCore';
 
@@ -100,13 +99,14 @@ interface DeletionCollector {
  * pass, and a failed read of the records is logged.
  */
 export const deletionCollector = Effect.fn('deletionCleanup.deletionCollector')(
-  function* (): Effect.fn.Return<
+  function* (
+    storage: string,
+  ): Effect.fn.Return<
     DeletionCollector,
     never,
-    Database | SessionWorkspace | FileSystem.FileSystem
+    Database | FileSystem.FileSystem
   > {
     const database = yield* Database;
-    const { storage } = yield* SessionWorkspace;
     const fs = yield* FileSystem.FileSystem;
     const collect = (marker: RemovalMarker) =>
       database.deletions

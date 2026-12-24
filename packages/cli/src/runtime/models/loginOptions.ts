@@ -47,8 +47,8 @@ export function parseChatLoginSlashArgs(
     else if (token.startsWith('--')) return undefined;
     else positionals.push(token);
   }
-  if (positionals.length !== 1) return undefined;
-  const [name] = positionals;
+  const [name, ...extra] = positionals;
+  if (name === undefined || extra.length > 0) return undefined;
   if (!isSubscriptionAuthProvider(name)) return undefined;
   const transport = loginTransportOf(flags);
   return transport === 'conflict' ? 'conflict' : { target: name, transport };

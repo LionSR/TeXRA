@@ -4,7 +4,7 @@
  *
  * Four button skins (`.btn-primary` / `.btn-secondary` / `.btn-ghost` /
  * `.action-icon-button`), the modifiers (`.is-link` / `.is-danger` / `.is-row` /
- * `.is-row-content` / `.is-compact` / `.is-quiet`), two input skins
+ * `.is-row-content` / `.is-compact`), two input skins
  * (`formControlStyles` / `.input-plain`). A surface that needs something else
  * belongs in this file, not in a local override — a per-component skin is how
  * hover ends up meaning three different things on one screen.
@@ -281,18 +281,6 @@ export const buttonStyles: CSSResult = css`
 
   .btn-secondary::part(base):is(:hover, :active) {
     background: var(--surface-selected);
-  }
-
-  /* Filled, so it reads as something to press, and otherwise as quiet as the
-     placeholder text it stands beside: what a field offers to fill in. */
-  .btn-secondary.is-quiet::part(base) {
-    padding-inline: var(--wa-space-xs);
-    color: var(--color-text-secondary);
-    font-weight: var(--font-weight-normal);
-  }
-
-  .btn-secondary.is-quiet::part(base):hover {
-    color: var(--wa-color-text-normal);
   }
 
   .action-button {

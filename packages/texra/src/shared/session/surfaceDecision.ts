@@ -66,6 +66,7 @@ const APPROVE = Object.freeze({ action: 'approve' });
  */
 export const REQUEST_ACTIONS = Object.freeze({
   bash: Object.freeze({ y: APPROVE, n: 'reject' }),
+  toolCall: Object.freeze({ y: APPROVE, n: 'reject' }),
   toolEdit: Object.freeze({ y: APPROVE, n: 'reject' }),
   proposal: Object.freeze({ y: APPROVE, n: 'reject' }),
   userQuestion: Object.freeze({ n: 'skip' }),

@@ -44,6 +44,14 @@ Add `@` and a level to set how much a model reasons, for example `deepseek/deeps
 
 In a conversation, you can switch to another model from the same provider. For a different provider, start a new task.
 
+## When a plan reaches its limit {#limits}
+
+The task waits and continues by itself after the limit resets, on the same plan. The end of the conversation shows the time.
+
+- **To go on sooner,** turn on **Use an API key instead** in **Settings → Models → Subscriptions**, then choose **Try again**.
+- **If TeXRA is closed at that time,** you have switched model or account, or the provider does not say when the limit resets, choose **Try again** yourself.
+- **To wait for you every time,** turn off **Continue when a usage limit resets** under **Settings → Agents → Advanced**.
+
 ## Details
 
 - **Which plan pays:** a ChatGPT or Grok plan pays for the models it includes, even if you also have a key. To pay with the key, turn on **Use an API key instead**.

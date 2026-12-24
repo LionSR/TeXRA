@@ -73,16 +73,18 @@ export function createProjectNavigation(options: {
         ),
       );
     },
-    /** The renderer reports dirtiness for the addressed project, including a
-     *  hidden one. Only explicit closure releases its resources. */
-    close: (key: string, hasUnsavedChanges: boolean) =>
+    /** Only explicit closure releases a project's resources. */
+    close: (key: string) =>
       Effect.suspend(() => {
-        const project = projectByKey(key);
-        if (!project || project.roots.workspace === undefined)
-          return Effect.void;
-        if (hasUnsavedChanges && !host.dialogs.confirmDiscard())
-          return Effect.void;
-        return projects.close(project.roots.workspace);
+        const root = projectByKey(key)?.roots.workspace;
+        return root === undefined
+          ? Effect.void
+          : projects.close(root, (project) =>
+              Effect.map(
+                host.prompts.hasUnsavedChanges(project.key),
+                (unsaved) => unsaved !== true || host.dialogs.confirmDiscard(),
+              ),
+            );
       }),
     openFolder: Effect.fn('desktop.openWorkspaceFolder')(function* () {
       const selectedPath = yield* host.dialogs.pickFolder(

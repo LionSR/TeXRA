@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 // Local imports
 import {
   decideModelRoute,
+  MODEL_CONFIGS,
   modelConfig,
   OWN_KEY_ROUTE_FACTS,
 } from '@texra-ai/llm';
@@ -16,6 +17,7 @@ import {
 import { CLAUDE_AGENT_DEFAULT_MODEL } from '@texra/tools/agentCli/claudeAgent';
 import { CODEX_DEFAULT_MODEL } from '@texra/tools/agentCli/codexConfig';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
+import { modelReleaseDate } from '@texra/model/modelReleaseDate';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 
 /**
@@ -40,6 +42,16 @@ const PINNED: readonly (readonly [string, string])[] = [
 describe('pinned model ids', () => {
   it.each(PINNED)('%s: %s is in the catalog', (_, model) => {
     expect(modelConfig(model), `unknown model "${model}"`).toBeDefined();
+  });
+
+  // An llm-zoo bump adds models; one without a date sorts below every older
+  // model of its provider.
+  it('every model of the catalog has a release date', () => {
+    expect(
+      Object.values(MODEL_CONFIGS)
+        .filter((config) => modelReleaseDate(config) === '')
+        .map(({ ref }) => ref),
+    ).toEqual([]);
   });
 
   // The pinned OpenAI model is checked before looking up another model from

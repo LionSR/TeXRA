@@ -103,19 +103,24 @@ const SETTINGS_TAB_METADATA: {
   },
 };
 
+const SECTION_ORDER: {
+  readonly [P in SettingsTabPanelName]: readonly SettingsSectionName<P>[];
+} = SETTINGS_PAGE_SECTIONS;
+
+function navEntry<P extends SettingsTabPanelName>(panel: P): SettingsNavEntry {
+  const { sections, ...meta } = SETTINGS_TAB_METADATA[panel];
+  return Object.freeze({
+    panel,
+    ...meta,
+    sections: Object.freeze(
+      SECTION_ORDER[panel].map((section) =>
+        Object.freeze({ section, label: sections[section] }),
+      ),
+    ),
+  });
+}
+
 /** Navigation pages in display order, each with its sub-tabs in order. */
 export const SETTINGS_NAV_ENTRIES: readonly SettingsNavEntry[] = Object.freeze(
-  SETTINGS_TAB_ORDER.map((panel) => {
-    const { sections, ...meta } = SETTINGS_TAB_METADATA[panel];
-    const labels: Readonly<Record<string, string>> = sections;
-    return Object.freeze({
-      panel,
-      ...meta,
-      sections: Object.freeze(
-        SETTINGS_PAGE_SECTIONS[panel].map((section) =>
-          Object.freeze({ section, label: labels[section] }),
-        ),
-      ),
-    });
-  }),
+  SETTINGS_TAB_ORDER.map((panel) => navEntry(panel)),
 );

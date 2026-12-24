@@ -82,7 +82,7 @@ export class SubscriptionsTab extends TexraSignalElement {
     // Without an account or a plan there is no usage to refresh.
     const connected =
       Boolean(usage?.plans.length) ||
-      SUBSCRIPTION_AUTH_PROVIDERS.some((id) => auth?.[id]?.accounts.length);
+      SUBSCRIPTION_AUTH_PROVIDERS.some((id) => auth?.[id].accounts.length);
     return html`
       <div>
         ${

@@ -24,8 +24,8 @@ import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - shared utilities
 import { formatLineRange } from '@ui/copy/format';
-import { statusGlyph } from '@ui/copy/runStatus';
 import { isOwnDetailsToggle } from '@ui/litControllers/detailsToggle';
+import { renderNotice } from '@ui/wa/notice';
 import { waSpinner } from '@ui/wa/spinner';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -56,8 +56,10 @@ export function formatRenderError(
   cause: unknown,
 ): TemplateResult {
   console.error(`Error rendering ${label}:`, cause);
-  // prettier-ignore
-  return html`<div class="log-line log-line--render-error"><span class="render-error-icon">${waIcon(statusGlyph({ tone: 'warning' }))}</span><span>Failed to render ${label}: ${toErrorMessage(cause)}</span></div>`;
+  return renderNotice({
+    tone: 'warning',
+    body: `Failed to render ${label}: ${toErrorMessage(cause)}`,
+  });
 }
 
 /** Build a tool-use section template. Empty label omits the label element. */
@@ -266,7 +268,7 @@ export function fileLinkTarget(
   const link = getComposedPathElement(event, FILE_LINK, HTMLElement);
   const path = link?.dataset.file;
   if (!path) return undefined;
-  const line = Number(link?.dataset.fileLine);
+  const line = Number(link.dataset.fileLine);
   return { path, ...(Number.isInteger(line) && line > 0 && { line }) };
 }
 

@@ -12,7 +12,6 @@
 import { Effect } from 'effect';
 
 import type { ProcessServices } from '@texra-ai/worldline/host';
-import type { StorageFs, WorkspaceFs } from '@texra-ai/worldline/plugins';
 import {
   toErrorMessage,
   Cancelled,
@@ -36,11 +35,7 @@ export interface HostCommandFailure extends Error {
 
 /** A verb a host binds: it runs on the fiber the window's dispatch owns, and
  *  its failure is the value the case answers with. */
-export type HostVerb<A> = Effect.Effect<
-  A,
-  HostCommandFailure,
-  ProcessServices | StorageFs | WorkspaceFs
->;
+export type HostVerb<A> = Effect.Effect<A, HostCommandFailure, ProcessServices>;
 
 /** A request's rejection, as opposed to its defect: the three a handler may
  *  answer the surface with. */

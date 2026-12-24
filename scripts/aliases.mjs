@@ -1,6 +1,6 @@
 /**
  * Shared path aliases derived from tsconfig.json for the Vite, Vitest and
- * oxlint configs, and the shared `dedupe` list for Vite build configs.
+ * oxlint configs, and how every Vite build resolves its modules.
  * The esbuild configs read the root tsconfig themselves.
  */
 
@@ -48,16 +48,37 @@ export const aliases = Object.freeze(
 );
 
 /**
- * Packages a Vite build resolves from the project root, so the sources it
- * pulls in from several workspace packages share one copy: Web Awesome and
- * Lit define their custom elements once, and the signals share one graph.
+ * The `resolve` option of every Vite build, built fresh for each: the
+ * aliases, and one copy of each package that must not be, or need not be, in
+ * a page twice.
  */
-export const dedupe = Object.freeze([
-  '@awesome.me/webawesome',
-  '@lit-labs/signals',
-  'lit',
-  'signal-polyfill',
-]);
+export const viteResolve = () => ({
+  alias: [
+    ...Object.entries(aliases).map(([find, replacement]) => ({
+      find,
+      replacement,
+    })),
+    // `markdown-it-texmath` requires KaTeX's CommonJS build, for a caller
+    // that hands it no engine. Ours hands it the ES module, so the page would
+    // carry both.
+    {
+      find: /^katex$/,
+      replacement: resolve(
+        rootDir,
+        'packages/texra/node_modules/katex/dist/katex.mjs',
+      ),
+    },
+  ],
+  // Resolved from the project root, so the sources a build pulls in from
+  // several workspace packages share one copy: Web Awesome and Lit define
+  // their custom elements once, and the signals share one graph.
+  dedupe: [
+    '@awesome.me/webawesome',
+    '@lit-labs/signals',
+    'lit',
+    'signal-polyfill',
+  ],
+});
 
 /**
  * Root directory of the project.

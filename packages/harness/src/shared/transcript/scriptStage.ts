@@ -388,7 +388,8 @@ export function scriptStages(
       let child: RunView | undefined;
       for (const index of grouped?.cards.get(row.id) ?? []) {
         const attempt =
-          children?.[index] ?? requireRun(view, run.childIds[index]);
+          children?.[index] ??
+          requireRun(view, Arr.getUnsafe(run.childIds, index));
         child ??= attempt;
         attempts.push(attempt);
       }

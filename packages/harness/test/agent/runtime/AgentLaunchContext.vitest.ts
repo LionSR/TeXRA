@@ -68,7 +68,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           expect(runBypasses(view.listing, EXECUTION_ID)).toEqual({
             bash: false,
             toolEdit: true,
-            superYolo: false,
+            all: false,
           });
           expect(runViewOf(view.listing, EXECUTION_ID)?.grants).toEqual({
             own: { toolEdit: 'on' },

@@ -27,7 +27,7 @@ import {
   toErrorMessage,
   isHeld,
 } from '@texra-ai/worldline/schemas';
-import { isWorking, outcomeOf } from '@texra-ai/worldline/schemas';
+import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
 import {
   SESSION_CLOSE_DEADLINE_MS,
   Settings,
@@ -171,10 +171,10 @@ export async function runChat(
       if (externalAgent) modelConnectionNeeded.set(false);
       const credential = externalAgent
         ? { setupModel: null, notice: undefined }
-        : yield* checkModelConnection(services.roots);
+        : yield* checkModelConnection(context.config);
       if (credential.notice) startupNotices.push(credential.notice);
       const defaults = resolveChatDefaults({
-        stores: services.roots,
+        config: context.config,
         modelOverride:
           resumed?.model ??
           init.agent?.model ??
@@ -194,7 +194,7 @@ export async function runChat(
           : base;
       const modelSelectionExit = yield* Effect.exit(
         credential.setupModel !== null
-          ? selectCliRunnableModel([defaults], { stores: services.roots })
+          ? selectCliRunnableModel([defaults], { config: context.config })
           : Effect.succeed({ ...defaults, notice: undefined }),
       );
       if (Exit.isFailure(modelSelectionExit)) {
@@ -262,16 +262,18 @@ export async function runChat(
   // then each `/approval`.
   let chatPolicy = context.requestedApprovalPolicy;
   const getApprovalPolicy = (): ApprovalPolicy =>
-    chatPolicy ??
-    Settings.getConfig(services.roots.config, APPROVAL_POLICY_SETTING);
+    chatPolicy ?? Settings.get(context.config, APPROVAL_POLICY_SETTING);
   // `/approval` sets this chat's launch policy only, here or in the
   // service; the project's policy changes through `/config` or the settings
   // view. The chat's latest run takes the change on its own `approval.policy`
   // row (the card's request): Auto-approve turns its bypasses on; leaving
   // Auto-approve turns them off, so the next round inherits them cleared;
   // a stricter policy lowers a live run's limit at once, even below the
-  // project's.
-  const setApprovalPolicy = (policy: ApprovalPolicy): Effect.Effect<void> => {
+  // project's. In the chat's order, so a run on its way is the latest one by
+  // then, and takes it too.
+  const changeApprovalPolicy = (
+    policy: ApprovalPolicy,
+  ): Effect.Effect<void> => {
     const leaving = chatPolicy === 'yolo' && policy !== 'yolo';
     chatPolicy = policy;
     // The header names the policy, and is printed once: print it again.
@@ -281,7 +283,7 @@ export async function runChat(
     const bypass = (enabled: boolean): PolicyChange => ({
       field: 'bypass',
       runId: run.id,
-      bypass: 'superYolo',
+      bypass: 'all',
       enabled,
     });
     const changes: PolicyChange[] = [
@@ -342,18 +344,16 @@ export async function runChat(
   // A write to the project's approval policy in this process (`/config`, a
   // settings view) is said in the transcript, under a header that names it.
   chat.fork(
-    Stream.runForEach(appSignalStream('approvalPolicyChanged'), () =>
-      Settings.get(services.roots, APPROVAL_POLICY_SETTING).pipe(
-        Effect.map((policy) => {
-          restartScrollback();
-          appendLocalNotice(APPROVAL_POLICY_LINE.project(policy));
-        }),
-        // The value is written: a failed read only leaves the line unsaid.
-        Effect.ignore({
-          log: 'Warn',
-          message: 'Approval policy written; session repaint failed',
-        }),
-      ),
+    Stream.runForEach(appSignalStream('settingChanged'), ({ key }) =>
+      Effect.sync(() => {
+        if (key !== APPROVAL_POLICY_SETTING.key) return;
+        restartScrollback();
+        appendLocalNotice(
+          APPROVAL_POLICY_LINE.project(
+            Settings.get(context.config, APPROVAL_POLICY_SETTING),
+          ),
+        );
+      }),
     ),
   );
   // Cosmetic, but "texra-local" or a bare shell prompt in every tab makes a
@@ -415,7 +415,7 @@ export async function runChat(
     chat,
     untilShutdown,
     cwd: context.cwd,
-    stores: services.roots,
+    config: context.config,
     runtime,
     approvalPolicy: () => chatPolicy,
     draft,
@@ -462,12 +462,15 @@ export async function runChat(
     cliContext: context,
     session,
     runSession,
-    stores: services.roots,
     chat,
     // The exit controller is built after Ink mounts; `/exit` runs later.
     requestInputExit: () => void exitController.exit(),
     getApprovalPolicy,
-    setApprovalPolicy,
+    setApprovalPolicy: (policy) =>
+      chatController.inOrder(
+        Effect.suspend(() => changeApprovalPolicy(policy)),
+      ),
+    inOrder: chatController.inOrder,
     resetSession: resetSessionForClear,
     resumeRun: chatController.resume,
     resumeTask: chatController.resumeTask,
@@ -475,7 +478,12 @@ export async function runChat(
     getModelSwitchDisabledReason,
   };
   chat.fork(
-    followModelConnection(services.roots, defaults.reason, modelConnection),
+    followModelConnection(
+      context.config,
+      defaults.reason,
+      modelConnection,
+      chatController.inOrder,
+    ),
   );
 
   // Ink owns the terminal from here: a diagnostic line would land inside
@@ -579,7 +587,9 @@ export async function runChat(
   // root launch, and the normal first-input path stays available so the
   // user can keep chatting (follow-ups target the root run as usual).
   if (initialResume) {
-    untilShutdown.fork(chatController.resume(initialResume.id));
+    untilShutdown.fork(
+      chatController.inOrder(chatController.resume(initialResume.id)),
+    );
   }
   // The person asked for setup, so its first message is sent for them, as a
   // window's Run Setup sends it; without a model it waits for the connection.
@@ -594,7 +604,7 @@ export async function runChat(
     Stream.runForEach(runSession.view.attention, ({ finished }) =>
       Effect.sync(() => {
         const root = finished.find((run) => run.id === rootRunId.get());
-        if (root) notify(runAttentionLine(root, outcomeOf(root) ?? 'waiting'));
+        if (root) notify(runAttentionLine(root, runStatusKey(root)));
       }),
     ),
   );

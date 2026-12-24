@@ -19,7 +19,7 @@
 
 // Third-party imports
 import { signal } from '@lit-labs/signals';
-import { runViewOf, getBasename } from '@texra-ai/worldline/schemas';
+import { runViewOf, getBasename, topRuns } from '@texra-ai/worldline/schemas';
 import { requestsForRun } from '@texra-ai/worldline/transcript';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
@@ -129,7 +129,9 @@ export class ProgressApp extends LitElement {
 
   private resizeEditor(event: WaResizeEvent): void {
     if (event.target !== event.currentTarget) return;
-    const width = event.detail.entries[0].contentRect.width;
+    const [entry] = event.detail.entries;
+    if (!entry) return;
+    const { width } = entry.contentRect;
     this.editorTasks =
       width === 0 ? undefined : width >= 720 ? 'dock' : 'drawer';
   }
@@ -492,6 +494,7 @@ export class ProgressApp extends LitElement {
         <launch-attachments .files=${documentPass ? [] : launch.mediaFiles}
           ><session-composer
             class="launch-composer"
+            .tasks=${topRuns(view)}
             .surface=${surface}
             .host=${host}
           ></session-composer

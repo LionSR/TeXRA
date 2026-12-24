@@ -9,7 +9,6 @@ import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import type { ConversationRows } from '../state/transcript';
 import { messageSenderHeading } from '@ui/copy/messageSender';
-import { errorRowText } from '@ui/copy/modelAccess';
 
 // Keep only the headlines that need terminal sanitizing or a sender label.
 // Ordinary model replies already carry the full text the terminal needs.
@@ -22,10 +21,8 @@ export function transcriptRowHeadline(row: TranscriptRow): string {
   let headline: string;
   switch (row.kind) {
     case 'log':
-      headline = safeTerminalText(row.text.full);
-      break;
     case 'error':
-      headline = safeTerminalText(errorRowText(row).summary);
+      headline = safeTerminalText(rowHeadline(row));
       break;
     case 'user': {
       const text = rowHeadline(row);

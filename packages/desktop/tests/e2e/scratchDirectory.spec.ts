@@ -52,9 +52,18 @@ return await tools.executions({ path: '/executions/current/files' });`,
   try {
     await rememberOpenProject(profile.dataRoot, profile.workspaceRoot);
     useModelAt(url, profile.dataRoot);
+    const config = join(
+      profile.dataRoot,
+      'v1',
+      'global-storage',
+      'config.json',
+    );
     writeFileSync(
-      join(profile.dataRoot, 'v1', 'global-storage', 'config.json'),
-      JSON.stringify({ 'texra.approvalPolicy': 'ask' }),
+      config,
+      JSON.stringify({
+        ...JSON.parse(readFileSync(config, 'utf8')),
+        'texra.approvalPolicy': 'ask',
+      }),
     );
     const launched = await launch();
     const { page } = launched;

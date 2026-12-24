@@ -85,8 +85,15 @@ export const createDesktopHostRequests = (
                 return yield* new Rejected({
                   reason: 'The project was reopened before confirmation.',
                 });
-              yield* prompts.checkProjectClean(target.key);
+              const unsaved = yield* prompts.hasUnsavedChanges(target.key);
+              if (unsaved !== false)
+                return yield* new Rejected({
+                  reason: unsaved
+                    ? 'Save or discard unsaved changes in the project before closing it.'
+                    : 'The project is not loaded. Check the Projects list and try again.',
+                });
               yield* stillSafe;
+              return true;
             }),
           ),
       },

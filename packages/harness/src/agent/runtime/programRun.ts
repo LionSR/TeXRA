@@ -3,10 +3,10 @@
  * (`AgentConfig.script`) makes, and what a completed program's run reports.
  * A background script records its call whole. A program records its name
  * and arguments; its call is two generated lines over the module its plugin
- * registers (`Plugin.programs`) or, for a program read from a file (an
+ * lists (`Plugin.scriptModules`) or, for a program read from a file (an
  * installed plugin's `<plugin>:<name>`, the agent's own `own:<name>`), the
- * module that file holds, and its tools are the ones its registration or
- * its file lists for it.
+ * module that file holds, and its tools are the ones its module's header
+ * lists for it.
  */
 import { Effect, FileSystem, Result, Schema } from 'effect';
 
@@ -17,7 +17,7 @@ import {
   enabledPluginSources,
   readInstalledPluginLoad,
 } from '@common/plugins/pluginTrust';
-import { AppState } from '@platform/interfaces';
+import { AppState } from '@shared/config/settings';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   backgroundScriptOf,
@@ -26,9 +26,13 @@ import {
   scriptModuleSpecifier,
   splitQualifiedName,
   type AgentConfig,
-  type ProgramOrigin,
 } from '@shared/schemas';
 import { ToolRegistry, type Program } from '@tools/toolTable';
+import { sha256 } from '@utils/core/idHash';
+
+/** The module a named launch imports, also the key of its step's revision. */
+export const programModule = (name: string): string =>
+  programOrigin(name) === 'listed' ? scriptModuleSpecifier(name) : name;
 
 /**
  * The script a program's run makes: import the program's module (a
@@ -46,13 +50,7 @@ const programScript = (
   >,
 ): string =>
   `const { default: program } = await import(${JSON.stringify(
-    (
-      {
-        listed: scriptModuleSpecifier(name),
-        installed: name,
-        own: name,
-      } satisfies Record<ProgramOrigin, string>
-    )[programOrigin(name)],
+    programModule(name),
   )});
 return await program(${JSON.stringify(args)}, ${JSON.stringify({
     instruction: launch.instruction,
@@ -69,6 +67,13 @@ export type ScriptCall = Omit<
   'kind'
 >;
 
+/** The revision of the code a script runs with `modules` to import: one
+ *  digest of every module's source by its specifier, with no import
+ *  followed, so a change to any helper is a new revision. */
+export const moduleRevision = (modules: {
+  readonly [specifier: string]: string;
+}): string => sha256(modules);
+
 /** The program started by `name` in the project at `roots`. Only the files
  *  of the name's origin are read: none for a listed program. A name no
  *  plugin offers (one of a plugin this process does
@@ -78,7 +83,7 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
   name: string,
   roots: Pick<WorkspaceRoots, 'storage'>,
 ): Effect.fn.Return<
-  Program,
+  Pick<Program, 'tools'>,
   LaunchRefused,
   ToolRegistry | AppState | FileSystem.FileSystem
 > {
@@ -94,8 +99,7 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
     const found = find(files);
     if (found) return found;
   } else if (origin === 'installed') {
-    const stores = { globalState: yield* AppState };
-    const { sources } = yield* enabledPluginSources(stores);
+    const { sources } = yield* enabledPluginSources;
     const plugin = splitQualifiedName(name)?.plugin;
     const owner = sources.find((source) => source.name === plugin);
     const read = owner && (yield* owner.load);
@@ -106,7 +110,7 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
     if (found) return found;
     // Only a miss reads the other plugins: it lists what there is to start
     // and every problem, in installation order.
-    const { loadable, withheld } = yield* readInstalledPluginLoad(stores);
+    const { loadable, withheld } = yield* readInstalledPluginLoad;
     files = {
       loaded: loadable.flatMap(({ plugin }) => plugin.programs.loaded),
       refused: [

@@ -96,7 +96,7 @@ export const programLines = (
 
 // A section reaches the model as its text alone, so an update names the
 // earlier one by the line it opened with, never by its key.
-const opening = (text: string) => text.trim().split('\n', 1)[0];
+const opening = (text: string) => text.trim().replace(/\n.*/s, '');
 
 /** The instructions for the opening prompt. Once the model has seen a
  *  context, send only changes to it after the cached prefix. */
@@ -212,7 +212,7 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
       cwd: string | undefined;
       /** The run's session roots: the workspace whose `AGENTS.md` and
        *  `<workspace_info>` it reads, the storage root whose `AGENTS.md`
-       *  is the person's own, and the setting slots the `<workspace_info>`
+       *  is the person's own, and the settings the `<workspace_info>`
        *  git reads take. */
       roots: WorkspaceRoots;
       /** A run that declares no tools: no workspace facts. */

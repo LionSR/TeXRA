@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 import {
   decodingDefault,
   toErrorMessage,
@@ -34,8 +34,8 @@ const NOTICE_SHOWN_KEY = {
 
 /**
  * The first-run notice, or null. It is due once per machine while telemetry
- * is on: the flag is one global app-state row all three hosts share, marked
- * shown as it is returned so exactly one host prints it.
+ * is on: the flag is one global app-state row all three hosts share, read and
+ * marked shown in one step so exactly one host prints it.
  * An opted-out user, or one whose host switch is off, is not told about
  * something that is not sent.
  */
@@ -43,9 +43,15 @@ export const telemetryNoticeIfDue = Effect.fn('telemetryNoticeIfDue')(
   function* (config: ConfigProvider) {
     if (!(yield* HostTelemetrySwitch)()) return null;
     if ((yield* usageLoggingOptOut(config)) !== null) return null;
-    const state = yield* AppState;
-    if (yield* Settings.state(state, NOTICE_SHOWN_KEY)) return null;
-    yield* Settings.setState(state, NOTICE_SHOWN_KEY, true);
+    const due = yield* Settings.modifyState<boolean, boolean, never>(
+      yield* AppState,
+      NOTICE_SHOWN_KEY,
+      (shown) =>
+        Result.succeed(
+          Result.getOrUndefined(shown) ? [false] : ([true, true] as const),
+        ),
+    );
+    if (!due) return null;
     return `TeXRA logs anonymous usage (model, token counts, cost, timing) under a random install ID, never prompts, files or paths. ${usageLoggingTurnOff(config.catalog)} Every field: texra.ai/guide/configuration#usage-logging`;
   },
   // A store failure must not stop a host starting; say so and show nothing.

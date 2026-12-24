@@ -16,7 +16,7 @@ import {
   type ErrorLogData,
   type FollowUpSender,
   type MessageSender,
-  modelFailureMessage,
+  modelFailureText,
   reasonPhrase,
   type LogPayload,
 } from '@shared/schemas';
@@ -81,7 +81,7 @@ function errorFields(
   if (failure === undefined) return { message: data.message, operation };
   const status = failure.source === 'model' ? failure.status : undefined;
   return {
-    message: modelFailureMessage(failure),
+    message: modelFailureText(failure),
     operation,
     provider: failure.provider,
     statusCode: status,

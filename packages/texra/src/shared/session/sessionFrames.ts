@@ -21,7 +21,7 @@
  * frontend instance that sent or is answered, and one of `rpc`'s own
  * messages.
  */
-import { Schema } from 'effect';
+import { Predicate, Schema } from 'effect';
 import { Rpc, type RpcClient, RpcGroup } from 'effect/rpc';
 
 import {
@@ -32,8 +32,8 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   CommitOrdinalSchema,
-  SessionViewInputSchema,
   SessionSubscriptionSchema,
+  type SessionViewInput,
 } from '@texra-ai/worldline/transcript';
 import {
   RpcClientMessageSchema,
@@ -122,11 +122,28 @@ const HostSurfaceActionSchema = Schema.Union([
 ]);
 export type HostSurfaceAction = typeof HostSurfaceActionSchema.Type;
 
+/**
+ * A view input on its way from the session that read it to a window's page,
+ * through the service's socket and the host's channel. The store checks each
+ * row as it reads it, both ends of either hop are one build (a service of
+ * another shape is refused, `protocolDigest`), and an input is already JSON,
+ * so a hop checks that it is an input and passes it on. Checking each row in
+ * full four more times cost about as much as reading the history. On `Any`,
+ * because `Unknown` walks the whole value to encode it.
+ */
+export const RelayedViewInputSchema = Schema.Any.pipe(
+  Schema.refine(
+    (value): value is SessionViewInput =>
+      Predicate.hasProperty(value, '_tag') && typeof value._tag === 'string',
+    { expected: 'a session view input' },
+  ),
+);
+
 /** The procedures of one session's connection, served by the host. */
 export const SessionRpcs = RpcGroup.make(
   Rpc.make('session.frames', {
     payload: SessionSubscriptionSchema,
-    success: Schema.Array(SessionViewInputSchema),
+    success: Schema.Array(RelayedViewInputSchema),
     stream: true,
   }),
   Rpc.make('session.host', { success: HostSnapshotSchema, stream: true }),

@@ -3,6 +3,7 @@ import { Effect, Exit, Stream } from 'effect';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { KeyPlanRoute } from '@texra-ai/llm';
+import { PlanQuotas } from '@texra-ai/worldline/host';
 import {
   runViewOf,
   isEmptyUsage,
@@ -14,11 +15,10 @@ import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
-import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
-import { TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
+import { TASK_VIEW_ONLY } from '@ui/copy/nestedRuns';
 import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {
@@ -137,7 +137,9 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   // of failures.
   const readRoute = useCallback(
     (model: string) =>
-      loadModelOptions(roots, [model]).pipe(Effect.map(([option]) => option)),
+      loadModelOptions(roots.config, [model]).pipe(
+        Effect.map(([option]) => option),
+      ),
     [roots],
   );
   const routeRead = useFollowedRead(
@@ -169,14 +171,12 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   };
   const modelAccess = displayUsage?.usageRoute ?? prospectiveRoute;
 
-  // `subscriptionUsage` always succeeds (see its module): a failed request
-  // is the usage record's `unknown`, not an error, and a plan with no key
-  // has no record.
   // The plan whose quota is shown: the route of completed usage, else the
   // one the next request would take, when it bills a coding plan.
   const quotaPlan = codingPlanForUsageRoute(modelAccess)?.usageRoute;
   const readQuota = useCallback(
-    (plan: KeyPlanRoute) => subscriptionUsage(roots, plan),
+    (plan: KeyPlanRoute) =>
+      PlanQuotas.use((quotas) => quotas.read(plan, roots.config)),
     [roots],
   );
   const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, quotaReads);
@@ -225,12 +225,12 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       visited &&
       joinFacts([
         runLabelOf(visited),
-        visited.controlledElsewhere && `view only, ${TASK_OPEN_ELSEWHERE}`,
+        visited.controlledElsewhere && TASK_VIEW_ONLY,
       ]),
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,
-      selectionKillable: canStopChild(highlightedChild),
+      selectionStoppable: canStopChild(highlightedChild),
       selectionResumable: resumableRunId(highlightedChild) !== undefined,
     },
     shortcuts: {

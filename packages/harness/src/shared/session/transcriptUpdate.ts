@@ -13,7 +13,7 @@
  * the live text a stream writes before its response, in
  * `transcriptReads.ts`.
  */
-import { Predicate } from 'effect';
+import { Array as Arr, Predicate } from 'effect';
 import {
   MESSAGE_TYPES,
   RUN_OUTCOME,
@@ -58,7 +58,7 @@ function openCardStage(d: TranscriptUpdate, card: string): void {
   const heading = d.ix.slots.get(card);
   if (heading?.kind !== 'tool') return;
   const at = d.ix.stageIndex.get(card);
-  if (at !== undefined && d.next.stages[at].end === null) return;
+  if (at !== undefined && d.next.stages[at]?.end === null) return;
   const stages = writableArray(d, d.next, 'stages');
   if (at === undefined) {
     const input = Predicate.isObject(heading.log.input)
@@ -75,7 +75,11 @@ function openCardStage(d: TranscriptUpdate, card: string): void {
     d.ix.stageIndex.set(card, stages.push(stage) - 1);
   } else {
     // Its time restarts with the resume, so its duration is time it ran.
-    stages[at] = { ...stages[at], startTime: d.at, end: null };
+    stages[at] = {
+      ...Arr.getUnsafe(stages, at),
+      startTime: d.at,
+      end: null,
+    };
   }
   d.touched = true;
 }
@@ -89,7 +93,7 @@ function closeCardStage(
   if (at === undefined) return;
   const stages = writableArray(d, d.next, 'stages');
   stages[at] = {
-    ...stages[at],
+    ...Arr.getUnsafe(stages, at),
     end: {
       outcome:
         status === TOOL_CALL_STATUS.COMPLETED
@@ -318,10 +322,11 @@ export function recordTranscriptEvent(
   } else if (isTranscriptEvent(event)) {
     record(d, event);
     const pending = d.ix.compactions;
-    if (!pending || !d.written.length) return d;
+    const [first] = d.written;
+    if (!pending || !first) return d;
     // A later tool result keeps its call's original position. It cannot
     // interrupt a compaction that began after the call.
-    const position = d.written[0].base.seqNo;
+    const position = first.base.seqNo;
     if (
       event.type === 'tool.start' ||
       event.type === 'tool.end' ||

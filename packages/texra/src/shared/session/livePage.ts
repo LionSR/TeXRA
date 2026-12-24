@@ -47,3 +47,36 @@ export class PageFileUnreadable extends Schema.TaggedError<PageFileUnreadable>()
   'PageFileUnreadable',
   { message: Schema.String },
 ) {}
+
+/** How the note a message ends with begins, as the model is told. */
+export const PAGES_USED = 'Pages used';
+
+/** The longest state of a page that a message carries. */
+const MAX_PAGE_STATE = 4000;
+
+/**
+ * What a message says of the pages used since the last one: their names, and
+ * the state each keeps with `tell`. It is part of the message, so the person
+ * sees what was sent. The page wrote its title and its state, which could say
+ * anything, so each stays on one line in a code span that it cannot close.
+ */
+export function pagesUsed(
+  pages: Iterable<{
+    readonly page: {
+      readonly name: string;
+      readonly state: string | undefined;
+    };
+  }>,
+): string {
+  const code = (text: string) =>
+    `\`${text.replaceAll(/[\r\n\u2028\u2029]+/g, ' ').replaceAll('`', '\\u0060')}\``;
+  const uses = Array.from(pages, ({ page }) => {
+    const name = code(page.name);
+    const { state } = page;
+    if (state === undefined) return name;
+    if (state.length > MAX_PAGE_STATE)
+      return `${name} (its state is too long to send: ${state.length} characters)`;
+    return `${name} ${code(state)}`;
+  });
+  return uses.length === 0 ? '' : `\n\n[${PAGES_USED}: ${uses.join(', ')}]`;
+}

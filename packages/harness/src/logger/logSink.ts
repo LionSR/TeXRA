@@ -50,13 +50,17 @@ const ENTRY_LEVEL = {
 
 /**
  * The Effect severity an entry's level came from: the inverse of the
- * uppercasing {@link logEntryOf} applied, derived from the one table above so
- * a sink that filters by severity (the CLI's `minimumLogLevel`) shares it
- * rather than keeping a second table that must agree.
+ * uppercasing {@link logEntryOf} applied, which the type holds it to, for a
+ * sink that filters by severity (the CLI's `minimumLogLevel`).
  */
-const ENTRY_SEVERITY = Object.fromEntries(
-  Object.entries(ENTRY_LEVEL).map(([severity, level]) => [level, severity]),
-) as { readonly [L in LogEntry['level']]: LogLevel.Severity };
+const ENTRY_SEVERITY = {
+  FATAL: 'Fatal',
+  ERROR: 'Error',
+  WARN: 'Warn',
+  INFO: 'Info',
+  DEBUG: 'Debug',
+  TRACE: 'Trace',
+} as const satisfies { [S in LogLevel.Severity as Uppercase<S>]: S };
 
 /** The {@link LogLevel.Severity} an entry was logged at, from its level. */
 export function logEntrySeverity(level: LogEntry['level']): LogLevel.Severity {
@@ -114,7 +118,9 @@ export function entryChannel(
  * shapes fold here rather than at each host.
  */
 export function entryMessage(entry: Pick<LogEntry, 'message'>): string {
-  const parts = Array.isArray(entry.message) ? entry.message : [entry.message];
+  const parts: readonly unknown[] = Array.isArray(entry.message)
+    ? entry.message
+    : [entry.message];
   return parts
     .map((part) => (typeof part === 'string' ? part : JSON.stringify(part)))
     .join(' ');
@@ -234,9 +240,9 @@ export function writeLogEntry(entry: LogEntry): void {
 }
 
 /**
- * One `WARN` channel line, for the few synchronous publication points with no
- * fiber to run `Effect.log*` on (the trace emitter, pre-runtime and shutdown
- * paths). The entry has the shape the logger layer writes.
+ * One `WARN` channel line, for the few synchronous reads and callbacks with no
+ * fiber to run `Effect.log*` on (a setting read, a terminal's callback). The
+ * entry has the shape the logger layer writes.
  */
 export function writeLogLine(channel: string, message: string): void {
   writeLogEntry({

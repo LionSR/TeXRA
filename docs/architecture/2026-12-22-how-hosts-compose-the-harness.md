@@ -14,16 +14,15 @@ for the three hosts, and the test kernel. It does two things `Sessions.layer` do
 not: it installs the model transport's dispatcher as the process's global HTTP
 dispatcher, and it titles every root run with one extra helper-model request.
 
-What differs per folder is a `WorkspaceRoots`, opened with
-`openNodeWorkspaceRoots` in the caller's scope and carried by each session, so one
-process can hold several projects.
+What differs per folder is a `WorkspaceRoots`, made with `nodeWorkspaceRoots` and
+carried by each session, so one process can hold several projects.
 
 The Lean tools are a plugin (`packages/texra/src/tools/lean/plugin.ts`) whose server
 pool starts nothing until a Lean tool runs. A composition without it offers none.
 
 **Shutdown order**, as `openCliPlatform`
 (`packages/cli/src/runtime/platform/initPlatform.ts`) keeps it: close the scope that
-holds the roots and the session first, which stops the runs and the processes they
+holds the session first, which stops the runs and the processes they
 started, flushes artifacts and closes the project store; dispose the runtime after.
 
 ## When nobody can answer
@@ -51,7 +50,5 @@ plugin's native code, is denied
 - **The plugin list is fixed for the process.** A switch takes effect at the next
   step; a new plugin of the embedder's own needs a new layer. Installed plugins are
   read at each step.
-- **An `appState` you pass in** gets no first-install switches, so plugins that start
-  off are on.
 - **Failures appear when a run starts, not at startup**: an unknown model
   (`LaunchRefused`), a tool no plugin offers, a request nobody decides.

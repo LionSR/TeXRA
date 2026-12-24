@@ -46,6 +46,7 @@ import {
   PageFileUnreadable,
   type PageLook,
   type PageReport,
+  pagesUsed,
 } from '@texra/shared/session/livePage';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { drawPage } from '@ui/liveView/LiveView';
@@ -155,28 +156,8 @@ function withPickedPaths(
   return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
-/** The longest state of a page that a message carries. */
-const MAX_PAGE_STATE = 4000;
-
-/**
- * What a message says of the pages used since the last one: their names, and
- * the state each keeps with `tell`. It is part of the message, so the person
- * sees what was sent. The page wrote its title and its state, which could say
- * anything, so each stays on one line in a code span that it cannot close.
- */
-function pagesUsed(pages: Iterable<{ readonly page: ShownPage }>): string {
-  const code = (text: string) =>
-    `\`${text.replaceAll(/[\r\n\u2028\u2029]+/g, ' ').replaceAll('`', '\\u0060')}\``;
-  const uses = Array.from(pages, ({ page }) => {
-    const name = code(page.name);
-    const { state } = page;
-    if (state === undefined) return name;
-    if (state.length > MAX_PAGE_STATE)
-      return `${name} (its state is too long to send: ${state.length} characters)`;
-    return `${name} ${code(state)}`;
-  });
-  return uses.length === 0 ? '' : `\n\n[Pages used: ${uses.join(', ')}]`;
-}
+/** Pages the person used, by the page's own key. */
+type PagesUsed = Map<string, { readonly page: ShownPage }>;
 
 export function createSessionSurfaces(
   options: SessionSource & {
@@ -195,7 +176,7 @@ export function createSessionSurfaces(
     /** Those the person used since their last message to each run, by the
      *  page itself: a conversation shown again draws its pages anew. Each use
      *  is a new record, so one made while a message is sent outlives it. */
-    readonly pagesUsed: Map<RunId, Map<string, { readonly page: ShownPage }>>;
+    readonly pagesUsed: Map<RunId, PagesUsed>;
     followSelection(): void;
     close(): void;
   }
@@ -619,7 +600,12 @@ export function createSessionSurfaces(
     entry.run(exchange);
   }
 
-  function runtimeRequestFor(entry: Held, request: SurfaceCommand): void {
+  /** `draft` is what a follow-up sends, which its acceptance clears. */
+  function runtimeRequestFor(
+    entry: Held,
+    request: SurfaceCommand,
+    draft?: FollowUpDraft,
+  ): void {
     const runId = 'runId' in request ? request.runId : null;
     if (
       (request.kind === 'followUp.send' &&
@@ -646,7 +632,7 @@ export function createSessionSurfaces(
     const submitted =
       request.kind === 'followUp.send'
         ? {
-            draft: entry.surface$.get().drafts.get(request.runId),
+            draft,
             pages: [...(entry.pagesUsed.get(request.runId) ?? [])],
           }
         : undefined;
@@ -752,14 +738,18 @@ export function createSessionSurfaces(
   }
 
   /** Send the shown message, to its run or as a new task, under the
-   *  composer's own rule ({@link canSend}). */
-  function submit(entry: Held): void {
+   *  composer's own rule ({@link canSend}). A `step` the person chose goes in
+   *  its place, and the draft stays as it is. */
+  function submit(entry: Held, step: string | null = null): void {
     const surface = entry.surface$.get();
     const { listing: view, historyId } = entry.view$.get();
     const runId = shownRun(surface);
     if (runId !== null) {
       const run = runViewOf(view, runId);
-      const draft = runDraft(surface, runId);
+      const draft =
+        step === null
+          ? runDraft(surface, runId)
+          : { ...EMPTY_DRAFT, text: step };
       if (!historyId || !run || !canSend(run, draft)) return;
       const text = draft.text.trim();
       const media = [];
@@ -768,14 +758,32 @@ export function createSessionSurfaces(
         else if (image.path !== null)
           media.push({ path: image.path, reference: image.reference });
       }
-      runtimeRequestFor(entry, {
-        kind: 'followUp.send',
-        runId,
-        target: { historyId, createdAt: run.createdAt },
-        text:
-          (text === '' ? '(image)' : text) +
-          pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
-        ...(media.length > 0 && { media }),
+      runtimeRequestFor(
+        entry,
+        {
+          kind: 'followUp.send',
+          runId,
+          target: { historyId, createdAt: run.createdAt },
+          text:
+            (text === '' ? '(image)' : text) +
+            pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
+          ...(media.length > 0 && { media }),
+        },
+        draft,
+      );
+      return;
+    }
+    if (step !== null) {
+      // The text and files in the form are the person's own task, not this one.
+      hostRequestFor(entry, {
+        kind: 'launch',
+        launch: {
+          ...surface.launch,
+          instruction: step,
+          mediaFiles: [],
+          skills: [],
+          chat: null,
+        },
       });
       return;
     }
@@ -884,7 +892,7 @@ export function createSessionSurfaces(
     used(page) {
       const runId = shownRun(entry.surface$.get());
       if (runId === null) return;
-      const used = entry.pagesUsed.get(runId) ?? new Map();
+      const used: PagesUsed = entry.pagesUsed.get(runId) ?? new Map();
       // The page used last is named last.
       used.delete(page.key);
       entry.pagesUsed.set(runId, used.set(page.key, { page }));
@@ -979,9 +987,9 @@ export function createSessionSurfaces(
         const entry = entryOf(event);
         if (entry) dispatch(entry, event.detail);
       };
-      const onSubmit = (event: Event) => {
+      const onSubmit = (event: CustomEvent<string | null>) => {
         const entry = entryOf(event);
-        if (entry) submit(entry);
+        if (entry) submit(entry, event.detail);
       };
       const onPage = (event: HTMLElementEventMap['live-view-session']) => {
         const entry = entryOf(event);

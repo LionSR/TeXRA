@@ -2,18 +2,18 @@
  * Example 04 — Approval gates (`Session.attach`) and runtime commands (`Session.request`).
  *
  * 1. Defines an approval-gated tool (`requiresApproval: true`).
- * 2. Attaches a `SessionHost` (`session.attach({ approve })`) that inspects
- *    `PendingRequest` and approves the tool call a script makes (the
- *    model is sent `script` alone).
- * 3. Starts an `interactive: true` run, waits for its first cycle to reach
- *    `waiting`, sends a follow-up via
- *    `session.request({ kind: 'followUp.send' })`, waits for the run to wait
- *    again (a new `forkPoint`: the turn that took the follow-up ended), and
- *    stops the interactive run cleanly via
+ * 2. Attaches a `SessionHost` (`session.attach({ approve })`) that reads the
+ *    tool's name off the `PendingRequest`, approves that tool's call, which
+ *    a script makes (the model is sent `script` alone), and rejects any
+ *    other request.
+ * 3. Starts an `interactive: true` run, waits for its first turn to end
+ *    (`session.view.rest`), sends a follow-up via
+ *    `session.request({ kind: 'followUp.send' })`, waits for its answer
+ *    (`rest` again), and stops the interactive run via
  *    `session.request({ kind: 'run.stop' })`, after which its `result` is
  *    the `cancelled` end it stored.
  */
-import { Effect, Layer, Option, Schema, Stream } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
@@ -69,11 +69,17 @@ const program = Effect.gen(function* () {
 
   const approvedRequests: string[] = [];
   yield* session.attach({
-    approve: (request: PendingRequest) =>
+    approve: ({ requestId, payload }: PendingRequest) =>
       Effect.sync(() => {
-        approvedRequests.push(request.payload.kind);
+        // `bash` is a shell command; every other gated tool is a `toolCall`.
+        if (
+          payload.kind !== 'toolCall' ||
+          payload.data.tool !== publishPreprintTool.definition.name
+        )
+          return { action: 'reject' as const };
+        approvedRequests.push(requestId);
         console.log(
-          `[04] approving requestId=${request.requestId} kind=${request.payload.kind}`,
+          `[04] approving requestId=${requestId} input=${JSON.stringify(payload.data.input)}`,
         );
         return { action: 'approve' as const };
       }),
@@ -91,19 +97,9 @@ const program = Effect.gen(function* () {
     approval: 'ask',
   });
 
-  // Wait for the first interactive cycle to pause for user input. The run's
-  // `forkPoint` is the seq of its newest wait.
-  const firstWait = yield* Stream.runHead(
-    Stream.filter(
-      run.view,
-      (view) => runViewOf(view.listing, run.runId)?.standing.kind === 'waiting',
-    ),
-  );
-  const waitedAt = runViewOf(
-    Option.getOrThrow(firstWait).listing,
-    run.runId,
-  )?.forkPoint;
-  console.log('[04] cycle 1 status=waiting');
+  // Wait for the first turn to end: the run then waits for user input.
+  const first = yield* session.view.rest(run.runId);
+  console.log(`[04] turn ${first?.turn} status=${first?.standing.kind}`);
 
   // Send a follow-up: the live run reads it at once.
   const followUpOutcome = yield* session.request({
@@ -113,15 +109,9 @@ const program = Effect.gen(function* () {
   });
   console.log(`[04] followUp ${followUpOutcome.status}`);
 
-  // Wait for the turn that takes the follow-up to end: the run waits again,
-  // at a later seq.
-  const secondWait = yield* Stream.runHead(
-    Stream.filter(
-      run.view,
-      (view) => runViewOf(view.listing, run.runId)?.forkPoint !== waitedAt,
-    ),
-  );
-  const answered = runViewOf(Option.getOrThrow(secondWait).listing, run.runId);
+  // Wait for the answer: the run rests again once it has read the message
+  // and its turn has ended.
+  const answered = yield* session.view.rest(run.runId);
   console.log(`[04] followUp answered by turn ${answered?.turn}`);
 
   // Stop the interactive run cleanly; `run.stop` awaits settlement

@@ -55,10 +55,8 @@ function markdownContinuationPrefix(line: string):
     }
   | undefined {
   const plain = stripVTControlCharacters(line);
-  const list = plain.match(LIST_LINE);
-  if (list) {
-    const quote = list[1];
-    const marker = list[2];
+  const [, quote, marker] = plain.match(LIST_LINE) ?? [];
+  if (quote !== undefined && marker !== undefined) {
     const first = splitRawAtVisiblePrefix(line, quote.length + marker.length);
     const quotePrefix =
       quote.length > 0
@@ -72,9 +70,9 @@ function markdownContinuationPrefix(line: string):
     };
   }
 
-  const quote = plain.match(QUOTE_LINE);
-  if (quote) {
-    const prefixWidth = quote[1].length;
+  const quotePrefix = plain.match(QUOTE_LINE)?.[1];
+  if (quotePrefix !== undefined) {
+    const prefixWidth = quotePrefix.length;
     const first = splitRawAtVisiblePrefix(line, prefixWidth);
     return {
       firstPrefix: first.prefix,

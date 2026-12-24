@@ -153,10 +153,10 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             [rootsA, 'a0da01', 'b0db01'],
             [rootsB, 'b0db01', 'a0da01'],
           ] as const) {
-            const reopened = yield* Effect.flatMap(
-              TestSession.open(roots, { persistent: true }),
-              sessionHandleOf,
-            );
+            const opened = yield* TestSession.open(roots, { persistent: true });
+            // An opened session's view already shows the stored runs.
+            expect(opened.view.current().listing.order).toEqual([own]);
+            const reopened = yield* sessionHandleOf(opened);
             const ends = (runId: string) =>
               Context.get(reopened, SessionLog).rows(
                 Schema.decodeUnknownSync(RunIdSchema)(runId),

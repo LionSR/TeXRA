@@ -1,5 +1,5 @@
 import { Effect, Context, type Scope, Stream } from 'effect';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
+import { agentTrace } from '@shared/session/agentTrace';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import {
@@ -79,19 +79,14 @@ export const holdTestRun = (
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     const runs = Context.get(session, RunRegistry);
-    yield* Effect.acquireRelease(
-      runs
-        .start(
-          runId,
-          Effect.succeed(openedRun(undefined, Effect.never, (exit) => exit)),
-        )
-        .pipe(Effect.orDie),
-      () =>
-        Effect.andThen(
-          Effect.sync(() => runs.interrupt(runId)),
-          runs.awaitDrained(runId),
-        ),
-    );
+    const { answer } = yield* Effect.acquireRelease(
+      runs.register(
+        runId,
+        Effect.succeed(openedRun(undefined, Effect.never, (exit) => exit)),
+      ),
+      ({ release }) => release,
+    ).pipe(Effect.orDie);
+    yield* Effect.orDie(answer);
     yield* Context.get(session, SessionViewAccess).reader.listings.pipe(
       Stream.takeUntil((view) => {
         const run = runViewOf(view, runId);
@@ -119,9 +114,11 @@ export function createTestRunTrace(runId: RunId) {
     { type: 'run.start', identity: { kind: 'agent', agent: 'test' } },
   ];
   const record = (fact: object) => rows.push(fact);
-  const trace = new TraceEmitter((event) => {
-    if (isTranscriptEvent(event)) record(event);
-  });
+  const trace = agentTrace((event) =>
+    Effect.sync(() => {
+      if (isTranscriptEvent(event)) record(event);
+    }),
+  );
   const transcript = () =>
     buildRunTranscript(
       rows.map((fact, index) => ({
@@ -139,7 +136,6 @@ export function createTestRunTrace(runId: RunId) {
     lifecycle: record,
     transcript,
     rows: () => transcript().rows,
-    dispose: () => trace.close(),
   };
 }
 

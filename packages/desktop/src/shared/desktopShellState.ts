@@ -1,5 +1,5 @@
 // Per-project document metadata. Dockview owns group positions, sizes and tabs.
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
 import {
   decodingDefaultType,
   getBasename,
@@ -24,8 +24,7 @@ export type WorkbenchKind = keyof typeof WORKBENCH_KIND_META;
 /** The kinds opened bare, one tab each (a terminal one per serial). The
  *  editor and PDF tabs are each opened on the file they show. */
 export type BareWorkbenchKind = Exclude<WorkbenchKind, 'editor' | 'pdf'>;
-// cast: Object.keys forgets the literal keys of the const table.
-const BARE_KINDS = (Object.keys(WORKBENCH_KIND_META) as WorkbenchKind[]).filter(
+const BARE_KINDS = Struct.keys(WORKBENCH_KIND_META).filter(
   (kind): kind is BareWorkbenchKind => kind !== 'editor' && kind !== 'pdf',
 );
 const TAB_FIELDS = { id: Schema.String, title: Schema.String };

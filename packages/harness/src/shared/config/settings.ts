@@ -1,9 +1,18 @@
 // Third-party imports
-import { Effect, Result, Schema } from 'effect';
+import {
+  Cause,
+  Context,
+  Effect,
+  Exit,
+  Result,
+  Schema,
+  type Stream,
+} from 'effect';
 
 // Local imports
 import { withLogChannel } from '@logger/effectLog';
 import { writeLogLine } from '@logger/logSink';
+import { type AppSignals, emitAppSignal } from '@shared/appSignals';
 import type {
   SettingRow,
   SettingsCatalog,
@@ -14,22 +23,19 @@ import type { ValuesChange } from '@shared/session/valueFamily';
 const CHANNEL = 'settings';
 
 /**
- * `Settings`: every read and write of a catalog setting, and the typed reads
- * and writes of a state key that is not a catalog row.
+ * `Settings`: every read and write of a setting, which the config files
+ * store, and the typed reads and writes of an application-state key, which
+ * SQLite stores.
  *
- * A setting answers for the stores the caller holds as data. A session's
- * `WorkspaceRoots` carries all of them, so a tool call's `call.roots`, a run's
- * `SessionRoots` and a host command's `session.roots` are passed directly,
- * and the value answers for that project rather than for whichever roots the
- * calling fiber happens to carry.
+ * A setting answers for the `ConfigProvider` the caller holds as data: a tool
+ * call's `call.roots.config`, a run's `SessionRoots`, a host command's
+ * `session.roots.config`. The value is that project's rather than that of
+ * whichever roots the calling fiber happens to carry.
  *
- * A reader names the row itself (`Settings.get(stores, ROW)`), and the row's
- * schema types the value. The read uses the row the stores' catalog holds
+ * A reader names the row itself (`Settings.get(config, ROW)`), and the row's
+ * schema types the value. The read uses the row the provider's catalog holds
  * under the same key (`config.catalog`), so an app's default for a harness
  * row applies; a row the catalog does not list reads by its own schema.
- *
- * Reads go through the row's one declared `slot`: application-state Effects
- * for the state slots, a synchronous read for `config`.
  */
 
 const ConfigTargetSchema = Schema.Literals(['global', 'workspace', 'local']);
@@ -44,9 +50,8 @@ export type ConfigTarget = typeof ConfigTargetSchema.Type;
 
 /**
  * A configuration write the store refused. Every implementation bottoms out in
- * the same `JsonStore` as the secret and state stores, so the reasons are that
- * store's: a filesystem error under the config path, or a config file whose
- * contents are no longer a JSON object.
+ * `JsonStore`, so the reasons are that store's: a filesystem error under the
+ * config path, or a config file whose contents are no longer a JSON object.
  *
  * {@link ConfigProvider.update} raises it as the failure of the write itself,
  * so a caller inside a program composes the write rather than adopting a
@@ -100,7 +105,7 @@ export interface ConfigProvider {
     target?: ConfigTarget,
   ): Effect.Effect<void, ConfigWriteFailed>;
   /** The setting rows this provider resolves against: the harness's and
-   *  its host's, built once per composition and carried with the stores. */
+   *  its host's, built once per composition. */
   readonly catalog: SettingsCatalog;
 }
 
@@ -145,13 +150,25 @@ export interface StateStore {
   ): Effect.Effect<A, E | StateWriteFailed>;
 }
 
-/** The setting slots a caller holds: a `WorkspaceRoots` is one. */
-export interface SettingsStores {
-  readonly config: ConfigProvider;
-  readonly workspaceState: StateStore;
-  readonly repoState: StateStore;
-  readonly globalState: StateStore;
+/** The global state store, and what changes in it. */
+export interface AppStateStore extends StateStore {
+  /**
+   * Emits as subscribed, then whenever one of `keys` may have been written,
+   * by this process or by another sharing the store: a reader re-reads the
+   * keys on each.
+   */
+  changes(keys: readonly string[]): Stream.Stream<void>;
 }
+
+/**
+ * Global application state: what the app remembers that is not a setting
+ * (the switched-off tools, the installed plugins, the models shown). The
+ * process's composition keeps it in the global database, whose change feed
+ * reaches every process sharing it.
+ */
+export class AppState extends Context.Service<AppState, AppStateStore>()(
+  '@texra-ai/worldline/AppState',
+) {}
 
 /** The row `catalog` holds under `row`'s key, which carries any app default;
  *  `row` itself when the catalog does not list it. */
@@ -190,73 +207,17 @@ function readAs<A>(
   return [stored.success === undefined ? fallback() : stored.success];
 }
 
-const valueOrDefault = <A>(
-  row: Pick<SettingRow<A>, 'schema' | 'invalidValue'>,
-  stored: Result.Result<A | undefined, StateValueInvalid>,
-): Effect.Effect<A> => {
-  const [value, warning] = readAs(row, stored);
-  const logged =
-    warning === undefined ? Effect.void : Effect.logWarning(warning);
-  return Effect.as(logged.pipe(withLogChannel(CHANNEL)), value);
-};
-
-/**
- * Persist a value to an entry's slot. The only slot-specific detail is that
- * `config` writes carry a target while state stores do not, so the dispatch
- * lives here once for both `set` and `reset`. Each slot carries its store's
- * own failure (`ConfigWriteFailed`, the port's `StateWriteFailed`) unchanged.
- */
-function writeSlot(
-  entry: SettingRow,
-  value: unknown,
-  stores: SettingsStores,
-  target: ConfigTarget | undefined,
-): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
-  const slot = entry.slot;
-  if (slot === 'config') {
-    return stores.config.update(entry.key, value, target ?? entry.configTarget);
-  }
-  return stores[slot].update(entry.key, value);
-}
-
 /**
  * A setting's value: the stored value when it validates against the row's
  * schema, else the row's default (after a warning when a present value fails
- * it).
+ * it). `ConfigProvider.get` says why it is synchronous and what it costs.
  */
-function get<A>(
-  stores: SettingsStores,
-  row: SettingRow<A>,
-): Effect.Effect<A, StateReadFailed> {
-  const entry = entryOf(stores.config.catalog, row);
-  const slot = entry.slot;
-  const stored: Effect.Effect<unknown, StateReadFailed> =
-    slot === 'config'
-      ? Effect.sync(() => stores.config.get<unknown>(entry.key))
-      : Effect.suspend(() => stores[slot].get(entry.key));
-  // cast: the catalog's row under this key has `row`'s schema, which parsed it.
-  return Effect.flatMap(stored, (raw) =>
-    valueOrDefault(entry, decodeStored(entry, raw)),
-  ) as Effect.Effect<A, StateReadFailed>;
-}
-
-/**
- * {@link get} for a row whose slot is `config`, over a `ConfigProvider`
- * alone and synchronously, for the readers that cannot wait (named on
- * `ConfigProvider.get`, which also says what a read costs: a stat of each
- * scope's config file it consults).
- * Inside an Effect that holds the stores, read with {@link get}. The CLI
- * resolves its startup rows
- * (`approvalPolicy`, `outputFormat`) before the state stores of
- * that process exist, and this is the whole rule for a config-backed row, so
- * both readers run the same body rather than two that can drift.
- */
-function getConfig<A>(config: ConfigProvider, row: SettingRow<A>): A {
+function get<A>(config: ConfigProvider, row: SettingRow<A>): A {
   const entry = entryOf(config.catalog, row);
   const stored = decodeStored(entry, config.get<unknown>(entry.key));
   const [value, warning] = readAs(entry, stored);
-  // Direct sink write: config reads are synchronous, and this one
-  // also serves the CLI's pre-runtime startup rows, so no fiber exists here.
+  // Direct sink write: the read is synchronous, and it also serves the CLI's
+  // startup rows, read before there is a runtime.
   if (warning !== undefined) writeLogLine(CHANNEL, warning);
   // cast: the catalog's row under this key has `row`'s schema, which parsed it.
   return value as A;
@@ -274,32 +235,45 @@ function defaultOf<A>(catalog: SettingsCatalog, row: SettingRow<A>): A {
 }
 
 /**
- * Validate and persist a setting to its row's slot, so the read and the
- * write cannot answer for two different workspaces and every write path
- * validates.
+ * Write `value` (`undefined` deletes it) to `target`, else to the row's
+ * `configTarget`, else to the provider's own default, the workspace. A
+ * write that did not fail is announced to the process (`settingChanged`),
+ * an interrupted one included, since it may have landed.
+ */
+const write = (
+  config: ConfigProvider,
+  row: SettingRow,
+  value: unknown,
+  target: ConfigTarget | undefined,
+): Effect.Effect<void, ConfigWriteFailed, AppSignals> =>
+  config
+    .update(row.key, value, target ?? row.configTarget)
+    .pipe(
+      Effect.onExit((exit) =>
+        Exit.isFailure(exit) && Cause.hasFails(exit.cause)
+          ? Effect.void
+          : emitAppSignal('settingChanged', { key: row.key }),
+      ),
+    );
+
+/**
+ * Validate and persist a setting.
  *
- * A value the row's schema rejects is a defect of the program, not a member
- * of the store-failure channel: it is thrown, so it will not
- * arrive as a catchable failure. Callers pass a value they already know is
- * valid; user input is validated upstream (a settings-UI write is decoded
- * by the app before it reaches here).
- *
- * A config-slot row is written to `target` when given, else the row's
- * `configTarget`, else the provider's own default, the workspace. State
- * slots ignore `target`.
+ * A value the row's schema rejects is a defect of the program, not a
+ * `ConfigWriteFailed` the store reported: it is thrown. Callers pass a value
+ * they already know is valid; user input is validated upstream (a settings-UI
+ * write is decoded by the app before it reaches here).
  */
 function set<A>(
-  stores: SettingsStores,
+  config: ConfigProvider,
   row: SettingRow<A>,
   value: A,
   target?: ConfigTarget,
-): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
-  const entry = entryOf(stores.config.catalog, row);
-  // The store holds the row's encoded form. A value the schema refuses is
-  // thrown rather than constructed as a typed failure: it is a defect of
-  // the caller, not a `ConfigWriteFailed` the store reported.
+): Effect.Effect<void, ConfigWriteFailed, AppSignals> {
+  const entry = entryOf(config.catalog, row);
+  // The store holds the row's encoded form.
   return Effect.suspend(() =>
-    writeSlot(entry, Schema.encodeSync(entry.schema)(value), stores, target),
+    write(config, entry, Schema.encodeSync(entry.schema)(value), target),
   );
 }
 
@@ -309,16 +283,11 @@ function set<A>(
  * literal default value.
  */
 function reset(
-  stores: SettingsStores,
+  config: ConfigProvider,
   row: SettingRow,
   target?: ConfigTarget,
-): Effect.Effect<void, ConfigWriteFailed | StateWriteFailed> {
-  return writeSlot(
-    entryOf(stores.config.catalog, row),
-    undefined,
-    stores,
-    target,
-  );
+): Effect.Effect<void, ConfigWriteFailed, AppSignals> {
+  return write(config, entryOf(config.catalog, row), undefined, target);
 }
 
 /** A state key, absent as `undefined`, for a reader with its own policy. */
@@ -331,15 +300,18 @@ function stored<A>(
   );
 }
 
-/** A state key that is not a catalog row, read as a catalog row is: its
- *  default when absent, and after a warning when invalid. */
+/** A state key read as a setting is: its default when absent, and after a
+ *  warning when invalid. */
 function state<A>(
   store: Pick<StateStore, 'get'>,
   key: StateKey<A>,
 ): Effect.Effect<A, StateReadFailed> {
-  return Effect.flatMap(store.get(key.key), (raw) =>
-    valueOrDefault(key, decodeStored(key, raw)),
-  );
+  return Effect.flatMap(store.get(key.key), (raw) => {
+    const [value, warning] = readAs(key, decodeStored(key, raw));
+    const logged =
+      warning === undefined ? Effect.void : Effect.logWarning(warning);
+    return Effect.as(logged.pipe(withLogChannel(CHANNEL)), value);
+  });
 }
 
 /** Write a state key's value; one its schema refuses is a defect. */
@@ -407,7 +379,6 @@ function stateOrCreate<A>(
 /** Every read and write of a setting; see the module comment. */
 export const Settings = Object.freeze({
   get,
-  getConfig,
   defaultOf,
   set,
   reset,

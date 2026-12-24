@@ -18,7 +18,7 @@ import {
 } from '@shared/schemas';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import { pluralize } from '@utils/text/stringUtils';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { ToolEnv } from '@tools/core/ToolTypes';
 import { ToolRegistry } from '@tools/toolTable';
 

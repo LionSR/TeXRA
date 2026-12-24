@@ -24,6 +24,6 @@ export {
   memoryWorkflow,
   multiAgent,
   web,
-} from '@tools/builtinPlugins';
+} from '@builtins/builtinPlugins';
 // The read-only resource query can also serve a plugin's external tools.
-export { ResourcesTool } from '@tools/ResourcesTool';
+export { ResourcesTool } from '@builtins/ResourcesTool';
