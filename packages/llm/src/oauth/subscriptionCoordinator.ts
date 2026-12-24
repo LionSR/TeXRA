@@ -13,7 +13,6 @@ import type {
   LoopbackTransportUnavailableError,
   LoopbackSignInFailed,
 } from './loopbackLogin.js';
-import type { OAuthRequestError } from './oauthRequest.js';
 import type { SubscriptionOAuthError } from './subscriptionOAuthError.js';
 import type {
   SubscriptionSessionBaseSchema,
@@ -213,7 +212,7 @@ export interface SubscriptionOAuthPolicy<S extends SubscriptionSession> {
           onPrompt: SubscriptionDeviceCodeHandler,
         ) => Effect.Effect<
           SubscriptionTokenResponse,
-          OAuthRequestError | SubscriptionOAuthError,
+          SubscriptionOAuthError,
           HttpClient.HttpClient
         >;
       };

@@ -12,6 +12,7 @@
  */
 
 import { Effect, Schema, SchemaGetter, Struct } from 'effect';
+import { isRetryableStatus } from '../../errors.js';
 import {
   DeviceAuthorizationPending,
   DeviceAuthorizationTransient,
@@ -24,7 +25,6 @@ import {
   grantClaims,
 } from '../jwtDecode.js';
 import {
-  isTransientOAuthError,
   oauthErrorCode,
   oauthHttpError,
   parseOAuthJson,
@@ -160,9 +160,7 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
       device_code: deviceCode,
     }),
   ).pipe(
-    Effect.catchTag('OAuthNetworkError', (error) =>
-      Effect.fail(new DeviceAuthorizationTransient({ error })),
-    ),
+    Effect.mapError((error) => new DeviceAuthorizationTransient({ error })),
   );
 
   if (response.ok) {
@@ -194,7 +192,7 @@ const pollDeviceToken = Effect.fn('xai.pollDeviceToken')(function* (
     });
   }
   const error = oauthHttpError(response, 'Device token exchange');
-  return yield* isTransientOAuthError(error)
+  return yield* isRetryableStatus(response.status)
     ? new DeviceAuthorizationTransient({ error })
     : error;
 });

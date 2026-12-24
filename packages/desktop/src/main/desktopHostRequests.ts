@@ -11,6 +11,7 @@
 import path from 'node:path';
 
 import { type Context, Effect, type Scope } from 'effect';
+import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
 import { coordinateProjects } from '@texra/controllers/session/coordinateProjects';
@@ -39,9 +40,8 @@ interface DesktopHostRequestsOptions {
   window: DesktopWindowHost;
   project: DesktopProject;
   projects: DesktopProjectRegistry;
-  /** The window's settings surface, which the welcome page's sign-in goes
-   *  through, waiting while the window switches projects. */
-  readonly settings: Effect.Effect<DesktopSettingsIpc>;
+  /** The project's settings, which the welcome page's sign-in goes through. */
+  readonly settings: Effect.Effect<DesktopSettingsIpc, never, ProcessServices>;
 }
 
 /** The desktop's half of a project's window, for the window's scope. */

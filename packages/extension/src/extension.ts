@@ -238,10 +238,7 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
  * folder is open. The full command surface is registered only on the
  * single-folder path, so these are standalone variants of its rows.
  */
-const noFolderCommands = (
-  context: vscode.ExtensionContext,
-  roots: WorkspaceRoots,
-) =>
+const noFolderCommands = (roots: WorkspaceRoots) =>
   ({
     // This window has no settings view to tell the user how the sign-in
     // ended, so the command does, in the same sentence.
@@ -317,13 +314,7 @@ const activateExtension = Effect.fn('activateExtension')(function* (
       undefined,
     );
     registerWelcomeView(context, fork);
-    registerHandlers(
-      context,
-      runtime,
-      fork,
-      roots,
-      noFolderCommands(context, roots),
-    );
+    registerHandlers(context, runtime, fork, noFolderCommands(roots));
     return;
   }
   const rawWorkspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;

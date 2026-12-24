@@ -49,7 +49,6 @@ import { tokenExpiry } from './jwtDecode.js';
 import { loginWithLoopback } from './loopbackLogin.js';
 import { authorizeRequest } from './pkce.js';
 import { SubscriptionOAuthError } from './subscriptionOAuthError.js';
-import type { OAuthRequestError } from './oauthRequest.js';
 import type { CredentialStore } from '../providers/credentials.js';
 import type {
   BrowserSignIn,
@@ -103,27 +102,6 @@ const digest = (text: string): string =>
 const isSignedOut = <S extends SubscriptionSession>(
   record: S | SignedOut,
 ): record is SignedOut => 'signedOut' in record;
-
-/** A token-grant failure as the coordinator's one error type, so a caller
- *  reads the grant's message, kind and status as it reads every other
- *  sign-in failure. */
-function grantFailure(error: OAuthRequestError): SubscriptionOAuthError {
-  switch (error._tag) {
-    case 'OAuthHttpError':
-      return new SubscriptionOAuthError({
-        message: error.message,
-        kind: error.kind,
-        status: error.status,
-      });
-    case 'OAuthNetworkError':
-    case 'OAuthUnexpectedResponse':
-      return new SubscriptionOAuthError({
-        message: error.message,
-        kind: 'transient',
-        cause: error.cause,
-      });
-  }
-}
 
 /** The {@link SubscriptionCoordinator} over a provider's policy. */
 export class SubscriptionOAuthCoordinator<
@@ -191,11 +169,6 @@ export class SubscriptionOAuthCoordinator<
               openBrowser: show.browser,
             })
           : signIn.grant(show.device).pipe(
-              Effect.mapError((error) =>
-                error._tag === 'SubscriptionOAuthError'
-                  ? error
-                  : grantFailure(error),
-              ),
               // The store is uninterruptible once it starts, so an approved
               // grant is kept whoever stops waiting.
               Effect.flatMap((tokens) =>
@@ -575,15 +548,12 @@ export class SubscriptionOAuthCoordinator<
         kind: 'config',
       });
     }
-    const tokens = yield* Effect.mapError(
-      exchangeAuthorizationCode(this.policy.tokenEndpoint, {
-        code: callback.code,
-        verifier: request.verifier,
-        redirectUri: request.redirectUri,
-        clientId,
-      }),
-      grantFailure,
-    );
+    const tokens = yield* exchangeAuthorizationCode(this.policy.tokenEndpoint, {
+      code: callback.code,
+      verifier: request.verifier,
+      redirectUri: request.redirectUri,
+      clientId,
+    });
     yield* browser.acceptGrant(tokens, { ...request, clientId });
     return yield* this.storeTokens(tokens, clientId, expected);
   });
@@ -677,7 +647,7 @@ export class SubscriptionOAuthCoordinator<
         ),
       );
       if (Result.isFailure(exchange)) {
-        const error = grantFailure(exchange.failure);
+        const error = exchange.failure;
         if (error.kind !== 'fatal') return yield* error;
         const stored = yield* this.loadRecord(account).pipe(
           Effect.repeat({

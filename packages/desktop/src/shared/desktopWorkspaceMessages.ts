@@ -141,7 +141,8 @@ type WorkspaceOutbound =
   | typeof DesktopWorkspaceFilesChangedMessageSchema.Type
   | typeof DesktopTerminalDataMessageSchema.Type
   | typeof DesktopTerminalExitMessageSchema.Type
-  | typeof DesktopTerminalErrorMessageSchema.Type;
+  | typeof DesktopTerminalErrorMessageSchema.Type
+  | typeof DesktopTerminalOpenCommandMessageSchema.Type;
 
 /** A workspace reply before the project transport stamps its `session`. */
 export type DesktopWorkspaceReply = WorkspaceOutbound extends infer M

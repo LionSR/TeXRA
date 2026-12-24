@@ -246,6 +246,11 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
       return;
     }
     yield* context.resumeRun(fork);
+    // The resume said why it did not open; the chat then holds no task.
+    if (rootRunId.get() !== fork) {
+      appendLocalNotice('The fork is ready in /resume.');
+      return;
+    }
     const title = source ? source.title : runId;
     appendLocalNotice(
       `${TASK_ACTIONS.forkedFrom(title)}. The assistant remembers that conversation; the original stays in /resume.`,
