@@ -1,7 +1,10 @@
-import { Effect, Schema, Scope, Struct } from 'effect';
+// Third-party imports
+import { Effect, Schema, Struct } from 'effect';
 
-import { ToolContext } from '@texra-ai/worldline/plugins';
+// Local imports
 import {
+  ToolContext,
+  type ToolContextShape,
   resolveToolPath,
   executed,
   nullishWithDefault,
@@ -27,7 +30,12 @@ import {
   type LeanInspectionReply,
   type LeanProjectCommand,
 } from './leanTypes';
-import { LeanLanguageServices } from './leanLanguageServices';
+import { LeanLanguageServices, type LeanRun } from './leanLanguageServices';
+
+const leanRun = ({ env, runScope }: ToolContextShape): LeanRun => ({
+  project: env.roots.storage,
+  scope: runScope,
+});
 
 const PROJECT_COMMAND_NAMES: LeanProjectCommand[] = Struct.keys(
   LEAN_PROJECT_COMMANDS,
@@ -69,7 +77,7 @@ type LeanDiagnosticsInput = typeof LeanDiagnosticsInputSchema.Type;
 
 const LeanProjectInputSchema = Schema.Struct({
   command: Schema.Literals(PROJECT_COMMAND_NAMES).annotate({
-    description: `Global command to execute:\n${PROJECT_COMMAND_GROUP_INDEX}`,
+    description: `Project command to execute:\n${PROJECT_COMMAND_GROUP_INDEX}`,
   }),
 });
 
@@ -139,9 +147,8 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
   const call = yield* ToolContext;
   const services = yield* LeanLanguageServices;
   const { absolute, display } = yield* resolveToolPath(call.env, file);
-  const { complete, diagnostics, axioms } = yield* forCallerRun(
-    services.fetchDiagnosticsForFile(absolute),
-  );
+  const { complete, diagnostics, axioms } =
+    yield* services.fetchDiagnosticsForFile(absolute, leanRun(call));
   const report = diagnosticReport(command, diagnostics);
   const output = (text: string, summary: string): LeanDiagnosticsAnswer => ({
     ...executed(text, summary),
@@ -201,7 +208,7 @@ Call it when a file it imports has changed. Edits to the file itself are picked 
       const call = yield* ToolContext;
       const services = yield* LeanLanguageServices;
       const { absolute, display } = yield* resolveToolPath(call.env, file);
-      yield* forCallerRun(services.restartFile(absolute));
+      yield* services.restartFile(absolute, leanRun(call));
       return executed(
         `Restarted ${display}`,
         'Restarted Lean server for this file',
@@ -211,15 +218,16 @@ Call it when a file it imports has changed. Edits to the file itself are picked 
 
 export const LeanProjectTool = defineTool({
   name: 'lean_project',
-  description: `Run global Lean 4 language-server commands without passing a file path. Project commands require an active Lean session, so run a file-based Lean tool in the project first if none is active.
+  description: `Run a command on every Lake root currently in use by this TeXRA project, including roots whose servers stopped or failed to start. Use a Lean tool on a file first if no root is in use. Tasks using the same root share its server.
 
 ${PROJECT_COMMAND_PROSE}`,
   schema: LeanProjectInputSchema,
   execute: ({ command }: LeanProjectInput) => {
     const { description } = LEAN_PROJECT_COMMANDS[command];
     return Effect.gen(function* () {
+      const call = yield* ToolContext;
       const services = yield* LeanLanguageServices;
-      yield* forCallerRun(services.executeProjectCommand(command));
+      yield* services.executeProjectCommand(command, leanRun(call));
 
       if (command === 'build') {
         return executed(
@@ -255,17 +263,17 @@ const inspectAt = Effect.fn('LeanInspectTool.execute')(
       const services = yield* LeanLanguageServices;
       const { absolute, display } = yield* resolveToolPath(call.env, file);
       const location = `${display}:${line}:${column}`;
-      const answer = yield* forCallerRun(
-        services.inspect(kind, absolute, line0, col0),
-      ).pipe(
-        Effect.mapError(
-          (error) =>
-            new ToolError(
-              `${empty.message} at ${location}\nError: ${error.message}`,
-              { cause: error, summary: empty.summary },
-            ),
-        ),
-      );
+      const answer = yield* services
+        .inspect(kind, absolute, line0, col0, leanRun(call))
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new ToolError(
+                `${empty.message} at ${location}\nError: ${error.message}`,
+                { cause: error, summary: empty.summary },
+              ),
+          ),
+        );
       return yield* render(answer, location);
     });
 
@@ -325,15 +333,3 @@ Goal queries return Lean's proof-state text, or a "no goals" message when none r
   schema: LeanInspectInputSchema,
   execute: inspectAt,
 });
-
-/**
- * Run a port call with the scope the resources it starts stay held in: the
- * run's, so a Lean server it starts for the run stays up until the run ends.
- */
-function forCallerRun<A, E>(
-  call: Effect.Effect<A, E, Scope.Scope>,
-): Effect.Effect<A, E, ToolContext> {
-  return Effect.flatMap(ToolContext, ({ runScope }) =>
-    call.pipe(Scope.provide(runScope)),
-  );
-}
