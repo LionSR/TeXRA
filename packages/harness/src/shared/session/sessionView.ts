@@ -497,10 +497,7 @@ export function countChild(
     delta * ((child.identity.kind === 'agent' ? 1 : 0) + under.agents);
   rollup.open +=
     delta * ((child.standing.kind === 'ended' ? 0 : 1) + under.open);
-  rollup.waiting +=
-    delta *
-    ((isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
-      under.waiting);
+  rollup.waiting += delta * ((waitsOnUser(child) ? 1 : 0) + under.waiting);
   if (child.launch?.stageId !== undefined) return;
   const { dispatched } = rollup;
   dispatched.running +=
@@ -607,12 +604,16 @@ export const hasNews = (run: Pick<RunView, 'standing'>): boolean => {
 export const turnStartedAt = (run: Pick<RunView, 'standing'>): number | null =>
   run.standing.kind === 'running' ? run.standing.since : null;
 
-/**
- * Whether the run or a run under it needs the user: a request of its own
- * waits here, it is interrupted, or a descendant needs the user.
- */
+/** Whether the run itself waits on its user: a request of its own waits
+ *  here, or it is interrupted. The one reading every count of runs waiting
+ *  on the user takes: a run's `rollup`, the session's and `needsUser`. */
+export const waitsOnUser = (
+  run: Pick<RunView, 'standing' | 'approval'>,
+): boolean => run.approval === 'own' || isInterrupted(run);
+
+/** Whether the run or a run under it needs the user ({@link waitsOnUser}). */
 export const needsUser = (run: RunView): boolean =>
-  run.approval === 'own' || isInterrupted(run) || run.rollup.waiting > 0;
+  waitsOnUser(run) || run.rollup.waiting > 0;
 
 /** An ended run can still have open work under it. */
 export const hasOpenWork = (run: RunView): boolean =>

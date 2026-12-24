@@ -71,9 +71,9 @@ import {
   emptySessionView,
   hasOpenWork,
   isHeld,
-  isInterrupted,
   isLive,
   runViewOf,
+  waitsOnUser,
   emptyRollup,
   countChild,
 } from './sessionView';
@@ -432,7 +432,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
   const rollup = { ...previous.rollup };
   const counts = new Map<RunId, ReturnType<typeof emptyRollup>>();
   const count = (run: RunView, delta: 1 | -1) => {
-    if (isInterrupted(run) || run.approval === 'own') rollup.waiting += delta;
+    if (waitsOnUser(run)) rollup.waiting += delta;
     else if (isLive(run)) rollup.running += delta;
     // A child's contribution to its parent includes its whole subtree.
     // Subtract the old contribution before adding the new one. A deleted
