@@ -215,12 +215,11 @@ const RunViewSchema = Schema.Struct({
   /** The top-level task of this conversation, itself for a root. */
   rootId: RunIdSchema,
   /** Its launch edge (`run.start.parent`), kept when its launcher is no
-   *  longer listed: the run that launched it, and that run's tool card it
-   *  was launched from (`parent.call.card`; null for a launch no call
-   *  made). Null for a root. */
+   *  longer listed: the launcher's tool card it was launched from
+   *  (`parent.call.card`; null for a launch no call made). Null for a
+   *  root. */
   launch: Schema.NullOr(
     Schema.Struct({
-      id: RunIdSchema,
       card: Schema.NullOr(Schema.String),
       /** The script stage that issued the call, even when its transcript is closed. */
       stageId: CardStageIdSchema,
@@ -314,9 +313,9 @@ export function runFields<Key extends keyof RunView>(
   return fields as Pick<RunView, Key>;
 }
 
-const RUN_SUMMARY_FIELDS = [
+/** When a run launched and where it stands: what its status reads. */
+const RUN_STATUS_FIELDS = [
   'launchedAt',
-  'description',
   'standing',
   'approval',
   'turn',
@@ -325,7 +324,8 @@ const RUN_SUMMARY_FIELDS = [
 
 /** A run's current status and its launch details, without its transcript. */
 export const RUN_SETUP_FIELDS = Object.freeze([
-  ...RUN_SUMMARY_FIELDS,
+  ...RUN_STATUS_FIELDS,
+  'description',
   'identity',
   'model',
   'parentId',
@@ -425,12 +425,11 @@ export const ProjectTurnSchema = Schema.Struct({
   ]),
 });
 
-/** The title, status and launch details history lists take from a run. */
+/** The title and status history lists take from a run. */
 export const LISTED_RUN_FIELDS = Object.freeze([
   'id',
-  ...RUN_SUMMARY_FIELDS,
+  ...RUN_STATUS_FIELDS,
   'title',
-  'inputFiles',
   'program',
 ] as const);
 
