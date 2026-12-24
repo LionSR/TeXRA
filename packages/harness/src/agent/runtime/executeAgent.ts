@@ -5,16 +5,15 @@
  * answers the commit of that batch to the launcher; the loop with the
  * per-run layer; and the one terminal (`endRun`, `AgentRunLifecycle`). A
  * root launch reaches it through `rootRun` (`session.start`), a resume
- * through `resumeRun`, and a child's launch through `childLaunch`
+ * through `resumeRun`, and a child through `startChild` or `awaitChild`
  * (`delegation/childLaunch.ts`).
  */
-import { Clock, ConfigProvider, Effect, Layer, Record } from 'effect';
+import { Clock, ConfigProvider, Effect, Layer, Record, Ref } from 'effect';
 
 import { registrationRows, type EndError } from '@agent/storage/runLifecycle';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
-import { runEventDraft } from '@agent/trace/TraceEmitter';
+import { openTrace, runEventDraft } from '@shared/session/agentTrace';
 import { withLogChannel } from '@logger/effectLog';
-import type { AgentEvent } from '@shared/session/agentEvent';
+import type { StoredAgentEvent } from '@shared/session/agentEvent';
 import {
   backgroundScriptOf,
   runsScript,
@@ -26,7 +25,6 @@ import {
 import type { RegisterRunOptions } from '@shared/session/runFacts';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { SessionLog } from '@shared/session/runHistory';
-import type { NonStateDraft } from '@shared/session/sessionEvents';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
@@ -35,9 +33,9 @@ import { ChildRunBudget } from './childRunBudget';
 import { type LoopError, openToolUse, runToolUse } from './loop/runLoop';
 import { endLeftoverChildren } from './leftoverChildren';
 import { ProjectTools } from './loop/step';
-import { modelInvokerLayer } from './ModelInvoker';
+import { ModelInvoker } from './ModelInvoker';
 import {
-  agentRunLayer,
+  AgentRun,
   type AgentRunLayerInput,
   type RunLaunch,
 } from './run/AgentRun';
@@ -177,35 +175,34 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   // run once, which no message may reach, whoever resumes it.
   const stopAfterCycle =
     entered.start.parent !== null || oneShot || !entered.start.takesFollowUps;
-  let held: AgentEvent[] | null = [];
-  const publish = (event: AgentEvent) => log.publish(runId, event);
-  const buffer = (event: AgentEvent) =>
-    held === null ? publish(event) : held.push(event);
-  const logger = yield* Effect.acquireRelease(
-    Effect.sync(() => new TraceEmitter(buffer)),
-    (trace) => Effect.sync(() => trace.close()),
-  );
-  const enter: RunLaunch['entry']['enter'] = (commit) => {
-    // How many held events the batch took, counted as its job reads them.
-    let carried = 0;
-    const alongside = Effect.sync((): readonly NonStateDraft[] => {
-      const events = held ?? [];
-      carried = events.findIndex((e) => e.type.startsWith('stream.'));
-      if (carried < 0) carried = events.length;
-      return events
-        .slice(0, carried)
-        .flatMap((e) => runEventDraft(runId, e) ?? []);
-    });
-    return commit(alongside).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          held?.slice(carried).forEach(publish);
-          held = null;
-        }),
+  // What the run says before its opening commits, held for that batch; null
+  // from then on.
+  const held = yield* Ref.make<readonly StoredAgentEvent[] | null>([]);
+  const publish = (event: StoredAgentEvent) => log.publish(runId, event);
+  const logger = yield* openTrace((event) =>
+    Effect.flatten(
+      Ref.modify(held, (waiting) =>
+        waiting === null
+          ? [publish(event), null]
+          : [Effect.void, [...waiting, event]],
       ),
-      Effect.uninterruptible,
-    );
-  };
+    ),
+  );
+  const enter: RunLaunch['entry']['enter'] = (commit) =>
+    Effect.gen(function* () {
+      // How many the batch took: an event said while it is applied comes
+      // after it.
+      let carried = 0;
+      const entered = yield* commit(
+        Effect.map(Ref.get(held), (events) => {
+          carried = events?.length ?? 0;
+          return (events ?? []).map((event) => runEventDraft(runId, event));
+        }),
+      );
+      const said = (yield* Ref.getAndSet(held, null)) ?? [];
+      yield* Effect.forEach(said.slice(carried), publish, { discard: true });
+      return entered;
+    }).pipe(Effect.uninterruptible);
   const launch: RunLaunch = {
     runId,
     startedAt: yield* Clock.currentTimeMillis,
@@ -215,11 +212,10 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
     logger,
     entry: { ...entered, enter },
   };
-  // Said as the launch opens, before the model binds: a host's e2e reads
-  // the service's log for it, and a launch refused for want of a key
-  // still names the run it was asked for.
+  // Said as the launch opens, before the model binds: a launch refused for
+  // want of a key still names the run it was asked for.
   if (launch.entry.opening.kind === 'register')
-    yield* Effect.logInfo(`Starting run (runId: ${runId})`).pipe(
+    yield* Effect.logDebug(`Starting run (runId: ${runId})`).pipe(
       Effect.annotateLogs({
         data: {
           agent: launch.config.label,
@@ -230,8 +226,8 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
       withLogChannel(CHANNEL),
     );
   const services = yield* Layer.build(
-    modelInvokerLayer().pipe(
-      Layer.provideMerge(agentRunLayer(launch, options)),
+    ModelInvoker.layer().pipe(
+      Layer.provideMerge(AgentRun.layer(launch, options)),
     ),
   );
   const opening = yield* openToolUse().pipe(Effect.provide(services));
@@ -304,11 +300,18 @@ export const executeAgent = (
     const opened = yield* withLaunchKeys(
       openAgent(runId, config, options),
     ).pipe(onTable(table));
+    const { activation, followUps } = opened.opening;
     return openedRun(
-      opened.opening.activation,
+      activation,
       withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
+      // The loop has gone, and its controls with it: nobody asks a switch of
+      // its reader any more.
       (exit) =>
-        withLaunchKeys(endRun(opened.launch, exit)).pipe(onTable(table)),
-      opened.opening.followUps.controls,
+        withLaunchKeys(
+          Effect.flatMap(followUps.reader.askedModel, (model) =>
+            endRun(opened.launch, exit, model),
+          ),
+        ).pipe(onTable(table)),
+      followUps.controls,
     );
   });

@@ -32,9 +32,8 @@ export const messageHeaderStyles = css`
     margin-inline-end: auto;
     text-align: start;
     line-height: var(--line-height-tight);
-    font-size: var(--font-size-caption);
+    ${captionDeclarations}
     font-variant-numeric: tabular-nums;
-    color: var(--color-text-secondary);
     white-space: nowrap;
   }
   /* A formatter's Copy is a light-DOM <copy-button> laid out as its button. */
@@ -48,9 +47,8 @@ export const messageHeaderStyles = css`
     min-height: var(--height-control-compact);
     padding: 0 var(--wa-space-xs);
     border-radius: var(--control-radius);
-    font-size: var(--font-size-caption);
+    ${captionDeclarations}
     font-weight: var(--font-weight-normal);
-    color: var(--color-text-secondary);
   }
 `;
 

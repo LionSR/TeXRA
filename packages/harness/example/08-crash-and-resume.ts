@@ -22,18 +22,14 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
 import { HashMap, Effect, Layer, Option, Schema, Stream } from 'effect';
-import { Sessions } from '@texra-ai/worldline';
+import { isRunId, Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import {
   definePlugin,
   executed,
   defineTool,
 } from '@texra-ai/worldline/plugins';
-import {
-  type RunId,
-  RunIdSchema,
-  type SessionListing,
-} from '@texra-ai/worldline/schemas';
+import type { RunId, SessionListing } from '@texra-ai/worldline/schemas';
 
 import {
   EXAMPLE_CLIENT,
@@ -167,8 +163,8 @@ const resumeProgram = Effect.gen(function* () {
   const { runId, signal } = yield* Effect.promise(async () => {
     let runId: RunId | undefined;
     for await (const line of createInterface({ input: child.stdout })) {
-      if (line.startsWith('started '))
-        runId = Schema.decodeUnknownSync(RunIdSchema)(line.slice(8));
+      const id = line.replace('started ', '');
+      if (isRunId(id)) runId = id;
       if (line === 'committed' && runId !== undefined) {
         child.kill('SIGKILL');
         return { runId, signal: await exited };

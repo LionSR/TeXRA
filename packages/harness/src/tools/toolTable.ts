@@ -2,8 +2,8 @@
  * The plugin table: the plugin list an entry passes to `processLayer`, with
  * the native plugins this process loaded (`withNatives`), by plugin id, and each
  * tool by name. What a plugin contributes to the tool catalog is read off
- * its value. The `ToolRegistry` service holds the listed plugins until a
- * launch or step reads its table from `@tools/liveTools`. This module
+ * its value. The `ToolRegistry` service holds the listed plugins outside a
+ * run, and in one the table its launch read (`SessionTools.table`). This module
  * imports no tool or plugin layer, so a reader of the tag loads none of them.
  */
 // Third-party imports
@@ -22,16 +22,16 @@ import {
 
 // Local imports
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import type { AppSignals } from '@platform/appSignals';
-import type { AppState } from '@platform/interfaces';
+import type { PluginToolServices } from '@tools/toolServices';
+import type { AppSignals } from '@shared/appSignals';
 import type { PluginContext } from '@platform/processRuntime';
-import { SessionRoots } from '@platform/rootedFs';
 import { readDisabledTools } from '@shared/state/disabledTools';
-import type {
-  ConfigProvider,
-  StateReadFailed,
-  StateWriteFailed,
+import {
+  AppState,
+  type ConfigProvider,
+  type StateReadFailed,
+  type StateStore,
+  type StateWriteFailed,
 } from '@shared/config/settings';
 import {
   type externalAgentOf,
@@ -40,6 +40,7 @@ import {
   RUN_TOOLS_PLUGIN,
   type FactName,
 } from '@shared/schemas';
+import { programHeader } from '@common/plugins/pluginPrograms';
 import type { FactKind, FactKinds, Plugin } from '@tools/plugins';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -67,8 +68,8 @@ export interface ToolCatalogShape {
     plugin: string,
     enabled: boolean,
   ) => Effect.Effect<void, StateReadFailed | StateWriteFailed>;
-  /** The plugin ids switched off in the global state store now; none while
-   *  no switch was written. */
+  /** The plugins switched off in the global state store now
+   *  ({@link switchedOff}); none while no switch was written. */
   readonly disabled: Effect.Effect<ReadonlySet<string>, StateReadFailed>;
 }
 
@@ -125,9 +126,10 @@ export class PluginHold extends Context.Service<
 >()('@texra-ai/worldline/tools/PluginHold') {}
 
 /**
- * A plugin's section of each request's system text, rendered from the tool
- * names the request's step offers and its workspace configuration ('' for
- * none).
+ * A plugin's section of each request's system text. Return a string
+ * synchronously, or `''` for no section. Each callback gets its own copy
+ * of the offered names. A throw or a non-string result fails the step
+ * before the run records the offer.
  */
 export type PromptSection = (ctx: {
   readonly offered: readonly string[];
@@ -137,9 +139,9 @@ export type PromptSection = (ctx: {
 }) => string;
 
 /**
- * One of a plugin's script modules that a person or a model starts by name
- * (`Plugin.programs`): the module's default export is
- * `async (args, launch) => result`, and a run opened on it
+ * One of a plugin's script modules that a person or a model starts by name,
+ * as the module's header declares it ({@link Plugin.scriptModules}): its
+ * default export is `async (args, launch) => result`, and a run opened on it
  * (`AgentConfig.script` of kind `program`) is a script run that imports the
  * module and calls that export with the launch's `args` and
  * `{ instruction, inputFiles, contextFiles, mediaFiles }`; what it returns
@@ -149,6 +151,8 @@ export type PromptSection = (ctx: {
  * approval, and its prompts and files pass as written.
  */
 export interface Program {
+  /** The id of the plugin whose module it is. */
+  readonly plugin: string;
   /** One line: what the program does and the `args` it reads. The script
    *  tool's description lists it. */
   readonly description: string;
@@ -166,7 +170,7 @@ export interface ToolTable {
   /** The tool registered under `name` in any plugin, typed as plugins
    *  declare their tools (`Plugin.tools`). */
   readonly get: (name: string) => ITool<Error, PluginToolServices> | undefined;
-  /** The programs the plugins register, by name (`Plugin.programs`). */
+  /** The programs the plugins' script modules declare, by name. */
   readonly programs: ReadonlyMap<string, Program>;
   /** The row kinds the plugins own, by `plugin/kind`
    *  (`Plugin.factKinds`): what a store opened in this process reads. A native plugin owns none. */
@@ -188,6 +192,21 @@ export interface NativePlugin {
   readonly digest: string;
 }
 
+/** The ids of the plugins switched off in `store` now. A stored id counts
+ *  only while its plugin declares a switch (`toggle`): one left from a
+ *  switch that is gone, or of no plugin here, switches nothing. */
+export const switchedOff = (
+  { entries }: Pick<ToolTable, 'entries'>,
+  store: StateStore,
+): Effect.Effect<ReadonlySet<string>, StateReadFailed> =>
+  Effect.map(
+    readDisabledTools(store),
+    (stored) =>
+      new Set(
+        [...stored].filter((id) => entries.get(id)?.toggle !== undefined),
+      ),
+  );
+
 /** Only listed plugins can run external agents. Check the same owner and
  *  switch for a launch, a resume and a model change without opening a
  *  tool step. An existing task stays with the plugin it started on. */
@@ -195,24 +214,38 @@ export const registeredAgent = Effect.fn('registeredAgent')(function* ({
   plugin,
   name,
 }: ReturnType<typeof externalAgentOf>) {
-  const { globalState } = yield* SessionRoots;
-  for (const owner of (yield* ToolRegistry).entries.values()) {
+  const table = yield* ToolRegistry;
+  for (const owner of table.entries.values()) {
     if (plugin !== undefined && owner.id !== plugin) continue;
     const agents = owner.externalAgents;
     const agent =
       agents && Object.hasOwn(agents, name) ? agents[name] : undefined;
     if (agent === undefined) continue;
-    const enabled =
-      owner.toggle === undefined ||
-      !(yield* readDisabledTools(globalState)).has(owner.id);
-    return { owner, agent, enabled };
+    const off = yield* switchedOff(table, yield* AppState);
+    return { owner, agent, enabled: !off.has(owner.id) };
   }
   return undefined;
 });
 
-/** The probe of a switched plugin that names none: it needs nothing. */
-const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
-  check: () => Effect.succeed({ available: true }),
+/** The programs among `plugin`'s script modules, by name: those that begin
+ *  with a program file's header (`@common/plugins/pluginPrograms`), so a
+ *  program is declared one way whoever carries it. Fails on a wrong one. */
+export const programsOf = (
+  plugin: Pick<Plugin, 'id' | 'scriptModules'>,
+): Result.Result<ReadonlyMap<string, Program>, string> => {
+  const programs = new Map<string, Program>();
+  for (const [name, source] of Object.entries(plugin.scriptModules ?? {})) {
+    const header = programHeader(source);
+    if (Result.isFailure(header))
+      return Result.fail(
+        `the program header of script module ${name} of plugin ${plugin.id} is wrong: ${header.failure}.`,
+      );
+    if (header.success !== undefined) {
+      const { description, names: tools } = header.success;
+      programs.set(name, { plugin: plugin.id, description, tools });
+    }
+  }
+  return Result.succeed(programs);
 };
 
 /**
@@ -222,9 +255,8 @@ const NEEDS_NOTHING: NonNullable<Plugin['availability']> = {
  * its installed plugin's, checked where it is loaded. Over both: a
  * repeated plugin id, tool name, external agent name or script module name,
  * an empty agent name, an agent or script module named with a colon,
- * a program that is not one of its plugin's script
- * modules, a row kind of another plugin's id or one already contributed,
- * or a plugin another `requires` that is missing.
+ * a script module whose program header is wrong, a row kind a plugin
+ * contributes twice, or a plugin another `requires` that is missing.
  */
 const tableOf = (
   listed: readonly Plugin[],
@@ -272,12 +304,7 @@ const tableOf = (
       );
     if (entries.has(plugin.id))
       return Result.fail(`plugin ${plugin.id} is listed twice.`);
-    entries.set(
-      plugin.id,
-      plugin.toggle !== undefined && plugin.availability === undefined
-        ? { ...plugin, availability: NEEDS_NOTHING }
-        : plugin,
-    );
+    entries.set(plugin.id, plugin);
     for (const tool of plugin.tools ?? []) {
       const { name } = tool.definition;
       if (byName.has(name))
@@ -307,21 +334,18 @@ const tableOf = (
   // A program is started by its module's name, which the check above keeps
   // unique across the table.
   const programs = new Map<string, Program>();
-  for (const { id, programs: own = {}, scriptModules = {} } of plugins)
-    for (const [name, program] of Object.entries(own)) {
-      if (!Object.hasOwn(scriptModules, name))
-        return Result.fail(
-          `program ${name} of plugin ${id} is not one of its modules.`,
-        );
-      programs.set(name, program);
-    }
+  for (const plugin of plugins) {
+    const own = programsOf(plugin);
+    if (Result.isFailure(own)) return Result.fail(own.failure);
+    for (const [name, program] of own.success) programs.set(name, program);
+  }
   const factKinds = new Map<FactName, FactKind>();
   for (const { id, factKinds: own = [] } of plugins)
     for (const factKind of own) {
-      const name = factName(factKind);
-      if (factKind.plugin !== id || factKinds.has(name))
+      const name = factName({ plugin: id, kind: factKind.kind });
+      if (factKinds.has(name))
         return Result.fail(
-          `plugin ${id} contributes the row kind ${name}, which is not its own or is contributed twice.`,
+          `plugin ${id} contributes the row kind ${name} twice.`,
         );
       factKinds.set(name, factKind);
     }
@@ -392,8 +416,8 @@ export const withNatives = (
   return { table, withheld };
 };
 
-/** The listed plugin table. A launch or step that loads tools provides
- *  its own table including the native plugins this process loaded. */
+/** The listed plugin table. A run's launch provides the one with the native
+ *  plugins this process loaded, for the whole run. */
 export class ToolRegistry extends Context.Service<ToolRegistry, ToolTable>()(
   '@texra-ai/worldline/tools/ToolRegistry',
 ) {}

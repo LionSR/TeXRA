@@ -9,8 +9,8 @@ diff under `packages/cli/`, also load the **texra-cli** skill.
 
 - `vscode.workspace.getConfiguration`, `workspace.fs`, `secrets` or
   `window.show*Message` outside the extension's host files. Configuration is the
-  `ConfigProvider` on the caller's `WorkspaceRoots`, files are the rooted
-  `WorkspaceFs` / `StorageFs`, secrets are the `Secrets` service.
+  `ConfigProvider` on the caller's `WorkspaceRoots`, files are Effect's
+  `FileSystem` on absolute paths, secrets are the `Secrets` service.
 - `process.env`, `os.homedir()`, raw `fs/promises` or `child_process.exec` in
   agnostic code. Processes run through `executeCommand`
   (`@utils/system/execUtils`).
@@ -41,8 +41,9 @@ diff under `packages/cli/`, also load the **texra-cli** skill.
 
 - A setting read by key instead of its row, or a write a settings UI can reach
   that skips `applyStateSettingUpdate`.
-- `path.join(root, input)` on input a model or user controls. The rooted view
-  refuses an escape; workspace contents are untrusted.
+- `path.join(root, input)` on input a model or user controls. A tool's path goes
+  through `resolveToolPath` and an editor's through `workspaceFileRequest.ts`,
+  which follow links too; workspace contents are untrusted.
 - A shell command built from strings instead of an argument array.
 
 ## 5. Webviews
@@ -65,32 +66,19 @@ diff under `packages/cli/`, also load the **texra-cli** skill.
 
 ## 13. Abstraction cost
 
-For any PR that adds a port, facade or strategy, or is titled `refactor:`,
-`simplify:`, `consolidate`, `dedupe` or `extract`:
+- A port, facade or strategy that leaves in place what it replaces.
+- An extraction with a single caller. Grep the count.
+- A reduction that grows the code without deleting an old path, serving a second
+  caller or buying type safety the rules require.
+- A shim or dual write, or the next stage of a migration, while the deletion it
+  owes is not open.
 
-- **Build implies delete, in the same PR.**
-- **No next stage of a migration** while the last stage's deletion is open.
-- **A reduction that grows the code needs a reason**: it deletes an old path,
-  serves two or more callers, or buys type safety the rules require. The body
-  states the net line count.
-- **No single-caller extraction.** Grep the count.
+## 14. Deletions and scope
 
-## 14. Fewer elements
-
-Correctness and security fixes are not exempt.
-
-- **R1.** A shim or dual write merges only if the PR that deletes it is already
-  open and cited.
-- **R5.** No reformatting of files the PR does not functionally touch, and no
-  file split without element accounting.
-- **R6.** The body reports files, exports and declarations added and deleted.
-- **R7.** A new test file only where the module has no suite, or for one named
-  scenario that crosses modules.
-- **R8.** A PR that deletes or re-routes an emit path or export states the
-  grepped consumer count for each. A missed live consumer breaks `main`
-  silently.
-- A PR of these kinds missing the `## Net elements (R6)` or
-  `## Consumer counts (R8)` section is rejected.
+- A deleted or re-routed export or emit path: grep its consumers yourself, by
+  name and as a string. A missed live one breaks `main` silently.
+- Reformatting of files the PR does not otherwise touch.
+- A new test file where the module already has a suite.
 
 ## 15. Fallbacks
 

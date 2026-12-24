@@ -103,7 +103,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
           string | undefined
         >({ capacity: 1, lookup: () => Effect.succeed(binary) });
         const [agent] = Object.values(codexCli.plugin.externalAgents);
-        assert(agent.quota);
+        assert(agent?.quota);
         const quota = agent.quota.pipe(
           Effect.provideService(CliBinaries, binaries),
           Effect.provideService(CodexThreads, () => Effect.undefined),

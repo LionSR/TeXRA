@@ -1,5 +1,6 @@
 // Third-party imports
 import '@awesome.me/webawesome/dist/components/checkbox/checkbox.js';
+import type WaCheckbox from '@awesome.me/webawesome/dist/components/checkbox/checkbox.js';
 import { Array as Arr, Struct } from 'effect';
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -14,9 +15,11 @@ import type {
   HostSnapshot,
 } from '@texra/shared/session/hostSnapshot';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { ageOf, formatRelativeTime } from '@ui/copy/format';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { HISTORY_SOURCE_NAMES } from '@ui/copy/onboarding';
 import { TexraSignalElement } from '@ui/litBase';
+import { TickerController } from '@ui/litControllers/TickerController';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
@@ -110,6 +113,8 @@ export class ProjectFinder extends TexraSignalElement {
   /** The found folders checked, by path. Unset until the user changes it:
    *  the suggested ones are then checked, or all when none is. */
   @state() private picked: ReadonlySet<string> | undefined;
+  /** The list's ages move on while it stays open. */
+  private readonly ticker = new TickerController(this, 30_000);
 
   private scan(): void {
     this.dispatchEvent(
@@ -171,13 +176,9 @@ export class ProjectFinder extends TexraSignalElement {
           .indeterminate=${live(
             picked.size > 0 && picked.size < projects.length,
           )}
-          @change=${(event: Event) => {
-            // cast: the listener is on the `wa-checkbox` this template
-            // renders.
+          @change=${({ currentTarget }: { currentTarget: WaCheckbox }) => {
             this.picked = new Set(
-              (event.target as HTMLInputElement).checked
-                ? projects.map(({ path }) => path)
-                : [],
+              currentTarget.checked ? projects.map(({ path }) => path) : [],
             );
           }}
         >
@@ -219,11 +220,13 @@ export class ProjectFinder extends TexraSignalElement {
             html`<li class="project">
               <wa-checkbox
                 .checked=${live(picked.has(project.path))}
-                @change=${(event: Event) => {
+                @change=${({
+                  currentTarget,
+                }: {
+                  currentTarget: WaCheckbox;
+                }) => {
                   const next = new Set(picked);
-                  // cast: the listener is on this `wa-checkbox`.
-                  if ((event.target as HTMLInputElement).checked)
-                    next.add(project.path);
+                  if (currentTarget.checked) next.add(project.path);
                   else next.delete(project.path);
                   this.picked = next;
                 }}
@@ -234,7 +237,9 @@ export class ProjectFinder extends TexraSignalElement {
                   ${joinFacts([
                     project.sessions > 0 &&
                       formatResultCount(project.sessions, 'session'),
-                    project.lastActive,
+                    formatRelativeTime(
+                      ageOf(project.lastActiveMs, this.ticker.now),
+                    ),
                   ])}</span
                 >
                 <span class="project-path"><bdi>${project.path}</bdi></span>

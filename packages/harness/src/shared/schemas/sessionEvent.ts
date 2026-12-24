@@ -13,10 +13,6 @@
  * display rows and the run's private records land on the same aggregate, and
  * whether a row reaches a renderer is a property of its type
  * (`isDisplayRow`), not of a second aggregate.
- *
- * Layering: this module lives under `packages/harness/src/shared/schemas` so
- * the view update and the transport stay free of `@agent/*`. Nothing checks
- * that edge; `shared/` imports no `@agent/*` module by convention.
  */
 import { absurd, Schema, Struct, Tuple } from 'effect';
 
@@ -266,8 +262,9 @@ const DisplayRowDraftSchema = Schema.Union([
    *  activation's result and all unread messages. Only later user input
    *  can wake the run until the next activation. */
   durable('followup.paused', {}),
-  /** The messages the agent expects the person may send next, likeliest
-   *  first: a composer offers them, and nothing reads them as input. They
+  /** The next steps the agent offers the person, each a message to send, the
+   *  one it recommends first: a composer lists them, and nothing reads them as
+   *  input until one is sent. They
    *  answer the turn before them, so the run's next input or step ends them.
    *  `usage` is the priced request that wrote them, part of the run's spend;
    *  absent when none was priced. A request that gave none is an empty list. */

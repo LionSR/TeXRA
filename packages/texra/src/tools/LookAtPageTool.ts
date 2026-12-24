@@ -59,7 +59,7 @@ export const LookAtPageTool = defineTool({
   // The page's code runs here and may read the project's files.
   requiresApproval: true,
   description:
-    'Look at an HTML page of the project as the user’s window draws it in a reply. Returns its picture, its errors and its console. It draws a fresh copy the user does not see, or looks at theirs with `open`. The picture shows a scrolled box from its top.',
+    'Look at an HTML page of the project as the user’s window draws it in a reply. Returns its picture, its errors and its console. It draws a fresh copy the user does not see, or looks at theirs with `open`. The picture shows a scrolled <textarea> from its top.',
   schema: LookAtPageInputSchema,
   execute: Effect.fn('LookAtPageTool.call')(function* (input) {
     const { env } = yield* ToolContext;

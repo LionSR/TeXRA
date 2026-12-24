@@ -19,7 +19,7 @@ answers, is at
 - **A wake holds its project.** The service keeps a project open while a run waits
   with input queued (`packages/texra/src/controllers/server/serve.ts`), and a wake
   not yet due when its process stopped is waited for again at the next open
-  (`continueWakeHolders`,
+  (`continueWaiting`,
   `packages/texra/src/controllers/session/openProjectSession.ts`).
 - **Compaction keeps the newest messages and earlier summaries**
   (`rangeOf`, `packages/harness/src/agent/runtime/run/compaction.ts`).

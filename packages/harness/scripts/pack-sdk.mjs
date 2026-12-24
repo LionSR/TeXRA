@@ -1,7 +1,8 @@
 // Packs `@texra-ai/llm` and `@texra-ai/worldline` as they are published.
 // pnpm packs: only it applies `publishConfig.exports` and resolves the
 // `workspace:` and `catalog:` specifiers. Each pack runs its package's
-// `prepack`, which builds what it publishes.
+// `prepack`, which builds what it publishes; the API reference both ship is
+// written first.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +12,11 @@ const packageRoot = join(import.meta.dirname, '..');
 /** Pack both into `directory` as `llm.tgz` and `harness.tgz`; a pack that
  *  fails, or leaves a specifier unresolved, throws. */
 export function packSdk(directory) {
+  execFileSync(
+    process.execPath,
+    [join(packageRoot, '../../scripts/api-reference.mjs')],
+    { stdio: 'inherit' },
+  );
   for (const [name, file] of [
     ['@texra-ai/llm', 'llm.tgz'],
     ['@texra-ai/worldline', 'harness.tgz'],

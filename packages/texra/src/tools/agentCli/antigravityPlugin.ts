@@ -21,7 +21,6 @@ import {
   type InstallCommands,
 } from './availabilityProbes';
 import { antigravityAccountLine } from './cliAccounts';
-import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
 const INSTALL: InstallCommands = {
@@ -38,19 +37,16 @@ export const antigravity = texraPlugin({
     // What the CLI last said of its account's quota, kept while the plugin
     // is on.
     processLayer: AntigravityQuota.layer,
-    availability: {
-      check: () =>
-        Effect.gen(function* () {
-          const binary = yield* findAntigravityBinary;
-          if (binary === undefined)
-            return {
-              available: false,
-              statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${preferredInstallCommand(INSTALL)}`,
-            };
-          const account = yield* antigravityAccountLine(binary);
-          return { available: true, statusDetail: account };
-        }),
-    },
+    availability: Effect.gen(function* () {
+      const binary = yield* findAntigravityBinary;
+      if (binary === undefined)
+        return {
+          available: false,
+          statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${yield* preferredInstallCommand(INSTALL)}`,
+        };
+      const account = yield* antigravityAccountLine(binary);
+      return { available: true, statusDetail: account };
+    }),
   }),
   icons: ANTIGRAVITY_ICONS,
   terminalOutput: [antigravityCli.tool.definition.name],
@@ -59,21 +55,18 @@ export const antigravity = texraPlugin({
     description:
       'Google Antigravity agent runtime, driven over the Agent Client Protocol. Runs on your own Google sign-in.',
     setup: {
-      // A getter, so the command for this platform is chosen when read.
-      get actions(): readonly ToolInstallAction[] {
-        return [
-          {
-            kind: 'guide',
-            text:
-              'Install the Antigravity CLI:\n\n' +
-              `${installCommandLines(INSTALL)}\n\n` +
-              'Then run `agy` once and sign in with your Google account.',
-          },
-          { kind: 'install', command: preferredInstallCommand(INSTALL) },
-          { kind: 'auth', command: 'agy' },
-          { kind: 'url', url: 'https://antigravity.google' },
-        ];
-      },
+      actions: [
+        {
+          kind: 'guide',
+          text:
+            'Install the Antigravity CLI:\n\n' +
+            `${installCommandLines(INSTALL)}\n\n` +
+            'Then run `agy` once and sign in with your Google account.',
+        },
+        { kind: 'install', commands: INSTALL },
+        { kind: 'auth', command: 'agy' },
+        { kind: 'url', url: 'https://antigravity.google' },
+      ],
       configNotes: 'Requires the `agy` binary on the search path.',
     },
   },

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-import { Effect, Layer } from 'effect';
+import { Array as Arr, Effect, Layer } from 'effect';
 
 import type { RunId } from '@texra-ai/worldline/schemas';
 import type { Database } from '../../../../scripts/fixtures/sessionDatabase';
@@ -67,20 +67,19 @@ function inEventDatabase<A, E>(
     // @effect-diagnostics-next-line missingEffectContext:off
     operation.pipe(
       Effect.provide(
-        fixture.databaseLayer('persistent').pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              Layer.succeed(fixture.SessionWorkspace)({
-                storage: storagePath,
-              }),
-              fixture.nodePlatformServices,
-              fixture.appNamespaceLayer,
-              Layer.succeed(fixture.ToolRegistry)(
-                fixture.toolTable(fixture.harnessBuiltins),
+        fixture
+          .databaseLayer('persistent', storagePath)
+          .pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                fixture.nodePlatformServices,
+                fixture.appNamespaceLayer,
+                Layer.succeed(fixture.ToolRegistry)(
+                  fixture.toolTable(fixture.harnessBuiltins),
+                ),
               ),
             ),
           ),
-        ),
       ),
     ),
   );
@@ -222,7 +221,7 @@ async function writeCanonicalRunFixtures(
           },
         ]);
       }
-      const [check] = yield* database.aggregateState([CHECK]);
+      const check = Arr.getUnsafe(yield* database.aggregateState([CHECK]), 0);
       yield* database.appendAll([
         // A script that only ran Bash stays in history, not Activity.
         {
@@ -460,7 +459,7 @@ test('Activity separates outputs from sources and opens the selected file', asyn
     ['write_file', 'report.pdf'],
     ['write_file', 'appendix.pdf'],
     ['write_file', 'failed.tex'],
-  ];
+  ] as const;
   await inEventDatabase(
     fixture,
     storagePath,

@@ -9,6 +9,7 @@ import {
   isHeld,
   isInterrupted,
   runStatusKey,
+  type RequestKind,
   type RunStatusKey,
   type RunView,
   type Stage,
@@ -52,6 +53,13 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   completed: Object.freeze({ word: 'Completed', tone: 'success' }),
   cancelled: Object.freeze({ word: 'Stopped', tone: 'neutral' }),
   failed: Object.freeze({ word: 'Failed', tone: 'danger' }),
+  // Not a failure of the task: the plan's reset, or another way to pay,
+  // lets it go on.
+  limited: Object.freeze({
+    word: 'Usage limit',
+    tone: 'warning',
+    glyph: 'clock',
+  }),
   interrupted: Object.freeze({ word: 'Interrupted', tone: 'warning' }),
   // A question, not a warning: nothing went wrong, the run asks the person.
   waitingOnUser: Object.freeze({
@@ -164,7 +172,6 @@ export const COMPACTION_ACTIVITY_TONE: Readonly<
   running: 'running',
   completed: 'success',
   failed: 'danger',
-  cancelled: 'neutral',
   skipped: 'neutral',
   interrupted: 'warning',
 });
@@ -182,6 +189,15 @@ export function runStatusLabel(key: RunStatusKey): string {
 /** How waiting on the user is painted, for a row that reads so without
  *  being the waiting run (a call or a parent a request waits under). */
 export const WAITING_ON_USER = RUN_STATUS.waitingOnUser;
+
+/** What the requests waiting on the user are, as a count or a row's clock
+ *  names them: approvals, questions, or both (`request`). */
+export function waitingRequestNoun(kinds: readonly RequestKind[]): string {
+  if (!kinds.includes('userQuestion')) return 'approval';
+  return kinds.every((kind) => kind === 'userQuestion')
+    ? 'question'
+    : 'request';
+}
 
 /** A run's news as a notification says it, in the status's word:
  *  `Draft review: Waiting for input.` Every host that announces a run reads

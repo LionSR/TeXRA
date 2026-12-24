@@ -9,8 +9,7 @@ import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   installCommandLines,
-  preferredInstallCommand,
-  probeSdkBinary,
+  probeCliBinary,
   type InstallCommands,
 } from './availabilityProbes';
 import {
@@ -20,12 +19,8 @@ import {
   claudeCodeCli,
 } from './claudeAgent';
 import { claudeAccountLine } from './cliAccounts';
-import {
-  findClaudeBinaryPath,
-  importClaudeAgentSdk,
-} from './claudeAgentImport';
-import { CliBinaries, cliBinariesLayer } from './vendorPackages';
-import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
+import { findClaudeBinaryPath } from './claudeAgentImport';
+import { CliBinaries } from './vendorPackages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
 /** A global npm install leaves Windows only shims TeXRA cannot spawn, so
@@ -44,18 +39,13 @@ export const claudeAgent = texraPlugin({
     id: 'claude-code',
     // The binary found and what the CLI said of its account's quota, kept
     // while the plugin is on.
-    processLayer: Layer.merge(cliBinariesLayer, ClaudeAccountLimits.layer),
-    availability: {
-      check: () =>
-        probeSdkBinary({
-          importSdk: importClaudeAgentSdk,
-          findBinary: findClaudeBinaryPath,
-          importFailedLabel: 'Claude Code SDK import failed',
-          binaryLabel: 'Claude Code SDK loaded but native `claude` binary',
-          install: CLAUDE_CODE_INSTALL,
-          accountLine: claudeAccountLine,
-        }),
-    },
+    processLayer: Layer.merge(CliBinaries.layer, ClaudeAccountLimits.layer),
+    availability: probeCliBinary({
+      findBinary: findClaudeBinaryPath,
+      binaryLabel: "Claude Code's native `claude` binary",
+      install: CLAUDE_CODE_INSTALL,
+      accountLine: claudeAccountLine,
+    }),
   }),
   icons: { [claudeCodeCli.tool.definition.name]: 'robot' },
   dashboard: {
@@ -63,30 +53,25 @@ export const claudeAgent = texraPlugin({
     description:
       'Claude Code agent runtime for delegating code exploration, editing, and shell tasks.',
     setup: {
-      get actions(): readonly ToolInstallAction[] {
-        return [
-          {
-            kind: 'guide',
-            text:
-              'Install the Claude Code CLI (choose one):\n\n' +
-              `${installCommandLines(CLAUDE_CODE_INSTALL)}\n\n` +
-              'Or use the native installer from https://claude.com/code (recommended).\n' +
-              'See: https://code.claude.com/docs/en/setup\n\n' +
-              'Authentication (choose one):\n' +
-              '  • Store an Anthropic API key in TeXRA, or set ANTHROPIC_API_KEY\n' +
-              '  • claude login         : OAuth sign-in (Pro/Max subscription, recommended)\n' +
-              '  • claude setup-token   : long-lived OAuth token (CLAUDE_CODE_OAUTH_TOKEN)\n' +
-              '  • ANTHROPIC_API_KEY    : environment variable with Console API key',
-          },
-          {
-            kind: 'install',
-            command: preferredInstallCommand(CLAUDE_CODE_INSTALL),
-          },
-          { kind: 'auth', command: 'claude login' },
-          { kind: 'url', url: 'https://code.claude.com/docs/en/setup' },
-        ];
-      },
-      configNotes: 'Requires the native `claude` binary.',
+      actions: [
+        {
+          kind: 'guide',
+          text:
+            'Install the Claude Code CLI (choose one):\n\n' +
+            `${installCommandLines(CLAUDE_CODE_INSTALL)}\n\n` +
+            'Or use the native installer from https://claude.com/code (recommended).\n' +
+            'See: https://code.claude.com/docs/en/setup\n\n' +
+            'Authentication (choose one):\n' +
+            '  • Store an Anthropic API key in TeXRA, or set ANTHROPIC_API_KEY\n' +
+            '  • claude auth login    : OAuth sign-in (Pro/Max subscription, recommended)\n' +
+            '  • claude setup-token   : long-lived OAuth token (CLAUDE_CODE_OAUTH_TOKEN)\n' +
+            '  • ANTHROPIC_API_KEY    : environment variable with Console API key',
+        },
+        { kind: 'install', commands: CLAUDE_CODE_INSTALL },
+        { kind: 'auth', command: 'claude auth login' },
+        { kind: 'url', url: 'https://code.claude.com/docs/en/setup' },
+      ],
+      configNotes: 'Requires the native `claude` binary, 2.1.326 or later.',
     },
   },
 });

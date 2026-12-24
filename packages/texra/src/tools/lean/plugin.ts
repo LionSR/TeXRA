@@ -15,7 +15,7 @@ import { LeanLanguageServices } from './leanLanguageServices';
 import { isLeanServerActive, summarizeLeanServers } from './leanServerInfo';
 import { LeanLoogleTool } from './LoogleTool';
 import { LEAN4_EXTENSION_ID } from './leanTypes';
-import { LEAN_MODULES, LEAN_PROGRAMS } from './programs';
+import { LEAN_MODULES } from './programs';
 import {
   LeanDiagnosticsTool,
   LeanFileTool,
@@ -43,37 +43,32 @@ export const lean4: TexraPlugin = texraPlugin({
       LeanLoogleTool,
     ],
     scriptModules: LEAN_MODULES,
-    programs: LEAN_PROGRAMS,
-    availability: {
-      check: Effect.fn('lean4.availability')(function* () {
-        // A probe reads the plugin's servers while its layer is up; it never
-        // brings that layer up itself.
-        const lean = yield* Effect.serviceOption(LeanLanguageServices);
-        const servers = Option.isSome(lean)
-          ? yield* lean.value.listServers
-          : [];
-        const available = (yield* findCommand('lake')) !== null;
-        const activeCount = servers.filter(isLeanServerActive).length;
-        // A missing `lake` reads as every unavailable plugin does
-        // (`toolDependencyStatusLabel`); a ready one names its servers.
-        const statusLabel =
-          available && activeCount > 0
-            ? `${formatResultCount(activeCount, 'server')} active`
-            : undefined;
-        const lines = [
-          available
-            ? '`lake` found on PATH: each Lake project gets its own Lean language server.'
-            : 'No `lake` binary was detected. Install elan and make sure `lake` is on PATH to enable Lean tools.',
-          '',
-          summarizeLeanServers(servers, yield* Clock.currentTimeMillis),
-        ];
-        return {
-          available,
-          statusLabel,
-          statusDetail: lines.join('\n'),
-        };
-      }),
-    },
+    availability: Effect.gen(function* () {
+      // A probe reads the plugin's servers while its layer is up; it never
+      // brings that layer up itself.
+      const lean = yield* Effect.serviceOption(LeanLanguageServices);
+      const servers = Option.isSome(lean) ? yield* lean.value.listServers : [];
+      const available = (yield* findCommand('lake')) !== null;
+      const activeCount = servers.filter(isLeanServerActive).length;
+      // A missing `lake` reads as every unavailable plugin does
+      // (`toolDependencyStatusLabel`); a ready one names its servers.
+      const statusLabel =
+        available && activeCount > 0
+          ? `${formatResultCount(activeCount, 'server')} active`
+          : undefined;
+      const lines = [
+        available
+          ? '`lake` found on PATH: each Lake project gets its own Lean language server.'
+          : 'No `lake` binary was detected. Install elan and make sure `lake` is on PATH to enable Lean tools.',
+        '',
+        summarizeLeanServers(servers, yield* Clock.currentTimeMillis),
+      ];
+      return {
+        available,
+        statusLabel,
+        statusDetail: lines.join('\n'),
+      };
+    }),
     processLayer: directLeanLanguageServices,
   }),
   icons: {

@@ -21,7 +21,7 @@ const resolveModel = (fallbackReason: RunModelDecisionReason) =>
       .pipe(Effect.orDie);
     return yield* selectCliRunnableModel(
       [{ model: MISSING_KEY_MODEL, reason: fallbackReason }],
-      { stores: host.roots },
+      { config: host.roots.config },
     );
   });
 

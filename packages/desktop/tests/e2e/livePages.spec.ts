@@ -48,6 +48,7 @@ const answer = (web: string) => `The period grows with the length.
 <output id="period"></output> <tex-math>T = 2\\pi\\sqrt{\\ell/g}</tex-math>
 <button id="use">Use this length</button>
 <p id="walls"></p>
+<a href="#walls">See what it reached</a>
 <script>
   const show = () => {
     period.textContent = (2 * Math.PI * Math.sqrt(length.value / 9.81)).toFixed(2) + ' s';
@@ -166,6 +167,9 @@ test('draws the pages of an answer, which read the project and answer back', asy
   await expect(inline.locator('#walls')).toHaveText('reached: nothing');
   await inline.locator('#length').fill('9');
   await expect(inline.locator('#period')).toHaveText('6.02 s');
+  // A link to a part of the page stays in it.
+  await inline.getByRole('link', { name: 'See what' }).press('Enter');
+  await expect(inline.locator('#walls:target')).toBeVisible();
 
   // What a page says on its own is dropped; what a person asks for is drafted.
   const message = page.locator(
@@ -203,6 +207,27 @@ test('draws the pages of an answer, which read the project and answer back', asy
     .poll(() => JSON.parse(readFileSync(join(bin, 'prompt.json'), 'utf8')))
     .toContainEqual({ type: 'text', text: sent });
   await expect(page.locator('user-message').last()).toContainText(sent);
+
+  // A page that sends its own frame to a PDF on a server reaches nothing.
+  const pdfs = await launched.app.evaluateHandle(({ session }) => {
+    const asked: string[] = [];
+    session.defaultSession.webRequest.onBeforeRequest(
+      { urls: ['texra://pdf/*', 'file:///*'] },
+      ({ url }, callback) => {
+        asked.push(url);
+        callback({});
+      },
+    );
+    return asked;
+  });
+  await file
+    .frameLocator('iframe')
+    .locator('#plot')
+    .evaluate(() => {
+      location.href = 'texra://pdf/server.test/text.pdf';
+    });
+  await setTimeout(500);
+  expect(await pdfs.jsonValue()).toEqual([]);
 
   // No content policy covers WebRTC, and a frame of the page's own has it. The
   // browser ends the pages' process, which Playwright takes for the app's.

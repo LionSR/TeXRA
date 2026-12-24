@@ -1,5 +1,5 @@
 /**
- * Per-workspace roots: the four host services whose value depends on which
+ * Per-workspace roots: the host services whose value depends on which
  * project (workspace folder) a piece of code is working on. They are the
  * owning session's (`SessionRoots`) rather than a process-wide object,
  * so one process can hold many sessions, each rooted in its own folder.
@@ -10,10 +10,12 @@
  * holder: `SessionHandleInit.roots` is required, so every session is opened over roots its composition root named, and this
  * module declares the record without holding one.
  */
-import type { ConfigProvider, StateStore } from '@shared/config/settings';
+import { Context } from 'effect';
 
-/** One workspace's host services: its folder, storage, configuration and
- *  state stores, as the session opened over it holds them. */
+import type { ConfigProvider } from '@shared/config/settings';
+
+/** One workspace's host services: its folder, storage and configuration, as
+ *  the session opened over it holds them. */
 export interface WorkspaceRoots {
   /** Canonical physical workspace root, or undefined when no folder is open. */
   readonly workspace: string | undefined;
@@ -34,22 +36,14 @@ export interface WorkspaceRoots {
    * carrier.
    */
   readonly globalStorage: string;
-  /** Workspace-scoped configuration (project `.texra/config.json` plus global). */
+  /** The settings as this workspace reads them: its project file, this
+   *  user's private file for it, and the user's global file. */
   readonly config: ConfigProvider;
-  /** Workspace-scoped key-value state. */
-  readonly workspaceState: StateStore;
-  /**
-   * Settings shared by every checkout of this workspace's git repository
-   * (the catalog's `repoState` slot), in the global database.
-   */
-  readonly repoState: StateStore;
-  /**
-   * Process-wide application state: one of the slots the settings catalog
-   * resolves a row against (`config`, `workspaceState`, `repoState`,
-   * `globalState`).
-   * Process-wide by construction like {@link globalStorage}, and carried here
-   * rather than as a process-wide value so a caller that has resolved its roots holds
-   * every slot. Inside Effect the owner is the `AppState` service.
-   */
-  readonly globalState: StateStore;
 }
+
+/** The roots of the session the caller runs in: provided once by the session
+ *  layer, read by its runs, requests and host commands. */
+export class SessionRoots extends Context.Service<
+  SessionRoots,
+  WorkspaceRoots
+>()('@texra-ai/worldline/session/SessionRoots') {}

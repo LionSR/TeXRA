@@ -62,7 +62,6 @@ import {
 } from '@texra/shared/session/hostSnapshot';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { TexraPlugin } from '@texra/tools/registry';
-import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import {
   listedTargetType,
@@ -144,7 +143,7 @@ interface HostSnapshotSourceOptions {
    * and its folder's name). Its project folder (`workspace`) is where
    * the launcher's input files are read from and whose `.env` the
    * credential check reads; `undefined` for a session with no folder open,
-   * which is never a repository. Its setting slots answer the model
+   * which is never a repository. Its settings answer the model
    * catalog's availability read (the routing switches and the two "prefer
    * my subscription" preferences), so a host with several open projects in
    * one process answers for the project this source belongs to.
@@ -215,9 +214,10 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const appState = yield* AppState;
     const project = options.project ?? projectDisplayOf(root);
     const catalog = yield* ToolCatalog;
-    const listed = (yield* ToolRegistry).entries;
     // Past calls keep their icons even when their plugins are off.
-    const plugins: readonly TexraPlugin[] = [...listed.values()];
+    const plugins: readonly TexraPlugin[] = [
+      ...(yield* ToolRegistry).entries.values(),
+    ];
     const tools: HostSnapshot['tools'] = {
       icons: Object.fromEntries(
         plugins.flatMap((plugin) => Object.entries(plugin.icons ?? {})),
@@ -278,10 +278,8 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
      *  a new array, which is not a change. */
     const write = (patch: Partial<Inputs>) =>
       SubscriptionRef.updateSome(inputs, (current) =>
-        Object.entries(patch).some(
-          // cast: `Object.entries` widens keys to string; `patch` is a
-          // `Partial<Inputs>`, so each key is one of `Inputs`.
-          ([key, value]) => !Equal.equals(current[key as keyof Inputs], value),
+        Struct.keys(patch).some(
+          (key) => !Equal.equals(current[key], patch[key]),
         )
           ? Option.some({ ...current, ...patch })
           : Option.none(),
@@ -345,10 +343,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         const quotas = yield* PlanQuotas;
         const planUsage = yield* Effect.forEach(
           plans,
-          (plan) =>
-            Effect.map(quotas.read(plan, roots), (quota) =>
-              planUsageOf(plan, quota),
-            ),
+          (plan) => quotas.read(plan, roots.config),
           { concurrency: 'unbounded' },
         );
         yield* write({
@@ -368,7 +363,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const loadModels = yield* producer(
       'the models',
       Effect.gen(function* () {
-        const read = yield* modelOptionsFor(roots);
+        const read = yield* modelOptionsFor(roots.config);
         const setup = Effect.gen(function* () {
           const models = yield* readSetupModels(read);
           const launchModel = yield* setupLaunchModelOf(models);
@@ -722,15 +717,10 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
             const listModels = codingAgent(agent.name)?.listModels;
             if (!listModels) return yield* unavailable;
             // A switch can reach the store before this window sees it.
-            const off =
-              listed.get(agent.plugin)?.toggle === undefined
-                ? Effect.succeed(false)
-                : catalog.disabled.pipe(
-                    Effect.map((ids) => ids.has(agent.plugin)),
-                    Effect.mapError((cause) =>
-                      hostFailed('agentModels', cause),
-                    ),
-                  );
+            const off = catalog.disabled.pipe(
+              Effect.map((ids) => ids.has(agent.plugin)),
+              Effect.mapError((cause) => hostFailed('agentModels', cause)),
+            );
             if (yield* off) return yield* unavailable;
             const result = yield* Effect.match(listModels, {
               onSuccess: (models) => ({ models }),
@@ -755,7 +745,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           case 'refreshUsage':
             // A person's refresh drops the kept quotas, so each read asks.
             if (request.force)
-              yield* PlanQuotas.use((quotas) => quotas.invalidate());
+              yield* PlanQuotas.use((quotas) => quotas.invalidate);
             return yield* loadUsage;
           case 'dismissBanner':
             return yield* SubscriptionRef.updateSome(inputs, (s) =>

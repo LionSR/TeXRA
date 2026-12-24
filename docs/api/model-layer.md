@@ -59,7 +59,7 @@ program.pipe(
 );
 ```
 
-Every failure is a [`ModelError`](./llm/#modelerror). This package never retries by itself.
+Every failure is a [`ModelError`](./llm/#modelerror). This package leaves retries to you. It sends a turn again only when the provider turned it away before a model ran: once with a renewed subscription token, or with the whole conversation when Anthropic does not continue its stored thread.
 
 ## More
 

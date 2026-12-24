@@ -7,8 +7,7 @@
  * session store (`DatabaseOpenFailed`, `DatabaseReadFailed`,
  * `SessionOptionsConflict`: the `SessionOpenError` union in
  * `@shared/session/database`), for eight in the session lifecycle. The entry
- * exports other tagged errors too; `config/api-reports/harness.api.md` lists
- * the whole surface.
+ * exports other tagged errors too.
  *
  * Request failures are not defined here. A `session.request` answers with the
  * runtime's own `RequestError` union (`@shared/session/runtimeRequest`), the

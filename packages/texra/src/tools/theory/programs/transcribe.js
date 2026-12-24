@@ -3,6 +3,9 @@
  * its prompt, writes their content as a LaTeX file in the project with its
  * file tools.
  */
+export const description =
+  'Transcribe `mediaFiles` (handwriting, scans, or audio) into a new LaTeX file in the project. Defaults to `transcript.tex` unless the instruction specifies another filename.';
+export const uses = ['subagent'];
 
 const TRANSCRIBER = [
   'You turn attached media into LaTeX. Images of handwriting or scans are pages of one text, in the order given: you write their content in the notation and style of the context files. Recordings are one session, in the order given: you transcribe the spoken words with speakers and timestamps, a short opening summary and logical sections, and write spoken mathematics as LaTeX equations.',

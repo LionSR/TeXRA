@@ -1,15 +1,13 @@
 // Node imports
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdtempSync, realpathSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, Scope, Stream } from 'effect';
+import { Effect, type Scope } from 'effect';
 
 // Local imports
-import type { AppStateStore } from '@platform/interfaces';
 import { MemoryConfigProvider } from '@platform/defaults/memoryConfigProvider';
-import { MemoryStateStore } from '@platform/defaults/memoryState';
 import {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
@@ -26,20 +24,11 @@ import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import type { SecretsFailed } from '@texra-ai/llm';
 import type { ClientIdentity } from '@texra-ai/llm/node';
 
-// The worker's temp home and the directories made in it, kept on the
-// global object so a suite that resets its module registry finds them.
-declare global {
-  var __texraFakeHome__: string | undefined;
-  var __texraFakeDirs__: Set<string> | undefined;
-}
-
 /**
- * One real temporary directory per worker process, holding the storage root
- * every fake host shares (its global storage, and the MCP config a test
- * process reads). Cached on `globalThis` so a suite that resets its module
- * registry keeps the same directory. It sits in the run's temp folder, which
- * the run's teardown removes (`testTempRoot.ts`): the pool ends a worker
- * without its exit handlers.
+ * A fake host's own root: a fresh real directory in the run's temp folder,
+ * holding the files it seeds, its default workspace and its storage root.
+ * What `/` meant to the in-memory filesystem this replaced.
+ * `FakeHost.layer` removes it on release.
  *
  * The realpath is resolved so the paths handed out are canonical: on macOS
  * `os.tmpdir()` traverses the `/tmp` to `/private/tmp` symlink and on Windows
@@ -47,54 +36,9 @@ declare global {
  * resolves either would otherwise never produce the string a suite compares
  * against.
  */
-function workerTempHome(): string {
-  globalThis.__texraFakeHome__ ??= realpathSync.native(
-    mkdtempSync(path.join(os.tmpdir(), 'texra-fake-')),
-  );
-  return globalThis.__texraFakeHome__;
-}
-
-/**
- * A directory under the worker temp home, created on first use and
- * remembered per worker. Nothing here runs at module load: importing this
- * module must stay free of process-wide side effects, so the pure test tier
- * can reach it.
- */
-function workerDir(name: string): string {
-  const dir = path.join(workerTempHome(), name);
-  const created = (globalThis.__texraFakeDirs__ ??= new Set<string>());
-  if (!created.has(dir)) {
-    mkdirSync(dir, { recursive: true });
-    created.add(dir);
-  }
-  return dir;
-}
-
-/**
- * A fake host's own root: a fresh real directory in the run's temp folder,
- * canonical, holding the files it seeds and its default workspace. What `/`
- * meant to the in-memory filesystem this replaced. `FakeHost.layer` removes
- * it on release.
- */
 export function makeHostRoot(): string {
   return realpathSync.native(
     mkdtempSync(path.join(os.tmpdir(), 'texra-host-')),
-  );
-}
-
-/** The worker's storage root, which every fake host shares: the fake host's
- *  global storage, and the MCP config a test process reads, lie under it as
- *  a host's do under `~/.texra`. */
-function fakeStorageRoot(): string {
-  return workerDir('storage-root');
-}
-
-function fakeGlobalStorage(): string {
-  return workerDir(
-    path.relative(
-      workerTempHome(),
-      resolveGlobalStoragePath(fakeStorageRoot()),
-    ),
   );
 }
 
@@ -145,14 +89,6 @@ export function fakeConfig(
   return config;
 }
 
-/** The platform's in-memory store, with the change feed an `AppStateStore`
- *  has: none, so a reader sees a write at its next read. */
-export class FakeStateStore extends MemoryStateStore implements AppStateStore {
-  changes(): Stream.Stream<void> {
-    return Stream.succeed(undefined);
-  }
-}
-
 export class FakeSecrets implements CredentialStore {
   /** The stored secrets, for a test to read without running an Effect. */
   readonly values = new Map<string, string>();
@@ -188,8 +124,6 @@ export interface FakePlatformOptions {
   /** The app the host runs: {@link HARNESS_APP} unless named. */
   app?: TestApp;
   config?: Record<string, unknown>;
-  globalState?: Record<string, unknown>;
-  workspaceState?: Record<string, unknown>;
   /**
    * Files seeded into the host's root when it is made. Keys are paths
    * inside that root: `'/workspace/a.tex'` and `host.path('workspace/a.tex')`
@@ -206,8 +140,7 @@ export interface FakePlatformOptions {
   /**
    * The storage root (`~/.texra` on a real host), as a real path; the
    * workspace's storage and the global storage lie under it as production
-   * places them. Unnamed, the root is the worker's, which every fake host
-   * shares, and the workspace's storage is under the host's own root.
+   * places them. Unnamed, both lie under the host's own root.
    */
   storageRoot?: string;
   /** The workspace's storage alone, as a real path, for a suite that puts it
@@ -224,13 +157,12 @@ export interface FakeProcessPorts {
 }
 
 /**
- * Overrides for one fake host: the process ports above, the
- * workspace-root ports a suite substitutes (a config it holds a handle to, a
- * hand-built state store), and the secrets a root hands `processLayer`. The
+ * Overrides for one fake host: the process ports above, a config the suite
+ * holds a handle to, and the secrets a root hands `processLayer`. The
  * workspace and storage paths come from `FakePlatformOptions`.
  */
 export type FakeHostOverrides = Partial<FakeProcessPorts> &
-  Partial<Pick<WorkspaceRoots, 'config' | 'workspaceState' | 'globalState'>> & {
+  Partial<Pick<WorkspaceRoots, 'config'>> & {
     /** The store the host's `Secrets` service reads, as a root's own local. */
     readonly secrets?: CredentialStore;
   };
@@ -239,37 +171,24 @@ export type FakeHostOverrides = Partial<FakeProcessPorts> &
  *  workspace and storage under `root` (a fresh one unless named). */
 export function createFakeWorkspaceRoots(
   options: FakePlatformOptions = {},
-  overrides: Partial<
-    Pick<
-      WorkspaceRoots,
-      'config' | 'workspaceState' | 'repoState' | 'globalState'
-    >
-  > = {},
+  overrides: Partial<Pick<WorkspaceRoots, 'config'>> = {},
   root: string = makeHostRoot(),
 ): WorkspaceRoots {
   const workspace = Object.hasOwn(options, 'workspaceRoot')
     ? options.workspaceRoot
     : path.join(root, 'workspace');
-  const { storageRoot } = options;
+  const storageRoot = options.storageRoot ?? path.join(root, 'storage-root');
   return {
     workspace,
-    storageRoot: storageRoot ?? fakeStorageRoot(),
+    storageRoot,
     storage:
       options.storagePath ??
-      (storageRoot === undefined
+      (options.storageRoot === undefined
         ? path.join(root, 'workspace/.texra/storage')
         : resolveWorkspaceStoragePath(storageRoot, workspace)),
-    globalStorage:
-      storageRoot === undefined
-        ? fakeGlobalStorage()
-        : resolveGlobalStoragePath(storageRoot),
+    globalStorage: resolveGlobalStoragePath(storageRoot),
     config:
       overrides.config ??
       fakeConfig(options.config, (options.app ?? HARNESS_APP).settings),
-    workspaceState:
-      overrides.workspaceState ?? new FakeStateStore(options.workspaceState),
-    repoState: overrides.repoState ?? new FakeStateStore(),
-    globalState:
-      overrides.globalState ?? new FakeStateStore(options.globalState),
   };
 }

@@ -5,15 +5,23 @@
  */
 
 // Third-party imports
-import { Effect } from 'effect';
+import { Array as Arr, Effect } from 'effect';
 
 // Local imports
 import { escapeAttr } from '@texra-ai/worldline/schemas';
 import type { PageSession } from '@ui/progress/uiEvents';
-import D3 from '../../../node_modules/d3/dist/d3.min.js?raw';
-import PLOT from '../../../node_modules/@observablehq/plot/dist/plot.umd.min.js?raw';
 import FRAME_STYLES from './frame.css?inline';
 import FRAME_SCRIPT from './frame.js?raw';
+
+/** The libraries every page is given, in the order their scripts run: Plot
+ *  draws with D3. Read with the first page drawn, since the app itself uses
+ *  neither. */
+const libraries = Effect.promise(() =>
+  Promise.all([
+    import('../../../node_modules/d3/dist/d3.min.js?raw'),
+    import('../../../node_modules/@observablehq/plot/dist/plot.umd.min.js?raw'),
+  ]),
+);
 
 /** The variables a page is given, and the app's token behind each. */
 const THEME = {
@@ -94,20 +102,24 @@ const withProjectFiles = Effect.fnUntraced(function* (
   // The page's own closing tag ends whichever script stands here.
   const scripts = yield* Effect.forEach(
     [...html.matchAll(LOCAL_SCRIPT)],
-    ([, before, address, after]) =>
-      filled(address, (url) => Effect.succeed(before + url + after)),
+    (match) => {
+      const [, before, , after] = match;
+      return filled(Arr.getUnsafe(match, 2), (url) =>
+        Effect.succeed(`${before}${url}${after}`),
+      );
+    },
     { concurrency: 'unbounded' },
   );
   // With the link's attributes, its `media` among them, and on one line, so
   // the page's own lines keep their numbers.
   const styles = yield* Effect.forEach(
     [...html.matchAll(LOCAL_STYLES)],
-    ([link, address]) =>
-      filled(address, (url) =>
+    (match) =>
+      filled(Arr.getUnsafe(match, 1), (url) =>
         Effect.map(
           textOf(url),
           (css) =>
-            `${link.replace(/^<link/i, '<style')}${css.replaceAll('\n', ' ')}</style>`,
+            `${match[0].replace(/^<link/i, '<style')}${css.replaceAll('\n', ' ')}</style>`,
         ),
       ),
     { concurrency: 'unbounded' },
@@ -115,8 +127,8 @@ const withProjectFiles = Effect.fnUntraced(function* (
   let script = 0;
   let sheet = 0;
   return html
-    .replace(LOCAL_SCRIPT, () => scripts[script++])
-    .replace(LOCAL_STYLES, () => styles[sheet++]);
+    .replace(LOCAL_SCRIPT, () => Arr.getUnsafe(scripts, script++))
+    .replace(LOCAL_STYLES, () => Arr.getUnsafe(styles, sheet++));
 });
 
 /**
@@ -148,11 +160,14 @@ export const pageDocument = Effect.fnUntraced(function* (page: {
   const before = [
     '<!doctype html><meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${policy}">`,
+    // Otherwise the app's own address, and a link to a part of the page would
+    // leave the page.
+    '<base href="about:srcdoc">',
     `<style>${FRAME_STYLES}</style>`,
     `<style id="live-view-theme">${theme}</style>`,
-    // Plot draws with D3.
-    `<script>${D3}</script>`,
-    `<script>${PLOT}</script>`,
+    ...(yield* libraries).map(
+      (library) => `<script>${library.default}</script>`,
+    ),
   ].join('\n');
   // The script counts the lines before the page, its own among them.
   const linesBefore = (before + FRAME_SCRIPT).split('\n').length;

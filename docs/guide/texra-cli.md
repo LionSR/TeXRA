@@ -55,6 +55,7 @@ Enter `/help` for every command. The ones you need most:
 | `/status`             | Show the current task's state                         |
 | `/resume`             | Open an earlier task                                  |
 | `/tasks`              | Watch and answer background tasks from all projects   |
+| `/retry`              | Try again after a model request failed                |
 | `/compact`            | Shorten the conversation to free context              |
 | `/fork`               | Continue in a new task with the same history          |
 | `/rename <title>`     | Rename the task                                       |
@@ -66,17 +67,17 @@ Enter `/help` for every command. The ones you need most:
 
 ::: details All keys
 
-| Key         | What it does                                                              |
-| ----------- | ------------------------------------------------------------------------- |
-| `Enter`     | Send. During a response, the agent reads it at its next step              |
-| `Shift-Tab` | Send a message to be read when the current response ends                  |
-| `Ctrl-J`    | New line                                                                  |
-| `↑`         | Take back a queued message, then earlier messages. `Ctrl-R` searches them |
-| `↓`         | Step through the suggested next messages                                  |
-| `Ctrl-T`    | Read the full transcript                                                  |
-| `Tab`       | List open tasks and their agents                                          |
-| `Esc`       | Close a panel, or go back from an agent or another task                   |
-| `Ctrl-C`    | Stop the response and take back what you queued; press twice to exit      |
+| Key         | What it does                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `Enter`     | Send. During a response, the agent reads it at its next step                                 |
+| `Shift-Tab` | Send a message to be read when the current response ends                                     |
+| `Ctrl-J`    | New line                                                                                     |
+| `↑`         | Take back a queued message, then earlier messages. `Ctrl-R` searches them                    |
+| `↓`         | Step through the next steps the agent offers, then earlier ones. `Enter` sends the one shown |
+| `Ctrl-T`    | Read the full transcript                                                                     |
+| `Tab`       | List open tasks and their agents                                                             |
+| `Esc`       | Close a panel, or go back from an agent or another task                                      |
+| `Ctrl-C`    | Stop the response and take back what you queued; press twice to exit                         |
 
 :::
 

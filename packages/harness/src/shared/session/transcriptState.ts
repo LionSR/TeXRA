@@ -7,7 +7,7 @@
  * event at a time; `paint` turns a written slot into the row every host
  * renders.
  */
-import { HashMap, Option } from 'effect';
+import { Array as Arr, HashMap, Option } from 'effect';
 
 import { TOOL_CALL_STATUS, type LogLevel, type Stage } from '@shared/schemas';
 import type { RunLookup } from '@shared/tools/executionsDisplay';
@@ -128,7 +128,7 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
 
 /** A transcript with no rows. */
 export function emptyTranscript(): TranscriptView {
-  return { rows: [], stages: [], finalRows: 0 };
+  return { rows: [], stages: [], finalRows: 0, suggested: [] };
 }
 
 /** A transcript one update call is building: a fresh envelope over the
@@ -265,6 +265,7 @@ export function continueText(
     },
     stages: base.stages,
     finalRows: base.finalRows,
+    suggested: base.suggested,
   };
   continuations.set(content, { base, prefix, updates });
   return content;
@@ -310,7 +311,7 @@ export function upsertRow(
   if (finished) ix.toolCalls += 1;
   const at = rowIndex.get(row.id);
   if (at !== undefined) {
-    const previous = rows[at];
+    const previous = Arr.getUnsafe(rows, at);
     if (isFinishedTool(previous)) {
       ix.toolCalls -= 1;
       if (!finished && at < transcript.finalRows) transcript.finalRows = at;
@@ -329,8 +330,7 @@ export function upsertRow(
   // and the row that opened it) by time.
   const after = (candidate: TranscriptRow) =>
     (candidate.seqNo - row.seqNo || candidate.timestamp - row.timestamp) > 0;
-  let position = rows.length;
-  while (position > 0 && after(rows[position - 1])) position -= 1;
+  const position = rows.findLastIndex((candidate) => !after(candidate)) + 1;
   if (position === rows.length) continueRows(previousRows, rows);
   else sequences.delete(rows);
   rows.splice(position, 0, row);
@@ -464,7 +464,7 @@ export function hideStream(
   const index = rowIndex.get(id);
   if (index === undefined) return;
   const old = transcript.rows[index];
-  if ((old.kind !== 'assistant' && old.kind !== 'thinking') || !old.streaming)
+  if ((old?.kind !== 'assistant' && old?.kind !== 'thinking') || !old.streaming)
     return;
   const rows = writableArray(work, transcript, 'rows');
   sequences.delete(rows);
@@ -492,9 +492,10 @@ function indexRows(
   { rows }: TranscriptView,
   index: number,
 ) {
-  for (let i = index; i < rows.length; i++) {
-    rowIndex.set(rows[i].id, i);
-    last[rows[i].kind] = i;
-    if (hasMessageText(rows[i])) last.message = i;
+  for (const [offset, row] of rows.slice(index).entries()) {
+    const at = index + offset;
+    rowIndex.set(row.id, at);
+    last[row.kind] = at;
+    if (hasMessageText(row)) last.message = at;
   }
 }

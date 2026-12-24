@@ -22,8 +22,10 @@ export class StoreCheckFailed extends Schema.TaggedError<StoreCheckFailed>()(
   { message: Schema.String },
 ) {}
 
-/** A store's file and the two SQLite keeps beside it in WAL mode. */
-export const STORE_FILE_SUFFIXES = Object.freeze(['', '-wal', '-shm'] as const);
+/** The two files SQLite keeps beside a store's in WAL mode, then the store's
+ *  own: the order they move aside in, as SQLite discards a WAL it finds
+ *  without its database. */
+export const STORE_FILE_SUFFIXES = Object.freeze(['-wal', '-shm', ''] as const);
 
 export const run = (sql: Sql, statement: string) => sql.unsafe(statement, []);
 

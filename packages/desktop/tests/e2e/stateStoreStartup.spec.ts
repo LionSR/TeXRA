@@ -1,11 +1,13 @@
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import {
+  chooseDesktopTheme,
   closeTexraApp,
   dismissOnboarding,
   expect,
+  openDesktopAppearance,
   setSettingsTab,
   test,
 } from './electronApp.js';
@@ -61,6 +63,55 @@ test('desktop renderer boots past unreadable saved renderer state', async ({
   });
 });
 
+// Goes with `carryPageState.ts`.
+test("an earlier preview's draft and theme come along to the app's own scheme", async ({
+  launch,
+  profile,
+}) => {
+  test.setTimeout(150_000);
+  const draft = 'An unsent question about the bound';
+  const earlierPage = join(profile.home, 'earlier.html');
+  writeFileSync(earlierPage, '');
+  const first = await launch();
+  await dismissOnboarding(first.page);
+  await chooseDesktopTheme(first.page, 'dark');
+  await first.page.locator('session-composer #composer-text').fill(draft);
+  const saved = () =>
+    first.page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+  await expect.poll(saved).toContain(draft);
+  const entries = await saved();
+  // Leave the profile as such a preview did: the state under `file://` alone.
+  await first.page.goto('about:blank');
+  await first.app.evaluate(
+    async ({ session, WebContentsView }, { page, state }) => {
+      const view = new WebContentsView();
+      await view.webContents.loadFile(page);
+      await view.webContents.executeJavaScript(
+        `for (const [key, value] of ${state}) localStorage.setItem(key, value)`,
+      );
+      view.webContents.close();
+      await session.defaultSession.clearStorageData({
+        origin: 'texra://app',
+        storages: ['localstorage'],
+      });
+      session.defaultSession.flushStorageData();
+    },
+    { page: earlierPage, state: entries },
+  );
+  await closeTexraApp(first);
+  rmSync(join(profile.home, 'electron-profile', 'page-state-carried'));
+
+  const { page } = await launch();
+  await expect(page.locator('session-composer #composer-text')).toHaveValue(
+    draft,
+  );
+  await expect(await openDesktopAppearance(page)).toHaveJSProperty(
+    'value',
+    'dark',
+  );
+  await page.screenshot({ path: test.info().outputPath('carried-state.png') });
+});
+
 test('open model settings and composer follow CLI model selection', async ({
   launched,
 }) => {
@@ -86,7 +137,7 @@ test('open model settings and composer follow CLI model selection', async ({
     name: /\b[1-9]\d* of \d+ enabled\b/,
   });
   const candidate = list
-    .locator('wa-switch[checked]:not([disabled])')
+    .locator('wa-switch:state(checked):not([disabled])')
     .filter({
       hasNot: page.getByText(selected, { exact: true }),
     })
@@ -113,6 +164,13 @@ test('open model settings and composer follow CLI model selection', async ({
   cli(binary, profile.home, ['models', 'enable', model]);
   await expect(toggle).toHaveJSProperty('checked', true);
   await expect(choice).toHaveCount(1);
+
+  // A switch a person used still follows the terminal.
+  await toggle.click();
+  await expect(choice).toHaveCount(0);
+  cli(binary, profile.home, ['models', 'enable', model]);
+  await expect(choice).toHaveCount(1);
+  await expect(toggle).toHaveJSProperty('checked', true);
 });
 
 test('Astra switches between persistent reasoning and a fixed effort in the composer', async ({

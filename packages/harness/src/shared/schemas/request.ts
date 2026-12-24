@@ -29,6 +29,7 @@ import {
   BashRequestSchema,
   MessageRequestSchema,
   PluginTrustRequestSchema,
+  ToolCallRequestSchema,
   ToolEditRequestSchema,
   UserQuestionAnswersSchema,
   UserQuestionRequestSchema,
@@ -37,8 +38,8 @@ import { RunIdSchema } from './identifiers';
 import type { RunAction } from './run';
 
 /** What a person changed in a proposal's launch form before approving it:
- *  its agent and model when they are not the proposal's, its instruction
- *  and file lists as the form holds them. */
+ *  its model when it is not the proposal's, its instruction and file lists
+ *  as the form holds them. */
 const ProposalEditSchema = Schema.Struct({
   kind: Schema.Literal('proposal'),
   model: Schema.optional(Schema.String),
@@ -47,8 +48,6 @@ const ProposalEditSchema = Schema.Struct({
   contextFiles: Schema.optional(Schema.Array(Schema.String)),
   mediaFiles: Schema.optional(Schema.Array(Schema.String)),
 });
-/** A proposal approval's changes ({@link ProposalEditSchema}). */
-export type ProposalEdit = typeof ProposalEditSchema.Type;
 
 /** What an approval changed in what it approves, named by the request kind
  *  it belongs to: a proposal's launch form, or a tool edit's proposed file
@@ -89,7 +88,7 @@ export type DeclineDecision = Extract<
   { action: 'reject' | 'deny' }
 >;
 
-/** What a pending request shows (diff, command, question), never host
+/** What a pending request shows (diff, command, call, question), never host
  *  handles. */
 const RequestPayloadSchema = Schema.Union([
   Schema.Struct({
@@ -100,6 +99,10 @@ const RequestPayloadSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('message'),
     data: MessageRequestSchema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('toolCall'),
+    data: ToolCallRequestSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal('pluginTrust'),
@@ -134,6 +137,7 @@ const REQUEST_ANSWERS = {
   toolEdit: ['approve'],
   bash: ['approve'],
   message: ['approve'],
+  toolCall: ['approve'],
   pluginTrust: ['approve'],
   proposal: ['approve'],
   userQuestion: ['submit', 'skip'],
@@ -182,22 +186,12 @@ export const PendingRequestSchema = Schema.Struct({
   answeredBy: AnsweredBySchema,
 });
 
-/** The grants that stand for each grant: its own, and the delegated-work
- *  grant, which stands for every one. */
-const STANDS_FOR: Readonly<
-  Record<ApprovalBypassKind, readonly ApprovalBypassKind[]>
-> = {
-  bash: ['bash', 'superYolo'],
-  toolEdit: ['toolEdit', 'superYolo'],
-  superYolo: ['superYolo'],
-};
-
-/** Whether a grant `held` answers a request `answeredBy` names: one that
- *  stands for its grant. None answers a person's. */
+/** Whether a grant `held` answers a request `answeredBy` names: that grant,
+ *  or `all`. None answers a person's. */
 export const grantAnswering = (
   held: (bypass: ApprovalBypassKind) => boolean,
   answeredBy: AnsweredBy,
-): boolean => answeredBy !== 'person' && STANDS_FOR[answeredBy].some(held);
+): boolean => answeredBy !== 'person' && (held(answeredBy) || held('all'));
 
 /** The run grant a request offers to turn on ("approve all in this
  *  task"): the one that answers it, none for a person's, and none while
@@ -205,7 +199,7 @@ export const grantAnswering = (
  *  there). The one reading every surface renders the offer from. */
 export const offeredGrant = (
   request: { readonly answeredBy: AnsweredBy },
-  run: { readonly actions: readonly RunAction[] } | null | undefined,
+  run: { readonly actions: readonly RunAction[] } | undefined,
 ): ApprovalBypassKind | null =>
   request.answeredBy === 'person' || run?.actions.includes('grant') !== true
     ? null
@@ -239,7 +233,7 @@ export function answerMismatch(
     readonly answeredBy: AnsweredBy;
   },
   decision: RequestDecision,
-  grant?: ApprovalBypassKind | null,
+  grant?: ApprovalBypassKind,
 ): string | null {
   const { action } = decision;
   const { payload, answeredBy } = request;
@@ -250,7 +244,7 @@ export function answerMismatch(
       ? `A ${kind} request's approval cannot carry a ${edit.kind} edit.`
       : `A ${kind} request is not answered with "${action}".`;
   if (
-    grant != null &&
+    grant !== undefined &&
     (action !== 'approve' ||
       !grantAnswering((held) => held === grant, answeredBy))
   )

@@ -13,7 +13,7 @@ import {
   subscribeModelAccessChanges,
 } from '@texra-ai/worldline/host';
 import {
-  type SettingsStores,
+  type ConfigProvider,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
@@ -31,6 +31,7 @@ import {
   appendLocalNotice,
 } from './state/transcript';
 import { selectChatModel } from './commands/handlers/slashContext';
+import type { ChatSessionController } from '../chatSessionController';
 
 /**
  * No model route is usable yet: the chat opened without a credential, so the
@@ -79,8 +80,8 @@ export function makeModelConnection(
  * notice, and the chat's model is resolved when a run asks for it.
  */
 export const checkModelConnection = Effect.fn('checkModelConnection')(
-  function* (stores: SettingsStores) {
-    const probe = yield* Effect.result(resolveSetupLaunchModel(stores));
+  function* (config: ConfigProvider) {
+    const probe = yield* Effect.result(resolveSetupLaunchModel(config));
     if (probe._tag === 'Failure') {
       yield* Effect.logWarning(
         `Setup credential check failed: ${probe.failure.message}`,
@@ -102,23 +103,24 @@ export const checkModelConnection = Effect.fn('checkModelConnection')(
  * startup does, then let the waiting messages go.
  */
 export const followModelConnection = (
-  stores: SettingsStores,
+  config: ConfigProvider,
   modelSource: RunModelDecisionReason,
   connection: ModelConnection,
+  inOrder: ChatSessionController['inOrder'],
 ): Effect.Effect<void, never, ProcessServices> =>
   Stream.runForEach(Stream.unwrap(subscribeModelAccessChanges), () =>
-    connectChatModel(stores, modelSource, connection),
+    inOrder(connectChatModel(config, modelSource, connection)),
   );
 
 const connectChatModel = Effect.fn('connectChatModel')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   modelSource: RunModelDecisionReason,
   connection: ModelConnection,
 ) {
   if (!modelConnectionNeeded.get()) return;
   // A check that cannot be answered fails to the transcript report below and
   // leaves the panel state as it was.
-  const setupModel = yield* resolveSetupLaunchModel(stores);
+  const setupModel = yield* resolveSetupLaunchModel(config);
   if (setupModel === null) return;
   modelConnectionNeeded.set(false);
   // The waiting messages go once the model is resolved, or once resolving it
@@ -128,7 +130,7 @@ const connectChatModel = Effect.fn('connectChatModel')(function* (
     // A resumed setup conversation keeps the model it ran on.
     const { chat, model } = sessionMeta.get();
     const setup = chat.label === SETUP_AGENT_NAME && !rootRunId.get();
-    return selectChatModel(stores, {
+    return selectChatModel(config, {
       model: setup ? setupModel : model,
       reason: modelSource,
     });

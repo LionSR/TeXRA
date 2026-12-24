@@ -143,14 +143,14 @@ export abstract class BaseRequestPanel<
   }
 
   /** The run-scoped grant on the primary's ▾ menu: the one that answers the
-   *  request on its run (`offeredGrant`). The delegated-work grant's scope
-   *  names the edits and commands it also turns on. */
+   *  request on its run (`offeredGrant`). The scope of `all` names
+   *  the edits and commands it also turns on. */
   private get grant(): RunGrant | null {
     const kind = this.grantKind;
     if (kind === null) return null;
     return {
       label: runGrantLabel(kind),
-      ...(kind === 'superYolo' && {
+      ...(kind === 'all' && {
         scope: DELEGATION_APPROVAL_COPY.progressViewToggle,
       }),
     };

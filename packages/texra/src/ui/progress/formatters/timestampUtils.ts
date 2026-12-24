@@ -33,7 +33,7 @@ export function formatDisplayTimestamp(
       ? TIME_OF_DAY_TO_MINUTE
       : TIME_OF_DAY
     ).format(date),
-    tooltipTimestamp: formatShortDateTime(date) ?? '',
+    tooltipTimestamp: formatShortDateTime(date),
   };
 }
 

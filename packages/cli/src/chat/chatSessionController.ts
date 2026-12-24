@@ -12,7 +12,6 @@ import {
   FiberSet,
   Option,
   Scope,
-  Result,
   Semaphore,
   Stream,
   SubscriptionRef,
@@ -101,7 +100,7 @@ import {
   type InputDraft,
 } from './tui/input/draftAttachments';
 import type { ModelConnection } from './tui/modelConnection';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
 // ---------------------------------------------------------------------------
 // Controller
@@ -165,6 +164,14 @@ export interface ChatSessionController {
     message: SubmittedDraft,
     holdUntil?: 'turn',
   ): Effect.Effect<void, Error, ProcessServices>;
+  /**
+   * Run `change` in the chat's one order: where each message goes, and what
+   * a command makes of the chat (its task, model or approval policy), are
+   * decided one at a time, in the order typed. A message that starts a task
+   * holds the order until the session holds that task, so nothing decides
+   * from a chat between two tasks. {@link resume} is run through it too.
+   */
+  inOrder<A, E, R>(change: Effect.Effect<A, E, R>): Effect.Effect<A, E, R>;
   /** Succeeds once every message submitted so far has been sent, or has
    *  started its run. */
   readonly submitted: Effect.Effect<void>;
@@ -197,9 +204,8 @@ interface ChatSessionControllerInit {
   readonly untilShutdown: ScopeRunner;
 
   readonly cwd: string;
-  /** The setting slots, threaded from the `CliPlatformServices` the chat
-   *  entry point already holds rather than looked up again here. */
-  readonly stores: SettingsStores;
+  /** The settings a run's model is chosen under. */
+  readonly config: ConfigProvider;
   /** The process runtime, for a stop alone: Ctrl-C asks for one, and a
    *  second Ctrl-C leaves the process at once, closing the shutdown scope
    *  before a fiber it held could land the request. */
@@ -235,7 +241,7 @@ export function createChatSessionController(
     chat,
     untilShutdown,
     cwd,
-    stores,
+    config,
     runtime,
     draft,
     modelConnection,
@@ -390,8 +396,7 @@ export function createChatSessionController(
 
   /**
    * The one root-run launch: claims the root launch, then prepares and
-   * starts the run on its own fiber, so a message typed while the model is
-   * chosen already sees the launch. `shownInstruction` goes to the
+   * starts the run on its own fiber. `shownInstruction` goes to the
    * transcript when preparing failed before any run could show it.
    * Completes with whether the session holds the run.
    */
@@ -416,13 +421,9 @@ export function createChatSessionController(
         );
         const launch = Effect.gen(function* () {
           const config = yield* prepared;
-          // Each chat round mints a fresh root run id, so bash/tool-edit/
-          // super-YOLO bypass, which is keyed per stream, would otherwise
-          // reset every round even though the user is continuing the same
-          // conversation. The new round continues the previous one, so bypass
-          // resolution falls through to whatever the prior round had, unless
-          // this round sets its own explicit value. A launch that fails is
-          // shown by the run actions.
+          // Each chat round is a fresh root run, and a grant is its run's, so
+          // the round names the one it continues and starts with its grants
+          // (`rootRun`). A launch that fails is shown by the run actions.
           const run = yield* runActions.runValidated(config, {
             runId,
             externalAgent: sessionMetaSignal.get().externalAgent,
@@ -485,7 +486,7 @@ export function createChatSessionController(
         // The run keeps its model, so one that cannot run is said here with
         // what to do, as `texra resume` says it.
         if (!runCodingAgent(setup.identity))
-          yield* selectChatModel(stores, {
+          yield* selectChatModel(config, {
             model: setup.config.model,
             reason: 'explicit-override',
           });
@@ -619,7 +620,7 @@ export function createChatSessionController(
         const meta = sessionMetaSignal.get();
         const selection = meta.externalAgent
           ? meta
-          : yield* selectChatModel(stores, {
+          : yield* selectChatModel(config, {
               model: meta.model,
               reason: meta.modelSource,
             });
@@ -635,8 +636,7 @@ export function createChatSessionController(
       instruction,
     );
 
-  // Where each message goes is decided one at a time, in the order typed,
-  // so a message typed while the chat starts its run waits until the
+  // A message typed while the chat starts its run waits here until the
   // session holds that run. The send itself runs outside: the session keeps
   // a run's messages in order.
   const inOrder = Semaphore.makeUnsafe(1).withPermit;
@@ -703,25 +703,8 @@ export function createChatSessionController(
           continuing &&
           (!wasHeld || outcome.value.status === 'queued') &&
           session.continueRoot(target)
-        ) {
+        )
           focusRun(target);
-          const setup = yield* Effect.result(
-            runSession.records.readSetup({
-              runId: target,
-              historyId,
-              createdAt,
-            }),
-          );
-          // A new conversation can start while the configuration is read.
-          if (rootRunId.get() === target && !session.launched) {
-            if (Result.isSuccess(setup) && setup.success?.config)
-              adoptRunConfig(setup.success.config, setup.success.identity);
-            else
-              appendLocalErrorTranscript(
-                `Resumed run ${target}: its configuration could not be adopted: ${Result.isFailure(setup) ? toErrorMessage(setup.failure) : 'it has no stored configuration'}`,
-              );
-          }
-        }
         return SENT;
       }),
     );
@@ -777,37 +760,14 @@ export function createChatSessionController(
     const route = Effect.gen(function* () {
       if (session.exited) return returned();
       // The run on screen takes the message.
-      let snapshot = sessionView().get();
+      const { historyId } = sessionView().get();
       const visited = visitedRun.get();
-      if (visited) return yield* send(visited, snapshot.historyId, false);
-      // A launch on its way: the message goes to its run once the session
-      // holds it. One that ended without a run leaves the message to start
-      // its own below.
-      const pending = session.launched;
-      if (pending !== undefined) {
-        const launchedRun = yield* Deferred.await(pending);
-        snapshot = runSession.view.current();
-        if (launchedRun !== null)
-          return yield* send(
-            runViewOf(snapshot.listing, launchedRun),
-            snapshot.historyId,
-            true,
-          );
-      }
-      // The root run the session holds, stopping or not, or one the user
-      // stopped or a CLI thread between turns, continues. A new
-      // conversation starts a fresh run, which picks its model again. A
-      // run that does not start gives back only the skills: its failure is
-      // in the transcript.
-      const root = runViewOf(snapshot.listing, rootRunId.get());
-      if (
-        root !== undefined &&
-        (isHeld(root) ||
-          ((outcomeOf(root) === RUN_OUTCOME.CANCELLED ||
-            runCodingAgent(root.identity)) &&
-            acceptsFollowUp(root)))
-      )
-        return yield* send(root, snapshot.historyId, true);
+      if (visited) return yield* send(visited, historyId, false);
+      // A new conversation starts a fresh run, which picks its model
+      // again. A run that does not start gives back only the skills: its
+      // failure is in the transcript.
+      const root = session.continuedRoot();
+      if (root) return yield* send(root, historyId, true);
       const started = yield* startSession(
         line,
         media.map((file) => file.path),
@@ -867,6 +827,7 @@ export function createChatSessionController(
     stop,
     takeBack,
     submit,
+    inOrder,
     submitted: Effect.andThen(
       inOrder(Effect.void),
       FiberSet.awaitEmpty(sending),

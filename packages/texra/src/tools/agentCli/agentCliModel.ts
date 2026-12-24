@@ -69,8 +69,8 @@ export function agentCliModelOptions(
   models: readonly ModelRef[],
   takes: (level: ReasoningEffort) => boolean,
 ): AgentModelOption[] {
-  return models
-    .map((ref) => MODEL_CONFIGS[ref])
+  return Object.values(MODEL_CONFIGS)
+    .filter((config) => models.includes(config.ref))
     .toSorted((a, b) => modelReleaseDate(b).localeCompare(modelReleaseDate(a)))
     .flatMap((config) => {
       const levels = wireReasoning(config).acceptedEfforts.filter(takes);

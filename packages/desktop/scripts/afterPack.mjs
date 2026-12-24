@@ -21,8 +21,13 @@ export default async function afterPack({
     `${packager.appInfo.productFilename}.app`,
     'Contents/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds',
   );
-  for (const platformArch of await readdir(prebuilds)) {
-    if (!platformArch.startsWith('darwin-')) continue;
+  const helpers = (await readdir(prebuilds)).filter((platformArch) =>
+    platformArch.startsWith('darwin-'),
+  );
+  if (helpers.length === 0) {
+    throw new Error(`node-pty has no macOS prebuild under ${prebuilds}`);
+  }
+  for (const platformArch of helpers) {
     await chmod(join(prebuilds, platformArch, 'spawn-helper'), 0o755);
   }
 }

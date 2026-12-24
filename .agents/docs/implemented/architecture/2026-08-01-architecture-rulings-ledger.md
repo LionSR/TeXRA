@@ -11,7 +11,7 @@ the code disagree, the code is right and the entry is a bug.
 On 2026-12-22 the design notes behind these rulings were deleted and this file
 was shortened. The full text, evidence and dates are at
 `e7d8900a:.agents/docs/implemented/`. Refactors that were tried and refused are
-in [`refuted-candidates.json`](../../refuted-candidates.json).
+in [`refuted-candidates.md`](../../refuted-candidates.md).
 
 ## Runs and history
 
@@ -46,7 +46,8 @@ in [`refuted-candidates.json`](../../refuted-candidates.json).
   --prune-storage`.** An unmounted drive looks like a deleted root.
 - **The run's model binding has one writer**, `applyPendingModelSwitch`
   (`packages/harness/src/agent/runtime/loop/modelSwitch.ts`). The row naming the new
-  model commits inside the swap.
+  model commits inside the swap. A switch still undecided when the run ends binds
+  nothing: the run's end commits its row, and the next resume binds it.
 - **`stream_id` in the `log-usage` edge function is frozen**, the one external
   spelling of the run id.
 

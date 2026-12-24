@@ -1,6 +1,6 @@
 // Conversation render boundary: static scrollback, live transcript, foreground
-// surfaces, and queued follow-ups above the footer, with the compact side
-// panels below it.
+// surfaces, and what follows a failed call and the queued follow-ups above
+// the footer, with the compact side panels below it.
 
 // Third-party imports
 import { Box } from 'ink';
@@ -14,6 +14,7 @@ import { clampModalWidth } from '@cli/tui/ui/theme';
 import { SLASH_PALETTE_ROWS } from '../commands/SlashPalette';
 import { REVERSE_SEARCH_ROWS } from '../input/ReverseSearch';
 import { ConversationPane } from './ConversationPane';
+import { RetryNoticePanel, retryNoticeRowCount } from './RetryNoticePanel';
 import {
   QueuedFollowUpsPanel,
   queuedFollowUpPanelRowCount,
@@ -22,8 +23,8 @@ import { StaticConversationTranscript } from './StaticConversationTranscript';
 import type { ChatScrollback } from './staticTranscriptRing';
 import { SubagentList } from './SubagentList';
 import {
+  nextStepRows,
   SuggestedFollowUpsPanel,
-  suggestedFollowUpPanelRowCount,
 } from './SuggestedFollowUpsPanel';
 import {
   inputBarContentRows,
@@ -64,14 +65,14 @@ interface ConversationRegionProps {
   readonly scrollback: ChatScrollback;
   readonly foreground: ForegroundSurface | undefined;
   readonly onFocusSession: (runId: RunId) => void;
-  readonly onKillRun: (run: RunView) => void;
+  readonly onStopRun: (run: RunView) => void;
 }
 
 export function ConversationRegion({
   columns,
   inputBarVisible,
   onFocusSession,
-  onKillRun,
+  onStopRun,
   footer,
   foreground,
   rows,
@@ -95,27 +96,32 @@ export function ConversationRegion({
 
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
   const canTakeBack = useSignal(newestWaiting) !== undefined;
-  const suggested = useSignal(suggestedFollowUps);
+  const steps = nextStepRows(useSignal(suggestedFollowUps), columns);
   // Multi-line drafts and their border stay above the two status rows.
   const inputRows = useSignal(inputBarContentRows);
   const footerRows =
     STATUS_ROWS + (inputBarVisible ? inputRows + INPUT_BORDER_ROWS : 0);
-  const remaining = Math.max(0, rows - footerRows);
+  const beforeNotice = Math.max(0, rows - footerRows);
+  const noticeRows = foregroundOpen
+    ? 0
+    : Math.min(beforeNotice, retryNoticeRowCount(activeRun));
+  const remaining = beforeNotice - noticeRows;
   const queuedFollowUpPanelRows = foregroundOpen
     ? 0
     : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
-  // The suggestions leave the live text its rows in a short terminal, and a
-  // title alone is not worth one.
-  const suggestedRows = foregroundOpen
+  // The next steps leave the live text its rows in a short terminal.
+  const stepPanelRows = foregroundOpen
     ? 0
-    : Math.min(
-        remaining -
-          queuedFollowUpPanelRows -
-          COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
-        suggestedFollowUpPanelRowCount(suggested),
+    : Math.max(
+        0,
+        Math.min(
+          remaining -
+            queuedFollowUpPanelRows -
+            COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
+          steps.length,
+        ),
       );
-  const suggestedPanelRows = suggestedRows > 1 ? suggestedRows : 0;
-  const aboveQueue = remaining - queuedFollowUpPanelRows - suggestedPanelRows;
+  const aboveQueue = remaining - queuedFollowUpPanelRows - stepPanelRows;
   // In a short terminal the root's scrollback leaves two rows for live text.
   // A foreground form keeps one transcript row when the terminal is tall enough.
   const staticTranscriptRows =
@@ -199,6 +205,9 @@ export function ConversationRegion({
             </Box>
           ) : null}
         </Box>
+        {activeRun && noticeRows > 0 ? (
+          <RetryNoticePanel run={activeRun} maxRows={noticeRows} />
+        ) : null}
         {queuedFollowUpPanelRows > 0 ? (
           <QueuedFollowUpsPanel
             maxRows={queuedFollowUpPanelRows}
@@ -206,11 +215,8 @@ export function ConversationRegion({
             followUps={queuedFollowUps}
           />
         ) : null}
-        {suggestedPanelRows > 0 ? (
-          <SuggestedFollowUpsPanel
-            maxRows={suggestedPanelRows}
-            messages={suggested}
-          />
+        {stepPanelRows > 0 ? (
+          <SuggestedFollowUpsPanel rows={steps.slice(0, stepPanelRows)} />
         ) : null}
         {footer}
         {list && panelRows > 0 ? (
@@ -219,7 +225,7 @@ export function ConversationRegion({
               contentRows={panelRows - 1}
               onCancel={() => focusChildList(false)}
               onFocusRun={onFocusSession}
-              onKillRun={onKillRun}
+              onStopRun={onStopRun}
               list={list}
               activeRunId={activeRunId}
             />

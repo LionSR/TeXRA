@@ -28,7 +28,7 @@ import {
   botReviewLabels,
   type BotReview,
 } from '@texra/shared/session/botReview';
-import { SlackFailed, slackRelay } from './relay.js';
+import { SlackFailed, SLACK_MESSAGE_LIMIT, slackRelay } from './relay.js';
 
 export type SlackProfile = typeof Mailbox.Type;
 /** One connection per storage root, shared by the desktop and its windows. */
@@ -37,6 +37,8 @@ export const SLACK: ValueFamily<SlackProfile> = Object.freeze({
   schema: Mailbox,
 });
 export const slackSecretKey = (id: string) => `slack.${id}`;
+/** A Slack channel id beginning with `D` is a direct message. */
+export const isDirectChannel = (channel: string) => channel.startsWith('D');
 
 const Thread = Schema.Struct({
   channel: Schema.NonEmptyString,
@@ -89,7 +91,7 @@ export const botHome = Effect.fn('desktop.botHome')(function* (
       .map((entry) => [entry.value.run.runId, entry]),
   );
   const direct = [...linked.values()]
-    .filter(({ value }) => value.channel.startsWith('D'))
+    .filter(({ value }) => isDirectChannel(value.channel))
     .toSorted((a, b) => b.value.run.createdAt - a.value.run.createdAt)[0];
   if (direct)
     return { run: selectedRunOf(view, direct.value.run), binding: direct };
@@ -133,8 +135,7 @@ export function slackTurn(
   if (!id || (event === undefined && !thread.replies?.[id])) return;
   let text: string | undefined;
   const edits = new Set<string>();
-  for (let i = start + 1; i < rows.length; i++) {
-    const row = rows[i];
+  for (const row of rows.slice(start + 1)) {
     if (row.kind === 'user' && !row.sender)
       return { event: id, text, continued: true, edits };
     if (row.kind === 'assistant' && !row.streaming) text = row.text.full;
@@ -217,11 +218,11 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
       review.kind === 'slack'
         ? `Send as @${review.member} to ${review.channel}${review.thread ? ` in thread ${review.thread}` : ''} in ${review.name}?`
         : review.kind === 'start'
-          ? `${title}\nModel: ${review.model ?? 'Project default'}`
+          ? `${title}\nModel: ${review.model}`
           : `${title}\nTask: ${review.title}`;
     const text = `${detail}\n\n${review.instruction}`;
     const relay = yield* target.relay;
-    if (text.length > 35000) {
+    if (text.length > SLACK_MESSAGE_LIMIT) {
       yield* relay.reply(turn.event, 'Open TeXRA to review the full request.');
       return yield* local(review);
     }
@@ -295,7 +296,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
     const thread = conversation?.value;
     if (
       thread &&
-      !thread.channel.startsWith('D') &&
+      !isDirectChannel(thread.channel) &&
       request.action !== 'read' &&
       request.action !== 'image'
     )
@@ -324,7 +325,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
       (request.channel === 'current' || request.thread === 'current');
     return yield* (yield* target.relay).personal({
       event:
-        thread && (needsAddress || !thread.channel.startsWith('D'))
+        thread && (needsAddress || !isDirectChannel(thread.channel))
           ? (slackTurn(view, thread)?.event ?? thread.event)
           : null,
       request,
@@ -339,7 +340,9 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
   };
 }
 
-/** A slow browser or confirmation dialog cannot change a different connection. */
+/** A slow browser or confirmation dialog cannot change a different connection.
+ *  Uninterruptible: a window that closes during a disconnect must not leave
+ *  the credential and threads of a profile already gone. */
 export const changeSlack = Effect.fn('slack.change')(function* (
   before: SlackProfile | undefined,
   after: SlackProfile | undefined,
@@ -356,7 +359,6 @@ export const changeSlack = Effect.fn('slack.change')(function* (
     return Result.succeed([undefined, { profile: after }] as const);
   });
   if (before && !after) {
-    yield* (yield* Secrets).delete(slackSecretKey(before.id));
     const keys = (yield* slackThreads(values, before)).map(({ key }) => key);
     if (keys.length)
       yield* values.modify(THREADS, keys, () =>
@@ -365,5 +367,7 @@ export const changeSlack = Effect.fn('slack.change')(function* (
           Object.fromEntries(keys.map((key) => [key, undefined])),
         ] as const),
       );
+    // Last: a keychain can refuse, and nothing deletes the threads later.
+    yield* (yield* Secrets).delete(slackSecretKey(before.id));
   }
-});
+}, Effect.uninterruptible);

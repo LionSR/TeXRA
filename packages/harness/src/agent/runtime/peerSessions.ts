@@ -6,7 +6,7 @@ import { Context, Effect } from 'effect';
 
 // Local imports
 import type { Inbox } from '@agent/followUp/Inbox';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { ToolError, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { runViewOf } from '@shared/session/sessionView';

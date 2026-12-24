@@ -17,8 +17,9 @@ import {
 import { Rejected } from '@shared/session/runtimeRequest';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
-import { Settings } from '@shared/config/settings';
-import type { SettingsStores } from '@shared/config/settings';
+import { AppState, Settings } from '@shared/config/settings';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
+import type { ConfigProvider } from '@shared/config/settings';
 import { appEnvName } from '@utils/system/appNamespace';
 import { homeDirectory } from '@utils/system/platformPaths';
 
@@ -74,13 +75,13 @@ interface DisabledSkills {
 /**
  * The roots one skill read answers for: the workspace whose project skills
  * it finds (the home folder without one), the storage root whose `skills/`
- * holds the user's own, and the setting slots that switch skills, sources
- * and plugins off. A session's `WorkspaceRoots` is one.
+ * holds the user's own, and the configuration that switches skills and
+ * sources off.
  */
-export type SkillRoots = SettingsStores & {
-  readonly workspace: string | undefined;
-  readonly storageRoot: string;
-};
+export type SkillRoots = Pick<
+  WorkspaceRoots,
+  'workspace' | 'storageRoot' | 'config'
+>;
 
 /**
  * Group sources before scanning. Only an inventory needs the disabled
@@ -147,18 +148,11 @@ const isSkillDisabled = (
 ): boolean =>
   disabled.names.includes(skill.name) || sourceOff(source, disabled);
 
-/**
- * The disabled names and scopes of one workspace, read from the slots the
- * caller holds: a host settings surface passes its session roots, a run passes
- * the roots its prompt is being built for, so the answer is that project's
- * rather than the calling context's.
- */
-function readSkillSwitches(stores: SettingsStores) {
-  return Effect.all({
-    names: Settings.get(stores, DISABLED_SKILLS_SETTING),
-    scopes: Settings.get(stores, DISABLED_SKILL_SOURCES_SETTING),
-  });
-}
+/** The disabled names and scopes of `config`'s workspace. */
+const readSkillSwitches = (config: ConfigProvider) => ({
+  names: Settings.get(config, DISABLED_SKILLS_SETTING),
+  scopes: Settings.get(config, DISABLED_SKILL_SOURCES_SETTING),
+});
 
 /**
  * What a host's read discovers for one session's roots as they stand now:
@@ -171,12 +165,12 @@ const hostSources = Effect.fn('skills.hostSources')(function* (
   roots: SkillRoots,
   additionalPaths?: readonly string[],
 ) {
-  const off = yield* readDisabledTools(roots.globalState);
+  const off = yield* readDisabledTools(yield* AppState);
   const disabled: DisabledSkills = {
-    ...(yield* readSkillSwitches(roots)),
+    ...readSkillSwitches(roots.config),
     plugin: (id) => off.has(id),
   };
-  const { loadable, withheld } = yield* readInstalledPluginLoad(roots);
+  const { loadable, withheld } = yield* readInstalledPluginLoad;
   const sources = yield* skillSources(
     roots,
     loadable,
@@ -368,8 +362,7 @@ export const skillActivationText = Effect.fn('skills.activationText')(
 export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
   function* (run: {
     /** The run's session roots: its workspace (undefined with no folder
-     *  open), its storage root, and the slots holding its disabled-skill
-     *  lists. */
+     *  open), its storage root, and its configuration. */
     readonly roots: SkillRoots;
     /** The installed plugins the step accepted, and every plugin whose
      *  skills it draws on, by id. */
@@ -383,7 +376,7 @@ export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
   }) {
     const { plugins, contributors } = run.skills;
     const disabled: DisabledSkills = {
-      ...(yield* readSkillSwitches(run.roots)),
+      ...readSkillSwitches(run.roots.config),
       plugin: (id) => !contributors.has(id),
     };
     const { active } = yield* skillSources(run.roots, plugins, disabled);

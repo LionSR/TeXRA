@@ -55,7 +55,7 @@ describe('task files', () => {
               );
               yield* Deferred.succeed(
                 materialized,
-                path.resolve(root, inputFiles[0]),
+                path.resolve(root, ...inputFiles),
               );
               return yield* Effect.never;
             }).pipe(Effect.scoped),

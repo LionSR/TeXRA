@@ -30,25 +30,11 @@ export const formatUtcSecond = (millis: number): string =>
 export function formatCompactDuration(durationMs: number): string {
   const wholeSeconds = Math.floor(Math.max(0, durationMs) / 1000) * 1000;
   if (wholeSeconds === 0) return '0s';
-  return largestTwoUnits(wholeSeconds);
-}
-
-/** `Duration.format` names every non-zero unit, largest first. */
-const largestTwoUnits = (ms: number): string =>
-  Duration.format(Duration.millis(ms)).split(' ').slice(0, 2).join(' ');
-
-/**
- * A coarse wait (`1d 20h`, `20h 22m`, `5m`), as a used-up plan's reset is
- * worded: two units at most, whole minutes, and no minutes once it reaches a
- * day (two units alone would back-fill a zero hour with them, `1d 58m`); under a
- * minute is `less than a minute`.
- */
-export function formatResetDuration(durationMs: number): string {
-  const wholeMinutes = Math.floor(Math.max(0, durationMs) / 60_000);
-  if (wholeMinutes === 0) return 'less than a minute';
-  const flooredMinutes =
-    wholeMinutes >= 1440 ? wholeMinutes - (wholeMinutes % 60) : wholeMinutes;
-  return largestTwoUnits(flooredMinutes * 60_000);
+  // `Duration.format` names every non-zero unit, largest first.
+  return Duration.format(Duration.millis(wholeSeconds))
+    .split(' ')
+    .slice(0, 2)
+    .join(' ');
 }
 
 const countFormat = new Intl.NumberFormat('en-US');

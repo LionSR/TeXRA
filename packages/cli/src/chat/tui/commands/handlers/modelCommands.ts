@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 
 import { modelRefOf } from '@texra-ai/llm';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
 import { runViewOf, isHeld } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
@@ -29,7 +29,7 @@ import { selectChatModel, type SlashCommandContext } from './slashContext';
 /** The models this chat can choose: the coding agent's own, or the enabled
  *  ones and `current`, which a chat may run without its being enabled. */
 export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   current: string,
 ) {
   const agent = yield* cliAgent(sessionMeta.get().externalAgent);
@@ -37,11 +37,11 @@ export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
     const models: readonly AgentModelOption[] = yield* agent.listModels;
     return models;
   }
-  const enabled = yield* loadModelOptions(stores);
+  const enabled = yield* loadModelOptions(config);
   if (!current || enabled.some((row) => matchesModelChoice(row, current)))
     return enabled;
   return [
-    ...(yield* loadModelOptions(stores, [modelRefOf(current)])),
+    ...(yield* loadModelOptions(config, [modelRefOf(current)])),
     ...enabled,
   ];
 });
@@ -61,54 +61,50 @@ export interface CliModelPick {
   readonly effort?: ReasoningPick;
 }
 
-/** One write path for switching the chat's model or effort, pre-run or live. */
+/** One write path for switching the chat's model or effort, pre-run or
+ *  live, in the chat's one order. */
 const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   nextModel: string,
   context: SlashCommandContext,
   level?: ReasoningPick,
 ) {
-  // An external agent keeps its own preferences. Its thread lives
-  // between turns even when the session currently holds no run.
+  // An external agent keeps its own preferences.
   const agent = sessionMeta.get().externalAgent;
-  const runId = rootRunId.get();
   const remember =
     agent || level === undefined || level === 'persistent'
       ? Effect.void
-      : setReasoningLevel(context.stores.globalState, {
+      : setReasoningLevel({
           modelName: modelRefOf(nextModel),
           level,
         });
-  if (context.session.canStartRootRun() && !(agent && runId)) {
-    const selection = agent
-      ? { model: nextModel }
-      : yield* selectChatModel(context.stores, {
-          model: nextModel,
-          reason: 'explicit-override',
-        });
-    yield* remember;
-    setCliSessionModelOverride(selection.model);
-    appendLocalNotice(`Model set to ${selection.model}.`);
-    return;
-  }
-
   if (!context.session.canSelectModel()) {
     setTransientNotice('Finish the active response before switching models.');
     return;
   }
-
-  if (runId === undefined) {
-    setTransientNotice(
-      'Model switching requires an active chat. Start a new one with `texra chat --model=<name>`.',
-    );
+  // The task the next message continues keeps its model on its own rows; a
+  // fresh one takes the chat's.
+  const root = context.session.continuedRoot();
+  const held = root !== undefined && isHeld(root);
+  const { model } =
+    agent || held
+      ? { model: nextModel }
+      : yield* selectChatModel(context.cliContext.config, {
+          model: nextModel,
+          reason: 'explicit-override',
+        });
+  if (!root) {
+    yield* remember;
+    setCliSessionModelOverride(model);
+    appendLocalNotice(`Model set to ${model}.`);
     return;
   }
 
   const switched = yield* context.runSession
-    .request({ kind: 'run.model', runId, model: nextModel })
+    .request({ kind: 'run.model', runId: root.id, model })
     .pipe(
       Effect.match({
         onFailure: (error) => {
-          appendLocalRequestRejection(error, runId);
+          appendLocalRequestRejection(error, root.id);
           return false;
         },
         onSuccess: () => true,
@@ -116,18 +112,13 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
     );
   if (!switched) return;
   yield* remember;
+  setCliSessionModelOverride(model);
   // A run no session holds runs on the switched model from its next resume,
   // whose bind may still refuse it.
-  const run = runViewOf(listing.get(), runId);
-  if (!agent && !(run && isHeld(run))) {
-    appendLocalNotice(
-      `Model set to ${nextModel}; it applies when this conversation resumes.`,
-    );
-    return;
-  }
-  setCliSessionModelOverride(nextModel);
   appendLocalNotice(
-    `Model switched to ${nextModel}. Future turns will use it.`,
+    agent || held
+      ? `Model switched to ${model}. Future turns will use it.`
+      : `Model set to ${model}; it applies when this conversation resumes.`,
   );
 });
 
@@ -137,11 +128,15 @@ export const applyCliModelSelection = Effect.fn('applyCliModelSelection')(
     // the first run and after it; a name that is none of them goes on as
     // typed and is refused by name.
     const typed = model.trim();
-    yield* commitChatModelChange(
-      sessionMeta.get().externalAgent
-        ? typed
-        : (resolveKnownCliModelId(typed) ?? typed),
-      context,
+    yield* context.inOrder(
+      Effect.suspend(() =>
+        commitChatModelChange(
+          sessionMeta.get().externalAgent
+            ? typed
+            : (resolveKnownCliModelId(typed) ?? typed),
+          context,
+        ),
+      ),
     );
   },
 );
@@ -161,5 +156,5 @@ export const applyCliModelPick = Effect.fn('applyCliModelPick')(function* (
   }
   const level = pick.effort;
   const nextModel = modelChoiceAt(pick.model, level, current);
-  yield* commitChatModelChange(nextModel, context, level);
+  yield* context.inOrder(commitChatModelChange(nextModel, context, level));
 });

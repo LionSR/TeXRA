@@ -8,10 +8,14 @@
  *   session id a later call continues with;
  * - a launch that was not auto-approved lets the agent run what it asked
  *   permission for;
+ * - an auto-approved launch cancels what the agent asked for and nobody is
+ *   told;
  * - a tool call first heard of as it ends stores its card's end twice;
  * - an empty session id is taken as a session to resume;
  * - a task Antigravity answers itself takes no second message, or answers
  *   it in a new session that has forgotten the first;
+ * - a resume of such a task whose opening fails after activating it leaves
+ *   the task activated with no end;
  * - its chat cannot reach the project's other chats, or never gets their
  *   answer;
  * - a message to another project goes out unasked because the policy
@@ -23,20 +27,30 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Context, Effect, Schedule } from 'effect';
+import { Context, Effect, Layer, Schema, Stream } from 'effect';
 import { afterEach, assert, expect, vi } from 'vitest';
 
-import type { RunId } from '@shared/schemas';
+import type { LocalSession } from '@texra-ai/worldline';
+import { ToolCatalog } from '@texra-ai/worldline/plugins';
+import { RunIdSchema, type RunId } from '@shared/schemas';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
+import { queueMessage } from '@agent/followUp/Inbox';
 import {
   callTool,
   nativeToolTestLayer,
 } from '@test/support/nativeToolTestLayer';
-import { publishTestRunStart } from '@test/support/sessionTestUtils';
-import { persistentTestSession } from '@test/support/storeFaults';
+import {
+  publishTestRunStart,
+  setTestApprovalPolicy,
+} from '@test/support/sessionTestUtils';
+import {
+  failNextAppend,
+  persistentTestSession,
+} from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { SessionLog } from '@shared/session/runHistory';
+import { atRest, runViewOf } from '@shared/session/sessionView';
 import { AntigravitySessions } from '@texra/tools/agentCli/agentCliSessionStores';
 import {
   antigravityCli,
@@ -149,6 +163,26 @@ if (args === 'usage --output-format json') {
   return () => fs.readFileSync(path.join(bin, 'calls'), 'utf8');
 };
 
+/** One call of the tool on `input`, its turn run to its end: the run it
+ *  started, the log that holds it, and what it reports. */
+const runTurn = Effect.fn('test.runTurn')(function* (input: object) {
+  const session = yield* persistentTestSession();
+  const parentId = yield* publishTestRunStart(session);
+  // Every session counts as busy: a call that claims one fails.
+  const result = yield* callTool(antigravityCli.tool, input).pipe(
+    Effect.provideService(AntigravitySessions, () => Effect.undefined),
+    Effect.provide(nativeToolTestLayer({ run: { session, runId: parentId } })),
+  );
+  const named = /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1];
+  const runId = Schema.decodeUnknownSync(RunIdSchema)(named);
+  yield* Context.get(session, RunRegistry).get(runId)?.drained ?? Effect.void;
+  const log = Context.get(session, SessionLog);
+  const report = yield* readRunReport(yield* log.facts(runId)).pipe(
+    Effect.provide(session),
+  );
+  return { runId, log, report };
+});
+
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'antigravity tool',
   (it) => {
@@ -160,7 +194,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             const [agent] = Object.values(antigravityCli.plugin.externalAgents);
-            assert(agent.quota);
+            assert(agent?.quota);
             const quota = agent.quota.pipe(
               Effect.provide(AntigravityQuota.layer),
               Effect.provideService(
@@ -202,37 +236,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             installFakeAgy();
-            const session = yield* persistentTestSession();
-            const parentId = yield* publishTestRunStart(session);
-            const result = yield* callTool(antigravityCli.tool, {
+            const { runId, log, report } = yield* runTurn({
               prompt: 'List the files.',
-            }).pipe(
-              Effect.provideService(
-                AntigravitySessions,
-                () => Effect.undefined,
-              ),
-              Effect.provide(
-                nativeToolTestLayer({
-                  run: { session, runId: parentId },
-                }),
-              ),
-            );
-            const runId = /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1];
-            expect(runId).toBeDefined();
-            const registry = Context.get(session, RunRegistry);
-            yield* registry.get(runId as never)?.drained ?? Effect.void;
-            const log = Context.get(session, SessionLog);
-            const facts = yield* log.facts(runId as never);
-            const report = yield* readRunReport(facts).pipe(
-              Effect.provide(session),
-            );
+            });
             expect(report).toContain('answered: no');
             expect(report).toContain('s-1');
             expect(report).toContain('Refused, as this launch was not');
-            const cards = yield* log.rows(runId as never, [
-              'tool.start',
-              'tool.end',
-            ]);
+            const cards = yield* log.rows(runId, ['tool.start', 'tool.end']);
             const step = cards.find(
               (row) =>
                 row.type === 'tool.start' &&
@@ -250,43 +260,55 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         () =>
           Effect.gen(function* () {
             installFakeAgy();
-            const session = yield* persistentTestSession();
-            const parentId = yield* publishTestRunStart(session);
-            // Every session counts as busy: a call that claims one fails.
-            const result = yield* callTool(antigravityCli.tool, {
+            const { report } = yield* runTurn({
               prompt: 'List the files.',
               session_id: '',
-            }).pipe(
-              Effect.provideService(
-                AntigravitySessions,
-                () => Effect.undefined,
-              ),
-              Effect.provide(
-                nativeToolTestLayer({
-                  run: { session, runId: parentId },
-                }),
-              ),
-            );
-            const runId = /Run ID: ([\w-]+)/.exec(JSON.stringify(result))?.[1];
-            expect(runId).toBeDefined();
-            const registry = Context.get(session, RunRegistry);
-            yield* registry.get(runId as never)?.drained ?? Effect.void;
-            const facts = yield* Context.get(session, SessionLog).facts(
-              runId as never,
-            );
-            const report = yield* readRunReport(facts).pipe(
-              Effect.provide(session),
-            );
+            });
             expect(report).toContain('answered: no, new session');
+          }),
+      );
+      it.effect.skipIf(process.platform === 'win32')(
+        'says so when an auto-approved launch cannot allow what the agent asks for',
+        () =>
+          Effect.gen(function* () {
+            yield* setTestApprovalPolicy('yolo');
+            installFakeAgy(FAKE_AGY.replace('allow_once', 'allow_always'));
+            const { report } = yield* runTurn({ prompt: 'List the files.' });
+            expect(report).toContain('answered: undefined');
+            expect(report).toContain('offered no way to allow it once');
           }),
       );
     });
   },
 );
 
-layer(texraHosted, { excludeTestServices: true })(
+// A first install leaves the plugin off.
+const switchedOn = Layer.tap(texraHosted, (process) =>
+  Context.get(process, ToolCatalog).setEnabled('antigravity', true),
+);
+
+layer(switchedOn, { excludeTestServices: true })(
   "antigravity as a task's own agent",
   (it) => {
+    const transcript = (session: LocalSession, runId: RunId) =>
+      Effect.gen(function* () {
+        const handle = yield* sessionHandleOf(session);
+        const log = Context.get(handle, SessionLog);
+        return JSON.stringify(yield* log.display(runId));
+      });
+    const waitForReply = (session: LocalSession, runId: RunId, text: string) =>
+      session.view.listingsFor([runId]).pipe(
+        Stream.filter((listing) => {
+          const run = runViewOf(listing, runId);
+          return run !== undefined && atRest(run);
+        }),
+        Stream.mapEffect(() => transcript(session, runId)),
+        Stream.filter((rows) => rows.includes(text)),
+        Stream.runHead,
+        Effect.flatMap((rows) => Effect.fromOption(rows)),
+        Effect.timeout('10 seconds'),
+      );
+
     it.effect.skipIf(process.platform === 'win32')(
       'answers a second message in the session of the first',
       () =>
@@ -313,17 +335,105 @@ layer(texraHosted, { excludeTestServices: true })(
             runId: run.runId,
             text: 'Second question',
           });
-          const second = yield* report.pipe(
-            Effect.filterOrFail((text) => text?.includes('Second') === true),
-            Effect.retry({
-              schedule: Schedule.spaced('50 millis'),
-              times: 200,
-            }),
+          const rows = yield* waitForReply(
+            session,
+            run.runId,
+            'asked: Second question',
           );
-          expect(second).toContain('resumed s-1, asked: Second question');
-          const transcript = JSON.stringify(yield* log.display(run.runId));
-          expect(transcript).toContain('asked: First question');
-          expect(transcript).toContain('asked: Second question');
+          expect(yield* report).toContain(
+            'resumed s-1, asked: Second question',
+          );
+          expect(rows).toContain('asked: First question');
+        }),
+    );
+
+    // A service matches one reply to each delivery. The resumed turn read
+    // both deliveries, so the second had no reply of its own.
+    it.effect.skipIf(process.platform === 'win32')(
+      'answers each delivered message in a turn of its own',
+      () =>
+        Effect.gen(function* () {
+          installFakeAgy();
+          const session = yield* TestSession.open(undefined, {
+            persistent: true,
+            answeredFromView: true,
+          });
+          const handle = yield* sessionHandleOf(session);
+          const run = yield* session.start({
+            externalAgent: 'antigravity',
+            system: '',
+            model: 'google/antigravity',
+            instruction: 'First question',
+          });
+          // Sent while the first turn runs: they wait for the turns after it.
+          for (const deliveryId of ['d-1', 'd-2'])
+            yield* session.request({
+              kind: 'followUp.send',
+              runId: run.runId,
+              text: `Delivery ${deliveryId}`,
+              messageSource: {
+                service: 'chat',
+                deliveryId,
+                place: 'DM',
+                workspace: 'team',
+              },
+            });
+          yield* session.view.listingsFor([run.runId]).pipe(
+            Stream.filter((listing) => {
+              const view = runViewOf(listing, run.runId);
+              return view !== undefined && atRest(view);
+            }),
+            Stream.runHead,
+            Effect.timeout('10 seconds'),
+          );
+          const log = Context.get(handle, SessionLog);
+          expect(yield* log.rows(run.runId, ['run.activate'])).toHaveLength(3);
+        }),
+    );
+
+    it.effect.skipIf(process.platform === 'win32')(
+      'leaves its last end standing when a resume fails as it takes its input',
+      () =>
+        Effect.gen(function* () {
+          installFakeAgy();
+          const { roots } = yield* FakeHost;
+          const session = yield* TestSession.open(undefined, {
+            persistent: true,
+            answeredFromView: true,
+          });
+          const handle = yield* sessionHandleOf(session);
+          const log = Context.get(handle, SessionLog);
+          const run = yield* session.start({
+            externalAgent: 'antigravity',
+            system: '',
+            model: 'google/antigravity',
+            instruction: 'First question',
+          });
+          yield* run.result;
+          yield* Context.get(handle, RunRegistry).awaitDrained(run.runId);
+          const ended = yield* log.facts(run.runId);
+          // Two faults: a wake that sees the message fails as this resume
+          // does, and neither can answer it.
+          yield* failNextAppend(roots.storage, 'followup.consumed');
+          yield* failNextAppend(roots.storage, 'followup.consumed');
+          // Queued past the inbox, which would wake the run for it.
+          yield* log
+            .transact((append) =>
+              Effect.flatMap(
+                queueMessage(log, run.runId, {
+                  text: 'Second question',
+                  from: { kind: 'user' },
+                }),
+                append,
+              ),
+            )
+            .pipe(Effect.orDie);
+          const resumed = yield* Effect.exit(session.resume(run.runId));
+          expect(resumed._tag).toBe('Failure');
+          const facts = yield* log.facts(run.runId);
+          expect(facts?.activation?.commit).toBe(ended?.activation?.commit);
+          expect(facts?.end).not.toBeNull();
+          expect((yield* log.inbox(run.runId)).followUps).toHaveLength(1);
         }),
     );
 
@@ -369,23 +479,6 @@ layer(texraHosted, { excludeTestServices: true })(
                 })),
               ),
             );
-          const transcript = (session: typeof here, runId: RunId) =>
-            Effect.gen(function* () {
-              const handle = yield* sessionHandleOf(session);
-              const log = Context.get(handle, SessionLog);
-              return JSON.stringify(yield* log.display(runId));
-            });
-          const until = (read: ReturnType<typeof transcript>, text: string) =>
-            read.pipe(
-              Effect.filterOrFail(
-                (rows) => rows.includes(text),
-                (rows) => new Error(`No "${text}" in ${rows}`),
-              ),
-              Effect.retry({
-                schedule: Schedule.spaced('50 millis'),
-                times: 200,
-              }),
-            );
           const local = yield* chat(here, 'Local');
           const remote = yield* chat(there, 'Remote');
           yield* Effect.all([local.result, remote.result]);
@@ -396,15 +489,16 @@ layer(texraHosted, { excludeTestServices: true })(
             message: 'ping here',
           });
           expect(sent.text).toContain('Queued to');
-          yield* until(transcript(here, local.runId), 'heard: <run-message');
+          yield* waitForReply(here, local.runId, 'heard: <run-message');
           // The answer comes back to the chat that asked.
-          yield* until(
-            transcript(here, sent.runId),
+          const reply = yield* waitForReply(
+            here,
+            sent.runId,
             'heard: <antigravity-result',
           );
           expect(asked).toEqual([]);
           // The report repeats the question's words, not its envelope.
-          expect(yield* transcript(here, sent.runId)).toMatch(
+          expect(reply).toMatch(
             /heard: <antigravity-result [^>]*prompt=\\+"ping here\\+"/,
           );
           const newest = yield* call({
@@ -432,15 +526,17 @@ layer(texraHosted, { excludeTestServices: true })(
           answer.action = 'approve';
           const crossed = yield* call(across);
           expect(crossed.text).toContain('Queued to');
-          const rows = yield* until(
-            transcript(there, remote.runId),
+          const rows = yield* waitForReply(
+            there,
+            remote.runId,
             'heard: <run-message',
           );
           expect(rows).toContain(crossed.runId);
           expect(rows).toContain('elsewhere');
           // The one approval covers the answer, which comes back by itself.
-          yield* until(
-            transcript(here, crossed.runId),
+          yield* waitForReply(
+            here,
+            crossed.runId,
             'heard: <antigravity-result',
           );
           expect(asked).toHaveLength(2);

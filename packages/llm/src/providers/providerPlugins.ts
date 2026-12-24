@@ -7,18 +7,16 @@
  *
  * Derived from this list: the provider display name, the API-key provider
  * order and API-key env names (`./apiProviders.ts`), default endpoints
- * (`decideModelRoute`). The app owns everything a user
- * sees about a provider beyond its name: key pages, picker grouping and the
- * setup assistant's probe models. The harness owns the settings over this
- * list (the custom-endpoint and region toggles, their keys and their control
- * copy), which it reads into `RouteFacts` (`endpoints`, `chinaPlatforms`).
+ * (`decideModelRoute`). What a person sees or sets about a provider beyond
+ * its name is the caller's, which passes its choices as `RouteFacts`
+ * (`endpoints`, `chinaPlatforms`).
  *
- * Rules: an id is persisted (the `apiKey.<id>` secret, model configs,
- * settings, a run's backend), so it never changes and is never reused.
+ * Rules: callers store an id (the `apiKey.<id>` secret, a model reference, a
+ * turn's origin), so it never changes and is never reused.
  * Every llm-zoo `ModelProvider` has an entry (checked below). No
  * hooks, event channels or runtime registration: a plugin is data, read by
- * code at every startup. Plain data only — the settings webview imports the
- * derived names, so nothing here may pull in a Node or Effect module.
+ * code at every startup. Plain data only: a browser imports the derived
+ * names, so nothing here may pull in a Node or Effect module.
  */
 
 import type { ModelProvider } from 'llm-zoo';
@@ -56,13 +54,13 @@ export const GLM_BASE_URLS = Object.freeze({
 } as const satisfies RegionalBaseUrl);
 
 /**
- * One model provider plugin, by what TeXRA does with it:
- * - `backend`: an llm-zoo provider a run binds to, over its own HTTP
- *   endpoint (a default base URL, or a China/international pair the region
- *   toggle picks), with a direct API key;
+ * One model provider plugin, by how its models are reached:
+ * - `backend`: an llm-zoo provider a model binds to, over its own HTTP
+ *   endpoint (a default base URL, or a China/international pair
+ *   `chinaPlatforms` picks from), with a direct API key;
  * - `plan-key`: a coding plan's own key outside llm-zoo (`kimiCode`), read
  *   from its named variable;
- * - `unserved`: an llm-zoo provider whose models TeXRA does not serve.
+ * - `unserved`: an llm-zoo provider whose models this package does not call.
  */
 type ModelProviderPlugin = {
   /** Stable, persisted identifier: the llm-zoo provider or API-key id. */
@@ -231,8 +229,7 @@ export type RegionalProviderId = Extract<
 >['id'];
 
 /**
- * The protocol each provider a run's conversation can be bound to (its
- * backend) serves that conversation on, keyed by plugin id.
+ * The protocol each provider a model can bind to serves, keyed by plugin id.
  */
 export const BACKEND_PROTOCOLS = Object.freeze(
   // cast: each backend contributes its own id and protocol as one entry.
@@ -247,7 +244,7 @@ export const BACKEND_PROTOCOLS = Object.freeze(
   },
 );
 
-/** A provider a run's conversation can be bound to: its backend. */
+/** A provider a model can bind to. */
 export type BackendProviderId = keyof typeof BACKEND_PROTOCOLS;
 
 /** Look up a provider plugin by id. */

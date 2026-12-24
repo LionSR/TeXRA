@@ -212,6 +212,7 @@ class StageList extends SignalWatcher(LitElement) {
     rows: [],
     stages: [],
     finalRows: 0,
+    suggested: [],
   };
   private listing!: SessionListing;
   private scriptInputs?: symbol;

@@ -162,6 +162,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           expect(resumed.outcome).toBe('completed');
 
+          expect(toolA.call).toHaveBeenCalledTimes(1);
           // The call whose body started is not re-run blind: it settles as
           // outcome unknown, and the model decides from that.
           expect(toolB.call).toHaveBeenCalledTimes(1);
@@ -182,6 +183,47 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           ).toContain('Its outcome is unknown');
           expect(delivered?.pendingResponse).toBeNull();
         }),
+    );
+
+    /**
+     * Failure mode: a tool that waited for a fiber something else interrupted
+     * reads as the run's own stop, which nobody asked for.
+     */
+    it.effect('a call whose own work was interrupted fails alone', () =>
+      Effect.gen(function* () {
+        const session = yield* isolatedTestSession({ emit: () => {} });
+        const runId = yield* publishTestRunStart(session);
+        const waits: ITool = {
+          call: () =>
+            Effect.gen(function* () {
+              const work = yield* Effect.forkChild(Effect.never);
+              yield* Fiber.interrupt(work);
+              return yield* Fiber.join(work);
+            }),
+          definition: { name: 'waits', description: '' },
+        };
+        const { model, attempts } = scriptedModel([
+          toolCallTurn([{ id: 'call-1', name: 'waits' }]),
+          textTurn('That call failed.'),
+        ]);
+        const { outcome } = yield* Effect.flatMap(
+          openToolUse(),
+          runToolUse,
+        ).pipe(
+          Effect.provide(
+            loopLayer({
+              runId,
+              session,
+              tools: { waits },
+              turns: [],
+              model,
+              stopAfterCycle: true,
+            }),
+          ),
+        );
+        expect(outcome).toBe('completed');
+        expect(attempts()).toBe(2);
+      }),
     );
 
     /**

@@ -20,7 +20,7 @@ export function readIntoSignal<A>(
   );
 }
 
-type WatchableSignal = Parameters<Signal.subtle.Watcher['watch']>[number];
+type WatchableSignal = Signal.State<unknown> | Signal.Computed<unknown>;
 
 /**
  * Subscribe to one or more signals outside their notification phase.

@@ -23,9 +23,8 @@ interface ResumeListFormProps {
 }
 
 function resumeEntryDescription(entry: CliHistoryEntry): string {
-  const when = formatShortDateTime(entry.timestamp) ?? entry.timestamp;
   return joinFacts([
-    when,
+    formatShortDateTime(new Date(entry.timestamp)),
     historyStanding(entry),
     // A chat's agent is always the assistant; a program's says which.
     entry.kind === 'task' && entry.agent,

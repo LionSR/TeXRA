@@ -78,19 +78,22 @@ interface ActionMenuOptions {
   };
   readonly items: readonly ActionMenuItem[];
   readonly className?: string;
+  /** Above the button where it stands at the window's foot. */
+  readonly placement?: 'top-end';
 }
 
-/** A menu of actions behind an icon button, opening below its end edge. */
+/** A menu of actions behind an icon button, opening from its end edge. */
 export function renderActionMenu({
   trigger,
   items,
   className,
+  placement,
 }: ActionMenuOptions): TemplateResult {
   const menu = actionMenu(items);
   const button = renderActionButtonParts({ ...trigger, slot: 'trigger' });
   return html`<wa-dropdown
       class=${className ?? nothing}
-      placement="bottom-end"
+      placement=${placement ?? 'bottom-end'}
       @wa-select=${menu.onSelect}
       >${button.button}${menu.items}</wa-dropdown
     >${button.tooltip}`;

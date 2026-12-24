@@ -2,10 +2,6 @@
  * The one port the package takes credentials through: a named-secret store.
  * API keys (`apiKey.<provider>`) and the subscription sessions are entries of
  * it. The host serves it from its own store; the package never opens one.
- *
- * A credential that may also come from the environment is read through
- * {@link resolveCredential}, the one secret-then-env ladder. The environment
- * is Effect's ambient `ConfigProvider`, which the host installs.
  */
 import { Config, Effect, Option, Result, Schema } from 'effect';
 
@@ -59,14 +55,11 @@ export const envVar = (name: string): Effect.Effect<string | undefined> =>
   );
 
 /**
- * The one credential ladder: the persisted secret under `name`, else the
- * first of `envNames` set in the environment, in order. Both are trimmed and
+ * The persisted secret under `name`, else the first of `envNames` set in the
+ * environment, in order, each with where it came from. Both are trimmed and
  * a blank value reads as unset, so an empty variable does not mask anything.
- * The environment comes from the ambient Effect `ConfigProvider`, the live
- * process environment in production; tests replace it through a provider
- * record rather than mutating `process.env`. API keys and the GitHub token
- * both read through here, so the value and the origin a status surface
- * reports can never disagree.
+ * The environment is Effect's ambient `ConfigProvider`, which the host
+ * installs.
  */
 export const resolveCredential = Effect.fnUntraced(function* (
   store: Pick<CredentialStore, 'get'>,

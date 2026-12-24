@@ -32,6 +32,7 @@ re-review runs (triggered by the `re-review` label), resolve previous unresolved
 bot review threads only when the new commits actually address them; never
 resolve human review threads.
 
-For each concrete issue, post an inline comment on the relevant line. At the end,
-post a concise PR-level summary in the format required by the local review skill,
-including a `Verified` section with the files and line ranges actually opened.
+For each concrete issue, post one inline comment on the relevant line. Post
+nothing else: no summary, no list of what you checked, and no comment saying the
+change is clean. With no issue to raise, post nothing. This replaces the output
+format in the local review skill.

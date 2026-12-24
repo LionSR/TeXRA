@@ -7,5 +7,4 @@ review heuristics are insufficient.
 
 Never recommend new abstractions, factories, wrappers, or future-flexibility
 hooks unless they remove concrete duplication in the diff. Trust the type system
-and existing schemas at internal boundaries. Cite `path:line` for every finding
-and include a `Verified` section listing the files actually opened.
+and existing schemas at internal boundaries. Cite `path:line` for every finding.

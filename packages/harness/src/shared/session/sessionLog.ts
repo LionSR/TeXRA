@@ -7,10 +7,9 @@
 
 import type { RunId, CommitOrdinal, RunEnd, SessionRow } from '@shared/schemas';
 import type { Effect } from 'effect';
-import type { AgentEvent } from './agentEvent';
+import type { StoredAgentEvent } from './agentEvent';
 import type {
   DatabaseAggregateClosed,
-  DatabaseReadFailed,
   DatabaseWriteFailed,
   RunReads,
 } from './database';
@@ -19,6 +18,7 @@ import type {
   NonStateDraft,
   SessionEventsShape,
 } from './sessionEvents';
+import type { RunRows } from './runRowsShape';
 
 /** A write the store refused: nothing was written. */
 export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
@@ -32,7 +32,10 @@ export type LogWriteError = DatabaseAggregateClosed | DatabaseWriteFailed;
 export interface SessionLogShape
   extends
     RunReads,
-    Pick<SessionEventsShape, 'changed' | 'recentRows' | 'liveText'> {
+    Pick<
+      SessionEventsShape,
+      'changed' | 'recentRows' | 'liveText' | 'streamText' | 'endStream'
+    > {
   /** One transaction on the session's publisher, returned once the view
    *  applied it: a batch of rows, or a job that reads
    *  committed rows and appends what depends on them with no other write
@@ -45,11 +48,10 @@ export interface SessionLogShape
   transact<A, E>(
     job: (append: Append) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | LogWriteError>;
-  /** Publish one trace event (display rows only: no {@link AgentEvent} is
-   *  part of the run's state) as its row, a stream's as the publisher's
-   *  live text; its order is this call, a rejection the run's own
-   *  ({@link lost}). */
-  publish(runId: RunId, event: AgentEvent): void;
+  /** Append one trace event of `runId` as its row (display rows only: none
+   *  is part of the run's state). A row the store refuses is the run's own
+   *  to hear ({@link lost}), so this never fails. */
+  publish(runId: RunId, event: StoredAgentEvent): Effect.Effect<void>;
   /** The first row of `runId` the store refused, taken, as its `run.end`
    *  error. */
   lost(runId: RunId): Effect.Effect<RunEnd['error'] | undefined>;
@@ -58,11 +60,12 @@ export interface SessionLogShape
   readonly drained: Effect.Effect<void>;
   /** Wait only for this activation's end and the notices preceding it. */
   readonly presented: (commit: CommitOrdinal) => Effect.Effect<void>;
-  /** Wait for this tree's edits and failures before deleting it. Returns
-   * the last batch checked for notices, including those in other trees. */
-  readonly beforeRemoval: (
-    runId: RunId,
-  ) => Effect.Effect<CommitOrdinal, DatabaseReadFailed>;
+  /** Children started during this activation, newest first. */
+  readonly childRecords: (
+    parent: RunId,
+    after: CommitOrdinal,
+    through: CommitOrdinal,
+  ) => Effect.Effect<readonly RunRows[]>;
   /** The latest commit on the session's publisher. */
   now(): CommitOrdinal;
 }

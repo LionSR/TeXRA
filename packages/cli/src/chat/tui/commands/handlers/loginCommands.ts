@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import {
   type AppSignals,
   type Secrets,
-  type SettingsStores,
+  type ConfigProvider,
 } from '@texra-ai/worldline/plugins';
 
 import {
@@ -80,7 +80,7 @@ export function loginWith(
   return announceSignIn(
     args.target,
     signInCliSubscription(
-      context.stores,
+      context.cliContext.config,
       args.target,
       args.transport,
       context.cliContext,
@@ -98,7 +98,7 @@ export function loginWith(
  */
 const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
   target: CliLogoutTarget,
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.fn.Return<
   readonly string[],
   never,
@@ -139,7 +139,7 @@ const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
     );
   });
 
-  const overviewLines = yield* loadCliModelAccessLines(stores).pipe(
+  const overviewLines = yield* loadCliModelAccessLines(config).pipe(
     Effect.match({
       onFailure: (error) => [toErrorMessage(error)],
       onSuccess: (overviewLines) => overviewLines,
@@ -160,9 +160,9 @@ export const useAccountFromChat = Effect.fn('useAccountFromChat')(function* (
 
 export const logoutFromChat = Effect.fn('logoutFromChat')(function* (
   target: CliLogoutTarget,
-  stores: SettingsStores,
+  config: ConfigProvider,
   output: SlashCommandOutput,
 ) {
-  const lines = yield* logoutLines(target, stores);
+  const lines = yield* logoutLines(target, config);
   output.appendOutcome(lines.join('\n'));
 });

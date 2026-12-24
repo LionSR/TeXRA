@@ -7,11 +7,10 @@ import { Cause, Effect, Fiber, Schema, SubscriptionRef } from 'effect';
 import type { RpcGroup } from 'effect/rpc';
 
 import {
-  sessionFsLayer,
   type ProcessServices,
   type ScopedFork,
 } from '@texra-ai/worldline/host';
-import { withLogChannel, type StorageFs } from '@texra-ai/worldline/plugins';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { formatError } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { Dialogs, ExternalOpener } from '@texra/hosts/uiHosts';
@@ -101,11 +100,7 @@ export type SettingsInputCounts = Readonly<
  *  change. */
 export interface SettingsPage {
   readonly follows: readonly SettingsInput[];
-  readonly build: Effect.Effect<
-    SettingsHostState,
-    Error,
-    ProcessServices | StorageFs
-  >;
+  readonly build: Effect.Effect<SettingsHostState, Error, ProcessServices>;
 }
 
 /** How the settings body tells the user and repaints, as its page modules
@@ -127,18 +122,18 @@ export interface SettingsPresentation {
   /** Finish a page's or a follower's program: a failure it did not report
    *  itself is reported here. */
   finish(
-    work: Effect.Effect<unknown, unknown, ProcessServices | StorageFs>,
+    work: Effect.Effect<unknown, unknown, ProcessServices>,
   ): Effect.Effect<void, never, ProcessServices>;
   /** Run a command's program to its end, whoever still waits for it. */
   run(
-    work: Effect.Effect<unknown, unknown, ProcessServices | StorageFs>,
+    work: Effect.Effect<unknown, unknown, ProcessServices>,
   ): Effect.Effect<void>;
 }
 
 /** The presentation every page of the body reports through: a notice never
  *  holds the program that raised it. */
 export function settingsPresentation(
-  { bindings, fork, roots }: SettingsViewBodyPorts,
+  { bindings, fork }: SettingsViewBodyPorts,
   inputs: SubscriptionRef.SubscriptionRef<SettingsInputCounts>,
 ): SettingsPresentation {
   const alert = (message: string) =>
@@ -160,7 +155,6 @@ export function settingsPresentation(
             ),
       ),
       withLogChannel(SETTINGS_LOG_CHANNEL),
-      Effect.provide(sessionFsLayer(roots)),
     );
   return {
     changed: (input) =>

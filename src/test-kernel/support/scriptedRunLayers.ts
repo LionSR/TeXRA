@@ -20,17 +20,17 @@ import {
 
 import { UsageLog } from '@texra-ai/worldline/host';
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { modelInvokerLayer } from '@agent/runtime/ModelInvoker';
+import type { PluginToolServices } from '@tools/toolServices';
+import { ModelInvoker } from '@agent/runtime/ModelInvoker';
 import {
   AgentRun,
   type AgentRunShape,
   type RunLaunch,
 } from '@agent/runtime/run/AgentRun';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
+import type { AgentTrace } from '@shared/session/agentTrace';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
@@ -184,7 +184,7 @@ export const toolCallTurn = (
  * the binding the run holds, usage is not recorded, and resends wait on the
  * process's route gate, as `processLayer` serves it.
  */
-export const scriptedInvokerLayer = modelInvokerLayer().pipe(
+export const scriptedInvokerLayer = ModelInvoker.layer().pipe(
   Layer.provideMerge(
     Layer.mergeAll(
       UsageLog.disabled,
@@ -197,6 +197,7 @@ export const scriptedInvokerLayer = modelInvokerLayer().pipe(
               Effect.map(ScopedRef.get(run.model), (bound) => ({ ...bound })),
             switchRejection: () =>
               Effect.die(new Error('A scripted run switches no model.')),
+            planResetAt: () => Effect.undefined,
           };
         }),
       ),
@@ -292,7 +293,7 @@ export interface ScriptedRunInit {
   readonly runId: RunId;
   readonly session: Context.Context<SessionServices>;
   readonly tools?: Record<string, ITool<Error, PluginToolServices>>;
-  readonly logger?: TraceEmitter;
+  readonly logger?: AgentTrace;
   /** The model the run is bound to, with the binding's overrides. */
   readonly model: Model;
   readonly bound?: Parameters<typeof testBinding>[1];
@@ -312,7 +313,7 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
       const model = yield* ScopedRef.make(() =>
         testBinding(init.model, init.bound),
       );
-      const logger = init.logger ?? new TraceEmitter(() => {});
+      const logger = init.logger ?? noopTrace;
       const scope: Scope.Scope = yield* Effect.scope;
       const tools = init.tools ?? {};
       const config = Schema.decodeUnknownSync(AgentConfigSchema)({

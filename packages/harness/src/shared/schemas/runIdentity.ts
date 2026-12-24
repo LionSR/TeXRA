@@ -34,10 +34,8 @@ export const RunIdentitySchema = Schema.Union([
 export type RunIdentity = typeof RunIdentitySchema.Type;
 
 /** Whether an identity denotes a native agent rather than an external CLI. */
-export function isPlainAgentIdentity(
-  identity: RunIdentity | null | undefined,
-): boolean {
-  return identity?.kind === 'agent' && identity.tool === undefined;
+export function isPlainAgentIdentity(identity: RunIdentity): boolean {
+  return identity.kind === 'agent' && identity.tool === undefined;
 }
 
 /** The registered name an agent identity's `tool` carries, and the plugin

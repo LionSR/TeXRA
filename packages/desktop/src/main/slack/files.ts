@@ -1,13 +1,13 @@
 // Node imports
 import { hash } from 'node:crypto';
-import { basename, resolve, sep } from 'node:path';
+import { basename, resolve } from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, Option } from 'effect';
 
 // Local imports - files recorded by this task
 import type { Session } from '@texra-ai/worldline';
-import { meansAbsent } from '@texra-ai/worldline/node';
+import { isPathWithin, meansAbsent } from '@texra-ai/worldline/node';
 import type { SelectedRunSchema } from '@texra-ai/worldline/schemas';
 import type { SlackButton } from '@cloud/slack';
 import type { slackTurn } from './profile.js';
@@ -29,7 +29,7 @@ export const outputFiles = Effect.fn('slack.outputFiles')(function* (
     for (const edit of turn.edits) {
       if (offers.length >= 10) break;
       const path = resolve(workspace, edit);
-      if (!path.startsWith(workspace + sep)) continue;
+      if (!isPathWithin(workspace, path)) continue;
       const name = basename(path);
       if (name.length > 68 || /[\p{C}]/u.test(name)) continue;
       const real = yield* fs

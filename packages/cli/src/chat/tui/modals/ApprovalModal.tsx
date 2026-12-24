@@ -10,6 +10,7 @@ import { AgentProposal } from './AgentProposal';
 import { BashRequest } from './BashRequest';
 import type { RequestCardProps } from './ConfirmCard';
 import { MessageRequest } from './MessageRequest';
+import { ToolCallRequest } from './ToolCallRequest';
 import { ToolEditRequest } from './ToolEditRequest';
 import { PluginTrustRequest } from './PluginTrustRequest';
 import { UserQuestion } from './UserQuestion';
@@ -33,6 +34,8 @@ function requestCard(props: RequestCardProps<TuiRequest>): React.JSX.Element {
       return <BashRequest {...card} payload={payload.data} />;
     case 'message':
       return <MessageRequest {...card} payload={payload.data} />;
+    case 'toolCall':
+      return <ToolCallRequest {...card} payload={payload.data} />;
     case 'toolEdit':
       return <ToolEditRequest {...card} payload={payload} />;
     case 'proposal':
@@ -41,6 +44,7 @@ function requestCard(props: RequestCardProps<TuiRequest>): React.JSX.Element {
       return <PluginTrustRequest {...card} payload={payload.data} />;
     case 'userQuestion':
       return <UserQuestion {...card} payload={payload.data} />;
+    default:
+      return absurd(payload);
   }
-  return absurd(payload);
 }

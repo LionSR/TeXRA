@@ -39,10 +39,10 @@ import {
   Layer,
   Option,
   Path,
+  PubSub,
   RcMap,
   Schema,
   Scope,
-  Semaphore,
   Stream,
   SubscriptionRef,
 } from 'effect';
@@ -50,7 +50,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { type LocalSession, Sessions } from '@texra-ai/worldline';
-import { runViewOf, type RunId } from '@texra-ai/worldline/schemas';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -59,14 +59,14 @@ import {
   withLogChannel,
   AppState,
   GlobalValues,
-  StateStores,
 } from '@texra-ai/worldline/plugins';
 import {
   openGlobalConfig,
-  continueWakeHolders,
+  continueWaiting,
   openLocalSession,
   openProjectRoots,
   type ProjectOpenError,
+  isIdle,
 } from '@texra/controllers/session/openProjectSession';
 import {
   probeService,
@@ -82,8 +82,9 @@ import {
   servicePaths,
 } from './discovery';
 import {
+  makeConversationControl,
+  type ServiceClients,
   type ServiceControl,
-  type ConversationOwners,
   type ServiceProject,
   type ServiceProjects,
   serviceHandlers,
@@ -150,6 +151,7 @@ const CHANNEL = 'service';
 const openProjects = Effect.fn('server.openProjects')(function* (
   storageRoot: string,
   idleAfter: Duration.Input,
+  clients: ServiceClients,
 ) {
   // The process's sessions, which each project's session is opened through.
   const sessions = yield* Sessions;
@@ -169,19 +171,12 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     ChildProcessSpawner,
     FileSystem.FileSystem,
     Path.Path,
-    StateStores,
   )(
     yield* Effect.context<
-      | AppState
-      | ChildProcessSpawner
-      | FileSystem.FileSystem
-      | Path.Path
-      | StateStores
+      AppState | ChildProcessSpawner | FileSystem.FileSystem | Path.Path
     >(),
   );
-  const active = yield* SubscriptionRef.make<
-    readonly ServiceProject['owners'][]
-  >([]);
+  const opened = yield* SubscriptionRef.make(0);
   // Each project's approval policy is its persisted setting, which the
   // session reads at every decision through these following config stores:
   // a change any client writes applies to the next request, and nothing a
@@ -196,42 +191,31 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     | ChildProcessSpawner
     | FileSystem.FileSystem
     | Path.Path
-    | StateStores
   > {
-    const projectScope = yield* Effect.scope;
     // A project still opening at the idle deadline keeps the service
     // alive. Closing its scope, even after a failed open, releases its
     // place and all claims on its conversations.
-    const owners = yield* SubscriptionRef.make<ConversationOwners>(new Map());
     yield* Effect.acquireRelease(
-      SubscriptionRef.update(active, (open) => [...open, owners]),
-      () =>
-        SubscriptionRef.update(active, (open) =>
-          open.filter((entry) => entry !== owners),
-        ),
+      SubscriptionRef.update(opened, (open) => open + 1),
+      () => SubscriptionRef.update(opened, (open) => open - 1),
     );
-    // The service is the process that holds each project's state.
     const roots = yield* openProjectRoots(
       storageRoot,
       root,
       globalConfig,
-      undefined,
       logged,
-    ).pipe(Scope.provide(projectScope));
+    );
     // A project store is held by one process, and one service serves a
     // storage root at a time (the client that replaces a service waits for
     // its exit), so a held store is another process's to answer for. The
-    // session closes as the project is released, before its roots
-    // (registered after them, so released first); the service's exit
-    // closes every session ahead of that (`serve`'s close of the sessions).
+    // session closes as the project is released; the service's exit closes
+    // every session ahead of that (`serve`'s close of the sessions).
     const session = yield* openLocalSession(sessions, roots);
-    yield* continueWakeHolders(session);
+    yield* continueWaiting(session);
     // A run at work holds the project through a lease of the project's
-    // own, and so does a run waiting with input still queued: a note it
-    // wrote itself for a later time (`wake`), which only its reader here
-    // delivers when due. A run waiting with nothing queued holds nothing:
-    // the service's close stops it, resumable. The entry exists inside its
-    // own lookup's scope.
+    // own, and so does any run that is not idle (`isIdle`). The service's
+    // close stops an idle one, resumable. The entry exists inside its own
+    // lookup's scope.
     const held = RcMap.get(projects, root).pipe(
       Effect.orDie,
       Effect.andThen(Effect.never),
@@ -246,9 +230,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
           session.heldIds().some((id) => {
             // A launch counts even before the listing shows it.
             const run = runViewOf(listing, id);
-            return (
-              run?.standing.kind !== 'waiting' || run.queuedFollowUps.length > 0
-            );
+            return !run || !isIdle(run);
           }),
         ),
         Stream.concat(Stream.succeed(false)),
@@ -257,10 +239,10 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Stream.runDrain,
       ),
     );
-    const commands = yield* RcMap.make({
-      lookup: (_root: RunId) => Semaphore.make(1),
-    });
-    return { session, commands, owners };
+    return {
+      session,
+      control: yield* makeConversationControl(session, clients),
+    };
   });
   const projects: RcMap.RcMap<string, ServiceProject, ProjectOpenError> =
     yield* RcMap.make({
@@ -277,7 +259,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Effect.provideContext(services),
       );
     },
-    active,
+    opened,
   } satisfies ServiceProjects;
 });
 
@@ -305,10 +287,6 @@ export const serve = Effect.fn('server.serve')(function* (
   // store any more (`stopService`), and a store is held exclusively. A run
   // that fails instead closes them with its scope, after the socket.
   const projectsScope = yield* Scope.fork(yield* Effect.scope);
-  const projects = yield* openProjects(
-    options.storageRoot,
-    options.idleAfter,
-  ).pipe(Scope.provide(projectsScope));
   const paths = servicePaths(options.storageRoot);
   // This service's own socket: a retired one that exits later can only
   // remove its own file, never this one's.
@@ -371,6 +349,13 @@ export const serve = Effect.fn('server.serve')(function* (
     .pipe(
       Effect.mapError((cause) => new ServiceListenFailed({ socket, cause })),
     );
+  // Each project's control of its conversations follows the clients
+  // connected to this socket, and hears each one leave.
+  const departures = yield* PubSub.unbounded<number>();
+  const projects = yield* openProjects(options.storageRoot, options.idleAfter, {
+    connected: protocol.clientIds,
+    departures,
+  }).pipe(Scope.provide(projectsScope));
   const control: ServiceControl = {
     socket,
     startedAt,
@@ -398,23 +383,7 @@ export const serve = Effect.fn('server.serve')(function* (
   };
   yield* Effect.forkScoped(
     RpcServer.make(TexraRpcs, {
-      onDisconnect: (id) =>
-        Effect.forEach(
-          SubscriptionRef.getUnsafe(projects.active),
-          (owners) =>
-            SubscriptionRef.updateSome(owners, (current) => {
-              if (
-                !Iterable.some(current.values(), (owner) => owner.client === id)
-              )
-                return Option.none();
-              return Option.some(
-                new Map(
-                  Iterable.filter(current, ([, owner]) => owner.client !== id),
-                ),
-              );
-            }),
-          { discard: true },
-        ),
+      onDisconnect: (id) => PubSub.publish(departures, id),
     }).pipe(
       Effect.provide(serviceHandlers(projects, control)),
       Effect.provideService(RpcServer.Protocol, protocol),
@@ -439,6 +408,9 @@ export const serve = Effect.fn('server.serve')(function* (
   if (holder !== null)
     return yield* new ServiceAlreadyRunning({ info: holder });
   yield* Effect.addFinalizer(() => release);
+  // Tells whoever spawned this process, and still runs, that it listens
+  // (`spawnService`).
+  if (process.connected) process.disconnect();
   yield* Effect.logInfo(
     `TeXRA service ${BUILD_VERSION} listening on ${socket}`,
   ).pipe(withLogChannel(CHANNEL));
@@ -471,11 +443,11 @@ export const serve = Effect.fn('server.serve')(function* (
   yield* Effect.forkScoped(
     Stream.zipLatest(
       SubscriptionRef.changes(state),
-      SubscriptionRef.changes(projects.active),
+      SubscriptionRef.changes(projects.opened),
     ).pipe(
       Stream.map(
         ([now, open]) =>
-          now.leaving === null && now.starting === 0 && open.length === 0,
+          now.leaving === null && now.starting === 0 && open === 0,
       ),
       Stream.changes,
       Stream.debounce(options.idleAfter),

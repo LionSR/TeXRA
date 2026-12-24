@@ -159,7 +159,7 @@ function redactValue(
   if (Array.isArray(value)) {
     if (seen.has(value)) return value;
     seen.add(value);
-    return value.map((field) => redactValue(field, errors, seen));
+    return value.map((field: unknown) => redactValue(field, errors, seen));
   }
   if (value === null || typeof value !== 'object') return value;
   if (seen.has(value)) return value;
@@ -175,7 +175,7 @@ function redactFields(
   seen: WeakSet<object>,
 ): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(value).map(([key, field]) => [
+    Object.entries(value).map(([key, field]: [string, unknown]) => [
       key,
       typeof field === 'string' && SECRET_FIELD_NAME_PATTERN.test(key)
         ? REDACTED

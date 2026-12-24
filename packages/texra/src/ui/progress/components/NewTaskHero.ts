@@ -7,7 +7,10 @@ import { css, html, LitElement, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 import { commonViewStyles, designTokens } from '@ui/styles';
-import { pageTitleDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  detailTextDeclarations,
+  pageTitleDeclarations,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { actionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
@@ -40,9 +43,8 @@ export const heroStyles = css`
   .hero p {
     margin: 0;
     max-width: 52ch;
-    font-size: var(--font-size);
+    ${detailTextDeclarations}
     line-height: var(--line-height-normal);
-    color: var(--color-text-secondary);
     text-wrap: pretty;
   }
 

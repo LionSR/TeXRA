@@ -232,9 +232,26 @@ const finishedContent = Effect.fn('llm.finishedContent')(function* (
 const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
   if (turn.id === undefined || turn.finish === undefined)
     return yield* fail(turn, 'ended without an identified terminal result');
+  const { finishReason, snapshot = [] } = turn.finish;
+  // A response cut short while it called tools may have lost arguments or
+  // further calls, so none of it runs. The same request would stop there again.
+  if (
+    (finishReason === 'length' || finishReason === 'content-filter') &&
+    [...[...turn.slots.values()].map((slot) => slot.part), ...snapshot].some(
+      (part) => part?.kind === 'local-call',
+    )
+  )
+    return yield* new ModelError({
+      kind: 'provider-rejection',
+      message: `${turn.options.provider} ${
+        finishReason === 'length'
+          ? 'reached its output limit'
+          : 'was stopped by a content filter'
+      } while calling tools, so none of the response was used.`,
+      retryable: false,
+    });
   const content = yield* finishedContent(turn, turn.finish.snapshot);
-  // Read here, not at the close: a wire that names its stop reason after the
-  // call fails first with why the call was cut.
+  // Read here, not at the close, so a call cut short fails as that first.
   for (const part of content)
     if (part.kind === 'local-call')
       yield* parseInboundToolArguments(
@@ -242,7 +259,7 @@ const complete = Effect.fn('llm.completeTurn')(function* (turn: Assembly) {
         turn.options.provider,
       );
   const calls = content.some((part) => part.kind === 'local-call');
-  const reason = turn.finish.finishReason ?? (calls ? 'tool-calls' : 'stop');
+  const reason = finishReason ?? (calls ? 'tool-calls' : 'stop');
   // A tool-call finish names calls, and a plain stop leaves none.
   if (
     (reason === 'tool-calls' || reason === 'stop') &&

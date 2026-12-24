@@ -43,8 +43,9 @@ export const auxFilesOf = Effect.fn('housekeeping.auxFilesOf')(function* (
   sources: readonly string[],
   buildFolder: string | undefined,
 ) {
-  if (!sources.length) return new Set<string>();
-  const dir = path.dirname(sources[0]);
+  const [first] = sources;
+  if (first === undefined) return new Set<string>();
+  const dir = path.dirname(first);
   const fs = yield* FileSystem.FileSystem;
   const key = (name: string) => name.normalize().toUpperCase();
   const listings = yield* Effect.forEach(

@@ -31,16 +31,14 @@ describe('pasted image chips', () => {
       value: '',
       cursor: 0,
     });
-    const images = [
-      { name: 'a.png', reference: '[Image #1]' },
-      { name: 'b.png', reference: '[Image #2]' },
-    ];
+    const first = { name: 'a.png', reference: '[Image #1]' };
+    const images = [first, { name: 'b.png', reference: '[Image #2]' }];
     const next = renumberImageChips('see [Image #2]', images);
     expect(next.rewrite('see [Image #2]')).toBe('see [Image #1]');
     expect(next.images).toEqual([{ name: 'b.png', reference: '[Image #1]' }]);
     const full = 'see [Image #10] then [Image #1] then [Image #10]';
     const reordered = renumberImageChips(full, [
-      images[0],
+      first,
       { name: 'b.png', reference: '[Image #10]' },
     ]);
     expect(reordered.rewrite('see [Image #10]')).toBe('see [Image #1]');

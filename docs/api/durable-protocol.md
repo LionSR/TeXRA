@@ -59,6 +59,7 @@ By default, agents run commands and edit files without asking.
 yield* session.attach({
   approve: (request) =>
     Effect.sync(() => {
+      // A shell command.
       if (request.payload.kind === 'bash') {
         return { action: 'approve' as const };
       }
@@ -78,6 +79,8 @@ const run = yield* session.start({
   approval: 'ask',
 });
 ```
+
+A file edit arrives as `toolEdit`. A call of your own tool that sets `requiresApproval: true`, or of any MCP tool, arrives as `toolCall`, with the tool's name and input in `payload.data`.
 
 A person can also decide from a window, as in TeXRA:
 

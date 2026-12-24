@@ -24,7 +24,8 @@ import {
   sessionEventsLayer,
 } from '@agent/runtime/sessionEventsLayer';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import type { GlobalValues } from '@platform/processRuntime';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   Database,
@@ -35,13 +36,13 @@ import {
 } from '@shared/session/database';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { databaseLayer } from './databaseLayer';
+import { recordProjectStore } from './projectDatabase';
 import {
   type SessionHandleInit,
   sessionOwnersLayer,
   stopSessionRuns,
 } from './sessionOwners';
 import { sessionViewLayer } from './sessionViewLayer';
-import { SessionWorkspace } from './sessionWorkspace';
 
 const CHANNEL = 'sessionLayer';
 
@@ -71,32 +72,37 @@ class SessionKey implements Equal.Equal {
 }
 
 /** The runtime graph of one root over its `database`: the root-scoped
- *  services the session's owners are built over (the event log, the
- *  session view and the root itself). */
+ *  services the session's owners are built over (the event log and the
+ *  session view). */
 export const sessionGraphLayer = <E, R>(
   database: Layer.Layer<Database, E, R>,
-  roots: SessionWorkspace['Service'],
 ) =>
   sessionViewLayer.pipe(
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
-    Layer.provideMerge(Layer.succeed(SessionWorkspace)(roots)),
   );
 
 /** The database a session of `key` is over: the process's handle on the
- *  root's store, or a fresh in-memory one. */
+ *  root's store, recorded as that root's, or a fresh in-memory one. */
 const sessionDatabase = (
   key: SessionKey,
 ): Layer.Layer<
   Database,
   DatabaseOpenFailed,
-  ProjectDatabases | Layer.Services<ReturnType<typeof databaseLayer>>
+  | GlobalValues
+  | ProjectDatabases
+  | Layer.Services<ReturnType<typeof databaseLayer>>
 > =>
   key.open.persistent === true
     ? Layer.effect(
         Database,
-        Effect.flatMap(ProjectDatabases, (databases) =>
-          RcMap.get(databases, key.storage),
-        ),
+        Effect.gen(function* () {
+          const database = yield* RcMap.get(
+            yield* ProjectDatabases,
+            key.storage,
+          );
+          yield* recordProjectStore(key.open.roots);
+          return database;
+        }),
       )
     : databaseLayer('ephemeral');
 
@@ -141,9 +147,7 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
     lookup: (key: SessionKey) =>
       Layer.build(
         sessionOwnersLayer(key.open).pipe(
-          Layer.provide(
-            sessionGraphLayer(sessionDatabase(key), key.open.roots),
-          ),
+          Layer.provide(sessionGraphLayer(sessionDatabase(key))),
           Layer.provide(Layer.succeed(PeerSessions)(others(key))),
           Layer.fresh,
         ),

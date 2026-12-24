@@ -4,6 +4,10 @@
  * program then reports whether Lean finds them clean and they declare no new
  * axiom (`builtIn:checked`).
  */
+export const description =
+  'Refactor the `.lean` files in `inputFiles` toward Mathlib quality (names, style, generality, simpler proofs, and library lemmas instead of hand-written ones) without changing what they state. Reports whether Lean finds any error, `sorry`, or newly declared `axiom`.';
+export const uses = ['subagent', 'lean_file', 'lean_diagnostics'];
+
 import { checked, leanCheck, statedAxioms } from 'builtIn:checked';
 
 const SIMPLIFIER = [

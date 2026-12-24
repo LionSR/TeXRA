@@ -1,6 +1,6 @@
 # Design notes
 
-`.agents/docs/{proposed,implemented}/{class}/yyyy-mm-dd-topic.md`
+A note is `<class>/yyyy-mm-dd-topic.md` under one of these:
 
 - **`proposed/`** holds open work. Nothing in it is decided.
 - **`implemented/`** holds the
@@ -10,10 +10,8 @@
   keeps it: cite it as `<commit>:<path>`.
 - **`evidence/`** holds measurements a live file cites.
 - **[`INDEX.md`](./INDEX.md)** is the one index.
-- **[`refuted-candidates.json`](./refuted-candidates.json)** holds refactors
-  tried and refused.
+- **[`refuted-candidates.md`](./refuted-candidates.md)** holds refactors tried
+  and refused.
 
 The classes are `feature`, `bug-fix`, `simplification`, `architecture`,
-`process` and `testing`. Every note has a `Status:` line under its title, or a
-`status:` key in its frontmatter; `scripts/check-proposal-status.mjs` fails a
-proposed note that says it is done.
+`process` and `testing`.

@@ -1,33 +1,37 @@
 import { Box, Text } from 'ink';
 
-import { COLOR_HINT } from '@cli/tui/ui/colors';
-import { FACT_SEPARATOR, type RunView } from '@texra-ai/worldline/schemas';
-import { SUGGESTED_MESSAGES_TITLE } from '@ui/copy/suggestedMessages';
+import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
+import { LIST_BULLET } from '@cli/tui/ui/glyphs';
+import type { RunView } from '@texra-ai/worldline/schemas';
 
-type SuggestedFollowUps = RunView['suggestedFollowUps'];
+/** The next steps to choose from, as the panel's rows, after a blank one that
+ *  sets them apart from the answer. Each step is whole, since the person
+ *  chooses by what it says. */
+export const nextStepRows = (
+  steps: RunView['suggestedFollowUps'],
+  columns: number,
+): string[] =>
+  steps.length === 0
+    ? []
+    : [
+        ' ',
+        ...steps.flatMap((step) =>
+          wrapAnsiToWidth(`  ${LIST_BULLET} ${step}`, columns - 2, true).split(
+            '\n',
+          ),
+        ),
+      ];
 
-export const suggestedFollowUpPanelRowCount = (
-  messages: SuggestedFollowUps,
-): number => (messages.length === 0 ? 0 : messages.length + 1);
-
-/** The messages the agent expects next under a title, one line each, cut to
- *  `maxRows` rows in all: the likeliest come first. */
+/** What to do next, above the input that steps through it. */
 export function SuggestedFollowUpsPanel({
-  maxRows,
-  messages,
+  rows,
 }: {
-  readonly maxRows: number;
-  readonly messages: SuggestedFollowUps;
+  readonly rows: readonly string[];
 }): React.JSX.Element {
   return (
-    <Box flexDirection="column" paddingX={1}>
-      <Text color={COLOR_HINT} wrap="truncate-end">
-        {`${SUGGESTED_MESSAGES_TITLE}${FACT_SEPARATOR}↓ to use one`}
-      </Text>
-      {messages.slice(0, maxRows - 1).map((message) => (
-        <Text key={message} dimColor wrap="truncate-end">
-          {message}
-        </Text>
+    <Box flexDirection="column">
+      {rows.map((row, index) => (
+        <Text key={index}>{row}</Text>
       ))}
     </Box>
   );

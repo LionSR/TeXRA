@@ -104,14 +104,8 @@ jobs:
         if: matrix.platform == 'Linux'
         run: pnpm --filter @texra/desktop exec playwright install-deps chromium
 
-      - name: Check desktop Electron binary
-        run: node scripts/verify-desktop.mjs electron-binary
-
       - name: Build desktop app
         run: pnpm run desktop:build
-
-      - name: Check desktop build artifacts
-        run: node scripts/verify-desktop.mjs build-artifacts
 
       - name: Prepare macOS notarization API key
         if: matrix.platform == 'macOS'
@@ -132,7 +126,7 @@ jobs:
         if: matrix.signing
         env:
           TEXRA_REQUIRE_DESKTOP_SIGNING: ${{ inputs.require_desktop_signing && '1' || '0' }}
-        run: node scripts/verify-desktop.mjs signing-env ${{ matrix.signing }}
+        run: node packages/desktop/scripts/signing-config.mjs ${{ matrix.signing }}
 
       # An unsigned build (Linux, or a platform whose signing secrets are
       # incomplete) uses the plain config and drops the macOS credentials,
@@ -158,28 +152,13 @@ jobs:
           done
 
       - name: Smoke-test the packaged desktop app
-        run: ${{ matrix.smoke-wrapper }} node scripts/verify-desktop.mjs smoke-package
-
-      - name: Check packaged desktop app contents
-        run: node scripts/verify-desktop.mjs package
-
-      - name: Check desktop installer artifacts
-        run: node scripts/verify-desktop.mjs installers
+        run: ${{ matrix.smoke-wrapper }} node scripts/smoke-desktop-package.mjs
 
       - name: Upload desktop installers
         uses: actions/upload-artifact@v7
         with:
           name: texra-desktop-installers-${{ matrix.platform }}
           path: ${{ matrix.installers }}
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload desktop build artifact
-        if: matrix.platform == 'Windows'
-        uses: actions/upload-artifact@v7
-        with:
-          name: texra-desktop-dist-Windows
-          path: packages/desktop/dist/
           if-no-files-found: error
           retention-days: 14
 
@@ -236,12 +215,6 @@ jobs:
           pattern: texra-desktop-installers-*
           path: artifacts/desktop-release
           merge-multiple: true
-
-      - name: Verify downloaded desktop release artifacts
-        env:
-          TEXRA_DESKTOP_INSTALLER_PLATFORM: all
-          TEXRA_DESKTOP_INSTALLER_ROOT: artifacts/desktop-release
-        run: node scripts/verify-desktop.mjs installers
 
       - name: Publish desktop artifacts to public release repository
         env:

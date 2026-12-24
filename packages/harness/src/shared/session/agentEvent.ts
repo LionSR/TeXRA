@@ -25,15 +25,15 @@ import type {
 } from '@shared/schemas';
 
 /** A trace case or the terminal draft before it is assigned to a run.
- *  Only trace cases can be emitted as {@link AgentEvent}. */
+ *  Only trace cases are {@link AgentEvent}s. */
 export type TraceRow<T extends (typeof TRACE_ROW_TYPES)[number] | 'run.end'> =
   T extends unknown
     ? Omit<Extract<SessionRowDraft, { type: T }>, 'aggregateId'>
     : never;
 
 /**
- * A stream opens on its first text: a model's thinking or its answer, live
- * only. `runEventDraft` returns null for it, as for the chunk and the end.
+ * A stream opens on its first text: a model's thinking or its answer. No
+ * event of a stream is stored.
  */
 export interface StreamStartEvent {
   readonly type: 'stream.start';
@@ -56,9 +56,12 @@ export interface StreamEndEvent {
   readonly id: string;
 }
 
-/** Discriminated union of every event the SDK surface emits. */
+/** What a run says of itself, stored as a row of its transcript. */
+export type StoredAgentEvent = TraceRow<(typeof TRACE_ROW_TYPES)[number]>;
+
+/** Discriminated union of every event a run's reader is handed. */
 export type AgentEvent =
-  | TraceRow<(typeof TRACE_ROW_TYPES)[number]>
+  | StoredAgentEvent
   | StreamStartEvent
   | StreamChunkEvent
   | StreamEndEvent;

@@ -1,4 +1,4 @@
-import { Effect, Option } from 'effect';
+import { Array as Arr, Effect, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { ToolCatalog, ToolRegistry } from '@texra-ai/worldline/plugins';
@@ -125,7 +125,7 @@ function formatPluginUpdate(update: PluginUpdate): string {
  *  that takes no input (`--print`, CI, piped stdin), which
  *  shows the review and asks nothing. */
 const askTrust = (context: CliContext) => (review: PluginTrustRequest) => {
-  writeTextStderr(visibleControlText(formatPluginTrustSummary(review)));
+  writeTextStderr(formatPluginTrustSummary(review));
   if (context.mode !== 'interactive') {
     writeTextStderr(
       'Not asked: this run takes no input. Run the command in an interactive terminal to trust it.',
@@ -175,23 +175,20 @@ const pluginInstallCommand = cliCommand('install', {
   catchExitCode: pluginExitCode,
   run: (_, input) =>
     // A relative folder resolves in this directory, the CLI's project.
-    Effect.flatMap(cliPlatform, ({ roots: env }) =>
+    Effect.flatMap(cliPlatform, ({ roots }) =>
       installPluginsFrom(
         {
           source: input.source,
           plugins: input.plugin,
           ref: Option.getOrUndefined(input.ref),
         },
-        env,
+        roots,
       ).pipe(
         // An install that added nothing lists nothing: no names means all.
         Effect.flatMap((added) =>
           added.length === 0
             ? Effect.succeed([])
-            : InstalledPlugins.list(
-                added.map(({ name }) => name),
-                env,
-              ),
+            : InstalledPlugins.list(added.map(({ name }) => name)),
         ),
         Effect.flatMap((installed) =>
           emitCliResult(
@@ -229,7 +226,9 @@ const switches = Effect.gen(function* () {
       externalTools: (plugin.externalTools ?? []).map(
         ({ definition }) => definition.name,
       ),
-      programs: Object.keys(plugin.programs ?? {}),
+      programs: [...registry.programs]
+        .filter(([, program]) => program.plugin === plugin.id)
+        .map(([name]) => name),
     };
     const text = [
       `${listing.name} (${listing.enabled ? 'on' : 'off'})`,
@@ -275,10 +274,7 @@ const pluginListCommand = cliCommand('list', {
         ),
       );
     }
-    const plugins = yield* InstalledPlugins.list(
-      [],
-      (yield* cliPlatform).roots,
-    );
+    const plugins = yield* InstalledPlugins.list([]);
     return yield* emitCliResult(
       cliResult('plugin', plugins, formatPluginList(plugins)),
     );
@@ -323,10 +319,7 @@ const pluginShowCommand = cliCommand('show', {
       return yield* emitCliResult(
         cliResult('plugin', selected.listing, selected.text),
       );
-    const [plugin] = yield* InstalledPlugins.list(
-      [name],
-      (yield* cliPlatform).roots,
-    );
+    const plugin = Arr.getUnsafe(yield* InstalledPlugins.list([name]), 0);
     return yield* emitCliResult(
       cliResult('plugin', plugin, yield* formatPluginShow(plugin)),
     );
@@ -338,8 +331,8 @@ const pluginRemoveCommand = cliCommand('remove', {
   config: { name: NAME_ARG },
   catchExitCode: pluginExitCode,
   run: (_, input) =>
-    Effect.flatMap(cliPlatform, ({ roots: env }) =>
-      InstalledPlugins.remove(input.name, env).pipe(
+    Effect.flatMap(cliPlatform, ({ roots: { globalStorage } }) =>
+      InstalledPlugins.remove(input.name, globalStorage).pipe(
         Effect.flatMap((removed) => {
           const result = { removed: removed.name, path: removed.path };
           let text = `Removed ${removed.name}.`;
@@ -366,16 +359,11 @@ const pluginSwitch = (action: 'enable' | 'disable') =>
     catchExitCode: pluginExitCode,
     run: Effect.fn('plugin.switch')(function* (context, { name }) {
       const enable = action === 'enable';
-      const { roots } = yield* cliPlatform;
       const selected = yield* builtin(name);
       if (selected) {
         yield* (yield* ToolCatalog).setEnabled(selected.id, enable);
       } else if (enable) {
-        const outcome = yield* InstalledPlugins.enable(
-          name,
-          roots,
-          askTrust(context),
-        );
+        const outcome = yield* InstalledPlugins.enable(name, askTrust(context));
         if (outcome !== 'enabled') {
           yield* emitCliResult(
             commandResult(
@@ -386,7 +374,7 @@ const pluginSwitch = (action: 'enable' | 'disable') =>
           );
           return CliExitCode.AgentError;
         }
-      } else yield* InstalledPlugins.disable(name, roots);
+      } else yield* InstalledPlugins.disable(name);
       yield* emitCliResult(
         commandResult(
           `plugin ${action}`,
@@ -409,15 +397,14 @@ const pluginUpdateCommand = cliCommand('update', {
   },
   catchExitCode: pluginExitCode,
   run: (_, input) =>
-    Effect.flatMap(cliPlatform, ({ roots: env }) =>
-      InstalledPlugins.update(Option.toArray(input.name), env).pipe(
+    Effect.flatMap(cliPlatform, ({ roots: { globalStorage } }) =>
+      InstalledPlugins.update(Option.toArray(input.name), globalStorage).pipe(
         Effect.flatMap((updates) =>
           emitCliResult({
             json: updates,
-            ndjson: {
-              kind: 'result',
-              result: { command: 'plugin update', updates },
-            },
+            ndjson: [
+              { kind: 'result', result: { command: 'plugin update', updates } },
+            ],
             text:
               updates.length === 0
                 ? 'No plugins installed.'

@@ -15,7 +15,7 @@ import { customElement, property } from 'lit/decorators.js';
 // Local imports
 import type { SubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { subscriptionStatusText } from '@ui/copy/modelAccess';

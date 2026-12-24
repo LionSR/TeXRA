@@ -309,7 +309,7 @@ export class RunTab extends LitElement {
                   : mark
                     ? iconGlyph(mark, {
                         className: 'tab-maker',
-                        title: model ?? undefined,
+                        title: model,
                       })
                     : nothing
               }

@@ -59,11 +59,10 @@ export function parseLatexGitUrl(
   if (url === null || !['https:', 'http:'].includes(url.protocol))
     return 'invalidProject';
   const segments = url.pathname.split('/').filter((part) => part !== '');
-  const id = segments.at(-1);
+  const id = segments.pop();
   if (id === undefined || !PROJECT_ID_PATTERN.test(id)) return 'invalidProject';
-  const kind = segments.length === 1 ? '' : segments[0].toLowerCase();
-  if (segments.length > 2 || !['', 'git', 'project'].includes(kind))
-    return 'invalidProject';
+  const kind = segments.join('/').toLowerCase();
+  if (!['', 'git', 'project'].includes(kind)) return 'invalidProject';
 
   // A project page on any of Overleaf's hosts, or a URL on its git host, is
   // Overleaf's, cloned from `/<id>`.

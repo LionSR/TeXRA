@@ -9,7 +9,7 @@ A TypeScript library in which every agent step is saved, so a run resumes after 
 [![npm](https://img.shields.io/npm/v/@texra-ai/worldline?label=npm&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/worldline)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](./LICENSE.txt)
 
-[Website](https://texra.ai/worldline) · [Get started](https://texra.ai/api/) · [Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) · [Reference](./docs/api/index.md)
+[Website](https://texra.ai/worldline) · [Get started](https://texra.ai/api/) · [Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) · [Reference](https://texra.ai/api/harness/)
 
 </div>
 
@@ -21,7 +21,7 @@ export ANTHROPIC_API_KEY=...
 export OPENAI_API_KEY=...
 ```
 
-Save this as `start.ts` and run `node start.ts`:
+Set `"type": "module"` in your `package.json`, save this as `start.ts` and run `node start.ts`:
 
 ```ts
 import { Effect, Stream } from 'effect';
@@ -112,10 +112,11 @@ return judge.response;
 ## Good to know
 
 - It is version 0.x, so the API and the stored format can still change.
-- It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later, and ES modules.
+- It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later.
 - One process can have a project open at a time.
+- A session is saved only when you open it with `persistent: true`. Without it, runs stay in memory and end with your program.
 - It keeps its data in `storageDir` and leaves your other files alone.
-- API keys come from the environment or a `.env` file in your project. Commands that agents run do not see them.
+- API keys come from the environment or a `.env` file in your project. They are kept out of the environment of the commands agents run, but an agent with shell or file tools can read the `.env` itself.
 
 What survives a crash, exactly: the [protocol specification](./docs/spec.md).
 

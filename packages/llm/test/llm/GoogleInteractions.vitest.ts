@@ -73,7 +73,7 @@ describe('canonical Google Interactions protocol', () => {
     );
   /** The Request the model sent on fetch call `index`. */
   const sentRequest = (index: number): Request => {
-    const [input] = fetchModel.mock.calls[index];
+    const input = fetchModel.mock.calls[index]?.[0];
     if (!(input instanceof Request)) {
       throw new Error(`fetch call ${index} was not sent a Request`);
     }
@@ -210,7 +210,7 @@ describe('canonical Google Interactions protocol', () => {
             usage: {
               total_input_tokens: 12,
               total_output_tokens: 8,
-              total_tokens: 20,
+              total_tokens: 27,
               total_cached_tokens: 3,
               total_thought_tokens: 2,
               total_tool_use_tokens: 5,
@@ -234,8 +234,9 @@ describe('canonical Google Interactions protocol', () => {
           finishReason: 'tool-calls',
           usage: {
             inputTokens: 12,
-            outputTokens: 8,
-            totalTokens: 20,
+            // Google states its 2 thought tokens beside its 8 output tokens.
+            outputTokens: 10,
+            totalTokens: 27,
             cachedInputTokens: 3,
             cacheWriteTokens: null,
             reasoningTokens: 2,
@@ -509,6 +510,49 @@ describe('canonical Google Interactions protocol', () => {
 
   // Failure mode: judging a cancellation refusal must not turn the
   // lifecycle's explicit non-retryable result into a retryable rejection.
+  // Google's gateway answers before the Interactions API does, with a list of
+  // one error. The SDK's decoded `error` drops it, so only the raw body says
+  // that the key was refused and why.
+  it.effect("reads the reply of Google's gateway, a list of one error", () =>
+    Effect.gen(function* () {
+      const message = 'API key not valid. Please pass a valid API key.';
+      fetchModel.mockImplementationOnce(async () =>
+        Response.json(
+          [
+            {
+              error: {
+                code: 400,
+                message,
+                status: 'INVALID_ARGUMENT',
+                details: [
+                  {
+                    '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+                    reason: 'API_KEY_INVALID',
+                    domain: 'googleapis.com',
+                  },
+                ],
+              },
+            },
+          ],
+          { status: 400 },
+        ),
+      );
+      const configured = judgedModel(configuredModel(), 'api-key');
+      const turn = yield* configured.prepareTurn(REQUEST);
+      assert(turn.mode === 'foreground');
+      const failure = yield* configured
+        .streamTurn(turn)
+        .pipe(Stream.runDrain, Effect.flip);
+
+      expect(failure).toMatchObject({
+        kind: 'authentication',
+        status: 400,
+        retryable: false,
+        message,
+      });
+    }),
+  );
+
   it.effect('keeps a completed cancellation target non-retryable', () =>
     Effect.gen(function* () {
       const configured = judgedModel(configuredModel(), 'api-key');

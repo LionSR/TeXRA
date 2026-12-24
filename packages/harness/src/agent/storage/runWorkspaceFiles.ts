@@ -2,7 +2,7 @@ import * as path from 'node:path';
 
 import { Effect, FileSystem, Order, Predicate } from 'effect';
 
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import type { RunId, RunFileEntry } from '@shared/schemas';
 import { relativeWithin } from '@utils/core/pathCore';
 import { nodeFileServices } from '@utils/files/fsDurability';

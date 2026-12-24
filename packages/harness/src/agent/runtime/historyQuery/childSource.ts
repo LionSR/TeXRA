@@ -19,9 +19,9 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 import {
   HISTORY_SCHEMA_SQL,
   HISTORY_WRITE_SQL,
-  type HistoryProjection,
   type HistoryWrite,
 } from './views';
+import type { SessionListing, SessionView } from '@shared/session/sessionView';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { PlatformError } from 'effect/PlatformError';
 
@@ -184,7 +184,15 @@ type StoreRequest =
     };
 
 /** One open store process and what the session side last fed it. */
-export interface Store extends HistoryProjection {
+export interface Store {
+  /** The runs the store lists, as of the commit its calls reach. */
+  view?: Pick<SessionView, 'cursor'> & Pick<SessionListing, 'runs' | 'local'>;
+  /** The position of the last tool call issued: one per call, so a
+   *  provider's reused call id never shares one. */
+  position: number;
+  /** Each run's cards by the position of the call that opened them, which
+   *  a child names as its launch. */
+  readonly cards: Map<string, Map<string, number>>;
   readonly requests: Queue.Queue<StoreRequest>;
   readonly replies: Queue.Queue<
     typeof ReplySchema.Type,
@@ -294,7 +302,8 @@ export const spawnQueryStore = Effect.fn('HistoryQuery.spawn')(function* (
   const store: Store = {
     requests,
     replies,
-    calls: { last: 0, byRun: new Map() },
+    position: 0,
+    cards: new Map(),
   };
   yield* request(store, {
     kind: 'init',

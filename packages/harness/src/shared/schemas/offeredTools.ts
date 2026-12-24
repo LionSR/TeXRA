@@ -2,7 +2,7 @@
  * The payload of a run history's `tools.offered` row (`sessionEvent.ts`):
  * what one step of a run offered the model and each tool's identity; and
  * the `context.blob` row, the one store of the model-facing content those
- * rows, accepted operations and direct answers name by digest.
+ * rows name by digest.
  */
 import { Schema } from 'effect';
 
@@ -88,6 +88,9 @@ export const PromptSectionsSchema = Schema.Struct({
       programs: Schema.Array(
         Schema.Struct({ name: Schema.String, description: Schema.String }),
       ),
+      /** Revision of each plugin module by import specifier. A program
+       *  can also be available by name alone, without the script tool. */
+      revisions: Schema.optionalKey(Schema.Record(Schema.String, Sha256Schema)),
     }),
   ),
   delegation: Schema.optional(DelegationTargetsSchema),

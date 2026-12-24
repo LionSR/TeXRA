@@ -9,14 +9,7 @@
  * SDK error (a terminal event's own error object) is judged on its message
  * and status alone.
  */
-import {
-  Array as Arr,
-  Effect,
-  Option,
-  Predicate,
-  Stream,
-  Struct,
-} from 'effect';
+import { Effect, Stream, Struct } from 'effect';
 
 import {
   isRetryableStatus,
@@ -24,225 +17,170 @@ import {
   type BillingRoute,
   type PlanRoute,
 } from '../errors.js';
-import {
-  envelopes,
-  firstNumber,
-  firstString,
-  numberField,
-  readReply,
-  stringField,
-  type Reply,
-} from './failureReply.js';
+import { readReply, type Reply } from './failureReply.js';
 import type { Model, ResolvedTurn } from '../turn.js';
 
 type Quota = NonNullable<ModelError['quota']>;
 
-/** OpenAI's own code for an overflowed window: a versioned contract field, not prose. */
-const CONTEXT_LENGTH_CODE = 'context_length_exceeded';
-
-/** The wording of vendors whose SDKs give an overflow no finer code than a 400. */
-const CONTEXT_WINDOW_PHRASES = [
-  'exceeds context window', // Anthropic
-  'exceeds the context window', // OpenAI Responses API
-  'context length exceeded', // Google
-  'maximum context length', // OpenAI
-  'token limit exceeded', // Anthropic
-  'too many tokens', // OpenAI
-  'input too long', // Google
-] as const;
-
-const phrasesOverflow = (message: string): boolean =>
-  CONTEXT_WINDOW_PHRASES.some((phrase) =>
-    message.toLowerCase().includes(phrase),
-  );
-
-/** Whether the reply, or the package's own rejection, says the input overflowed the window. */
-function overflowsWindow(error: ModelError, reply: Reply): boolean {
-  const { source, body } = reply;
-  if (
-    (Predicate.isObject(source) && source.code === CONTEXT_LENGTH_CODE) ||
-    (Predicate.isObject(body) && body.code === CONTEXT_LENGTH_CODE)
-  )
-    return true;
-  if (source instanceof Error && phrasesOverflow(source.message)) return true;
-  return (
-    error.kind === 'invalid-request' &&
-    (phrasesOverflow(error.message) ||
-      /context.?(window|length)|too many tokens|maximum context/i.test(
-        error.message,
-      ))
-  );
-}
-
-/** Seconds until a GLM reset stamped in China time (UTC+8, no daylight saving). */
-function secondsUntilChinaTime(message: string): number | undefined {
-  const match = /(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/.exec(
-    message,
-  );
-  if (!match) return undefined;
-  const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
-  const resetMs = Date.UTC(year, month - 1, day, hour - 8, minute, second);
-  return Number.isNaN(resetMs)
-    ? undefined
-    : Math.max(0, Math.floor((resetMs - Date.now()) / 1000));
-}
-
-/** GLM Coding Plan quota codes (all 429); pay-as-you-go GLM never sends them. */
-const GLM_PLAN_EXHAUSTED: ReadonlySet<string> = new Set([
-  '1308', // usage limit for a window
-  '1309', // plan expired
-  '1310', // weekly or monthly limit
-  '1316', // past 5 hours
-  '1317', // past 7 days
-  '1318', // past 5 hours, monthly spend limit
-  '1319', // past 7 days, monthly spend limit
-  '1320', // past 5 hours, monthly spend limit
-  '1321', // past 7 days, monthly spend limit
-]);
-
-/** GLM Coding Plan transient limits (1302 rate, 1305 overload): retry after a pause. */
-const GLM_PLAN_BUSY: ReadonlySet<string> = new Set(['1302', '1305']);
-
 /**
- * SuperGrok and Kimi Code share their API-key hosts, so their limits are
- * read by phrase and only on their own route. A transient rate limit
- * ("too many requests") matches neither.
+ * What vendors answer for one verdict: their codes, each its own vendor's,
+ * and the wording of a vendor that sends no code of its own for it.
  */
-const XAI_PLAN_LIMIT =
-  /usage limit|quota.{0,24}(exceeded|exhausted|reached)|exceeded your (usage|quota)|weekly (usage )?limit|monthly (usage )?limit/i;
-const KIMI_CODE_PLAN_LIMIT =
-  /usage limit for this billing cycle|quota will be refreshed in the next cycle/i;
-
-const withReset = (
-  quota: Omit<Quota, 'resetsInMs'>,
-  seconds: number | undefined,
-): Quota =>
-  seconds === undefined ? quota : { ...quota, resetsInMs: seconds * 1000 };
-
-/**
- * The ChatGPT plan's own limit reply, unique to its token-sharing route. Its
- * `subscription_sharing_usage_unavailable` is a temporary 503, not a limit.
- */
-function chatgptPlanLimit(body: unknown): Quota | undefined {
-  const candidate = envelopes(body).find(
-    (fields) =>
-      stringField(fields, 'code') ===
-      'subscription_sharing_usage_limit_exceeded',
-  );
-  if (candidate === undefined) return undefined;
-  return withReset(
-    { plan: 'chatgpt-subscription' },
-    numberField(candidate, 'resets_in_seconds'),
-  );
+interface Evidence {
+  readonly codes?: ReadonlySet<string>;
+  readonly wording?: RegExp;
 }
 
-/** A shared-host plan's limit phrase, read only on that plan's own route. */
-function sharedHostPlanLimit(
-  plan: 'xai-subscription' | 'kimi-code-subscription',
-  phrase: RegExp,
-): PlanLimit {
-  return (reply, onRoute) => {
-    const message =
-      firstString(reply.body, 'message') ??
-      (Predicate.isObject(reply.source)
-        ? stringField(reply.source, 'message')
-        : undefined);
-    if (!onRoute || message === undefined || !phrase.test(message))
-      return undefined;
-    return withReset({ plan }, firstNumber(reply.body, 'resets_in_seconds'));
-  };
-}
+const shows = (reply: Reply, { codes, wording }: Evidence): boolean =>
+  reply.codes.some((code) => codes?.has(code)) ||
+  wording?.test(reply.text) === true;
 
-/** The GLM Coding Plan's quota codes, with the reset its body states. */
-function glmPlanLimit(body: unknown): Quota | undefined {
-  const candidate = envelopes(body).find((fields) =>
-    GLM_PLAN_EXHAUSTED.has(stringField(fields, 'code') ?? ''),
-  );
-  if (candidate === undefined) return undefined;
-  return withReset(
-    { plan: 'glm-coding-plan-subscription' },
-    numberField(candidate, 'resets_in_seconds') ??
-      secondsUntilChinaTime(stringField(candidate, 'message') ?? ''),
-  );
-}
-
-/**
- * Anthropic's codes for an account its billing stops: a spend cap reached
- * (the tier's or a contract's, a 429 typed as a rate limit that waiting
- * does not clear), a linked organization's billing, or a user profile not
- * allowed to bill. A ramp limit (`ramp_limit_exceeded`) is a transient 429
- * and is not here.
- */
-const ANTHROPIC_BILLING_STOPPED: ReadonlySet<string> = new Set([
-  'enforced_spend_limit_reached',
-  'contract_spend_limit_reached',
-  'linked_organization_spend_limit_reached',
-  'linked_organization_billing_unavailable',
-  'user_profile_billing_not_authorized',
-]);
-
-/**
- * The account itself is out of credit: OpenAI's `insufficient_quota`,
- * DeepSeek's `insufficient_balance_error`, Anthropic's billing codes
- * (`error.details.error_code`) and its low balance, which has no code.
- */
-const creditDepleted = (body: unknown): boolean =>
-  envelopes(body).some((candidate) => {
-    const type = stringField(candidate, 'type');
-    const message = stringField(candidate, 'message')?.toLowerCase() ?? '';
-    const { details } = candidate;
-    return (
-      [stringField(candidate, 'code'), type].includes('insufficient_quota') ||
-      type === 'insufficient_balance_error' ||
-      (Predicate.isObject(details) &&
-        ANTHROPIC_BILLING_STOPPED.has(
-          stringField(details, 'error_code') ?? '',
-        )) ||
-      (type === 'invalid_request_error' &&
-        message.includes('credit balance is too low')) ||
-      message.includes('exceeded your current quota')
-    );
-  });
-
-/** How a reply says a plan's quota ran out, given whether the request went
- *  on that plan's own route. */
-type PlanLimit = (reply: Reply, onRoute: boolean) => Quota | undefined;
-
-/** Each plan's limit reader, in the order a reply is read. ChatGPT's code
- *  and GLM's are their own, so they are read on any route. */
-const PLAN_LIMITS = Object.freeze({
-  'chatgpt-subscription': (reply) => chatgptPlanLimit(reply.body),
-  'xai-subscription': sharedHostPlanLimit('xai-subscription', XAI_PLAN_LIMIT),
-  'kimi-code-subscription': sharedHostPlanLimit(
-    'kimi-code-subscription',
-    KIMI_CODE_PLAN_LIMIT,
+/** The input does not fit the model's context window. */
+const OVERFLOW: Evidence = {
+  codes: new Set([
+    'context_length_exceeded', // OpenAI
+    '1261', // GLM
+  ]),
+  wording: new RegExp(
+    [
+      'prompt is too long', // Anthropic
+      'exceeds context window', // Anthropic
+      'token limit exceeded', // Anthropic
+      'exceeds the context window', // OpenAI Responses API
+      'maximum context length', // OpenAI
+      'too many tokens', // OpenAI
+      'context length exceeded', // Google
+      'input too long', // Google
+      'input token length too long', // Moonshot
+      'exceeded model token limit', // Kimi Code
+      'total message size \\d+ exceeds limit', // Kimi Code
+    ].join('|'),
+    'i',
   ),
-  'glm-coding-plan-subscription': (reply) => glmPlanLimit(reply.body),
-} satisfies Record<PlanRoute, PlanLimit>);
+};
+
+/** The same of a request this package refused to send, in its own words. */
+const OWN_OVERFLOW: Evidence = {
+  wording: /context.?(window|length)|maximum context/i,
+};
+
+/**
+ * The account's billing stops the request: it is out of credit, or past a
+ * spending limit. A 402 says so at every vendor; these come under another
+ * status, several as the 429 of a passing rate limit.
+ */
+const BILLING_STOPPED: Evidence = {
+  codes: new Set([
+    // Anthropic. A ramp limit (`ramp_limit_exceeded`) does pass, and is not
+    // here.
+    'enforced_spend_limit_reached',
+    'contract_spend_limit_reached',
+    'linked_organization_spend_limit_reached',
+    'linked_organization_billing_unavailable',
+    'user_profile_billing_not_authorized',
+    // OpenAI
+    'insufficient_quota',
+    'credit_balance_exhausted',
+    'billing_not_active',
+    'api_key_spend_limit_exceeded',
+    'project_spend_limit_exceeded',
+    'organization_spend_limit_exceeded',
+    'organization_usage_limit_exceeded',
+    'exceeded_current_quota_error', // Moonshot
+    '1113', // GLM
+  ]),
+  wording: new RegExp(
+    [
+      'credit balance is too low', // Anthropic
+      'reached your specified (workspace )?API usage limits', // Anthropic
+      'exceeded your current quota', // OpenAI
+      'credit balance is insufficient', // Kimi Code
+      'extra usage balance has run out', // Kimi Code
+      'reached the extra usage limit', // Kimi Code
+    ].join('|'),
+    'i',
+  ),
+};
+
+/** A 429 that is no rate limit: the route will not carry the request, however
+ *  soon it is sent again. */
+const NOT_CARRIED: Evidence = {
+  codes: new Set([
+    'quota_exceeded', // Google: the day's quota
+    '1309', // GLM: the plan expired
+    '1311', // GLM: the plan does not include the model
+    '1313', // GLM: limited under the fair usage policy
+    '1314', // GLM: the enterprise plan expired
+    '1315', // GLM: a key of another product
+  ]),
+};
+
+/** The reset a GLM message states, in China time (UTC+8, no daylight saving). */
+function chinaTimeIn(text: string): number | undefined {
+  const match = /(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/.exec(text);
+  if (!match) return undefined;
+  const [, date, time] = match;
+  const at = Date.parse(`${date}T${time}+08:00`);
+  return Number.isNaN(at) ? undefined : at;
+}
+
+/** How a plan says its quota ran out. */
+interface PlanLimit extends Evidence {
+  /** The reset the reply's text states, where the body counts none. */
+  readonly statedReset?: (text: string) => number | undefined;
+}
+
+/**
+ * Each plan's limit. A plan with codes of its own is known by them. SuperGrok
+ * and Kimi Code share their API-key hosts and send none, so their wording is
+ * read only on the plan's own route. A passing rate limit ("too many
+ * requests") matches neither.
+ */
+const PLAN_LIMITS: Readonly<Record<PlanRoute, PlanLimit>> = Object.freeze({
+  // Its `subscription_sharing_usage_unavailable` is a temporary 503.
+  'chatgpt-subscription': {
+    codes: new Set(['subscription_sharing_usage_limit_exceeded']),
+  },
+  'xai-subscription': {
+    wording:
+      /usage limit|quota.{0,24}(exceeded|exhausted|reached)|exceeded your (usage|quota)|weekly (usage )?limit|monthly (usage )?limit/i,
+  },
+  // Its 5-hour, weekly and monthly limits.
+  'kimi-code-subscription': {
+    wording: /reached your .{0,24}usage limit|quota will be refreshed/i,
+  },
+  // Its 5-hour, weekly and monthly limits, with extra usage spent or capped.
+  'glm-coding-plan-subscription': {
+    codes: new Set([
+      '1308',
+      '1310',
+      '1316',
+      '1317',
+      '1318',
+      '1319',
+      '1320',
+      '1321',
+    ]),
+    statedReset: chinaTimeIn,
+  },
+});
 
 /** The quota a reply says ran out: a plan's first, then the account's credit. */
 function exhaustedQuota(reply: Reply, route: BillingRoute): Quota | undefined {
-  const quota = Arr.findFirst(Struct.keys(PLAN_LIMITS), (plan) =>
-    Option.fromNullishOr(PLAN_LIMITS[plan](reply, plan === route)),
-  );
-  return Option.getOrElse(quota, () =>
-    creditDepleted(reply.body) ? { plan: null } : undefined,
-  );
-}
-
-/**
- * Where the reply rules out repeating the request that the judged kind's
- * default (`ModelError`) would allow: an overflow, even under a retryable
- * status (a rate limit that mentions tokens is not one to repeat blindly),
- * and a status that cannot succeed again. A failure with no status keeps
- * its kind's default: a reply that could not be read is worth repeating.
- * `undefined` keeps the default.
- */
-function notRetryable(reply: Reply, overflow: boolean): false | undefined {
-  const { status } = reply;
-  const ruledOut =
-    overflow || (status !== undefined && !isRetryableStatus(status));
-  return ruledOut ? false : undefined;
+  const plan = Struct.keys(PLAN_LIMITS).find((candidate) => {
+    const { codes, wording } = PLAN_LIMITS[candidate];
+    return shows(reply, candidate === route ? { codes, wording } : { codes });
+  });
+  const { resetsInSeconds, status, text } = reply;
+  if (plan === undefined)
+    return status === 402 || shows(reply, BILLING_STOPPED)
+      ? { plan: null }
+      : undefined;
+  const resetAt =
+    resetsInSeconds === undefined
+      ? PLAN_LIMITS[plan].statedReset?.(text)
+      : Date.now() + Math.round(resetsInSeconds * 1000);
+  return resetAt === undefined ? { plan } : { plan, resetAt };
 }
 
 /** A chained request's stored response is missing or past retention. */
@@ -253,37 +191,13 @@ const continuationGone = ({ status, message }: Reply): boolean =>
     /not found|expired|no longer|does not exist/i.test(message));
 
 /**
- * The failure's kind, refined by what the reply proves. Only a request that
- * chained on a stored response can have lost it: a 404 on one that chained
- * nothing (a missing model) keeps its kind. A rate limit is its status
- * (429) and a used-up quota its `quota`: neither changes the kind.
- */
-function kindOf(
-  error: ModelError,
-  reply: Reply,
-  terminalOverflow: boolean,
-  chained: boolean,
-): ModelError['kind'] {
-  if (terminalOverflow) return 'context-overflow';
-  if (chained && continuationGone(reply)) return 'continuation-gone';
-  return error.kind;
-}
-
-/** The message to show: an overflow's own, the GLM plan's pause, else the reply's. */
-function messageOf(reply: Reply, terminalOverflow: boolean): string {
-  if (terminalOverflow)
-    return reply.message || 'Conversation exceeds the model context window.';
-  const busyPlan = envelopes(reply.body).some((fields) =>
-    GLM_PLAN_BUSY.has(stringField(fields, 'code') ?? ''),
-  );
-  return busyPlan
-    ? 'GLM Coding Plan rate limit reached. Wait a moment and retry; the plan is still active.'
-    : reply.message;
-}
-
-/**
  * `error` with the verdict its reply supports, for a binding that bills
  * through `route`, on a request that `chained` on a stored response or not.
+ *
+ * Only a request that chained on a stored response can have lost it: a 404
+ * on one that chained nothing (a missing model) keeps its kind. A rate limit
+ * is its status (429) and a used-up quota its `quota`: neither changes the
+ * kind. A 429 that is no rate limit does.
  */
 export function judgeFailure(
   error: ModelError,
@@ -291,25 +205,37 @@ export function judgeFailure(
   chained: boolean,
 ): ModelError {
   const reply = readReply(error);
-  const overflow = overflowsWindow(error, reply);
-  // A retryable status keeps its kind: only a status that cannot succeed
-  // again makes an overflow terminal.
+  const { status } = reply;
+  // A reply with no status could not be read, which is worth repeating.
+  const passing = status === undefined || isRetryableStatus(status);
+  const overflows =
+    shows(reply, OVERFLOW) ||
+    (error.kind === 'invalid-request' && shows(reply, OWN_OVERFLOW));
+  // Under a retryable status an overflow keeps its kind (a rate limit that
+  // mentions tokens), but is not one to repeat blindly.
   const terminalOverflow =
-    overflow &&
-    (reply.status === undefined || !isRetryableStatus(reply.status));
+    overflows && (status === undefined || !isRetryableStatus(status));
   const quota = terminalOverflow ? undefined : exhaustedQuota(reply, route);
+  let { kind } = error;
+  if (terminalOverflow) kind = 'context-overflow';
+  else if (chained && continuationGone(reply)) kind = 'continuation-gone';
+  else if (shows(reply, NOT_CARRIED)) kind = 'invalid-request';
+  const repeatable =
+    error.retryable && passing && !overflows && quota === undefined;
   return new ModelError({
     ...error,
-    kind: kindOf(error, reply, terminalOverflow, chained),
-    message: messageOf(reply, terminalOverflow),
+    kind,
+    message:
+      reply.message ||
+      (terminalOverflow
+        ? 'Conversation exceeds the model context window.'
+        : ''),
     cause: error.cause,
-    // A verdict can rule out a retry, never override the producer's decision
-    // not to repeat an operation (such as cancellation of already-finished work).
-    retryable:
-      quota !== undefined || !error.retryable
-        ? false
-        : notRetryable(reply, overflow),
-    ...(reply.status === undefined ? {} : { status: reply.status }),
+    // The reply can rule a retry out, never override the producer's decision
+    // not to repeat an operation (such as cancellation of already-finished
+    // work). What it leaves open is the judged kind's default.
+    retryable: repeatable ? undefined : false,
+    ...(status === undefined ? {} : { status }),
     ...(quota === undefined ? {} : { quota }),
   });
 }

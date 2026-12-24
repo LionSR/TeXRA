@@ -9,8 +9,8 @@ import { NonNegativeIntSchema, PositiveIntSchema } from './nonNegativeInt';
 /** The fields every file attachment names: its path, type and description. */
 const FileReferenceFieldsSchema = Schema.Struct({
   /** The file's name as the tool shows it; never read back. */
-  path: Schema.String,
-  mimeType: Schema.String,
+  path: Schema.NonEmptyString,
+  mimeType: Schema.NonEmptyString,
   /** Optional human readable description */
   description: Schema.optional(Schema.String),
 });
@@ -20,8 +20,9 @@ const anyExtraKeys = [Schema.Record(Schema.String, Schema.Unknown)] as const;
  *  address of bytes the store holds. */
 const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
-    /** The file's bytes. A tool that withholds them (an image too large for
-     *  the model) says why in `description`, and none are stored. */
+    /** The file's bytes. A tool that withholds them says why in
+     *  `description`. An image too large for a model has none stored,
+     *  whichever tool attached it (`captureAttachments`). */
     bytes: Schema.optional(Schema.Uint8Array),
     /** Bytes the session store already holds under this address: a file a
      *  script relays from one of its calls' finished attachments. */
@@ -91,17 +92,24 @@ const ToolResultSharedFields = {
   userInstruction: Schema.optional(Schema.String),
 };
 
-/** A `plugin.fact` of one of the calling tool's plugin's fact kinds
- *  (`Plugin.factKinds`), committed in its call's `tool.result` batch. */
-export const ToolFactSchema = Schema.Struct({
-  plugin: Schema.NonEmptyString,
+/** A fact a tool's call states about its run, of one of its plugin's fact
+ *  kinds (`Plugin.factKinds`): the plugin is the tool's. */
+const StatedFactSchema = Schema.Struct({
   kind: Schema.NonEmptyString,
   /** The fact kind's version `value` is written at: a plugin changes its
    *  kinds without a core row version. */
   version: PositiveIntSchema,
   value: Schema.Json,
 });
-/** A fact a tool's call states about its run (`ToolFactSchema`). */
+/** A fact a tool's call states about its run (`ToolResult.facts`). */
+export type StatedFact = typeof StatedFactSchema.Type;
+
+/** A `plugin.fact` row's fields: a stated fact and the plugin whose tool
+ *  stated it, committed in its call's `tool.result` batch. */
+export const ToolFactSchema = StatedFactSchema.mapFields(
+  Struct.assign({ plugin: Schema.NonEmptyString }),
+);
+/** A `plugin.fact` row's fields (`ToolFactSchema`). */
 export type ToolFact = typeof ToolFactSchema.Type;
 
 /**
@@ -140,6 +148,10 @@ const ExecutedResultFieldsSchema = Schema.Struct({
   /** The key a later call of the same tool in this run may take this result
    *  under instead of running again; only an executed result carries one. */
   reuseKey: Schema.optional(Schema.NonEmptyString),
+  /** With `reuseKey`, for a program's call: the revision its child ran
+   *  (`AgentConfig.script.revision`). A later call takes the result only
+   *  while a new child would run the same. */
+  revision: Schema.optional(Sha256Schema),
   /** The call whose result this one took under its `reuseKey`. */
   reusedFrom: Schema.optional(Schema.NonEmptyString),
   ...ToolResultSharedFields,
@@ -158,7 +170,7 @@ const ExecutedToolResultSchema = ExecutedResultFieldsSchema.mapFields(
     consumedFollowUps: Schema.optional(Schema.Array(Schema.NonEmptyString)),
     /** Facts about the call's run, committed beside its `tool.result` as
      *  `plugin.fact` rows; never stored on the result itself. */
-    facts: Schema.optional(Schema.Array(ToolFactSchema)),
+    facts: Schema.optional(Schema.Array(StatedFactSchema)),
   }),
 );
 
@@ -182,7 +194,7 @@ export const STRUCTURED_OUTPUT_TOOL_NAME = 'submit_output';
  *  and tools the call gives it or on an installed plugin's agent. */
 export const AGENT_TOOL_NAME = 'subagent' as const;
 
-/** The tool that starts a registered program (`Plugin.programs`) as a child
+/** The tool that starts a plugin's program (`Plugin.scriptModules`) as a child
  *  of the calling run. */
 export const PROGRAM_TOOL_NAME = 'program';
 
@@ -241,18 +253,17 @@ export const asToolError = (cause: unknown): ToolError =>
 /** A `tool.result` row holds the address of the captured base64 text or
  *  the reason capture failed. Reading the history leaves the bytes in the
  *  session store. */
-export const FinishedAttachmentSchema = Schema.Struct({
-  path: Schema.NonEmptyString,
-  mimeType: Schema.NonEmptyString,
-  description: Schema.optional(Schema.String),
-  content: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal('stored'), digest: Sha256Schema }),
-    Schema.Struct({
-      kind: Schema.Literal('metadata-only'),
-      reason: Schema.NonEmptyString,
-    }),
-  ]),
-});
+export const FinishedAttachmentSchema = FileReferenceFieldsSchema.mapFields(
+  Struct.assign({
+    content: Schema.Union([
+      Schema.Struct({ kind: Schema.Literal('stored'), digest: Sha256Schema }),
+      Schema.Struct({
+        kind: Schema.Literal('metadata-only'),
+        reason: Schema.NonEmptyString,
+      }),
+    ]),
+  }),
+);
 
 /** A call's result as its `tool.result` row stores it, decoded from the
  *  tool's result: `files` keep their path, mimeType and description (the

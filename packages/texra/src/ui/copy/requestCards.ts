@@ -15,9 +15,14 @@ import {
   type MessageRequest,
   type PluginTrustRequest,
   type RequestPayload,
+  type ToolCallRequest,
   modelSelectionLabel,
   proposalOptionFlags,
 } from '@texra-ai/worldline/schemas';
+import {
+  displayToolName,
+  stringifyPayload,
+} from '@texra-ai/worldline/transcript';
 import { pluginNameWithVersion } from '@ui/copy/plugins';
 import { CHILD_AGENT_COPY } from '@ui/copy/delegationApproval';
 import {
@@ -70,6 +75,7 @@ export const pluginTrustLines = (
 export const REQUEST_NOUN = Object.freeze({
   bash: 'bash',
   message: 'message',
+  toolCall: 'tool',
   toolEdit: 'edit',
   proposal: 'proposal',
   userQuestion: 'question',
@@ -102,6 +108,8 @@ export const REQUEST_ASK = Object.freeze({
   message: 'Send a message to another project',
   /** What approving it covers besides the message. */
   messageAnswer: 'The answer comes back without asking again.',
+  /** The words before the tool's name: `Use the tool deploy`. */
+  toolCall: 'Use the tool',
   /** The words before the edited file: `Edit draft.tex`. */
   edit: 'Edit',
   /** The words before the plugin's name; one with native code says so
@@ -119,6 +127,24 @@ export const REQUEST_ASK = Object.freeze({
   questions: (count: number): string =>
     count === 1 ? 'Answer a question' : `Answer ${count} questions`,
 });
+
+/** What a tool call's request shows on every surface: its ask as plain
+ *  text, the tool's name in it, and its whole input as YAML. */
+export const toolCallFacts = ({
+  tool,
+  input,
+}: ToolCallRequest): {
+  readonly ask: string;
+  readonly name: string;
+  readonly input: string;
+} => {
+  const name = displayToolName(tool);
+  return {
+    ask: `${REQUEST_ASK.toolCall} ${name}`,
+    name,
+    input: stringifyPayload(input).text.full,
+  };
+};
 
 /** A proposal's ask as plain text: a script's request names the script,
  *  any other proposal the agent it starts and its model (`Delegate a task
@@ -220,14 +246,17 @@ export function requestAsk(payload: RequestPayload): string {
       return `${REQUEST_ASK.command}: ${payload.data.command}`;
     case 'message':
       return `${REQUEST_ASK.message}: ${payload.data.message}`;
+    case 'toolCall':
+      return `${toolCallFacts(payload.data).ask}: ${JSON.stringify(payload.data.input)}`;
     case 'toolEdit':
       return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
     case 'proposal':
       return proposalAsk(payload.data);
     case 'userQuestion': {
       const { questions } = payload.data;
-      return questions.length === 1
-        ? questions[0].question
+      const [first] = questions;
+      return first && questions.length === 1
+        ? first.question
         : REQUEST_ASK.questions(questions.length);
     }
     case 'pluginTrust':

@@ -25,8 +25,11 @@ export function transcriptTimeline<
   readonly stages: readonly S[];
 }): TimelineEntry<Row, S>[] {
   const entries: TimelineEntry<Row, S>[] = [];
-  const { stages } = transcript;
-  const members = new Map<string, Row[]>(stages.map((stage) => [stage.id, []]));
+  const stages = transcript.stages.map((stage) => {
+    const rows: Row[] = [];
+    return { kind: 'stage', stage, rows } as const;
+  });
+  const members = new Map(stages.map(({ stage, rows }) => [stage.id, rows]));
   let next = 0;
   // Entries can refer to their stage's rows before the last member arrives.
   // This keeps loose rows in sequence without storing a second list of them.
@@ -37,15 +40,13 @@ export function transcriptTimeline<
       held.push(row);
       continue;
     }
-    while (next < stages.length && stages[next].seqNo < row.seqNo) {
-      const stage = stages[next++];
-      entries.push({ kind: 'stage', stage, rows: members.get(stage.id) ?? [] });
-    }
+    for (
+      let entry = stages[next];
+      entry && entry.stage.seqNo < row.seqNo;
+      entry = stages[++next]
+    )
+      entries.push(entry);
     entries.push({ kind: 'row', row });
   }
-  while (next < stages.length) {
-    const stage = stages[next++];
-    entries.push({ kind: 'stage', stage, rows: members.get(stage.id) ?? [] });
-  }
-  return entries;
+  return entries.concat(stages.slice(next));
 }

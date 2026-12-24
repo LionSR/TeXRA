@@ -12,20 +12,18 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 
-import { Cause, Effect, Exit, Result, Schema } from 'effect';
+import { Cause, Effect, Exit, Option, Result, Schema } from 'effect';
 
+import { ToolContext, type ITool } from '@tools/core/ToolTypes';
 import {
-  ToolContext,
-  type ITool,
-  type ToolCommand,
-} from '@tools/core/ToolTypes';
-import {
+  toJsonValue,
   type HookOutcome,
+  type RequestPayload,
   type RunId,
   type ToolDefinition,
   type ToolResult,
 } from '@shared/schemas';
-import { declineResult } from '@tools/approval/declineCopy';
+import { declineResult } from '@tools/core/declineCopy';
 import type { Approvals, CellError } from '@shared/session/runHistory';
 import type { HookAnswer } from '@shared/session/sessionApprovals';
 import { previewLabel } from '@utils/text/stringUtils';
@@ -34,37 +32,29 @@ import { Interactions } from '../HostInteractions';
 import { requestApproval } from '../requests';
 import { RunCall } from '../RunCall';
 import type { SessionServices } from '../rootLaunch';
-import type { PluginToolServices } from '../ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { ToolCallHooks } from './hooks';
 
-/** A command is covered by the shell grant only if the tool declared it.
- * A rejection replaces the call's result before its body starts. */
-export const commandApproval = Effect.fn('commandApproval')(function* (
+/** Ask about one call before its body starts: `undefined` once it is
+ *  approved, else the result that replaces the call's. */
+export const callApproval = Effect.fn('callApproval')(function* (
   runId: RunId,
   hook: HookAnswer,
-  ask: Pick<ToolCommand<never>, 'grant'> & {
-    readonly command: string;
-    readonly cwd: string | undefined;
-  },
+  request: Extract<RequestPayload, { kind: 'bash' | 'toolCall' }>,
 ): Effect.fn.Return<
   Extract<ToolResult, { status: 'error' }> | undefined,
   never,
   Approvals | Interactions
 > {
-  const cwd = ask.cwd?.trim();
-  const decision = yield* requestApproval(
-    { runId, hook },
-    {
-      kind: 'bash',
-      data: { command: ask.command, ...(cwd && { cwd }) },
-      grant: ask.grant,
-    },
-  );
+  const decision = yield* requestApproval({ runId, hook }, request);
   if (decision.action === 'approve') return undefined;
-  const preview = previewLabel(ask.command);
-  return declineResult('Command', decision, {
-    rejected: `User rejected command: ${preview}`,
-    target: preview,
+  const [subject, target] =
+    request.kind === 'bash'
+      ? ['Command', previewLabel(request.data.command)]
+      : ['Call', request.data.tool];
+  return declineResult(subject, decision, {
+    rejected: `User rejected ${subject.toLowerCase()}: ${target}`,
+    target,
   });
 });
 
@@ -149,14 +139,14 @@ const rejection = Effect.fn('toolUse.guard')(function* (
   Error,
   PluginToolServices | SessionServices
 > {
-  const { command: declared, definition } = tool;
+  const { command: declared, definition, requiresApproval } = tool;
   // The loop asks about a command, a tool that requires approval, and a call
-  // a hook asked about. A tool whose body opens its own request (`'inBody'`)
+  // a hook asked about. A call whose body opens its own request (`inBody`)
   // answers the hook there, from `RunCall.hook`.
   const asks =
     declared !== undefined ||
-    tool.requiresApproval === true ||
-    (hook === 'ask' && tool.requiresApproval === undefined);
+    requiresApproval === true ||
+    (hook === 'ask' && requiresApproval !== 'inBody');
   if (!asks && !rewritten) return undefined;
   // The chain reads the call's input as its tool reads it. A tool that
   // declares a command and no schema would have its text read the input
@@ -183,31 +173,35 @@ const rejection = Effect.fn('toolUse.guard')(function* (
           )}`,
         )
       : undefined;
-  // `ITool` erases the command's input type to `never`. It was declared
+  // `ITool` erases a declaration's input type to `never`. It was declared
   // (`defineTool`) against the type `definition.schema` decodes, and a
   // pass-through-schema tool's against the JSON object it checks.
-  // cast: the command's declared input, per the note above.
+  // cast: the declared input, per the note above.
   const read = decoded.value as never;
   const call = yield* ToolContext;
 
   if (!asks) return undefined;
-  // The call as the prompt shows it: the tool's spelling, else its name and
-  // its final input.
-  const command = declared
-    ? declared.text(read)
-    : `${definition.name} ${JSON.stringify(read)}`;
-  // The directory the approved command runs in, as the tool declared it.
-  // `'unknown'`: the executor can name none, so the prompt names none rather
-  // than a directory the approved command may not run in, and the call's own
-  // directory is not read at all; a call with no command spelling runs in no
-  // directory either. Otherwise the directory the call works in, which is
-  // what a shell-shaped tool runs in.
-  const cwd = declared && declared.cwd !== 'unknown' ? call.env.cwd : undefined;
-
-  return yield* commandApproval(call.runId, hook, {
-    command,
-    cwd,
-    grant: declared?.grant,
+  if (declared === undefined) {
+    if (typeof requiresApproval === 'object' && requiresApproval.inBody(read))
+      return undefined;
+    // The person reads what the tool reads, as the JSON its schema takes: a
+    // decoded value can be one that JSON has no text for. A schema that only
+    // decodes leaves the input as issued.
+    const shown = definition.schema
+      ? Option.getOrElse(
+          Schema.encodeUnknownOption(definition.schema)(read),
+          () => input.raw,
+        )
+      : read;
+    return yield* callApproval(call.runId, hook, {
+      kind: 'toolCall',
+      data: { tool: definition.name, input: toJsonValue(shown) },
+    });
+  }
+  const cwd = call.env.cwd?.trim();
+  return yield* callApproval(call.runId, hook, {
+    kind: 'bash',
+    data: { command: declared(read), ...(cwd && { cwd }) },
   });
 });
 

@@ -125,7 +125,7 @@ Under **Auto-approve**, the default, Codex has full access to your machine and A
 
 **OpenAI Codex**
 
-Install with `npm install -g @openai/codex`, or `brew install codex` on macOS.
+Install with `npm install -g @openai/codex`, or `brew install --cask codex` on macOS.
 On Windows, use OpenAI's installer:
 
 ```powershell
@@ -143,7 +143,8 @@ texra chat --agent codex
 
 Install with `npm install -g @anthropic-ai/claude-code`,
 `brew install --cask claude-code` on macOS, or
-`winget install Anthropic.ClaudeCode` on Windows. Sign in with `claude login`.
+`winget install Anthropic.ClaudeCode` on Windows. TeXRA needs version 2.1.326 or
+later: run `claude update` if yours is older. Sign in with `claude auth login`.
 Without a sign-in, it uses an Anthropic API key from your environment or from
 TeXRA.
 

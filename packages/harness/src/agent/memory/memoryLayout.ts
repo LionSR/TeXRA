@@ -36,7 +36,7 @@ const MEMORY_INDEX_MAX_CHARS = 16_000;
 /**
  * The tools that read and write a note. A step that offers none of them has
  * no memory: nothing could open a note its index lists. Each is a file tool
- * of the built-ins, which `tools/builtinPlugins.ts` checks at compile time,
+ * of the built-ins, which `builtins/builtinPlugins.ts` checks at compile time,
  * so a renamed tool cannot switch memory off unseen.
  */
 export const MEMORY_FILE_TOOLS = Object.freeze([

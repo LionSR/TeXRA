@@ -49,8 +49,7 @@ export function filePathOfFileUrl(url: string): string | null {
  * getBasename('/path/to/')               // returns 'to'
  * getBasename('/')                       // returns ''
  */
-export function getBasename(filePath: string | undefined | null): string {
-  if (!filePath) return '';
+export function getBasename(filePath: string): string {
   return pathBasename(normalizeFilePath(filePath));
 }
 
@@ -58,7 +57,7 @@ export function getBasename(filePath: string | undefined | null): string {
  * Basename without its final extension (`'notes'` for `'dir/notes.md'`).
  * Dotfiles keep their name (`'.gitignore'` → `'.gitignore'`).
  */
-export function getFileStem(filePath: string | undefined | null): string {
+export function getFileStem(filePath: string): string {
   const base = getBasename(filePath);
   // pathe's extname() misreads a dotfile's leading dot as an extension
   // marker once a directory prefix is present (e.g. '/home/user/.bashrc'),

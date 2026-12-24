@@ -22,14 +22,10 @@
  * 5. Reopens a last time: the run is still resumable, and a stop ends it
  *    `cancelled` with nothing left held.
  */
-import { Effect, Exit, Fiber, Layer, Option, Stream } from 'effect';
+import { Effect, Exit, Fiber, Layer } from 'effect';
 import { Sessions, type LocalSession } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import {
-  runViewOf,
-  type RunId,
-  type RunView,
-} from '@texra-ai/worldline/schemas';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
@@ -66,31 +62,6 @@ const check = (holds: boolean, what: string, seen: unknown): void => {
   if (!holds) throw new Error(`${what}: ${JSON.stringify(seen)}`);
 };
 
-/** The run as the first view that shows it `ready` does: a session's view
- *  fills in as it reads its store. */
-const shown = (
-  session: LocalSession,
-  runId: RunId,
-  ready: (run: RunView) => boolean = () => true,
-) =>
-  Stream.runHead(
-    Stream.filter(session.view.listingsFor([runId]), (view) => {
-      const run = runViewOf(view, runId);
-      return run !== undefined && ready(run);
-    }),
-  ).pipe(
-    Effect.map((view) => runViewOf(Option.getOrThrow(view), runId)),
-    Effect.timeout('10 seconds'),
-  );
-
-/** Resolves once the run waits for input with `turn` turns behind it. */
-const waitsAtTurn = (session: LocalSession, runId: RunId, turn: number) =>
-  shown(
-    session,
-    runId,
-    (run) => run.standing.kind === 'waiting' && (run.turn ?? 0) >= turn,
-  );
-
 // 1. A run left waiting by a session that closed.
 const runId = await inSession((session) =>
   Effect.gen(function* () {
@@ -102,7 +73,7 @@ const runId = await inSession((session) =>
       model: route.model,
       interactive: true,
     });
-    yield* waitsAtTurn(session, run.runId, 1);
+    yield* session.view.rest(run.runId);
     return run.runId;
   }),
 );
@@ -111,7 +82,7 @@ console.log(`[11] ${runId} waits; its session closed without ending it`);
 // 2 and 3. A wake and two resumes at once; a reader that leaves.
 await inSession((session) =>
   Effect.gen(function* () {
-    const stored = yield* shown(session, runId);
+    const stored = yield* session.view.rest(runId);
     check(
       stored?.standing.kind !== 'ended',
       'the closed session ended the run',
@@ -129,7 +100,7 @@ await inSession((session) =>
       ],
       { concurrency: 'unbounded' },
     );
-    yield* waitsAtTurn(session, runId, 2);
+    yield* session.view.rest(runId);
     yield* session.drained;
     // A second activation would have sent the message's turn again, and
     // the scripted model answers a third request only to `Add keywords.`.
@@ -187,7 +158,7 @@ await inSession((session) =>
       runId,
       text: 'Add keywords.',
     });
-    yield* waitsAtTurn(session, runId, 3);
+    yield* session.view.rest(runId);
     yield* session.drained;
     check(requests.length === 3, 'model requests after the join', requests);
     check(
@@ -204,7 +175,7 @@ await inSession((session) =>
 // 5. The close released the run and the store; a stop is what ends it.
 await inSession((session) =>
   Effect.gen(function* () {
-    const stored = yield* shown(session, runId);
+    const stored = yield* session.view.rest(runId);
     check(
       session.heldIds().length === 0 && stored?.standing.kind !== 'ended',
       'the run after its session closed',
