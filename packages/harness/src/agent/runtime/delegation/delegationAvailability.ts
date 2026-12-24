@@ -9,15 +9,11 @@ import { Effect, Result, ScopedRef } from 'effect';
 
 // Local imports
 import { modelRefOf } from '@texra-ai/llm';
-import type { StepTools } from '@agent/runtime/loop/step';
 import type { RunToolCall } from '@agent/runtime/RunCall';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { modelOptionsFor, type ModelVerdict } from '@model/computeModelOptions';
 import { decideRunModel } from '@model/runModelDecision';
-import { pluginAgentsOf } from './pluginAgents';
 import {
-  AGENT_TOOL_NAME,
   isModelOptionAvailable,
   ToolError,
   type DelegationTargets,
@@ -26,7 +22,6 @@ import {
 import type { ConfigProvider } from '@shared/config/settings';
 import { errorResult } from '@tools/core/result';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { collapseWhitespace } from '@utils/text/stringUtils';
 
 /** The models that can run now, in picker order. */
 const availableModelNames = (options: readonly ModelVerdict[]): string[] =>
@@ -39,26 +34,15 @@ const availableModelNames = (options: readonly ModelVerdict[]): string[] =>
  * ---------------------------------------------------------------------- */
 
 /**
- * What the `subagent` tool can launch, or `undefined` when the step's tools
- * hold none: the agents of the installed plugins the step loaded (so they
- * come and go with the plugin's tools and programs in the same request)
- * and the models a child can run.
+ * The step's agents and the models a child can run, or `undefined` when
+ * the step does not offer `subagent`.
  */
 export const readDelegationTargets = Effect.fn('readDelegationTargets')(
   function* (
-    { registry }: Pick<StepTools, 'registry'>,
-    installed: readonly LoadablePlugin[],
+    agents: DelegationTargets['agents'] | undefined,
     config: ConfigProvider,
   ) {
-    if (registry.get(AGENT_TOOL_NAME) === undefined) return undefined;
-    const agents = (yield* pluginAgentsOf(installed)).entries.map((entry) => ({
-      name: entry.name,
-      revision: entry.revision,
-      // One line per agent: a blank line in a description would otherwise
-      // read as the end of the list.
-      description: collapseWhitespace(entry.description || 'No description'),
-      tools: [...(entry.tools ?? [])],
-    }));
+    if (agents === undefined) return undefined;
     const models = yield* modelOptionsFor(config).pipe(
       Effect.flatMap((options) => options.enabled),
       Effect.map(availableModelNames),

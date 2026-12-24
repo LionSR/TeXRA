@@ -32,6 +32,7 @@ import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
 import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
+import { collapseWhitespace } from '@utils/text/stringUtils';
 
 /** An installed plugin's agent, as its file gives it. */
 interface PluginAgent {
@@ -132,7 +133,7 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
  * and returned so a launch that misses one names why. A tool a file names
  * that the harness has no counterpart for is dropped and logged.
  */
-export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
+const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
   loadable: readonly LoadablePlugin[],
 ) {
   const entries: PluginAgent[] = [];
@@ -168,6 +169,21 @@ export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
     entries.push(entry);
   }
   return { entries, issues };
+});
+
+/** The display fields and the revision a step holds for dispatch.
+ *  The child's system text stays out of the parent prompt. */
+export const offeredPluginAgents = Effect.fn('pluginAgents.offered')(function* (
+  installed: readonly LoadablePlugin[],
+) {
+  const { entries } = yield* pluginAgentsOf(installed);
+  return entries.map((entry) => ({
+    name: entry.name,
+    revision: entry.revision,
+    // A blank line in a description would read as the end of the list.
+    description: collapseWhitespace(entry.description || 'No description'),
+    tools: [...(entry.tools ?? [])],
+  }));
 });
 
 /**

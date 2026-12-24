@@ -17,7 +17,6 @@ import { Effect, Result, Schema, ScopedRef } from 'effect';
 import { nameChild } from '@agent/runtime/agentNames';
 import { programLaunch } from '@agent/runtime/programRun';
 import { requestApproval } from '@agent/runtime/requests';
-import { stored } from '@agent/runtime/run/requestContext';
 import { inRunSession } from '@agent/runtime/RunCall';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@tools/toolServices';
@@ -29,7 +28,6 @@ import {
   programGrants,
   programOf,
   programOrigin,
-  PromptSectionsSchema,
   AGENT_TOOL_NAME,
   generateRunId,
   asToolError,
@@ -185,8 +183,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const { runId: parentId } = run;
   const { program } = launch;
   const namedAgent = program === null && launch.agentName != null;
-  const offered =
-    program === null ? undefined : (yield* ScopedRef.get(run.steps))?.script;
+  const step = yield* ScopedRef.get(run.steps);
   // What the child is, decided once, the one place a chat and a program
   // differ in it. A program's child is the program's own run, named for it,
   // over the program's three lists; a name no plugin registers fails here,
@@ -211,7 +208,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     // the agent's own programs can be started beyond the displayed list.
     if (
       programOrigin(name) !== 'own' &&
-      !offered?.programs.some((entry) => entry.name === name)
+      !step?.script?.programs.some((entry) => entry.name === name)
     )
       return errorResult(`Program '${name}' is not available in this step.`);
     const known = yield* Effect.result(
@@ -230,13 +227,8 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       mediaFiles: launch.mediaFiles,
     };
     if (namedAgent) {
-      const state = yield* call.state;
-      const context =
-        state.offeredContext === null
-          ? undefined
-          : stored(state, state.offeredContext, PromptSectionsSchema);
       const named = yield* Effect.result(
-        pluginAgent(launch.agentName, context?.delegation?.agents ?? []),
+        pluginAgent(launch.agentName, step?.agents ?? []),
       );
       if (Result.isFailure(named)) return errorResult(named.failure.message);
       child = { agent: named.success, files };
@@ -332,7 +324,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const revision =
     agent.script === undefined
       ? Effect.succeed(agent.revision)
-      : programRevision(agent.script, offered).pipe(
+      : programRevision(agent.script, step?.script).pipe(
           Effect.mapError(asToolError),
         );
   if (key !== undefined && script !== undefined) {
