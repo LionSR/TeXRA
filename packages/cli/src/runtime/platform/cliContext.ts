@@ -42,9 +42,9 @@ export interface CliContext {
   readonly cwd: string;
   readonly mode: CliMode;
   readonly outputFormat: CliOutputFormat;
-  /** The policy this invocation's chat launches decide privileged actions
-   *  under: the one it asked for, else the project's. What the chat's status
-   *  and resume hints read; a headless `texra run` approves every request
+  /** The policy asked for, else the project's, as read when this context was
+   *  built: what `texra resume` carries into the commands it prints. A chat
+   *  reads the setting live; a headless `texra run` approves every request
    *  whatever it says. */
   readonly approvalPolicy: ApprovalPolicy;
   /** The policy this invocation asked for itself (`--approval-policy` on
