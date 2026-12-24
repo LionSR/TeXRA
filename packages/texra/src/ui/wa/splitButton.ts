@@ -11,7 +11,7 @@ import {
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 
 // Local imports - Web Awesome
-import { renderIconActionButtonParts } from './actionButtons';
+import { renderActionButtonParts } from './actionButtons';
 import { actionMenu, type ActionMenuItem } from './actionMenu';
 
 interface SplitButtonMenuOptions {
@@ -41,10 +41,19 @@ export const splitButtonTriggerStyles: CSSResult = css`
 
   .split-trigger::part(base) {
     padding-inline: 0;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  /* The skins set their radius on the part, over the one the group squares,
+     so the edge the two halves share is squared here. */
+  wa-button-group > wa-button:first-child:not(:last-child)::part(base) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
   }
 
   .split-trigger wa-icon {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     transition: transform var(--transition-fast);
   }
 
@@ -72,7 +81,7 @@ export function renderSplitButtonMenuParts({
   items,
 }: SplitButtonMenuOptions): SplitButtonMenuParts {
   const menu = actionMenu(items);
-  const trigger = renderIconActionButtonParts({
+  const trigger = renderActionButtonParts({
     id: triggerId,
     slot: 'trigger',
     className: 'split-trigger',

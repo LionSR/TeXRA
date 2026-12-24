@@ -2,6 +2,7 @@
 // one such tail for the conversation on screen.
 
 import type { Signal } from '@lit-labs/signals';
+import type { ApprovalPolicy } from '@texra-ai/worldline/schemas';
 
 import {
   keepsTranscriptRows,
@@ -23,6 +24,8 @@ import {
 export interface ChatProcessFacts {
   readonly cwd: string;
   readonly version: string;
+  /** The policy the chat launches with, read as it stands now. */
+  readonly approvalPolicy: () => ApprovalPolicy;
 }
 
 type StaticTranscriptItem =
@@ -30,7 +33,6 @@ type StaticTranscriptItem =
       readonly kind: 'header';
       readonly compact: boolean;
       readonly identityLine: string;
-      readonly processFacts: ChatProcessFacts;
     }
   | {
       readonly kind: 'entry';
@@ -92,7 +94,7 @@ const COMPACT_SESSION_HEADER_ROWS = 1;
  * Adjacent margins `a` and `b` together take max(a, b) rows. When joining
  * two blocks their separate heights therefore overcount by min(a, b).
  * Removing the first entry restores exactly that overlap with its successor.
- * The header has no margin.
+ * The header has no bottom margin.
  */
 function appendRows(
   held: Tail,
@@ -137,12 +139,11 @@ function appendRows(
   const start = items[0]?.kind === 'header' ? 1 : 0;
   let keep = start;
   if (rows > ROW_LIMIT || bytes > BYTE_LIMIT) {
-    while (
-      keep + 1 < items.length &&
-      (rows > ROW_LIMIT * 0.75 || bytes > BYTE_LIMIT * 0.75)
-    ) {
-      const dropped = items[keep++];
-      rows -= dropped.rows - Math.min(dropped.bottom, items[keep].top);
+    while (rows > ROW_LIMIT * 0.75 || bytes > BYTE_LIMIT * 0.75) {
+      const [dropped, next] = items.slice(keep, keep + 2);
+      if (!dropped || !next) break;
+      keep++;
+      rows -= dropped.rows - Math.min(dropped.bottom, next.top);
       bytes -= dropped.bytes;
     }
   }
@@ -165,7 +166,8 @@ export const EMPTY_SCROLLBACK: Scrollback = Object.freeze({
   checked: undefined,
 });
 
-/** A new revision remounts the transcript after /clear or terminal resume. */
+/** A new revision reprints the transcript: after `/clear`, or when the
+ *  header's approval policy changed. */
 export interface ChatScrollback {
   readonly processFacts: ChatProcessFacts;
   readonly revision: Signal.State<number>;
@@ -173,7 +175,6 @@ export interface ChatScrollback {
 
 interface ScrollbackInput {
   readonly maxRows?: number;
-  readonly processFacts: ChatProcessFacts;
   readonly source: ConversationRows;
   /** A child agent's header waits until the view has its model. */
   readonly identityLine: string | undefined;
@@ -187,7 +188,7 @@ interface ScrollbackInput {
  */
 export function advanceScrollback(
   current: Scrollback,
-  { identityLine, maxRows, processFacts, source, width }: ScrollbackInput,
+  { identityLine, maxRows, source, width }: ScrollbackInput,
 ): Scrollback {
   const checked = current.checked?.deref();
   // Streaming changes the tail. An append preserves the earlier entries
@@ -239,12 +240,8 @@ export function advanceScrollback(
       ? COMPACT_SESSION_HEADER_ROWS
       : FULL_SESSION_HEADER_ROWS;
     if (maxRows === undefined || tail.totals.rows + rows <= maxRows) {
-      // The fixed estimate covers header decoration.
-      const bytes =
-        Buffer.byteLength(identityLine) +
-        Buffer.byteLength(processFacts.cwd) +
-        Buffer.byteLength(processFacts.version) +
-        64;
+      // The fixed estimate covers the wordmark, the version and the folder.
+      const bytes = Buffer.byteLength(identityLine) + 256;
       tail = {
         firstRow: tail.firstRow,
         items: [
@@ -252,7 +249,6 @@ export function advanceScrollback(
             kind: 'header',
             compact,
             identityLine,
-            processFacts,
             rows,
             bytes,
             top: 0,

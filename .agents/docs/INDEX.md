@@ -1,54 +1,22 @@
-# Index: one authoritative note per topic
+# Index: the note that owns each topic
 
-Read the owner first. Everything else on a topic is background. When the design changes, change
-the owning note rather than adding a parallel one. Questions already settled
-live in the
-[architecture rulings ledger](./implemented/architecture/2026-08-01-architecture-rulings-ledger.md)
-and are not re-litigated; a proposal that contradicts a ruling cites the
-ruling and argues against it explicitly.
+Change the owner; do not add a second note beside it.
 
-| Topic                                                                   | Authoritative note                                                                                                     |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Settled questions, all topics                                           | [architecture rulings ledger](./implemented/architecture/2026-08-01-architecture-rulings-ledger.md)                    |
-| Core concepts, owners and Effect layering                               | [core concepts](./implemented/architecture/2026-09-26-core-concepts.md)                                                |
-| Harness 1.0 release requirements                                        | [Harness 1.0 发布 PRD](./proposed/architecture/2026-10-28-harness-1-release-prd.md)                                    |
-| The harness as a general package                                        | [harness general-package design](./proposed/architecture/2026-10-21-harness-general-package-design.md)                 |
-| The harness / app / llm package split                                   | [harness package split](./implemented/architecture/2026-10-02-harness-package-split.md)                                |
-| Durable runs: replay, fork, compaction                                  | [durable harness](./implemented/architecture/2026-10-02-durable-harness.md)                                            |
-| The session store and the durable protocol, as built                    | [the durable protocol](../../packages/harness/docs/spec.md)                                                            |
-| Plugins and their contributions                                         | [plugin architecture](./implemented/architecture/2026-09-24-plugin-architecture.md)                                    |
-| Programs in plugins; the agent catalog, teams and skills they replace   | [programs, not agents](./proposed/architecture/2026-11-06-programs-not-agents.md)                                      |
-| Code plugins and hooks                                                  | [code plugins and hooks](./implemented/architecture/2026-09-28-code-plugins-hooks-v1.md)                               |
-| Code as tool (`script`, `agent()`)                                      | [codemode everywhere](./implemented/architecture/2026-10-01-codemode-everywhere.md)                                    |
-| What a running agent controls about itself, and what stays the kernel's | [the script is how an agent runs itself](./proposed/architecture/2026-11-19-the-script-is-how-an-agent-runs-itself.md) |
-| The run model: one run, one run history                                 | [one run model](./implemented/architecture/2026-09-10-one-run-model.md)                                                |
-| Run state the hosts render                                              | [one fold, three renderers](./implemented/architecture/2026-09-03-prd-one-fold-three-renderers.md)                     |
-| Non-run current-value state                                             | [current-value SQLite rows](./implemented/architecture/2026-09-22-current-value-state-decision.md)                     |
-| Errors, failure ownership, event channels                               | [error pipeline and ownership](./implemented/architecture/2026-06-10-error-pipeline-and-ownership.md)                  |
-| Liveness and single ownership of a run                                  | [single owner liveness and one fold](./implemented/architecture/2026-09-20-single-owner-liveness-and-one-fold.md)      |
-| One fact, one representation: stop, resume and neighbours               | [one fact, one representation](./proposed/architecture/2026-11-03-one-fact-one-representation.md)                      |
-| Root designs behind the red flags, Effect-native targets                | [root designs, Effect-native](./proposed/architecture/2026-11-05-root-designs-effect-native.md)                        |
-| Concurrency: locks, queues, lifetimes and waits                         | [nothing held across a wait](./proposed/architecture/2026-11-14-nothing-held-across-a-wait.md)                         |
-| Red flags outside the harness core; the order of what remains           | [red flags round 2 and the order](./proposed/architecture/2026-11-07-red-flags-round-2-and-order.md)                   |
-| What finished plans still leave open                                    | [remainders of finished plans](./proposed/architecture/2026-12-16-remainders-of-finished-plans.md)                     |
-| Run-to-run messaging, subagent reports                                  | [session messaging](./implemented/architecture/2026-09-25-session-messaging.md)                                        |
-| Choosing the next test as research constraints change                   | [autonomous research lab](./proposed/feature/2026-12-19-autonomous-research-lab.md)                                    |
-| Research teams, evidence and comparison with a single reviewer          | [research teams](./proposed/feature/2026-12-19-research-teams.md)                                                      |
-| Subscriptions: a plan is a credential                                   | [a subscription is a credential](./proposed/feature/2026-11-17-subscriptions-as-credentials.md)                        |
-| Subscriptions: several accounts per plan, switching                     | [several accounts per subscription](./implemented/feature/2026-12-14-subscription-accounts.md)                         |
-| Claude plan as a model route (gated)                                    | [Claude Agent model route](./proposed/feature/2026-10-31-claude-agent-model-route.md)                                  |
-| GitHub Copilot (removed; options parked)                                | [Copilot possibilities](./proposed/feature/2026-10-26-copilot-possibilities.md)                                        |
-| `packages/llm`                                                          | [`packages/llm/README.md`](../../packages/llm/README.md)                                                               |
-| Observability and the trace plane                                       | [observability plane](./implemented/architecture/2026-09-09-observability-plane.md)                                    |
-| Processing options: decide, don't ask                                   | [fewer processing options](./proposed/simplification/2026-11-03-fewer-processing-options.md)                           |
-| Storage, errors and stop paths: one vocabulary per fact                 | [storage, errors and stop paths](./proposed/simplification/2026-11-03-storage-errors-and-stop-paths.md)                |
-| Dual systems and Promise/Effect seams                                   | [effect round trips and dual systems](./implemented/simplification/2026-09-17-effect-round-trips-and-dual-systems.md)  |
-| Which Effect facility replaces what                                     | [effect facility adoption](./implemented/simplification/2026-09-20-effect-facility-adoption.md)                        |
-| Test tiers, the budget, fixtures and fakes                              | [`src/test-kernel/AGENTS.md`](../../src/test-kernel/AGENTS.md)                                                         |
-| GUI nouns, one home per action, cuts                                    | [GUI code as tool](./implemented/feature/2026-10-02-gui-code-as-tool.md)                                               |
-| Desktop and extension UX: open work                                     | [UX principles and work order](./proposed/feature/2026-09-26-desktop-and-extension-ux-roadmap.md)                      |
-
-A topic missing from this table has no owner yet: the tree and `git log` are
-the index for everything else, as they always were. Adding a row is how a note
-claims ownership, so add one in the same PR that makes a note authoritative,
-and move the row when the owner moves.
+| Topic                                        | Owner                                                                                           |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Settled questions, all topics                | [rulings ledger](./implemented/architecture/2026-08-01-architecture-rulings-ledger.md)          |
+| Refactors tried and refused                  | [`refuted-candidates.md`](./refuted-candidates.md)                                              |
+| The run history, store and durable protocol  | [`packages/harness/docs/spec.md`](../../packages/harness/docs/spec.md)                          |
+| The run loop, settings, plugins, events      | [`packages/harness/AGENTS.md`](../../packages/harness/AGENTS.md)                                |
+| Model access                                 | [`packages/llm/README.md`](../../packages/llm/README.md)                                        |
+| The UI's rules                               | [`packages/texra/src/ui/README.md`](../../packages/texra/src/ui/README.md)                      |
+| Tests                                        | [`src/test-kernel/AGENTS.md`](../../src/test-kernel/AGENTS.md)                                  |
+| Undecided items                              | [undecided](./proposed/process/2026-12-22-undecided.md)                                         |
+| Subscriptions: open work                     | [a subscription is a credential](./proposed/feature/2026-11-17-subscriptions-as-credentials.md) |
+| A Claude plan as a model route (blocked)     | [Claude Agent model route](./proposed/feature/2026-10-31-claude-agent-model-route.md)           |
+| One long-running agent per project           | [a project's agent](./proposed/feature/2026-11-22-a-project-s-agent.md)                         |
+| Desktop and extension UX: open work          | [UX work order](./proposed/feature/2026-09-26-desktop-and-extension-ux-roadmap.md)              |
+| The transcript a person reads                | [transcript](./proposed/feature/2026-11-27-a-transcript-a-person-can-read.md)                   |
+| OpenAI cost windows and cache lifetime       | [cost windows](./proposed/feature/2026-11-18-openai-cost-windows-and-cache-lifetime.md)         |
+| Choosing the next test as constraints change | [autonomous research lab](./proposed/feature/2026-12-19-autonomous-research-lab.md)             |
+| Research teams and the evidence they leave   | [research teams](./proposed/feature/2026-12-19-research-teams.md)                               |

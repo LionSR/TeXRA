@@ -5,6 +5,7 @@
  * rows with.
  */
 import {
+  modelRefOf,
   nearestEffort,
   selectModel,
   type ReasoningEffort,
@@ -14,7 +15,11 @@ import {
   REASONING_LEVEL_LABELS,
   REASONING_MODE_LABELS,
 } from '@texra-ai/worldline/schemas';
-import type { ModelOptionData } from '@texra/shared/pickerOptions';
+import {
+  isModelOptionData,
+  type AgentModelOption,
+  type ModelOptionData,
+} from '@texra/shared/pickerOptions';
 
 /** Hint prepended to an expensive model's picker tooltip, and its badge. */
 export const EXPENSIVE_MODEL_HINT = 'Premium API pricing';
@@ -29,10 +34,9 @@ export const REASONING_PICK_LABELS = Object.freeze({
 });
 
 /** Which account pays and who manages the turn's clock. */
-export function persistentHint(
-  row: Pick<ModelOptionData, 'usageRoute'> | undefined,
-): string {
-  return row?.usageRoute === 'chatgpt-subscription'
+export function persistentHint(row: AgentModelOption | undefined): string {
+  const usageRoute = row && isModelOptionData(row) ? row.usageRoute : undefined;
+  return usageRoute === 'chatgpt-subscription'
     ? 'Uses your ChatGPT subscription. TeXRA tracks up to 24 hours per turn. This can use more of your plan.'
     : 'Uses your OpenAI API key for up to 24 hours. Token costs can be substantially higher.';
 }
@@ -88,15 +92,28 @@ export function modelChipFacts(
   };
 }
 
-/**
- * Format `ref` at `level`, preserving `+pro` when `currentSelected` names
- * the same model; persistent reasoning is `ref+persistent`.
- */
+/** A CLI can give each effort its own model id. The picker still shows
+ * one row for that model. */
+export function matchesModelChoice(
+  row: AgentModelOption,
+  selected: string,
+): boolean {
+  return (
+    modelRefOf(row.value) === modelRefOf(selected) ||
+    (row.efforts?.variants?.some(({ value }) => value === selected) ?? false)
+  );
+}
+
+/** Use the CLI's variant when supplied. Otherwise format the level on
+ * the model reference, keeping a selected +pro mode on the same model. */
 export function modelChoiceAt(
-  ref: string,
+  row: Pick<AgentModelOption, 'value' | 'efforts'>,
   level: ReasoningPick,
   currentSelected?: string,
 ): string {
+  const variant = row.efforts?.variants?.find((item) => item.level === level);
+  if (variant) return variant.value;
+  const ref = modelRefOf(row.value);
   if (level === 'persistent') return `${ref}+persistent`;
   const current = currentSelected ? selectModel(currentSelected) : undefined;
   const pro = current?.config.ref === ref && current.request.mode === 'pro';

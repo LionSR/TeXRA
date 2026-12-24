@@ -5,12 +5,12 @@
  * final cost.
  */
 import {
-  ModelProvider,
   requestRates,
   type CacheWriteFactors,
   type ModelConfig,
 } from 'llm-zoo';
 
+import type { Binding } from '../node.js';
 import type { TurnUsage } from '../protocol.js';
 
 /** The per-million rates one turn bills at, and its cache-read rebate. */
@@ -70,8 +70,7 @@ function anthropicCost(
 /**
  * OpenAI counts cache reads and writes inside the input, and bills a write
  * at the catalog's 30-minute or 12-hour write rate in place of the input
- * rate. A model with no write rate (GPT-5.5 and earlier) bills its writes as
- * ordinary input.
+ * rate.
  */
 function openaiCost(
   model: ModelConfig,
@@ -82,7 +81,7 @@ function openaiCost(
   // The input rate is already in the standard cost; add what a write costs
   // above it.
   return (
-    standardCost(usage, rates, false) +
+    standardCost(usage, rates) +
     perMillion(
       provider.cacheWrite30mTokens,
       rates.inputPrice * (writeFactor(model, '30m') - 1),
@@ -97,50 +96,44 @@ function openaiCost(
 /**
  * Inclusive-cache cost: cached prompt tokens are a subset of the reported
  * input, billed at the input rate and rebated down to the model's cache
- * discount; reasoning tokens bill at the output rate on top of the output
- * count only where the provider reports them separately.
+ * discount.
  */
-function standardCost(
-  usage: TurnUsage,
-  rates: TurnRates,
-  reasoningBilledSeparately: boolean,
-): number {
+function standardCost(usage: TurnUsage, rates: TurnRates): number {
   const { inputPrice, outputPrice, cacheDiscountFactor } = rates;
   const cached = usage.cachedInputTokens ?? 0;
-  const reasoning = reasoningBilledSeparately
-    ? (usage.reasoningTokens ?? 0)
-    : 0;
   return (
     perMillion(usage.inputTokens ?? 0, inputPrice) +
-    perMillion(usage.outputTokens ?? 0, outputPrice) +
-    perMillion(reasoning, outputPrice) -
+    perMillion(usage.outputTokens ?? 0, outputPrice) -
     perMillion(cached, inputPrice * (1 - cacheDiscountFactor))
   );
 }
 
 /**
- * The cost of one turn, never negative. A turn on a plan route costs nothing:
- * its subscription paid, and a receipt the provider finalized bills an API
- * key this turn did not use. An API-key route bills the catalog's rates on its service
- * tier; a model with a long-context tier bills the whole request at it once
- * the prompt, cached tokens included, is above it (llm-zoo's
+ * The cost of one turn on `binding`, never negative, at the rates of the
+ * config its route runs (`routeConfig`, where a plan's prices are zero), on
+ * its service tier; a model with a long-context tier bills the whole request
+ * at it once the prompt, cached tokens included, is above it (llm-zoo's
  * `requestRates`). An xAI receipt carries its own final cost, which wins
- * over the computed one.
+ * over the computed one on an API-key route; a plan's turn used no key for
+ * it to bill.
  */
 export function turnCost(
-  model: ModelConfig,
+  binding: Pick<Binding, 'config' | 'billing' | 'serviceTier'>,
   usage: TurnUsage,
-  billing: { readonly plan: boolean; readonly tier?: 'fast' },
 ): number {
-  if (billing.plan) return 0;
   const provider = usage.providerUsage;
-  if (provider?.kind === 'xai' && provider.costInUsdTicks !== null)
+  if (
+    binding.billing === 'api-key' &&
+    provider?.kind === 'xai' &&
+    provider.costInUsdTicks !== null
+  )
     return Math.max(0, provider.costInUsdTicks / 1e10);
-  return listCost(model, usage, billing.tier);
+  return listCost(binding.config, usage, binding.serviceTier);
 }
 
 /**
- * The cost of one turn at the catalog's rates on its service tier, never
+ * The cost of one turn of `model` at the catalog's rates on a binding's
+ * service tier (`Binding.serviceTier`), never
  * negative: what an API key would be billed, whatever route the turn took.
  * It reads no receipt's own cost, so a subscription turn's zero-cost receipt
  * cannot stand in for its list price.
@@ -148,22 +141,11 @@ export function turnCost(
 export function listCost(
   model: ModelConfig,
   usage: TurnUsage,
-  tier?: 'fast',
+  tier: Binding['serviceTier'],
 ): number {
-  return costAt(
-    model,
-    usage,
-    requestRates(model, usage.inputTokens ?? 0, { tier }),
-  );
-}
-
-/** One turn's cost at `rates`, by its provider's accounting. */
-function costAt(
-  model: ModelConfig,
-  usage: TurnUsage,
-  rates: TurnRates,
-): number {
-  const inputTokens = usage.inputTokens ?? 0;
+  const rates = requestRates(model, usage.inputTokens ?? 0, {
+    tier: tier ?? undefined,
+  });
   const provider = usage.providerUsage;
   let cost: number;
   switch (provider?.kind) {
@@ -174,22 +156,8 @@ function costAt(
       cost = openaiCost(model, usage, provider, rates);
       break;
     case 'xai':
-      cost = standardCost(usage, rates, true);
-      break;
     case undefined:
-      // Reasoning is part of the reported output everywhere but where a
-      // receipt's total counts it beside the output (xAI Responses without
-      // its cost field); there it bills on top. A Google turn never bills
-      // it on top.
-      cost = standardCost(
-        usage,
-        rates,
-        model.provider !== ModelProvider.GOOGLE &&
-          usage.reasoningTokens !== null &&
-          usage.reasoningTokens > 0 &&
-          usage.totalTokens ===
-            inputTokens + (usage.outputTokens ?? 0) + usage.reasoningTokens,
-      );
+      cost = standardCost(usage, rates);
       break;
   }
   return Math.max(0, cost);

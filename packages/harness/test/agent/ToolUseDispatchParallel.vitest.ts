@@ -16,7 +16,7 @@ import { expect } from 'vitest';
 // Local imports
 import { type RunId } from '@texra-ai/worldline/schemas';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
+import type { PluginToolServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunHistory, SessionLog } from '@shared/session/runHistory';
 import {
@@ -34,8 +34,8 @@ import {
   isolatedTestSession,
   SessionGraph,
 } from '@test/support/testKernel';
-import { ScriptTool } from '@tools/codemode/ScriptTool';
-import { ExecutionsTool } from '@tools/ExecutionsTool';
+import { ScriptTool } from '@builtins/codemode/ScriptTool';
+import { ExecutionsTool } from '@builtins/ExecutionsTool';
 
 import { recordSessionEvents } from '@test/agent/progressTestUtils';
 import type { ITool, ToolResult } from '@texra-ai/worldline/plugins';
@@ -202,40 +202,78 @@ return { columns: page.columns, count: page.rows.length,
         }),
       );
 
-      // Failure mode: describeTool looks a name up on the module table with
-      // plain indexing, so `toString` reaches Object.prototype's function
-      // instead of the "no such tool or module" failure.
-      it.effect('answers describeTool for an inherited name as unknown', () =>
+      // Failure mode: LaTeX written as a string in a script's code loses its
+      // backslashes there, silently, before any tool sees it.
+      it.effect('hands a script its inputs unchanged', () =>
+        Effect.gen(function* () {
+          const latex = '$\\nabla \\alpha ${\\rm x}$ `\\xi`\n\\underline{u}';
+          const written: unknown[] = [];
+          const { session, runId } = yield* openRun;
+          yield* runLoop(
+            session,
+            runId,
+            {
+              // cast: the built-ins' services are the dispatch's.
+              script: ScriptTool as unknown as StepTool,
+              write: {
+                definition: { name: 'write', description: '', parameters: {} },
+                call: (input: unknown) =>
+                  Effect.sync(() => {
+                    written.push(input);
+                    return { status: 'executed', output: '' };
+                  }),
+              },
+            },
+            [
+              {
+                id: 'inputs-script',
+                name: 'script',
+                input: {
+                  code: 'await tools.write({ content: inputs.formula });',
+                  inputs: { formula: latex },
+                },
+              },
+            ],
+          );
+          expect(written).toEqual([{ content: latex }]);
+        }),
+      );
+
+      // Failure mode: a person rejects a script's edit with a note, and the
+      // script's error names only the rejection, so the model never reads why.
+      it.effect('gives a script the note a person rejected its call with', () =>
         Effect.gen(function* () {
           const { session, runId } = yield* openRun;
           yield* runLoop(
             session,
             runId,
-            // cast: the built-ins' services are the dispatch's.
-            { script: ScriptTool as unknown as StepTool },
+            {
+              // cast: the built-ins' services are the dispatch's.
+              script: ScriptTool as unknown as StepTool,
+              edit: {
+                definition: { name: 'edit', description: '', parameters: {} },
+                call: () =>
+                  Effect.succeed({
+                    status: 'error',
+                    error: 'User rejected edit.',
+                    userInstruction: 'Prove it first.',
+                  }),
+              },
+            },
             [
               {
-                id: 'describe-script',
+                id: 's',
                 name: 'script',
-                input: {
-                  code: `try {
-  return { found: await describeTool('toString') };
-} catch (error) {
-  return { name: error.name, message: error.message };
-}`,
-                },
+                input: { code: 'await tools.edit({})' },
               },
             ],
           );
           const results = yield* committedResults(session, runId);
           expect(
-            results.find(({ callId }) => callId === 'describe-script')?.result,
+            results.find(({ callId }) => callId === 's')?.result,
           ).toMatchObject({
-            status: 'executed',
-            value: {
-              name: 'ToolFailed',
-              message: expect.stringContaining('No tool or module named'),
-            },
+            status: 'error',
+            error: expect.stringContaining('Prove it first.'),
           });
         }),
       );

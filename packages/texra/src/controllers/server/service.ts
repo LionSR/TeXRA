@@ -15,11 +15,11 @@ import {
   Iterable,
   Number as Num,
   Option,
+  PubSub,
   RcMap,
   Result,
-  Schema,
-  Scope,
-  type Semaphore,
+  type Scope,
+  Semaphore,
   Stream,
   Struct,
   SubscriptionRef,
@@ -44,11 +44,12 @@ import {
 import type { SessionViewInput } from '@texra-ai/worldline/transcript';
 import { appSignalStream } from '@texra-ai/worldline/host';
 import { frameSubscription } from '@texra/controllers/session/SessionFramer';
+import type { ProjectOpenError } from '@texra/controllers/session/openProjectSession';
 import { writeFileIfUnchanged } from '@texra/controllers/session/projectFileWrite';
 
 import {
   BUILD_VERSION,
-  PROTOCOL,
+  protocolDigest,
   HISTORY_REPLACED,
   TaskFailed,
   TexraRpcs,
@@ -57,30 +58,218 @@ import {
 } from './protocol';
 
 import { HostWindows } from './hostWindows';
-import { Internal } from '@texra/shared/session/bridgeErrors';
+import { answerDefect } from '@texra/shared/session/bridgeErrors';
 
 /** The newest tasks shown together, with live tasks always included. */
 const TASK_LIST_LIMIT = 200;
 
-/** A conversation stays with the same window through every opening and
- * while any of its runs is held. Child runs share their root's owner. */
-export type ConversationOwners = ReadonlyMap<
-  RunId,
-  {
-    readonly client: number;
-    readonly openings: number;
-    readonly accepted: boolean;
-  }
+/** One conversation's claim: the client controlling it, its launches still
+ *  under way, and whether a launch or a command of that client was taken. */
+interface Claim {
+  readonly client: number;
+  readonly launches: number;
+  readonly taken: boolean;
+}
+
+/** The service's clients, as a project's control follows them. */
+export interface ServiceClients {
+  /** Clients connected now. */
+  readonly connected: Effect.Effect<ReadonlySet<number>>;
+  /** Each client as it disconnects. */
+  readonly departures: PubSub.PubSub<number>;
+}
+
+const BUSY =
+  'Another TeXRA window or terminal controls this task. Close it there and try again.';
+
+/**
+ * Which client controls each of `session`'s conversations, for the caller's
+ * scope: the window or terminal that last launched it, sent it a message or
+ * decided one of its requests. A conversation is its root run, and its child
+ * runs share its controller. A claim holds while a launch of it is under way
+ * or a run of the conversation is held, even before the view has applied
+ * the latest change of holder; every reader below decides by that one rule.
+ * Commands on one conversation take its lane, in order; a slow attachment
+ * read never delays a Stop in another conversation.
+ */
+export const makeConversationControl = Effect.fn('makeConversationControl')(
+  function* (session: LocalSession, clients: ServiceClients) {
+    const claims = yield* SubscriptionRef.make<ReadonlyMap<RunId, Claim>>(
+      new Map(),
+    );
+    const lanes = yield* RcMap.make({
+      lookup: (_root: RunId) => Semaphore.make(1),
+    });
+    const rootOf = (listing: SessionListing, id: RunId) =>
+      runViewOf(listing, id)?.rootId ?? id;
+    // A child can resume after its parent ends: a held run counts for its
+    // conversation's root.
+    const liveRoots = () => {
+      const { listing } = session.view.current();
+      return new Set(
+        Iterable.map(session.heldIds(), (id) => rootOf(listing, id)),
+      );
+    };
+    /** Whether a claim holds: the one rule. The held runs are read once
+     *  per decision, and only when a claim has no launch under way. */
+    const holding = () => {
+      let live: ReadonlySet<RunId> | undefined;
+      return (root: RunId, claim: Claim) =>
+        claim.launches > 0 || (live ??= liveRoots()).has(root);
+    };
+    /** The client controlling `root` now, if any. */
+    const controller = (root: RunId) => {
+      const claim = SubscriptionRef.getUnsafe(claims).get(root);
+      return claim !== undefined && holding()(root, claim)
+        ? claim.client
+        : undefined;
+    };
+    /** `client` claims `root`, by a launch or a taken command. A client
+     *  that has left claims nothing, and claims that no longer hold go. */
+    const claim = (client: number, root: RunId, launch: boolean) =>
+      SubscriptionRef.updateSomeEffect(claims, (current) =>
+        Effect.map(clients.connected, (connected) => {
+          if (!connected.has(client)) return Option.none();
+          const previous = current.get(root);
+          if (!launch && previous?.client === client && previous.taken)
+            return Option.none();
+          const holds = holding();
+          const next = new Map(
+            Iterable.filter(current, ([candidate, held]) =>
+              holds(candidate, held),
+            ),
+          );
+          const kept = next.get(root);
+          return Option.some(
+            next.set(root, {
+              client,
+              launches: (kept?.launches ?? 0) + (launch ? 1 : 0),
+              taken: !launch || kept?.taken === true,
+            }),
+          );
+        }),
+      );
+    // A client that left controls nothing. Subscribed before any claim, so
+    // no departure goes unheard.
+    const departures = yield* PubSub.subscribe(clients.departures);
+    yield* Effect.forkScoped(
+      Stream.runForEach(Stream.fromSubscription(departures), (client) =>
+        SubscriptionRef.updateSome(claims, (current) =>
+          Iterable.some(current.values(), (held) => held.client === client)
+            ? Option.some(
+                new Map(
+                  Iterable.filter(
+                    current,
+                    ([, held]) => held.client !== client,
+                  ),
+                ),
+              )
+            : Option.none(),
+        ),
+      ),
+    );
+    return {
+      /**
+       * Run `client`'s command on the conversations of `ids`, the first
+       * being the one it acts on (`perform` gets its root), in each one's
+       * lane. It is refused while another client controls one of them, or
+       * when a removal moved a run to another conversation while it waited.
+       * `launching` and `taken` are called from inside it.
+       */
+      command: <A, E, R>(
+        client: number,
+        ids: readonly [RunId, ...RunId[]],
+        perform: (root: RunId) => Effect.Effect<A, E, R>,
+      ) =>
+        Effect.gen(function* () {
+          const { listing } = session.view.current();
+          const targets = ids.map((target) => ({
+            target,
+            root: rootOf(listing, target),
+          }));
+          const acted = rootOf(listing, ids[0]);
+          let command = Effect.suspend(
+            (): Effect.Effect<A, E | Rejected, R> => {
+              const current = session.view.current().listing;
+              for (const { target, root } of targets) {
+                // A removal can change a child's root while the command waits.
+                if (rootOf(current, target) !== root)
+                  return Effect.fail(
+                    new Rejected({
+                      reason: 'The selected conversation changed.',
+                    }),
+                  );
+                const holder = controller(root);
+                if (holder !== undefined && holder !== client)
+                  return Effect.fail(new Rejected({ reason: BUSY }));
+              }
+              return perform(acted);
+            },
+          );
+          // A continuation reads another conversation's grants. Take both
+          // lanes in a fixed order even when two starts name one another.
+          for (const root of [...new Set(targets.map((t) => t.root))].sort()) {
+            const lane = yield* RcMap.get(lanes, root);
+            command = lane.withPermit(command);
+          }
+          return yield* command;
+        }),
+      /** `client` controls `root` for the caller's scope, a launch of `id`
+       *  under way. It keeps control after the launch if the launch was
+       *  taken (its run registered, or it succeeded) and the conversation
+       *  is held. */
+      launching: (client: number, root: RunId, id: RunId) =>
+        Effect.acquireRelease(claim(client, root, true), (_, exit) =>
+          SubscriptionRef.updateSome(claims, (current) => {
+            // A departure releases control at once. An old answer never
+            // claims it back from another client.
+            const held = current.get(root);
+            if (held?.client !== client) return Option.none();
+            const next = new Map(current);
+            const launches = held.launches - 1;
+            // Giving up a wait leaves a registered run with its caller. A
+            // refused launch cannot take another run.
+            const registered = session.held(id) !== undefined;
+            const taken =
+              held.taken ||
+              Exit.isSuccess(exit) ||
+              (registered && Cause.hasInterruptsOnly(exit.cause));
+            if (
+              launches > 0 ||
+              (taken && (registered || liveRoots().has(root)))
+            )
+              next.set(root, { client, launches, taken });
+            else next.delete(root);
+            return Option.some(next);
+          }),
+        ).pipe(Effect.asVoid),
+      /** The session took `client`'s message or decision on `root`. */
+      taken: (client: number, root: RunId) => claim(client, root, false),
+      /** Whether `client` controls the conversation of `id`. */
+      controls: (client: number, id: RunId) =>
+        controller(rootOf(session.view.current().listing, id)) === client,
+      /** The conversations another client controls. */
+      peerRoots: (client: number) => {
+        const holds = holding();
+        const roots: RunId[] = [];
+        for (const [root, held] of SubscriptionRef.getUnsafe(claims))
+          if (held.client !== client && holds(root, held)) roots.push(root);
+        return roots;
+      },
+      /** Each change of a claim. */
+      changes: SubscriptionRef.changes(claims).pipe(Stream.as(undefined)),
+    };
+  },
+);
+type ConversationControl = Effect.Success<
+  ReturnType<typeof makeConversationControl>
 >;
 
-/** The session and command ordering shared by every connection to a project. */
+/** A project's session and the control of its conversations, shared by
+ *  every connection to it. */
 export interface ServiceProject {
   readonly session: LocalSession;
-  /** Calls sharing a conversation keep their order. A slow attachment
-   * read must not delay a Stop in an unrelated conversation. */
-  readonly commands: RcMap.RcMap<RunId, Semaphore.Semaphore>;
-  /** A conversation's root and the connection controlling it. */
-  readonly owners: SubscriptionRef.SubscriptionRef<ConversationOwners>;
+  readonly control: ConversationControl;
 }
 
 /** The projects the service serves: one session per folder, opened on
@@ -91,12 +280,9 @@ export interface ServiceProjects {
    *  caller's scope: a leased session is never released. */
   readonly open: (
     workspace: string,
-  ) => Effect.Effect<ServiceProject, Error, Scope.Scope>;
-  /** One entry per project from opening to release. A disconnect
-   * releases its conversations in every project it controlled. */
-  readonly active: SubscriptionRef.SubscriptionRef<
-    readonly ServiceProject['owners'][]
-  >;
+  ) => Effect.Effect<ServiceProject, ProjectOpenError, Scope.Scope>;
+  /** The projects open or still opening. */
+  readonly opened: SubscriptionRef.SubscriptionRef<number>;
 }
 
 /** The service's own state, kept by the transport that serves it. */
@@ -117,25 +303,18 @@ export interface ServiceControl {
   readonly stop: (drain: boolean) => Effect.Effect<void>;
 }
 
-/** A project holds its lease while any run is at work. A launch counts
- * even before the view shows it. Only service.hello needs the full count. */
+/** The runs a drain waits for: those held here and not between turns. A
+ * launch counts even before the view shows it. Only service.hello needs
+ * the full count. A project's lease also counts a run due to continue by
+ * itself later (`openProjects`), which a drain stops: its rows keep the
+ * time, and its next resume waits for it again. */
 export const runsAtWork = (session: LocalSession) => {
   const view = session.view.current().listing;
   return Iterable.filter(
     session.heldIds(),
-    (id) => runViewOf(view, id)?.position !== 'waiting',
+    (id) => runViewOf(view, id)?.standing.kind !== 'waiting',
   );
 };
-
-/** A handler that died answers `Internal` under a reference the service
- *  log carries the cause under, as the session bridge does. */
-const internal = Effect.fn('handlers.internal')(function* (
-  cause: Cause.Cause<unknown>,
-) {
-  const ref = crypto.randomUUID();
-  yield* Effect.logError(`Service request ${ref} failed`, cause);
-  return new Internal({ ref });
-});
 
 /** The handlers of {@link TexraRpcs}, over the `projects` and the
  *  transport's `control`. */
@@ -170,115 +349,6 @@ export const serviceHandlers = (
             Effect.mapError(failed),
           ),
         );
-      const rootOf = (view: SessionListing, id: RunId) =>
-        runViewOf(view, id)?.rootId ?? id;
-      // A child can resume after its parent ends. Control covers the
-      // conversation while any of its runs is held, even before the view
-      // has applied the latest change of holder.
-      const liveRoots = (session: LocalSession) => {
-        const view = session.view.current().listing;
-        return new Set(
-          Iterable.map(session.heldIds(), (id) => rootOf(view, id)),
-        );
-      };
-      const controlledByPeer = (
-        { session, owners }: ServiceProject,
-        client: number,
-        root: RunId,
-      ) => {
-        const owner = SubscriptionRef.getUnsafe(owners).get(root);
-        return (
-          owner !== undefined &&
-          owner.client !== client &&
-          (owner.openings > 0 || liveRoots(session).has(root))
-        );
-      };
-      const peerRoots = (
-        { session, owners }: ServiceProject,
-        client: number,
-      ) => {
-        const roots: RunId[] = [];
-        let live: Set<RunId> | undefined;
-        for (const [root, owner] of SubscriptionRef.getUnsafe(owners)) {
-          if (owner.client === client) continue;
-          if (owner.openings || (live ??= liveRoots(session)).has(root))
-            roots.push(root);
-        }
-        return roots;
-      };
-      const claim = (
-        { session, owners }: ServiceProject,
-        client: number,
-        root: RunId,
-        reason: 'launch' | 'command',
-      ) =>
-        SubscriptionRef.updateSomeEffect(owners, (current) =>
-          Effect.map(control.clients, (connected) => {
-            if (!connected.has(client)) return Option.none();
-            const owner = current.get(root);
-            if (
-              owner?.client === client &&
-              owner.accepted &&
-              reason === 'command'
-            )
-              return Option.none();
-            const live = liveRoots(session);
-            const next = new Map(
-              Iterable.filter(
-                current,
-                ([candidate, claim]) =>
-                  claim.openings > 0 || live.has(candidate),
-              ),
-            );
-            const previous = next.get(root);
-            const openings =
-              (previous?.openings ?? 0) + (reason === 'launch' ? 1 : 0);
-            const accepted =
-              reason === 'command' || previous?.accepted === true;
-            return Option.some(next.set(root, { client, openings, accepted }));
-          }),
-        );
-      const busy =
-        'Another TeXRA window or terminal controls this task. Close it there and try again.';
-      const withControl = <A, E, R>(
-        project: ServiceProject,
-        client: number,
-        id: RunId,
-        continues: RunId | undefined,
-        perform: (root: RunId) => Effect.Effect<A, E, R>,
-      ) =>
-        Effect.gen(function* () {
-          const { view } = project.session;
-          // The first command after reopening can be for a child.
-          if (!view.current().historyId) yield* view.applied(view.head());
-          const { listing } = view.current();
-          const targets = continues ? [id, continues] : [id];
-          const roots = targets.map((target) => rootOf(listing, target));
-          let command = Effect.suspend(
-            (): Effect.Effect<A, E | Rejected, R> => {
-              const current = view.current().listing;
-              for (const [index, target] of targets.entries()) {
-                // A removal can change a child's root while the command waits.
-                if (rootOf(current, target) !== roots[index])
-                  return Effect.fail(
-                    new Rejected({
-                      reason: 'The selected conversation changed.',
-                    }),
-                  );
-                if (controlledByPeer(project, client, roots[index]))
-                  return Effect.fail(new Rejected({ reason: busy }));
-              }
-              return perform(roots[0]);
-            },
-          );
-          // A continuation reads another conversation's grants. Acquire
-          // both in a fixed order even when two starts name one another.
-          for (const key of [...new Set(roots)].sort()) {
-            const permit = yield* RcMap.get(project.commands, key);
-            command = permit.withPermit(command);
-          }
-          return yield* command;
-        });
       // Only the reservation needs the permit. Model setup can block
       // until a Stop from that very window gets through.
       const launch = <E>(
@@ -294,36 +364,18 @@ export const serviceHandlers = (
               return yield* new TaskFailed({
                 message: 'The service is shutting down; start the task again.',
               });
-            const project = yield* open(workspace);
-            const { session: held, owners } = project;
-            yield* withControl(project, client, id, continues, (root) =>
-              Effect.acquireRelease(
-                claim(project, client, root, 'launch'),
-                (_, exit) =>
-                  SubscriptionRef.updateSome(owners, (current) => {
-                    // A disconnect releases control immediately. An old
-                    // answer never claims it back from another window.
-                    const owner = current.get(root);
-                    if (owner?.client !== client) return Option.none();
-                    const next = new Map(current);
-                    const openings = owner.openings - 1;
-                    // Giving up a wait leaves a registered run with its
-                    // caller. A refused launch cannot take another run.
-                    const registered = held.held(id) !== undefined;
-                    const accepted =
-                      owner.accepted ||
-                      Exit.isSuccess(exit) ||
-                      (registered && Cause.hasInterruptsOnly(exit.cause));
-                    if (
-                      openings > 0 ||
-                      (accepted && (registered || liveRoots(held).has(root)))
-                    )
-                      next.set(root, { client, openings, accepted });
-                    else next.delete(root);
-                    return Option.some(next);
-                  }),
-              ),
-            ).pipe(Effect.mapError(failed));
+            const { session: held, control: conversations } =
+              yield* open(workspace);
+            yield* conversations
+              .command(
+                client,
+                continues === undefined ? [id] : [id, continues],
+                (root) => conversations.launching(client, root, id),
+              )
+              .pipe(Effect.mapError(failed));
+            // The service's log keeps info lines and up. The VS Code E2E
+            // waits for this one.
+            yield* Effect.logInfo(`Starting run (runId: ${id})`);
             const { runId, activation } = yield* start(held).pipe(
               Effect.tapCause((cause) =>
                 Cause.hasInterruptsOnly(cause)
@@ -358,7 +410,7 @@ export const serviceHandlers = (
         'service.hello': Effect.fn('handlers.service.hello')(function* () {
           const draining = yield* control.draining;
           return {
-            protocol: PROTOCOL.digest,
+            protocol: protocolDigest(),
             version: BUILD_VERSION,
             pid: process.pid,
             socket: control.socket,
@@ -397,12 +449,12 @@ export const serviceHandlers = (
                 | Extract<SessionViewInput, { _tag: 'local' }>
                 | undefined;
               let drained: SessionViewInput | undefined;
-              const ownership = SubscriptionRef.changes(project.owners).pipe(
-                Stream.map(() => undefined),
-              );
+              const { control: conversations } = project;
               return frameSubscription(
                 project.session.view.watch(subscribe).pipe(
-                  Stream.merge(ownership, { haltStrategy: 'left' }),
+                  Stream.merge(conversations.changes, {
+                    haltStrategy: 'left',
+                  }),
                   Stream.filterMap((batch) => {
                     if (batch) {
                       const last = batch.at(-1);
@@ -411,12 +463,14 @@ export const serviceHandlers = (
                       if (first?._tag !== 'local') return Result.succeed(batch);
                       local = {
                         ...first,
-                        controlledElsewhere: peerRoots(project, client.id),
+                        controlledElsewhere: conversations.peerRoots(client.id),
                       };
                       return Result.succeed(batch.with(0, local));
                     }
                     if (!local || !drained) return Result.failVoid;
-                    const controlledElsewhere = peerRoots(project, client.id);
+                    const controlledElsewhere = conversations.peerRoots(
+                      client.id,
+                    );
                     if (
                       Equal.equals(
                         local.controlledElsewhere,
@@ -449,6 +503,8 @@ export const serviceHandlers = (
           ),
         'session.listRuns': ({ workspace, query }) =>
           session(workspace, (held) => held.listRuns(query)),
+        'session.readMedia': ({ workspace, media }) =>
+          session(workspace, (held) => held.readMedia(media)),
         'records.readMessages': ({ workspace, run, query }) =>
           session(workspace, (held) => held.records.readMessages(run, query)),
         'session.deleteRuns': ({ workspace, target }) =>
@@ -467,20 +523,20 @@ export const serviceHandlers = (
                   request.kind === 'policy.set'
                     ? request.change.runId
                     : request.runId;
-                return withControl(project, client.id, id, undefined, (root) =>
+                const { control: conversations } = project;
+                return conversations.command(client.id, [id], (root) =>
                   command.pipe(
                     Effect.tap(() =>
                       request.kind === 'followUp.send' ||
+                      request.kind === 'followUp.report' ||
                       request.kind === 'request.decide'
-                        ? claim(project, client.id, root, 'command')
+                        ? conversations.taken(client.id, root)
                         : Effect.void,
                     ),
                   ),
                 );
               }),
-              Effect.catchDefect((defect) =>
-                internal(Cause.die(defect)).pipe(Effect.flatMap(Effect.fail)),
-              ),
+              Effect.catchDefect(answerDefect('Service request')),
             ),
           ),
         'task.start': ({ workspace, start }, { client }) => {
@@ -489,56 +545,15 @@ export const serviceHandlers = (
             held.start({ ...start, runId, interactive: true }),
           );
         },
-        'host.attach': ({ workspace, capabilities }) =>
+        'host.attach': ({ workspace, capabilities }, { client }) =>
           // The window's stream leases its project's session while it runs.
           Stream.unwrap(
-            Effect.map(open(workspace), ({ session }) =>
-              hosts.attach(session, capabilities),
+            Effect.map(open(workspace), ({ session, control }) =>
+              hosts.attach(session, capabilities, (id) =>
+                control.controls(client.id, id),
+              ),
             ),
           ),
-        // The project's state store, the service's own: a window opens none.
-        'state.get': ({ workspace, keys }) =>
-          session(workspace, (held) =>
-            Effect.map(
-              Effect.forEach(keys, (key) =>
-                held.roots.workspaceState.get(key).pipe(
-                  // The store answers what it holds, which is JSON.
-                  Effect.flatMap((value) =>
-                    value === undefined
-                      ? Effect.succeed([key, {}] as const)
-                      : Effect.map(
-                          Schema.decodeUnknownEffect(Schema.Json)(value),
-                          (json) => [key, { value: json }] as const,
-                        ),
-                  ),
-                ),
-              ),
-              (entries) => Object.fromEntries(entries),
-            ),
-          ),
-        'state.set': ({ workspace, next, ifCurrent }) =>
-          session(workspace, (held) => {
-            const keys = Object.keys(next);
-            // With `ifCurrent`, written only while the stored values are the
-            // ones the window read: its read-modify-write, as one step here.
-            return held.roots.workspaceState.modify(keys, (current) =>
-              Result.succeed(
-                ifCurrent === null ||
-                  keys.every(
-                    (key) =>
-                      JSON.stringify(current[key]) ===
-                      JSON.stringify(ifCurrent[key]?.value),
-                  )
-                  ? ([
-                      true,
-                      Object.fromEntries(
-                        keys.map((key) => [key, next[key]?.value]),
-                      ),
-                    ] as const)
-                  : ([false] as const),
-              ),
-            );
-          }),
         'file.write': ({ path, contents, expected }) =>
           writeFileIfUnchanged(path, contents, expected),
         'host.focus': ({ attachment }) => hosts.focus(attachment),

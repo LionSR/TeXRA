@@ -17,7 +17,6 @@ import type { DummyRule, OxlintOverride } from 'oxlint';
 import { resolve, sep } from 'node:path';
 
 // Local imports
-import packageImportZones from './config/package-import-zones.json' with { type: 'json' };
 import { aliases, rootDir } from './scripts/aliases.mjs';
 
 interface ImportBan {
@@ -91,6 +90,25 @@ const VSCODE: ImportBan[] = [
     message: 'VS Code-free zone: reach the host through a port.',
   },
 ];
+
+/** Everything under `dirs`, by alias or by a relative path into it. */
+function importsOf(dirs: string[], message: string): ImportBan[] {
+  const names = dirs.map((dir) => dir.split('/').at(-1)).join('|');
+  const group = aliasPatterns(dirs);
+  return [
+    ...(group.length > 0 ? [{ group, message }] : []),
+    { regex: `^(?:\\.\\./)+(?:packages/|src/)?(?:${names})/`, message },
+  ];
+}
+
+const HOSTS = importsOf(
+  ['packages/extension', 'packages/cli', 'packages/desktop', 'src/test-kernel'],
+  'A host is reached through a port.',
+);
+const APP = importsOf(
+  ['packages/texra'],
+  "The harness takes the app's values as an input.",
+);
 
 const HARNESS_ENTRIES =
   'Outside the harness, import @texra-ai/worldline or its public subpaths (/builtins, /host, /node, /plugins, /schemas, /transcript), never a harness internal.';
@@ -197,6 +215,36 @@ const VSCODE_FREE = [
   'packages/desktop/src',
 ];
 
+/**
+ * The harness's source directories, lowest first: a directory imports only
+ * from its own row and the rows before it.
+ */
+const HARNESS_LAYERS = [
+  'types',
+  'logger',
+  'utils',
+  'shared',
+  'common',
+  'platform',
+  'skills',
+  'model',
+  'tools',
+  'agent',
+  'builtins',
+  'controllers',
+  'effect',
+];
+
+const LAYER_ZONES: Zone<ImportBan>[] = HARNESS_LAYERS.map((layer, rank) => ({
+  in: [`packages/harness/src/${layer}`],
+  bans: HARNESS_LAYERS.slice(rank + 1).flatMap((dir) =>
+    importsOf(
+      [`packages/harness/src/${dir}`],
+      'The harness imports from a lower layer only (HARNESS_LAYERS in oxlint.config.mts).',
+    ),
+  ),
+}));
+
 /** Code bundled for a webview or a browser page. */
 const BROWSER_BUNDLES = [
   'packages/texra/src/ui',
@@ -207,6 +255,7 @@ const BROWSER_BUNDLES = [
 /** Banned here: `.then(`, `new Promise` and an asserted object literal. */
 const CORE = [
   'packages/harness/src/agent',
+  'packages/harness/src/builtins',
   'packages/harness/src/shared/session',
   'packages/harness/src/shared/schemas',
   'packages/harness/src/tools',
@@ -225,14 +274,12 @@ const CORE = [
 
 /**
  * Code a script's realm evaluates, written as files and shipped as their
- * text: the realm's two setup scripts and the plugins' script modules. It
+ * text: the realm's setup script and the plugins' script modules. It
  * runs in QuickJS, not in a host: a promise is the only way it waits, and
  * the only globals are the language's and the ones the bridge defines.
  */
 const REALM = [
   'packages/harness/src/agent/codeSandbox/bridge.js',
-  'packages/harness/src/agent/codeSandbox/determinism.js',
-  'packages/harness/src/tools/plan/goal.js',
   'packages/texra/src/tools/theory/programs',
   'packages/texra/src/tools/lean/programs',
 ];
@@ -252,6 +299,7 @@ const RUNTIME_ENTRIES = [
   'packages/harness/src/platform/processRuntime.ts',
   'packages/harness/src/agent/codeSandbox/worker.ts',
   'packages/texra/src/ui/progress/sessionTransport.ts',
+  'packages/texra/src/ui/settings/settingsHost.ts',
   'packages/trace-viewer/src/main.ts',
 ];
 
@@ -263,30 +311,27 @@ const LLM_PROTOCOLS = [
 ];
 
 /** CLI files that read process input; the rest go through cliContext.ts. */
-const CLI_READERS = [
-  'packages/cli/src/runtime/platform/cliContext.ts',
-  'packages/cli/src/chat/tui/runChatTui.tsx',
-];
+const CLI_READERS = ['packages/cli/src/runtime/platform/cliContext.ts'];
 
 /** CLI files that write process output; the rest write through logSinks.ts. */
 const CLI_WRITERS = [
-  'packages/cli/src/bin/texra.ts',
-  'packages/cli/src/bin/texraServe.ts',
   'packages/cli/src/runtime/platform/logSinks.ts',
-  'packages/cli/src/init/runInitWizard.tsx',
   'packages/cli/src/config/runConfigTui.tsx',
   'packages/cli/src/chat/tui/runChatTui.tsx',
 ];
 
 const IMPORT_ZONES: Zone<ImportBan>[] = [
   { bans: VSCODE, in: VSCODE_FREE },
-  ...packageImportZones.map(({ in: places, targets, regex, message }) => ({
-    in: places,
-    bans: [
-      { group: aliasPatterns(targets), message },
-      ...(regex ? [{ regex, message }] : []),
+  {
+    bans: HOSTS,
+    in: [
+      'packages/harness/src',
+      'packages/texra/src',
+      'packages/trace-viewer/src',
     ],
-  })),
+  },
+  { bans: APP, in: ['packages/harness/src'] },
+  ...LAYER_ZONES,
   { bans: HARNESS_INTERNALS, in: HARNESS_CONSUMERS },
   { bans: BROWSER_BUNDLE, in: BROWSER_BUNDLES },
   { bans: VSCODE_OR_ELECTRON, in: ['packages/cli/src'] },
@@ -311,6 +356,8 @@ const PROPERTY_ZONES: Zone<PropertyBan>[] = [
     in: ['packages/cli/src'],
     except: [
       ...CLI_READERS,
+      // What the build stamped, not the user's environment.
+      'packages/cli/src/bin/launch.ts',
       'packages/cli/src/runtime/platform/cliManifest.ts',
     ],
   },
@@ -328,12 +375,6 @@ export default defineConfig({
   categories: {
     correctness: 'error',
   },
-  ignorePatterns: [
-    'dist/',
-    '**/*.d.ts',
-    '**/*.d.mts',
-    'packages/harness/example/**',
-  ],
   rules: {
     'promise/valid-params': 'off',
     'unicorn/no-useless-spread': 'off',
@@ -344,7 +385,7 @@ export default defineConfig({
       rules: { 'import/no-cycle': 'error' },
     },
     {
-      files: ['**/*.{ts,tsx,mts}'],
+      files: ['**/*.{ts,tsx,mts,js,mjs,cjs}'],
       rules: {
         eqeqeq: ['error', 'always', { null: 'ignore' }],
         'no-throw-literal': 'error',
@@ -365,13 +406,18 @@ export default defineConfig({
       },
     },
     {
-      // The CLI's validators run only on the nightly, so a name a merge
-      // dropped would otherwise first fail there.
-      files: ['packages/cli/scripts/**/*.mjs'],
-      env: { node: true, es2024: true },
+      // No type check reads a script, and many run only on the nightly or in
+      // a release, where a name nothing defines would first fail.
+      files: ['**/*.{mjs,cjs}'],
+      env: { node: true },
       rules: {
         'no-undef': 'error',
       },
+    },
+    {
+      // Scripts that also hand functions to a page to evaluate.
+      files: ['packages/desktop/design-harness/shoot-site.mjs'],
+      env: { browser: true },
     },
     {
       files: REALM.flatMap(globs),

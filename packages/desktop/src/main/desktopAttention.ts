@@ -9,8 +9,8 @@ import { Effect, FiberMap, Queue, Stream } from 'effect';
 
 import {
   isChildRun,
-  runViewOf,
   runStatusKey,
+  runViewOf,
 } from '@texra-ai/worldline/schemas';
 import { logFailure } from '@texra-ai/worldline/plugins';
 import { runAttentionLine } from '@ui/copy/runStatus';

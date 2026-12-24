@@ -4,7 +4,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 // Local imports - shared modules
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { DESKTOP_THEME_KIND, type Theme } from '@texra/shared/ipc';
-import { loadMonaco, type MonacoModule } from '@ui/monaco/monacoLoader';
+import { loadMonaco, type MonacoModule } from './monacoLoader';
 import { commonViewStyles, designTokens } from '@ui/styles';
 
 // Local imports - shared Web Awesome helpers
@@ -48,7 +48,7 @@ class TexraDiffView extends LitElement {
       :is(.loading-state, .empty-state) {
         min-height: var(--diff-min-height);
         border: var(--border-thin) solid var(--color-border);
-        background: var(--color-bg-secondary);
+        background: var(--wa-color-surface-lowered);
       }
     `,
   ];

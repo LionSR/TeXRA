@@ -4,24 +4,10 @@ import * as vscode from 'vscode';
 
 // Local imports
 import { API_KEY_PROVIDER_IDS, type ApiKeyProviderId } from '@texra-ai/llm';
-import { sessionFsLayer } from '@texra-ai/worldline/host';
-import {
-  withLogChannel,
-  type StorageFs,
-  type WorkspaceFs,
-} from '@texra-ai/worldline/plugins';
+import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
-import { confirmCleanBuild } from '@commands/housekeeping/cleanCommands';
-import { createSampleProject } from '@commands/system/sampleProjectCommands';
 import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
-import {
-  handleIndentCurrentTeX,
-  handleFixCompilation,
-  handleGetTeXCount,
-} from '@commands/latex/latexCommands';
-import { handleCompileTikzFigures } from '@commands/latex/figCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
-import { openGettingStarted } from '@commands/system/walkthroughCommands';
 import type { CommentCommandId } from '@frontend/comments/inlineComments';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
@@ -49,15 +35,10 @@ import type {
 const REGISTRY_CHANNEL = 'ExtensionCommandRegistry';
 
 /**
- * A command's program. The registration boundary below runs it once, over
- * the window's rooted filesystems, and finishes `executeCommand` with its
- * value.
+ * A command's program. The registration boundary below runs it once and
+ * finishes `executeCommand` with its value.
  */
-type CommandProgram = Effect.Effect<
-  unknown,
-  Error,
-  TexraProcessServices | WorkspaceFs | StorageFs
->;
+type CommandProgram = Effect.Effect<unknown, Error, TexraProcessServices>;
 
 /**
  * Every extension command but the comment threads' own, which
@@ -102,15 +83,14 @@ function definedHandler<S extends Schema.Codec<readonly unknown[], unknown>>(
 export const setApiKeyHandler = (roots: WorkspaceRoots) =>
   definedHandler(
     Schema.Tuple([Schema.optional(Schema.Literals(API_KEY_PROVIDER_IDS))]),
-    (provider?: ApiKeyProviderId) => setApiKey(roots, provider),
+    (provider?: ApiKeyProviderId) => setApiKey(roots.config, provider),
   );
 
 /**
  * Register a table of catalog commands against `vscode.commands`. A
  * command's arguments are decoded first, and a bad payload is reported and
  * answers `false`. The registered callback is the command's one execution
- * boundary: it runs the handler's program over the window's rooted
- * filesystems and returns that promise, so VS Code forwards the program's
+ * boundary: it runs the handler's program and returns that promise, so VS Code forwards the program's
  * value and rejection to `executeCommand` callers instead of swallowing a
  * rejection.
  */
@@ -138,9 +118,7 @@ export function registerHandlers(
           );
           return false;
         }
-        return runtime.runPromise(
-          Effect.provide(program.success, sessionFsLayer(roots)),
-        );
+        return runtime.runPromise(program.success);
       }),
     );
   }
@@ -180,25 +158,17 @@ export function registerCommands(
     // New Task is the header's "+": the New-task state into view with the
     // launcher's selections as they are.
     'texra.showMainView': () => progressViewProvider.showLauncher(),
-    'texra.cleanBuild': () => confirmCleanBuild,
     'texra.auth.chatgpt.signIn': () =>
       settingsViewProvider.signInSubscription('chatgpt'),
     'texra.runSetupAssistant': () => progressViewProvider.window.runSetup,
-    'texra.openGettingStarted': () => openGettingStarted(context.extension.id),
-    'texra.createSampleProject': createSampleProject,
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
-    'texra.indentCurrentTeX': () => handleIndentCurrentTeX(roots),
-    'texra.fixCompilation': () =>
-      handleFixCompilation(roots, progressViewProvider.window.runValidated),
-    'texra.getTeXCount': () => handleGetTeXCount(roots),
-    'texra.compileTikzFigures': () => handleCompileTikzFigures(roots),
-    'texra.cloneOverleafProject': () => cloneOverleafProject(),
-    'texra.removeApiKey': () => removeApiKey(roots),
+    'texra.cloneOverleafProject': () => cloneOverleafProject(roots),
+    'texra.removeApiKey': () => removeApiKey(roots.config),
     'texra.showProgressView': () => progressViewProvider.showProgressView(),
     'texra.setApiKey': setApiKeyHandler(roots),
-    // Without a configuration the command is the composer's accelerator
-    // (Cmd+Alt+E): its Send, in the view the user is in. With one, it starts
+    // Without a configuration the command is the composer's shortcut:
+    // its Send, in the view the user is in. With one, it starts
     // a fresh run of it on the window's launcher and finishes when the run
     // ends; a configuration that does not decode fails the command with the
     // launch's rejection.

@@ -1,7 +1,7 @@
 /**
  * Across projects, an open session already knows its runs. A cold store
- * needs only the matching starts, their titles and the rows that determine
- * each run's current status.
+ * needs only the matching starts, their titles, the rows that determine
+ * each run's current status and the messages each has yet to read.
  */
 import {
   Cause,
@@ -15,7 +15,7 @@ import {
 } from 'effect';
 
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   Database,
   type DatabaseOpenFailed,
@@ -23,6 +23,8 @@ import {
 } from '@shared/session/database';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
+  continuesAt,
+  isHeld,
   requireRun,
   runStatusKey,
   type ProjectRun,
@@ -37,7 +39,6 @@ import { projectStores } from './projectDatabase';
 import { cannotOpen } from './storeAside';
 import { requiredRead } from './sessionViewLayer';
 import { listSessions } from './sessionLayer';
-import { SessionWorkspace } from './sessionWorkspace';
 
 const CHANNEL = 'sessionView';
 
@@ -93,11 +94,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
           const database = Option.isSome(current)
             ? current.value
             : Context.get(
-                yield* Layer.build(
-                  databaseLayer('existing').pipe(
-                    Layer.provide(Layer.succeed(SessionWorkspace)({ storage })),
-                  ),
-                ),
+                yield* Layer.build(databaseLayer('existing', storage)),
                 Database,
               );
           const rows = yield* requiredRead(
@@ -127,8 +124,9 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
     for (const id of view.listing.order) {
       if (active && !id.startsWith(prefix)) continue;
       const run = requireRun(view.listing, id);
-      const live = run.holder === 'here';
+      const live = isHeld(run);
       if (live) remaining -= 1;
+      const due = continuesAt(run);
       runs.push({
         workspace,
         historyId: view.historyId,
@@ -138,6 +136,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
         statusKey: runStatusKey(run),
         launchedAt: run.launchedAt,
         live,
+        ...(due !== undefined && { continuesAt: due }),
       });
     }
   }

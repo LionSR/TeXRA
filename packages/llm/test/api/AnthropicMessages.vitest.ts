@@ -21,7 +21,6 @@ const CONFIG: AnthropicMessagesConfiguration = {
     endpoint: 'https://synthetic.invalid',
     credentialScope: 'account-a',
   },
-  supportsSystemMessages: false,
   defaults: {
     maxOutputTokens: 8192,
     thinking: { mode: 'adaptive', display: 'summarized' },
@@ -48,7 +47,17 @@ const REQUEST: TurnRequest = {
   })),
 };
 
-function initial() {
+const CACHED_USAGE = {
+  input_tokens: 10,
+  output_tokens: 1,
+  cache_read_input_tokens: 20,
+  cache_creation_input_tokens: 30,
+  cache_creation: {
+    ephemeral_5m_input_tokens: 11,
+    ephemeral_1h_input_tokens: 19,
+  },
+};
+function initial(usage: object = CACHED_USAGE) {
   return {
     type: 'message_start',
     message: {
@@ -61,16 +70,7 @@ function initial() {
       stop_sequence: null,
       stop_details: null,
       container: null,
-      usage: {
-        input_tokens: 10,
-        output_tokens: 1,
-        cache_read_input_tokens: 20,
-        cache_creation_input_tokens: 30,
-        cache_creation: {
-          ephemeral_5m_input_tokens: 11,
-          ephemeral_1h_input_tokens: 19,
-        },
-      },
+      usage,
     },
   };
 }
@@ -188,7 +188,7 @@ describe('canonical Anthropic Messages protocol', () => {
     });
   /** The JSON body the model sent on fetch call `index`. */
   const sentBody = (index: number) => {
-    const body = fetchModel.mock.calls[index][1]?.body;
+    const body = fetchModel.mock.calls[index]?.[1]?.body;
     if (typeof body !== 'string') {
       throw new Error(`fetch call ${index} sent no JSON text`);
     }
@@ -200,6 +200,63 @@ describe('canonical Anthropic Messages protocol', () => {
     fetchModel.mockImplementation(async () => response(signedEvents()));
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  // Failure mode: the cut call's broken JSON is reported before the stop
+  // reason arrives, so the refused request is sent again.
+  it.effect('discards a refused response and does not retry it', () =>
+    Effect.gen(function* () {
+      fetchModel.mockImplementation(async () =>
+        response([
+          initial(),
+          {
+            type: 'content_block_start',
+            index: 0,
+            content_block: {
+              type: 'tool_use',
+              id: 'call_0',
+              name: 'search',
+              input: {},
+            },
+          },
+          {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'input_json_delta', partial_json: '{"q":' },
+          },
+          { type: 'content_block_stop', index: 0 },
+          ...terminal('refusal'),
+        ]),
+      );
+      const configured = yield* model();
+      const prepared = yield* configured.prepareTurn(REQUEST);
+      assert(prepared.mode === 'foreground');
+      const error = yield* Effect.flip(
+        completedTurn(configured.streamTurn(prepared)),
+      );
+      expect(error).toMatchObject({
+        kind: 'provider-rejection',
+        retryable: false,
+        usage: { outputTokens: 11 },
+      });
+    }),
+  );
+
+  it.effect('counts the input of an endpoint without cache counters', () =>
+    Effect.gen(function* () {
+      fetchModel.mockImplementation(async () =>
+        response([initial({ input_tokens: 10 }), ...terminal()]),
+      );
+      const configured = yield* model();
+      const prepared = yield* configured.prepareTurn(REQUEST);
+      assert(prepared.mode === 'foreground');
+      const result = yield* completedTurn(configured.streamTurn(prepared));
+      expect(result.usage).toMatchObject({
+        inputTokens: 12,
+        cachedInputTokens: 0,
+        totalTokens: 23,
+      });
+    }),
+  );
 
   it.effect(
     'round-trips signed and redacted blocks with two ordered local settlements and exact materialized media',
@@ -216,7 +273,6 @@ describe('canonical Anthropic Messages protocol', () => {
         expect(events[0]).toMatchObject({
           kind: 'identified',
           providerResponseId: 'msg_1',
-          returnedModel: 'returned-claude',
         });
         expect(
           events.flatMap((event) =>
@@ -290,10 +346,9 @@ describe('canonical Anthropic Messages protocol', () => {
           },
         });
         const first = sentBody(0);
-        const headers = new Headers(fetchModel.mock.calls[0][1]?.headers);
-        expect(String(fetchModel.mock.calls[0][0])).toBe(
-          'https://synthetic.invalid/v1/messages',
-        );
+        const [url, init] = fetchModel.mock.calls[0] ?? [];
+        const headers = new Headers(init?.headers);
+        expect(String(url)).toBe('https://synthetic.invalid/v1/messages');
         expect(headers.get('authorization')).toBe('Bearer selected-key');
         expect(headers.has('x-api-key')).toBe(false);
         expect(first).toMatchObject({
@@ -546,9 +601,10 @@ describe('canonical Anthropic Messages protocol', () => {
   // the run paid for repeats that met the same event.
   it.effect('does not retry a stream event of an unknown type', () =>
     Effect.gen(function* () {
-      const [start, ...rest] = signedEvents();
       fetchModel.mockImplementationOnce(async () =>
-        response([start, { type: 'message_annotation' }, ...rest]),
+        response(
+          signedEvents().toSpliced(1, 0, { type: 'message_annotation' }),
+        ),
       );
       const configured = yield* model();
       const prepared = yield* configured.prepareTurn(REQUEST);
@@ -581,6 +637,8 @@ describe('canonical Anthropic Messages protocol', () => {
  * Message threads. Failure modes:
  * - a turn that extends the stored response resends the whole history, or
  *   sends system/tools a continue must leave out;
+ * - a request that branches off uses up the response the conversation's next
+ *   request continues, which then resends the whole history;
  * - an upload finishes during a turn and changes the thread's account of
  *   which document source the request sent;
  * - the server no longer holds the thread (expired, already continued) and
@@ -615,7 +673,7 @@ describe('Anthropic message threads', () => {
       { status },
     );
   const sent = (call: number) => {
-    const init = fetchModel.mock.calls[call][1];
+    const init = fetchModel.mock.calls[call]?.[1];
     return {
       body: JSON.parse(String(init?.body)),
       beta: new Headers(init?.headers).get('anthropic-beta'),
@@ -664,11 +722,18 @@ describe('Anthropic message threads', () => {
     Effect.gen(function* () {
       yield* turns(yield* model());
       const create = sent(0);
-      expect(create.beta).toBe('message-threads-2026-08-12');
+      expect(create.beta).toBe(
+        'thinking-binding-controls-2026-08-01,message-threads-2026-08-12',
+      );
       expect(create.body.thread).toStrictEqual({ type: 'create' });
       expect(create.body.system).toBeDefined();
+      expect(create.body.thinking.block_binding).toStrictEqual({
+        prefix_mismatch_behavior: 'drop_block',
+      });
       const next = sent(1);
-      expect(next.beta).toBe('message-threads-2026-08-12');
+      expect(next.beta).toBe(
+        'thinking-binding-controls-2026-08-01,message-threads-2026-08-12',
+      );
       expect(next.body.thread).toStrictEqual({
         type: 'continue',
         previous_message_id: 'msg_1',
@@ -676,6 +741,49 @@ describe('Anthropic message threads', () => {
       expect(next.body).not.toHaveProperty('system');
       expect(next.body).not.toHaveProperty('tools');
       expect(next.body.messages).toStrictEqual(toolResults);
+    }),
+  );
+
+  it.effect('sends a fork whole and still continues the stored response', () =>
+    Effect.gen(function* () {
+      const bound = yield* model();
+      const ask = Effect.fn(function* (
+        messages: typeof REQUEST.messages,
+        fork?: boolean,
+      ) {
+        const prepared = yield* bound.prepareTurn({
+          ...REQUEST,
+          messages,
+          ...(fork && { fork }),
+        });
+        assert(prepared.mode === 'foreground');
+        return yield* completedTurn(bound.streamTurn(prepared));
+      });
+      const reply = assistantMessageFromResult(yield* ask(REQUEST.messages));
+      const results = {
+        role: 'tool' as const,
+        results: [0, 1].map((callOrdinal) => ({
+          callOrdinal,
+          status: 'success' as const,
+          content: [{ kind: 'text' as const, text: `result ${callOrdinal}` }],
+        })),
+      };
+      const history = [...REQUEST.messages, reply, results];
+      yield* ask(history, true);
+      yield* ask(history);
+      const [create, fork, next] = [0, 1, 2].map((call) => sent(call).body);
+      expect(fork).not.toHaveProperty('thread');
+      // The prefix the provider's prompt cache is keyed by.
+      expect(fork.system).toStrictEqual(create.system);
+      expect(fork.tools).toStrictEqual(create.tools);
+      expect(fork.messages.slice(0, create.messages.length)).toStrictEqual(
+        create.messages,
+      );
+      expect(next.thread).toStrictEqual({
+        type: 'continue',
+        previous_message_id: 'msg_1',
+      });
+      expect(next.messages).toStrictEqual(toolResults);
     }),
   );
 
@@ -751,7 +859,7 @@ describe('Anthropic message threads', () => {
       expect(fetchModel).toHaveBeenCalledTimes(6);
       expect(sent(2).body.thread).toStrictEqual({ type: 'create' });
       for (const call of [4, 5]) {
-        expect(sent(call).beta).toBeNull();
+        expect(sent(call).beta).toBe('thinking-binding-controls-2026-08-01');
         expect(sent(call).body).not.toHaveProperty('thread');
       }
     }),
@@ -765,7 +873,7 @@ describe('Anthropic message threads', () => {
       yield* turns(yield* model());
       expect(fetchModel).toHaveBeenCalledTimes(3);
       for (const call of [1, 2]) {
-        expect(sent(call).beta).toBeNull();
+        expect(sent(call).beta).toBe('thinking-binding-controls-2026-08-01');
         expect(sent(call).body).not.toHaveProperty('thread');
       }
       expect(sent(2).body.messages).toHaveLength(3);

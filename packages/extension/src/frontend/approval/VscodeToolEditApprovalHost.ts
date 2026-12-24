@@ -197,13 +197,6 @@ export const vscodeToolEditApprovalHost = (
       if (request.firstChangedLine !== null)
         yield* revealFirstChange(proposedPath, request.firstChangedLine);
     }),
-  openProposed: (proposedPath) =>
-    fromHost('showTextDocument', () =>
-      vscode.window.showTextDocument(vscode.Uri.file(proposedPath), {
-        preview: true,
-        preserveFocus: true,
-      }),
-    ).pipe(Effect.asVoid),
   readProposedContent: (proposedPath) =>
     Effect.suspend(() => {
       const openDocument = proposedDocument(proposedPath);

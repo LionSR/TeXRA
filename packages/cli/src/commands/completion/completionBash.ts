@@ -9,6 +9,7 @@ import {
   completionFlagTokens,
   completionSourceListing,
   dynamicValueFlags,
+  valueFlagTokens,
   type CompletionCommand,
   type CompletionFlag,
 } from './completionCommandTree';
@@ -166,9 +167,7 @@ export function bashCompletion(commands: readonly CompletionCommand[]): string {
   const dynamicValueCases = dynamicFlagValueCases(commands);
   const genericValueCases = genericFlagValueCases(commands);
   const valueFlagPattern =
-    flagValueTokenEntries(commands)
-      .map((entry) => entry.token)
-      .join('|') || '--_texra_no_value_flags_';
+    valueFlagTokens(commands).join('|') || '--_texra_no_value_flags_';
   const allCommandPaths = commands
     .map((command) => commandKey(command.path))
     .filter((path) => path.length > 0);

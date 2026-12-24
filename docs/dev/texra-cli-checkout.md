@@ -1,8 +1,8 @@
 # TeXRA CLI — Checkout Workflow
 
 This guide covers building and running the `texra` CLI from a local repository
-checkout. For installed-CLI usage (`texra run`, `texra completion`, workspace
-defaults, history, tools), see the [public CLI guide](../guide/texra-cli.md).
+checkout. To use an installed CLI, see the
+[terminal guide](../guide/texra-cli.md).
 
 ## Install From a Checkout
 
@@ -35,13 +35,13 @@ corepack pnpm --filter @texra-ai/cli build
 corepack pnpm setup    # one-time; then restart your shell or source its rc file
 PNPM_BIN="$(corepack pnpm bin -g)"
 mkdir -p "$PNPM_BIN"
-ln -sf "$(pwd)/packages/cli/dist/texra.js" "$PNPM_BIN/texra"
+ln -sf "$(pwd)/packages/cli/dist/bin/texra.js" "$PNPM_BIN/texra"
 ```
 
 The linked binary takes precedence over a globally-installed npm copy, so `texra`
 now runs your local build.
 
-The linked command points to `packages/cli/dist/texra.js`. Rebuild after
+The linked command points to `packages/cli/dist/bin/texra.js`. Rebuild after
 changing CLI code or shared runtime code:
 
 ```bash
@@ -53,8 +53,8 @@ still has workspace-only dependencies, while the built binary is self-contained.
 
 Shell-completion dynamic lookups (`texra models list`)
 reflect the current checkout. Disable them in slow shells with
-`export TEXRA_COMPLETION_DYNAMIC=0` — see the public guide for the completion
-install steps themselves.
+`export TEXRA_COMPLETION_DYNAMIC=0`. `texra completion <shell>` prints
+the script to load.
 
 ## Run Without Linking
 
@@ -62,21 +62,9 @@ After building, the generated binary can also be run directly without the
 symlink:
 
 ```bash
-node packages/cli/dist/texra.js --help
-node packages/cli/dist/texra.js models list
-node packages/cli/dist/texra.js run edit --input paper.tex --instruction "Polish the prose" --output paper.polished.tex --print
-```
-
-All flags from the public guide work the same way — substitute
-`node packages/cli/dist/texra.js` for `texra` in any example.
-
-## Validation
-
-The CLI build performs type checking, architecture checks, bundling, and
-resource copying:
-
-```bash
-corepack pnpm --filter @texra-ai/cli build
+node packages/cli/dist/bin/texra.js --help
+node packages/cli/dist/bin/texra.js models list
+node packages/cli/dist/bin/texra.js run annotate --input paper.tex
 ```
 
 ## Remove the Linked Command

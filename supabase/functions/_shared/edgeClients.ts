@@ -25,11 +25,11 @@ const stateless = () => ({
 });
 
 /** Service-role client: bypasses RLS, never reachable from a browser. */
-export const adminClient = createClient(
-  SUPABASE_URL,
-  SUPABASE_SERVICE_ROLE_KEY,
-  stateless(),
-);
+export const makeAdminClient = () =>
+  createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, stateless());
+
+/** Shared for stateless calls. A Realtime subscription owns its client. */
+export const adminClient = makeAdminClient();
 
 /** Anon-key client used to consume server-minted GoTrue tokens. */
 export const anonClient = createClient(

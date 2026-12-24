@@ -78,7 +78,7 @@ Each is an instance of a rule above, seen in the pass and not changed.
   payload, which would cover every stored conversation and remove the second
   copy of the fact.
 - **Rule 8. Review.** See "Related: asking the person" in
-  `.agents/docs/proposed/architecture/2026-11-27-how-a-report-reaches-the-receiving-model.md`.
+  `d54e7c5:.agents/docs/proposed/architecture/2026-11-27-how-a-report-reaches-the-receiving-model.md`.
 - **The terminal client.** The pass covered the progress view. The CLI got
   the sender of a received message and nothing else; its script popup and
   tool rows were not re-read against these rules.

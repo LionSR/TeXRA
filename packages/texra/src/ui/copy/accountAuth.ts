@@ -24,7 +24,7 @@ import type { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 
 /** Shared device-code option description for any account picker. */
 export const DEVICE_CODE_DESCRIPTION =
-  'One-time code; works over SSH or in any browser' as const;
+  'Works over SSH or in any browser' as const;
 
 /** What tells one subscription account from another: its brand name (the
  *  name used verbatim in prompts, titles and errors), the account its browser
@@ -77,7 +77,7 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
     copyTarget: 'ChatGPT',
     modelFamily: 'OpenAI models',
     signInDescription: 'Use a ChatGPT subscription',
-    connectDescription: 'OpenAI models through ChatGPT Plus, Pro, or Team',
+    connectDescription: 'ChatGPT Plus, Pro, or Team',
   }),
   grok: accountCopy({
     label: 'Grok',
@@ -85,7 +85,7 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
     copyTarget: 'Grok / xAI',
     modelFamily: 'xAI models',
     signInDescription: 'Use a Grok / SuperGrok subscription',
-    connectDescription: 'Grok models through SuperGrok',
+    connectDescription: 'SuperGrok',
   }),
 } as const satisfies Record<
   (typeof SUBSCRIPTION_AUTH_PROVIDERS)[number],
@@ -97,8 +97,6 @@ export const SUBSCRIPTION_AUTH_COPY = Object.freeze({
 export const ACCOUNT_LIST = Object.freeze({
   inUse: 'In use',
   signInNeeded: 'Sign-in needed',
-  none: (providerDisplayName: string): string =>
-    `No ${providerDisplayName} account signed in yet.`,
   moreLabel: (account: string): string => `More actions for ${account}`,
   usagePage: (providerDisplayName: string): string =>
     `See usage on ${providerDisplayName}`,
@@ -150,6 +148,9 @@ export const SIGN_IN_PROMPT = Object.freeze({
    *  service whose browser session owns the account). */
   linkCopied: (copyTarget: string): string =>
     `Sign-in link copied. Paste it into the browser where you use ${copyTarget}.`,
+  /** Heads the one-time-code prompt when its page did not open. */
+  pageNotOpened:
+    'The verification page could not be opened. Open it in any browser.',
   /** The one-time-code prompt's button that opens the verification page. */
   openVerificationLabel: 'Open verification page',
 });

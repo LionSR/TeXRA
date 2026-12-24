@@ -4,7 +4,7 @@
  * Unlike a project store it is shared: every TeXRA process on the machine
  * opens it, so a write can meet another process's lock (retried), another
  * process's write is found by polling, and another process can be a newer
- * build (the store gate runs in every write, not only at open).
+ * build (its open checks the store's stamp).
  */
 import { join } from 'node:path';
 import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
@@ -67,7 +67,7 @@ export const globalDatabaseLayer = (
       // prepared; `openStore` then leaves a 25 ms slice, and the
       // connection's retries wait on the fiber's schedule instead of inside
       // SQLite.
-      const { sql } = yield* openStore(
+      const { sql, movedAside } = yield* openStore(
         SqliteClient.make({ filename, busyTimeout: '5 seconds' }),
         path,
         filename,
@@ -93,6 +93,7 @@ export const globalDatabaseLayer = (
         ),
       );
       return {
+        movedAside,
         values: yield* currentValues(store),
         inputHistory: {
           read: query(

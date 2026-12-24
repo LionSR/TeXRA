@@ -39,7 +39,9 @@ import {
   type RemoteOperation,
 } from './errors.js';
 
-const ToolDefinitionSchema = Schema.Struct({
+/** One tool the model may call: its name, what it does and its JSON Schema
+ *  parameters. */
+export const ToolDefinitionSchema = Schema.Struct({
   name: Schema.NonEmptyString,
   description: Schema.String,
   parameters: JsonObjectSchema,
@@ -68,16 +70,11 @@ const AnthropicThinkingSchema = Schema.Union([
     mode: Schema.Literal('adaptive'),
     display: Schema.Literal('summarized'),
   }),
-  Schema.Struct({
-    mode: Schema.Literal('enabled'),
-    budgetTokens: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1024)),
-    display: Schema.Literal('summarized'),
-  }),
 ]);
 const EffortSchema = Schema.NullOr(
   ReasoningEffortLevelSchema.pick(['low', 'medium', 'high', 'xhigh', 'max']),
 );
-const CacheSchema = Schema.Literals(['disabled', '5m']);
+const CacheSchema = Schema.Literal('5m');
 
 /** The protocol each provider's own usage report belongs to. */
 const PROVIDER_USAGE_PROTOCOL = Object.freeze({
@@ -110,9 +107,13 @@ export const TurnRequestSchema = Schema.Struct({
    *  takes no output limit ignores it. */
   maxOutputTokens: Schema.optional(PositiveIntSchema),
   continuation: Schema.optional(ContinuationSchema),
-  /** Groups the requests that share a prefix (a run's), for a provider
-   *  that routes its prompt cache by key. */
+  /** Groups the requests that share a prefix (one conversation's), for a
+   *  provider that routes its prompt cache by key. */
   cacheKey: Schema.optional(Schema.NonEmptyString),
+  /** This request branches off a conversation whose next request will not
+   *  include it: a provider that continues each response only once keeps
+   *  the last one for that next request. */
+  fork: Schema.optional(Schema.Boolean),
 });
 /** A turn as the caller asks for it, before the binding's defaults apply. */
 export type TurnRequest = typeof TurnRequestSchema.Type;
@@ -142,6 +143,7 @@ const AnthropicControlsSchema = Schema.Struct({
   thinking: AnthropicThinkingSchema,
   effort: EffortSchema,
   cache: CacheSchema,
+  fork: Schema.optional(Schema.Boolean),
 });
 type Binding = typeof BindingSchema.Type;
 
@@ -195,11 +197,9 @@ export type ModelConfiguration =
     })
   | (Binding & {
       readonly protocol: 'anthropic-messages';
-      /** The model takes mid-conversation `role: "system"` messages. */
-      readonly supportsSystemMessages: boolean;
       readonly defaults: Omit<
         typeof AnthropicControlsSchema.Type,
-        'toolChoice'
+        'toolChoice' | 'fork'
       >;
     });
 
@@ -290,10 +290,9 @@ export type ResolvedTurn = typeof ResolvedTurnSchema.Type;
 const IdentitySchema = Schema.Struct({
   providerResponseId: Schema.NonEmptyString,
   requestedOrigin: ModelOriginSchema,
-  returnedModel: Schema.NullOr(Schema.NonEmptyString),
 });
 
-/** A completed provider turn, not a completed agent execution. */
+/** One completed provider turn. */
 export const TurnResultSchema = Schema.Struct({
   ...IdentitySchema.fields,
   /** Null for a stateless Google response with no retrievable ID. */
@@ -304,7 +303,6 @@ export const TurnResultSchema = Schema.Struct({
     'length',
     'content-filter',
     'tool-calls',
-    'refusal',
   ]),
   /** Unknown counts remain unknown, including within a partial receipt. */
   usage: Schema.NullOr(TurnUsageSchema),
@@ -391,7 +389,7 @@ const TurnEventSchema = Schema.Union([
 export type TurnEvent = typeof TurnEventSchema.Type;
 
 /** A submission's answer: the accepted operation, or the finished turn. */
-export const BackgroundSubmissionSchema = Schema.Union([
+const BackgroundSubmissionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('accepted'),
     operation: RemoteOperationSchema,

@@ -20,7 +20,7 @@ export const SETUP_MODEL_BY_PROVIDER: Readonly<
   Record<ApiKeyProviderId, ModelRef>
 > = Object.freeze({
   openai: DEFAULT_AGENT_MODEL,
-  anthropic: 'anthropic/claude-opus-5-5',
+  anthropic: 'anthropic/claude-opus-5-6',
   google: 'google/gemini-4-neon',
   xai: 'xai/grok-4.7',
   deepseek: CLI_CHEAP_START_MODEL,

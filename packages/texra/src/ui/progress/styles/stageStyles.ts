@@ -1,6 +1,7 @@
 // Third-party imports
 import { css } from 'lit';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /**
  * Stage styles: a collapsible section, and a script stage's container.
@@ -22,15 +23,6 @@ export const stageStyles = css`
       color-mix(in srgb, var(--wa-color-tabs-border) 60%, transparent);
   }
 
-  .stage-script {
-    border: none;
-  }
-
-  .stage-script > .stage-content {
-    padding-inline-start: 0;
-    border-inline-start: none;
-  }
-
   .stage-status-icon {
     display: inline-flex;
     margin-inline-end: var(--wa-space-2xs);
@@ -43,8 +35,7 @@ export const stageStyles = css`
   }
 
   .stage-time {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    ${detailTextDeclarations}
     margin-inline-start: var(--wa-space-2xs);
   }
 
@@ -57,19 +48,8 @@ export const stageStyles = css`
     contain-intrinsic-size: auto 200px;
   }
 
-  /* Stage banners are <wa-details> (matching Plan / Background Tasks etc.),
-     so the disclosure chevron is consistent with every other panel. Strip the
-     WA card chrome so the stage reads as an inline disclosure rather than a
-     boxed panel — our .stage-header (frame + padding) and
-     .stage-content (dashed connector) own the visuals. Unlike the shared
-     .collapsible-quiet panels, collapse here is by lazy DOM removal in
-     StageList (not the 1fr/0fr grid trick), so no content-grid rules. */
-  wa-details.stage::part(base) {
-    background: transparent;
-    border: none;
-    border-radius: 0;
-  }
-
+  /* A section's frame and padding are its header's (.stage-header), and its
+     content is set in by the connector (.stage-content). */
   wa-details.stage::part(header) {
     padding: 0;
     gap: var(--wa-space-2xs);
@@ -80,20 +60,7 @@ export const stageStyles = css`
   }
 
   /* Align custom-element panels with native banner-details indent. */
-  .stage-content
-    > :is(
-      .stage-header,
-      .stage-content,
-      .log-line,
-      .banner-details,
-      context-management
-    ) {
+  .stage-content > :is(.log-line, .banner-details, context-management) {
     margin-inline-start: var(--wa-space-2xs);
-  }
-
-  .stage-content
-    .stage-content
-    :is(.log-line, .banner-details, context-management) {
-    margin-inline-start: 0;
   }
 `;

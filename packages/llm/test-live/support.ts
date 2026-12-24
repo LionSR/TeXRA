@@ -16,9 +16,8 @@
  *
  * The shared requests carry no optional controls. Each codec refuses a
  * different subset of them (Google refuses temperature and parallel calls,
- * the Chat codecs refuse storage and reasoning controls, and so on), so the
- * one request every codec admits is system text, messages and tools. Each
- * route binds the configuration a run builds for its model
+ * and so on), so the one request every codec admits is system text, messages
+ * and tools. Each route binds the configuration a run builds for its model
  * (`configurationFor`), so its defaults are the production ones.
  */
 
@@ -335,7 +334,7 @@ const bindAt = (
         anthropicMessagesModel(configuration, { apiKey: key, fetch }),
       );
     case 'google-interactions':
-      return Effect.orDie(
+      return Effect.succeed(
         googleInteractionsModel(configuration, { apiKey: key, fetch }),
       );
     case 'openai-responses':

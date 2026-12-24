@@ -8,11 +8,15 @@ import { imageSize } from 'image-size';
 
 // Local imports
 import { withLogChannel } from '@logger/effectLog';
-import { getMimeType, isImageMimeType } from '@utils/files/mimeUtils';
+import { getMimeType, mediumOf } from '@utils/files/mimeUtils';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { executeOutsideProject, probeVersion } from '@utils/system/execUtils';
+import {
+  type Command,
+  executeOutsideProject,
+  probeVersion,
+} from '@utils/system/execUtils';
 
 /*
  * A media file as base64 model input: an image resized to a longest side, a
@@ -35,12 +39,10 @@ type ImageTool = keyof typeof IMAGE_TOOL_COMMANDS;
 /**
  * Which of the two interchangeable image processors is installed, preferring
  * ImageMagick, or `null` when neither is: the one decision PDF
- * rasterization and image resizing both make. Asked on each call, in the
- * environment the conversion then spawns in: a project's environment (its
- * `.env`, its command directories) decides which tool is on its PATH, so an
- * answer kept from another project's call would name a tool this one may
- * not have. Whether another tool is installed, and how to install it, are
- * the app's.
+ * rasterization and image resizing both make. Asked on each call, so a tool
+ * installed meanwhile is found, and in the machine's environment, as the
+ * conversion then runs. Whether another tool is installed, and how to
+ * install it, are the app's.
  */
 const detectImageTool = Effect.fn('mediaConversion.detectImageTool')(
   function* (): Effect.fn.Return<ImageTool | null, never, ChildProcessSpawner> {
@@ -125,7 +127,7 @@ const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
         const tempPath = path.join(tempDir, `resized${ext}`);
         // ImageMagick v7+: magick input -resize ... output
         // GraphicsMagick: gm convert input -resize ... output
-        const convertArgs = [
+        const convertArgs: Command = [
           tool,
           ...(tool === 'gm' ? ['convert'] : []),
           imagePath,
@@ -167,7 +169,7 @@ export const getBase64EncodedMedia = Effect.fn(
   const fs = yield* FileSystem.FileSystem;
   // The read answers whether the file exists: no separate probe.
   const mediaBytes = yield* (
-    isImageMimeType(getMimeType(mediaPath))
+    mediumOf(getMimeType(mediaPath)) === 'image'
       ? resizeImageIfNeeded(mediaPath, maxImageDimension)
       : fs.readFile(mediaPath)
   ).pipe(
@@ -185,9 +187,7 @@ export const getBase64EncodedMedia = Effect.fn(
     });
   }
 
-  yield* Effect.logDebug(`Successfully encoded image: ${mediaPath}`).pipe(
-    withLogChannel(CHANNEL),
-  );
+  yield* Effect.logDebug(`Encoded ${mediaPath}`).pipe(withLogChannel(CHANNEL));
   return toBase64(mediaBytes);
 }, withLogChannel(CHANNEL));
 
@@ -206,7 +206,7 @@ const singlePagePdf2Png = Effect.fn('mediaConversion.singlePagePdf2Png')(
     const fs = yield* FileSystem.FileSystem;
     const outputPath = path.join(tempDir, `page-${pageNum}.png`);
     // Density is an input option; `>` fits the page inside 1024×1024.
-    const convertArgs = [
+    const convertArgs: Command = [
       tool,
       ...(tool === 'gm' ? ['convert'] : []),
       '-density',

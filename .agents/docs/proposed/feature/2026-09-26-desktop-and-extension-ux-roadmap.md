@@ -11,7 +11,7 @@ This note records how UX work is prioritized against the logic, which is
 still the product, and the order of the remaining items. The redesign around
 code-as-tool (one noun per thing, one home per action, the script card, the
 Plugins page, fork) landed and is described in
-[the GUI on code-as-tool](../../implemented/feature/2026-10-02-gui-code-as-tool.md).
+`e7d8900a:.agents/docs/implemented/feature/2026-10-02-gui-code-as-tool.md`.
 
 ## Principles
 

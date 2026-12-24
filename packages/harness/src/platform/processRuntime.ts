@@ -27,19 +27,14 @@ import {
   type Scope,
 } from 'effect';
 import { diagnosticLogger } from '@logger/effectDiagnostics';
-import type { AppSignals } from '@platform/appSignals';
+import type { AppSignals } from '@shared/appSignals';
+import type { AppState } from '@shared/config/settings';
 import type { AppNamespace } from '@utils/system/appNamespace';
-import {
-  DatabaseOpenFailed,
-  type CurrentValues,
-  type GlobalDatabase,
-} from '@shared/session/database';
+import type { CurrentValues, GlobalDatabase } from '@shared/session/database';
 import type { UsageLog } from '@shared/usageLog';
 import type { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-import type { AppState, AppStateStore } from './interfaces';
-import type { GlobalStorageFs } from './rootedFs';
 import type { Secrets } from './secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
@@ -53,24 +48,6 @@ export class GlobalValues extends Context.Service<
   CurrentValues
 >()('@texra-ai/worldline/GlobalValues') {}
 
-/** The settings stores a host opens for each project it shows. */
-export class StateStores extends Context.Service<
-  StateStores,
-  {
-    /** The project's own settings, in its store at `storage`, held for the
-     *  caller's scope; it records which root the store serves. */
-    readonly project: (
-      storage: string,
-      workspaceRoot: string | undefined,
-    ) => Effect.Effect<AppStateStore, DatabaseOpenFailed, Scope.Scope>;
-    /** The settings every checkout of `workspaceRoot`'s repository shares. */
-    readonly repo: (
-      storage: string,
-      workspaceRoot: string | undefined,
-    ) => Effect.Effect<AppStateStore>;
-  }
->()('@texra-ai/worldline/StateStores') {}
-
 /**
  * The platform- and shared-owned services every process serves, merged once
  * in `processLayer`'s `services` layer: the host ports (the secret store with
@@ -79,27 +56,24 @@ export class StateStores extends Context.Service<
  * `Path` and `ChildProcessSpawner`, which the same install provides from
  * `@effect/platform-node` so a program that reads a file or starts a child
  * process takes them from context instead of building a Node layer of its
- * own, and `GlobalStorageFs`, the cross-workspace storage view every session
- * of the process shares, `GlobalDatabase`, that same root's one database
- * handle, which the app's records and the CLI's input history read through,
+ * own, `GlobalDatabase`, the global storage root's one database handle,
+ * which the app's records and the CLI's input history read through,
  * and `AppSignals`, the process's app-lifecycle signal hub. Every run and
  * session of the process is provided these, beneath the run-level services
  * the agent runtime adds (`RunServices`) and the `ProcessServices` a
  * composition root runs on. The project stores (`ProjectDatabases`) are not
- * among them: only the session composition and its stores read them.
+ * among them: only the session composition reads them.
  */
 export type PlatformServices =
   | FileSystem.FileSystem
   | Path.Path
   | ChildProcessSpawner
-  | GlobalStorageFs
   | GlobalDatabase
   | HttpClient.HttpClient
   | Secrets
   | SubscriptionAccounts
   | AppState
   | GlobalValues
-  | StateStores
   | UsageLog
   | AppSignals
   | AppNamespace;

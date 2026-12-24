@@ -54,31 +54,23 @@ interface ServicePaths {
 const SOCKET_NAME = /^serve-(\d+)\.sock$/;
 const socketName = (pid: number) => `serve-${pid}.sock`;
 
-/** The subcommand that runs the service. */
-export const SERVICE_SUBCOMMAND = 'serve';
+/** The command that runs the service: `texra service run`. */
+export const SERVICE_COMMAND = ['service', 'run'] as const;
 
 /** The service files of `storageRoot` (`~/.texra` in production). */
 export function servicePaths(storageRoot: string): ServicePaths {
   const runDirectory = path.join(storageRoot, 'run');
   const log = path.join(runDirectory, 'serve.log');
-  const tag = hash('sha256', path.resolve(storageRoot), 'hex').slice(0, 16);
   // Sized for the longest pid a socket can name.
   const local = path.join(runDirectory, socketName(4_294_967_295));
-  if (Buffer.byteLength(local) <= MAX_UNIX_SOCKET_PATH) {
-    return {
-      runDirectory,
-      log,
-      socketDirectory: runDirectory,
-      socketFor: (pid) => path.join(runDirectory, socketName(pid)),
-    };
-  }
+  const tag = hash('sha256', path.resolve(storageRoot), 'hex').slice(0, 16);
   // `/tmp`, not the per-user temp folder: a client and the service it
   // started must agree on the path whatever environment each runs with.
   // Named by the user, and checked to be theirs before it is used.
-  const socketDirectory = path.join(
-    '/tmp',
-    `texra-${process.getuid?.() ?? 0}-${tag}`,
-  );
+  const socketDirectory =
+    Buffer.byteLength(local) <= MAX_UNIX_SOCKET_PATH
+      ? runDirectory
+      : path.join('/tmp', `texra-${process.getuid?.() ?? 0}-${tag}`);
   return {
     runDirectory,
     log,

@@ -3,8 +3,9 @@ import { css, type CSSResult } from 'lit';
 
 // Local imports
 import {
-  captionDeclarations,
+  overlineDeclarations,
   pageTitleDeclarations,
+  detailTextDeclarations,
 } from '@ui/styles/commonViewStyles';
 import { iconBoxDeclarations } from '@ui/styles/controlStyles';
 
@@ -29,11 +30,11 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-navigation {
       z-index: var(--layer-pinned);
       flex: 0 0 auto;
-      border-bottom: var(--border-thin) solid var(--border-hairline);
+      border-bottom: var(--border-thin) solid var(--color-border);
       background: var(--settings-nav-surface);
       --settings-nav-surface: color-mix(
         in srgb,
-        var(--color-bg-secondary) 86%,
+        var(--wa-color-surface-lowered) 86%,
         var(--wa-color-surface-default)
       );
     }
@@ -58,21 +59,26 @@ export const settingsViewStyles: CSSResult[] = [
       display: flex;
       flex-wrap: wrap;
       gap: var(--wa-space-2xs);
-      margin-bottom: var(--wa-space-m);
+      margin-bottom: var(--wa-space-xs);
       padding-bottom: var(--wa-space-xs);
-      border-bottom: var(--border-thin) solid var(--border-hairline);
+      border-bottom: var(--border-thin) solid var(--color-border);
+    }
+
+    /* The first label, not its fill, starts on the page's text edge. */
+    .settings-section-button:first-child {
+      margin-inline-start: calc(-1 * var(--wa-space-xs));
     }
 
     .settings-section-button::part(base) {
       min-height: var(--height-control);
       padding-inline: var(--wa-space-xs);
-      font-size: var(--font-size-sm);
+      ${detailTextDeclarations}
       border: 0;
-      border-radius: var(--row-radius);
+      border-radius: var(--control-radius);
       background: transparent;
-      color: var(--color-text-secondary);
     }
 
+    /* Neutral, like the page buttons one level up. */
     .settings-section-button[data-active='true']::part(base) {
       background: var(--surface-selected);
       color: var(--wa-color-text-normal);
@@ -91,8 +97,7 @@ export const settingsViewStyles: CSSResult[] = [
       border: 0;
       border-radius: 0;
       background: transparent;
-      color: var(--color-text-secondary);
-      font-size: var(--font-size-sm);
+      ${detailTextDeclarations}
       font-weight: var(--font-weight-normal);
       letter-spacing: var(--letter-spacing-tight);
       box-shadow: inset 0 -2px transparent;
@@ -133,26 +138,13 @@ export const settingsViewStyles: CSSResult[] = [
     }
 
     .settings-page-header {
-      margin-bottom: var(--wa-space-m);
-    }
-
-    .settings-page-header-copy {
-      min-width: 0;
+      margin-bottom: var(--wa-space-xs);
     }
 
     .settings-page-header h1 {
       margin: 0;
       color: var(--wa-color-text-normal);
       ${pageTitleDeclarations}
-    }
-
-    .settings-page-header p {
-      margin: var(--wa-space-2xs) 0 0;
-      color: var(--color-text-secondary);
-      font-size: var(--font-size-sm);
-      line-height: var(--line-height-normal);
-      max-width: 65ch;
-      text-wrap: pretty;
     }
 
     /* Desktop settings have enough room for a persistent section rail.
@@ -162,17 +154,13 @@ export const settingsViewStyles: CSSResult[] = [
       grid-template-columns: clamp(136px, 20%, 196px) minmax(0, 1fr);
     }
 
-    :host([data-desktop-view]) {
-      --settings-section-icon-display: none;
-    }
-
     :host([data-desktop-view]) .settings-navigation {
       display: flex;
       flex-direction: column;
       min-height: 0;
       border-bottom: 0;
       border-inline-end: var(--border-thin) solid var(--color-border);
-      --settings-nav-surface: var(--color-bg-secondary);
+      --settings-nav-surface: var(--wa-color-surface-lowered);
     }
 
     :host([data-desktop-view]) .settings-page-nav {
@@ -186,8 +174,7 @@ export const settingsViewStyles: CSSResult[] = [
     .settings-nav-group-label {
       margin-block-start: var(--wa-space-s);
       padding: var(--wa-space-2xs) var(--wa-space-xs);
-      ${captionDeclarations}
-      font-weight: var(--font-weight-medium);
+      ${overlineDeclarations}
       line-height: var(--line-height-normal);
     }
 
@@ -198,9 +185,9 @@ export const settingsViewStyles: CSSResult[] = [
     :host([data-desktop-view]) .settings-page-button::part(base) {
       justify-content: flex-start;
       gap: var(--wa-space-xs);
-      min-height: var(--height-button);
+      min-height: var(--height-control);
       padding-inline: var(--wa-space-xs);
-      border-radius: var(--row-radius);
+      border-radius: var(--control-radius);
       box-shadow: none;
       white-space: normal;
       text-align: start;
@@ -212,14 +199,14 @@ export const settingsViewStyles: CSSResult[] = [
     }
 
     :host([data-desktop-view]) .settings-tab-icon {
-      width: var(--font-size-icon-sm);
-      height: var(--font-size-icon-sm);
+      width: var(--font-size-icon);
+      height: var(--font-size-icon);
     }
 
     :host([data-desktop-view])
       .settings-page-button[data-active='true']::part(base) {
       background: var(--surface-selected);
-      color: var(--wa-color-brand-on-quiet);
+      color: var(--wa-color-text-normal);
       font-weight: var(--font-weight-semibold);
     }
 
@@ -240,10 +227,6 @@ export const settingsViewStyles: CSSResult[] = [
 
       .settings-panel {
         padding: var(--wa-space-xs);
-      }
-
-      .settings-page-header {
-        padding-bottom: var(--wa-space-xs);
       }
     }
   `,

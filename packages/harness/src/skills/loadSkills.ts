@@ -97,6 +97,7 @@ interface DiscoverSkillSourcesResult {
  */
 const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
   root: string,
+  required: boolean,
 ): Effect.fn.Return<SkillRootScan, never, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;
   const skills: DiscoveredSkill[] = [];
@@ -107,7 +108,10 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
       Effect.sync(() => {
         if (!meansAbsent(error)) {
           errors.push(
-            issue('error', error.message, { path: root, code: 'read_error' }),
+            issue('error', error.message, {
+              path: root,
+              ...(required && { code: 'source_error' }),
+            }),
           );
         }
         return undefined;
@@ -158,8 +162,9 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
 /** One plugin command file, scanned as a root holding the one skill it is. */
 const scanCommandFile = Effect.fn('skills.scanCommandFile')(function* (
   file: string,
+  required: boolean,
 ): Effect.fn.Return<SkillRootScan, never, FileSystem.FileSystem> {
-  const loaded = yield* loadCommandFile(file);
+  const loaded = yield* loadCommandFile(file, required);
   return {
     skills: loaded.skill
       ? [
@@ -176,16 +181,18 @@ const scanCommandFile = Effect.fn('skills.scanCommandFile')(function* (
 
 /**
  * Validate a `required` skill source, returning an issue when the path is
- * missing or not a directory. Optional sources skip this check entirely.
+ * missing or not the file or directory it should be. Optional sources skip
+ * this check entirely.
  */
 function validateRequiredSource(
   source: SkillSource,
 ): Effect.Effect<SkillLoadIssue | undefined, never, FileSystem.FileSystem> {
+  const expected = isCommandFile(source) ? 'File' : 'Directory';
   return FileSystem.FileSystem.use((fs) => fs.stat(source.path)).pipe(
     Effect.map((info) =>
-      info.type === (isCommandFile(source) ? 'File' : 'Directory')
+      info.type === expected
         ? undefined
-        : issue('error', 'Skill source is not a directory', {
+        : issue('error', `Skill source is not a ${expected.toLowerCase()}`, {
             path: source.path,
             code: 'source_error',
           }),
@@ -231,7 +238,6 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
           errors.push(
             issue('warning', `Skipping duplicate skill path ${realPath}`, {
               path: skill.path,
-              name,
             }),
           );
           continue;
@@ -241,7 +247,6 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
           errors.push(
             issue('warning', `Skipping duplicate skill name "${name}"`, {
               path: skill.path,
-              name,
             }),
           );
           continue;
@@ -260,14 +265,15 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
         Effect.forEach(
           tier.sources,
           Effect.fnUntraced(function* (source) {
-            if (source.required === true) {
+            const required = source.required === true;
+            if (required) {
               const sourceError = yield* validateRequiredSource(source);
               if (sourceError)
                 return { source, sourceError, scanned: undefined };
             }
             const scanned = isCommandFile(source)
-              ? yield* scanCommandFile(source.path)
-              : yield* scanSkillRoot(source.path);
+              ? yield* scanCommandFile(source.path, required)
+              : yield* scanSkillRoot(source.path, required);
             return { source, sourceError: undefined, scanned };
           }),
           { concurrency: 8 },
@@ -297,16 +303,7 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
                   },
                 })),
               };
-        errors.push(
-          ...result.errors.map((error) =>
-            source.required === true &&
-            error.severity === 'error' &&
-            error.code === 'read_error' &&
-            error.path === source.path
-              ? { ...error, code: 'source_error' as const }
-              : error,
-          ),
-        );
+        errors.push(...result.errors);
 
         const found = result.skills.map((entry) => ({ ...entry, source }));
         if (tier.pooled === true) pooled.push(...found);

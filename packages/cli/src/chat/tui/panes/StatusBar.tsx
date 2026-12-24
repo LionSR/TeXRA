@@ -3,19 +3,22 @@ import { Effect, Exit, Stream } from 'effect';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { KeyPlanRoute } from '@texra-ai/llm';
+import { PlanQuotas } from '@texra-ai/worldline/host';
 import {
   runViewOf,
   isEmptyUsage,
   joinFacts,
   toErrorMessage,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
-import { subscriptionUsage } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
+import { TASK_VIEW_ONLY } from '@ui/copy/nestedRuns';
 import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {
@@ -29,7 +32,11 @@ import {
 } from '../state/cliState';
 import { canStopChild, resumableRunId, listing } from '../state/sessionView';
 import { scriptAvailable, transcriptAvailable } from '../state/transcript';
-import { canStopRootRun as canStopRootRunSignal } from '../state/sessionRunState';
+import {
+  canStopRootRun as canStopRootRunSignal,
+  runLabelOf,
+  visitedRun,
+} from '../state/sessionRunState';
 import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
 import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
@@ -110,6 +117,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   // whole run.
   const canStop = useSignal(canStopRootRunSignal);
   const displayRun = runViewOf(view, activeRunId);
+  const visited = useSignal(visitedRun);
   // The run's cumulative usage: the same figure the subagent rows and the
   // exit summary present.
   const displayUsage =
@@ -118,6 +126,9 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       : undefined;
   // Use root-session access facts only before any stream exists.
   const accessModel = displayRun?.model ?? sessionMeta.model;
+  const agent = displayRun
+    ? runCodingAgent(displayRun.identity)
+    : sessionMeta.externalAgent;
 
   // The host's row for the selected stream's model: which subscription, if
   // any, would serve its next request, and the name and reasoning levels the
@@ -126,10 +137,17 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   // of failures.
   const readRoute = useCallback(
     (model: string) =>
-      loadModelOptions(roots, [model]).pipe(Effect.map(([option]) => option)),
+      loadModelOptions(roots.config, [model]).pipe(
+        Effect.map(([option]) => option),
+      ),
     [roots],
   );
-  const routeRead = useFollowedRead(mount, accessModel, readRoute, routeReads);
+  const routeRead = useFollowedRead(
+    mount,
+    agent ? undefined : accessModel,
+    readRoute,
+    routeReads,
+  );
   useEffect(() => {
     if (routeRead === undefined || Exit.isSuccess(routeRead)) return;
     writeStderr(
@@ -141,29 +159,30 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       ? routeRead.value
       : undefined;
   const prospectiveRoute = probed?.usageRoute;
-  const chip = accessModel ? modelChipFacts(accessModel, probed) : undefined;
+  // A chat with no model connected names none.
+  const connecting = modelConnectionNeeded && !agent;
+  const chip =
+    accessModel && !connecting
+      ? modelChipFacts(accessModel, probed)
+      : undefined;
   const modelChip = chip && {
-    label: joinFacts([chip.label, chip.effort, chip.mode]),
+    label: joinFacts([agent, chip.label, chip.effort, chip.mode]),
     compact: chip.effort ?? chip.label,
   };
-  const subscriptionProbeFailed =
-    routeRead !== undefined &&
-    Exit.isFailure(routeRead) &&
-    displayUsage?.usageRoute === undefined;
   const modelAccess = displayUsage?.usageRoute ?? prospectiveRoute;
 
-  // `subscriptionUsage` always succeeds (see its module): a failed request
-  // is the usage record's `unknown`, not an error, and a plan with no key
-  // has no record.
   // The plan whose quota is shown: the route of completed usage, else the
   // one the next request would take, when it bills a coding plan.
   const quotaPlan = codingPlanForUsageRoute(modelAccess)?.usageRoute;
   const readQuota = useCallback(
-    (plan: KeyPlanRoute) => subscriptionUsage(roots, plan),
+    (plan: KeyPlanRoute) =>
+      PlanQuotas.use((quotas) => quotas.read(plan, roots.config)),
     [roots],
   );
   const quotaRead = useFollowedRead(mount, quotaPlan, readQuota, quotaReads);
-  const runStartedAt = displayRun?.runStartedAt ?? undefined;
+  const runStartedAt = displayRun
+    ? (turnStartedAt(displayRun) ?? undefined)
+    : undefined;
   const now = useLiveNowMs(runStartedAt !== undefined, runStartedAt);
   const quota =
     quotaRead !== undefined && Exit.isSuccess(quotaRead)
@@ -185,24 +204,33 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     transientNotice:
       transientNotice ??
       (outage !== null
-        ? { kind: 'message', text: 'Offline' }
-        : modelConnectionNeeded
+        ? { text: 'Offline' }
+        : connecting
           ? {
-              kind: 'message',
               text: joinFacts(['No model connected', '/login']),
             }
           : undefined),
     approvalKinds: attention.map((request) => request.payload.kind),
     modelChip,
-    modelAccess,
-    subscriptionProbeFailed,
+    modelAccess:
+      modelAccess === undefined &&
+      routeRead !== undefined &&
+      Exit.isFailure(routeRead)
+        ? 'probeFailed'
+        : modelAccess,
     subscriptionQuota,
     width: columns,
     canStop,
+    visiting:
+      visited &&
+      joinFacts([
+        runLabelOf(visited),
+        visited.controlledElsewhere && TASK_VIEW_ONLY,
+      ]),
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,
-      selectionKillable: canStopChild(highlightedChild),
+      selectionStoppable: canStopChild(highlightedChild),
       selectionResumable: resumableRunId(highlightedChild) !== undefined,
     },
     shortcuts: {
@@ -235,9 +263,8 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
             ) : (
               <Text
                 key={`${segment.text}-${index}`}
-                aria-hidden={segment.decorative}
                 color={segment.color}
-                dimColor={segment.dim === true}
+                dimColor={segment.color === undefined}
               >
                 {segment.text}
               </Text>

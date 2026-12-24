@@ -1,6 +1,6 @@
 /**
  * The one rule for which actions a run's state licenses (`RunView.actions`),
- * and the refusal every handler words when a run no longer takes one.
+ * and the rejection every handler words when a run no longer takes one.
  */
 import {
   isLoopDriven,
@@ -8,7 +8,12 @@ import {
   type RunAction,
 } from '@shared/schemas';
 
-import { hasSavedSteps, isInterrupted, type RunView } from './sessionView';
+import {
+  hasSavedSteps,
+  isHeld,
+  isInterrupted,
+  type RunView,
+} from './sessionView';
 
 /** Opening the run's folder, exporting its conversation, copying its
  *  diagnostics: what any run offers, a fresh list per run so no two views
@@ -27,31 +32,31 @@ const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
  * renamed, and a conversation whose first turn has ended forked (at its latest
  * finished point, before any turn it is in now). After, a run can be deleted; a
  * plain agent's conversation run again from the launch form. Resume is offered
- * where it is the way to continue: on any loop-driven run that was
- * interrupted. A finished conversation continues through its composer.
+ * where it is the way to continue: on an interrupted conversation. A
+ * finished one continues through its composer, and one waiting after a
+ * failed turn can also send that turn again (`retry`), held here or not.
  * Whether a resume can proceed is `continuationOf`'s.
  */
 export function runActions(
   run: Pick<
     RunView,
     | 'controlledElsewhere'
-    | 'holder'
-    | 'outcome'
-    | 'position'
+    | 'standing'
     | 'turn'
     | 'identity'
     | 'program'
-    | 'forkPoint'
+    | 'finishedTurn'
     | 'takesFollowUps'
   >,
 ): RunAction[] {
   if (run.controlledElsewhere) return inspectActions();
-  if (run.holder === 'here') {
+  if (isHeld(run)) {
     const agent = run.identity.kind === 'agent';
     // Nothing to compact while its first activation has taken no loop step.
     const compact = agent && !run.program && hasSavedSteps(run);
     return [
       'stop',
+      ...(canRetry(run) ? (['retry'] as const) : []),
       ...(agent ? (['grant'] as const) : []),
       ...(compact ? (['compact'] as const) : []),
       'rename',
@@ -60,11 +65,11 @@ export function runActions(
     ];
   }
   const actions: RunAction[] = ['delete', 'rename'];
-  const ended = run.outcome !== null;
+  if (canRetry(run)) actions.push('retry');
   // An external agent's conversation continues by a message, not a resume.
   if (
     isLoopDriven(run.identity) &&
-    continuesFromRows({ ...run, ended }) &&
+    continuesFromRows(run) &&
     isInterrupted(run)
   )
     actions.push('resume');
@@ -78,36 +83,46 @@ export function runActions(
 }
 
 /**
- * Whether a run continues from its own rows: a loop-driven run (born with
- * its opening) does, whatever its outcome, unless it is a program's run
- * that ended (its result is final, so it runs again); any other run does
- * when it takes messages (an external agent's conversation, which its next
- * message resumes), and a process child, which takes none, does not. The
- * one standing
- * `continuationOf` reads from a run's records and `runActions` from its
- * view, so the two never decide apart.
+ * Whether a run continues from its own rows: a conversation does, whatever
+ * its outcome. A background script or a program never does: the one call it
+ * makes may have changed something, so it is not made again. Any other run
+ * does when it takes messages (an external agent's conversation, which its
+ * next message resumes), and a process child, which takes none, does not.
+ * The one standing `continuationOf` reads from a run's records and
+ * `runActions` from its view, so the two never decide apart.
  */
 export const continuesFromRows = (
-  run: Pick<RunView, 'identity' | 'program' | 'takesFollowUps'> & {
-    readonly ended: boolean;
-  },
+  run: Pick<RunView, 'identity' | 'program' | 'takesFollowUps'>,
 ): boolean =>
-  isLoopDriven(run.identity) ? !(run.ended && run.program) : run.takesFollowUps;
+  isLoopDriven(run.identity)
+    ? run.identity.kind !== 'script' && !run.program
+    : run.takesFollowUps;
+
+/** A conversation whose last turn ended on a failed model call, which can
+ *  be sent again: by its loop here, or after a resume. */
+const canRetry = (
+  run: Pick<RunView, 'standing' | 'identity' | 'program' | 'takesFollowUps'>,
+): boolean =>
+  run.standing.kind === 'waiting' &&
+  run.standing.failed !== undefined &&
+  continuesFromRows(run);
 
 /** A conversation with a finished point to cut at: a plain agent's run, not
  *  a program, whose first turn has ended. */
 const forkable = (
-  run: Pick<RunView, 'identity' | 'program' | 'forkPoint'>,
+  run: Pick<RunView, 'identity' | 'program' | 'finishedTurn'>,
 ): boolean =>
-  isPlainAgentIdentity(run.identity) && !run.program && run.forkPoint !== null;
+  isPlainAgentIdentity(run.identity) &&
+  !run.program &&
+  run.finishedTurn !== null;
 
-/** Why a run no longer takes `action`: the refusal every handler words. */
-export function runActionRefusal(
-  run: Pick<RunView, 'holder' | 'label'>,
+/** Why a run no longer takes `action`: the rejection every handler words. */
+export function runActionRejection(
+  run: Pick<RunView, 'standing' | 'label'>,
   action: RunAction,
 ): string {
   const what = ACTION_LABEL[action];
-  if (run.holder === 'here')
+  if (isHeld(run))
     return `${what} is not available while “${run.label}” is running; stop it first.`;
   return `${what} is not available for “${run.label}” in its current state.`;
 }
@@ -117,6 +132,7 @@ const ACTION_LABEL: Record<RunAction, string> = {
   grant: 'An approval grant',
   compact: 'Compaction',
   resume: 'Resume',
+  retry: 'Trying again',
   runAgain: 'Run again',
   fork: 'Forking',
   delete: 'Deleting',

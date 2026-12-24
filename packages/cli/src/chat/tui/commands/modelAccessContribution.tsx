@@ -46,7 +46,7 @@ export function modelAccessContribution(): {
 } {
   function AccountAccessFormAdapter(props: SlashFormProps): React.JSX.Element {
     const context = useSlashContext();
-    const { stores } = context;
+    const { config } = context.cliContext;
     const bound = bindSelection<AccountAction>(
       context,
       props,
@@ -61,7 +61,7 @@ export function modelAccessContribution(): {
           case 'login':
             return loginWith(value, context, output);
           case 'logout':
-            return logoutFromChat(value.target, stores, output);
+            return logoutFromChat(value.target, config, output);
           case 'use':
             return useAccountFromChat(value.target, value.account, output);
           default:
@@ -69,11 +69,12 @@ export function modelAccessContribution(): {
         }
       },
       {
-        completion: 'busy',
         busyTitle: (value) => {
           switch (value.kind) {
             case 'access':
-              return 'Updating model access';
+              return modelConnectionNeeded.get()
+                ? 'Connecting your subscription'
+                : 'Updating model access';
             case 'login':
               return loginStartMessage(value.target, value.transport);
             case 'logout':
@@ -110,7 +111,7 @@ export function modelAccessContribution(): {
     // A failed status read is said in the transcript; the rows then read
     // "Status unavailable".
     const apiKeys = useAsyncResource({
-      load: () => providerKeyRows(context.stores),
+      load: () => providerKeyRows(context.cliContext.config),
       onError: (error) => reportFormError(error),
     });
     return (
@@ -120,16 +121,10 @@ export function modelAccessContribution(): {
         // The shared key action posts the "key has been set" notice and a
         // coding plan's tip on every host.
         onSave={(provider, apiKey) =>
-          commitProviderKey(
-            tuiUi,
-            context.stores,
-            provider,
-            apiKey,
-            CLI_PLAN_SWITCH_PLACE,
-          )
+          commitProviderKey(tuiUi, provider, apiKey, CLI_PLAN_SWITCH_PLACE)
         }
-        onDone={() => props.onDone()}
-        onCancel={() => props.onDone()}
+        onDone={props.onDone}
+        onCancel={props.onDone}
       />
     );
   }
@@ -162,7 +157,7 @@ export function modelAccessContribution(): {
     // written by the form's handlers.
     handler: (remainder, context) =>
       remainder.trim().toLowerCase() === 'status'
-        ? showCliAccountStatus(context.stores)
+        ? showCliAccountStatus(context.cliContext.config)
         : loginFromChat(remainder, context),
     formComponent: AccountAccessFormAdapter,
   };

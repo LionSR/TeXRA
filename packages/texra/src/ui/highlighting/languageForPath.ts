@@ -6,7 +6,7 @@
  *
  * Imports nothing from `monaco-editor` or `highlight.js`. Vite emits a worker
  * bundle for every `import('...?worker')` it sees at transform time, before
- * tree-shaking, so a language lookup reached through `@ui/monaco/monacoLoader`
+ * tree-shaking, so a language lookup reached through the Monaco loader
  * once wrote every Monaco worker (~12MB) into the extension build.
  */
 

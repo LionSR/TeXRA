@@ -52,20 +52,26 @@ import {
 
 // ── the host snapshot: one project, the catalogs the composer and sheet read ──
 
-const PROJECT = {
-  key: '/paper',
-  name: 'LDT-Lean-Paper',
-};
+const PROJECT_KEY = '/paper';
 
 /** A run that skips no approval, its own or inherited. */
 const NO_GRANTS: ApprovalGrants = Object.freeze({
   own: Object.freeze({}),
-  goal: Object.freeze([]),
 });
 
 function host(): HostSnapshot {
   return {
-    ...emptyHostSnapshot(PROJECT),
+    ...emptyHostSnapshot({ name: 'LDT-Lean-Paper' }),
+    // The file tools' icons, as their plugin names them.
+    tools: {
+      icons: {
+        bash: 'terminal',
+        read_file: 'file',
+        edit_file: 'pencil',
+        grep: 'magnifying-glass',
+      },
+      terminalOutput: [],
+    },
     modelOptions: [
       {
         value: 'gemini-3.8-flash',
@@ -88,8 +94,8 @@ function host(): HostSnapshot {
         availability: 'provider-key',
       },
       {
-        value: 'claude-sonnet-5-5',
-        label: 'Sonnet 5.5',
+        value: 'claude-sonnet-5-6',
+        label: 'Sonnet 5.6',
         hint: 'Balanced model for writing, proofs and code.',
         context: '1M',
         cost: '$3.00/$15.00',
@@ -100,11 +106,11 @@ function host(): HostSnapshot {
         availability: 'provider-key',
       },
       {
-        value: 'claude-opus-5-5',
-        label: 'Opus 5.5',
+        value: 'claude-opus-5-6',
+        label: 'Opus 5.6',
         availability: 'missing-key',
         unavailableReason:
-          'Missing API key for Anthropic. Set a provider API key in settings.',
+          'Missing API key for Anthropic. Add one in the settings or set ANTHROPIC_API_KEY.',
       },
     ],
     workspaceRoots: [{ value: '/paper', label: 'ldt-lean' }],
@@ -132,7 +138,7 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
   ];
   return [...base, ...actions].reduce(
     applySurfaceAction,
-    emptySurface(PROJECT.key),
+    emptySurface(PROJECT_KEY),
   );
 }
 
@@ -148,7 +154,7 @@ function withChildGrants(view: SessionView): SessionView {
       ...view.listing,
       runs: HashMap.set(view.listing.runs, CHILD, {
         ...child,
-        grants: { own: { toolEdit: 'on', bash: 'on' }, goal: [] },
+        grants: { own: { toolEdit: 'on', bash: 'on' } },
       }),
     },
   };
@@ -174,18 +180,16 @@ function sidebar(
 
 /** A first open: no sessions yet, the host's notices as the funnel and
  *  the folder leave them. */
-const LATEXINDENT: MissingTool = {
-  labels: ['latexindent'],
-  usedFor: 'format .tex files',
+const GHOSTSCRIPT: MissingTool = {
+  labels: ['gs'],
 };
 const IMAGE_TOOLS: MissingTool = {
   labels: ['GraphicsMagick', 'ImageMagick'],
-  usedFor: 'turn PDF figures into images',
 };
 
 function firstRun(
   onboarding: HostSnapshot['onboarding'],
-  missingTools: MissingTool[] = [LATEXINDENT],
+  missingTools: MissingTool[] = [GHOSTSCRIPT],
 ): TemplateResult {
   const view = emptyView();
   return sidebar(
@@ -207,14 +211,26 @@ const SETUP_MODELS: HostSnapshot['setup']['models'] = [
   { provider: 'anthropic', label: 'Anthropic', availability: 'provider-key' },
 ];
 
+const CLI_AGENTS: HostSnapshot['cliAgents'] = [
+  { id: 'codex', name: 'Codex', detail: '', enabled: true },
+  { id: 'claude-code', name: 'Claude Code', detail: '', enabled: false },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    detail: '',
+    enabled: false,
+  },
+];
+
 function firstRunHost(
   onboarding: HostSnapshot['onboarding'],
-  missingTools: MissingTool[] = [LATEXINDENT],
+  missingTools: MissingTool[] = [GHOSTSCRIPT],
 ): HostSnapshot {
   const base = host();
   return {
     ...base,
     onboarding,
+    cliAgents: CLI_AGENTS,
     setup:
       onboarding === 'needs-credential'
         ? { models: [], ready: false }
@@ -231,30 +247,27 @@ function firstRunHost(
 const found = (
   path: string,
   sessions: number,
-  lastActive: string,
+  daysAgo: number,
   sources: FoundProject['sources'],
 ): FoundProject => ({
   path,
   name: projectName(path),
   sources,
   sessions,
-  lastActive,
-  suggested: sessions >= 3 && !lastActive.includes('month'),
+  lastActiveMs: Date.now() - daysAgo * 86_400_000,
+  suggested: sessions >= 3 && daysAgo <= 30,
 });
 const FOUND_PROJECTS: FoundProject[] = [
-  found('/Users/ada/papers/tensor-network-bounds', 41, 'yesterday', [
+  found('/Users/ada/papers/tensor-network-bounds', 41, 1, [
     'claude-code',
     'codex',
   ]),
-  found('/Users/ada/papers/lattice-gauge-notes', 12, '6 days ago', ['codex']),
-  found('/Users/ada/code/dmrg-sweeps', 7, '3 weeks ago', ['claude-code']),
-  found('/Users/ada/teaching/qft-problem-sets', 2, 'last month', ['codex']),
-  found(
-    '/Users/ada/papers/archive/2024-entanglement-review',
-    9,
-    '4 months ago',
-    ['claude-code'],
-  ),
+  found('/Users/ada/papers/lattice-gauge-notes', 12, 6, ['codex', 'orca']),
+  found('/Users/ada/code/dmrg-sweeps', 7, 21, ['claude-code']),
+  found('/Users/ada/teaching/qft-problem-sets', 2, 40, ['codex']),
+  found('/Users/ada/papers/archive/2024-entanglement-review', 9, 125, [
+    'claude-code',
+  ]),
 ];
 
 /** A first run as the desktop reports it: no setup notices, and the folders
@@ -347,7 +360,8 @@ function interruptedTasksView(): SessionView {
       by: 'model',
     });
   }
-  const referees = [runId('a3a3a3a3a3a3'), runId('a4a4a4a4a4a4')];
+  const finished = runId('a3a3a3a3a3a3');
+  const referees = [finished, runId('a4a4a4a4a4a4')];
   for (const [index, id] of referees.entries()) {
     log.emit(id, T.childProgress, {
       type: 'run.start',
@@ -360,7 +374,7 @@ function interruptedTasksView(): SessionView {
     });
     log.emit(id, T.childProgress, { type: 'run.activate' });
   }
-  log.emit(referees[0], T.grandchildDone, {
+  log.emit(finished, T.grandchildDone, {
     type: 'run.end',
     outcome: 'completed',
   });
@@ -453,7 +467,7 @@ function forkView(): SessionView {
 /** One conversation of two turns with the rows a real one has: thinking,
  *  file and shell calls (one open), and a Markdown answer. */
 const TALK = runId('e1e1e1e1e1e1');
-function conversationView(): SessionView {
+function conversationView({ waiting = false } = {}): SessionView {
   const log = new Log();
   log.emit(TALK, T.root, {
     type: 'run.start',
@@ -469,7 +483,7 @@ function conversationView(): SessionView {
     type: 'run.config',
     config: {
       label: 'assistant',
-      model: 'claude-sonnet-5-5',
+      model: 'claude-sonnet-5-6',
       assignment: '',
       workingDirectory: '/paper',
       program: null,
@@ -620,6 +634,15 @@ function conversationView(): SessionView {
     type: 'run.position',
     payload: { at: 'waiting', turn: 1 },
   });
+  log.emit(TALK, next(1_000), {
+    type: 'followup.suggested',
+    messages: [
+      'Check the other induction proofs for the same gap',
+      'Show me the two base cases written out in full',
+      'Mention the second base case in the proof sketch of Section 2, so that a reader who skips the appendix still sees why it is needed',
+    ],
+  });
+  const waits = log.events.length;
   line(
     next(60_000),
     MESSAGE_TYPES.USER_MESSAGE,
@@ -638,8 +661,8 @@ function conversationView(): SessionView {
   tool(next(2_000), 'bash', { command: 'lake build LDT.Theorem4' });
   return viewOf([
     subscribe(TALK),
-    ...log.events.map(tail),
-    log.drained(),
+    ...log.events.slice(0, waiting ? waits : undefined).map(tail),
+    log.drained(waiting ? waits : undefined),
     local([TALK]),
   ]);
 }
@@ -656,7 +679,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // setup.
   'ext-first-run': () => firstRun('setup'),
   // Setup done, still no .tex in the folder: the project starter.
-  'ext-no-tex': () => firstRun('done', [LATEXINDENT, IMAGE_TOOLS]),
+  'ext-no-tex': () => firstRun('done', [GHOSTSCRIPT, IMAGE_TOOLS]),
   // First open without a credential: the welcome page's ways to connect.
   'ext-no-credential': () => firstRun('needs-credential'),
   // The desktop's first run: the page also offers the folders other
@@ -688,6 +711,15 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   'desktop-conversation': () => {
     const view = conversationView();
     return desktopColumn(view, surface(view, { kind: 'select', runId: TALK }));
+  },
+  // The same conversation before the second message: what to send next.
+  'desktop-suggestions': () => {
+    const view = conversationView({ waiting: true });
+    return desktopColumn(view, surface(view, { kind: 'select', runId: TALK }));
+  },
+  'ext-suggestions': () => {
+    const view = conversationView({ waiting: true });
+    return sidebar(view, surface(view, { kind: 'select', runId: TALK }));
   },
   // The same conversation with its finished turn's work opened, and the
   // calls inside it opened to their own lines.
@@ -860,7 +892,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
               mediaFiles: [],
             },
           },
-          answeredBy: 'superYolo',
+          answeredBy: 'all',
         },
       ]),
     ]);

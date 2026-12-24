@@ -1,16 +1,21 @@
 /**
  * One connection's reader of selected rows, each decoded by the row codec
  * (`./rowCodec`). A row this build cannot read is skipped, with one warning
- * per kind and reason, and never refuses its run: a run reads and resumes
- * from the rows it can read. A display read shows a call's rows as its tool
- * card (`callCard`) and a model's response as its text (`responseRow`).
+ * per kind and reason. Two kinds leave something in their place: a run whose
+ * `run.start` is skipped still lists (`bareStart`), and one whose
+ * `approval.policy` is skipped asks for everything (`strictestPolicy`). A
+ * display read shows a call's rows as its tool card (`callCard`) and a
+ * model's response as its text (`responseRow`).
  */
 import { zstdDecompressSync } from 'node:zlib';
 
 import { Array as Arr, Effect, Result, Schema, Struct } from 'effect';
 import type { SqlError } from 'effect/sql/SqlError';
 
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
+import {
+  NO_APPROVAL_GRANTS,
+  STRICTEST_GRANTS,
+} from '@shared/approvalBypassKind';
 import { withLogChannel } from '@logger/effectLog';
 import {
   RunIdSchema,
@@ -29,7 +34,11 @@ import {
 } from '@shared/schemas';
 import { parseCallArguments } from '@agent/runtime/run/tools';
 import { BARE_START } from '@shared/session/runRowReads';
-import type { RunReads, ScriptCallCard } from '@shared/session/database';
+import {
+  HistoryUnreadable,
+  type RunReads,
+  type ScriptCallCard,
+} from '@shared/session/database';
 import { turnReasoning, turnText } from '@shared/session/runFacts';
 import type { FactKinds } from '@tools/plugins';
 import { sha256Hex } from '@utils/core/idHash';
@@ -44,7 +53,6 @@ import {
   decodeConfig,
   READ_BODY,
   READ_SCRIPT_CALLS,
-  aggregateColumns,
   EVENT_COLUMNS,
   EVENT_FROM,
   EVENT_JOINS,
@@ -58,9 +66,8 @@ import type { StoreConnection } from './storeConnection';
 
 /** The maximum number of stored rows decoded at once by a paged read. */
 export const PAGE_ROWS = 2000;
-/** One aggregate's surrogate, from its two columns. */
-export const AGGREGATE =
-  '(SELECT id FROM event_sequence WHERE kind = ? AND logical_id = ?)';
+/** One aggregate's surrogate, from its run id. */
+export const AGGREGATE = '(SELECT id FROM event_sequence WHERE logical_id = ?)';
 /** The call rows a display read shows as tool cards ({@link callCard}):
  *  the rows that issue calls and their results. */
 export const CARD_ROW_TYPES = Object.freeze([
@@ -76,7 +83,7 @@ export const CARD_HISTORY_TYPES = Object.freeze([
   'run.end',
 ] as const satisfies readonly SessionRow['type'][]);
 /** Both the listing and the inbox read just the open deliveries. */
-const PENDING = `follow_up f INDEXED BY follow_up_pending
+export const PENDING = `follow_up f INDEXED BY follow_up_pending
   CROSS JOIN event e ON f.consumed IS NULL AND e."commit" = f.queued ${EVENT_JOINS}`;
 /** The current rows of the listing projection and their run ids. */
 export const LISTED = `listing_entry l
@@ -106,7 +113,7 @@ export const READ_LISTING = `SELECT * FROM (
 
 /** A run with a recorded start that has not been removed. */
 export const OPEN_RUN = `(SELECT id FROM event_sequence
-  WHERE kind = ? AND logical_id = ? AND closed_by IS NULL
+  WHERE logical_id = ? AND closed_by IS NULL
     AND start_commit IS NOT NULL)`;
 
 /** Seek backwards on (aggregate, type, seq). Only an unreadable row
@@ -129,23 +136,16 @@ const READ_LAUNCHING_CALL = `SELECT ${EVENT_COLUMNS} FROM event_sequence s
     AND e.aggregate = s.id AND e."commit" < ?
   ORDER BY e.seq`;
 
-/** Read each record in commit order, grouping siblings newest first. */
-const records = (where: string) => `SELECT ${EVENT_COLUMNS}
+export const READ_RUN_RECORD = `SELECT ${EVENT_COLUMNS}
   FROM ${LISTED}
-  WHERE l.aggregate ${where}
+  WHERE l.aggregate = ${OPEN_RUN}
     AND e.type IN (SELECT value FROM json_each(?))
-  ORDER BY s.start_commit DESC, e."commit"`;
-
-export const READ_RUN_RECORD = records(`= ${OPEN_RUN}`);
-export const READ_CHILD_RECORDS = records(`IN (
-  SELECT id FROM event_sequence WHERE parent_id = ${OPEN_RUN}
-    AND closed_by IS NULL AND start_commit > ? AND start_commit <= ?
-)`);
+  ORDER BY e."commit"`;
 /** The latest lifecycle rows that govern input. */
 export const READ_INPUT_STATUS = `WITH target(id) AS (SELECT ${AGGREGATE})
   SELECT ${EVENT_COLUMNS} FROM ${LISTED}
   WHERE l.aggregate = (SELECT id FROM target)
-    AND e.type IN ('run.activate', 'run.stop', 'followup.paused', 'run.removed')`;
+    AND e.type IN ('run.start', 'run.activate', 'run.stop', 'followup.paused', 'run.removed')`;
 /** A reader also needs the messages that are still pending. */
 export const READ_INBOX = `${READ_INPUT_STATUS}
   UNION ALL
@@ -209,15 +209,21 @@ export interface RowReader {
     | 'pluginFactsAt'
   >;
   /** The events of `rows`, each row this build cannot read skipped (one
-   *  warning per kind and reason). An absent plugin's fact reads
-   *  unavailable. A run whose `run.start` was skipped has no start here, so
-   *  its record reads as none and nothing resumes it. */
+   *  warning per kind and reason), an `approval.policy` as the strictest
+   *  one. An absent plugin's fact reads unavailable. A run whose
+   *  `run.start` was skipped has no start here, so its record reads as none
+   *  and nothing resumes it. */
   readonly read: (
     rows: readonly SqlRow[],
   ) => Effect.Effect<readonly SessionRow[], SqlError>;
   /** {@link read} for the listing. A skipped `run.start` reads bare, so
    *  its run still lists. */
   readonly readListed: RowReader['read'];
+  /** {@link read} for the rows a run continues from: one this build cannot
+   *  read fails it, because the run would go on without what it said. */
+  readonly readHistory: (
+    rows: readonly SqlRow[],
+  ) => Effect.Effect<readonly SessionRow[], SqlError | HistoryUnreadable>;
   /** Rebuild shared indexes from the stored events, including bare starts,
    *  before applying the current process's plugin readers. */
   readonly readForProjection: RowReader['read'];
@@ -249,7 +255,11 @@ export function rowReader(
   const warnSkipped = (type: string, reason: string) =>
     warnOnce(
       `${type}: ${reason}`,
-      `${path}: skipped ${type} rows this build cannot read (${reason}); their runs read and resume from the rest.`,
+      `${path}: skipped ${type} rows this build cannot read (${reason}). ${
+        type === 'approval.policy'
+          ? 'Their runs ask for every approval until one is granted again.'
+          : 'Their runs are still listed, without what those rows recorded; a conversation that needs one of them cannot be resumed or forked.'
+      }`,
     );
   const empty: Blobs = new Map();
   const inflated = (keys: readonly string[]) =>
@@ -298,8 +308,8 @@ export function rowReader(
     for (const { data, commit } of rows) {
       if (typeof data !== 'string' || !data.includes('"$b":')) continue;
       const digests = new Set<string>();
-      for (const [, digest] of data.matchAll(/"\$b":"([^"]+)"/g))
-        digests.add(digest);
+      for (const reference of data.matchAll(/"\$b":"([^"]+)"/g))
+        digests.add(Arr.getUnsafe(reference, 1));
       sources.set(decodeCommit(commit), digests);
     }
     if (!sources.size) return () => empty;
@@ -336,16 +346,17 @@ export function rowReader(
     );
     for (const { slot, stageId } of readStages(stages)) {
       const event = events[slot];
-      if (event.type === 'run.start') events[slot] = { ...event, stageId };
+      if (event?.type === 'run.start') events[slot] = { ...event, stageId };
     }
     return events;
   });
-  const decode = Effect.fnUntraced(function* (
+  const decodeAll = Effect.fnUntraced(function* (
     rows: readonly SqlRow[],
     target: 'record' | 'listing' | 'projection',
   ) {
     const texts = yield* inlineTexts(rows);
     const events: SessionRow[] = [];
+    const skipped: string[] = [];
     for (const raw of rows) {
       const row = readSqlRow(raw);
       const decoded: ReturnType<typeof decodeStoredRow> = deferred.has(
@@ -375,11 +386,18 @@ export function rowReader(
         damaged.set(row.commit, digests);
       }
       yield* warnSkipped(type, reason);
-      const start = target === 'record' ? null : bareStart(row);
-      if (start !== null) events.push(start);
+      skipped.push(`${type} (${reason})`);
+      const inPlace =
+        strictestPolicy(row) ?? (target === 'record' ? null : bareStart(row));
+      if (inPlace !== null) events.push(inPlace);
     }
-    return target === 'projection' ? events : yield* withStages(events);
+    return {
+      events: target === 'projection' ? events : yield* withStages(events),
+      skipped,
+    };
   });
+  const decode = (...read: Parameters<typeof decodeAll>) =>
+    Effect.map(decodeAll(...read), ({ events }) => events);
   const body = <T>(
     row: Extract<SessionRow, { type: 'run.end' | 'run.config' }>,
     read: (data: unknown, blobs: Blobs) => T,
@@ -391,10 +409,11 @@ export function rowReader(
           message: `${path}: reopen the project to read the restored ${type} for ${aggregateId} at ${commit}`,
         });
       const rows = yield* exec(READ_BODY, [commit, seq, type, aggregateId]);
-      if (!rows.length) return null;
+      const [stored] = rows;
+      if (!stored) return null;
       const texts = yield* inlineTexts(rows);
       return yield* Effect.try({
-        try: () => read(rows[0].data, texts(commit)),
+        try: () => read(stored.data, texts(commit)),
         catch: (reason) =>
           new StoreCheckFailed({
             message: `${path}: unreadable ${type} for ${aggregateId} at ${commit}: ${causeOf(reason)}`,
@@ -437,7 +456,7 @@ export function rowReader(
         while (remaining.size > 0) {
           const page = yield* exec(
             `${LAST_OF_TYPE} ORDER BY e.seq DESC LIMIT ${PAGE_ROWS}`,
-            [...aggregateColumns(id), 'plugin.fact', through],
+            [id, 'plugin.fact', through],
           );
           for (const row of yield* decode(page, 'projection')) {
             if (row.type !== 'plugin.fact' || !remaining.delete(factName(row)))
@@ -456,10 +475,7 @@ export function rowReader(
         return facts.reverse();
       }, query),
       scriptCalls: Effect.fnUntraced(function* (id) {
-        const rows = yield* exec(READ_SCRIPT_CALLS, [
-          SCRIPT_CALL_ID,
-          ...aggregateColumns(id),
-        ]);
+        const rows = yield* exec(READ_SCRIPT_CALLS, [SCRIPT_CALL_ID, id]);
         const visible: ScriptCallPayload[] = [];
         const latest = new Map<string, ToolResultPayload>();
         for (const row of yield* decode(rows, 'record')) {
@@ -528,6 +544,14 @@ export function rowReader(
     read: (rows) => decode(rows, 'record'),
     readListed: (rows) => decode(rows, 'listing'),
     readForProjection: (rows) => decode(rows, 'projection'),
+    readHistory: (rows) =>
+      Effect.flatMap(decodeAll(rows, 'record'), ({ events, skipped }) =>
+        skipped.length === 0
+          ? Effect.succeed(events)
+          : new HistoryUnreadable({
+              message: `${path}: this build cannot read ${[...new Set(skipped)].join(', ')}`,
+            }),
+      ),
   };
 }
 
@@ -537,7 +561,7 @@ export function rowReader(
 function bareStart(
   row: ReturnType<typeof readSqlRow>,
 ): (SessionRow & { [BARE_START]: true }) | null {
-  if (row.type !== 'run.start' || row.kind !== 'run' || !row.uid) return null;
+  if (row.type !== 'run.start' || !row.uid) return null;
   return {
     type: 'run.start',
     [BARE_START]: true,
@@ -555,6 +579,23 @@ function bareStart(
   };
 }
 
+/** An `approval.policy` this build cannot read as one that grants nothing.
+ *  Without it the grants it replaced would stand again, the ones a person
+ *  took back included. */
+function strictestPolicy(
+  row: ReturnType<typeof readSqlRow>,
+): Extract<SessionRow, { type: 'approval.policy' }> | null {
+  if (row.type !== 'approval.policy') return null;
+  return {
+    type: 'approval.policy',
+    aggregateId: decodeRunId(row.logicalId),
+    seq: row.seq,
+    commit: row.commit,
+    at: row.at,
+    snapshot: STRICTEST_GRANTS,
+  };
+}
+
 /**
  * A display reader needs the arguments and any card the tool states for
  * them. An indexer needs only the id and name. Reading the input lazily
@@ -566,11 +607,9 @@ export type CardInput = (
   read: () => unknown,
 ) => { readonly input: Schema.Json; readonly card?: ToolCard } | undefined;
 
-const cards = new Set<SessionRow['type']>(CARD_ROW_TYPES);
 /** The display events behind one stored row, before usage is added. */
 export function displayParts(row: SessionRow, input: CardInput): DisplayRow[] {
   if (isDisplayRow(row)) return [row];
-  if (!cards.has(row.type)) return [];
   return [...responseRow(row), ...callCard(row, input)];
 }
 

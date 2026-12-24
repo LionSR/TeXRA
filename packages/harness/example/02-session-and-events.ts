@@ -1,9 +1,9 @@
 /**
- * Example 02 — Sessions, a run written inline, typed launch refusals, and `run.events`.
+ * Example 02 — Sessions, a run written inline, typed launch rejections, and `run.events`.
  *
  * Composes `Sessions.layer({ platform, plugins: harnessBuiltins, client })`, opens a
  * session, checks a start against `StartRequestSchema`, handles a
- * `LaunchRefused` refusal on an unknown model, and runs the start while streaming its
+ * `LaunchRefused` rejection of an unknown model, and runs the start while streaming its
  * `run.events` (through `responseText`) and awaiting `run.result` (`RunEnd`),
  * then reads the ended run's events again, replayed from the session.
  */
@@ -40,15 +40,15 @@ const program = Effect.gen(function* () {
   }
   console.log('[02] start valid:', startResult.success);
 
-  // 2. Typed launch refusal for a model the build does not know
-  const refusal = yield* Effect.flip(
+  // 2. Typed launch rejection of a model the build does not know
+  const rejection = yield* Effect.flip(
     session.start({
       system: 'Nothing to do.',
       instruction: 'Nothing to do.',
       model: 'no-such-provider/no-such-model',
     }),
   );
-  console.log(`[02] refusal: ${refusal._tag} - ${refusal.message}`);
+  console.log(`[02] rejection: ${rejection._tag} - ${rejection.message}`);
 
   // 3. Start the run and stream its events
   const run = yield* session.start(startResult.success);

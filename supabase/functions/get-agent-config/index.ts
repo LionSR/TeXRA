@@ -59,9 +59,13 @@ Deno.serve(async (req: Request) => {
       .from('remote_agents')
       .select('storage_path')
       .eq('name', body.agentName)
-      .single();
+      .maybeSingle();
 
-    if (agentError || !agent) {
+    if (agentError) {
+      console.error('[GET_AGENT_CONFIG] Agent lookup failed:', agentError);
+      return errorResponse(req, 'Could not look up the agent', 500);
+    }
+    if (!agent) {
       return errorResponse(req, 'Agent not found or access denied', 404);
     }
 

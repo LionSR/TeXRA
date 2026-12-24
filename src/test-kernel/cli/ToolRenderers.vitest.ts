@@ -3,11 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 // Local imports - CLI TUI rendering
 import type { ToolCallLog } from '@texra-ai/worldline/schemas';
-import {
-  toolUseDisplayLines,
-  toolUseStyledLines,
-} from '@cli/chat/tui/panes/toolRenderers';
-import { COLOR_BORDER } from '@cli/tui/ui/colors';
+import { toolUseDisplayLines } from '@cli/chat/tui/panes/toolRenderers';
 
 // Local imports - shared schemas
 import { TOOL_CALL_STATUS } from '@shared/schemas';
@@ -49,7 +45,7 @@ describe('CLI tool display lines', () => {
       },
     );
 
-    const lines = toolUseDisplayLines(entry, { width: 80 });
+    const lines = toolUseDisplayLines(entry, 80);
     const painted = lines.join('\n');
     expect(painted).not.toContain('\u001b');
     expect(painted).not.toContain('\u0007');
@@ -58,30 +54,20 @@ describe('CLI tool display lines', () => {
     expect(lines).toContain('  split');
   });
 
-  it('paints a one-line range as its line', () => {
-    const lines = toolUseDisplayLines(
-      toolUse('read_file', { path: 'main.tex', range: [5, 5] }),
-    );
-    expect(lines.join('\n')).toContain('main.tex:5');
-    expect(lines.join('\n')).not.toContain(':5-5');
-  });
-
-  it("does not paint the user's own rejection as an error", () => {
-    const [header] = toolUseStyledLines(
+  it('shows no diff for a failed edit, and keeps the one a person declined', () => {
+    const edit = (failure: { error: string; userInstruction?: string }) =>
       toolUse(
-        'bash',
-        { command: 'rm -rf build' },
+        'edit_file',
+        { path: 'main.tex', old_str: 'a', new_str: 'b' },
         {
           status: TOOL_CALL_STATUS.FAILED,
-          result: {
-            status: 'error',
-            error: 'Rejected by user',
-            userInstruction: 'keep the build folder',
-          },
+          result: { status: 'error', ...failure },
         },
-      ),
-    );
-    const dot = header?.kind === 'row' ? header.spans[0] : undefined;
-    expect(dot?.color).toBe(COLOR_BORDER);
+      ).model.sections.map(({ kind }) => kind);
+
+    expect(edit({ error: 'old_str was not found.' })).not.toContain('diff');
+    expect(
+      edit({ error: 'Declined.', userInstruction: 'Keep the first line.' }),
+    ).toContain('diff');
   });
 });

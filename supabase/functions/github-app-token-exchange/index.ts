@@ -87,8 +87,7 @@ export async function handleExchangeRequest(
       owner,
       repo,
     });
-    const repository = await appClient.getRepositoryIdentity();
-    const workflowPath = validateWorkflowIdentity(claims, repository);
+    const workflowPath = validateWorkflowIdentity(claims, appClient.repository);
     const trustedWorkflow = await appClient.isWorkflowOnDefaultBranch(
       workflowPath,
       claims.workflowSha,

@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
 
 // The signed build; `electron-builder.yml` is the unsigned one. The installer
-// job's `node scripts/verify-desktop.mjs signing-env` chooses this config only
-// once a platform's credentials are complete, so it signs unconditionally: a
+// job's `scripts/signing-config.mjs` chooses this config only once a
+// platform's credentials are complete, so it signs unconditionally: a
 // missing signing identity or Azure setting fails the build instead of
 // building unsigned. (A missing App Store Connect key is electron-builder's to
 // report: it warns and skips notarization.)

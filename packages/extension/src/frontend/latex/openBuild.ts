@@ -108,19 +108,24 @@ const PDF_POLL_INTERVAL = Duration.millis(250);
  * Show the LaTeX source the approval has just staged. LaTeX Workshop
  * builds workspace files and reports its own failures. For other files
  * the internal compiler supplies the project's search paths and verifies
- * the PDF where the viewer expects it.
+ * the PDF where the viewer expects it. Answers the folder either build
+ * writes into, LaTeX Workshop's `outDir`.
  */
 export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (
   roots: WorkspaceRoots,
   location: FileLocation,
 ) {
   const uri = vscode.Uri.file(location.absolutePath);
+  const outDir = resolveLatexWorkshopOutDir(
+    location.absolutePath,
+    roots.workspace,
+  );
   yield* openFileInEditor(uri.fsPath, { preview: true, preserveFocus: true });
   let ready: Effect.Effect<unknown, PlatformError.PlatformError> = Effect.void;
   if (location.kind === 'workspace') {
     yield* invokeLatexWorkshopBuild(uri, 'LaTeX Workshop build failed');
     const pdfPath = path.join(
-      resolveLatexWorkshopOutDir(location.absolutePath, roots.workspace),
+      outDir,
       `${getFileStem(location.absolutePath)}.pdf`,
     );
     const fs = yield* FileSystem.FileSystem;
@@ -138,12 +143,13 @@ export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (
       }),
     );
   } else {
-    const outDir = resolveLatexWorkshopOutDir(uri.fsPath, roots.workspace);
     const built = yield* Effect.result(
       compileForDisplay(roots, location, outDir),
     );
-    if (Result.isFailure(built))
-      return yield* showLoggedMessage(built.failure.message);
+    if (Result.isFailure(built)) {
+      yield* showLoggedMessage(built.failure.message);
+      return outDir;
+    }
   }
 
   // The viewer may still be waiting when this returns. Closing the view
@@ -156,4 +162,5 @@ export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (
     ),
   );
   yield* Effect.forkScoped(viewer, { startImmediately: true });
+  return outDir;
 }, withLogChannel(CHANNEL));

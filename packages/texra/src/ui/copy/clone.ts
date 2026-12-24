@@ -52,6 +52,9 @@ export const CLONE_COPY = Object.freeze({
   /** The project named is no URL or id this app can clone. */
   invalidProject:
     'Invalid Overleaf/ShareLaTeX project: expected a project URL, a git URL or a 24-character project ID.',
+  /** The project's server is reached over plain `http:`. */
+  unencryptedProject:
+    'This project URL uses http, which would send your Git token unencrypted. Use the https URL of the server.',
   /** `InvalidToken`. */
   invalidToken: (remote: Pick<OverleafRemote, 'isOverleaf'>): string =>
     ['Invalid token format.', tokenHint(remote)]

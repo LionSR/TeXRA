@@ -4,7 +4,12 @@
 // (`ToolCallLog`) off a transcript row: this module derives the texts a card
 // states and its output, once, so hosts don't drift.
 
-import { Number as Num, Predicate, Record as EffectRecord } from 'effect';
+import {
+  Array as Arr,
+  Number as Num,
+  Predicate,
+  Record as EffectRecord,
+} from 'effect';
 
 import type { ToolCallLog } from '@shared/schemas';
 import { stringifyPayload } from '@shared/transcript/transcriptText';
@@ -90,8 +95,8 @@ export function toolCallOutput(log: ToolCallLog): {
 export const BASH_TOOL_DEFAULT_TIMEOUT_MS = 120_000;
 
 /**
- * The lines a stored file-viewing call asked for (`read_file`'s `range`, the
- * executions tool's `view_range`), read from its input as the
+ * The lines a stored file-viewing call asked for (its `range`: `read_file`'s
+ * and the executions tool's), read from its input as the
  * model wrote it: `{start, end}` or `[start, end]`, either end possibly
  * absent.
  */
@@ -99,8 +104,8 @@ export function lineRangeOf(value: unknown): {
   readonly start?: number;
   readonly end?: number;
 } {
-  const [start, end] = Array.isArray(value)
-    ? [value[0], value[1]]
+  const [start, end] = Arr.isArray(value)
+    ? value
     : Predicate.isObject(value)
       ? [value.start, value.end]
       : [];
@@ -109,6 +114,28 @@ export function lineRangeOf(value: unknown): {
     ...(typeof end === 'number' ? { end } : {}),
   };
 }
+
+/**
+ * A tool input is untyped (`unknown`, as the model wrote it), so every surface
+ * that reads one of its fields first narrows the value. These are the three
+ * narrowings every transcript and preview module needs, owned here so none
+ * writes its own `typeof` read.
+ */
+
+/** A string field as the model wrote it, or undefined when absent or not a
+ *  string. `''` is a present value. */
+export const asString = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined;
+
+/** A string field with content, or undefined when absent, not a string, or
+ *  empty. */
+export const asNonEmptyString = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.length > 0 ? value : undefined;
+
+/** A string-array field, keeping only its string entries, or undefined when
+ *  absent or not an array. */
+export const asStringArray = (value: unknown): readonly string[] | undefined =>
+  Array.isArray(value) ? value.filter(Predicate.isString) : undefined;
 
 /** The `executions` action a call that names none performs. */
 export const EXECUTIONS_DEFAULT_ACTION = 'view';

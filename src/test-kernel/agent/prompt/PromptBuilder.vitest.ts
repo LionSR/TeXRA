@@ -7,8 +7,11 @@ import { Effect, FileSystem } from 'effect';
 import { assert, describe, expect } from 'vitest';
 
 // Local imports
-import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
-import { systemTextAt } from '@agent/runtime/run/recordedRequest';
+import {
+  buildOpeningSystemPrompt,
+  promptLines,
+} from '@agent/prompt/PromptBuilder';
+import { systemTextAt } from '@agent/runtime/run/requestContext';
 import { freshRunState } from '@shared/session/runState';
 import { sha256 } from '@utils/core/idHash';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -61,6 +64,43 @@ describe('PromptBuilder', () => {
     expect(next.update).toContain(changed.description);
     expect(next.update).toContain('lookup');
     expect(next.update).not.toContain(kept.name);
+  });
+
+  // The model knows a section only by its text. A new plugin can reuse
+  // a withdrawn heading, and two sections can trade headings in one step.
+  it('withdraws earlier instructions before reusing their opening lines', () => {
+    const notes = '## Notes\nRecord each edit in changes.md.';
+    const plots = '## Plots\nSave each plot in figures/.';
+    const told = {
+      sections: { 'notes plugin': notes, 'plots plugin': plots },
+      tools: [],
+    };
+    const next = {
+      'notes plugin': '## Plots\nSave plots beside their data.',
+      'drafts plugin': '## Notes\nKeep one note per draft.',
+    };
+    const lines = promptLines({ sections: next, tools: [] }, told);
+    expect(lines).toStrictEqual([
+      'The earlier instructions that began "## Notes" no longer apply.',
+      'The earlier instructions that began "## Plots" no longer apply.',
+      next['notes plugin'],
+      next['drafts plugin'],
+    ]);
+  });
+
+  it('restates the survivors of a group that shares an opening line', () => {
+    const alpha = '## Workflow\nRecord each edit in changes.md.';
+    const beta = '## Workflow\nSave each plot in figures/.';
+    const told = {
+      sections: { 'alpha plugin': alpha, 'beta plugin': beta },
+      tools: [],
+    };
+    const withdrawn =
+      'The earlier instructions that began "## Workflow" no longer apply.';
+    for (const [name, text] of Object.entries(told.sections)) {
+      const now = { sections: { [name]: text }, tools: [] };
+      expect(promptLines(now, told)).toStrictEqual([withdrawn, text]);
+    }
   });
 
   it.effect(

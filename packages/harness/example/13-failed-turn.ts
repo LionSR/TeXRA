@@ -108,10 +108,10 @@ const program = Effect.gen(function* () {
     count(refused, FIRST) !== 1 ||
     count(refused, SECOND) !== 1 ||
     count(refused, ANSWER) !== 0 ||
-    waiting?.outcome != null
+    waiting?.standing.kind === 'ended'
   )
     throw new Error(
-      `the refused turn: ${JSON.stringify({ taken, failures, refused, outcome: waiting?.outcome })}`,
+      `the refused turn: ${JSON.stringify({ taken, failures, refused, standing: waiting?.standing })}`,
     );
   console.log(
     `[13] both messages went into one turn; its request was refused (${JSON.stringify(failures[0])}), no answer is stored, and the run waits`,

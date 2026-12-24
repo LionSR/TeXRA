@@ -21,7 +21,7 @@ const ExternalFileLocationSchema = Schema.Struct({
 });
 
 /** Discriminated union of all file location types */
-export const FileLocationSchema = Schema.Union([
+const FileLocationSchema = Schema.Union([
   WorkspaceFileLocationSchema,
   RunStorageFileLocationSchema,
   ExternalFileLocationSchema,

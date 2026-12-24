@@ -7,6 +7,7 @@ import { Context, Effect, FileSystem, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { selectModel } from '@texra-ai/llm';
 
+import { DELIVERY_ATTRIBUTE } from '@shared/deliveryTags';
 import { Inbox } from '@agent/followUp/Inbox';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
@@ -14,25 +15,26 @@ import { continuationOf } from '@agent/storage/continuation';
 import { readAgentConfig } from '@agent/storage/runOwnership';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
-import type { RunServices } from '@agent/runtime/ToolServices';
+import type { RunControls } from '@agent/runtime/runs';
+import type { RunServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { unknownModelSentence } from '@model/computeModelOptions';
+import { AppState } from '@shared/config/settings';
 import { GlobalValues } from '@platform/processRuntime';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   APPROVAL_BYPASS_KINDS,
   type ApprovalGrants,
 } from '@shared/approvalBypassKind';
 import {
   answerMismatch,
+  describeRejection,
   externalAgentOf,
   isLoopDriven,
   type RunAction,
   type RunId,
   runNoun,
 } from '@shared/schemas';
-import { readDisabledTools } from '@shared/state/disabledTools';
-import { Database, type DatabaseReadFailed } from '@shared/session/database';
-import type { LogWriteError } from '@shared/session/sessionLog';
 import {
   Rejected,
   Unavailable,
@@ -40,30 +42,36 @@ import {
   type RequestError,
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
-import type { RunView } from '@shared/session/sessionView';
+import { outcomeOf, type RunView } from '@shared/session/sessionView';
 import {
   Approvals,
   runStateAppend,
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
-import { runActionRefusal } from '@shared/session/runActions';
+import { isRemovable } from '@shared/subagentFollowup';
+import { runActionRejection } from '@shared/session/runActions';
 import { configRow, descriptionRow } from '@shared/session/runFacts';
 import { HostSkillSources, skillActivationText } from '@skills/runtimeSkills';
 import { registeredAgent, ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
+
+import { resumeRun } from './resumeRun';
 
 const done: Outcome = Object.freeze({ kind: 'done' } as const);
 /** What the request names the run by (`runNoun`), from the session's view. */
 const nounOf = (runId: RunId) =>
   SessionViewAccess.useSync((view) => runNoun(view.run(runId)));
 
-/** How a session write the request made fails it: an `Unavailable` that
- *  says what was not written (`unwritten`) and why, a closed run's included. */
-const writeRejection =
-  (runId: RunId, unwritten: string) =>
+/** How a session read or write the request made fails it: the request's own
+ *  rejection as it is, and anything else as an `Unavailable` that says what
+ *  was not done (`undone`) and why, a closed run's included. */
+const requestErrorOf =
+  (undone: string) =>
   (cause: Error): RequestError =>
-    new Unavailable({ runId, reason: `${unwritten}: ${cause.message}` });
+    cause instanceof Rejected || cause instanceof Unavailable
+      ? cause
+      : new Unavailable({ reason: `${undone}: ${cause.message}` });
 
 type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
 
@@ -73,14 +81,14 @@ const narrows = (change: PolicyChange): boolean =>
   change.field === 'limit' || !change.enabled;
 
 /** The edit a policy change makes to a run's grants: a limit only lowers;
- *  the delegated-work grant covers the command and edit grants too. */
+ *  `all` sets the command and edit grants with it. */
 const policyEdit = (
   change: PolicyChange,
 ): ((grants: ApprovalGrants) => ApprovalGrants) =>
   change.field === 'limit'
     ? (grants) => ({ ...grants, limit: change.limit })
     : humanGrant(
-        change.bypass === 'superYolo' ? APPROVAL_BYPASS_KINDS : [change.bypass],
+        change.bypass === 'all' ? APPROVAL_BYPASS_KINDS : [change.bypass],
         change.enabled,
       );
 
@@ -97,14 +105,13 @@ const setPolicy = (
   Approvals.use((approvals) =>
     approvals.change(change.runId, policyEdit(change), except),
   ).pipe(
-    Effect.mapError(
-      writeRejection(change.runId, 'The approval change could not be saved'),
-    ),
+    Effect.mapError(requestErrorOf('The approval change could not be saved')),
   );
 
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
   'run.compact': 'compact',
+  'run.retry': 'retry',
   'run.rename': 'rename',
   'policy.set': 'grant',
 };
@@ -122,10 +129,47 @@ const gateOf = (
 
 const noLongerOpen = (runId: RunId) =>
   Effect.flatMap(nounOf(runId), (noun) =>
-    Effect.fail(
-      new Unavailable({ runId, reason: `The ${noun} is no longer open.` }),
+    Effect.fail(new Unavailable({ reason: `The ${noun} is no longer open.` })),
+  );
+
+/** The controls of the loop that runs `runId` here, while one is attached. */
+const controlsOf = (runId: RunId, runs: RunRegistry['Service']) =>
+  Effect.suspend(() => runs.get(runId)?.controls ?? Effect.undefined);
+
+/** Ask the loop that runs `runId` here, and answer whether one was attached:
+ *  a loop that has left is never asked. */
+const askLoop = (
+  runId: RunId,
+  runs: RunRegistry['Service'],
+  ask: (controls: RunControls) => Effect.Effect<void>,
+) =>
+  Effect.tx(
+    Effect.flatMap(controlsOf(runId, runs), (controls) =>
+      controls === undefined
+        ? Effect.succeed(false)
+        : Effect.as(ask(controls), true),
     ),
   );
+
+/** Send a run's failed turn again. A loop waiting here takes it at once; a
+ *  run nobody runs here is resumed first, to wait where its rows left it. */
+const retry = Effect.fn('SessionRequests.retry')(function* (
+  runId: RunId,
+  runs: RunRegistry['Service'],
+): Effect.fn.Return<Outcome, RequestError, RunRegistry | SessionViewAccess> {
+  const ask = askLoop(runId, runs, ({ retry }) => retry);
+  if (yield* ask) return done;
+  const resumed = yield* resumeRun(runId, {}).pipe(
+    Effect.mapError(
+      requestErrorOf('The task could not be continued to try again'),
+    ),
+  );
+  if ('failed' in resumed)
+    return yield* new Unavailable({
+      reason: describeRejection(resumed.failed),
+    });
+  return (yield* ask) ? done : yield* noLongerOpen(runId);
+});
 
 /** The user's title: the run's `run.description` row. */
 const rename = (
@@ -134,7 +178,7 @@ const rename = (
   SessionLog.use((log) =>
     log.transact([descriptionRow(req.runId, req.title, 'user')]),
   ).pipe(
-    Effect.mapError(writeRejection(req.runId, 'The title could not be saved')),
+    Effect.mapError(requestErrorOf('The title could not be saved')),
     Effect.as(done),
   );
 
@@ -152,17 +196,21 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
 ): Effect.fn.Return<Outcome, RequestError, Approvals | SessionViewAccess> {
   const { runId, requestId, decision, grant } = req;
   const approvals = yield* Approvals;
-  const waiting = approvals.waiting(runId, requestId);
+  const waiting = yield* approvals.waiting(runId, requestId);
   if (waiting === undefined) return yield* notWaiting(runId, runs);
   const reason = answerMismatch(waiting.request, decision, grant);
   if (reason) return yield* new Rejected({ reason });
-  if (grant != null)
-    yield* setPolicy(
-      { field: 'bypass', runId, bypass: grant, enabled: true },
-      requestId,
-    );
-  if (!approvals.answer(runId, requestId, decision))
-    return yield* notWaiting(runId, runs);
+  const answer = approvals.answer(runId, requestId, decision);
+  // A window that disconnects interrupts its request. None between the two:
+  // the grant would be recorded and this request left waiting.
+  const answered =
+    grant == null
+      ? answer
+      : setPolicy(
+          { field: 'bypass', runId, bypass: grant, enabled: true },
+          requestId,
+        ).pipe(Effect.andThen(answer), Effect.uninterruptible);
+  if (!(yield* answered)) return yield* notWaiting(runId, runs);
   return done;
 });
 
@@ -171,7 +219,8 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
  * memory until the loop takes it, as Codex does: a `/compact` at its next
  * request, waking a loop that waits for input; a switch, which it refuses
  * at once for a model it cannot take, at its next model call or at once
- * while it waits. A process that exits first drops it. A run nobody runs
+ * while it waits. A run that ends first commits the switch with its end; a
+ * process that exits first drops it. A run nobody runs
  * here has no loop to compact, and its model is its newest `run.config`,
  * which a switch writes and its next resume binds.
  */
@@ -182,28 +231,29 @@ const control = Effect.fn('SessionRequests.control')(function* (
 ): Effect.fn.Return<
   Outcome,
   RequestError,
-  SessionLog | SessionViewAccess | SessionRoots | ToolRegistry
+  AppState | SessionLog | SessionViewAccess | ToolRegistry
 > {
   const { runId } = req;
   const noun = runNoun(accepted);
-  const unavailable = (reason: string) => new Unavailable({ runId, reason });
+  const unavailable = (reason: string) => new Unavailable({ reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
-  const controls = runs.get(runId)?.controls;
-  if (req.kind === 'run.compact') {
-    if (controls === undefined)
-      return yield* unavailable(`This ${noun} has no conversation to compact.`);
-    controls.compact();
-    return done;
-  }
+  if (req.kind === 'run.compact')
+    return (yield* askLoop(runId, runs, ({ compact }) => compact))
+      ? done
+      : yield* unavailable(`This ${noun} has no conversation to compact.`);
   const { model } = req;
-  if (controls !== undefined) {
-    const refused = yield* controls
-      .modelSwitchDisabledReason(model)
-      .pipe(failed);
-    if (refused !== undefined) return yield* unavailable(refused);
-    controls.switchModel(model);
+  const refused = yield* controlsOf(runId, runs).pipe(
+    Effect.flatMap(
+      (controls) =>
+        controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
+    ),
+    failed,
+  );
+  if (refused !== undefined) return yield* unavailable(refused);
+  // The loop can have left while its settings were read. It takes the switch
+  // only while it is attached, so its run's end commits one it never reaches.
+  if (yield* askLoop(runId, runs, ({ switchModel }) => switchModel(model)))
     return done;
-  }
   // No loop owns the run until the switch commits. Its next resume reads
   // the new configuration and applies the switch to its conversation.
   const log = yield* SessionLog;
@@ -215,7 +265,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
     const continuation = continuationOf(facts);
     // A CLI validates its own model ids, just as on its first turn.
     if (isLoopDriven(identity) && selectModel(model) === undefined)
-      return yield* unavailable(`Model ${model} is not registered`);
+      return yield* unavailable(unknownModelSentence(model));
     if (!continuation.failed && continuation.config.model === model) return;
     const config = continuation.failed ? null : yield* readAgentConfig(facts);
     if (!config)
@@ -223,20 +273,15 @@ const control = Effect.fn('SessionRequests.control')(function* (
     // The menu might still show a choice its owner no longer offers.
     // Check here without starting a plugin or consuming queued messages.
     if (identity.kind === 'agent' && identity.tool !== undefined) {
-      const target = externalAgentOf(identity.tool);
-      const listed = (yield* ToolRegistry).entries;
-      const owner = registeredAgent(listed.values(), target)?.owner;
-      if (!owner)
+      const registered = yield* registeredAgent(externalAgentOf(identity.tool));
+      if (registered === undefined)
         return yield* unavailable(
           `The agent "${identity.tool}" is unavailable. This task's model cannot be changed.`,
         );
-      if (owner.toggle !== undefined) {
-        const { globalState } = yield* SessionRoots;
-        if ((yield* readDisabledTools(globalState)).has(owner.id))
-          return yield* unavailable(
-            `Turn on the plugin "${owner.id}" in Settings to change this task's model.`,
-          );
-      }
+      if (!registered.enabled)
+        return yield* unavailable(
+          `Turn on the plugin "${registered.owner.id}" to change this task's model.`,
+        );
     }
     const row = configRow(runId, config, { modelId: model, backend: null });
     yield* log
@@ -262,39 +307,76 @@ const request = Effect.fn('SessionRequests.request')(function* (
 ) {
   // The inbox checks the run when it takes the message, keeping the
   // preparation of media and skills in the same order as the sends.
-  if (req.kind === 'followUp.send') {
-    const roots = yield* SessionRoots;
-    const skills = req.skills ?? [];
-    // The skills the user activated lead the text the run reads, read with
-    // the media in the run's send lane; the transcript shows what was
-    // typed.
-    const skillText =
-      skills.length === 0
-        ? Effect.succeed({})
-        : skillActivationText(roots, skills, req.text).pipe(
-            Effect.catchTag('StateReadFailed', (error) =>
-              Effect.fail(
-                new Unavailable({
-                  runId: req.runId,
-                  reason: `The activated skills could not be read: ${error.message}`,
-                }),
+  if (req.kind === 'followUp.send' || req.kind === 'followUp.report') {
+    const inbox = yield* Inbox;
+    const send = Effect.gen(function* () {
+      if (req.kind === 'followUp.report') {
+        // The host checks the worker's turn in its own project. This
+        // inbox can verify the recipient and deduplicate the delivery,
+        // but cannot look up a worker in another project's history.
+        const { runId, sender, target, output } = req;
+        return yield* inbox.submit(
+          runId,
+          {
+            from: { kind: 'run', runId: sender.runId },
+            deliveryId: JSON.stringify([
+              'task',
+              sender.historyId,
+              sender.runId,
+              sender.createdAt,
+              sender.activation,
+              sender.turn,
+            ]),
+            delivery: {
+              family: 'task',
+              runId: sender.runId,
+              attributes: [
+                { name: DELIVERY_ATTRIBUTE.agent, value: sender.label },
+                { name: 'project', value: sender.workspace },
+                {
+                  name: DELIVERY_ATTRIBUTE.status,
+                  value: outcomeOf(sender) ?? 'waiting',
+                },
+              ],
+              ...(outcomeOf(sender) === 'failed'
+                ? { message: output.response }
+                : { output }),
+            },
+          },
+          { target, holdUntil: 'turn' },
+        );
+      }
+      const roots = yield* SessionRoots;
+      const skills = req.skills ?? [];
+      // The skills the user activated lead the text the run reads, read with
+      // the media in the run's send lane; the transcript shows what was
+      // typed.
+      const skillText =
+        skills.length === 0
+          ? Effect.succeed({})
+          : skillActivationText(roots, skills, req.text).pipe(
+              Effect.catchTag('StateReadFailed', (error) =>
+                Effect.fail(
+                  new Unavailable({
+                    reason: `The activated skills could not be read: ${error.message}`,
+                  }),
+                ),
               ),
-            ),
-            Effect.map((text) => ({
-              text,
-              displayText: req.text,
-            })),
-          );
-    const prepare = Effect.all([
-      attachedMedia(req.media ?? [], roots),
-      skillText,
-    ]).pipe(Effect.map(([media, text]) => ({ ...media, ...text })));
-    const result = yield* (yield* Inbox)
-      .submit(
+              Effect.map((text) => ({
+                text,
+                displayText: req.text,
+              })),
+            );
+      const prepare = Effect.all([
+        attachedMedia(req.media ?? [], roots),
+        skillText,
+      ]).pipe(Effect.map(([media, text]) => ({ ...media, ...text })));
+      return yield* inbox.submit(
         req.runId,
         {
           text: req.text,
-          from: { kind: 'user' },
+          from: { kind: 'user', source: req.messageSource },
+          deliveryId: req.messageSource?.deliveryId,
         },
         {
           target: req.target,
@@ -303,21 +385,28 @@ const request = Effect.fn('SessionRequests.request')(function* (
           apiKeys: req.apiKeys,
           ...(skills.length > 0 && { skills }),
         },
-      )
-      .pipe(
-        // The rejections a send states: its own, and a skill read that failed.
-        Effect.catchIf(
-          (e): e is DatabaseReadFailed | LogWriteError =>
-            !(e instanceof Rejected) && !(e instanceof Unavailable),
-          Effect.die,
-        ),
       );
+    });
+    const result = yield* send.pipe(
+      Effect.mapError(requestErrorOf('The message could not be sent')),
+    );
     if (result.status === 'failed')
       return yield* new Unavailable({
-        runId: req.runId,
         reason: result.message,
       });
     return { kind: 'followUp' as const, ...result };
+  }
+  if (req.kind === 'followUp.remove') {
+    const removed = yield* (yield* Inbox)
+      .remove(req.runId, req.id, ({ content }) => isRemovable(content))
+      .pipe(
+        Effect.mapError(requestErrorOf('The message could not be removed')),
+      );
+    if (removed === null)
+      return yield* new Rejected({
+        reason: 'That message is no longer waiting: it was read or removed.',
+      });
+    return done;
   }
   const runs = yield* RunRegistry;
   const view = yield* SessionViewAccess;
@@ -330,11 +419,8 @@ const request = Effect.fn('SessionRequests.request')(function* (
       if (target.historyId !== view.reader.historyId)
         return yield* noLongerOpen(runId);
     } else if (runs.get(runId) === undefined) {
-      const [state] = yield* Database.use((store) =>
-        store.aggregateState([runId]),
-      ).pipe(Effect.orDie);
-      if (state?.closed) return yield* noLongerOpen(runId);
-      createdAt = state?.startCommit ?? undefined;
+      yield* view.latest;
+      createdAt = view.run(runId)?.createdAt;
     }
     const run = createdAt === undefined ? runId : { id: runId, createdAt };
     return yield* runs.stop(run, req.reason).pipe(
@@ -343,7 +429,6 @@ const request = Effect.fn('SessionRequests.request')(function* (
         Effect.flatMap(nounOf(req.runId), (noun) =>
           Effect.fail(
             new Unavailable({
-              runId: req.runId,
               reason: `The ${noun} could not be stopped: ${toErrorMessage(error)}`,
             }),
           ),
@@ -361,7 +446,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
   if (!run) return yield* noLongerOpen(runId);
   const gate = gateOf(req);
   if (gate !== undefined && !run.actions.includes(gate))
-    return yield* new Rejected({ reason: runActionRefusal(run, gate) });
+    return yield* new Rejected({ reason: runActionRejection(run, gate) });
   switch (req.kind) {
     case 'run.delete':
       if (
@@ -375,19 +460,26 @@ const request = Effect.fn('SessionRequests.request')(function* (
     case 'run.compact':
     case 'run.model':
       return yield* control(req, run, runs);
+    case 'run.retry':
+      return yield* retry(runId, runs);
     case 'run.rename':
       return yield* rename(req);
     case 'run.fork':
       return yield* forkRun(view.record(runId), req.at ?? null).pipe(
-        Effect.catchIf((e) => !(e instanceof Rejected), Effect.die),
+        Effect.mapError(requestErrorOf('The conversation could not be forked')),
       );
     case 'request.decide':
       return yield* decideSurfaceRequest(req, runs);
     case 'request.preview':
-      return yield* Approvals.useSync((approvals): Outcome => ({
-        kind: 'preview',
-        preview: approvals.waiting(req.runId, req.requestId)?.preview ?? null,
-      }));
+      return yield* Approvals.use((approvals) =>
+        Effect.map(
+          approvals.waiting(req.runId, req.requestId),
+          (held): Outcome => ({
+            kind: 'preview',
+            preview: held?.preview ?? null,
+          }),
+        ),
+      );
     case 'policy.set':
       return yield* Effect.as(setPolicy(req.change), done);
   }
@@ -403,14 +495,14 @@ export class SessionRequests extends Context.Service<
     session: Context.Context<SessionServices>,
   ) {
     const process = Context.pick(
-      Database,
+      AppState,
       GlobalValues,
       FileSystem.FileSystem,
       Path.Path,
       ChildProcessSpawner,
       ToolRegistry,
       HostSkillSources,
-    )(yield* Effect.context<RunServices | Database>());
+    )(yield* Effect.context<RunServices>());
     const services = Context.merge(session, process);
     return (command: RuntimeCommand) =>
       Effect.provideContext(request(command), services);
@@ -425,11 +517,10 @@ const notWaiting = (runId: RunId, runs: RunRegistry['Service']) =>
     ? Effect.flatMap(nounOf(runId), (noun) =>
         Effect.fail(
           new Unavailable({
-            runId,
             reason: `The ${noun} is not running, so no request of it waits for an answer; a call that was waiting asks again if it runs again.`,
           }),
         ),
       )
     : Effect.fail(
-        new Unavailable({ runId, reason: 'No pending request under that id.' }),
+        new Unavailable({ reason: 'No pending request under that id.' }),
       );

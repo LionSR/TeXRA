@@ -1,9 +1,10 @@
 import '@awesome.me/webawesome/dist/components/button/button.js';
-import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
-import { Effect, type ManagedRuntime } from 'effect';
-import { html, render } from 'lit';
+import { Effect, Semaphore, type ManagedRuntime } from 'effect';
+import { html, nothing, render } from 'lit';
+import { botReviewDetails } from '@ui/copy/delegationApproval';
+import type { BotReview } from '@texra/shared/session/botReview';
 import { RpcServer, type RpcMessage } from 'effect/rpc';
 
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
@@ -38,40 +39,31 @@ export function createDesktopPromptOverlay(
   hasUnsavedChanges: (key: string) => boolean | null,
 ): DesktopPromptOverlay {
   const form = document.createElement('form');
-  form.classList.add('desktop-prompt-form');
 
   const input = document.createElement('wa-input');
-  input.classList.add('desktop-prompt-input');
   input.autocomplete = 'off';
   input.spellcheck = false;
 
-  const actions = document.createElement('div');
-  actions.classList.add('desktop-overlay-actions');
+  form.append(input);
 
+  const dialog = createOverlayDialog('desktop-prompt-overlay', 'Input');
   render(
-    html`${renderLabeledActionButton({
+    html`${form}${renderLabeledActionButton({
+      slot: 'footer',
       text: 'Cancel',
       kind: 'secondary',
       onClick: () => answer(null),
     })}${renderLabeledActionButton({
+      slot: 'footer',
       text: 'Save',
       kind: 'primary',
       // The shared button helper always renders type="button", so submit is
       // driven explicitly rather than relying on native type="submit".
       onClick: () => form.requestSubmit(),
     })}`,
-    actions,
+    dialog,
   );
-  form.append(input, actions);
-
-  const shell = createOverlayDialog({
-    appRoot,
-    prefix: 'desktop-prompt',
-    closeLabel: 'Cancel',
-    title: 'Input',
-    content: form,
-  });
-  const dialog = shell.dialog;
+  appRoot.append(dialog);
   let current: Prompt | undefined;
 
   function answer(value: string | null): void {
@@ -91,30 +83,104 @@ export function createDesktopPromptOverlay(
     event.preventDefault();
     form.requestSubmit();
   });
-  // The close button's tooltip fires its own show and hide events, which
-  // bubble here; only the dialog's own open or close answers the prompt.
-  dialog.addEventListener('wa-hide', (event) => {
-    if (event.target === dialog) answer(null);
-  });
-  dialog.addEventListener('wa-after-show', (event) => {
-    if (event.target === dialog) input.focus();
-  });
+  dialog.addEventListener('wa-hide', () => answer(null));
+  dialog.addEventListener('wa-after-show', () => input.focus());
 
   function open(message: Prompt): void {
     current?.answer(null);
     current = message;
     // The prompt is the dialog's title, so the input carries no second
     // visible label.
-    shell.titleEl.textContent = message.prompt;
+    dialog.label = message.prompt;
     input.type = message.password ? 'password' : 'text';
     input.setAttribute('aria-label', message.prompt);
     input.value = '';
-    dialog.setAttribute('aria-label', message.prompt);
     dialog.open = true;
     void input.updateComplete.then(() => {
       if (current === message) input.focus();
     });
   }
+
+  // A later tool call must never change the destination under a person's
+  // pointer. Each review owns its own dialog until Web Awesome finishes hiding it.
+  const reviews = Semaphore.makeUnsafe(1);
+  const reviewBot = (review: BotReview) =>
+    reviews.withPermit(
+      Effect.callback<boolean>((resume) => {
+        const { title, action, fields, label, text } = botReviewDetails(review);
+        const modal = createOverlayDialog('desktop-review', title);
+        const cancel = renderLabeledActionButton({
+          text: 'Cancel',
+          kind: 'secondary',
+          slot: 'footer',
+          onClick: () => {
+            modal.open = false;
+          },
+        });
+        let approved = false;
+        const confirm = renderLabeledActionButton({
+          text: action,
+          kind: 'primary',
+          slot: 'footer',
+          onClick: () => {
+            if (!modal.open || modal.inert) return;
+            approved = true;
+            modal.open = false;
+          },
+        });
+        render(
+          html`
+            <dl>
+              ${fields.map(
+                ({ label, value, id }) => html`
+                  <dt>${label}</dt>
+                  <dd>
+                    <bdi>${value}</bdi
+                    >${id ? html` <code>${id}</code>` : nothing}
+                  </dd>
+                `,
+              )}
+            </dl>
+            ${
+              text !== undefined
+                ? html` <section>
+                    <h3>${label}</h3>
+                    <div
+                      class="review-text"
+                      tabindex="0"
+                      role="region"
+                      aria-label=${label}
+                      dir="auto"
+                      .textContent=${text}
+                    ></div>
+                  </section>`
+                : nothing
+            }
+            ${cancel}${confirm}
+          `,
+          modal,
+        );
+        modal
+          .querySelector('wa-button[slot="footer"]')
+          ?.setAttribute('autofocus', '');
+        // Escape and the close button start hiding before 'open' changes.
+        // A click during that animation must not change a cancellation.
+        modal.addEventListener('wa-hide', () => {
+          modal.inert = true;
+        });
+        modal.addEventListener('wa-after-hide', () => {
+          modal.remove();
+          resume(Effect.succeed(approved));
+        });
+        appRoot.append(modal);
+        // Opening on first render skips Web Awesome's normal autofocus and
+        // focus restoration. Let it mount closed before asking it to show.
+        void modal.updateComplete.then(() => {
+          if (modal.isConnected) modal.open = true;
+        });
+        return Effect.sync(() => modal.remove());
+      }),
+    );
 
   const served = runtime.runSync(
     serveOverMessages((_main, message) =>
@@ -127,6 +193,7 @@ export function createDesktopPromptOverlay(
     RpcServer.make(DesktopPromptRpcs).pipe(
       Effect.provide(
         DesktopPromptRpcs.toLayer({
+          reviewBot,
           hasUnsavedChanges: ({ key }) =>
             Effect.sync(() => hasUnsavedChanges(key)),
           // Main stops waiting (its asker gave up) without closing the

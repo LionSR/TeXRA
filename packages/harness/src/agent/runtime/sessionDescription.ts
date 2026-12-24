@@ -10,13 +10,15 @@
 import { Context, Effect, Exit, Fiber, Option } from 'effect';
 
 import { helperCall } from '@agent/runtime/helperModel';
-import { normalizeProviderError } from '@common/errors/sdkError/providerErrorFormat';
+import { classifyAgentError } from '@common/errors/failureVerdict';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
+import type { AppState } from '@shared/config/settings';
 import type { Secrets } from '@platform/secrets';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import {
   RUN_OUTCOME,
+  runEndErrorMessage,
   type RunId,
   type RunOutcome,
   type AgentConfig,
@@ -25,9 +27,8 @@ import { SessionLog } from '@shared/session/runHistory';
 import { escapeText } from '@shared/utils/xmlEscape';
 import type { UsageLog } from '@shared/usageLog';
 import { descriptionRow } from '@shared/session/runFacts';
-import { outcomeFromCause } from './causeReading';
 import { usageAgentName } from './run/pricing';
-import type { PlanQuotas } from './modelAccess/planQuotas';
+import type { PlanQuotas } from '@model/planQuotas';
 import type { HttpClient } from 'effect/http';
 
 const CHANNEL = 'SessionDescription';
@@ -95,9 +96,8 @@ const DESCRIPTION_DEADLINE = '20 seconds';
  * interrupts it.
  *
  * Only a root run of a session that labels its runs ({@link LabelsRootRuns})
- * qualifies. A resumed run (`resumed`) is described only while it has no
- * `run.description` row, as when its process died before the helper
- * answered, so no run is described twice.
+ * qualifies, and only while it has no title: a launcher's own, or the
+ * one an earlier activation's helper wrote, so no run is described twice.
  * Uses the configured helper model, else the run's own, for a one-shot,
  * non-streaming call.
  * On success, commits the run's `run.description` row, which the session view
@@ -105,7 +105,7 @@ const DESCRIPTION_DEADLINE = '20 seconds';
  * spend counts. An answer that makes no label has no row to carry its
  * spend, and the warning says so.
  *
- * The helper model is resolved against the session's settings slots
+ * The helper model is resolved against the session's settings
  * (`SessionRoots`) and the process `Secrets` and subscription accounts read
  * from context.
  */
@@ -113,12 +113,12 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
   function* (
     runId: RunId,
     config: AgentConfig,
-    resumed: boolean,
   ): Effect.fn.Return<
     void,
     never,
     | HttpClient.HttpClient
     | UsageLog
+    | AppState
     | Secrets
     | SubscriptionAccounts
     | PlanQuotas
@@ -128,15 +128,13 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
     const instruction = getDisplayedInstruction(config);
     if (!instruction) return;
     const log = yield* SessionLog;
-    const roots = yield* SessionRoots;
+    const { config: settings } = yield* SessionRoots;
     yield* Effect.gen(function* () {
-      if (resumed) {
-        // A run already described, or one gone, keeps what it has.
-        const facts = yield* log.facts(runId);
-        if (facts === null || facts.title !== null) return;
-      }
+      // A run already described, or one gone, keeps what it has.
+      const facts = yield* log.facts(runId);
+      if (facts === null || facts.title !== null) return;
       const answered = yield* helperCall(
-        roots,
+        settings,
         {
           userPrompt: `<agent>${escapeText(config.label)}</agent>\n<instruction>${escapeText(instruction)}</instruction>`,
           systemPrompt: SYSTEM_PROMPT,
@@ -161,13 +159,7 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
           `The helper's answer for ${runId} makes no session label; its request's spend is not in the run's usage.`,
         ).pipe(withLogChannel(CHANNEL));
 
-      // The description's own row, committed awaited rather than queued behind
-      // a drain of the run's publications: this fiber runs beside the run's own
-      // (`executeAgent` forks it), so a barrier here would report — and clear —
-      // a transcript or trace rollback of the run's, which the catch below
-      // would then turn into a warning, leaving the terminal drain to write a
-      // COMPLETED row over a fact nobody hears about. A refused commit is this
-      // path's own failure and the one thing the warning is for.
+      // A refused commit fails this helper alone: the catch below warns.
       yield* log.transact([
         {
           ...descriptionRow(runId, description, 'model'),
@@ -185,32 +177,35 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
 );
 
 /**
- * `flow` with the run's description made concurrently, on a child fiber of
- * the run's, so the run's stop interrupts it as it interrupts the run. The
- * description finishes as the flow exits, before the lifecycle writes
- * `run.end`: interrupted after a stop, whose label is not worth waiting
- * for, and joined otherwise, so its row lands first. A description
- * committed after `run.end` reads as a fact of a run that has already
- * ended, and could recreate a run another host deleted.
+ * `flow` with the run's description made concurrently, which finishes
+ * before the lifecycle writes `run.end`: joined once the flow has ended, so
+ * its row lands first, and interrupted by a stop, whose label is not worth
+ * waiting for. A description committed after `run.end` reads as a fact of a
+ * run that has already ended, and could recreate a run another host deleted.
  */
 export const withSessionDescription =
-  (runId: RunId, config: AgentConfig, resumed: boolean) =>
+  (runId: RunId, config: AgentConfig) =>
   <A extends { readonly outcome: RunOutcome }, E, R>(
     flow: Effect.Effect<A, E, R>,
   ) =>
     Effect.acquireUseRelease(
-      Effect.forkChild(generateSessionDescription(runId, config, resumed)),
-      () => flow,
-      (description, exit) =>
-        (Exit.isSuccess(exit)
-          ? exit.value.outcome
-          : outcomeFromCause(exit.cause)) === RUN_OUTCOME.CANCELLED
-          ? Fiber.interrupt(description)
-          : Fiber.join(description),
+      Effect.forkChild(generateSessionDescription(runId, config)),
+      (description) =>
+        Effect.gen(function* () {
+          const exit = yield* Effect.exit(flow);
+          // Joined here, not in the release, which a stop could not cut.
+          if (
+            Exit.isFailure(exit) ||
+            exit.value.outcome !== RUN_OUTCOME.CANCELLED
+          )
+            yield* Fiber.join(description);
+          return yield* exit;
+        }),
+      Fiber.interrupt,
     );
 
 function warnFailure(cause: unknown): Effect.Effect<void> {
   return Effect.logWarning(
-    `Failed to generate session description: ${normalizeProviderError(cause).message}`,
+    `Failed to generate session description: ${runEndErrorMessage(classifyAgentError(cause))}`,
   ).pipe(withLogChannel(CHANNEL));
 }

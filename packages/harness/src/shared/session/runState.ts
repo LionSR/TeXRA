@@ -15,6 +15,8 @@ import type { Continuation } from '@texra-ai/llm';
 import {
   CommitOrdinalSchema,
   type CommitOrdinal,
+  type FailedTurn,
+  type HistoryMessage,
   type OfferedTool,
   type PositionAt,
   type SessionRow,
@@ -22,24 +24,20 @@ import {
 } from '@shared/schemas';
 import { NO_FACTS, withInput, type RunFacts } from './runFacts';
 import { type BatchCopies, ownCopy, turnRegression } from './runRows';
+import type { RowOf } from './runRowsShape';
 import {
   outOfOrder,
   type AcceptedOperation,
   type PendingResponse,
 } from './inFlight';
 import { TURN_ROW_HANDLERS } from './turnRowHandlers';
-import {
-  measureMessages,
-  type HistoryMessage,
-  type Live,
-  type RunHistoryRow,
-} from './historyTurns';
+import { measureMessages, type WithBlobs } from './historyTurns';
 
 /** The rows `RunCell.append` commits: the run history rows, and the display
  *  rows a batch commits with them (the card of a call that ended before its
  *  body started with its `tool.result`, a child's result with its boundary),
  *  which apart would be crash windows. */
-export type RunHistoryDraft = Live<
+export type RunHistoryDraft = WithBlobs<
   Extract<SessionRowDraft, { type: RunHistoryDraftType }>
 >;
 type RunHistoryDraftType =
@@ -58,19 +56,17 @@ type RunHistoryDraftType =
   | 'followup.consumed'
   | UnreadRowType;
 
-/** A run's stored rows break the order or shape its history keeps; the
- *  `reason` says how and `commit` where, when a row names one. */
+/** A run's stored rows break the order or shape its history keeps: rows
+ *  out of order, a result for no pending call, a row kind the run does not
+ *  read, or a stored turn this build cannot parse. `detail` says how and
+ *  `commit` where, when a row names one. `mismatchedDelivery` marks the
+ *  one case a writer reads: a delivering append that does not match its
+ *  response's results, the writer's own defect. */
 export class RunHistoryInconsistent extends Schema.TaggedError<RunHistoryInconsistent>()(
   'RunHistoryInconsistent',
   {
-    reason: Schema.Literals([
-      'out-of-order', // commits not strictly increasing, or a row before the row it needs
-      'orphan-settlement', // a tool.result for no pending call
-      'unknown-run-row', // an unrecognized type on the run aggregate
-      'mismatched-delivery', // a delivering append does not match its response's results
-      'unreadable-turn', // a stored turn this build of the package cannot parse
-    ]),
     detail: Schema.String,
+    mismatchedDelivery: Schema.optional(Schema.Literal(true)),
     commit: Schema.NullOr(CommitOrdinalSchema),
   },
 ) {}
@@ -102,6 +98,9 @@ export type RunState = RunFacts & {
   /** Where the loop stands ({@link LoopAt}); `null` until the opening
    *  `run.position`: no row that needs an opened run comes before it. */
   readonly at: LoopAt | null;
+  /** The failed model call the last turn ended on, from the `waiting` that
+   *  ended it until the next position. */
+  readonly failed: FailedTurn | null;
   /** The model the run is on: its newest `run.config`'s. */
   readonly modelId: string | null;
   /** The backend that config's `binding` names, as written; null before
@@ -134,11 +133,8 @@ export type RunState = RunFacts & {
   /** The address of the context its model was told; `null` until a step
    *  opens it (the first, and after a view edit). */
   readonly offeredContext: string | null;
-  /** What it pinned besides: skills listed, module addresses. */
-  readonly offeredWith: Pick<
-    RowOf<'tools.offered'>['payload'],
-    'skills' | 'modules'
-  >;
+  /** The skills its latest step listed. */
+  readonly offeredSkills: RowOf<'tools.offered'>['payload']['skills'];
   /** The run's `context.blob` rows: model-facing content by address. */
   readonly contents: Readonly<Record<string, Schema.Json>>;
 };
@@ -166,6 +162,7 @@ export type RunInputDraft = Exclude<
  *  opens from this. */
 export const freshRunState = (commit: CommitOrdinal): RunState => ({
   at: null,
+  failed: null,
   turn: 0,
   commit,
   turnStartedAt: null,
@@ -183,19 +180,19 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   ...NO_FACTS,
   overflowCompacted: false,
   offeredTools: null,
-  offeredWith: { skills: [], modules: {} },
+  offeredSkills: [],
   offeredSystem: null,
   offeredContext: null,
   contents: {},
 });
 
 /** Why a row cannot be applied; `applyRow` adds the row's commit. */
-export type RowRejection = Pick<RunHistoryInconsistent, 'reason' | 'detail'>;
+export type RowRejection = Pick<
+  RunHistoryInconsistent,
+  'detail' | 'mismatchedDelivery'
+>;
 /** A handler's result: the state after its row, or why it is rejected. */
 export type RowOutcome = Result.Result<RunState, RowRejection>;
-
-/** The row of type `K`. */
-type RowOf<K extends RunStateRowType> = Extract<RunHistoryRow, { type: K }>;
 
 /** The state a row requires: any (a fresh one if there is none yet), an
  *  existing one (the row is skipped without), or an opened run, after the
@@ -223,13 +220,14 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
   'run.position': {
     requires: 'any',
     apply: (state, row) => {
-      const { at, turn } = row.payload;
+      const { at, turn, failed = null } = row.payload;
       const problem = turnRegression(state.turn, turn);
       if (problem !== null) return outOfOrder(problem);
       return Result.succeed({
         ...state,
         at,
         turn,
+        failed,
         ...(at === 'turn.begin' && {
           answer: '',
           turnStartedAt: row.at,
@@ -339,7 +337,7 @@ const ROW_HANDLERS: { readonly [K in RunStateRowType]: RowHandler<K> } = {
       Result.succeed({
         ...state,
         offeredTools: payload.tools,
-        offeredWith: Struct.pick(payload, ['skills', 'modules']),
+        offeredSkills: payload.skills,
         offeredSystem: payload.system,
         offeredContext: payload.context,
       }),
@@ -373,7 +371,7 @@ const handlerOf = <K extends RunStateRowType>(type: K): RowHandler<K> =>
 
 /** What `row` asks of the state it applies to. */
 const requirementOf = (
-  row: Extract<RunHistoryRow, { type: RunStateRowType }>,
+  row: Extract<SessionRow, { type: RunStateRowType }>,
 ): Requirement => {
   const handler = handlerOf(row.type);
   return typeof handler.requires === 'function'
@@ -386,28 +384,22 @@ const requirementOf = (
  *  silent default: its reader selects the state's kinds. */
 function applyRow(
   current: RunState | null,
-  row: RunHistoryRow,
+  row: SessionRow,
   copies: BatchCopies,
 ): Result.Result<RunState, RunHistoryInconsistent> | null {
   const { commit } = row;
-  const inconsistent = ({ reason, detail }: RowRejection) =>
-    new RunHistoryInconsistent({ reason, detail, commit });
-  const rejected = (reason: RowRejection['reason'], detail: string) =>
-    Result.fail(inconsistent({ reason, detail }));
+  const inconsistent = (rejection: RowRejection) =>
+    new RunHistoryInconsistent({ ...rejection, commit });
+  const rejected = (detail: string) => Result.fail(inconsistent({ detail }));
   if (current !== null && commit <= current.commit)
-    return rejected(
-      'out-of-order',
-      `commit ${commit} is not above ${current.commit}`,
-    );
-  if (!isRunStateRow(row)) return rejected('unknown-run-row', row.type);
+    return rejected(`commit ${commit} is not above ${current.commit}`);
+  if (!isRunStateRow(row))
+    return rejected(`${row.type} is no row of a run's history`);
   const handler = handlerOf(row.type);
   const requires = requirementOf(row);
   if (requires === 'existing' && current === null) return null;
   if (requires === 'opened' && current?.at == null)
-    return rejected(
-      'out-of-order',
-      `${row.type} before the opening run.position`,
-    );
+    return rejected(`${row.type} before the opening run.position`);
   const state = current ?? freshRunState(commit);
   const next = handler.apply({ ...state, commit }, row, copies);
   return next === null ? null : Result.mapError(next, inconsistent);
@@ -425,10 +417,10 @@ function applyRow(
  */
 export function applyRunRows(
   state: RunState | null,
-  rows: readonly RunHistoryRow[],
+  rows: readonly SessionRow[],
 ): Result.Result<RunState | null, RunHistoryInconsistent> {
   let current = state;
-  // A row that only updates an existing state (a request, the config, an
+  // A row that only updates an existing state (the config, an
   // activation) is not a run history row; every other row is one, and
   // needs the opening run.position by the batch's end.
   let history = false;
@@ -443,7 +435,6 @@ export function applyRunRows(
   if (history && current !== null && current.at === null)
     return Result.fail(
       new RunHistoryInconsistent({
-        reason: 'out-of-order',
         detail: 'run history rows without an opening run.position',
         commit: current.commit,
       }),

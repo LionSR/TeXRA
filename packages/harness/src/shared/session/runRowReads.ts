@@ -5,6 +5,7 @@
 import {
   type RunId,
   type RunOutcome,
+  type FailedTurn,
   type RunPosition,
   type SessionRow,
   factName,
@@ -14,7 +15,14 @@ import type { RowOf, RunRows } from './runRowsShape';
 /** Keep a deleted sender in the count. Its work must not cause a report
  *  to go to the launcher or to a later run under the same id. */
 export interface AskedBy {
-  readonly since: readonly { readonly id: RunId; readonly current: boolean }[];
+  readonly since: readonly {
+    readonly id: RunId;
+    readonly current: boolean;
+    /** The other project the asking run is in, by its folder, and the run's
+     *  identity there: `current` says nothing about it. */
+    readonly project?: string;
+    readonly uid?: string;
+  }[];
   readonly firstEnd: boolean;
 }
 
@@ -35,7 +43,9 @@ export function reportRecipients(
 ): AskedBy['since'] {
   if (parent === null || (!firstEnd && since.length > 0)) return since;
   // Deleting a launcher also deletes its children.
-  const others = since.filter(({ id }) => id !== parent.id);
+  const others = since.filter(
+    ({ id, project }) => project !== undefined || id !== parent.id,
+  );
   if (firstEnd && parent.call?.awaited === true) return others;
   return [{ id: parent.id, current: true }, ...others];
 }
@@ -138,11 +148,13 @@ const isRecordRow = (
 ): row is RowOf<(typeof RECORD_ROW_TYPES)[number]> =>
   RECORD_KINDS.includes(row.type);
 
-/** Where a run stands: its loop position, and its outcome once it ended
- *  (`RunView` carries both). */
-export interface RunStanding {
+/** Where a run's rows leave its loop: its position, and its outcome once
+ *  it ended (`RunView.standing` reads both with the process's holders). */
+export interface LoopStanding {
   readonly position: RunPosition;
   readonly outcome: RunOutcome | null;
+  /** The failed model call its last turn ended on, while it waits. */
+  readonly failed?: FailedTurn;
 }
 
 /**
@@ -150,11 +162,11 @@ export interface RunStanding {
  * neither: an activation and every loop step but `waiting` put it inside a
  * turn, `waiting` between turns, and `run.end` ends it on its outcome,
  * ready for the next activation. The one statement of the rule: the session
- * view's position and outcome, the transcript boundary and the held chunk
- * text all follow it.
+ * view's standing, the transcript boundary and the held chunk text all
+ * follow it.
  */
 export function standingAfter(row: SessionRow):
-  | (RunStanding & {
+  | (LoopStanding & {
       /** An activation closes any streams and calls left by the previous owner. */
       readonly closesWindow: boolean;
     })
@@ -163,10 +175,12 @@ export function standingAfter(row: SessionRow):
     case 'run.activate':
       return { position: 'running', outcome: null, closesWindow: true };
     case 'run.position': {
-      const waiting = row.payload.at === 'waiting';
+      const { at, failed } = row.payload;
+      const waiting = at === 'waiting';
       return {
         position: waiting ? 'waiting' : 'running',
         outcome: null,
+        ...(failed && { failed }),
         closesWindow: waiting,
       };
     }

@@ -5,11 +5,10 @@
  * host's picker takes, and the launch model chosen over them.
  */
 
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import {
   hint,
-  kimiCodeServing,
   modelConfig,
   type ModelConfig,
   providerDisplayName,
@@ -25,13 +24,20 @@ import {
   type ModelVerdict,
   type RunModelCandidate,
 } from '@texra-ai/worldline/host';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   formatCompactTokenCount,
   formatCostUsd,
   isModelOptionAvailable,
   REASONING_LEVEL_LABELS,
+  type StateKey,
 } from '@texra-ai/worldline/schemas';
+
+/** Bot's own picker selection, shared by its entry points. */
+export const BOT_MODEL = Object.freeze({
+  key: 'bot.model',
+  schema: Schema.NonEmptyString,
+} satisfies StateKey<string>);
 
 /** Format per-million input and output prices for display. */
 function formatCost(
@@ -44,9 +50,8 @@ function formatCost(
 
 /**
  * Price-based "fast first response" hint: models strictly under $1/M input
- * are small, fast, cheap variants that make a reasonable first try. Pricing
- * is the one source of truth, which avoids the substring-match foot-guns of
- * earlier name-based versions (matching `gemini*`, `minimax*` by accident).
+ * are small, fast, cheap variants that make a reasonable first try. The price
+ * decides, never the name.
  * Capable mid-range models (Sonnet at $3/M) are deliberately not "fast" in
  * this latency sense.
  */
@@ -120,7 +125,7 @@ function reasoningLevelLabel(
 }
 
 /** One verdict as a picker row. */
-function optionRow(verdict: ModelVerdict): ModelOptionData {
+export function modelOptionFrom(verdict: ModelVerdict): ModelOptionData {
   const { model, availability, unavailableReason } = verdict;
   if (!('config' in verdict)) {
     return { value: model, label: model, availability, unavailableReason };
@@ -144,7 +149,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
         };
   // The row's identity stays the base model; the badge names the route.
   const routeLabel =
-    kimiCodeServing(config) === 'with-plan'
+    config.kimiSubscription === true
       ? `Via ${providerDisplayName(source)}`
       : undefined;
   // The row ships the verdict (its kind, why it cannot run, and the
@@ -154,10 +159,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
     value: model,
     label: config.label,
     provider: source,
-    context:
-      config.contextWindow === undefined
-        ? undefined
-        : formatCompactTokenCount(config.contextWindow),
+    context: formatCompactTokenCount(config.contextWindow),
     cost: formatCost(config.inputPrice, config.outputPrice),
     // The tooltip describes the model as published; the window and prices
     // are the ones it runs with on its route.
@@ -175,7 +177,7 @@ function optionRow(verdict: ModelVerdict): ModelOptionData {
 export function modelOptionsFrom(
   options: readonly ModelVerdict[],
 ): ModelOptionData[] {
-  return options.map(optionRow);
+  return options.map(modelOptionFrom);
 }
 
 /**
@@ -184,10 +186,10 @@ export function modelOptionsFrom(
  * availability verdict, which every host words itself.
  */
 export const loadModelOptions = (
-  stores: SettingsStores,
+  config: ConfigProvider,
   models?: readonly string[],
 ) =>
-  modelOptionsFor(stores).pipe(
+  modelOptionsFor(config).pipe(
     Effect.flatMap((read) =>
       models === undefined ? read.enabled : read.named(models),
     ),
@@ -208,10 +210,10 @@ export const loadModelOptions = (
  * model and none can run.
  */
 export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   candidates: readonly RunModelCandidate[],
 ) {
-  const read = yield* modelOptionsFor(stores);
+  const read = yield* modelOptionsFor(config);
   const listed = modelOptionsFrom(yield* read.enabled);
   const unlisted = [
     ...new Set(

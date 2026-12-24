@@ -1,12 +1,11 @@
 import { layer } from '@effect/vitest';
-import { assert, expect } from 'vitest';
+import { expect } from 'vitest';
 
 import { Effect, Exit, Layer, Schema, Scope } from 'effect';
 import { createSessionExitController } from '@cli/chat/tui/sessionExitController';
 import { scopeRunner } from '@cli/chat/scopeRunner';
 import { rootRunId } from '@cli/chat/tui/state/cliState';
 import { TuiSession } from '@cli/chat/tui/state/sessionRunState';
-import type { TuiTerminal } from '@cli/tui/terminalCleanup';
 import { SessionGraph } from '@test/support/testKernel';
 import { useCapturedStdio } from './fixtures/streamWriteSpy';
 import { boundTestSessionView } from './fixtures/sessionViewFixture';
@@ -25,12 +24,8 @@ const output = useCapturedStdio();
  *  unmounted, and a terminal that records whether it was released. */
 const mountedTui = () => {
   const terminal = { released: false };
-  const tuiTerminal: TuiTerminal = {
-    suspend: () => {},
-    resume: () => {},
-    release: () => {
-      terminal.released = true;
-    },
+  const releaseTerminal = () => {
+    terminal.released = true;
   };
   // cast: the exit unmounts Ink and waits for its exit; nothing else of
   // the instance is read.
@@ -38,20 +33,17 @@ const mountedTui = () => {
     unmount: () => {},
     waitUntilExit: async () => {},
   } as unknown as Parameters<typeof createSessionExitController>[0]['ink'];
-  return { terminal, tuiTerminal, ink };
+  return { terminal, releaseTerminal, ink };
 };
 
 /** The controller over the block's runtime, as the chat entry builds it. */
-const createController = (
-  session: TuiSession,
-  submitted: Effect.Effect<void> = Effect.void,
-) =>
+const createController = (session: TuiSession) =>
   Effect.gen(function* () {
     const runtime = yield* SessionGraph.runtime;
     const chatScope = yield* Effect.acquireRelease(Scope.make(), (scope) =>
       Scope.close(scope, Exit.void),
     );
-    const { terminal, tuiTerminal, ink } = mountedTui();
+    const { terminal, releaseTerminal, ink } = mountedTui();
     const controller = createSessionExitController({
       ink,
       session,
@@ -65,15 +57,14 @@ const createController = (
       // The test's scope stands in for the process's shutdown: the signal
       // holds the exit takes are released with it.
       untilShutdown: scopeRunner(runtime, yield* Scope.Scope),
-      terminal: tuiTerminal,
+      releaseTerminal,
       runtime,
       // Only an exit that leaves a waiting root leaves the process here.
       leaveProcess: () =>
         Effect.die(new Error('the exit left the process unexpectedly')),
-      submitted,
+      submitted: Effect.void,
       getApprovalPolicy: () => 'ask',
       flushArtifacts: Effect.fail(new FlushFailed({ message: 'disk full' })),
-      repaintAfterTerminalResume: () => {},
       interruptActive: () => {},
     });
     return { controller, terminal };
@@ -98,25 +89,5 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
         expect(terminal.released).toBe(true);
         expect(output.stdout).toContain('texra resume exec-graceful-flush');
       }),
-  );
-
-  it.effect('names the run a launch the exit drained reached', () =>
-    Effect.gen(function* () {
-      const session = new TuiSession();
-      const launched = session.claimLaunch();
-      assert(launched !== undefined, 'no root is in flight');
-      // The exit's drain is what lets the launch reach its run.
-      const { controller } = yield* createController(
-        session,
-        Effect.sync(() =>
-          // cast: the exit hint prints the id as held; nothing decodes it.
-          session.endLaunch(launched, { runId: 'exec-launched' as RunId }),
-        ),
-      );
-
-      yield* Effect.promise(() => controller.exit());
-
-      expect(output.stdout).toContain('texra resume exec-launched');
-    }),
   );
 });

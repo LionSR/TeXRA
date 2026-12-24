@@ -5,15 +5,19 @@
  * once the view has applied them), and
  * `applyRunRows` rebuilds the state on both paths.
  */
-import { Effect, Iterable, Result, SynchronizedRef, absurd } from 'effect';
+import { Effect, Result, Schema, SynchronizedRef } from 'effect';
 
 import {
+  ContextEditPayloadSchema,
+  ModelMessagePayloadSchema,
   type RunId,
   type SessionRow,
   type SessionRowDraft,
+  type HistoryMessage,
 } from '@shared/schemas';
 import { DatabaseAggregateClosed } from '@shared/session/database';
 import {
+  type RunBatch,
   type RunCell,
   type RunHistory,
   RunHistoryRefused,
@@ -30,16 +34,9 @@ import {
   type RunHistoryDraft,
   type RunState,
 } from '@shared/session/runState';
-import type { HistoryMessage } from '@shared/session/historyTurns';
 import type { Alongside, Append } from '@shared/session/sessionEvents';
 import type { SessionLogShape } from '@shared/session/sessionLog';
-import {
-  runHistoryRows,
-  storedDraft,
-  unpreparedHistory,
-} from './providerMessages';
-import { activationPolicy } from './runGrants';
-import { endpointViolation, type ModelOrigin } from '@texra-ai/llm';
+import { unpreparedHistory } from './providerMessages';
 
 const isResponse = (row: RunHistoryDraft): boolean =>
   row.type === 'model.message' && row.payload.kind === 'response';
@@ -81,33 +78,6 @@ function contractViolation(
     }
   }
   return null;
-}
-
-/**
- * Every place a `ModelOrigin` binding reaches a durable run history row. The
- * assertion reads these typed positions, never a recursive shape sniff, so an
- * `endpoint` key in tool output or a message body stays data, not a rejection.
- */
-function rowOrigins(row: RunHistoryDraft): readonly ModelOrigin[] {
-  if (row.type !== 'model.message') return [];
-  const p = row.payload;
-  switch (p.kind) {
-    case 'accepted':
-      return [p.origin, p.operation.origin];
-    case 'response': {
-      const continuation = p.turn.continuation ?? null;
-      return continuation === null
-        ? [p.turn.requestedOrigin]
-        : [p.turn.requestedOrigin, continuation.origin];
-    }
-    // These carry no origin: a new kind is placed here or above.
-    case 'retired':
-    case 'handed-down':
-    case 'append':
-      return [];
-    default:
-      return absurd(p);
-  }
 }
 
 /**
@@ -158,15 +128,11 @@ const inconsistent = (runId: RunId, cause: RunHistoryInconsistent) =>
     cause,
   });
 
-/** Committed history rows applied to `state`, their turns read back first. */
-const applyStored = (state: RunState | null, rows: readonly SessionRow[]) =>
-  Result.flatMap(runHistoryRows(rows), (live) => applyRunRows(state, live));
-
 /** `load`'s answer for a run's applied rows, which a resume shares. */
 const loaded = Effect.fn('RunHistory.loaded')(function* (
   run: RunId,
   applied: ReturnType<typeof applyRunRows>,
-  prepared = true,
+  prepared: boolean = true,
 ): Effect.fn.Return<RunState | null, RunHistoryRefused> {
   if (Result.isFailure(applied))
     return yield* inconsistent(run, applied.failure);
@@ -186,47 +152,64 @@ const loaded = Effect.fn('RunHistory.loaded')(function* (
 const broken = (detail: string) =>
   Effect.die(new Error(`RunCell.append contract: ${detail}`));
 
+/** The rows that carry what a provider or a binding produced. */
+const readPayload: Partial<
+  Record<
+    RunHistoryDraft['type'],
+    (payload: unknown) => Effect.Effect<unknown, Schema.SchemaError>
+  >
+> = {
+  'context.edit': Schema.decodeUnknownEffect(ContextEditPayloadSchema),
+  'model.message': Schema.decodeUnknownEffect(ModelMessagePayloadSchema),
+};
+
+/** Check the batch before writing any of it. */
+const prepare = Effect.fnUntraced(function* (
+  run: RunId,
+  rows: readonly RunHistoryDraft[],
+) {
+  const violation = contractViolation(run, rows);
+  if (violation !== null) return yield* broken(violation);
+  // The store takes a draft it cannot read as a defect. What a provider or
+  // a binding produced (an origin whose endpoint carries a credential) is a
+  // typed rejection instead.
+  for (const row of rows) {
+    const read = readPayload[row.type];
+    if (read === undefined || !('payload' in row)) continue;
+    yield* Effect.mapError(
+      read(row.payload),
+      ({ message }) =>
+        new RunHistoryRefused({
+          runId: run,
+          detail: `a ${row.type} row cannot be stored: ${message}`,
+        }),
+    );
+  }
+  return rows;
+});
+
 /** One checked batch, committed with its registration on the first write. */
 const commit = Effect.fn('RunCell.commit')(function* (
   sessionLog: Pick<SessionLogShape, 'transact'>,
   run: RunId,
   state: RunState,
-  rows: readonly RunHistoryDraft[],
+  input: RunBatch,
   registration: readonly SessionRowDraft[] | undefined,
   alongside: Alongside,
 ) {
-  const violation = contractViolation(run, rows);
-  if (violation !== null) return yield* broken(violation);
-  for (const row of rows)
-    // An endpoint reaching a run history row carries no userinfo, query
-    // string or fragment: refused loudly where the row becomes permanent.
-    for (const unsafe of rowOrigins(row).map(({ deployment }) =>
-      endpointViolation(deployment.endpoint),
-    ))
-      if (unsafe !== null)
-        return yield* new RunHistoryRefused({
-          runId: run,
-          detail: `a ${row.type} origin is not a scheme, host and path alone: ${unsafe}`,
-        });
-  // Converted before the job: a row this build cannot store is refused
-  // with its reason, nothing written.
-  const drafts = Result.all(Iterable.map(rows, storedDraft));
-  if (Result.isFailure(drafts))
-    return yield* new RunHistoryRefused({
-      reason: 'inconsistent',
-      runId: run,
-      detail: drafts.failure.detail,
-      cause: drafts.failure,
-    });
   const stray = registration?.find((row) => row.aggregateId !== run);
   if (stray !== undefined)
     return yield* broken(`a registration targets ${stray.aggregateId}`);
-  const job = Effect.fn('job')(function* (append: Append) {
+  // Keep the check outside the transaction unless the rows depend on
+  // a read that must see the same commit as the write.
+  const ready = Effect.isEffect(input)
+    ? Effect.flatMap(input, (rows) => prepare(run, rows))
+    : Effect.succeed(yield* prepare(run, input));
+  const job = Effect.fnUntraced(function* (append: Append) {
+    const rows = yield* ready;
     const beside = yield* alongside;
     const written = yield* runStateAppend(append)(
-      registration === undefined
-        ? drafts.success
-        : [...registration, ...drafts.success],
+      registration === undefined ? rows : [...registration, ...rows],
     );
     yield* append(beside);
     // `load`'s answer with the batch in, at the commits the publisher
@@ -234,11 +217,8 @@ const commit = Effect.fn('RunCell.commit')(function* (
     // apply fails the job, so nothing is written that no run could read
     // again. A delivery its results do not match is the writer's own
     // batch: a defect.
-    const batch = applyStored(state, written.filter(isRunStateRow));
-    if (
-      Result.isFailure(batch) &&
-      batch.failure.reason === 'mismatched-delivery'
-    )
+    const batch = applyRunRows(state, written.filter(isRunStateRow));
+    if (Result.isFailure(batch) && batch.failure.mismatchedDelivery)
       return yield* broken(batch.failure.detail);
     const after = yield* loaded(run, batch, false);
     if (after === null) return yield* broken('its batch left no run state');
@@ -270,11 +250,12 @@ const commit = Effect.fn('RunCell.commit')(function* (
  */
 export function makeRunHistory(
   sessionLog: Pick<SessionLogShape, 'transact' | 'rows' | 'facts'>,
-  stopping: (id: RunId) => boolean,
+  /** Whether a stop or the session's close has this run. */
+  stopping: (id: RunId) => Effect.Effect<boolean>,
 ): RunHistory['Service'] {
   const load = Effect.fn('RunHistory.load')((run: RunId, through?: number) =>
     Effect.flatMap(sessionLog.rows(run, RUN_STATE_ROW_TYPES, through), (rows) =>
-      loaded(run, applyStored(null, rows)),
+      loaded(run, applyRunRows(null, rows)),
     ),
   );
 
@@ -288,25 +269,24 @@ export function makeRunHistory(
     let state: RunState | null;
     if (opening === undefined) state = yield* load(run);
     else if ('activation' in opening) {
-      // A resume keeps the stored configuration. An activation and the
-      // grants it ends cannot change the messages already checked by load.
+      // A resume keeps the stored configuration. An activation cannot
+      // change the messages already checked by load.
       state = yield* sessionLog
         .transact((append) =>
           Effect.gen(function* () {
             // Opening can reach this transaction with interruption masked.
             // A Stop that already claimed the fiber must survive this read.
-            if (stopping(run)) return yield* Effect.interrupt;
+            if (yield* stopping(run)) return yield* Effect.interrupt;
             const before = yield* load(run);
             yield* opening.activation(before);
-            const policy = yield* activationPolicy(sessionLog, run);
-            const rows: SessionRowDraft[] = [
+            const claimed = opening.claim ? yield* opening.claim : [];
+            const written = yield* runStateAppend(append)([
               { type: 'run.activate', aggregateId: run },
-            ];
-            if (policy) rows.push(policy);
-            const written = yield* runStateAppend(append)(rows);
+              ...claimed,
+            ]);
             return yield* loaded(
               run,
-              applyStored(
+              applyRunRows(
                 before ?? freshRunState(0),
                 written.filter(isRunStateRow),
               ),

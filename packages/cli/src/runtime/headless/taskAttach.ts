@@ -18,6 +18,8 @@ import { Effect, Option, Stream } from 'effect';
 import {
   type RunOutcome,
   type TranscriptView,
+  isHeld,
+  outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { isRenderableTranscriptEntry } from '@cli/chat/tui/panes/transcriptEntries';
@@ -66,8 +68,9 @@ export const attachTask = Effect.fn('attachTask')(function* (
   let above: TranscriptRow | undefined;
   const printRows = (transcript: TranscriptView, end: number): void => {
     if (!fullTranscriptEntryLayout) return;
-    while (printed < end) {
-      const row = transcript.rows[printed++];
+    const added = transcript.rows.slice(printed, end);
+    printed += added.length;
+    for (const row of added) {
       if (!isRenderableTranscriptEntry(row)) continue;
       const layout = fullTranscriptEntryLayout(row, output.columns, above);
       above = row;
@@ -82,23 +85,20 @@ export const attachTask = Effect.fn('attachTask')(function* (
     }
   };
   const last = yield* watchTask(client, task).pipe(
-    Stream.takeUntil(
-      ({ run }) => run.outcome !== null || run.holder === 'none',
-    ),
+    Stream.takeUntil(({ run }) => !isHeld(run)),
     Stream.tap(({ transcript, inputs }) =>
       Effect.sync(() => {
         if (output.format === 'text')
           return printRows(transcript, transcript.finalRows);
         // The listing repeats a run's newest rows. Its history and tail
         // carry each row once.
-        if (output.format === 'ndjson')
-          for (const input of inputs)
-            if (
-              input._tag === 'event' &&
-              input.read !== 'listing' &&
-              input.event.aggregateId === task.runId
-            )
-              writeProgressRow(input.event);
+        for (const input of inputs)
+          if (
+            input._tag === 'event' &&
+            input.read !== 'listing' &&
+            input.event.aggregateId === task.runId
+          )
+            writeProgressRow(input.event);
       }),
     ),
     Stream.runLast,
@@ -109,7 +109,7 @@ export const attachTask = Effect.fn('attachTask')(function* (
       // The attachment ends here, even if a future activation resumes
       // an interrupted tool or a partial response.
       printRows(transcript, transcript.rows.length);
-      return run.outcome;
+      return outcomeOf(run);
     },
   });
 });

@@ -12,10 +12,11 @@ import {
   getBasename,
   ModelAvailabilityKindSchema,
 } from '@texra-ai/worldline/schemas';
-import { PlanUsageSchema } from '@texra/shared/model/subscriptionUsage';
+import { PlanUsageSchema } from '@texra-ai/worldline/schemas';
 import {
   AgentModelOptionSchema,
   ModelOptionDataSchema,
+  CliAgentSchema,
 } from '@texra/shared/pickerOptions';
 
 /** Open workspace folder offered as a run working directory. */
@@ -31,19 +32,15 @@ const WorkspaceRootOptionDataSchema = Schema.Struct({
  */
 const MissingToolSchema = Schema.Struct({
   labels: Schema.Array(Schema.String),
-  /** What TeXRA can't do without it, completing "TeXRA can't …". */
-  usedFor: Schema.String,
 });
 export type MissingTool = typeof MissingToolSchema.Type;
 
 /** How a project is named in a rail row, a chip, and the hero title. */
 const ProjectDisplaySchema = Schema.Struct({
-  /** Session identity, distinct from the folder where tasks run. */
-  key: Schema.NonEmptyString,
   name: Schema.String,
   /** Absent while the window has no open folder. */
   root: Schema.optional(Schema.NonEmptyString),
-  coordinator: Schema.optional(Schema.Literal(true)),
+  bot: Schema.optional(Schema.Literal(true)),
 });
 export type ProjectDisplay = typeof ProjectDisplaySchema.Type;
 
@@ -56,12 +53,9 @@ export function projectName(root: string): string {
 /** The display record of one open folder, produced by the host once so no
  *  renderer derives a name from a path; the no-folder session reads as the
  *  prompt to open one. */
-export function projectDisplayOf(
-  key: string,
-  root: string | undefined,
-): ProjectDisplay {
-  if (root === undefined) return { key, name: 'No project open' };
-  return { key, name: projectName(root), root };
+export function projectDisplayOf(root: string | undefined): ProjectDisplay {
+  if (root === undefined) return { name: 'No project open' };
+  return { name: projectName(root), root };
 }
 
 /**
@@ -89,7 +83,8 @@ const SetupModelSchema = Schema.Struct({
 });
 export type SetupModel = typeof SetupModelSchema.Type;
 
-/** The agents whose session history names the folders a person worked in. */
+/** The agents whose session history, or list of projects, names the folders
+ *  a person worked in. */
 const HistorySourceSchema = Schema.Literals([
   'claude-code',
   'codex',
@@ -97,20 +92,23 @@ const HistorySourceSchema = Schema.Literals([
   'kimi-code',
   'grok',
   'opencode',
+  'orca',
 ]);
 export type HistorySource = typeof HistorySourceSchema.Type;
 
-/** A folder found in another agent's session history, as the project finder
- *  lists it. */
+/** A folder found in another agent's session history or list of projects, as
+ *  the project finder lists it. */
 const FoundProjectSchema = Schema.Struct({
   path: Schema.NonEmptyString,
   name: Schema.String,
   sources: Schema.Array(HistorySourceSchema),
+  /** 0 for a project only Orca lists, which keeps no session count. */
   sessions: Schema.Int,
-  /** When its last session was, worded when the history was read
-   *  ("3 days ago"). */
-  lastActive: Schema.String,
-  /** Used recently and more than once: the page checks it to begin with. */
+  /** When its last session was, in epoch milliseconds; 0 when the history
+   *  dates none. */
+  lastActiveMs: Schema.Finite,
+  /** Used recently, and more than once or as a project in Orca: the page
+   *  checks it to begin with. */
   suggested: Schema.Boolean,
 });
 export type FoundProject = typeof FoundProjectSchema.Type;
@@ -130,6 +128,7 @@ const FoundProjectsSchema = Schema.Union([
 
 export const HostSnapshotSchema = Schema.Struct({
   project: ProjectDisplaySchema,
+  botModel: Schema.optional(Schema.NonEmptyString),
   modelOptions: Schema.Array(ModelOptionDataSchema),
   /** The quota of each subscription plan a listed model bills, for the
    *  status bar's meters; a plan nothing states the quota of is left out. */
@@ -191,6 +190,8 @@ export const HostSnapshotSchema = Schema.Struct({
      *  is derived from. */
     ready: Schema.Boolean,
   }),
+  /** The coding-agent CLIs found on this machine, as Settings lists them. */
+  cliAgents: Schema.Array(CliAgentSchema),
   /** The folders other agents' history names; null on a host whose window
    *  cannot open another folder. */
   foundProjects: Schema.NullOr(FoundProjectsSchema),
@@ -214,6 +215,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
     },
     onboarding: 'done',
     setup: { models: [], ready: false },
+    cliAgents: [],
     foundProjects: null,
   };
 }

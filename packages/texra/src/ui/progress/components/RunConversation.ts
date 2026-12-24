@@ -8,11 +8,19 @@ import { styleMap } from 'lit/directives/style-map.js';
 
 // Local imports - conversation
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type { SessionSurface } from '@ui/progress/sessionSurfaces';
+import type {
+  ConversationOrigin,
+  SessionSurface,
+} from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import { acceptsFollowUp, runNoun } from '@texra-ai/worldline/schemas';
+import { runNoticeText, runStatusLabel } from '@ui/copy/runStatus';
+import {
+  acceptsFollowUp,
+  isHeld,
+  outcomeOf,
+  runNoun,
+} from '@texra-ai/worldline/schemas';
 import { TASK_ACTIONS, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -24,7 +32,9 @@ import type {
 } from '@texra-ai/worldline/schemas';
 import type { ForkFromHere } from './UserMessage';
 import { buttonStyles, focusRingStyles } from '@ui/styles/controlStyles';
+import '@ui/liveView/LiveView';
 import { conversationContentStyles } from './ConversationContent.styles';
+import './RetryNotice';
 import './SessionComposer';
 import './RequestPanels';
 import './StageList';
@@ -43,6 +53,7 @@ export class RunConversation extends LitElement {
   /** The app mounts a conversation only for a selected run, once the
    *  first snapshot is in (`ProgressApp.render`). */
   @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) origin?: ConversationOrigin;
   @property({ attribute: false }) source?: RunView;
   @property({ attribute: false }) parent?: RunView;
   @property({ attribute: false }) requests!: readonly PendingRequest[];
@@ -57,8 +68,7 @@ export class RunConversation extends LitElement {
     const chat = !process && !run.program;
     // A program in progress has no reply line. A blocked one still
     // explains who can continue it, as a chat would.
-    const dock =
-      !process && (chat || run.holder !== 'here' || run.controlledElsewhere);
+    const dock = !process && (chat || !isHeld(run) || run.controlledElsewhere);
 
     return html`
       <div class="conversation-content">
@@ -89,6 +99,13 @@ export class RunConversation extends LitElement {
         ${
           process
             ? nothing
+            : html`<div class="conversation-column conversation-next">
+                <retry-notice .run=${run}></retry-notice>
+              </div>`
+        }
+        ${
+          process
+            ? nothing
             : html`<div class="conversation-column conversation-epilogue">
                 <usage-panel
                   .usage=${run.treeUsage}
@@ -115,12 +132,16 @@ export class RunConversation extends LitElement {
               <div class="conversation-column">
                 ${
                   chat && acceptsFollowUp(run)
-                    ? html`<session-composer
-                        .run=${run}
-                        .parent=${this.parent}
-                        .surface=${surface}
-                        .host=${host}
-                      ></session-composer>`
+                    ? keyed(
+                        `${run.id}/${run.createdAt}`,
+                        html`<session-composer
+                          .run=${run}
+                          .parent=${this.parent}
+                          .snapshots=${this.snapshots}
+                          .surface=${surface}
+                          .host=${host}
+                        ></session-composer>`,
+                      )
                     : this.renderEndedLine(run)
                 }
               </div>
@@ -153,6 +174,8 @@ export class RunConversation extends LitElement {
       ${keyed(
         `${this.run.id}/${this.run.createdAt}`,
         html`<stage-list
+          .origin=${this.origin}
+          .bot=${this.host.project.bot ? this.host.project.name : undefined}
           .run=${this.run}
           .readJobResult=${this.readJobResult}
           .snapshots=${this.snapshots}
@@ -176,8 +199,8 @@ export class RunConversation extends LitElement {
     if (run.controlledElsewhere)
       // prettier-ignore
       return html`<div class="conversation-ended" role="status">This task is ${TASK_OPEN_ELSEWHERE}. Close it there to continue here.</div>`;
-    let explanation = `${runStatus(run).word}.`;
-    if (run.holder === 'here')
+    let explanation = `${runStatusLabel(outcomeOf(run) ?? 'waiting')}.`;
+    if (isHeld(run))
       explanation = `You cannot send follow-up messages to this ${runNoun(run)}.`;
     else if (run.actions.includes('resume'))
       explanation += ' Resume to continue.';
@@ -188,8 +211,7 @@ export class RunConversation extends LitElement {
         >${runNoticeText(run) ?? explanation}</span
       >
       ${
-        // The task's one Resume (an interrupted task, a workflow from its
-        // saved outputs, a stopped background script: `runActions`).
+        // The one Resume of an interrupted conversation.
         run.actions.includes('resume')
           ? renderLabeledActionButton({
               id: 'resumeRunBtn',

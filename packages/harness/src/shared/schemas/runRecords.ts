@@ -4,8 +4,12 @@ import { Record as EffectRecord, Schema, SchemaGetter, Struct } from 'effect';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import type { ExecEnd } from '@utils/system/execUtils';
 
-import { AgentConfigSchema, type AgentConfig } from './agentConfig';
-import { ModelFailureSchema, modelFailureMessage } from './errors';
+import {
+  AgentConfigSchema,
+  MessageSourceSchema,
+  type AgentConfig,
+} from './agentConfig';
+import { ModelFailureSchema, modelFailureText } from './errors';
 import { RunOutcomeSchema } from './run';
 import { splitQualifiedName } from './skillName';
 import { TokenUsageStatsSchema } from './usage';
@@ -32,6 +36,11 @@ export const RunRecordFieldsSchema = Schema.Union([
  */
 export type RunRecord = typeof RunRecordFieldsSchema.Type;
 
+/** Enough to recognize an accepted launch without reading its conversation. */
+export const ListedMessageSourceSchema = MessageSourceSchema.mapFields(
+  Struct.pick(['service', 'deliveryId']),
+);
+
 /** What a run listing needs from a launch. A process command is already
  *  its complete record. An agent's tools, script and private instructions
  *  stay in the stored configuration. */
@@ -47,6 +56,7 @@ const ListedAgentConfigSchema = AgentConfigSchema.mapFields(
   Struct.assign({
     assignment: Schema.String,
     program: Schema.NullOr(Schema.NonEmptyString),
+    messageSource: Schema.optional(ListedMessageSourceSchema),
   }),
 );
 export const ListedConfigSchema = Schema.Union([
@@ -91,8 +101,7 @@ export function serializeFilteredConfig(record: RunRecord): string {
 /** Whether the run is a script's (`config.script`, a background script or a
  *  program): its one response is its script call. It renders no prompt and
  *  activates no skill, ends when that call does (no later turn, and its
- *  `Stop` hook runs as already active), and is no conversation to fork or
- *  start a goal from. */
+ *  `Stop` hook runs as already active), and is no conversation to fork. */
 export const runsScript = (config: Pick<AgentConfig, 'script'>): boolean =>
   config.script != null;
 
@@ -126,12 +135,6 @@ const SCRIPT_MODULE_PREFIX = 'builtIn:';
  *  qualified name. */
 export const scriptModuleSpecifier = (name: string): string =>
   `${SCRIPT_MODULE_PREFIX}${name}`;
-
-/** A {@link scriptModuleSpecifier} whose module name is letters, digits,
- *  `_` and `-`. */
-export const ScriptModuleSpecifierSchema = Schema.String.check(
-  Schema.isPattern(new RegExp(`^${SCRIPT_MODULE_PREFIX}[A-Za-z0-9_-]+$`)),
-);
 
 /** What the name of a program an agent wrote for itself begins with,
  *  before the colon (`own:<name>`, a file in its memory). No installed
@@ -233,10 +236,10 @@ const RunEndErrorSchema = Schema.Union([
 export type RunEndError = typeof RunEndErrorSchema.Type;
 
 /** A run's failure in plain words: a model failure's verdict worded
- *  ({@link modelFailureMessage}), a local one's own words. */
+ *  ({@link modelFailureText}), a local one's own words. */
 export function runEndErrorMessage(error: RunEndError): string {
   return error.kind === 'model'
-    ? modelFailureMessage(error.failure)
+    ? modelFailureText(error.failure)
     : error.message;
 }
 
@@ -313,7 +316,7 @@ export type RunEnd = typeof RunEndSchema.Type;
 /**
  * The terminal fact, written once per lifecycle as the `run.end` row: the
  * outcome, the classified error, a process run's exit and the stored
- * output. Every run's usage is its priced response rows'.
+ * output. The activation's usage is read from the rows that recorded it.
  */
 export const RunEndRowSchema = RunEndSchema.mapFields(Struct.omit(['usage']));
 

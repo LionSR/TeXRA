@@ -13,14 +13,16 @@ import {
   subscribeModelAccessChanges,
 } from '@texra-ai/worldline/host';
 import {
-  type SettingsStores,
+  type ConfigProvider,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { hasUsableSetupCredential } from '@texra/model/setupCredentialAccess';
+import { SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 
 import {
   patchSessionMeta,
+  rootRunId,
   sessionMeta,
   setTransientNotice,
 } from './state/cliState';
@@ -29,6 +31,7 @@ import {
   appendLocalNotice,
 } from './state/transcript';
 import { selectChatModel } from './commands/handlers/slashContext';
+import type { ChatSessionController } from '../chatSessionController';
 
 /**
  * No model route is usable yet: the chat opened without a credential, so the
@@ -70,25 +73,26 @@ export function makeModelConnection(
 }
 
 /**
- * Startup's check: record whether the chat opens without a usable model. A
+ * Startup's check: record whether the chat opens without a usable model, and
+ * answer the model a setup conversation starts on (null: none known). A
  * check that cannot be answered is not "no credential": the connect panel is
  * not forced on a user who may have one, the failure is said as a startup
  * notice, and the chat's model is resolved when a run asks for it.
  */
 export const checkModelConnection = Effect.fn('checkModelConnection')(
-  function* (stores: SettingsStores) {
-    const probe = yield* Effect.result(hasUsableSetupCredential(stores));
+  function* (config: ConfigProvider) {
+    const probe = yield* Effect.result(resolveSetupLaunchModel(config));
     if (probe._tag === 'Failure') {
       yield* Effect.logWarning(
         `Setup credential check failed: ${probe.failure.message}`,
       ).pipe(withLogChannel('Setup Credentials'));
       return {
-        ready: false,
+        setupModel: null,
         notice: `The model credential check failed, so no model was resolved at startup: ${probe.failure.message}`,
       };
     }
-    modelConnectionNeeded.set(!probe.success);
-    return { ready: probe.success, notice: undefined };
+    modelConnectionNeeded.set(probe.success === null);
+    return { setupModel: probe.success, notice: undefined };
   },
 );
 
@@ -99,34 +103,38 @@ export const checkModelConnection = Effect.fn('checkModelConnection')(
  * startup does, then let the waiting messages go.
  */
 export const followModelConnection = (
-  stores: SettingsStores,
+  config: ConfigProvider,
   modelSource: RunModelDecisionReason,
   connection: ModelConnection,
+  inOrder: ChatSessionController['inOrder'],
 ): Effect.Effect<void, never, ProcessServices> =>
   Stream.runForEach(Stream.unwrap(subscribeModelAccessChanges), () =>
-    connectChatModel(stores, modelSource, connection),
+    inOrder(connectChatModel(config, modelSource, connection)),
   );
 
 const connectChatModel = Effect.fn('connectChatModel')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   modelSource: RunModelDecisionReason,
   connection: ModelConnection,
 ) {
   if (!modelConnectionNeeded.get()) return;
   // A check that cannot be answered fails to the transcript report below and
   // leaves the panel state as it was.
-  const ready = yield* hasUsableSetupCredential(stores);
-  if (!ready) return;
+  const setupModel = yield* resolveSetupLaunchModel(config);
+  if (setupModel === null) return;
   modelConnectionNeeded.set(false);
   // The waiting messages go once the model is resolved, or once resolving it
   // failed or stopped: a failure is said in the transcript, and a run
   // resolves the chat's model again when it starts.
-  yield* Effect.suspend(() =>
-    selectChatModel(stores, {
-      model: sessionMeta.get().model,
+  yield* Effect.suspend(() => {
+    // A resumed setup conversation keeps the model it ran on.
+    const { chat, model } = sessionMeta.get();
+    const setup = chat.label === SETUP_AGENT_NAME && !rootRunId.get();
+    return selectChatModel(config, {
+      model: setup ? setupModel : model,
       reason: modelSource,
-    }),
-  ).pipe(
+    });
+  }).pipe(
     // A typed failure is said here; a defect goes to the reporting below, and
     // an interruption (the chat closing) goes on unreported.
     Effect.match({

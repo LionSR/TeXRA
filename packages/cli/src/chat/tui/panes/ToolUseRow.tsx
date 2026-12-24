@@ -122,7 +122,7 @@ export const ToolUseRow = memo(function ToolUseRow({
   readonly toolRow: ToolRow;
   readonly width: number;
 }): React.JSX.Element {
-  const lines = toolUseStyledLines(toolRow, { width });
+  const lines = toolUseStyledLines(toolRow, width);
   const viewport = toolDisplayViewport(lines, maxRows);
   return (
     <Box

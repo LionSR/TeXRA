@@ -1,10 +1,11 @@
 // Third-party imports
 import { useLayoutEffect } from 'react';
-import { Text, useInput, useWindowSize } from 'ink';
+import { useInput, useWindowSize } from 'ink';
 
 // Local imports - TUI layout, input, and markdown rendering
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINTS } from '@cli/tui/ui/KeyHints';
+import { LinkedText } from '@cli/tui/ui/LinkedText';
 import { FormFrame, formFrameChromeRows } from '../forms/_shared/FormFrame';
 import { renderAnsiMarkdown } from '../render/ansiMarkdown';
 
@@ -38,7 +39,7 @@ export function InfoPane(props: InfoPaneProps): React.JSX.Element | null {
   if (!fits) return null;
   return (
     <FormFrame title={props.title}>
-      <Text>{lines.join('\n')}</Text>
+      <LinkedText>{lines.join('\n')}</LinkedText>
     </FormFrame>
   );
 }

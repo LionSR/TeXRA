@@ -7,7 +7,7 @@
  * existing thread holds its claim until the whole invocation ends.
  *
  * The Codex CLI handles its own auth (~/.codex/auth.json from `codex login`,
- * OPENAI_API_KEY, config files).
+ * CODEX_API_KEY, config files).
  *
  * The cards a turn opens for its commands, file changes, MCP calls, other
  * tool attempts, subagent calls, thread and the turn itself are built here,
@@ -18,19 +18,30 @@
  */
 
 // Third-party imports
-import { Clock, Effect, Result, Schema } from 'effect';
+import {
+  Clock,
+  Effect,
+  Option,
+  Predicate,
+  Queue,
+  Ref,
+  Result,
+  Schema,
+  Stream,
+} from 'effect';
 
 // Local imports
 import {
   asToolError,
   optionalInput,
+  ToolError,
   withLogChannel,
   type AgentTrace,
   type ToolEnv,
   type ToolCardHandle,
 } from '@texra-ai/worldline/plugins';
+import { PlanQuotas } from '@texra-ai/worldline/host';
 import {
-  cacheReadSplit,
   collapseWhitespace,
   formatCompactDuration,
   getBasename,
@@ -44,18 +55,24 @@ import {
 import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 
 // Local file imports
-import { openCodexClient } from './codexImport';
-import { AgentCliEffortSchema } from './agentCliModel';
-import { CODEX_DEFAULT_MODEL, CODEX_MODELS, codexRun } from './codexConfig';
+import { findCodexBinaryPath, openCodexClient } from './codexImport';
+import { AgentCliEffortSchema, agentCliRun } from './agentCliModel';
+import {
+  CODEX_DEFAULT_MODEL,
+  CODEX_MODEL_RULE,
+  CODEX_MODELS,
+} from './codexConfig';
 import { CodexThreads } from './agentCliSessionStores';
 import {
-  agentCliCallCard,
   agentCliTool,
-  AgentCliTurnRecord,
+  agentCliTurnRecord,
+  type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
   namedThread,
+  type AgentCliAccess,
   type AgentCliTurn,
 } from './agentCliShared';
+import type { AgentMcp } from './agentMcp';
 
 // Local imports - UI copy
 import { TOOL_STATUS } from '@ui/copy/runStatus';
@@ -68,6 +85,7 @@ import type {
   McpToolCallItem,
   SandboxMode,
   Thread,
+  ThreadEvent,
   ThreadItem,
   ThreadOptions,
   ThreadStartedEvent,
@@ -89,7 +107,7 @@ const CodexInputSchema = Schema.Struct({
   ),
   effort: optionalInput(
     AgentCliEffortSchema,
-    "Reasoning effort. Overrides the model's @effort suffix. Levels unsupported by the model or installed Codex CLI fall back to the nearest supported level.",
+    "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
   ),
   thread_id: optionalInput(
     Schema.String,
@@ -136,9 +154,7 @@ function buildCodexCommandToolLog(
   const toolStatus = codexCardStatus(options.status === 'in_progress', isError);
   const command = options.command.trim();
   const exitInfo =
-    options.exit_code == null
-      ? options.status?.trim() || 'completed'
-      : `exit ${options.exit_code}`;
+    options.exit_code == null ? options.status : `exit ${options.exit_code}`;
   const output =
     options.aggregated_output.trimEnd() ||
     (toolStatus === 'in_progress' ? '' : `(${exitInfo})`);
@@ -167,25 +183,20 @@ function buildCodexFileChangeToolLog(
   const dedupedChanges: CodexFileChange[] = [];
   const seen = new Set<string>();
 
-  for (const change of item.changes) {
-    const filePath = change.path?.trim();
-    const kind = change.kind;
-    if (!filePath || !kind) continue;
-
-    const key = `${kind}\u0000${filePath}`;
+  for (const { path, kind } of item.changes) {
+    const key = `${kind}\u0000${path}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    dedupedChanges.push({ path: filePath, kind });
+    dedupedChanges.push({ path, kind });
   }
 
-  if (dedupedChanges.length === 0) {
-    return null;
-  }
+  const [change] = dedupedChanges;
+  if (!change) return null;
 
   const patchFailed = item.status === 'failed';
   const summary =
     dedupedChanges.length === 1
-      ? `${patchFailed ? 'failed ' : ''}${dedupedChanges[0].kind} ${getBasename(dedupedChanges[0].path)}`
+      ? `${patchFailed ? 'failed ' : ''}${change.kind} ${getBasename(change.path)}`
       : `${dedupedChanges.length} file changes${patchFailed ? ' failed' : ''}`;
 
   return {
@@ -195,9 +206,7 @@ function buildCodexFileChangeToolLog(
     card: {
       title: 'Codex Files',
       sections: [
-        ...(item.status
-          ? [{ kind: 'status' as const, label: 'Status:', status: item.status }]
-          : []),
+        { kind: 'status', label: 'Status:', status: item.status },
         {
           kind: 'fileList',
           label: 'Files:',
@@ -371,67 +380,68 @@ function buildCodexTurnToolLog({
  * newer and send a type the union does not name: that one is warned about
  * once per turn (`unknownTypes`) and logged as raw data.
  */
-function showCodexItem(
+const showCodexItem = Effect.fnUntraced(function* (
   item: ThreadItem,
   completed: boolean,
   turn: AgentCliTurnRecord,
   logger: AgentTrace,
   unknownTypes: Set<string>,
-): void {
+) {
   switch (item.type) {
     case 'command_execution':
-      turn.show(item.id, buildCodexCommandToolLog(item));
+      yield* turn.show(item.id, buildCodexCommandToolLog(item));
       return;
     case 'file_change': {
       const log = buildCodexFileChangeToolLog(
         item,
         completed ? 'completed' : 'in_progress',
       );
-      if (log) turn.show(item.id, log);
+      if (log) yield* turn.show(item.id, log);
       return;
     }
     case 'mcp_tool_call':
-      turn.show(item.id, buildCodexMcpToolLog(item));
+      yield* turn.show(item.id, buildCodexMcpToolLog(item));
       return;
     case 'tool_call':
-      turn.show(item.id, buildCodexToolCallLog(item, completed));
+      yield* turn.show(item.id, buildCodexToolCallLog(item, completed));
       return;
     case 'collab_tool_call':
-      turn.show(item.id, buildCodexCollabToolLog(item));
+      yield* turn.show(item.id, buildCodexCollabToolLog(item));
       return;
     case 'agent_message':
-      if (completed) turn.said(item.text);
+      if (completed) yield* turn.said(item.text);
       return;
     case 'reasoning':
-      if (completed) turn.thought(item.text);
+      if (completed) yield* turn.thought(item.text);
       return;
     case 'web_search':
       if (completed)
-        logger.info('', {
+        yield* logger.info('', {
           messageType: MESSAGE_TYPES.WEB_SEARCH,
           data: { query: item.query },
         });
       return;
     case 'error':
       if (!completed) return;
-      if (item.severity === 'warning') logger.warn(item.message);
-      else logger.error(item.message);
+      if (item.severity === 'warning') yield* logger.warn(item.message);
+      else yield* logger.error(item.message);
       return;
     case 'function_call_output':
       if (completed)
-        logger.info(`Codex received the result of ${item.name}`, {
+        yield* logger.info(`Codex received the result of ${item.name}`, {
           data: item,
         });
       return;
     case 'hook_prompt':
-      if (completed) logger.info('Codex ran a hook prompt', { data: item });
+      if (completed)
+        yield* logger.info('Codex ran a hook prompt', { data: item });
       return;
     case 'sub_agent_activity':
       if (!completed) return;
       // An interrupted subagent is a warning, not an error and not a success.
       if (item.kind === 'interrupted')
-        logger.warn('Codex subagent interrupted', { data: item });
-      else logger.info(`Codex subagent ${item.kind}`, { data: item });
+        yield* logger.warn('Codex subagent interrupted', { data: item });
+      else yield* logger.info(`Codex subagent ${item.kind}`, { data: item });
       return;
     case 'todo_list':
       // Deliberately not projected: Codex's own task list has no TeXRA
@@ -441,14 +451,15 @@ function showCodexItem(
       const unknown: { readonly type: string } = item satisfies never;
       if (!unknownTypes.has(unknown.type)) {
         unknownTypes.add(unknown.type);
-        logger.warn(
+        yield* logger.warn(
           `Codex sent an item of a type this TeXRA build does not know (${unknown.type}); it is shown as raw data.`,
         );
       }
-      if (completed) logger.info(`Codex ${unknown.type}`, { data: unknown });
+      if (completed)
+        yield* logger.info(`Codex ${unknown.type}`, { data: unknown });
     }
   }
-}
+});
 
 // The SDK requires usage on turn.completed. Only run() makes usage nullable.
 // Check the installed CLI's counts before publishing a charge.
@@ -462,111 +473,141 @@ const decodeCodexUsage = Schema.decodeUnknownResult(
   }),
 );
 
+/** What Codex says while it answers `prompt`, its child stopped when the
+ *  reader stops. The SDK starts its child when the iterator is read, so that
+ *  whole loop is one promise under one signal: aborting it again once the loop
+ *  is over can hit the child after the SDK has removed its error listener. */
+const threadEvents = (thread: Thread, prompt: string) =>
+  Stream.callback<ThreadEvent, ToolError>((queue) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        const { events } = await thread.runStreamed(prompt, { signal });
+        for await (const event of events) {
+          signal.throwIfAborted();
+          Queue.offerUnsafe(queue, event);
+        }
+      },
+      catch: asToolError,
+    }).pipe(Queue.into(queue)),
+  );
+
 const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
   thread: Thread,
   prompt: string,
   logger: AgentTrace,
 ) {
-  const clock = yield* Clock.Clock;
-  const turn = yield* AgentCliTurnRecord.make(logger, prompt);
-  let active: { card: ToolCardHandle; startedAt: number } | undefined;
-  const closeTurn = (state: 'completed' | 'failed', error?: string) => {
-    if (!active) return;
-    active.card.update(
-      buildCodexTurnToolLog({
-        state,
-        wallTimeMs: clock.currentTimeMillisUnsafe() - active.startedAt,
-        error,
-      }),
+  const turn = yield* agentCliTurnRecord(logger);
+  // The turn Codex is in, and the last one it completed.
+  const active = yield* Ref.make<
+    { readonly card: ToolCardHandle; readonly startedAt: number } | undefined
+  >(undefined);
+  const completed = yield* Ref.make<AgentCliTurn | undefined>(undefined);
+  const unknownItemTypes = new Set<string>();
+  const closeTurn = Effect.fnUntraced(function* (
+    state: 'completed' | 'failed',
+    error?: string,
+  ) {
+    const open = yield* Ref.getAndSet(active, undefined);
+    if (!open) return;
+    const wallTimeMs = (yield* Clock.currentTimeMillis) - open.startedAt;
+    yield* open.card.update(() =>
+      buildCodexTurnToolLog({ state, wallTimeMs, error }),
     );
-    active = undefined;
-  };
-  const failed = (failure: string) => {
-    closeTurn('failed', failure);
-    return turn.finish({
-      failure,
-      usage: null,
-      thread: namedThread(thread.id),
-    });
-  };
+  });
+  yield* Effect.addFinalizer(() => closeTurn('failed'));
+  const failed = (failure: string) =>
+    Effect.andThen(
+      closeTurn('failed', failure),
+      Effect.suspend(() =>
+        turn.finish({ failure, usage: null, thread: namedThread(thread.id) }),
+      ),
+    );
 
-  // The SDK starts its child when the iterator is read. Give that whole
-  // operation the interruption signal. Aborting it again on scope close
-  // can hit the child after the SDK has removed its error listener.
-  return yield* Effect.tryPromise({
-    try: async (signal) => {
-      const { events } = await thread.runStreamed(prompt, { signal });
-      signal.throwIfAborted();
-      const unknownItemTypes = new Set<string>();
-      let result: AgentCliTurn | undefined;
-      for await (const event of events) {
-        signal.throwIfAborted();
-        switch (event.type) {
-          case 'thread.started':
-            logger.openToolCard(buildCodexThreadToolLog(event));
-            break;
-          case 'turn.started':
-            if (active)
-              return failed(
-                'Codex started a new turn before finishing the previous one.',
-              );
-            result = undefined;
-            unknownItemTypes.clear();
-            active = {
-              startedAt: clock.currentTimeMillisUnsafe(),
-              card: logger.openToolCard(
-                buildCodexTurnToolLog({ state: 'in_progress' }),
-              ),
-            };
-            break;
-          case 'item.started':
-          case 'item.updated':
-          case 'item.completed':
-            showCodexItem(
-              event.item,
-              event.type === 'item.completed',
-              turn,
-              logger,
-              unknownItemTypes,
-            );
-            break;
-          case 'turn.completed': {
-            if (!active)
-              return failed('Codex completed a turn it had not started.');
-            const counts = decodeCodexUsage(event.usage);
-            if (Result.isFailure(counts))
-              return failed(
-                `Invalid Codex turn usage. ${counts.failure.message}`,
-              );
-            const usage = counts.success;
-            closeTurn('completed');
-            result = turn.finish({
-              usage: {
-                inputTokens: usage.input_tokens,
-                outputTokens: usage.output_tokens,
-                cost: 0, // The SDK reports no cost.
-                cacheWriteTokens: usage.cache_write_input_tokens,
-                reasoningTokens: usage.reasoning_output_tokens,
-                ...cacheReadSplit(
-                  usage.input_tokens,
-                  usage.cached_input_tokens ?? null,
-                ),
-              },
-              thread: namedThread(thread.id),
-            });
-            break;
-          }
-          case 'turn.failed':
-            return failed(event.error.message ?? 'Codex turn failed');
-          case 'error':
-            return failed(event.message ?? 'Codex stream error');
-        }
+  /** Show one event, answering the result of an event that ends the
+   *  invocation as a failure. */
+  const onEvent = Effect.fnUntraced(function* (event: ThreadEvent) {
+    switch (event.type) {
+      case 'thread.started':
+        yield* logger.openToolCard(buildCodexThreadToolLog(event));
+        return;
+      case 'turn.started':
+        if (yield* Ref.get(active))
+          return yield* failed(
+            'Codex started a new turn before finishing the previous one.',
+          );
+        unknownItemTypes.clear();
+        yield* Ref.set(active, {
+          startedAt: yield* Clock.currentTimeMillis,
+          card: yield* logger.openToolCard(
+            buildCodexTurnToolLog({ state: 'in_progress' }),
+          ),
+        });
+        return;
+      case 'item.started':
+      case 'item.updated':
+      case 'item.completed':
+        yield* showCodexItem(
+          event.item,
+          event.type === 'item.completed',
+          turn,
+          logger,
+          unknownItemTypes,
+        );
+        return;
+      case 'turn.completed': {
+        if (!(yield* Ref.get(active)))
+          return yield* failed('Codex completed a turn it had not started.');
+        const counts = decodeCodexUsage(event.usage);
+        if (Result.isFailure(counts))
+          return yield* failed(
+            `Invalid Codex turn usage. ${counts.failure.message}`,
+          );
+        const usage = counts.success;
+        yield* closeTurn('completed');
+        const result = yield* turn.finish({
+          usage: {
+            inputTokens: usage.input_tokens,
+            outputTokens: usage.output_tokens,
+            cost: 0, // The SDK reports no cost.
+            cacheWriteTokens: usage.cache_write_input_tokens,
+            reasoningTokens: usage.reasoning_output_tokens,
+            cachedInputTokens: usage.cached_input_tokens,
+          },
+          thread: namedThread(thread.id),
+        });
+        yield* Ref.set(completed, result);
+        return;
       }
-      signal.throwIfAborted();
-      return result ?? failed('Codex ended before completing its turn.');
-    },
-    catch: asToolError,
-  }).pipe(Effect.ensuring(Effect.sync(() => closeTurn('failed'))));
+      case 'turn.failed':
+        return yield* failed(event.error.message);
+      case 'error':
+        return yield* failed(event.message);
+    }
+  });
+
+  return yield* threadEvents(thread, prompt).pipe(
+    Stream.mapEffect(onEvent),
+    Stream.filter(Predicate.isNotUndefined),
+    Stream.runHead,
+    Effect.flatMap(
+      Effect.fnUntraced(function* (failure) {
+        if (Option.isSome(failure)) return failure.value;
+        const last = yield* Ref.get(completed);
+        return last === undefined || (yield* Ref.get(active))
+          ? yield* new ToolError('Codex ended before completing its turn.')
+          : last;
+      }),
+    ),
+    // Codex can emit thread.started before it creates a transcript. If
+    // the stream breaks, only a completed turn establishes a new ID.
+    Effect.catch((error) =>
+      Effect.flatMap(Ref.get(completed), (last) =>
+        last === undefined
+          ? Effect.fail(error)
+          : Effect.succeed({ ...last, failure: error.message }),
+      ),
+    ),
+  );
 }, Effect.scoped);
 
 // ============================================================================
@@ -577,8 +618,9 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   input: CodexInput,
   sandboxMode: SandboxMode,
   env: ToolEnv,
+  mcp: AgentMcp | undefined,
 ) {
-  const { codex, codexPath } = yield* openCodexClient();
+  const codex = yield* openCodexClient(mcp);
   const threadId = namedThread(input.thread_id);
   // Resumed threads keep their stored workspace unless the run names its
   // own working directory.
@@ -586,16 +628,13 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
     env.workingDirectory || threadId === undefined
       ? buildAgentWorkspaceOptions(env.roots.workspace, env.cwd)
       : {};
-  const run = yield* codexRun(codexPath, input);
-  if (run.note) {
-    yield* Effect.logInfo(run.note).pipe(withLogChannel(CODEX_AGENT_NAME));
-  }
+  const run = yield* agentCliRun(input, CODEX_MODEL_RULE);
   const threadOptions: ThreadOptions = {
     ...workspace,
     sandboxMode,
     // Codex cannot ask through TeXRA: the run's policy decided at launch.
     approvalPolicy: 'never',
-    model: run.slug,
+    model: run.config.id,
     ...(run.effort && { modelReasoningEffort: run.effort }),
     skipGitRepoCheck: true as const,
   };
@@ -618,48 +657,80 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
 const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   input: CodexInput,
   env: ToolEnv,
-  autoApproved: boolean,
+  { autoApproved, mcp }: AgentCliAccess,
 ) {
   // The workspace when a person approved the launch; everything when the
   // run's work is auto-approved.
   const sandboxMode: SandboxMode = autoApproved
     ? 'danger-full-access'
     : 'workspace-write';
-  const { thread, run } = yield* createCodexThread(input, sandboxMode, env);
+  const { thread, run } = yield* createCodexThread(
+    input,
+    sandboxMode,
+    env,
+    mcp,
+  );
   return {
-    modelRef: run.ref,
-    launchedLine: `Codex agent launched (model: ${run.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.note ? ` ${run.note}` : ''}`,
+    modelRef: run.config.ref,
+    launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.choice.note ? ` ${run.choice.note}` : ''}`,
     turn: (logger: AgentTrace) => runStreamedTurn(thread, input.prompt, logger),
   };
 });
 
-/** Codex as a tool and as a task's own agent. */
-export const codexCli = agentCliTool({
-  name: CODEX_AGENT_NAME,
-  description:
-    'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
-    "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
-    'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set OPENAI_API_KEY env var. ' +
-    'Requires follow-up support. The launch returns a run ID. The follow-up includes the result and thread_id. ' +
-    'Codex may take several turns to finish a goal. Pass thread_id on a later call to continue that thread with a follow-up instruction. ' +
-    'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
-  schema: CodexInputSchema,
-  // A resumed thread keeps its stored workspace: name none, not the wrong one.
-  cwd: 'unknown',
-  card: (input) =>
-    agentCliCallCard(
-      CODEX_AGENT_NAME,
-      input.prompt,
-      namedThread(input.thread_id) !== undefined,
+/** The limits of the account the CLI is signed in to, asked of the CLI
+ *  itself through the process's one Codex ask, which keeps its answer a
+ *  minute. */
+const accountQuota = Effect.gen(function* () {
+  const binary = yield* findCodexBinaryPath();
+  if (binary === undefined)
+    return { unknown: 'The Codex CLI is not installed.' };
+  return (
+    (yield* PlanQuotas.use((quotas) => quotas.codexCli(binary))) ?? {
+      unknown:
+        'The Codex CLI named no limits: it is signed out, signed in with an API key, or did not answer in time.',
+    }
+  );
+}).pipe(
+  Effect.catchTag('VendorPackageLookupFailed', (failure) =>
+    Effect.as(
+      Effect.logWarning(
+        `The Codex CLI could not be looked up for its limits: ${failure.message}`,
+      ).pipe(
+        withLogChannel(CODEX_AGENT_NAME),
+        Effect.annotateLogs({ data: failure }),
+      ),
+      {
+        unknown: `The Codex CLI could not be looked up: ${failure.message}`,
+      },
     ),
-  label: 'Codex',
-  threadLabel: 'Codex thread',
-  idField: 'thread_id',
-  store: CodexThreads,
-  resumeId: (input: CodexInput) => namedThread(input.thread_id),
-  input: ({ prompt, model, thread }) => ({ prompt, model, thread_id: thread }),
-  prepare: prepareLaunch,
-});
+  ),
+);
+
+/** Codex as a tool and as a task's own agent. */
+export const codexCli = agentCliTool(
+  {
+    name: CODEX_AGENT_NAME,
+    description:
+      'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
+      "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
+      'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set the CODEX_API_KEY env var. ' +
+      'Codex may take several turns to finish a goal. ' +
+      'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',
+    schema: CodexInputSchema,
+    label: 'Codex',
+    threadLabel: 'Codex thread',
+    idField: 'thread_id',
+    store: CodexThreads,
+    resumeId: (input: CodexInput) => namedThread(input.thread_id),
+    input: ({ prompt, model, thread }) => ({
+      prompt,
+      model,
+      thread_id: thread,
+    }),
+    prepare: prepareLaunch,
+  },
+  accountQuota,
+);
 
 /** The icons of the tool's own call and of the steps of a Codex turn it
  *  reports as calls. */

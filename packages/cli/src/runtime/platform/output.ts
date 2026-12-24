@@ -26,7 +26,8 @@ export const cliProgressWriter = CliInvocation.useSync(
 
 interface CliResult {
   readonly json: unknown;
-  readonly ndjson: CliNdjsonRecord | readonly CliNdjsonRecord[];
+  /** The lines of NDJSON output, in order. */
+  readonly ndjson: readonly CliNdjsonRecord[];
   readonly text: string;
 }
 
@@ -43,7 +44,7 @@ export function cliResult(
     ({ kind, [field]: payload }) as CliNdjsonRecord;
   return {
     json: value,
-    ndjson: Array.isArray(value) ? value.map(line) : line(value),
+    ndjson: Array.isArray(value) ? value.map(line) : [line(value)],
     text,
   };
 }
@@ -56,14 +57,14 @@ export const commandResult = (
   text: string,
 ): CliResult => ({
   json: result,
-  ndjson: { kind: 'result', result: { command, ...result } },
+  ndjson: [{ kind: 'result', result: { command, ...result } }],
   text,
 });
 
 /**
  * Single home for the `json` / `ndjson` / `text` switch every headless command
  * repeats. Pass the already-formatted value for each format; the active
- * `outputFormat` selects one. NDJSON accepts a single record or a list.
+ * `outputFormat` selects one.
  *
  * Values are eager: a one-shot command renders a single result, so formatting
  * the unused branches is negligible and keeps call sites flat.
@@ -84,14 +85,11 @@ export function writeCliResult(
     return;
   }
   if (outputFormat === 'ndjson') {
-    const records = Array.isArray(result.ndjson)
-      ? result.ndjson
-      : [result.ndjson];
-    for (const record of records) writeNdjsonStdout(record);
+    for (const record of result.ndjson) writeNdjsonStdout(record);
     return;
   }
   // Skip the write for empty text so list commands print nothing (not a bare
-  // newline) when there are no rows — matching the pre-helper per-row loops.
+  // newline) when there are no rows.
   if (!result.text) return;
   writeTextStdout(result.text);
 }
@@ -100,7 +98,7 @@ export function writeCliResult(
  * {@link emitCliResult}, with the **text** branch (only) routed through
  * `$PAGER` when stdout is an interactive TTY and the context is not headless —
  * for list commands that can exceed a screen. It is a strict no-op on non-TTY
- * or headless contexts (`--print`, `--no-input`, piped / `--output-format
+ * or headless contexts (`--print`, piped / `--output-format
  * json|ndjson`), so scriptable byte output is unchanged. JSON/NDJSON are never
  * paged.
  */

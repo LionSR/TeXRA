@@ -6,9 +6,7 @@ export function monacoPresentationOptions(
 ): editor.IEditorOptions {
   const styles = getComputedStyle(target);
   const fontSize =
-    Number.parseFloat(styles.getPropertyValue('--wa-editor-font-size')) ||
-    Number.parseFloat(styles.getPropertyValue('--font-size-reading')) ||
-    14;
+    Number.parseFloat(styles.getPropertyValue('--wa-editor-font-size')) || 13;
   return {
     fontSize,
     fontFamily: styles.getPropertyValue('--wa-font-family-mono'),

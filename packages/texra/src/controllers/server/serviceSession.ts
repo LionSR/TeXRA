@@ -1,15 +1,16 @@
 /**
  * A window's session held by the background service: the `Session` a
- * window drives when its runs run in `texra serve`. Starts, resumes and
+ * window drives when its runs run in `texra service run`. Starts, resumes and
  * requests are procedures of the service, so this window writes nothing to
  * the run history; the view it reads run state from is the service's
  * listing applied here, and a watch is the service's feed, read back as the
  * view inputs it carries.
  */
 import {
-  runViewOf,
+  selectedRunOf,
   RUN_RECORDS,
   Rejected,
+  type OutcomeSchema,
   type RunView,
   type SessionListing,
   type TranscriptView,
@@ -22,8 +23,6 @@ import {
   Option,
   Predicate,
   RcMap,
-  Result,
-  Schema,
   type Scope,
   Stream,
   Record as Records,
@@ -41,16 +40,10 @@ import {
   type RunReference,
   type Session,
   type SessionHistory,
+  type StartInput,
   type WorkspaceRoots,
 } from '@texra-ai/worldline';
-import {
-  type ITool,
-  StateReadFailed,
-  StateWriteFailed,
-  type StateStore,
-  logFailure,
-  withLogChannel,
-} from '@texra-ai/worldline/plugins';
+import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   writeFileIfUnchanged,
   type WriteProjectFile,
@@ -138,129 +131,6 @@ export const serviceFileWrite =
       ),
     );
 
-/** How many times a change to project state keys is tried again while
- *  another writer moves one between its read and its write. */
-const STATE_CHANGE_ATTEMPTS = 8;
-
-/**
- * The project's state store (`roots.workspaceState`) as the service holds
- * it: a window in service mode opens no project store of its own. A change
- * is a compare-and-set of its keys in the service, tried again while another
- * writer moves one between the read and the write.
- */
-export const serviceProjectState = (
-  link: ServiceLink,
-  workspace: string,
-): StateStore => {
-  const call = <A, E>(
-    failed: (message: string, cause: Error) => E,
-    use: (
-      client: ServiceClient,
-    ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
-  ): Effect.Effect<A, E> =>
-    callService(link, failed, (client) =>
-      use(client).pipe(
-        Effect.catchTag('TaskFailed', (error) =>
-          Effect.fail(failed(error.message, error)),
-        ),
-      ),
-    );
-  const read = (keys: readonly string[]) =>
-    call(
-      (message, cause) =>
-        new StateReadFailed({ key: keys.join(', '), message, cause }),
-      (client) =>
-        Effect.map(client['state.get']({ workspace, keys }), (stored) =>
-          Object.fromEntries(keys.map((key) => [key, stored[key]?.value])),
-        ),
-    );
-  /** `values` as the wire carries them: each JSON, or absent. Anything else
-   *  is refused here, as the local store refuses it. */
-  const stored = (values: Readonly<Record<string, unknown>>) =>
-    Effect.forEach(Object.entries(values), ([key, value]) => {
-      const parsed = Schema.decodeUnknownResult(Schema.optional(Schema.Json))(
-        value,
-      );
-      return Result.isSuccess(parsed)
-        ? Effect.succeed([key, { value: parsed.success }] as const)
-        : Effect.fail(
-            new StateWriteFailed({
-              key,
-              message: `State key ${key} was given a value that is not JSON`,
-              cause: parsed.failure,
-            }),
-          );
-    }).pipe(Effect.map((entries) => Object.fromEntries(entries)));
-  const set = Effect.fn('set')(function* (
-    next: Readonly<Record<string, unknown>>,
-    ifCurrent: Readonly<Record<string, unknown>> | null,
-  ) {
-    const nextStored = yield* stored(next);
-    const currentStored = ifCurrent === null ? null : yield* stored(ifCurrent);
-    return yield* call(
-      (message, cause) =>
-        new StateWriteFailed({
-          key: Object.keys(next).join(', '),
-          message,
-          cause,
-        }),
-      (client) =>
-        client['state.set']({
-          workspace,
-          next: nextStored,
-          ifCurrent: currentStored,
-        }),
-    );
-  });
-  return {
-    get: (key) => Effect.map(read([key]), (values) => values[key]),
-    update: (key, value) => Effect.asVoid(set({ [key]: value }, null)),
-    modify: (keys, change) => {
-      const named = keys.join(', ');
-      return Effect.gen(function* () {
-        const current = yield* read(keys).pipe(
-          Effect.mapError(
-            (error) =>
-              new StateWriteFailed({
-                key: named,
-                message: error.message,
-                cause: error,
-              }),
-          ),
-        );
-        // cast: `read` answers one entry for each of `keys`.
-        const result = change(
-          current as Readonly<Record<(typeof keys)[number], unknown>>,
-        );
-        if (Result.isFailure(result)) return yield* Effect.fail(result.failure);
-        if (result.success.length === 1) return Option.some(result.success[0]);
-        // None: another writer moved a key between the read and the write.
-        return (yield* set(result.success[1], current))
-          ? Option.some(result.success[0])
-          : Option.none();
-      }).pipe(
-        Effect.repeat({
-          times: STATE_CHANGE_ATTEMPTS - 1,
-          until: Option.isSome,
-        }),
-        Effect.flatMap(
-          Option.match({
-            onSome: Effect.succeed,
-            onNone: () =>
-              Effect.fail(
-                new StateWriteFailed({
-                  key: named,
-                  message: `"${named}" kept changing in the TeXRA service while this window wrote it; try again.`,
-                  cause: undefined,
-                }),
-              ),
-          }),
-        ),
-      );
-    },
-  };
-};
-
 /** A failure of a call to the service, as a run's own. */
 const runFailure = (message: string) => new RunFailure({ message });
 
@@ -299,6 +169,8 @@ export function serviceHistory(
           client['records.readMessages']({ workspace, run, query }),
         ),
     },
+    readMedia: (media) =>
+      read((client) => client['session.readMedia']({ workspace, media })),
     listRuns: (query = {}) =>
       read((client) => client['session.listRuns']({ workspace, query })),
     deleteRuns: (target) =>
@@ -457,7 +329,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         ),
       );
     });
-  // Only the session's own watch governs Run.result. A slow or closed
+  // Only the session's own watch confirms a start or result. A slow or closed
   // window can have a separate watch at a different cursor.
   const watching = yield* SubscriptionRef.make<
     | ({ client: ServiceClient | null } & (
@@ -530,16 +402,39 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       Stream.runHead,
       Effect.map(Option.getOrThrow),
     );
-  const request: Session['request'] = (runtimeRequest) =>
-    callService(
-      link,
-      (reason) => new Rejected({ reason }),
-      (client) => requestOnService(client, workspace, runtimeRequest),
+  // An answer and the listing arrive independently. A window sees what it
+  // started or sent, even when the answer wins that race.
+  const applied = (at: TaskStarted['activation'], historyId: string) => {
+    const current = view.current();
+    if (current.historyId === historyId && current.cursor >= at)
+      return Effect.void;
+    return Effect.raceFirst(
+      watchStopped(historyId),
+      view.applied(at, historyId),
     );
+  };
+  const request: Session['request'] = (runtimeRequest) =>
+    Effect.suspend(() => {
+      const { historyId } = view.current();
+      return callService(
+        link,
+        (reason) => new Rejected({ reason }),
+        (client) => requestOnService(client, workspace, runtimeRequest),
+      ).pipe(
+        // The service took the request, whatever becomes of the watch.
+        Effect.tap((outcome: typeof OutcomeSchema.Type) =>
+          historyId && 'cursor' in outcome
+            ? Effect.ignore(applied(outcome.cursor, historyId))
+            : Effect.void,
+        ),
+      );
+    });
   /** The service names one activation. A later resume has its own result. */
   const runOf = Effect.fn('runOf')(function* (
     started: TaskStarted,
-  ): Effect.fn.Return<RunHandle> {
+  ): Effect.fn.Return<RunHandle, RunFailure> {
+    const { historyId } = started;
+    yield* applied(started.activation, historyId);
     // Keep the received end across interruptions. A later reader can
     // wait on a recovered watch even if an earlier watch failed.
     const answer = yield* Effect.cached(
@@ -550,18 +445,9 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       activation: started.activation,
       result: answer.pipe(
         Effect.flatMap(Fiber.join),
-        Effect.flatMap(({ at, ...end }) => {
-          const current = view.current();
-          if (current.historyId === started.historyId && current.cursor >= at)
-            return Effect.succeed(end);
-          return Effect.as(
-            Effect.raceFirst(
-              watchStopped(started.historyId),
-              view.applied(at, started.historyId),
-            ),
-            end,
-          );
-        }),
+        Effect.flatMap(({ at, ...end }) =>
+          Effect.as(applied(at, historyId), end),
+        ),
       ),
     };
   });
@@ -569,13 +455,12 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
    *  runs its own, so a run continued with them would wait on a tool no
    *  one serves. */
   const windowTools = (
-    tools: readonly ITool[] | undefined,
+    tools: StartInput['runTools'],
   ): ToolsRefused | undefined =>
     tools === undefined || tools.length === 0
       ? undefined
       : new ToolsRefused({
-          tools: tools.map((tool) => tool.definition.name),
-          message: "The TeXRA service cannot run a window's own tools.",
+          message: `The TeXRA service cannot run a window's own tools: ${tools.map((tool) => tool.definition.name).join(', ')}`,
         });
   return {
     ...serviceHistory(link, workspace),
@@ -668,13 +553,10 @@ export function watchTask(
     sessionViews,
     Stream.mapEffect(({ view, inputs }) => {
       const { listing } = view;
-      const run = runViewOf(listing, runId);
+      const run = selectedRunOf(view, task);
       // A single batch can remove the task and reuse its id. Check the
       // complete read before exposing even the raw terminal output.
-      if (
-        view.historyId !== task.historyId ||
-        run?.createdAt !== task.createdAt
-      )
+      if (!run)
         return Effect.fail(
           new ServiceUnavailable({
             reason: 'The task is no longer in its project.',

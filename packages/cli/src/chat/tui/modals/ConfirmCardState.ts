@@ -38,22 +38,21 @@ interface ConfirmCardHint extends KeyHint {
 
 /** One key of a card's keymap: its hint and what pressing it answers.
  *  `'feedback'` opens the rejection note instead of deciding. */
-export interface ConfirmCardKeyRow extends ConfirmCardHint {
+interface ConfirmCardKeyRow extends ConfirmCardHint {
   readonly decision: RunDecision | 'feedback';
 }
 
-export interface ConfirmCardHintOptions<
-  Extra extends ConfirmCardHint = ConfirmCardHint,
-> {
+export interface ConfirmCardHintOptions {
   /** The request kind answered: what `y`, `n` and Esc send is its row of
-   *  `REQUEST_ACTIONS`. A kind that declines with a note opens the note on
-   *  `n`; one that stops the task stops it at once. Its words are the
-   *  kind's on every host (`@ui/copy/requestCards`). */
+   *  `REQUEST_ACTIONS`, `n` with the note the agent reads. Its words are
+   *  the kind's on every host (`@ui/copy/requestCards`). */
   readonly kind: ConfirmCardKind;
   /** The run grant the `a` row turns on (`offeredGrant`); none where the
    *  request offers none. */
   readonly grant?: ApprovalBypassKind | null;
-  readonly extraActions?: readonly Extra[];
+  /** No agent asked (`/plugins`), so `n` declines at once: nobody would
+   *  read a note. */
+  readonly noNote?: boolean;
 }
 
 interface ConfirmCardHintWidthOptions extends ConfirmCardHintOptions {
@@ -85,14 +84,11 @@ export function confirmCardPulsedTitle(nowMs: number, title: string): string {
  * The card's keymap in hint order, one row per letter key. Esc is not a row:
  * it always declines, and `confirmCardKeyHints` appends its hint last.
  */
-export function confirmCardKeyRows<
-  Extra extends ConfirmCardHint = ConfirmCardKeyRow,
->({
+export function confirmCardKeyRows({
   kind,
   grant,
-  extraActions = [],
-}: ConfirmCardHintOptions<Extra>): (ConfirmCardKeyRow | Extra)[] {
-  const feedback = takesNote(kind);
+  noNote,
+}: ConfirmCardHintOptions): ConfirmCardKeyRow[] {
   const decline = declineAction(kind);
   return [
     {
@@ -102,9 +98,9 @@ export function confirmCardKeyRows<
     },
     {
       key: 'n',
-      action: feedback ? `${decline} & note` : decline,
+      action: noNote ? decline : `${decline} & note`,
       compact: decline,
-      decision: feedback ? 'feedback' : declineDecision(kind),
+      decision: noNote ? declineDecision(kind) : 'feedback',
     },
     ...(grant == null
       ? []
@@ -118,13 +114,7 @@ export function confirmCardKeyRows<
             decision: { action: APPROVE_SESSION_ACTION },
           } as const,
         ]),
-    ...extraActions,
   ];
-}
-
-/** Whether `kind` declines with a note the agent reads. */
-function takesNote(kind: ConfirmCardKind): boolean {
-  return REQUEST_ACTIONS[kind].n === 'reject';
 }
 
 /** The decline's word as a key hint reads it. */
@@ -172,13 +162,8 @@ export function confirmCardKeyHintsForWidth(
   const candidates: readonly KeyHint[][] = [
     fullHints,
     compactHints,
-    // The one extra key a narrow card keeps: a card's own first action (its
-    // narrowest grant, as the plan card's commands-only goal), else `a`.
-    compactHints.filter(
-      (hint) =>
-        isCoreApprovalHint(hint) ||
-        hint.key === (options.extraActions?.[0]?.key ?? 'a'),
-    ),
+    // The one extra key a narrow card keeps: its run grant.
+    compactHints.filter((hint) => isCoreApprovalHint(hint) || hint.key === 'a'),
     compactHints.filter(isCoreApprovalHint),
   ];
   return firstFittingCandidate({

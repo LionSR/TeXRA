@@ -6,13 +6,14 @@ import type { ToolCard } from './toolCard';
 export interface ToolDefinition {
   /** Name of the tool or function */
   readonly name: string;
-  /** Optional description for the model */
-  readonly description?: string;
-  /** Parameter schema (JSON Schema format) */
+  /** What the tool does, as the model reads it */
+  readonly description: string;
+  /** An MCP server's tool's input, as JSON Schema the server lists; every
+   *  other tool has a {@link schema}. */
   readonly parameters?: { readonly [key: string]: unknown };
   /**
-   * The tool's input schema, from which the provider converters derive JSON
-   * Schema per request.
+   * The tool's input schema (`defineTool`'s), from which the provider
+   * converters derive JSON Schema per request.
    */
   readonly schema?: Schema.Codec<unknown, unknown>;
   /**

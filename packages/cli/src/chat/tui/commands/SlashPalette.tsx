@@ -167,7 +167,6 @@ export function SlashPalette(
 
   return (
     <BorderedPanel
-      borderStyle="single"
       color={COLOR_HINT}
       footer={
         <KeyHints

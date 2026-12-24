@@ -16,14 +16,13 @@
 // Effect of its own and the clipboard tools stay one wrapped foreign edge.
 
 import { platform as osPlatform } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 import { Effect, FileSystem, type Path, Result, Schema, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as CommandLine from 'effect/process/CommandLine';
 
-import { sessionFsLayer } from '@texra-ai/worldline/host';
-import { meansAbsent, executeCommand } from '@texra-ai/worldline/node';
+import { meansAbsent, executeOutsideProject } from '@texra-ai/worldline/node';
 import { hostFailed } from '@texra/controllers/session/hostCallFailure';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { generatePastedImageName } from '@texra/shared/utils/pastedImageName';
@@ -85,10 +84,7 @@ function readWrittenPng(
   HostFailed,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
-  return executeCommand([...command], {
-    cwd: dirname(outFile),
-    quiet: true,
-  }).pipe(
+  return executeOutsideProject([...command], { quiet: true }).pipe(
     Effect.flatMap((result) =>
       result.success && !result.stdout.includes('NO_IMAGE')
         ? readPngFileWithinLimit(outFile)
@@ -262,9 +258,10 @@ export function attachClipboardImage(
       );
     }
 
-    const path = yield* Effect.provide(
-      savePastedImageBuffer(read, generatePastedImageName('png')),
-      sessionFsLayer(roots),
+    const path = yield* savePastedImageBuffer(
+      roots,
+      read,
+      generatePastedImageName('png'),
     );
     return { ok: true as const, path };
   }).pipe(Effect.scoped);

@@ -1,11 +1,9 @@
 // Shared "work in progress" row for async transient states (list-form data
 // fetches, /login status loading). Animated off the shared 1 Hz ticker
-// (useLiveNowMs) — the same clock the status bar uses for active-run liveness
-// — instead of an autonomous per-component interval. Replaces `@inkjs/ui`'s
-// `<Spinner>`, whose own ~80ms `setInterval` (driven by `cli-spinners`) runs
-// completely outside the shared clock: the exact per-component-interval
-// anti-pattern the shared clock exists to avoid.
+// (useLiveNowMs), the same clock the status bar uses for active-run liveness,
+// instead of an interval per component.
 
+import { Array as Arr } from 'effect';
 import { Box, Text } from 'ink';
 
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
@@ -24,7 +22,7 @@ export function loadingFrameAt(
   nowMs: number,
   frames: readonly string[] = LOADING_FRAMES,
 ): string {
-  return frames[Math.floor(nowMs / 1000) % frames.length];
+  return Arr.getUnsafe(frames, Math.floor(nowMs / 1000) % frames.length);
 }
 
 interface LoadingIndicatorProps {

@@ -1,73 +1,33 @@
 import { macChord } from '@texra/shared/commands/catalog';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 
-/**
- * Pure string transformations for keyboard accelerators. The catalog stores
- * keybindings using VS Code-style tokens (`cmd`, `ctrl`, `alt`, `shift`,
- * etc.); these helpers translate those tokens into the Electron and
- * display formats the desktop shell needs without pulling in any
- * host-specific dependencies. Keeping the logic here lets future hosts
- * (CLI palette, web) share the same normalization rules.
- */
-
-export function toElectronAccelerator(
+/** A catalog keybinding as `platform` presses it, in the catalog's own
+ *  tokens (`cmd+shift+k`). */
+export function platformChord(
   keybinding: string,
   platform: OsPlatform,
 ): string {
-  const chord = platform === 'darwin' ? macChord(keybinding) : keybinding;
-  return chord.split('+').map(toElectronAcceleratorPart).join('+');
+  return platform === 'darwin' ? macChord(keybinding) : keybinding;
 }
 
+// Each modifier's [mac symbol, label elsewhere].
+const MODIFIER_LABELS: Record<string, readonly [mac: string, nonMac: string]> =
+  {
+    cmd: ['⌘', 'Cmd'],
+    ctrl: ['⌃', 'Ctrl'],
+    alt: ['⌥', 'Alt'],
+    option: ['⌥', 'Alt'],
+    shift: ['⇧', 'Shift'],
+  };
+
+/** A {@link platformChord} as a menu shows it: `⌘K`, `Ctrl+K`. */
 export function formatDesktopAccelerator(
-  accelerator: string | undefined,
+  chord: string | undefined,
   platform: OsPlatform,
 ): string | undefined {
-  if (!accelerator) return undefined;
   const isMac = platform === 'darwin';
-  const parts = accelerator
-    .split('+')
-    .map((part) => toDisplayAcceleratorPart(part, platform));
-  return parts.join(isMac ? '' : '+');
-}
-
-const ELECTRON_ACCELERATOR_PARTS: Record<string, string> = {
-  cmd: 'Command',
-  ctrl: 'Control',
-  option: 'Option',
-  alt: 'Alt',
-  shift: 'Shift',
-  enter: 'Enter',
-  escape: 'Escape',
-  space: 'Space',
-  tab: 'Tab',
-};
-
-function toElectronAcceleratorPart(part: string): string {
-  const normalized = part.trim().toLowerCase();
-  const mapped = ELECTRON_ACCELERATOR_PARTS[normalized];
-  if (mapped) return mapped;
-  return normalized.length === 1 || /^f\d{1,2}$/.test(normalized)
-    ? normalized.toUpperCase()
-    : normalized;
-}
-
-// Each entry maps a token to its [mac symbol, non-mac label] display forms.
-const DISPLAY_ACCELERATOR_PARTS: Record<
-  string,
-  readonly [mac: string, nonMac: string]
-> = {
-  cmd: ['⌘', 'Cmd'],
-  command: ['⌘', 'Cmd'],
-  ctrl: ['⌃', 'Ctrl'],
-  control: ['⌃', 'Ctrl'],
-  alt: ['⌥', 'Alt'],
-  option: ['⌥', 'Alt'],
-  shift: ['⇧', 'Shift'],
-};
-
-function toDisplayAcceleratorPart(part: string, platform: OsPlatform): string {
-  const trimmed = part.trim();
-  const mapped = DISPLAY_ACCELERATOR_PARTS[trimmed.toLowerCase()];
-  if (mapped) return platform === 'darwin' ? mapped[0] : mapped[1];
-  return trimmed.length === 1 ? trimmed.toUpperCase() : trimmed;
+  return chord
+    ?.split('+')
+    .map((key) => MODIFIER_LABELS[key]?.[isMac ? 0 : 1] ?? key.toUpperCase())
+    .join(isMac ? '' : '+');
 }

@@ -30,11 +30,17 @@ import {
   scriptStages,
   type ScriptStageView,
   type TimelineEntry,
+  type MessageSender,
   type TranscriptRow,
+  type UserRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type { SessionSurface } from '@ui/progress/sessionSurfaces';
+import type {
+  ConversationOrigin,
+  SessionSurface,
+} from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
+import { senderRun } from '@ui/copy/messageSender';
 import { stageStatus, TOOL_STATUS } from '@ui/copy/runStatus';
 import { scriptStageSummary } from '@ui/copy/scriptStage';
 import {
@@ -63,7 +69,11 @@ import {
   fileLinkTarget,
 } from '../formatters/htmlBuilders';
 import { renderOpenDiff } from '../formatters/logFormatters/toolFormatters/toolSections';
-import { formatReceivedMessageTemplate } from '../formatters/logFormatters/messageFormatters';
+import {
+  formatMessageBetween,
+  formatReceivedMessage,
+  type MessageRuns,
+} from '../formatters/logFormatters/messageFormatters';
 
 // Local imports - progress view styles
 import { logStyles } from '../styles/logStyles';
@@ -192,6 +202,8 @@ class StageList extends SignalWatcher(LitElement) {
   @property({ attribute: false })
   readJobResult?: SessionSurface['readJobResult'];
   @property({ attribute: false }) run!: RunView;
+  @property({ attribute: false }) origin?: ConversationOrigin;
+  @property({ attribute: false }) bot?: string;
   @property({ attribute: false }) snapshots!: Signal.State<SessionView | null>;
   @property({ attribute: false }) controls!: Surface['runs'];
   @property({ attribute: false }) tools!: HostSnapshot['tools'];
@@ -200,6 +212,7 @@ class StageList extends SignalWatcher(LitElement) {
     rows: [],
     stages: [],
     finalRows: 0,
+    suggested: [],
   };
   private listing!: SessionListing;
   private scriptInputs?: symbol;
@@ -282,7 +295,7 @@ class StageList extends SignalWatcher(LitElement) {
     return true;
   }
 
-  /** Show the recent entries first. Slotted script calls have an exact
+  /** Show the recent entries first. Script calls have an exact
    *  limit. Lists in transcript order drop their oldest rows in batches. */
   private window<T>(
     entries: readonly T[],
@@ -348,64 +361,95 @@ class StageList extends SignalWatcher(LitElement) {
    * a fresh copy of the same record.
    */
   private renderLogEntry(row: TranscriptRow) {
-    const read = this.readJobResult;
-    if (row.kind === 'user' && row.sender?.kind === 'run') {
-      const { sender } = row;
-      const job = runViewOf(this.listing, sender.runId);
-      if (!job || job.createdAt !== sender.createdAt)
-        return guard([row, false], () =>
-          formatReceivedMessageTemplate(row, sender),
-        );
-      if (read && job.identity.kind !== 'agent') {
-        const { id, createdAt, identity } = job;
-        // A script may also send instructions to an agent it starts.
-        // Only a delivery to its parent can open the result.
-        const delivered =
-          job.parentId === this.run.id &&
-          job.outcome !== null &&
-          (row.scriptDelivery || identity.kind === 'process');
-        const preview = delivered && !job.resultPreview && job.latestLine;
-        const historyId =
-          delivered && job.resultPreview
-            ? this.snapshots.get()?.historyId
-            : undefined;
-        return guard([row, read, historyId, preview], () =>
-          formatReceivedMessageTemplate(
-            row,
-            sender,
-            historyId
-              ? () => {
-                  const result = read({ runId: id, historyId, createdAt });
-                  return html`<pre>${watch(result)}</pre>`;
-                }
-              : preview && !row.text.full.includes(preview)
-                ? () => html`<pre>${preview}</pre>`
-                : undefined,
-          ),
-        );
-      }
-      const historyId = this.snapshots.get()?.historyId;
-      return guard([row, historyId], () =>
-        formatReceivedMessageTemplate(
-          row,
-          sender,
-          historyId
-            ? {
-                kind: 'select',
-                runId: job.id,
-                target: { historyId, createdAt: job.createdAt },
-              }
-            : undefined,
-        ),
-      );
-    }
+    if (row.kind === 'user' && row.sender?.kind === 'run')
+      return this.renderReceivedMessage(row, row.sender);
+    // A script's send is a row under its script, and keeps its card there.
+    const sent = isScriptCall(row) ? undefined : this.renderSentMessage(row);
+    if (sent) return sent;
     if (
       (row.kind === 'tool' && row.model.status === 'in_progress') ||
       ((row.kind === 'assistant' || row.kind === 'thinking') && row.streaming)
     ) {
       return guard([row], () => openRow(this, row));
     }
-    return guard([row], () => formatLogEntry(row, this.tools));
+    const origin = row.kind === 'user' ? this.origin : undefined;
+    return guard([row, origin], () => formatLogEntry(row, this.tools, origin));
+  }
+
+  /** A message another run sent this one. It links to its sender while that
+   *  still exists, and a finished job's opens to the job's result. */
+  private renderReceivedMessage(row: UserRow, sender: MessageSender) {
+    const text = row.text.full;
+    const from = senderRun(this.listing, sender);
+    const historyId = this.snapshots.get()?.historyId;
+    const read = this.readJobResult;
+    if (from && read && from.identity.kind !== 'agent') {
+      // A script may also send instructions to an agent it starts.
+      // Only a delivery to its parent can open the result.
+      const { id: runId, createdAt, resultPreview, latestLine } = from;
+      const delivered =
+        from.parentId === this.run.id &&
+        from.standing.kind === 'ended' &&
+        (row.scriptDelivery || from.identity.kind === 'process');
+      const stored = delivered && resultPreview ? historyId : undefined;
+      const preview = delivered && !resultPreview && latestLine;
+      let result: (() => TemplateResult) | undefined;
+      if (stored)
+        result = () => {
+          const lines = read({ runId, historyId: stored, createdAt });
+          return html`<pre>${watch(lines)}</pre>`;
+        };
+      else if (preview && !text.includes(preview))
+        result = () => html`<pre>${preview}</pre>`;
+      return guard([row, read, stored, preview], () =>
+        formatReceivedMessage(text, sender, result),
+      );
+    }
+    return from && historyId
+      ? this.renderMessageBetween(row, text, {
+          from,
+          to: this.run,
+          opens: 'from',
+          historyId,
+        })
+      : guard([row], () => formatReceivedMessage(text, sender));
+  }
+
+  /** A message this run sent, reading as it does where it arrived; undefined
+   *  for any other row, and for a message that went nowhere or to a run since
+   *  removed, which has only its tool card. */
+  private renderSentMessage(row: TranscriptRow) {
+    if (
+      row.kind !== 'tool' ||
+      row.model.sent === undefined ||
+      row.model.status !== 'completed'
+    )
+      return undefined;
+    const { to: id, text } = row.model.sent;
+    const to = runViewOf(this.listing, id);
+    const historyId = this.snapshots.get()?.historyId;
+    return to && historyId
+      ? this.renderMessageBetween(row, text, {
+          from: this.run,
+          to,
+          opens: 'to',
+          historyId,
+        })
+      : undefined;
+  }
+
+  /** Painted again only when the row changes or either run is renamed. */
+  private renderMessageBetween(
+    row: TranscriptRow,
+    text: string,
+    runs: Omit<MessageRuns, 'bot'>,
+  ) {
+    const { from, to, historyId } = runs;
+    const { bot } = this;
+    return guard(
+      [row, historyId, from.label, from.title, to.label, to.title, bot],
+      () => formatMessageBetween(row.id, text, { ...runs, bot }),
+    );
   }
 
   /** One item of the layout; the key names its kind, since a script's
@@ -451,8 +495,7 @@ class StageList extends SignalWatcher(LitElement) {
   ): TemplateResult {
     const key = `${GROUP_KEY[group.kind]}:${group.id}`;
     const open = this.disclosures?.get(key) === true;
-    const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.run.id, key);
+    const onToggle = this.toggle(key);
     let summary: TemplateResult;
     let body: () => TemplateResult;
     switch (group.kind) {
@@ -512,9 +555,11 @@ class StageList extends SignalWatcher(LitElement) {
     return this.controls.get(this.run.id)?.disclosures;
   }
 
-  /** Whether a stage is expanded; a stage with no entry is. */
-  private isExpanded(stageId: string): boolean {
-    return this.disclosures?.get(stageId) !== false;
+  /** The listener for both `wa-show` and `wa-hide` of the disclosure `key`:
+   *  `dispatchDisclosureToggle` reads the direction from the event. */
+  private toggle(key: string) {
+    return (event: Event) =>
+      dispatchDisclosureToggle(this, event, this.run.id, key);
   }
 
   /** A section's header: its status, title, start and duration. */
@@ -555,8 +600,9 @@ class StageList extends SignalWatcher(LitElement) {
     `;
   }
 
-  /** Calls with a destination open it. The rest expand their tool cards
-   *  in place, including desktop scripts and commands without a request. */
+  /** The stage's calls stay behind a collapsed disclosure, except that the
+   *  messages it sent other agents stay in view. Once shown, each call is a
+   *  one-line row from the shared model; calls with a destination open it. */
   private renderStageBody(
     node: StageEntry,
     script: ScriptStageView,
@@ -577,34 +623,59 @@ class StageList extends SignalWatcher(LitElement) {
       (row) => isScriptCall(row) && !linkedCalls.has(row.id),
     );
     const { visible, reveal } = this.window(cardRows, scope, 'call');
+    // On first expansion renderLogEntry starts following the call's live
+    // output, which can change without a new stage or a new summary.
+    const bodies = new Map<string, () => TemplateResult>();
+    for (const row of visible)
+      bodies.set(row.id, () => html`${this.renderLogEntry(row)}`);
     let sections = script.sections;
     if (visible.length < cardRows.length) {
-      const slots = new Set(visible.map((row) => row.id));
       sections = sections.flatMap(({ title, calls }) => {
         const shown = calls.filter(
-          (call) => linkedCalls.has(call.id) || slots.has(call.id),
+          (call) => linkedCalls.has(call.id) || bodies.has(call.id),
         );
         return shown.length ? [{ title, calls: shown }] : [];
       });
     }
-    return html`${reveal}<script-stage
-        .summary=${scriptStageSummary(script)}
-        .sections=${sections}
-        .linkedCalls=${linkedCalls}
-        .controls=${this.controls}
-        >${repeat(
-          visible,
-          (row) => row.id,
-          (row) =>
-            html`<div slot=${row.id} class="script-call">
-              ${this.renderLogEntry(row)}
-            </div>`,
-        )}</script-stage
-      >${repeat(
-        node.rows.filter((row) => !isScriptCall(row)),
+    const expanded = this.disclosures?.get(node.stage.id) === true;
+    const onToggle = this.toggle(node.stage.id);
+    return html`
+      <wa-details
+        appearance="plain"
+        icon-placement="end"
+        class="banner-details activity-row"
+        ?open=${expanded}
+        @wa-show=${onToggle}
+        @wa-hide=${onToggle}
+      >
+        <div slot="summary" class="details-summary">
+          <span class="label"
+            >${script.calls.length}
+            ${pluralize(script.calls.length, 'call')}</span
+          >
+        </div>
+        ${
+          expanded
+            ? html`${reveal}<script-stage
+                  .summary=${scriptStageSummary(script)}
+                  .sections=${sections}
+                  .bodies=${bodies}
+                  .controls=${this.controls}
+                ></script-stage>`
+            : nothing
+        }
+      </wa-details>
+      ${repeat(
+        node.rows.filter(
+          (row) => !isScriptCall(row) || row.model.sent !== undefined,
+        ),
         (row) => row.id,
-        (row) => this.renderLogEntry(row),
-      )}`;
+        (row) =>
+          isScriptCall(row)
+            ? this.renderSentMessage(row)
+            : this.renderLogEntry(row),
+      )}
+    `;
   }
 
   /** Render a stage: a script stage as a plain container, its script-stage
@@ -621,19 +692,17 @@ class StageList extends SignalWatcher(LitElement) {
 
     if (script)
       return html`
-        <div class="stage stage-script">
+        <div class="stage">
           <div class="stage-content">${this.renderStageBody(node, script)}</div>
         </div>
       `;
-    // Collapsed sections contribute zero DOM nodes for their content.
-    const expanded = this.isExpanded(stage.id);
-    // wa-show and wa-hide both: `dispatchDisclosureToggle` owns the bubble guard
-    // and reads the direction from the event type.
-    const onToggle = (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.run.id, stage.id);
+    // A section starts open. Collapsed, its content is not in the DOM.
+    const expanded = this.disclosures?.get(stage.id) !== false;
+    const onToggle = this.toggle(stage.id);
 
     return html`
       <wa-details
+        appearance="plain"
         class="stage"
         ?open=${expanded}
         @wa-show=${onToggle}

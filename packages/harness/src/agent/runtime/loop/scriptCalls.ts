@@ -5,7 +5,7 @@
  * script whose body started never runs again (a resume ends it as outcome
  * unknown), so none of them has rows before the guest issues it.
  */
-import { Context, Deferred, Effect, Exit, Fiber, FiberMap } from 'effect';
+import { Context, Deferred, Effect, Exit, Fiber, FiberMap, Ref } from 'effect';
 
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import type {
@@ -51,18 +51,19 @@ export const openScript = Effect.fn('toolUse.scriptDoor')(function* (
   const fork = yield* FiberMap.makeRuntime<AgentRunServices, string>();
 
   // What the script's calls share while it runs (`ScriptScope.shared`).
-  let sharedValues = Context.empty();
-  const shared = <A, E, R>(
+  const values = yield* Ref.make(Context.empty());
+  const shared = Effect.fnUntraced(function* <A, E, R>(
     key: Context.Key<unknown, Deferred.Deferred<A, E>>,
     make: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, E, R> =>
-    Effect.suspend(() => {
-      const existing = Context.getOrUndefined(sharedValues, key);
-      if (existing !== undefined) return Deferred.await(existing);
-      const made = Deferred.makeUnsafe<A, E>();
-      sharedValues = Context.add(sharedValues, key, made);
-      return make.pipe(Effect.onExit((exit) => Deferred.done(made, exit)));
+  ) {
+    const own = yield* Deferred.make<A, E>();
+    const value = yield* Ref.modify(values, (held) => {
+      const first = Context.getOrUndefined(held, key);
+      return first ? [first, held] : [own, Context.add(held, key, own)];
     });
+    if (value === own) yield* Deferred.into(make, own);
+    return yield* Deferred.await(value);
+  });
   const scope: ScriptScope = {
     ...source,
     callId: fact.callId,
@@ -118,8 +119,12 @@ export const openScript = Effect.fn('toolUse.scriptDoor')(function* (
   return {
     catalog: [...step.registry.values()]
       .filter(({ offer }) => offer.name !== fact.toolName)
-      .map(({ definition, offer, tool }) => ({
-        definition,
+      .map(({ declaration, offer, tool }) => ({
+        // As the step declared it: a tool may describe itself per step.
+        definition: {
+          ...tool.definition,
+          description: declaration.description,
+        },
         plugin: offer.plugin,
         ...(tool.scriptGlobal !== undefined && {
           positional: tool.scriptGlobal.positional,

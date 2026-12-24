@@ -11,14 +11,14 @@ import {
 } from '../shared/hostBridgeChannels.js';
 
 interface DesktopHostBridgeOptions {
-  /** A `desktop:*` or settings-view command from the renderer. */
+  /** A `desktop:*` command from the renderer. */
   onCommand(message: unknown): void;
   /** A message from the renderer's session transport. */
   onSession(message: unknown): void;
 }
 
 export interface DesktopHostBridge {
-  /** A `desktop:*` or settings-view command push. */
+  /** A `desktop:*` command push. */
   postToRenderer(message: DesktopPush): void;
   postSession(message: SessionWire): void;
 }

@@ -22,6 +22,18 @@ describe('TeXRA approval policy', () => {
     },
   );
 
+  // A PreToolUse hook's `allow` answers the prompt, so a run that cannot
+  // present one still runs the call.
+  it('allows an operation a hook allowed on a host that cannot prompt', () => {
+    expect(
+      decideApproval({
+        policy: 'ask',
+        canPresent: false,
+        ask: { kind: 'operation', granted: false, hook: 'allow' },
+      }),
+    ).toBe('allow');
+  });
+
   it.each([
     [
       { policy: 'yolo', canPresent: true },

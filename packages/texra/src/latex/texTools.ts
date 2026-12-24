@@ -5,18 +5,14 @@ import * as path from 'node:path';
 import { Effect, FileSystem } from 'effect';
 
 // Local imports
-import {
-  WorkspaceFs,
-  Settings,
-  type SettingsStores,
-} from '@texra-ai/worldline/plugins';
+import type { WorkspaceRoots } from '@texra-ai/worldline';
+import { Settings } from '@texra-ai/worldline/plugins';
 import { envVar } from '@texra-ai/llm';
 import { statIfPresent } from '@texra-ai/worldline/node';
 import {
   splitContentLines,
   type FileLocation,
 } from '@texra-ai/worldline/schemas';
-import { SUPPORTED_LATEX_COMPILERS } from '@texra/shared/constants/latexToolchain';
 import { runTool, type ToolMissing } from '@texra/utils/system/toolChecks';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
@@ -33,8 +29,6 @@ const LOG_TAIL_LINES = 200;
  *  type is the check. */
 interface LaTeXCompileOptions {
   readonly outputDirectory?: string;
-  /** The engine to drive: latexmk unless named. */
-  readonly compiler?: (typeof SUPPORTED_LATEX_COMPILERS)[number];
 }
 
 /**
@@ -170,15 +164,12 @@ type CompileLatex2PdfResult =
  * Compile a LaTeX file to PDF.
  *
  * The compiler runs in the session's workspace root and, when
- * `texra.latex.includeWorkspaceInTexinputs` is on, searches it: the root is
- * the {@link WorkspaceFs} in context, and the two LaTeX settings come from
- * `stores`, that same session's setting slots held as data, so a compile
- * never reads whichever roots the calling fiber happens to carry. The build
+ * `texra.latex.includeWorkspaceInTexinputs` is on, searches it. The build
  * directory and the engine log are absolute paths (run storage, a build
  * folder, an external file) and go through the process `FileSystem`.
  *
  * @param latexLocation FileLocation for the LaTeX file
- * @param stores The session's setting slots
+ * @param roots The session's workspace root and settings
  * @param options Compilation options; its lines take the caller's log channel
  * @returns `{ ok: true, pdfPath } | { ok: false, logTail }` -- `pdfPath` is the
  * absolute path of a non-empty PDF where the engine writes (an earlier
@@ -189,16 +180,16 @@ type CompileLatex2PdfResult =
  */
 export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   latexLocation: FileLocation,
-  stores: SettingsStores,
+  roots: Pick<WorkspaceRoots, 'workspace' | 'config'>,
   options: LaTeXCompileOptions = {},
 ): Effect.fn.Return<
   CompileLatex2PdfResult,
   ToolMissing,
-  FileSystem.FileSystem | WorkspaceFs | ChildProcessSpawner
+  FileSystem.FileSystem | ChildProcessSpawner
 > {
-  const { outputDirectory, compiler = 'latexmk' } = options;
+  const { outputDirectory } = options;
   const fs = yield* FileSystem.FileSystem;
-  const workspaceRoot = (yield* WorkspaceFs).root;
+  const workspaceRoot = roots.workspace;
   const latexFile = latexLocation.absolutePath;
   const outDir = outputDirectory ?? path.dirname(latexFile);
   // Both engine outputs are named after the source with the source's own
@@ -228,12 +219,12 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     // `\input{figures/…}` and its bibliography.
     const documentDir = path.dirname(latexFile);
 
-    const tikzInputDirectory = yield* Settings.get(
-      stores,
+    const tikzInputDirectory = Settings.get(
+      roots.config,
       TIKZ_INPUT_DIRECTORY_SETTING,
     );
-    const includeWorkspace = yield* Settings.get(
-      stores,
+    const includeWorkspace = Settings.get(
+      roots.config,
       INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING,
     );
     const env = yield* latexInputEnv(
@@ -278,18 +269,13 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     // A missing latexmk falls back to pdflatex; a missing pdflatex is the
     // caller's `ToolMissing`. A run that did not succeed is answered by the
     // engine's log, even when latexmk's `-f` left a PDF behind.
-    const ran = yield* (
-      compiler === 'latexmk'
-        ? runEngine('latexmk', latexmkArgs).pipe(
-            Effect.catchTag('ToolMissing', () =>
-              Effect.logWarning(
-                'latexmk not found, falling back to single-pass pdflatex: ' +
-                  'bibliography, cross-references, and index may be incomplete',
-              ).pipe(Effect.andThen(pdflatex)),
-            ),
-          )
-        : pdflatex
-    ).pipe(
+    const ran = yield* runEngine('latexmk', latexmkArgs).pipe(
+      Effect.catchTag('ToolMissing', () =>
+        Effect.logWarning(
+          'latexmk not found, falling back to single-pass pdflatex: ' +
+            'bibliography, cross-references, and index may be incomplete',
+        ).pipe(Effect.andThen(pdflatex)),
+      ),
       Effect.as(true),
       Effect.catchTag('ToolRunFailed', () => Effect.succeed(false)),
     );
@@ -315,9 +301,6 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   });
 
   return yield* compile.pipe(
-    Effect.catchTags({
-      PlatformError: (error) => failed(error.message),
-      StateReadFailed: (error) => failed(error.message),
-    }),
+    Effect.catchTag('PlatformError', (error) => failed(error.message)),
   );
 });

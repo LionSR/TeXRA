@@ -40,14 +40,17 @@ import {
   PlanQuotas,
   subscribeAppSignal,
   subscribeModelAccessChanges,
+  ToolAvailability,
   workspaceEnvironmentLayer,
 } from '@texra-ai/worldline/host';
 import {
   logFailure,
   AppState,
+  Settings,
   ToolCatalog,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
+import { providerDisplayName } from '@texra-ai/llm';
 import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
@@ -59,18 +62,16 @@ import {
 } from '@texra/shared/session/hostSnapshot';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { TexraPlugin } from '@texra/tools/registry';
-import { planUsageOf } from '@texra/controllers/modelAccess/subscriptionUsage/subscriptionUsage';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import {
   listedTargetType,
   workspaceFiles,
 } from '@texra/common/files/workspaceFileListing';
-import { getProviderDisplayName } from '@texra/model/providerPresentation';
 import {
   readSetupModels,
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
-import { modelOptionsFrom } from '@texra/model/modelOptions';
+import { BOT_MODEL, modelOptionsFrom } from '@texra/model/modelOptions';
 import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import {
@@ -79,6 +80,7 @@ import {
   readOnboardingFlags,
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
+import { detectedAgentClis } from '@texra/controllers/settingsView/pluginRows';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
 import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
 import {
@@ -141,7 +143,7 @@ interface HostSnapshotSourceOptions {
    * and its folder's name). Its project folder (`workspace`) is where
    * the launcher's input files are read from and whose `.env` the
    * credential check reads; `undefined` for a session with no folder open,
-   * which is never a repository. Its setting slots answer the model
+   * which is never a repository. Its settings answer the model
    * catalog's availability read (the routing switches and the two "prefer
    * my subscription" preferences), so a host with several open projects in
    * one process answers for the project this source belongs to.
@@ -176,6 +178,7 @@ interface Inputs {
    *  finished, so the shell never paints an empty model list. */
   readonly loaded: boolean;
   readonly agents: HostSnapshot['agents'];
+  readonly botModel?: string;
   readonly modelOptions: HostSnapshot['modelOptions'];
   readonly planUsage: HostSnapshot['planUsage'];
   readonly workspaceRoots: HostSnapshot['workspaceRoots'];
@@ -190,6 +193,7 @@ interface Inputs {
    *  them (`ready`, whether a usable credential exists); undefined until a
    *  check answers. */
   readonly setup: HostSnapshot['setup'] | undefined;
+  readonly cliAgents: HostSnapshot['cliAgents'];
   readonly foundProjects: HostSnapshot['foundProjects'];
   /** The user's onboarding flags; undefined until a read answers, which is
    *  not "never skipped, no run yet". */
@@ -208,11 +212,12 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const { roots, where } = options;
     const root = roots.workspace;
     const appState = yield* AppState;
-    const project = options.project ?? projectDisplayOf(roots.storage, root);
+    const project = options.project ?? projectDisplayOf(root);
     const catalog = yield* ToolCatalog;
-    const listed = (yield* ToolRegistry).entries;
     // Past calls keep their icons even when their plugins are off.
-    const plugins: readonly TexraPlugin[] = [...listed.values()];
+    const plugins: readonly TexraPlugin[] = [
+      ...(yield* ToolRegistry).entries.values(),
+    ];
     const tools: HostSnapshot['tools'] = {
       icons: Object.fromEntries(
         plugins.flatMap((plugin) => Object.entries(plugin.icons ?? {})),
@@ -236,6 +241,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           : null,
       dismissed: new Set(),
       setup: undefined,
+      cliAgents: [],
       foundProjects: options.projects === undefined ? null : { status: 'idle' },
       flags: undefined,
     });
@@ -272,14 +278,25 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
      *  a new array, which is not a change. */
     const write = (patch: Partial<Inputs>) =>
       SubscriptionRef.updateSome(inputs, (current) =>
-        Object.entries(patch).some(
-          // cast: `Object.entries` widens keys to string; `patch` is a
-          // `Partial<Inputs>`, so each key is one of `Inputs`.
-          ([key, value]) => !Equal.equals(current[key as keyof Inputs], value),
+        Struct.keys(patch).some(
+          (key) => !Equal.equals(current[key], patch[key]),
         )
           ? Option.some({ ...current, ...patch })
           : Option.none(),
       );
+
+    // The session holds its folder's probe results; the CLIs follow them and
+    // the plugin switches.
+    const { results } = yield* ToolAvailability;
+    yield* Stream.merge(SubscriptionRef.changes(results), catalog.enabled).pipe(
+      Stream.runForEach(() =>
+        SubscriptionRef.get(results).pipe(
+          Effect.flatMap((held) => detectedAgentClis(held.get(root) ?? [])),
+          Effect.flatMap((cliAgents) => write({ cliAgents })),
+        ),
+      ),
+      Effect.forkScoped,
+    );
 
     /**
      * One producer: its read, then its write. Two reads of one producer in
@@ -326,10 +343,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         const quotas = yield* PlanQuotas;
         const planUsage = yield* Effect.forEach(
           plans,
-          (plan) =>
-            Effect.map(quotas.read(plan, roots), (quota) =>
-              planUsageOf(plan, quota),
-            ),
+          (plan) => quotas.read(plan, roots.config),
           { concurrency: 'unbounded' },
         );
         yield* write({
@@ -349,26 +363,22 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     const loadModels = yield* producer(
       'the models',
       Effect.gen(function* () {
-        const read = yield* modelOptionsFor(roots);
+        const read = yield* modelOptionsFor(roots.config);
         const setup = Effect.gen(function* () {
           const models = yield* readSetupModels(read);
           const launchModel = yield* setupLaunchModelOf(models);
           // A provider with no key is one of the page's ways to add a model,
           // not a row.
-          const shown = yield* Effect.forEach(
-            models.filter(
-              ({ option }) => option.availability !== 'missing-key',
-            ),
-            ({ provider, option }) =>
-              Effect.map(getProviderDisplayName(roots, provider), (label) => ({
-                provider,
-                label,
-                availability: option.availability,
-                ...(option.usageRoute !== undefined && {
-                  usageRoute: option.usageRoute,
-                }),
-              })),
-          );
+          const shown = models
+            .filter(({ option }) => option.availability !== 'missing-key')
+            .map(({ provider, option }) => ({
+              provider,
+              label: providerDisplayName(provider),
+              availability: option.availability,
+              ...(option.usageRoute !== undefined && {
+                usageRoute: option.usageRoute,
+              }),
+            }));
           return { setup: { models: shown, ready: launchModel !== null } };
         });
         // Keep the last good value of either field if only the other read
@@ -439,6 +449,20 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       Sink.head(),
     );
     yield* follow(flagChanges, loadFlags);
+    if (project.bot) {
+      const loadChoice = yield* producer(
+        'the Bot model',
+        Effect.flatMap(Settings.stored(appState, BOT_MODEL), (botModel) =>
+          write({ botModel }),
+        ),
+      );
+      const [, changes] = yield* Stream.peel(
+        appState.changes([BOT_MODEL.key]),
+        Sink.head(),
+      );
+      yield* follow(changes, loadChoice);
+      yield* loadChoice;
+    }
     const [, pickerChanges] = yield* Stream.peel(
       modelPickerChanges('enabled', 'reasoning'),
       Sink.head(),
@@ -549,6 +573,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       project,
       tools,
       agents: s.agents,
+      botModel: s.botModel,
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
       workspaceRoots: s.workspaceRoots,
@@ -580,6 +605,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               ...s.flags,
             }),
       setup: s.setup ?? uncheckedSetup,
+      cliAgents: s.cliAgents,
       foundProjects: s.foundProjects,
     });
 
@@ -691,15 +717,10 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
             const listModels = codingAgent(agent.name)?.listModels;
             if (!listModels) return yield* unavailable;
             // A switch can reach the store before this window sees it.
-            const off =
-              listed.get(agent.plugin)?.toggle === undefined
-                ? Effect.succeed(false)
-                : catalog.disabled.pipe(
-                    Effect.map((ids) => ids.has(agent.plugin)),
-                    Effect.mapError((cause) =>
-                      hostFailed('agentModels', cause),
-                    ),
-                  );
+            const off = catalog.disabled.pipe(
+              Effect.map((ids) => ids.has(agent.plugin)),
+              Effect.mapError((cause) => hostFailed('agentModels', cause)),
+            );
             if (yield* off) return yield* unavailable;
             const result = yield* Effect.match(listModels, {
               onSuccess: (models) => ({ models }),
@@ -724,7 +745,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           case 'refreshUsage':
             // A person's refresh drops the kept quotas, so each read asks.
             if (request.force)
-              yield* PlanQuotas.use((quotas) => quotas.invalidate());
+              yield* PlanQuotas.use((quotas) => quotas.invalidate);
             return yield* loadUsage;
           case 'dismissBanner':
             return yield* SubscriptionRef.updateSome(inputs, (s) =>

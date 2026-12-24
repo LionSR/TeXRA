@@ -8,36 +8,50 @@ import { Effect } from 'effect';
 import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { AntigravitySessions } from './agentCliSessionStores';
 import {
+  ANTIGRAVITY_DEFAULT_MODEL,
   ANTIGRAVITY_ICONS,
+  antigravityModelOptions,
   antigravityCli,
+  AntigravityQuota,
   findAntigravityBinary,
 } from './antigravity';
-import type { TexraPlugin } from '../registry';
+import {
+  installCommandLines,
+  preferredInstallCommand,
+  type InstallCommands,
+} from './availabilityProbes';
+import { antigravityAccountLine } from './cliAccounts';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
-const INSTALL = 'curl -fsSL https://antigravity.google/cli/install.sh | bash';
-const INSTALL_WINDOWS =
-  'powershell -c "irm https://antigravity.google/cli/install.ps1 | iex"';
+const INSTALL: InstallCommands = {
+  default: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+  win32: 'powershell -c "irm https://antigravity.google/cli/install.ps1 | iex"',
+};
 
-export const antigravity: TexraPlugin = texraPlugin({
-  ...definePlugin<never, AntigravitySessions>({
+export const antigravity = texraPlugin({
+  defaultModel: ANTIGRAVITY_DEFAULT_MODEL,
+  listModels: antigravityModelOptions(),
+  ...definePlugin<AntigravityQuota, AntigravitySessions>({
     ...antigravityCli.plugin,
     id: 'antigravity',
-    availability: {
-      check: () =>
-        Effect.map(findAntigravityBinary, (binary) => ({
-          available: binary !== undefined,
-          statusDetail:
-            binary === undefined
-              ? `Antigravity CLI (\`agy\`) not found. Install with: ${INSTALL}`
-              : `Antigravity CLI ready. Binary: ${binary}`,
-        })),
-    },
+    // What the CLI last said of its account's quota, kept while the plugin
+    // is on.
+    processLayer: AntigravityQuota.layer,
+    availability: Effect.gen(function* () {
+      const binary = yield* findAntigravityBinary;
+      if (binary === undefined)
+        return {
+          available: false,
+          statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${yield* preferredInstallCommand(INSTALL)}`,
+        };
+      const account = yield* antigravityAccountLine(binary);
+      return { available: true, statusDetail: account };
+    }),
   }),
   icons: ANTIGRAVITY_ICONS,
   terminalOutput: [antigravityCli.tool.definition.name],
   dashboard: {
-    name: 'Google Antigravity CLI',
+    name: 'Antigravity',
     description:
       'Google Antigravity agent runtime, driven over the Agent Client Protocol. Runs on your own Google sign-in.',
     setup: {
@@ -46,16 +60,14 @@ export const antigravity: TexraPlugin = texraPlugin({
           kind: 'guide',
           text:
             'Install the Antigravity CLI:\n\n' +
-            `  ${INSTALL}  (macOS, Linux)\n` +
-            `  ${INSTALL_WINDOWS}  (Windows)\n\n` +
+            `${installCommandLines(INSTALL)}\n\n` +
             'Then run `agy` once and sign in with your Google account.',
         },
-        { kind: 'install', command: INSTALL },
+        { kind: 'install', commands: INSTALL },
         { kind: 'auth', command: 'agy' },
         { kind: 'url', url: 'https://antigravity.google' },
       ],
       configNotes: 'Requires the `agy` binary on the search path.',
-      authNote: 'Uses your Google sign-in in the Antigravity CLI',
     },
   },
 });

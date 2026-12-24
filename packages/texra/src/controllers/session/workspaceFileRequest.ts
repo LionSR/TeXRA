@@ -6,15 +6,23 @@
  * can, so the editor's paths are confined to the workspace before touching
  * disk. A picture is the exception (`readImage`).
  *
- * The workspace's rooted view (`WorkspaceFs`) refuses a path that leaves the
- * root lexically; the real paths of the root and the target then keep a
- * symlink inside the project from leading outside it. The I/O goes to the
- * process `FileSystem` on those canonical paths, which a symlinked root
- * places outside the lexical root the view would accept.
+ * A path that leaves the root as it is spelled is refused before it is looked
+ * up, so the answer never says whether such a file exists. The real paths of
+ * the root and the target then keep a symlink inside the project from leading
+ * outside it, and the I/O goes to those real paths.
  */
 
 // Node imports
-import { basename, dirname, extname, isAbsolute, join } from 'node:path';
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from 'node:path';
 
 // Third-party imports
 import { Effect, FileSystem, type Path, type PlatformError } from 'effect';
@@ -30,11 +38,10 @@ import { isOfficeDocument } from '@texra-ai/worldline/host';
 import {
   entryTypeIn,
   meansAbsent,
-  readDirectoryTypedTolerant,
+  readDirectoryTyped,
   readNormalizedFile,
   isPathWithin,
 } from '@texra-ai/worldline/node';
-import { WorkspaceFs } from '@texra-ai/worldline/plugins';
 
 // Local imports - app
 import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
@@ -60,33 +67,29 @@ const outsideWorkspace = () =>
     reason: 'Only files inside the project folder can be opened.',
   });
 
-/** The rooted view's rejection (no folder open, or a path that leaves the
- *  root) is the boundary; any other failure is the filesystem's own. */
-const atBoundary = <A, R>(
-  self: Effect.Effect<A, PlatformError.PlatformError, R>,
-) =>
-  self.pipe(
-    Effect.catchReason('PlatformError', 'BadArgument', () =>
-      Effect.fail(outsideWorkspace()),
-    ),
-  );
+/** The project folder and `inputPath` under it as spelled, or the boundary
+ *  rejection: no folder is open, or the path leaves it. */
+const inProject = (root: string | undefined, inputPath: string) => {
+  const named = root === undefined ? undefined : resolve(root, inputPath);
+  return root !== undefined && named !== undefined && isPathWithin(root, named)
+    ? Effect.succeed({ root, named })
+    : Effect.fail(outsideWorkspace());
+};
 
-/** `canonicalTarget` when it lies inside `canonicalRoot`; both are real
- *  paths, so neither `..` nor a symlink can carry it out. */
-const within = (canonicalRoot: string, canonicalTarget: string) =>
-  isPathWithin(canonicalRoot, canonicalTarget)
-    ? Effect.succeed(canonicalTarget)
+/** `target` when it lies inside `root`; both are real paths, so neither `..`
+ *  nor a symlink can carry it out. */
+const within = (root: string, target: string) =>
+  isPathWithin(root, target)
+    ? Effect.succeed({ root, target })
     : Effect.fail(outsideWorkspace());
 
-/** The real path of an existing workspace entry, or the boundary rejection. */
+/** The real paths of the project folder and of an existing entry in it, or
+ *  the boundary rejection. */
 const resolveExisting = Effect.fn('workspaceFileRequest.resolveExisting')(
-  function* (inputPath: string) {
-    const workspace = yield* WorkspaceFs;
-    const [canonicalRoot, canonicalTarget] = yield* Effect.all(
-      [workspace.realPath('.'), workspace.realPath(inputPath)],
-      { concurrency: 2 },
-    ).pipe(atBoundary);
-    return yield* within(canonicalRoot, canonicalTarget);
+  function* (project: string | undefined, inputPath: string) {
+    const { root, named } = yield* inProject(project, inputPath);
+    const fs = yield* FileSystem.FileSystem;
+    return yield* within(yield* fs.realPath(root), yield* fs.realPath(named));
   },
 );
 
@@ -96,27 +99,27 @@ const resolveExisting = Effect.fn('workspaceFileRequest.resolveExisting')(
  * externally deleted file cannot bypass the workspace or symlink boundary.
  */
 const resolveWritable = Effect.fn('workspaceFileRequest.resolveWritable')(
-  function* (inputPath: string) {
-    const existing = yield* resolveExisting(inputPath).pipe(
+  function* (project: string | undefined, inputPath: string) {
+    const existing = yield* resolveExisting(project, inputPath).pipe(
       // Absent, and nothing else: a permission or I/O failure on the same
       // call is a real fault and must not read as "not there yet".
       Effect.catchIf(meansAbsent, () => Effect.undefined),
     );
-    if (existing !== undefined) return existing;
+    if (existing !== undefined) return existing.target;
 
-    const workspace = yield* WorkspaceFs;
-    const absolutePath = yield* workspace.resolve(inputPath).pipe(atBoundary);
+    const { root, named } = yield* inProject(project, inputPath);
+    const fs = yield* FileSystem.FileSystem;
     // A dangling symlink also makes realPath fail with ENOENT. It must stay
     // rejected: writing through it could create a target outside the
     // workspace. The link-aware probe reports a link as itself (`stat`
     // follows it), and any failure other than "not there" rejects the write.
-    if ((yield* entryTypeIn(workspace, absolutePath)) === 'SymbolicLink') {
+    if ((yield* entryTypeIn(fs, named)) === 'SymbolicLink') {
       return yield* new Rejected({
         reason: 'Symbolic links cannot be recreated by the editor.',
       });
     }
     const [canonicalRoot, canonicalParent] = yield* Effect.all(
-      [workspace.realPath('.'), workspace.realPath(dirname(absolutePath))],
+      [fs.realPath(root), fs.realPath(dirname(named))],
       { concurrency: 2 },
     ).pipe(
       Effect.catchIf(meansAbsent, () =>
@@ -128,10 +131,10 @@ const resolveWritable = Effect.fn('workspaceFileRequest.resolveWritable')(
         ),
       ),
     );
-    return yield* within(
+    return (yield* within(
       canonicalRoot,
-      join(canonicalParent, basename(absolutePath)),
-    );
+      join(canonicalParent, basename(named)),
+    )).target;
   },
 );
 
@@ -144,9 +147,8 @@ const resolveWritable = Effect.fn('workspaceFileRequest.resolveWritable')(
  * come as the file system returns them: the tree that shows them sorts them.
  */
 const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
-  function* (requested: string) {
-    const root = (yield* WorkspaceFs).root;
-    if (root === undefined) return [];
+  function* (project: string | undefined, requested: string) {
+    if (project === undefined) return [];
     const directory = normalizeFilePath(requested)
       .replace(/^\.\//, '')
       .replace(/\/$/, '');
@@ -158,12 +160,12 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
       excludeFiles: [],
     };
     const absoluteDirectory = directory
-      ? yield* resolveExisting(directory)
-      : root;
+      ? (yield* resolveExisting(project, directory)).target
+      : project;
     // The typed listing reports a link as itself, where `stat` would follow
     // it. The tolerant form drops an entry whose type cannot be read
     // (warn-logged) rather than failing the tree.
-    const entries = yield* readDirectoryTypedTolerant(absoluteDirectory);
+    const entries = yield* readDirectoryTyped(absoluteDirectory);
     return entries.flatMap(([name, type]) => {
       if (type === 'SymbolicLink') return [];
       const path = normalizeFilePath(directory ? join(directory, name) : name);
@@ -191,12 +193,13 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
  * each answer.
  */
 const writeFile = Effect.fn('workspaceFileRequest.writeFile')(function* (
+  project: string | undefined,
   target: string,
   contents: string,
   base: string | null,
   write: WriteProjectFile,
 ) {
-  const absolutePath = yield* resolveWritable(target);
+  const absolutePath = yield* resolveWritable(project, target);
   const written = yield* write(
     absolutePath,
     contents,
@@ -206,12 +209,13 @@ const writeFile = Effect.fn('workspaceFileRequest.writeFile')(function* (
 });
 
 const readFile = Effect.fn('workspaceFileRequest.readFile')(function* (
-  target: string,
+  project: string | undefined,
+  inputPath: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const absolutePath = yield* resolveExisting(target);
+  const { target } = yield* resolveExisting(project, inputPath);
   // LF-only with a UTF-8 BOM kept, so the editor's verbatim save keeps it.
-  const contents = yield* readNormalizedFile(fs, absolutePath);
+  const contents = yield* readNormalizedFile(fs, target);
   return { kind: 'contents', contents } satisfies HostOutcome;
 });
 
@@ -236,12 +240,13 @@ const IMAGE_TYPES: Readonly<Record<string, string>> = Object.freeze({
  * named like a picture cannot show another kind of file.
  */
 const readImage = Effect.fn('workspaceFileRequest.readImage')(function* (
+  project: string | undefined,
   target: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const named = isAbsolute(target)
     ? target
-    : yield* (yield* WorkspaceFs).resolve(target).pipe(atBoundary);
+    : (yield* inProject(project, target)).named;
   const absolutePath = yield* fs
     .realPath(named)
     .pipe(
@@ -262,32 +267,75 @@ const readImage = Effect.fn('workspaceFileRequest.readImage')(function* (
 });
 
 /**
- * Answer one `workspaceFile` action on the session's workspace. Every
+ * A file of the project as a live view's page reads it: any kind, and none
+ * outside the project, since the page is code the model wrote. Nor one whose
+ * name or folder starts with a dot, where a project keeps its keys (`.env`,
+ * `.git/config`). The type
+ * matters for the two a browser is strict about, a script and a picture.
+ */
+const readData = Effect.fn('workspaceFileRequest.readData')(function* (
+  project: string | undefined,
+  inputPath: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const { root, target } = yield* resolveExisting(project, inputPath).pipe(
+    Effect.catchIf(meansAbsent, () =>
+      Effect.fail(new Rejected({ reason: 'No such file in the project.' })),
+    ),
+  );
+  if (
+    relative(root, target)
+      .split(sep)
+      .some((name) => name.startsWith('.'))
+  )
+    return yield* new Rejected({
+      reason:
+        'A page cannot read a file or folder whose name starts with a dot.',
+    });
+  const extension = extname(target).toLowerCase();
+  const mimeType =
+    IMAGE_TYPES[extension] ??
+    (extension === '.js' || extension === '.mjs'
+      ? 'text/javascript'
+      : 'application/octet-stream');
+  const bytes = yield* fs.readFile(target);
+  return {
+    kind: 'data',
+    url: `data:${mimeType};base64,${Base64.encode(bytes)}`,
+  } satisfies HostOutcome;
+});
+
+/**
+ * Answer one `workspaceFile` action on the open project's folder. Every
  * failure is the request's `Rejected` answer, which the editor shows: a
  * filesystem failure in its own words. `write` is the session's writer of
  * project files (`GuiSession.writeFile`).
  */
 export const answerWorkspaceFile = Effect.fn('answerWorkspaceFile')(
   function* (
+    project: string | undefined,
     action: WorkspaceFileAction,
     write: WriteProjectFile,
   ): Effect.fn.Return<
     HostOutcome,
     Rejected | PlatformError.PlatformError,
-    WorkspaceFs | FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path
   > {
     switch (action.kind) {
       case 'list':
         return {
           kind: 'entries',
-          entries: yield* listDirectory(action.directory),
+          entries: yield* listDirectory(project, action.directory),
         };
       case 'read':
-        return yield* readFile(action.path);
+        return yield* readFile(project, action.path);
       case 'readImage':
-        return yield* readImage(action.path);
+        return yield* readImage(project, action.path);
+      case 'readData':
+        return yield* readData(project, action.path);
       case 'write':
         return yield* writeFile(
+          project,
           action.path,
           action.contents,
           action.base,

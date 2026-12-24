@@ -30,15 +30,11 @@ describe('renderMarkdownHtml security', () => {
     expect(doc.querySelector('img')).toBeNull();
   });
 
-  it('shows references inside inline and display math as their labels', () => {
-    const doc = renderToDocument(String.raw`as in $a \eqref{eq:main}$
+  it('renders a reference in a list that starts past 1', () => {
+    const doc = renderToDocument('3. See \\ref{eq:gap}.');
 
-\[b \eqref{eq:second}\]`);
-
-    expect(doc.body.textContent).toContain('(eq:main)');
-    expect(doc.body.textContent).toContain('(eq:second)');
-    expect(doc.body.textContent).not.toContain('LATEX');
-    expect(doc.querySelector('.latex-ref')).toBeNull();
+    expect(doc.querySelector('ol')?.getAttribute('start')).toBe('3');
+    expect(doc.querySelector('.latex-ref')?.textContent).toBe('\\ref{eq:gap}');
   });
 
   it('keeps a macro one message defines out of the next message', () => {

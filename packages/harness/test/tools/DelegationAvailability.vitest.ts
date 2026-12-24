@@ -6,7 +6,7 @@ import { apiKeySecretName } from '@texra-ai/llm';
 import { selectAvailableDelegationModel } from '@agent/runtime/delegation/delegationAvailability';
 import { decideDelegation } from '@agent/runtime/delegation/proposalFlow';
 import { RunCall } from '@agent/runtime/RunCall';
-import type { AgentProposalRequest } from '@shared/schemas';
+import type { AgentConfig } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { decideRequest } from '@test/agent/progressTestUtils';
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -34,34 +34,16 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
         yield* host.secrets.set(apiKeySecretName('openai'), 'sk-key');
         const failure = yield* Effect.flip(
           selectAvailableDelegationModel({
-            requestedModel: 'anthropic/claude-opus-5-5',
-            parentModel: 'anthropic/claude-sonnet-5-5',
-            settings: host.roots,
+            requestedModel: 'anthropic/claude-opus-5-6',
+            parentModel: 'anthropic/claude-sonnet-5-6',
+            config: host.roots.config,
           }),
         );
 
         expect(failure.message).toContain(
-          'Model "anthropic/claude-opus-5-5" is not currently available for delegation',
+          'Model "anthropic/claude-opus-5-6" is not currently available for delegation',
         );
       }).pipe(withEnv({})),
-  );
-
-  // The parent's model is not runnable here, so the child takes the first
-  // available model; the decision carries the notice the launch shows.
-  it.effect("tells when the parent run's model falls back", () =>
-    Effect.gen(function* () {
-      const host = yield* FakeHost;
-      yield* host.secrets.set(apiKeySecretName('openai'), 'sk-key');
-      const selected = yield* selectAvailableDelegationModel({
-        parentModel: 'anthropic/claude-sonnet-5-5',
-        settings: host.roots,
-      });
-
-      expect(selected._tag).toBe('Fallback');
-      expect(selected._tag === 'Fallback' && selected.notice).toContain(
-        'Model "anthropic/claude-sonnet-5-5" is not available',
-      );
-    }).pipe(withEnv({})),
   );
 
   // The parent runs on a model the person never enabled (an embedder names
@@ -74,7 +56,7 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
       yield* host.secrets.set(apiKeySecretName('openai'), 'sk-key');
       const selected = yield* selectAvailableDelegationModel({
         parentModel: 'openai/gpt-6.2-sol',
-        settings: host.roots,
+        config: host.roots.config,
       });
 
       expect(selected).toMatchObject({
@@ -106,9 +88,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ),
           ),
         );
-        const proposal: AgentProposalRequest = {
-          task: false,
-          label: 'review',
+        const config: AgentConfig = {
+          label: 'agent',
           system: '',
           tools: [],
           model: 'test-model',
@@ -116,6 +97,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           inputFiles: [],
           contextFiles: [],
           mediaFiles: [],
+          skills: [],
         };
         const decided = yield* Effect.forkScoped(
           Effect.gen(function* () {
@@ -124,7 +106,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               ...(yield* RunCall),
               hook: 'ask' as const,
             };
-            return yield* decideDelegation(parent, proposal);
+            return yield* decideDelegation(parent, 'review', config);
           }).pipe(
             Effect.provide(nativeToolTestLayer({ run: { runId, session } })),
           ),

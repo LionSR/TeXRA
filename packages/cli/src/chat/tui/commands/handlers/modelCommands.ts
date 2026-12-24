@@ -1,15 +1,16 @@
 import { Effect } from 'effect';
 
 import { modelRefOf } from '@texra-ai/llm';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
-import { runViewOf, getModelLabel } from '@texra-ai/worldline/schemas';
+import { runViewOf, isHeld } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
-import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import { cliAgent } from '@cli/runtime/models/launchDefaults';
+import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import {
+  matchesModelChoice,
   modelChoiceAt,
-  REASONING_PICK_LABELS,
-  reasoningPicks,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import {
@@ -25,6 +26,26 @@ import {
 } from '@cli/chat/tui/state/transcript';
 import { selectChatModel, type SlashCommandContext } from './slashContext';
 
+/** The models this chat can choose: the coding agent's own, or the enabled
+ *  ones and `current`, which a chat may run without its being enabled. */
+export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
+  config: ConfigProvider,
+  current: string,
+) {
+  const agent = yield* cliAgent(sessionMeta.get().externalAgent);
+  if (agent) {
+    const models: readonly AgentModelOption[] = yield* agent.listModels;
+    return models;
+  }
+  const enabled = yield* loadModelOptions(config);
+  if (!current || enabled.some((row) => matchesModelChoice(row, current)))
+    return enabled;
+  return [
+    ...(yield* loadModelOptions(config, [modelRefOf(current)])),
+    ...enabled,
+  ];
+});
+
 /** The model currently in effect for this chat: the next launch's selection or the held root's model. */
 export function currentChatModel(
   session: SlashCommandContext['session'],
@@ -35,97 +56,55 @@ export function currentChatModel(
   return run?.model ?? sessionMeta.get().model;
 }
 
-/** Parse a typed effort token or display label (`xhigh`, `extra high`,
- *  `extra-high`), or `persistent`. */
-function parseCliReasoningEffort(input: string): ReasoningPick | undefined {
-  const normalized = input
-    .trim()
-    .toLowerCase()
-    .replaceAll(/[\s_-]+/g, '');
-  if (!normalized) return undefined;
-  for (const [effort, label] of Object.entries(REASONING_PICK_LABELS) as [
-    ReasoningPick,
-    string,
-  ][]) {
-    if (
-      effort === normalized ||
-      label.toLowerCase().replaceAll(/[\s_-]+/g, '') === normalized
-    ) {
-      return effort;
-    }
-  }
-  return undefined;
-}
-
 export interface CliModelPick {
-  readonly model: string;
+  readonly model: AgentModelOption;
   readonly effort?: ReasoningPick;
 }
 
-interface ModelChangeMessages {
-  readonly busy: string;
-  readonly noActiveChat: string;
-  readonly beforeStart: (model: string) => string;
-  readonly queued: (model: string) => string;
-  readonly switched: (model: string) => string;
-}
-
-const MODEL_SWITCH_MESSAGES: ModelChangeMessages = {
-  busy: 'Finish the active response before switching models.',
-  noActiveChat:
-    'Model switching requires an active chat. Start a new one with `texra chat --model=<name>`.',
-  beforeStart: (model) => `Model set to ${model}.`,
-  queued: (model) =>
-    `Model set to ${model}; it applies when this conversation resumes.`,
-  switched: (model) => `Model switched to ${model}. Future turns will use it.`,
-};
-
-/** One write path for switching the chat's model or effort, pre-run or live. */
+/** One write path for switching the chat's model or effort, pre-run or
+ *  live, in the chat's one order. */
 const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   nextModel: string,
   context: SlashCommandContext,
-  options: {
-    readonly messages: ModelChangeMessages;
-    readonly pick?: ReasoningPick;
-  },
+  level?: ReasoningPick,
 ) {
-  // Only an explicit fixed level changes the saved preference.
-  const level = options.pick;
+  // An external agent keeps its own preferences.
+  const agent = sessionMeta.get().externalAgent;
   const remember =
-    level === undefined || level === 'persistent'
+    agent || level === undefined || level === 'persistent'
       ? Effect.void
-      : setReasoningLevel(context.stores.globalState, {
+      : setReasoningLevel({
           modelName: modelRefOf(nextModel),
           level,
         });
-  if (context.session.canStartRootRun()) {
-    const selection = yield* selectChatModel(context.stores, {
-      model: nextModel,
-      reason: 'explicit-override',
-    });
-    yield* remember;
-    setCliSessionModelOverride(selection.model);
-    appendLocalNotice(options.messages.beforeStart(selection.model));
-    return;
-  }
-
   if (!context.session.canSelectModel()) {
-    setTransientNotice(options.messages.busy);
+    setTransientNotice('Finish the active response before switching models.');
     return;
   }
-
-  const runId = rootRunId.get();
-  if (runId === undefined) {
-    setTransientNotice(options.messages.noActiveChat);
+  // The task the next message continues keeps its model on its own rows; a
+  // fresh one takes the chat's.
+  const root = context.session.continuedRoot();
+  const held = root !== undefined && isHeld(root);
+  const { model } =
+    agent || held
+      ? { model: nextModel }
+      : yield* selectChatModel(context.cliContext.config, {
+          model: nextModel,
+          reason: 'explicit-override',
+        });
+  if (!root) {
+    yield* remember;
+    setCliSessionModelOverride(model);
+    appendLocalNotice(`Model set to ${model}.`);
     return;
   }
 
   const switched = yield* context.runSession
-    .request({ kind: 'run.model', runId, model: nextModel })
+    .request({ kind: 'run.model', runId: root.id, model })
     .pipe(
       Effect.match({
         onFailure: (error) => {
-          appendLocalRequestRejection(error, runId);
+          appendLocalRequestRejection(error, root.id);
           return false;
         },
         onSuccess: () => true,
@@ -133,28 +112,31 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
     );
   if (!switched) return;
   yield* remember;
+  setCliSessionModelOverride(model);
   // A run no session holds runs on the switched model from its next resume,
   // whose bind may still refuse it.
-  if (runViewOf(listing.get(), runId)?.holder !== 'here') {
-    appendLocalNotice(options.messages.queued(nextModel));
-    return;
-  }
-  setCliSessionModelOverride(nextModel);
-  appendLocalNotice(options.messages.switched(nextModel));
+  appendLocalNotice(
+    agent || held
+      ? `Model switched to ${model}. Future turns will use it.`
+      : `Model set to ${model}; it applies when this conversation resumes.`,
+  );
 });
 
 export const applyCliModelSelection = Effect.fn('applyCliModelSelection')(
   function* (model: string, context: SlashCommandContext) {
-    // Typed text takes the spellings `--model` takes (`Opus 5.5`), before
+    // Typed text takes the spellings `--model` takes (`Opus 5.6`), before
     // the first run and after it; a name that is none of them goes on as
     // typed and is refused by name.
     const typed = model.trim();
-    yield* commitChatModelChange(
-      resolveKnownCliModelId(typed) ?? typed,
-      context,
-      {
-        messages: MODEL_SWITCH_MESSAGES,
-      },
+    yield* context.inOrder(
+      Effect.suspend(() =>
+        commitChatModelChange(
+          sessionMeta.get().externalAgent
+            ? typed
+            : (resolveKnownCliModelId(typed) ?? typed),
+          context,
+        ),
+      ),
     );
   },
 );
@@ -165,58 +147,14 @@ export const applyCliModelPick = Effect.fn('applyCliModelPick')(function* (
   context: SlashCommandContext,
 ) {
   const current = currentChatModel(context.session);
-  const ref = modelRefOf(pick.model.trim());
   if (pick.effort === undefined) {
     yield* applyCliModelSelection(
-      modelRefOf(current) === ref ? current : pick.model,
+      matchesModelChoice(pick.model, current) ? current : pick.model.value,
       context,
     );
     return;
   }
   const level = pick.effort;
-  const nextModel = modelChoiceAt(ref, level, current);
-  yield* commitChatModelChange(nextModel, context, {
-    messages: MODEL_SWITCH_MESSAGES,
-    pick: level,
-  });
+  const nextModel = modelChoiceAt(pick.model, level, current);
+  yield* context.inOrder(commitChatModelChange(nextModel, context, level));
 });
-
-/** `/effort <level>` and `/effort` picker selection: validate against the active
- *  model's route, persist the per-model default, and apply to the chat/run. */
-export const applyCliEffortSelection = Effect.fn('applyCliEffortSelection')(
-  function* (rawEffort: string, context: SlashCommandContext) {
-    const current = currentChatModel(context.session);
-    const [option] = yield* loadModelOptions(context.stores, [current]);
-    const ref = modelRefOf(current);
-    const label = option?.label ?? getModelLabel(ref);
-    const efforts = option?.efforts;
-    if (efforts === undefined) {
-      return yield* new CliUsageError({
-        message: `${label} does not offer selectable reasoning effort levels.`,
-      });
-    }
-    const level = parseCliReasoningEffort(rawEffort);
-    const offered = reasoningPicks(efforts);
-    if (level === undefined || !offered.includes(level)) {
-      return yield* new CliUsageError({
-        message: `Unsupported reasoning effort "${rawEffort.trim()}" for ${label}. Supported levels: ${offered.join(', ')}.`,
-      });
-    }
-    const levelLabel = REASONING_PICK_LABELS[level];
-    const nextModel = modelChoiceAt(ref, level, current);
-    yield* commitChatModelChange(nextModel, context, {
-      messages: {
-        busy: 'Finish the active response before changing reasoning effort.',
-        noActiveChat:
-          'Changing reasoning effort requires an active chat. Start a new one with `texra chat --model=<name>@<effort>`.',
-        beforeStart: () =>
-          `Reasoning effort set to ${levelLabel} for ${label}.`,
-        queued: () =>
-          `Reasoning effort set to ${levelLabel} for ${label}; it applies when this conversation resumes.`,
-        switched: () =>
-          `Reasoning effort set to ${levelLabel} for ${label}. Future turns will use it.`,
-      },
-      pick: level,
-    });
-  },
-);

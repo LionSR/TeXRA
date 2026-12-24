@@ -3,12 +3,14 @@ import { Schema } from 'effect';
 /**
  * The one id a run has: minted once at launch, assigned
  * at `run.start`, and the key of every fact about that run. Hex, 12 chars
- * as minted. Branded so a string that was never minted as a run id cannot
- * be passed for one.
+ * as minted; a caller may bring a longer one, a UUID or a digest. It names
+ * the run's directory, so it is lower case, which a file system that
+ * ignores case cannot confuse, and short enough for a file name. Branded so
+ * a string that was never minted as a run id cannot be passed for one.
  */
-export const RunIdSchema = Schema.String.check(Schema.isMinLength(6))
-  .check(Schema.isPattern(/^[0-9a-f][-0-9a-f]*$/i))
-  .pipe(Schema.brand('RunId'));
+export const RunIdSchema = Schema.String.check(
+  Schema.isPattern(/^[0-9a-f][-0-9a-f]{5,63}$/),
+).pipe(Schema.brand('RunId'));
 /** A run's id ({@link RunIdSchema}). */
 export type RunId = typeof RunIdSchema.Type;
 /** Whether a string is a run id, as {@link RunIdSchema} reads it. */
@@ -26,8 +28,8 @@ export function generateRunId(): RunId {
 /**
  * A plugin fact's name, `plugin/kind`: the key of every map of a run's facts
  * (`RunView.facts`, its rows' `facts`, the plugins' fact kinds). Built only
- * by {@link factName}, so no reader spells the grammar; the stored kind of a
- * `plugin.fact` row is `plugin.fact/` and this name.
+ * by {@link factName}, so no reader spells its form. A `plugin.fact` row
+ * stores the plugin and the kind apart.
  */
 export const FactNameSchema = Schema.String.pipe(Schema.brand('FactName'));
 /** {@link FactNameSchema}'s value. */

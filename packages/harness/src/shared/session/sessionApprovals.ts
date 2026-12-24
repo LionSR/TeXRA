@@ -8,7 +8,6 @@
  */
 
 import type {
-  ApprovalBypasser,
   ApprovalBypassKind,
   ApprovalGrants,
 } from '@shared/approvalBypassKind';
@@ -35,7 +34,7 @@ export type HookAnswer =
 
 /** A request waiting on a person here, and what `request.preview` shows of
  *  it (`SessionApprovals.waiting`). */
-interface WaitingRequest {
+export interface WaitingRequest {
   readonly request: PendingRequest;
   readonly preview: ToolEditContent | undefined;
 }
@@ -49,8 +48,8 @@ interface WaitingRequest {
  * only if it runs again.
  */
 export interface SessionApprovals {
-  /** Who bypasses one kind's prompts for a run, read from the view. */
-  bypass(runId: RunId, kind: ApprovalBypassKind): ApprovalBypasser | null;
+  /** Whether one kind's prompts are bypassed for a run, read from the view. */
+  bypass(runId: RunId, kind: ApprovalBypassKind): boolean;
   /** Update grants in one transaction, returning once durable and applied.
    *  An unchanged grant writes nothing. A grant turned on then answers
    *  every request waiting here it covers, unless the request says only a
@@ -76,10 +75,17 @@ export interface SessionApprovals {
     preview?: ToolEditContent,
   ): Effect.Effect<RequestDecision>;
   /** The request of `runId` waiting here under `requestId`, unanswered. */
-  waiting(runId: RunId, requestId: string): WaitingRequest | undefined;
+  waiting(
+    runId: RunId,
+    requestId: string,
+  ): Effect.Effect<WaitingRequest | undefined>;
   /** Give the request waiting under `requestId` of `runId` its answer:
    *  false when none waits under that id, or one was given already. */
-  answer(runId: RunId, requestId: string, decision: RequestDecision): boolean;
+  answer(
+    runId: RunId,
+    requestId: string,
+    decision: RequestDecision,
+  ): Effect.Effect<boolean>;
   /**
    * The approval policy `runId`'s requests are decided under: the
    * project's persisted `approvalPolicy`, read at each call, narrowed

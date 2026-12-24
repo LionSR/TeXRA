@@ -1,6 +1,6 @@
 import { Number as Num } from 'effect';
-import { useMemo, useState } from 'react';
-import { Box, Text, useWindowSize } from 'ink';
+import { useContext, useMemo, useState } from 'react';
+import { Box, Text, useInput, useWindowSize } from 'ink';
 import stringWidth from 'string-width';
 
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
@@ -14,8 +14,14 @@ import {
   borderedPanelChromeRows,
   borderedPanelContentWidth,
 } from '@cli/tui/ui/BorderedPanel';
-import { KeyHints, type KeyHint, NAVIGATE_HINT } from '@cli/tui/ui/KeyHints';
+import {
+  KeyHints,
+  type KeyHint,
+  NAVIGATE_HINT,
+  UP_DOWN_KEYS,
+} from '@cli/tui/ui/KeyHints';
 import { Select, selectHotkeyRangeLabel } from '@cli/tui/ui/Select';
+import { TypingAhead } from '@cli/tui/typingPause';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
 import { numberedQuestionText } from '@cli/runtime/approval/approvalSummaries';
@@ -25,16 +31,22 @@ import {
   userQuestionDecision,
   type UserQuestionEntry,
 } from '@texra/shared/session/userQuestionAnswer';
+import { declineDecision } from '@texra/shared/session/surfaceDecision';
+import { declineNotePrompt } from '@ui/copy/requestCards';
 import { PromptInput } from '../input/TextInput';
+import { confirmCardFeedbackHints } from './ConfirmCardState';
 import { REQUEST_CARD_COLOR, type RequestCardProps } from './ConfirmCard';
 import type {
   UserQuestionRequest,
   UserQuestionPrompt,
 } from '@texra-ai/worldline/schemas';
 import { DETAIL_SEPARATOR } from '@texra-ai/worldline/schemas';
+import { useScrollableOffset } from '../state/useScrollableOffset';
 
 interface UserQuestionPromptLine {
-  readonly kind: 'context' | 'question' | 'overflow';
+  /** Drawn dim: the context and the markers of rows cut from it, not the
+   *  question itself. */
+  readonly dim: boolean;
   readonly text: string;
 }
 
@@ -48,17 +60,17 @@ const MIN_PROMPT_ROWS = 2;
 type UserQuestionOption = UserQuestionPrompt['options'][number];
 
 function wrappedUserQuestionPromptLines({
-  kind,
+  dim,
   text,
   width,
 }: {
-  readonly kind: UserQuestionPromptLine['kind'];
+  readonly dim: boolean;
   readonly text: string;
   readonly width: number;
 }): UserQuestionPromptLine[] {
   return wrapAnsiToWidth(text, width)
     .split('\n')
-    .map((wrapped): UserQuestionPromptLine => ({ kind, text: wrapped }));
+    .map((wrapped): UserQuestionPromptLine => ({ dim, text: wrapped }));
 }
 
 function userQuestionInlineClipIndicator({
@@ -73,14 +85,19 @@ function userQuestionInlineClipIndicator({
   const prefix = `${hiddenRowsText(hiddenRows)} - `;
   const clippedPrefix = clipToWidth(prefix, width);
   const remainingWidth = width - stringWidth(clippedPrefix);
-  if (remainingWidth <= 0) return { kind: 'overflow', text: clippedPrefix };
+  if (remainingWidth <= 0) return { dim: true, text: clippedPrefix };
   return {
     ...line,
     text: `${clippedPrefix}${clipToWidth(line.text, remainingWidth)}`,
   };
 }
 
-const SKIP_HINT: KeyHint = { key: 'Esc', action: 'skip' };
+/** How every question is passed on, after its own keys: at once, or with a
+ *  note. */
+const SKIP_HINTS: readonly KeyHint[] = Object.freeze([
+  Object.freeze({ key: 'Tab', action: 'note' }),
+  Object.freeze({ key: 'Esc', action: 'skip' }),
+]);
 
 function isCompactUserQuestionRows(availableRows: number): boolean {
   return availableRows <= COMPACT_USER_QUESTION_MAX_ROWS;
@@ -121,7 +138,6 @@ function userQuestionFreeTextOptionRowsBudget({
   readonly optionCount: number;
 }): number {
   if (optionCount <= 0) return 0;
-  if (isCompactUserQuestionRows(availableRows)) return 0;
   // Each option shown takes its own row, beside the rows the controls take
   // once any is shown and the prompt's minimum.
   return Num.clamp(
@@ -190,29 +206,29 @@ function boundedUserQuestionPromptLines({
   if (maxDisplayLines <= 0) return [];
   const contextLines = context
     ? wrappedUserQuestionPromptLines({
-        kind: 'context',
+        dim: true,
         text: context,
         width,
       })
     : [];
   const questionLines = wrappedUserQuestionPromptLines({
-    kind: 'question',
+    dim: false,
     text: question,
     width,
   });
   const lines = [...contextLines, ...questionLines];
   if (lines.length <= maxDisplayLines) return lines;
 
-  if (questionLines.length >= maxDisplayLines) {
-    const visibleQuestionLines = questionLines.slice(0, maxDisplayLines);
+  const [firstLine, ...nextLines] = questionLines.slice(0, maxDisplayLines);
+  if (firstLine && questionLines.length >= maxDisplayLines) {
     const hiddenRows = lines.length - maxDisplayLines;
     return [
       userQuestionInlineClipIndicator({
         hiddenRows,
-        line: visibleQuestionLines[0],
+        line: firstLine,
         width,
       }),
-      ...visibleQuestionLines.slice(1),
+      ...nextLines,
     ];
   }
 
@@ -224,12 +240,7 @@ function boundedUserQuestionPromptLines({
   const hiddenBefore = contextLines.length - visibleContextLines.length;
   return [
     ...(hiddenBefore > 0
-      ? [
-          {
-            kind: 'overflow' as const,
-            text: previousRowsText(hiddenBefore),
-          },
-        ]
+      ? [{ dim: true, text: previousRowsText(hiddenBefore) }]
       : []),
     ...visibleContextLines,
     ...questionLines,
@@ -242,13 +253,11 @@ interface QuestionVariantProps {
   readonly question: UserQuestionPrompt;
   readonly index: number;
   readonly onSubmit: (entry: UserQuestionEntry) => void;
-  readonly onCancel: () => void;
+  /** Pass on the whole request, with the note the agent reads. */
+  readonly onSkip: (note?: string) => void;
 }
 
-interface QuestionShellProps extends Omit<
-  QuestionVariantProps,
-  'onSubmit' | 'onCancel'
-> {
+interface QuestionShellProps extends Omit<QuestionVariantProps, 'onSubmit'> {
   readonly controlRows: number;
   readonly children: React.ReactNode;
   readonly hints: readonly KeyHint[];
@@ -256,6 +265,12 @@ interface QuestionShellProps extends Omit<
 
 function QuestionShell(props: QuestionShellProps): React.JSX.Element {
   const { columns } = useWindowSize();
+  /** The note a skip sends, while the user writes one. */
+  const [note, setNote] = useState<string>();
+  const typingAhead = useContext(TypingAhead);
+  useInput((_input, key) => key.tab && setNote(''), {
+    isActive: note === undefined && !typingAhead,
+  });
   const compact = isCompactUserQuestionRows(props.availableRows);
   const contentWidth = clampModalWidth(borderedPanelContentWidth(columns));
   const promptRows = userQuestionPromptRowsBudget({
@@ -286,21 +301,38 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
       // question names its topic, the run's own question (did an interrupted
       // call run?) says so, and no heading claims the agent asked.
       title={props.question.header ?? 'Question'}
-      footer={<KeyHints hints={props.hints} />}
+      footer={
+        <KeyHints
+          hints={
+            note === undefined
+              ? [...props.hints, ...SKIP_HINTS]
+              : confirmCardFeedbackHints()
+          }
+        />
+      }
       footerMarginTop={compact ? 0 : undefined}
     >
       <Box marginTop={compact ? 0 : SECTION_MARGIN_ROWS} flexDirection="column">
         {promptLines.map((line, lineIndex) => (
-          <Text
-            key={lineIndex}
-            dimColor={line.kind === 'context' || line.kind === 'overflow'}
-          >
+          <Text key={lineIndex} dimColor={line.dim}>
             {line.text || ' '}
           </Text>
         ))}
       </Box>
       <Box marginTop={compact ? 0 : SECTION_MARGIN_ROWS} flexDirection="column">
-        {props.children}
+        {note === undefined ? (
+          props.children
+        ) : (
+          // One row, in the place of the controls.
+          <PromptInput
+            width={contentWidth}
+            value={note}
+            placeholder={declineNotePrompt('userQuestion')}
+            onChange={setNote}
+            onEscape={() => setNote(undefined)}
+            onSubmit={(value) => props.onSkip(value.trim() || undefined)}
+          />
+        )}
       </Box>
     </BorderedPanel>
   );
@@ -315,6 +347,7 @@ function ChoiceQuestion(props: QuestionVariantProps): React.JSX.Element {
   const [selected, setSelected] = useState<readonly string[]>([]);
   const multi = props.question.multiSelect;
   const options = props.question.options;
+  const digits = selectHotkeyRangeLabel(options.length) ?? '1';
   const maxVisibleOptions = userQuestionChoiceRowsBudget({
     availableRows: props.availableRows,
     optionCount: options.length,
@@ -328,15 +361,13 @@ function ChoiceQuestion(props: QuestionVariantProps): React.JSX.Element {
       payload={props.payload}
       question={props.question}
       index={props.index}
+      onSkip={props.onSkip}
       hints={[
         NAVIGATE_HINT,
-        {
-          key: selectHotkeyRangeLabel(options.length) ?? '1',
-          action: multi ? 'toggle' : 'select now',
-        },
-        ...(multi ? [{ key: 'Space', action: 'toggle' }] : []),
+        multi
+          ? { key: `${digits}/Space`, action: 'toggle' }
+          : { key: digits, action: 'select now' },
         { key: 'Enter', action: multi ? 'submit' : 'select' },
-        SKIP_HINT,
       ]}
     >
       <Select
@@ -362,7 +393,7 @@ function ChoiceQuestion(props: QuestionVariantProps): React.JSX.Element {
         onSelect={(label: string) =>
           props.onSubmit({ selected: multi ? selected : [label], text: '' })
         }
-        onCancel={props.onCancel}
+        onCancel={props.onSkip}
       />
     </QuestionShell>
   );
@@ -376,10 +407,22 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
     availableRows: props.availableRows,
     optionCount: props.question.options.length,
   });
-  const visibleOptions = props.question.options.slice(0, optionRows);
+  // The arrows scroll the options a short terminal cannot show at once: the
+  // answer is typed, so nothing is highlighted.
+  const hiddenOptions = props.question.options.length - optionRows;
+  const { scrollOffset, scrollable } = useScrollableOffset({
+    // In an answer of several lines the arrows move the cursor.
+    active: !answer.includes('\n'),
+    maxScrollOffset: optionRows > 0 ? hiddenOptions : 0,
+    pageRows: optionRows,
+  });
+  const visibleOptions = props.question.options.slice(
+    scrollOffset,
+    scrollOffset + optionRows,
+  );
   const inlineOverflowText = selectVisibleInlineOverflowText({
-    hiddenAfter: props.question.options.length - visibleOptions.length,
-    hiddenBefore: 0,
+    hiddenAfter: hiddenOptions - scrollOffset,
+    hiddenBefore: scrollOffset,
     showOverflow: false,
     visibleItemCount: visibleOptions.length,
   });
@@ -391,12 +434,13 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
       payload={props.payload}
       question={props.question}
       index={props.index}
+      onSkip={props.onSkip}
       hints={[
+        ...(scrollable ? [{ key: UP_DOWN_KEYS, action: 'more options' }] : []),
         ...(props.question.multiSelect
           ? [{ key: '1,2', action: 'pick options' }]
           : []),
-        { key: 'Enter', action: 'submit answer' },
-        SKIP_HINT,
+        { key: 'Enter', action: 'submit' },
       ]}
     >
       <Box flexDirection="column">
@@ -404,7 +448,7 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
           <Text key={option.label} dimColor wrap="truncate-end">
             {userQuestionFreeTextSuggestionLine({
               option,
-              optionIndex,
+              optionIndex: scrollOffset + optionIndex,
               overflowText:
                 optionIndex === visibleOptions.length - 1
                   ? inlineOverflowText
@@ -421,7 +465,7 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
         onChange={setAnswer}
         // Esc cancels; App clears a non-empty answer before applying its
         // usual Ctrl+C stop or exit behavior.
-        onEscape={props.onCancel}
+        onEscape={props.onSkip}
         onSubmit={(value) =>
           props.onSubmit(typedUserQuestionEntry(value, props.question))
         }
@@ -438,10 +482,6 @@ export function UserQuestion(
   const { availableRows, onDecide, payload } = props;
   const { questions } = payload;
   const question = questions[index];
-
-  function cancel(): void {
-    onDecide({ action: 'skip' });
-  }
 
   function submitAnswer(entry: UserQuestionEntry): void {
     const nextEntries = [...entries, entry];
@@ -461,7 +501,7 @@ export function UserQuestion(
     question,
     index,
     onSubmit: submitAnswer,
-    onCancel: cancel,
+    onSkip: (note) => onDecide(declineDecision('userQuestion', note)),
   };
 
   // A question that takes typed text is answered on one line, where numbers

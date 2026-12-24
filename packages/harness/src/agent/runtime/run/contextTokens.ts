@@ -4,10 +4,8 @@
  * covers its request and reply, so only later inputs need an estimate.
  * Without that count, or after an edit, the estimate covers the whole view.
  */
-import {
-  measureMessages,
-  type HistoryMessage,
-} from '@shared/session/historyTurns';
+import type { HistoryMessage } from '@shared/schemas';
+import { measureMessages } from '@shared/session/historyTurns';
 import type { RunState } from '@shared/session/runState';
 import type { BoundModel } from '../modelAccess/ModelAccess';
 
@@ -48,14 +46,14 @@ function reducedOutputBudget(available: number, buffer: number): number {
 }
 
 /**
- * What the model's window leaves a request, from the run's context size: an
+ * What the model's window leaves a request, given its input size: an
  * input that alone exceeds the window is refused before it is billed
  * (`overflow`); one leaving too little room for the binding's output limit
  * asks for a smaller output (`reduced`) rather than let the provider reject
  * it. Null when the window is unknown or the request fits as it is.
  */
 export function outputBudget(
-  state: RunState,
+  inputTokens: number,
   bound: Pick<BoundModel, 'config' | 'maxOutputTokens' | 'textOnly'>,
 ):
   | { readonly kind: 'overflow'; readonly inputTokens: number }
@@ -68,7 +66,6 @@ export function outputBudget(
   | null {
   const { contextWindow } = bound.config;
   if (contextWindow <= 0) return null;
-  const inputTokens = contextTokens(state);
   if (inputTokens > contextWindow) return { kind: 'overflow', inputTokens };
   const limit = bound.maxOutputTokens;
   if (limit === null || inputTokens + limit <= contextWindow) return null;

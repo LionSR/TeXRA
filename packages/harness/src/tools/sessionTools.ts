@@ -1,13 +1,12 @@
 /**
  * One project's side of the tool catalog (`ToolCatalog`), in its
  * session's scope: each plugin's `sessionLayer` (up while the
- * plugin is on or loaded, a step uses it or `PluginHold` holds it) and the
- * MCP servers its runs and steps start with the project's `.env`, kept 30
- * minutes past their last holder and never past the session's close; none
- * is shared across projects. A step (`pin`) reads the switches and the
- * installed plugins once, with the native plugins this process loaded, and
- * builds its tools from that read alone, so a run's tools change only
- * there. Each resource is an `RcMap` entry: one build per
+ * plugin is on or loaded, a step or external turn uses it or `PluginHold`
+ * holds it) and its MCP servers, kept 30 minutes past their last holder and
+ * never past the session's close; none is shared across projects. A step
+ * (`pin`) reads the switches and the installed plugins once, with the native
+ * plugins this process loaded, and builds its tools from that read alone, so
+ * a run's tools change only there. Each resource is an `RcMap` entry: one build per
  * key, stopped by its last release, at once. A plugin's layers are keyed by
  * its id (`LayerKey`): a process loads one value per plugin. An interrupted build is
  * dropped; a failed one answers its failure to every holder until its last
@@ -30,6 +29,7 @@ import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { scriptModuleSpecifier } from '@shared/schemas';
+import { sha256 } from '@utils/core/idHash';
 import type { PluginContext } from '@platform/processRuntime';
 import {
   entriesOf,
@@ -41,7 +41,6 @@ import { notLoaded } from '@tools/nativePlugins';
 import type { Plugin } from '@tools/plugins';
 import {
   PluginHold,
-  ToolRegistry,
   type NativePlugin,
   type ToolTable,
 } from '@tools/toolTable';
@@ -55,16 +54,19 @@ export interface ToolStep {
    *  then the native plugins it loaded: the step reads their programs and
    *  prompt sections. */
   readonly plugins: readonly Plugin[];
-  /** The plugin table the step read: the listed plugins and the native
-   *  ones it loaded. Its calls read it as their `ToolRegistry`. */
-  readonly table: ToolTable;
   /** The modules its scripts may import, source by specifier: each of the
    *  on built-in and loaded native plugins' `scriptModules` as
    *  `builtIn:<name>`, and each program of the installed plugins it loaded
    *  as `<plugin>:<name>`. The programs its scripts may start are those
-   *  plugins' `programs`. The step adds the programs its project's agent
-   *  wrote for itself. */
-  readonly modules: { readonly [specifier: string]: string };
+   *  modules that declare themselves programs. The step adds the programs
+   *  its project's agent wrote for itself. */
+  readonly modules: {
+    readonly [specifier: string]: {
+      readonly source: string;
+      /** The supplying plugin's module and program revision. */
+      readonly revision: string;
+    };
+  };
   /** The installed plugins the step loaded, by id, as read (those that ship
    *  only skills included): its installed skills' source. */
   readonly installed: ReadonlyMap<string, LoadablePlugin>;
@@ -72,8 +74,7 @@ export interface ToolStep {
    *  owner whose tool name another owner holds offers no tools. */
   readonly warnings: readonly string[];
   /** The process and session services of the plugins in `used` that the
-   *  step found on, built if down, for the
-   *  caller's scope, with the step's table as the `ToolRegistry`. */
+   *  step found on, built if down, for the caller's scope. */
   readonly services: (
     used: ReadonlySet<string>,
   ) => Effect.Effect<PluginContext, never, Scope.Scope>;
@@ -81,8 +82,12 @@ export interface ToolStep {
 
 /** One session's (one project's) side of the catalog. */
 export interface SessionTools {
-  /** Read the switches (`off`: the ids held off; only a switched plugin's
-   *  count) and the installed plugins, and pin the tools that read gives,
+  /** Borrow one plugin's process and session layers for the caller's scope. */
+  readonly services: (
+    plugin: Plugin,
+  ) => Effect.Effect<PluginContext, never, Scope.Scope>;
+  /** Read the switches (`off`: the plugins switched off) and the
+   *  installed plugins, and pin the tools that read gives,
    *  with the run's `held` servers' tools, for the caller's scope. */
   readonly pin: <E>(
     off: Effect.Effect<ReadonlySet<string>, E>,
@@ -105,9 +110,8 @@ interface CatalogRead {
 
 /** The process side every session's catalog reads. */
 export interface ProcessCatalog {
-  /** The built-ins enabled by the given switches, in list order,
-   *  with their entries digested once. */
-  readonly enabledBuiltIns: (off: ReadonlySet<string>) => readonly {
+  /** The built-ins in list order, with their entries digested once. */
+  readonly builtIns: readonly {
     readonly plugin: Plugin;
     readonly entries: ReadonlyMap<string, ToolEntry>;
   }[];
@@ -151,6 +155,7 @@ export class LayerKey implements Equal.Equal {
 /** What a step pins of its session. */
 interface SessionResources {
   readonly layers: RcMap.RcMap<LayerKey, PluginContext>;
+  readonly services: SessionTools['services'];
   readonly holdServer: ProjectServers['holdServer'];
 }
 
@@ -168,8 +173,7 @@ export const buildPluginLayer = <R>(
     () => Effect.logDebug(`Plugin ${name}: services down.`),
   ).pipe(
     Effect.andThen(Layer.build(layer)),
-    // cast: erased; a plugin's layer serves its own code, which names its tags.
-    Effect.map((services) => services as PluginContext),
+
     withLogChannel('PluginLayers'),
   );
 };
@@ -258,21 +262,20 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   const [offSet, read] = yield* Effect.all([off, shared.read], {
     concurrency: 'unbounded',
   });
-  const { table } = read;
-  const builtIn = shared.enabledBuiltIns(offSet);
+  const builtIn = shared.builtIns.filter(
+    ({ plugin }) => !offSet.has(plugin.id),
+  );
   // Each native plugin's session layer up for the step before the step
   // offers anything of it; one whose layer does not come up is left out of
   // the step, which says why.
   const [up, failed] = yield* holdNatives(
-    table.natives,
+    read.table.natives,
     'sessionLayer',
     session.layers,
   );
   const natives = up.map(({ native }) => native);
-  const plugins = [
-    ...builtIn.map(({ plugin }) => plugin),
-    ...natives.map(({ plugin }) => plugin),
-  ];
+  const sources = [...builtIn, ...natives];
+  const plugins = sources.map(({ plugin }) => plugin);
   // Each installed plugin's servers, started with this project's
   // variables, for the step's scope.
   const loads = yield* Effect.forEach(
@@ -302,12 +305,9 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
       ({ id, held }) =>
         [id, new Map(held.flatMap(({ entries }) => [...entries]))] as const,
     ),
-    ...[
-      ...Map.groupBy(
-        held?.entries ?? new Map<string, ToolEntry>(),
-        ([, entry]) => entry.plugin,
-      ),
-    ].map(([owner, own]) => [owner, new Map(own)] as const),
+    ...[...(held?.loaded ?? [])].map(
+      ([id, { entries }]) => [id, entries] as const,
+    ),
   ]);
   const failures = loads.flatMap(({ held }) =>
     held.flatMap(({ failure }) => failure ?? []),
@@ -315,19 +315,28 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
   return {
     entries: merged.entries,
     plugins,
-    table,
     modules: Object.fromEntries([
-      ...plugins.flatMap(({ scriptModules = {} }) =>
-        Object.entries(scriptModules).map(([name, source]) => [
-          scriptModuleSpecifier(name),
-          source,
-        ]),
-      ),
-      ...read.installed.plugins.flatMap(({ source }) =>
-        source.plugin.programs.loaded.map(({ name, source: text }) => [
-          name,
-          text,
-        ]),
+      ...sources.flatMap((entry) => {
+        const { id, scriptModules } = entry.plugin;
+        if (scriptModules === undefined) return [];
+        // A native entry can return different code on the next start even
+        // at the same trust digest. Include the modules, whose headers
+        // hold their programs' grants.
+        const revision = sha256({
+          id,
+          scriptModules,
+          trust: 'digest' in entry ? entry.digest : undefined,
+        });
+        return Object.entries(scriptModules).map(
+          ([name, source]) =>
+            [scriptModuleSpecifier(name), { source, revision }] as const,
+        );
+      }),
+      ...read.installed.plugins.flatMap(({ source: { plugin, trust } }) =>
+        plugin.programs.loaded.map(
+          ({ name, source }) =>
+            [name, { source, revision: trust.digest }] as const,
+        ),
       ),
     ]),
     installed: new Map(
@@ -342,20 +351,11 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     services: (used) =>
       Effect.reduce(
         plugins.filter(({ id }) => used.has(id)),
-        // cast: the step's table is the one service every call reads; the
-        // plugins' own are erased.
-        () => Context.make(ToolRegistry, table) as PluginContext,
-        Effect.fnUntraced(function* (services, plugin) {
-          const { processLayer, sessionLayer } = plugin;
-          const key = new LayerKey(plugin);
-          const forProcess = processLayer
-            ? yield* RcMap.get(shared.processLayers, key)
-            : Context.empty();
-          const forSession = sessionLayer
-            ? yield* RcMap.get(session.layers, key)
-            : Context.empty();
-          return Context.merge(Context.merge(services, forProcess), forSession);
-        }),
+        (): PluginContext => Context.empty(),
+        (context, plugin) =>
+          Effect.map(session.services(plugin), (services) =>
+            Context.merge(context, services),
+          ),
       ),
   };
 });
@@ -386,8 +386,19 @@ export const sessionTools = Effect.fnUntraced(function* (
   });
   yield* follow(shared.sessionPlugins, 'sessionLayer', layers);
   const servers = yield* shared.servers;
-  const resources = { layers, holdServer: servers.holdServer };
+  const services = Effect.fnUntraced(function* (plugin: Plugin) {
+    const key = new LayerKey(plugin);
+    const forProcess = plugin.processLayer
+      ? yield* RcMap.get(shared.processLayers, key)
+      : Context.empty();
+    const forSession = plugin.sessionLayer
+      ? yield* RcMap.get(layers, key)
+      : Context.empty();
+    return Context.merge(forProcess, forSession);
+  });
+  const resources = { layers, services, holdServer: servers.holdServer };
   return {
+    services,
     pin: <E>(off: Effect.Effect<ReadonlySet<string>, E>, held?: HeldPlugins) =>
       pinStep(shared, resources, off, held),
     table: shared.table,

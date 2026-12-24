@@ -4,8 +4,8 @@ import { normalizeFilePath } from '@utils/core/pathBasics';
 
 /**
  * The workspace-relative form of `filePath`, symlink-aware. A path outside
- * the workspace (or with no workspace open) comes back as the caller's own
- * path, normalized.
+ * the workspace comes back as the caller's own path, normalized; with no
+ * workspace open the path comes back as it is.
  */
 export function workspaceRelativePath(
   root: string | undefined,

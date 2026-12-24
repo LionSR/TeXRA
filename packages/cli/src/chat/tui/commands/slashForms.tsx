@@ -86,15 +86,11 @@ function FormBusyFrame(props: {
   useInput((input, key) => {
     if (key.ctrl) return;
     if (input === 'c' && liveCopyable && progress.copyable) {
-      copyToClipboard(progress.copyable.link);
+      copyToClipboard(progress.copyable.copies);
       setCopied(true);
       return;
     }
-    if (finished) {
-      progress.dismiss();
-      return;
-    }
-    if (key.escape) progress.cancel();
+    if (finished || key.escape) progress.cancel();
   });
 
   const title = joinFacts([
@@ -104,9 +100,7 @@ function FormBusyFrame(props: {
   ]);
   const innerWidth = borderedPanelContentWidth(columns);
   const hints = [
-    ...(liveCopyable
-      ? [{ key: 'c', action: copied ? 'copied' : 'copy link' }]
-      : []),
+    ...(liveCopyable ? [{ key: 'c', action: copied ? 'copied' : 'copy' }] : []),
     finished ? { key: 'any key', action: 'close' } : CANCEL_HINT,
   ];
   // Count rows the way Ink word-wraps them; character-wrap math undercounts
@@ -174,9 +168,9 @@ function RegisteredFormSurface(props: {
 export function openRegisteredCliSlashForm(
   command: SlashCommand,
   onPersist?: () => void,
-): boolean {
+): void {
   const Form = command.formComponent;
-  if (!Form) return false;
+  if (!Form) return;
   let persisted = false;
   const persist = (): void => {
     if (persisted) return;
@@ -196,5 +190,4 @@ export function openRegisteredCliSlashForm(
       </RegisteredFormSurface>
     ),
   });
-  return true;
 }

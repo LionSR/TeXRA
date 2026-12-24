@@ -1,11 +1,10 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { layer } from '@effect/vitest';
-import { Effect, Fiber, Context, Result } from 'effect';
+import { Effect, Fiber, Context } from 'effect';
 import { TestClock } from 'effect/testing';
 import { assert, expect } from 'vitest';
 
-import { storedDraft } from '@agent/runtime/providerMessages';
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -125,9 +124,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const child = yield* publishTestRunStart(session, undefined, {
             parent: id,
           });
-          yield* publishTestRows(session, [
-            Result.getOrThrow(storedDraft(toolUseTurn(child).response)),
-          ]);
+          yield* publishTestRows(session, [toolUseTurn(child).response]);
           // A synchronous snapshot can lag a commit. Keep the real
           // session's wait for the latest committed view.
           const lagging = {
@@ -148,9 +145,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const parent = view.run(id);
           assert.isDefined(parent);
           yield* Context.get(session, RunRegistry).remove(parent);
-          // The identifier is reusable once cleanup has removed the old rows.
-          while ((yield* log.rows(id, ['run.start'])).length)
-            yield* Effect.yieldNow;
+          // The deletion answers once its rows are collected, so the
+          // identifier is reusable at once.
+          expect(yield* log.rows(id, ['run.start'])).toEqual([]);
           yield* publishTestRunStart(session, child);
           expect((yield* counts).rows).toEqual([[1, 0, 0, 0]]);
         }).pipe(Effect.scoped, Effect.provide(nodeSpawnerLayer)),

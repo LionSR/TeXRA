@@ -15,7 +15,8 @@ import {
   MESSAGE_TYPES,
   type ErrorLogData,
   type FollowUpSender,
-  modelFailureMessage,
+  type MessageSender,
+  modelFailureText,
   reasonPhrase,
   type LogPayload,
 } from '@shared/schemas';
@@ -33,7 +34,6 @@ import {
   type ErrorRow,
   type ErrorRowDetail,
   type LogRow,
-  type MessageSender,
   type StatItem,
   type TranscriptRow,
   type TranscriptRowBase,
@@ -81,7 +81,7 @@ function errorFields(
   if (failure === undefined) return { message: data.message, operation };
   const status = failure.source === 'model' ? failure.status : undefined;
   return {
-    message: modelFailureMessage(failure),
+    message: modelFailureText(failure),
     operation,
     provider: failure.provider,
     statusCode: status,
@@ -147,16 +147,20 @@ export type LogRowPayload = Exclude<
   }
 >;
 
-/** A user message's sender as its row carries it: nobody for the person,
- *  and a run with its label in the session, when it has one. */
-function messageSender(
+/** A message's sender as its row, and its entry while it waits, carry it:
+ *  nobody for the person, and a run with its label in the session, when it
+ *  has one. */
+export function messageSender(
   from: FollowUpSender | undefined,
   lookupRun: RunLookup | undefined,
 ): MessageSender | undefined {
   if (from === undefined || from.kind === 'user') return undefined;
   if (from.kind === 'self') return { kind: 'self' };
-  if (from.kind === 'notification') return from;
-  const { kind, runId, uid } = from;
+  const { kind, runId, uid, elsewhere } = from;
+  if (elsewhere) {
+    const folder = elsewhere.project.split(/[\\/]/).findLast(Boolean);
+    return { kind, runId, label: `${elsewhere.label} (${folder})` };
+  }
   const sender = uid && lookupRun?.(runId, uid);
   if (!sender) return { kind, runId };
   const label = sender.label.trim();
@@ -177,11 +181,13 @@ export function logPayloadRow(
 ): TranscriptRow | undefined {
   switch (payload.messageType) {
     case MESSAGE_TYPES.USER_MESSAGE: {
-      const sender = messageSender(payload.data?.from, lookupRun);
+      const from = payload.data?.from;
+      const sender = messageSender(from, lookupRun);
       return {
         ...base,
         kind: 'user',
         ...(sender === undefined ? {} : { sender }),
+        ...(from?.kind === 'user' ? { source: from.source ?? null } : {}),
         text: transcriptText(text),
         ...(payload.data?.scriptDelivery ? { scriptDelivery: true } : {}),
         attachments: payload.data?.attachments ?? [],
@@ -231,13 +237,6 @@ export function logPayloadRow(
         items,
       };
     }
-
-    case MESSAGE_TYPES.PROGRESS_STATUS:
-      return {
-        ...base,
-        kind: 'progressStatus',
-        summary: transcriptText(text.trim() || 'Status update'),
-      };
 
     case MESSAGE_TYPES.DEFAULT:
       return plainLogRow(base, text);

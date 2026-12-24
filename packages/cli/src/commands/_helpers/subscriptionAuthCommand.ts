@@ -20,7 +20,6 @@ import {
   switchReport,
   subscriptionAuthStatus,
   subscriptionProvider,
-  type SubscriptionAccount,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import {
@@ -60,43 +59,68 @@ const findAccount = (
 ): SubscriptionAuthStatus['accounts'][number] | string => {
   const byKey = status.accounts.find((account) => account.key === name);
   if (byKey) return byKey;
-  const byEmail = status.accounts.filter((account) => account.email === name);
-  if (byEmail.length === 1) return byEmail[0];
-  return byEmail.length === 0
-    ? `No account "${name}" is signed in here. \`status\` lists them.`
-    : `Several accounts use ${name}. Name one by the key \`status\` lists.`;
+  const [account, ...others] = status.accounts.filter(
+    ({ email }) => email === name,
+  );
+  if (!account)
+    return `No account "${name}" is signed in here. \`texra auth status\` lists them.`;
+  return others.length === 0
+    ? account
+    : `Several accounts use ${name}. Name one by the key \`texra auth status\` lists.`;
 };
 
 /** The `account` argument of `use`, `logout` and `remove`. */
 const accountArgument = Argument.String('account').pipe(
-  Argument.withDescription('The account: its email, or its key from `status`'),
+  Argument.withDescription(
+    'The account: its email, or its key from `texra auth status`',
+  ),
 );
 
-interface DefineSubscriptionAuthCommandOptions {
-  readonly providerId: SubscriptionProviderId;
-  /**
-   * Provider-specific login payload fields (Codex carries `accountId`; Grok
-   * does not). Kept as explicit configuration so the difference stays visible
-   * instead of drifting inside two copied payload builders.
-   */
-  readonly loginPayloadExtras?: (
-    account: SubscriptionAccount,
-  ) => Record<string, unknown>;
-}
+/** One provider's stored accounts, as `texra auth status` and a bare
+ *  `texra auth <provider>` report them: the status every host's account
+ *  surface shows. */
+export const readAuthStatus = Effect.fn('subscriptionAuth.readAuthStatus')(
+  function* (providerId: SubscriptionProviderId) {
+    const { roots } = yield* cliPlatform;
+    const copy = SUBSCRIPTION_AUTH_COPY[providerId];
+    const status = yield* subscriptionAuthStatus(providerId, roots.config);
+    // One line per account: its name, its key, and the badges Settings
+    // shows beside it (in use, sign-in needed).
+    const lines = status.accounts.map((account) =>
+      [
+        account.key === status.active?.key ? '*' : ' ',
+        subscriptionAccountLabel(providerId, account),
+        `(${account.key})`,
+        account.key === status.active?.key ? ACCOUNT_LIST.inUse : '',
+        account.signedIn ? '' : ACCOUNT_LIST.signInNeeded,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+    return {
+      status,
+      record: { kind: `${providerId}-auth-status` as const, ...status },
+      text:
+        lines.length === 0
+          ? ACCOUNT_OUTCOME.notSignedIn(copy.label)
+          : [`${copy.label} accounts:`, ...lines].join('\n'),
+    };
+  },
+);
 
 /**
- * The shared skeleton of the `<provider> login|logout|use|remove|status`
- * command group for subscription OAuth providers (ChatGPT, Grok). Each provider supplies
- * its runtime bindings; its help text is the account copy every host shows
+ * The shared skeleton of the `<provider> login|logout|use|remove`
+ * command group for subscription OAuth providers (ChatGPT, Grok). A provider is named
+ * by its id; its help text is the account copy every host shows
  * (`SUBSCRIPTION_AUTH_COPY`), and the control flow, output payloads, and
  * exit codes live here exactly once.
  */
 export function defineSubscriptionAuthCommand(
-  options: DefineSubscriptionAuthCommandOptions,
+  providerId: SubscriptionProviderId,
 ) {
-  const copy = SUBSCRIPTION_AUTH_COPY[options.providerId];
-  /** Registered ndjson discriminator; the status record appends '-status'. */
-  const ndjsonKind = `${options.providerId}-auth` as const;
+  const copy = SUBSCRIPTION_AUTH_COPY[providerId];
+  /** Registered ndjson discriminator. */
+  const ndjsonKind = `${providerId}-auth` as const;
 
   /** The stored account `name` names, or the exit code after saying why
    *  it names none. */
@@ -104,7 +128,7 @@ export function defineSubscriptionAuthCommand(
     function* (name: string) {
       const services = yield* cliPlatform;
       const status = yield* withCliAuthError(
-        subscriptionAuthStatus(options.providerId, services.roots),
+        subscriptionAuthStatus(providerId, services.roots.config),
       );
       if (!status.ok) return CliExitCode.ModelOrNetworkError;
       const found = findAccount(status.value, name);
@@ -123,8 +147,8 @@ export function defineSubscriptionAuthCommand(
       if (typeof target === 'number') return target;
       const signInResult = yield* withCliAuthError(
         signInCliSubscription(
-          services.roots,
-          options.providerId,
+          services.roots.config,
+          providerId,
           requested,
           context,
           writeProgress,
@@ -138,14 +162,15 @@ export function defineSubscriptionAuthCommand(
         authenticated: true,
         account: account.key,
         email: account.email ?? null,
-        ...options.loginPayloadExtras?.(account),
+        accountId: account.accountId ?? null,
         preferSubscription: true,
       };
       yield* emitCliResult({
         json: payload,
-        ndjson: { kind: ndjsonKind, ...payload },
+        ndjson: [{ kind: ndjsonKind, ...payload }],
         text: copy.signedInEnabled(account.label),
       });
+      return undefined;
     });
   }
 
@@ -154,7 +179,7 @@ export function defineSubscriptionAuthCommand(
     config: {
       device: boolFlag(
         'device',
-        'Sign in with a one-time code (best for SSH or headless shells)',
+        'For SSH or headless shells: show a one-time code (Grok) or print the sign-in link (ChatGPT)',
       ),
       noBrowser: boolFlag(
         'no-browser',
@@ -184,7 +209,7 @@ export function defineSubscriptionAuthCommand(
         name === undefined ? undefined : yield* resolveAccount(name);
       if (typeof target === 'number') return target;
       const signOutResult = yield* withCliAuthError(
-        signOutCliSubscription(options.providerId, target?.key),
+        signOutCliSubscription(providerId, target?.key),
       );
       if (!signOutResult.ok) return CliExitCode.ModelOrNetworkError;
       const update = signOutResult.value;
@@ -192,21 +217,22 @@ export function defineSubscriptionAuthCommand(
         const payload = { authenticated: false };
         yield* emitCliResult({
           json: payload,
-          ndjson: { kind: ndjsonKind, ...payload },
+          ndjson: [{ kind: ndjsonKind, ...payload }],
           text: ACCOUNT_OUTCOME.notSignedIn(copy.label),
         });
-        return;
+        return undefined;
       }
       const payload = {
         authenticated: update.nowUsing !== undefined,
         ...(update.nowUsing !== undefined && { nowUsing: update.nowUsing }),
       };
-      const report = signOutReport(options.providerId, update);
+      const report = signOutReport(providerId, update);
       yield* emitCliResult({
         json: payload,
-        ndjson: { kind: ndjsonKind, ...payload },
+        ndjson: [{ kind: ndjsonKind, ...payload }],
         text: `${report.signedOut}\n${report.preference}`,
       });
+      return undefined;
     }),
   });
 
@@ -217,15 +243,16 @@ export function defineSubscriptionAuthCommand(
       const target = yield* resolveAccount(input.account);
       if (typeof target === 'number') return target;
       const result = yield* withCliAuthError(
-        subscriptionProvider(options.providerId).switchTo(target.key),
+        subscriptionProvider(providerId).switchTo(target.key),
       );
       if (!result.ok) return CliExitCode.ModelOrNetworkError;
       const payload = { account: target.key, label: result.value.label };
       yield* emitCliResult({
         json: payload,
-        ndjson: { kind: ndjsonKind, ...payload },
-        text: switchReport(options.providerId, result.value),
+        ndjson: [{ kind: ndjsonKind, ...payload }],
+        text: switchReport(providerId, result.value),
       });
+      return undefined;
     }),
   });
 
@@ -236,68 +263,35 @@ export function defineSubscriptionAuthCommand(
       const target = yield* resolveAccount(input.account);
       if (typeof target === 'number') return target;
       const result = yield* withCliAuthError(
-        subscriptionProvider(options.providerId).remove(target.key),
+        subscriptionProvider(providerId).remove(target.key),
       );
       if (!result.ok) return CliExitCode.ModelOrNetworkError;
-      const name = subscriptionAccountLabel(options.providerId, target);
+      const name = subscriptionAccountLabel(providerId, target);
       const payload = { removed: target.key };
       yield* emitCliResult({
         json: payload,
-        ndjson: { kind: ndjsonKind, ...payload },
+        ndjson: [{ kind: ndjsonKind, ...payload }],
         text: ACCOUNT_OUTCOME.removed(copy.label, name),
       });
+      return undefined;
     }),
   });
 
-  const status = {
-    config: {},
-    run: Effect.fn('subscriptionAuthCommand.run')(function* () {
-      const services = yield* cliPlatform;
-      // The status every host's account surface shows: the session and
-      // whether the subscription is the preferred route.
-      const statusResult = yield* withCliAuthError(
-        subscriptionAuthStatus(options.providerId, services.roots),
-      );
-      if (!statusResult.ok) return CliExitCode.ModelOrNetworkError;
-      const status = statusResult.value;
-      // One line per account: its name, its key, and the badges Settings
-      // shows beside it (in use, sign-in needed).
-      const lines = status.accounts.map((account) =>
-        [
-          account.key === status.active?.key ? '*' : ' ',
-          subscriptionAccountLabel(options.providerId, account),
-          `(${account.key})`,
-          account.key === status.active?.key ? ACCOUNT_LIST.inUse : '',
-          account.signedIn ? '' : ACCOUNT_LIST.signInNeeded,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      );
-      yield* emitCliResult({
-        json: status,
-        ndjson: { kind: `${ndjsonKind}-status`, ...status },
-        text:
-          lines.length === 0
-            ? ACCOUNT_OUTCOME.notSignedIn(copy.label)
-            : [`${copy.label} accounts:`, ...lines].join('\n'),
-      });
-    }),
-  };
-
-  // A bare `texra auth <provider>` is its `status`.
-  return cliCommand(options.providerId, {
+  // A bare `texra auth <provider>` shows that provider's accounts.
+  return cliCommand(providerId, {
     description: `${copy.signInLabel} to use ${copy.modelFamily}`,
-    ...status,
+    config: {},
+    catchExitCode: CliExitCode.ModelOrNetworkError,
+    run: Effect.fn('subscriptionAuthCommand.run')(function* () {
+      const { status, record, text } = yield* readAuthStatus(providerId);
+      yield* emitCliResult({ json: status, ndjson: [record], text });
+    }),
   }).pipe(
     Command.withSubcommands([
       loginCommand,
       logoutCommand,
       useCommand,
       removeCommand,
-      cliCommand('status', {
-        description: `Show ${copy.subscriptionLabel} sign-in status`,
-        ...status,
-      }),
     ]),
   );
 }

@@ -1,7 +1,8 @@
 /**
  * The host editor's capabilities TeXRA's tools use: a file's diagnostics, an
- * inline criticism, and a PDF in the host's viewer, read by a session's
- * storage root. A composition's reading is its window table's
+ * inline criticism, comment threads, a PDF in the host's viewer and a page
+ * drawn, read by a session's storage root. A composition's reading is its
+ * window table's
  * (`makeWindowTable`): what the project's attached windows offer, routed to
  * the one focused last. The same reading serves the harness's
  * `HostCapabilities`, one capability per offered member, so a tool that
@@ -9,41 +10,17 @@
  * for the capability and its code.
  */
 import { Context, type Effect, Schema } from 'effect';
-import {
-  MessagePageSchema,
-  NonNegativeIntSchema,
-  RUN_RECORDS,
-  RunIdSchema,
-} from '@texra-ai/worldline/schemas';
+import type {
+  CoordinateRequestSchema,
+  CoordinateResultSchema,
+} from './CoordinateTool';
 
 import {
   CriticismConfidenceSchema,
   CriticismSeveritySchema,
 } from '@texra/latex/criticismParser';
+import type { PageLook, PageReport } from '@texra/shared/session/livePage';
 import { DiagnosticCommandSchema } from '@texra/tools/diagnosticFormatting';
-
-/**
- * The host could not read a file's diagnostics. The message says why: the
- * LaTeX build the read triggers faulted, the host's diagnostics collection
- * threw, or, for a service window, it closed before answering or did not
- * answer in time.
- */
-export class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
-  'DiagnosticsReadFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
-/** The host's viewer refused a PDF the tool had already located on disk. */
-export class PdfOpenFailed extends Schema.TaggedError<PdfOpenFailed>()(
-  'PdfOpenFailed',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
 
 /** A resolved path and the report to prepare before answering the service. */
 export const DiagnosticReadSchema = Schema.Struct({
@@ -66,165 +43,78 @@ export const ManualCriticismEntrySchema = Schema.Struct({
 });
 export type ManualCriticismEntry = typeof ManualCriticismEntrySchema.Type;
 
-const folder = { project: Schema.NonEmptyString };
-const destination = { ...folder, task: RunIdSchema };
-const declined = Schema.Struct({
-  status: Schema.Literal('declined'),
-  message: Schema.String,
-});
-
-export const ProjectsInput = Schema.Union([
-  Schema.Struct({ action: Schema.Literal('list') }),
-  Schema.Struct({ action: Schema.Literal('open'), ...folder }),
-  Schema.Struct({ action: Schema.Literal('show'), ...folder }),
-  Schema.Struct({ action: Schema.Literal('close'), ...folder }),
-]);
-export const ProjectsResult = Schema.Union([
-  Schema.Struct({
-    open: Schema.Array(Schema.String),
-    active: Schema.NullOr(Schema.String),
-    remembered: Schema.Array(Schema.String),
-    recent: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({
-    ...folder,
-    status: Schema.Literals(['open', 'shown', 'closed']),
-  }),
-  declined,
-]);
-
-const page = {
-  offset: Schema.optional(Schema.NullOr(NonNegativeIntSchema)),
-  limit: Schema.optional(
-    Schema.NullOr(
-      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
-    ),
+/** A comment thread on a file range, in the editor's Comments UI. */
+export const CommentThreadSchema = Schema.Struct({
+  threadId: Schema.String,
+  absolutePath: Schema.String,
+  /** 1-based, as `endLine` is. */
+  line: Schema.Int,
+  endLine: Schema.Int,
+  resolved: Schema.Boolean,
+  comments: Schema.Array(
+    Schema.Struct({ author: Schema.String, body: Schema.String }),
   ),
-};
-export const ProjectExecutionsInput = Schema.Union([
-  Schema.Struct({ action: Schema.Literal('list'), ...folder, ...page }),
-  Schema.Struct({
-    action: Schema.Literal('conversation'),
-    ...destination,
-    ...page,
-  }),
-  Schema.Struct({ action: Schema.Literal('files'), ...destination, ...page }),
-  Schema.Struct({ action: Schema.Literal('report'), ...destination }),
-]);
-const taskSummary = {
-  task: RunIdSchema,
-  title: Schema.String,
-  status: Schema.String,
-  updated: Schema.Finite,
-  acceptsMessages: Schema.Boolean,
-};
-const paging = { total: Schema.Int, next: Schema.NullOr(Schema.Int) };
-export const ProjectExecutionsResult = Schema.Union([
-  Schema.Struct({
-    ...folder,
-    ...paging,
-    runs: Schema.Array(
-      Schema.Struct({
-        ...taskSummary,
-        kind: Schema.String,
-        parent: Schema.NullOr(RunIdSchema),
-        model: Schema.NullOr(Schema.String),
-      }),
-    ),
-  }),
-  Schema.Struct({
-    ...destination,
-    ...paging,
-    messages: MessagePageSchema.fields.messages,
-  }),
-  Schema.Struct({
-    ...destination,
-    ...paging,
-    files: RUN_RECORDS.readWorkspaceFiles,
-  }),
-  Schema.Struct({
-    ...destination,
-    report: Schema.NullOr(Schema.String),
-    truncated: Schema.Boolean,
-  }),
-]);
-
-export const TaskInput = Schema.Union([
-  Schema.Struct({
-    action: Schema.Literal('list'),
-    project: Schema.optional(Schema.NullOr(Schema.NonEmptyString)),
-  }),
-  Schema.Struct({ action: Schema.Literal('result'), ...destination }),
-  Schema.Struct({
-    action: Schema.Literal('start'),
-    ...folder,
-    instruction: Schema.NonEmptyString,
-  }),
-  Schema.Struct({
-    action: Schema.Literal('send'),
-    ...destination,
-    instruction: Schema.NonEmptyString,
-  }),
-]);
-export const TaskResult = Schema.Union([
-  Schema.Array(
-    Schema.Struct({
-      ...folder,
-      total: Schema.Int,
-      tasks: Schema.Array(Schema.Struct(taskSummary)),
-    }),
-  ),
-  Schema.Struct({
-    ...destination,
-    status: Schema.String,
-    reply: Schema.NullOr(Schema.String),
-    truncated: Schema.Boolean,
-    files: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({ ...destination, status: Schema.String }),
-  declined,
-]);
-
-/** Three script interfaces share one window capability and caller check. */
-export const CoordinateRequestSchema = Schema.Struct({
-  runId: RunIdSchema,
-  input: Schema.Union([
-    ...TaskInput.members,
-    Schema.Struct({
-      action: Schema.Literal('projects'),
-      request: ProjectsInput,
-    }),
-    Schema.Struct({
-      action: Schema.Literal('executions'),
-      request: ProjectExecutionsInput,
-    }),
-  ]),
 });
-export const CoordinateResultSchema = Schema.Union([
-  ...ProjectsResult.members,
-  ...ProjectExecutionsResult.members,
-  ...TaskResult.members,
+export type CommentThread = typeof CommentThreadSchema.Type;
+
+/** One use of the editor's comment threads. */
+export const CommentRequestSchema = Schema.Union([
+  Schema.Struct({
+    command: Schema.Literal('add'),
+    absolutePath: Schema.String,
+    line: Schema.Int,
+    endLine: Schema.Int,
+    body: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literal('reply'),
+    threadId: Schema.String,
+    body: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literals(['resolve', 'unresolve']),
+    threadId: Schema.String,
+  }),
+  Schema.Struct({
+    command: Schema.Literal('list'),
+    /** The one file whose threads are listed; absent for every file. */
+    absolutePath: Schema.optional(Schema.String),
+  }),
 ]);
+export type CommentRequest = typeof CommentRequestSchema.Type;
+
+type Coordinate = (
+  request: typeof CoordinateRequestSchema.Type,
+) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
 
 /** What a host's editor offers one session; a member left out is not offered. */
 export interface EditorCapabilities {
   /** Inspect or direct work in other projects of this window. */
-  readonly coordinate?: (
-    request: typeof CoordinateRequestSchema.Type,
-  ) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
+  readonly coordinate?: Coordinate;
+  /** Whether `coordinate` also takes requests that use the connected
+   *  member's Slack access. */
+  readonly slack?: true;
   /** The requested report, without the tool's display path. */
   readonly readDiagnostics?: (
     request: DiagnosticRead,
-  ) => Effect.Effect<string, DiagnosticsReadFailed>;
+  ) => Effect.Effect<string, Error>;
   /** Add one critique; false where inline criticism is off. */
   readonly addCriticism?: (
     entry: ManualCriticismEntry,
   ) => Effect.Effect<boolean, Error>;
+  /** Use the editor's comment threads. Answers the threads listed, or the
+   *  one opened or changed: none when no thread has the id. */
+  readonly inlineComments?: (
+    request: CommentRequest,
+  ) => Effect.Effect<readonly CommentThread[], Error>;
   /** Show the PDF at the absolute `path` in the host's viewer. */
   readonly openPdf?: (request: {
     readonly path: string;
     readonly preserveFocus: boolean;
-  }) => Effect.Effect<void, PdfOpenFailed>;
+  }) => Effect.Effect<void, Error>;
+  /** Draw a page of the project as a live view would, out of sight, or look
+   *  at the copy on the person's screen. */
+  readonly drawPage?: (look: PageLook) => Effect.Effect<PageReport, Error>;
 }
 
 /** The host capabilities an editor serves (`HostCapabilities`): its
@@ -250,18 +140,16 @@ export interface EditorRegistry extends EditorHostShape {
   readonly of: (storage: string) => ReadonlySet<string>;
 }
 
-/** The members of a host-capability record it offers: the keys whose value
- *  the host left defined. One owner for "which members are offered", read by
- *  the editor registry and the setup plugin's `serves`. */
-export const offeredMembers = <R extends object>(record: R): string[] =>
-  Object.entries(record).flatMap(([member, value]) =>
-    value === undefined ? [] : [member],
-  );
-
-/** The registry over `at`, whose offered members are its capabilities. */
+/** The registry over `at`: a storage root's capabilities are the members the
+ *  host left defined. */
 export const editorRegistry = (
   at: (storage: string) => EditorCapabilities,
 ): EditorRegistry => ({
   at,
-  of: (storage) => new Set(offeredMembers(at(storage))),
+  of: (storage) =>
+    new Set(
+      Object.entries(at(storage)).flatMap(([member, value]) =>
+        value === undefined ? [] : [member],
+      ),
+    ),
 });

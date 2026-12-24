@@ -169,6 +169,21 @@ export const decodeWireOrFail = <A>(
     ),
   );
 
+/** A rejection decides whether the request can be repeated. A broken
+ * usage report is a separate accounting error and supplies no counts. */
+export const rejectionUsage = <A>(
+  schema: Schema.Codec<A, unknown>,
+  raw: unknown,
+) =>
+  Schema.decodeUnknownEffect(schema)(raw).pipe(
+    Effect.catch((cause) =>
+      Effect.logWarning(
+        'The provider rejected the request and reported invalid usage.',
+        cause.message,
+      ).pipe(Effect.as(undefined)),
+    ),
+  );
+
 /**
  * Decodes one stream event with `schema`, a union tagged by the field that
  * names an event's type (`Schema.toTaggedUnion`). An event whose type the

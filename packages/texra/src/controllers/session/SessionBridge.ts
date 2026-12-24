@@ -42,7 +42,6 @@ import {
   SESSION_CLOSE_DEADLINE_MS,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
@@ -59,7 +58,10 @@ import {
   hostAnswer,
   type HostCommandFailure,
 } from '@texra/controllers/session/hostCallFailure';
-import { Internal, type BridgeError } from '@texra/shared/session/bridgeErrors';
+import {
+  answerDefect,
+  type BridgeError,
+} from '@texra/shared/session/bridgeErrors';
 
 const CHANNEL = 'SessionBridge';
 
@@ -163,6 +165,8 @@ export class SessionBridge {
   /** The session key on every message: the session's storage root. */
   readonly key: string;
   private readonly placements = new Map<string, Placement>();
+  /** The port the person last sent a command from. */
+  private lastCommanded?: string;
 
   private readonly options: SessionBridgeOptions;
   private readonly scope: Scope.Scope;
@@ -182,8 +186,16 @@ export class SessionBridge {
   /** The host acting on surface-owned state: every attached port
    *  applies it, so the sidebar and the editor tab follow together. */
   surfaceAction(action: HostSurfaceAction): void {
-    for (const { current } of this.placements.values())
-      current?.surfaceAction(action);
+    for (const port of this.attached()) port.surfaceAction(action);
+  }
+
+  /** The ports attached now, the one the person last sent a command from
+   *  first. */
+  attached(): readonly AttachedPort[] {
+    const last = this.placements.get(this.lastCommanded ?? '');
+    return [...new Set([last, ...this.placements.values()])].flatMap(
+      (slot) => slot?.current ?? [],
+    );
   }
 
   /** Attach for the caller's scope. A disposed view waiting for its turn
@@ -298,7 +310,10 @@ export class SessionBridge {
         request,
       }: {
         readonly request: Parameters<Session['request']>[0];
-      }) => this.answer(port, session.request(request)),
+      }) => {
+        this.lastCommanded = port;
+        return this.answer(port, session.request(request));
+      },
       'host.request': ({ request }: { readonly request: HostCommand }) =>
         this.answer(
           port,
@@ -324,15 +339,11 @@ export class SessionBridge {
       this.requests,
       Effect.exit(
         work.pipe(
-          Effect.catchDefect((defect) => {
-            const ref = crypto.randomUUID();
-            return Effect.logError(
-              `Request ${ref} from port ${port} failed: ${toErrorMessage(defect)}`,
-            ).pipe(
+          Effect.catchDefect((defect) =>
+            answerDefect(`Port ${port}'s request`)(defect).pipe(
               withLogChannel(CHANNEL),
-              Effect.andThen(Effect.fail(new Internal({ ref }))),
-            );
-          }),
+            ),
+          ),
         ),
       ),
     ).pipe(Effect.flatMap(Fiber.join), Effect.flatten);

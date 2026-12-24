@@ -36,7 +36,7 @@ export const contextManagementStyles: CSSResult = css`
     align-items: center;
     min-width: 0;
     gap: var(--wa-space-3xs);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .stat-item wa-icon {

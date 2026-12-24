@@ -1,8 +1,12 @@
+// Node imports
+import { isPromise } from 'node:util/types';
+
 // Third-party imports
 import { Effect, Equal, FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports - agent
+import { failPlugin, PluginError } from '@common/plugins/pluginManifest';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { PromptSections } from '@shared/schemas';
 import type { SkillCatalogEntry } from '@skills/runtimeSkills';
@@ -11,28 +15,49 @@ import type { PromptSection } from '@tools/toolTable';
 
 // Local imports - utilities
 import { type AgentsMdUnread, loadAgentsMd } from '@agent/prompt/agentsMd';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 import { buildWorkspaceInfoBlock } from './workspaceInfo';
 
 /**
  * The named sections after the recorded prompt, in order. Each step reads
  * them again so changes to settings, skills and plugins reach the next request.
  */
-export function stepInstructions(
+export const stepInstructions = Effect.fn('prompt.stepInstructions')(function* (
   plugins: readonly Pick<Plugin, 'id' | 'prompt'>[],
   skills: readonly SkillCatalogEntry[],
   memory: string | null,
-  ctx: Parameters<PromptSection>[0],
-): PromptSections['sections'] {
+  { offered, config }: Parameters<PromptSection>[0],
+): Effect.fn.Return<PromptSections['sections'], PluginError> {
   const sections: Record<string, string> = {};
   if (skills.length)
     sections.skills = `<available_skills>\nEach entry gives a skill's name, description, and the path to its SKILL.md instructions. Relative links in a skill resolve against its own directory.\n${skills.map(({ text }) => text).join('\n')}\n</available_skills>`;
   if (memory !== null) sections.memory = memory;
   for (const { id, prompt } of plugins) {
-    const text = prompt?.(ctx);
-    if (text) sections[`${id} plugin`] = text;
+    if (prompt === undefined) continue;
+    // A JavaScript plugin can keep or edit its arguments. The step records
+    // these names and the next plugin needs the same offer.
+    const text = yield* Effect.try({
+      try: () => {
+        const value: unknown = prompt({ offered: [...offered], config });
+        // An async prompt is invalid even if it never finishes. Handle its
+        // rejection before the fiber can yield or be interrupted.
+        if (isPromise(value)) void value.catch(() => undefined);
+        return value;
+      },
+      catch: (cause) =>
+        new PluginError({
+          message: `The prompt for ${id} failed: ${toErrorMessage(cause)}`,
+          cause,
+        }),
+    });
+    if (typeof text !== 'string')
+      return yield* failPlugin(
+        `The prompt for ${id} must return a string synchronously.`,
+      );
+    if (text !== '') sections[`${id} plugin`] = text;
   }
   return sections;
-}
+});
 
 // Keep the order in which the step lists the names.
 function namesOutside(names: readonly string[], other: readonly string[]) {
@@ -54,6 +79,19 @@ function changedEntries<T extends { readonly name: string }>(
   return { updated, removed: [...remaining.keys()].join(', ') };
 }
 
+/** The programs a run can start, one per line, as tool descriptions and
+ *  updates list them. */
+export const programLines = (
+  programs: NonNullable<PromptSections['script']>['programs'],
+): string =>
+  programs
+    .map(({ name, description }) => `- \`${name}\`: ${description}`)
+    .join('\n');
+
+// A section reaches the model as its text alone, so an update names the
+// earlier one by the line it opened with, never by its key.
+const opening = (text: string) => text.trim().replace(/\n.*/s, '');
+
 /** The instructions for the opening prompt. Once the model has seen a
  *  context, send only changes to it after the cached prefix. */
 export function promptLines(
@@ -61,13 +99,20 @@ export function promptLines(
   told?: PromptSections,
 ): string[] {
   const lines: string[] = [];
+  // A new section can reuse any old opening. Withdraw all affected
+  // openings first, then restate even unchanged sections that shared one.
+  const withdrawn = new Set<string>();
+  for (const [name, text] of Object.entries(told?.sections ?? {}))
+    if (now.sections[name] !== text) withdrawn.add(opening(text));
+  for (const first of withdrawn)
+    lines.push(
+      `The earlier instructions that began "${first}" no longer apply.`,
+    );
   for (const [name, text] of Object.entries(now.sections))
-    if (told?.sections[name] !== text) lines.push(text);
+    if (told?.sections[name] !== text || withdrawn.has(opening(text)))
+      lines.push(text);
 
   if (told) {
-    for (const name of Object.keys(told.sections))
-      if (!Object.hasOwn(now.sections, name))
-        lines.push(`The earlier ${name} instructions no longer apply.`);
     const added = namesOutside(now.tools, told.tools);
     const removed = namesOutside(told.tools, now.tools);
     if (added) lines.push(`These tools are now available: ${added}.`);
@@ -77,8 +122,9 @@ export function promptLines(
       );
   }
 
-  // The declaration lists these when script first appears. Keep its
-  // cached text and send changes even when this run cannot delegate.
+  // The script tool's description lists these when it first appears, or the
+  // program tool's where there is no script. Keep the cached text and send
+  // changes even when this run cannot delegate.
   if (now.script && told?.script) {
     const added = namesOutside(now.script.modules, told.script.modules);
     const gone = namesOutside(told.script.modules, now.script.modules);
@@ -90,10 +136,8 @@ export function promptLines(
     );
     if (updated.length)
       lines.push(
-        'New or updated programs for `program(name, opts)` (replace earlier entries with these names):',
-        ...updated.map(
-          ({ name, description }) => `- \`${name}\`: ${description}`,
-        ),
+        'New or updated programs (replace earlier entries with these names):',
+        programLines(updated),
       );
     if (removed) lines.push(`Programs no longer available: ${removed}.`);
   }
@@ -162,7 +206,7 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
       cwd: string | undefined;
       /** The run's session roots: the workspace whose `AGENTS.md` and
        *  `<workspace_info>` it reads, the storage root whose `AGENTS.md`
-       *  is the person's own, and the setting slots the `<workspace_info>`
+       *  is the person's own, and the settings the `<workspace_info>`
        *  git reads take. */
       roots: WorkspaceRoots;
       /** A run that declares no tools: no workspace facts. */

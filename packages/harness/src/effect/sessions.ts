@@ -6,6 +6,7 @@
  * behind them are `sessionPrograms.ts`'s.
  */
 
+import type { PluginToolServices } from '@tools/toolServices';
 import type { ITool } from '@tools/core/ToolTypes';
 import type {
   HostInteractions,
@@ -20,6 +21,7 @@ import type {
   RequestDecision,
   RunEnd,
   RunId,
+  StoredMedia,
 } from '@shared/schemas';
 import type {
   DatabaseReadFailed,
@@ -81,9 +83,10 @@ export type ApprovalHandler = (
 /**
  * A host attached with {@link Session.attach} presents requests or answers
  * them through `approve`. Without either, requests that need a person are
- * denied and a launch with approval-gated `runTools` is refused. Named
- * plugin tools follow the run's policy. The default `yolo` policy allows
- * commands and edits without asking. Set `approval: 'ask'` to require review.
+ * denied, a launch with approval-gated `runTools` is refused, and a plugin's
+ * approval-gated tool is not offered to a run whose policy would ask. The
+ * default `yolo` policy allows commands and edits without asking. Set
+ * `approval: 'ask'` to require review.
  */
 export interface SessionHost extends HostInteractions {
   /** Answers each request a run of the session waits on. */
@@ -95,8 +98,9 @@ export interface SessionHost extends HostInteractions {
  *  tools. */
 export type StartInput = typeof StartRequestSchema.Type & {
   /** Tools for this run only, made with `defineTool`: offered whatever the
-   *  run declares. A resume needs the same tools passed again. */
-  readonly runTools?: readonly ITool[];
+   *  run declares, and served the services a plugin's tools are. A resume
+   *  needs the same tools passed again. */
+  readonly runTools?: readonly ITool<Error, PluginToolServices>[];
 };
 
 /** What a resume takes besides the run's id: the same custom tools the
@@ -150,6 +154,8 @@ export interface Run extends RunHandle {
 export interface SessionHistory {
   /** Read the requested records from this session's store. */
   readonly records: RunRecords;
+  /** The base64 text of one stored media item, addressed by its digest. */
+  readonly readMedia: (media: StoredMedia) => Effect.Effect<string, Error>;
   /** Top-level agent runs, newest first, with their title, status and
    *  continuation. Filter by id prefix before applying the limit to all
    *  matches or just those that can continue ({@link AgentRunQuery}).
@@ -212,8 +218,9 @@ export interface Session<
    *  (`RuntimeCommand` in `./schemas`: send a follow-up, answer an
    *  approval, stop, fork or delete a run, switch its model, and so on).
    *  Answered exactly once, with the outcome its kind is answered with
-   *  (`OutcomeOf`) or a {@link RequestError}. A decision a request's kind
-   *  does not take is `Rejected`. */
+   *  (`OutcomeOf`) or a {@link RequestError}. A message sent and a fork made
+   *  are in the view once answered. A decision a request's kind does not
+   *  take is `Rejected`. */
   readonly request: <R extends RuntimeCommand>(
     request: R,
   ) => Effect.Effect<OutcomeOf<R['kind']>, RequestError>;
@@ -237,11 +244,6 @@ export interface LocalSession extends Session<Run> {
   readonly view: Session['view'] & {
     /** Identifies this store across reopens and repairs. */
     readonly historyId: string;
-    /** One snapshot from the store with every run's summary and the
-     * transcripts of just the runs named. */
-    readonly read: (
-      runIds: readonly RunId[],
-    ) => Effect.Effect<SessionView, Error>;
     /** The position of the store's latest write. Pass it to
      *  {@link eventBatches} to see only what is written from now on. */
     readonly head: () => CommitOrdinal;

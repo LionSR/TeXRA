@@ -10,6 +10,7 @@ import { RunIdSchema, type RunId } from '@texra-ai/worldline/schemas';
 import {
   attentionRequests,
   currentApproval,
+  foregroundApproval,
   stagePresentation,
   type TuiRequest,
 } from '@cli/chat/tui/state/approvalQueue';
@@ -82,6 +83,18 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
       RUN_A,
     ]);
     expect([1, 2].map(sessionShortcut)).toEqual([RUN_A, undefined]);
+  });
+
+  // Failure mode: an unanswered request of a task left running hid the card
+  // of the task on screen, and the keys that should answer it were typed
+  // into the composer.
+  it("shows this run's card while another held run also waits", () => {
+    seedView(
+      viewWith([{ id: ROOT }, { id: RUN_B }], {
+        requests: [bashRequest(RUN_B), bashRequest(ROOT)],
+      }),
+    );
+    expect(foregroundApproval.get()?.runId).toBe(ROOT);
   });
 
   // Failure mode: `/clear` emptied the staged previews with the chat's

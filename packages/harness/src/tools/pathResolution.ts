@@ -2,33 +2,33 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, type FileSystem } from 'effect';
+import { Effect, type FileSystem, type PlatformError } from 'effect';
 
 // Local imports
 import { asToolError, ToolError } from '@shared/schemas';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { pathToLocationIn } from '@common/storage/fileLocation';
 import { canonicalizePath } from '@utils/files/canonicalPath';
-import { listedEntryGone } from '@utils/files/fsEntryExists';
+import { toErrorMessage } from '@utils/errors/errorMessage';
+import { listedEntryGone, meansAbsent } from '@utils/files/fsEntryExists';
 import {
-  getPathSegments,
   isPathWithin,
   relativeWithin,
   toPosixPath,
 } from '@utils/core/pathCore';
 
-/** A tool path resolved against the call's root: its root-relative and
- *  absolute spellings, the path filesystem calls take, and the POSIX form
- *  a tool shows for it. */
+/** A tool path resolved against the call's root. */
 export interface ToolPathResolution {
-  readonly relative: string;
+  /** The path every filesystem call takes. */
   readonly absolute: string;
-  /**
-   * The path to pass to filesystem operations.
-   * Absolute when operating outside the workspace (e.g. a worktree),
-   * workspace-relative otherwise.
-   */
-  readonly fsPath: string;
+  /** The real path behind `absolute` when it was resolved. A write that
+   *  waited for a person checks it again: a link put in the way meanwhile
+   *  would lead the write elsewhere. */
+  readonly real: string;
+  /** The path as the run's children and commands are given it: relative to
+   *  the workspace folder while the call works there, absolute otherwise. */
+  readonly named: string;
+  /** The POSIX root-relative form a tool shows, absolute outside the root. */
   readonly display: string;
 }
 
@@ -42,24 +42,29 @@ export interface ToolPathCall {
   readonly cwd: string | undefined;
 }
 
-/** Fail when a raw tool path contains a parent-directory segment. */
-export const assertNoParentTraversal = (
-  targetPath: string,
-): Effect.Effect<void, ToolError> =>
-  getPathSegments(targetPath).includes('..')
-    ? Effect.fail(new ToolError(`path must not contain '..': ${targetPath}`))
-    : Effect.void;
+/** Why the file a tool shows as `display` could not be read, in the wording
+ *  the tools that read or attach a file share. */
+export const fileReadFailure =
+  (display: string) =>
+  (error: PlatformError.PlatformError): ToolError =>
+    new ToolError(
+      meansAbsent(error)
+        ? `File not found: ${display}`
+        : `Cannot read ${display}: ${toErrorMessage(error)}`,
+      { cause: error },
+    );
 
 function inRoot(
   call: ToolPathCall,
   absolute: string,
+  real: string,
   relativePath: string,
 ): ToolPathResolution {
   const relative = relativePath || '.';
   return {
-    relative,
     absolute,
-    fsPath: call.cwd === call.roots.workspace ? relative : absolute,
+    real,
+    named: call.cwd === call.roots.workspace ? relative : absolute,
     display: toPosixPath(relative),
   };
 }
@@ -70,10 +75,6 @@ function inRoot(
  * outside that root resolves to itself: a call reaches any file the process
  * can. With no folder open and no working directory, only an absolute path
  * can resolve.
- *
- * `fsPath` is workspace-relative when the call works in its workspace folder,
- * so the confined `WorkspaceFs` view answers it, and absolute when it works
- * in another directory or the path lies outside that root.
  */
 export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
   call: ToolPathCall,
@@ -95,28 +96,34 @@ const resolveExactPath = (
   Effect.try({
     try: (): ToolPathResolution => {
       const root = call.cwd;
-      // `relative` of an outside path is the full absolute path, so it never
+      // An outside path displays as the full absolute path, so it never
       // reads as a workspace one, even when basenames collide. Already
       // forward-slashed; `toPosixPath` would drop the leading `/`.
-      const outside = (absolute: string): ToolPathResolution => {
-        const relative = normalizeFilePath(absolute);
-        return { relative, absolute, fsPath: absolute, display: relative };
-      };
+      const outside = (absolute: string, real: string): ToolPathResolution => ({
+        absolute,
+        real,
+        named: absolute,
+        display: normalizeFilePath(absolute),
+      });
       // With no root an absolute path is an outside one and a relative one
       // throws.
       const resolved = pathToLocationIn(root, input);
-      if (!root || resolved.kind === 'external')
-        return outside(resolved.absolutePath);
-      // A symlink inside the root (`ln -s .. up`) makes `up/x` name a file
-      // outside it, which the confined workspace view would refuse: such a
-      // path is an outside one at its real location.
       const physical = canonicalizePath(resolved.absolutePath);
+      if (!root || resolved.kind === 'external')
+        return outside(resolved.absolutePath, physical);
+      // A symlink inside the root (`ln -s .. up`) makes `up/x` name a file
+      // outside it: such a path is an outside one at its real location.
       if (
         resolved.absolutePath !== root &&
         !isPathWithin(canonicalizePath(root), physical)
       )
-        return outside(physical);
-      return inRoot(call, resolved.absolutePath, resolved.relativePath);
+        return outside(physical, physical);
+      return inRoot(
+        call,
+        resolved.absolutePath,
+        physical,
+        resolved.relativePath,
+      );
     },
     catch: asToolError,
   });
@@ -149,7 +156,7 @@ export function listedToolPaths(call: ToolPathCall, fs: FileSystem.FileSystem) {
         catch: asToolError,
       });
       if (physical === path.join(physicalRoot, relative))
-        return inRoot(call, absolute, relative);
+        return inRoot(call, absolute, physical, relative);
     }
     return yield* resolveExactPath(call, absolute);
   });

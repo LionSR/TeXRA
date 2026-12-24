@@ -15,7 +15,6 @@ import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { formatDesktopAccelerator } from '../shared/accelerators';
 import type { OsPlatform } from '@texra/shared/osPlatform';
-import type { ProjectDisplay } from '@texra/shared/session/hostSnapshot';
 import {
   DESKTOP_LOCAL_COMMANDS,
   desktopCommandIcon,
@@ -23,44 +22,55 @@ import {
   paletteEntries,
   type DesktopCommandActions,
 } from '../shared/desktopCommandSurface';
+import type { RailProject } from './desktopShell';
 
-// Single row: a command, or a project the Switch Project command lists. `meta`
-// is the trailing label (an accelerator hint). `category` heads the row's
-// group and is searched, so a category name finds rows whose `meta` is an
-// accelerator.
+// A command shows its shortcut, a past task where it is and how long ago it
+// ran. Both are searchable, as is the day a task is listed under.
 interface CommandPaletteEntry {
   /** Unique among the rows shown together. */
   readonly id: string;
   readonly label: string;
   readonly icon: IconName;
-  readonly meta?: string;
+  readonly shortcut?: string;
+  readonly detail?: string;
   readonly category: string;
   run(): void;
 }
 
 /** One list the palette shows: its rows and the words around them. */
 interface CommandPaletteList {
+  /** Shown before anything is typed. */
   readonly entries: readonly CommandPaletteEntry[];
+  /** What a search covers instead, in the order its matches are listed. */
+  readonly searched?: readonly CommandPaletteEntry[];
   readonly searchLabel: string;
   /** Shown when the list has no rows at all, before any filtering. */
   readonly emptyLabel: string;
   readonly noMatchLabel: string;
 }
 
+/** Tasks above the commands before anything is typed. */
+const RECENT_TASKS = 5;
+/** Rows drawn at once, so the list opens and answers each key quickly after
+ *  years of tasks. A search covers them all, and the list says how many more
+ *  match. */
+const SHOWN_ROWS = 60;
+
 const NO_LIST: CommandPaletteList = {
   entries: [],
-  searchLabel: 'Search commands',
-  emptyLabel: 'No matching commands',
-  noMatchLabel: 'No matching commands',
+  searchLabel: 'Search tasks and commands',
+  emptyLabel: 'No matching tasks or commands',
+  noMatchLabel: 'No matching tasks or commands',
 };
 
 interface CommandPaletteController {
   element: HTMLElement;
   open(): void;
+  showBotHistory(): void;
   /** Lists `projects` in place of the commands; choosing one runs `select`.
    *  Opens the palette when it is closed. */
   showProjects(
-    projects: readonly ProjectDisplay[],
+    projects: readonly RailProject[],
     select: (key: string) => void,
   ): void;
 }
@@ -68,6 +78,9 @@ interface CommandPaletteController {
 interface DesktopCommandPaletteOptions {
   document: Document;
   actions: DesktopCommandActions;
+  /** The tasks of every open project, or Bot's alone: those waiting for the
+   *  person, those at work, then the newest. */
+  tasks(only?: 'bot'): readonly CommandPaletteEntry[];
   platform: OsPlatform;
 }
 
@@ -83,15 +96,14 @@ function commandPaletteOptionId(index: number): string {
   return `desktop-command-palette-option-${index}`;
 }
 
-/** A row matches on its label, category, trailing label and id, so a
- *  category name finds rows whose `meta` is an accelerator. */
+/** Search the visible labels as well as an exact command or task id. */
 function filterCommandPaletteEntries(
   entries: readonly CommandPaletteEntry[],
   query: string,
 ): CommandPaletteEntry[] {
   return entries.filter((entry) =>
     matchesQuery(
-      `${entry.label} ${entry.category} ${entry.meta ?? ''} ${entry.id}`,
+      `${entry.label} ${entry.category} ${entry.shortcut ?? entry.detail ?? ''} ${entry.id}`,
       query,
     ),
   );
@@ -100,25 +112,38 @@ function filterCommandPaletteEntries(
 export function createDesktopCommandPalette({
   document,
   actions,
+  tasks,
   platform,
 }: DesktopCommandPaletteOptions): CommandPaletteController {
-  const commandList = (): CommandPaletteList => ({
-    ...NO_LIST,
-    entries: paletteEntries(platform).map((entry) => ({
+  const commandList = (): CommandPaletteList => {
+    const history = tasks();
+    const commands = paletteEntries(platform).map((entry) => ({
       id: entry.id,
       label: entry.label,
       icon: entry.icon,
-      meta: formatDesktopAccelerator(entry.accelerator, platform),
+      shortcut: formatDesktopAccelerator(entry.accelerator, platform),
       category: entry.category,
       run: () => dispatchDesktopCommand(entry.id, actions),
-    })),
-  });
+    }));
+    return {
+      ...NO_LIST,
+      entries: [
+        ...history
+          .slice(0, RECENT_TASKS)
+          .map((task) => ({ ...task, category: 'Recent tasks' })),
+        ...commands,
+      ],
+      // A command's name is typed to run it, so Enter still reaches it first.
+      searched: [...commands, ...history],
+    };
+  };
 
   // Reactive state: every mutation calls renderTemplate() to keep the DOM in
   // sync. wa-dialog handles modal backdrop, focus trap, escape key, and focus
   // restoration natively, so none of those are managed here.
   let list = NO_LIST;
   let visibleEntries: CommandPaletteEntry[] = [];
+  let hiddenCount = 0;
   let activeIndex = -1;
   let query = '';
 
@@ -139,7 +164,12 @@ export function createDesktopCommandPalette({
 
   const applyQuery = (nextQuery: string): void => {
     query = nextQuery;
-    visibleEntries = filterCommandPaletteEntries(list.entries, query);
+    const matches = filterCommandPaletteEntries(
+      query.trim() ? (list.searched ?? list.entries) : list.entries,
+      query,
+    );
+    visibleEntries = matches.slice(0, SHOWN_ROWS);
+    hiddenCount = matches.length - visibleEntries.length;
     activeIndex = visibleEntries.length > 0 ? 0 : -1;
     renderTemplate();
   };
@@ -168,7 +198,9 @@ export function createDesktopCommandPalette({
   };
 
   const renderTemplate = (): void => {
-    const groups = [...Map.groupBy(visibleEntries, (entry) => entry.category)];
+    const groups = [
+      ...Map.groupBy(visibleEntries.entries(), ([, entry]) => entry.category),
+    ];
     const activeEntry =
       activeIndex >= 0 ? visibleEntries[activeIndex] : undefined;
     render(
@@ -180,6 +212,7 @@ export function createDesktopCommandPalette({
           <wa-input
             class="desktop-command-palette-input input-plain"
             type="search"
+            autofocus
             autocomplete="off"
             spellcheck="false"
             placeholder=${list.searchLabel}
@@ -195,7 +228,6 @@ export function createDesktopCommandPalette({
             @input=${handleFilterInput}
             @keydown=${handleFilterKeydown}
           ></wa-input>
-          <kbd class="desktop-command-palette-key">Esc</kbd>
         </div>
         <div
           class="desktop-command-palette-list"
@@ -226,9 +258,8 @@ export function createDesktopCommandPalette({
                 </h2>
                 ${repeat(
                   categoryEntries,
-                  (entry) => entry.id,
-                  (entry) => {
-                    const index = visibleEntries.indexOf(entry);
+                  ([, entry]) => entry.id,
+                  ([index, entry]) => {
                     return html`
                       <wa-button
                         class="desktop-command-palette-item"
@@ -254,13 +285,19 @@ export function createDesktopCommandPalette({
                           </span>
                         </span>
                         ${
-                          entry.meta
+                          entry.shortcut
                             ? html`<kbd
                                 slot="end"
                                 class="desktop-command-palette-meta truncate"
-                                >${entry.meta}</kbd
+                                >${entry.shortcut}</kbd
                               >`
-                            : nothing
+                            : entry.detail
+                              ? html`<span
+                                  slot="end"
+                                  class="desktop-command-palette-meta truncate"
+                                  >${entry.detail}</span
+                                >`
+                              : nothing
                         }
                       </wa-button>
                     `;
@@ -269,13 +306,12 @@ export function createDesktopCommandPalette({
               </section>
             `,
           )}
+          ${
+            hiddenCount > 0
+              ? renderEmptyMessage(`${hiddenCount} more. Type to narrow them.`)
+              : nothing
+          }
         </div>
-        <footer class="desktop-command-palette-footer">
-          <div class="desktop-command-palette-help" aria-hidden="true">
-            <span><kbd>↑↓</kbd> Navigate</span>
-            <span><kbd>↵</kbd> Select</span>
-          </div>
-        </footer>
       `,
       dialog,
     );
@@ -291,7 +327,8 @@ export function createDesktopCommandPalette({
   const show = (next: CommandPaletteList): void => {
     list = next;
     applyQuery('');
-    if (dialog.open) focusFilter();
+    if (dialog.open)
+      dialog.querySelector<WaInput>('.desktop-command-palette-input')?.focus();
     else dialog.open = true;
   };
 
@@ -304,9 +341,9 @@ export function createDesktopCommandPalette({
     select,
   ) =>
     show({
-      entries: projects.map(({ key, name }) => ({
+      entries: projects.map(({ display, surface: { session: key } }) => ({
         id: key,
-        label: name,
+        label: display.name,
         icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT),
         category: 'Open projects',
         run: () => select(key),
@@ -321,15 +358,20 @@ export function createDesktopCommandPalette({
     dialog.open = false;
   };
 
-  // wa-dialog focuses its first focusable child on show. Override that to
-  // focus the filter input directly so users can start typing immediately.
-  const focusFilter = (): void => {
-    dialog.querySelector<WaInput>('.desktop-command-palette-input')?.focus();
-  };
-  dialog.addEventListener('wa-after-show', focusFilter);
-
   renderTemplate();
-  return { element: dialog, open, showProjects };
+  return {
+    element: dialog,
+    open,
+    showProjects,
+    showBotHistory: () => {
+      show({
+        entries: tasks('bot'),
+        searchLabel: 'Search Bot history',
+        emptyLabel: 'No conversations yet',
+        noMatchLabel: 'No matching conversations',
+      });
+    },
+  };
 }
 
 function slugify(value: string): string {

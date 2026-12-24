@@ -10,7 +10,6 @@ import { listCost, turnCost, type TurnResult } from '@texra-ai/llm';
 
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import {
-  cacheReadSplit,
   programGrants,
   programOf,
   type AgentConfig,
@@ -18,39 +17,28 @@ import {
   type RunId,
 } from '@shared/schemas';
 import type { UsageLog } from '@shared/usageLog';
-import type { SettingsStores } from '@shared/config/settings';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { environment } from '@utils/system/nodeWorkspace';
 
 /**
  * The priced usage of one turn, or `null` when the provider reported none.
- * A plan route bills nothing: the subscription already paid for the call.
+ * A plan route's config has no prices: the subscription paid for the call.
  */
 export function priceTurnUsage(
   bound: BoundModel,
   usage: TurnResult['usage'],
 ): TokenUsageStats | null {
   if (usage === null) return null;
-  const usageRoute = bound.billing;
-  const inputTokens = usage.inputTokens ?? 0;
-  const {
-    cachedInputTokens: cached,
-    cacheWriteTokens,
-    reasoningTokens,
-    toolUsePromptTokens,
-  } = usage;
+  const { cachedInputTokens, cacheWriteTokens, reasoningTokens } = usage;
   return {
-    inputTokens,
+    inputTokens: usage.inputTokens ?? 0,
     outputTokens: usage.outputTokens ?? 0,
-    cost: turnCost(bound.config, usage, {
-      plan: usageRoute !== 'api-key',
-      tier: bound.serviceTier ?? undefined,
-    }),
-    usageRoute,
+    cost: turnCost(bound, usage),
+    usageRoute: bound.billing,
     ...(bound.plan !== undefined ? { usagePlan: bound.plan } : {}),
-    ...cacheReadSplit(inputTokens, cached),
+    ...(cachedInputTokens !== null ? { cachedInputTokens } : {}),
     ...(cacheWriteTokens !== null ? { cacheWriteTokens } : {}),
     ...(reasoningTokens !== null ? { reasoningTokens } : {}),
-    ...(toolUsePromptTokens !== null ? { toolUsePromptTokens } : {}),
   };
 }
 
@@ -93,14 +81,11 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
   usage: TurnResult['usage'],
   responseTimeMs: number,
   attribution: UsageAttribution,
-  { config }: SettingsStores,
+  { config }: Pick<WorkspaceRoots, 'config'>,
 ): Effect.fn.Return<void> {
   if (usage === null) return;
   const env = yield* environment;
-  const { cachedInputTokens = 0, cacheMissInputTokens = 0 } = cacheReadSplit(
-    usage.inputTokens ?? 0,
-    usage.cachedInputTokens ?? 0,
-  );
+  const cachedInputTokens = usage.cachedInputTokens ?? 0;
   yield* usageLog.log(
     {
       model: bound.catalogEntry.id,
@@ -108,14 +93,10 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
       ...(attribution.agentName !== undefined && {
         agentName: attribution.agentName,
       }),
-      inputTokens: cacheMissInputTokens,
+      inputTokens: Math.max(0, (usage.inputTokens ?? 0) - cachedInputTokens),
       outputTokens: usage.outputTokens ?? 0,
       listCost: Number(
-        listCost(
-          bound.catalogEntry,
-          usage,
-          bound.serviceTier ?? undefined,
-        ).toFixed(6),
+        listCost(bound.catalogEntry, usage, bound.serviceTier).toFixed(6),
       ),
       responseTimeMs: Math.round(responseTimeMs),
       cachedInputTokens,

@@ -25,7 +25,6 @@ import {
   iconSurfaceStyles,
   settingsRowStyles,
 } from '@ui/styles/controlStyles';
-import { monacoStyles } from '@ui/monaco/monacoStyles';
 
 const shared = new CSSStyleSheet();
 shared.replaceSync(
@@ -50,8 +49,3 @@ shared.replaceSync(
     .join('\n')}\n}`,
 );
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, shared];
-// Monaco injects unlayered styles after loading. The shared adapter stays in
-// the final adopted-sheet cascade so its geometry cannot depend on load order.
-const editorStyles = new CSSStyleSheet();
-editorStyles.replaceSync(monacoStyles.cssText);
-document.adoptedStyleSheets = [...document.adoptedStyleSheets, editorStyles];

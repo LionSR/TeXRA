@@ -88,24 +88,17 @@ jobs:
         if: always() && steps.claude.outcome != 'skipped'
         uses: ./.trusted-actions/.github/actions/report-denied-tools
 
-      - name: Check for Claude quota errors and post comment
-        if: |
-          steps.claude.outcome != 'success' &&
-          (github.event_name == 'issues' ||
-           (github.event_name == 'issue_comment' && !github.event.issue.pull_request) ||
-           github.event_name == 'pull_request_review_comment' ||
-           github.event_name == 'pull_request_review')
+      # The agent step may fail so that the denied-tools report runs; the
+      # failure is reported here and fails the job.
+      - name: Report a run that did not finish
+        if: steps.claude.outcome != 'success'
         uses: actions/github-script@v9
         with:
           script: |
-            const issue_number = context.issue.number;
-            if (!issue_number) {
-              console.log('No issue/PR number found, skipping comment');
-              return;
-            }
+            core.setFailed('Claude did not finish this run (outcome: ${{ steps.claude.outcome }}).');
             await github.rest.issues.createComment({
-              issue_number: issue_number,
+              issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: '⏳ Claude ran into a quota or rate limit. Will retry on the next interaction.\n\n(See [action logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details)'
+              body: 'Claude did not finish this run. The [action log](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) shows why; mention Claude again to start another.'
             });

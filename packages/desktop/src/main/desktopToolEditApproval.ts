@@ -8,7 +8,6 @@ import {
   countLineChanges,
   reportDiffTimeout,
 } from '@texra-ai/worldline/plugins';
-import type { HostFailed } from '@texra/hosts/uiHosts';
 import type { ToolEditApprovalHost } from '@texra/controllers/approval/ToolEditApprovalController';
 import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
@@ -21,18 +20,15 @@ import { DESKTOP_DIFF_COMMANDS } from '../shared/desktopDiffMessages.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 
 /** The Review pane belongs to one project and each edit to one request.
- *  An external editor gets a copy on disk. A read-only view needs none. */
+ *  It is a read-only view, so it needs no copy on disk; a LaTeX preview
+ *  stages one for its build. */
 export const desktopToolEditApprovalHost = ({
   session,
   post,
-  openPath,
   openBuildDisplay,
 }: {
   session: string;
   post: (message: DesktopPush) => void;
-  openPath: (
-    path: string,
-  ) => Effect.Effect<void, HostFailed, FileSystem.FileSystem>;
   openBuildDisplay: BuildDisplayFn;
 }): ToolEditApprovalHost => ({
   openBuildDisplay,
@@ -66,7 +62,6 @@ export const desktopToolEditApprovalHost = ({
         language: monacoLanguageForPath(request.path),
       });
     }),
-  openProposed: openPath,
   readProposedContent: (proposedPath) =>
     FileSystem.FileSystem.use((fs) => fs.readFileString(proposedPath)).pipe(
       Effect.mapError((cause) => hostFailure('approval.readProposed', cause)),

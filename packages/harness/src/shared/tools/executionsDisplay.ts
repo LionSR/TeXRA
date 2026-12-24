@@ -1,8 +1,11 @@
 import { Predicate } from 'effect';
 
+import { isRunId, type RunId } from '@shared/schemas';
 import type { RunView } from '@shared/session/sessionView';
 
 import {
+  asString,
+  asStringArray,
   EXECUTIONS_CURRENT_RUN,
   EXECUTIONS_DEFAULT_ACTION,
   EXECUTIONS_ROOT,
@@ -10,8 +13,38 @@ import {
 
 /** The executions action a call is performing, defaulted when absent or blank. */
 export function executionsAction(input: Record<string, unknown>): string {
-  const action = typeof input.action === 'string' ? input.action.trim() : '';
-  return action || EXECUTIONS_DEFAULT_ACTION;
+  return (asString(input.action) ?? '').trim() || EXECUTIONS_DEFAULT_ACTION;
+}
+
+/** The `path` an executions call names, or `''` when it names none. */
+export function executionsPath(input: Record<string, unknown>): string {
+  return asString(input.path) ?? '';
+}
+
+/** A message one run sent another, as its `send` call names them. */
+export interface SentMessage {
+  /** The run it is addressed to. */
+  readonly to: RunId;
+  readonly text: string;
+}
+
+/** The message an executions `send` call carries, or undefined for any other
+ *  action and for a call that names no run or no message. */
+export function executionsMessage(
+  input: Record<string, unknown>,
+): SentMessage | undefined {
+  const to = runTargetFromPath(input.path)?.id;
+  const text = asString(input.message);
+  return executionsAction(input) === 'send' && isRunId(to) && text
+    ? { to, text }
+    : undefined;
+}
+
+/** The SQL an executions `query` call carries, or undefined when it names none. */
+export function executionsSql(
+  input: Record<string, unknown>,
+): string | undefined {
+  return asString(input.sql);
 }
 
 /** The run a transcript can name when writing a row. */
@@ -26,14 +59,14 @@ interface RunPathTarget {
 }
 
 function runTargetFromPath(path: unknown): RunPathTarget | undefined {
-  if (typeof path !== 'string') return undefined;
-  const segments = path.split('/').filter(Boolean);
-  if (segments[0] !== EXECUTIONS_ROOT || segments.length < 2) return undefined;
-  if (segments[1] === EXECUTIONS_CURRENT_RUN) return undefined;
+  const value = asString(path);
+  if (value === undefined) return undefined;
+  const [root, id, ...resource] = value.split('/').filter(Boolean);
+  if (root !== EXECUTIONS_ROOT || id === undefined) return undefined;
+  if (id === EXECUTIONS_CURRENT_RUN) return undefined;
   return {
-    id: segments[1],
-    resourceSuffix:
-      segments.length > 2 ? `/${segments.slice(2).join('/')}` : '',
+    id,
+    resourceSuffix: resource.length > 0 ? `/${resource.join('/')}` : '',
   };
 }
 
@@ -51,9 +84,9 @@ export function executionsSubagentSummary(
 ): string | undefined {
   if (!Predicate.isObject(input)) return undefined;
 
-  const listedIds = Array.isArray(input.ids)
-    ? input.ids.filter((id): id is string => typeof id === 'string' && !!id)
-    : [];
+  const listedIds = (asStringArray(input.ids) ?? []).filter(
+    (id) => id.length > 0,
+  );
   const pathTarget = runTargetFromPath(input.path);
   const targets: RunPathTarget[] = listedIds.map((id) => ({
     id,

@@ -50,34 +50,11 @@ export function redactSecrets(text: string): string {
     .replaceAll(PROVIDER_KEY_PATTERN, REDACTED);
 }
 
-const EMAIL_LIKE_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
-
-function maskIdentifierPart(part: string): string {
-  return part ? `${part.at(0)}***` : '***';
-}
-
-/** `owner@example.edu` as `o***@e***.edu`: the first letter of each part and
- *  the top-level domain stay, so a reader can still tell two addresses
- *  apart. */
-function maskEmailAddress(value: string): string {
-  const atIndex = value.indexOf('@');
-  const localPart = value.slice(0, atIndex);
-  const domain = value.slice(atIndex + 1);
-  const domainParts = domain.split('.');
-  const suffix = domainParts.length > 1 ? domainParts.at(-1) : undefined;
-  const domainName = suffix ? domainParts.slice(0, -1).join('.') : domain;
-  const maskedDomain = suffix
-    ? `${maskIdentifierPart(domainName)}.${suffix}`
-    : maskIdentifierPart(domainName);
-  return `${maskIdentifierPart(localPart)}@${maskedDomain}`;
-}
-
-/** Mask every e-mail-like value in `text`. */
-function redactEmailAddresses(text: string): string {
-  return text.replaceAll(EMAIL_LIKE_PATTERN, (value) =>
-    maskEmailAddress(value),
-  );
-}
+/** An e-mail-like value, masked `owner@example.edu` as `o***@e***.edu`: the
+ *  first letter of each part and the top-level domain stay, so a reader can
+ *  still tell two addresses apart. */
+const EMAIL_LIKE_PATTERN =
+  /\b([A-Z0-9._%+-])[A-Z0-9._%+-]*@([A-Z0-9.-])[A-Z0-9.-]*(\.[A-Z]{2,})\b/gi;
 
 /**
  * Replace each sensitive path prefix with `[path]`, whatever spelling its
@@ -141,7 +118,10 @@ export function redactDiagnostics(
   },
 ): string {
   return redactSecrets(
-    redactEmailAddresses(redactPathPrefixes(text, paths.workspace, paths.home)),
+    redactPathPrefixes(text, paths.workspace, paths.home).replaceAll(
+      EMAIL_LIKE_PATTERN,
+      '$1***@$2***$3',
+    ),
   );
 }
 
@@ -179,7 +159,7 @@ function redactValue(
   if (Array.isArray(value)) {
     if (seen.has(value)) return value;
     seen.add(value);
-    return value.map((field) => redactValue(field, errors, seen));
+    return value.map((field: unknown) => redactValue(field, errors, seen));
   }
   if (value === null || typeof value !== 'object') return value;
   if (seen.has(value)) return value;
@@ -195,7 +175,7 @@ function redactFields(
   seen: WeakSet<object>,
 ): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(value).map(([key, field]) => [
+    Object.entries(value).map(([key, field]: [string, unknown]) => [
       key,
       typeof field === 'string' && SECRET_FIELD_NAME_PATTERN.test(key)
         ? REDACTED

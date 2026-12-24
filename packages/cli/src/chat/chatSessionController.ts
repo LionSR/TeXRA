@@ -10,9 +10,10 @@ import {
   Exit,
   Fiber,
   FiberSet,
+  Option,
   Scope,
-  Result,
   Semaphore,
+  Stream,
   SubscriptionRef,
 } from 'effect';
 
@@ -23,18 +24,19 @@ import {
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import {
-  isChildRun,
   runViewOf,
   type RuntimeCommand,
+  type RunIdentity,
   type RunView,
   type AgentConfig,
   type AgentConfigPayload,
   generateRunId,
-  programOf,
   RUN_OUTCOME,
   type RunId,
   acceptsFollowUp,
   toErrorMessage,
+  isHeld,
+  outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import {
@@ -44,20 +46,31 @@ import {
 import { readResumeSetup } from '@cli/runtime/history';
 import { resumeRun } from '@texra/controllers/session/runActionPolicy';
 import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
+import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
-import type { RequestRejection } from '@texra/controllers/session/hostCallFailure';
+import {
+  isRequestRejection,
+  type RequestRejection,
+} from '@texra/controllers/session/hostCallFailure';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { selectChatModel } from './tui/commands/handlers/slashContext';
 import type { ScopeRunner } from './scopeRunner';
 import {
-  selectedRunId as selectedRunIdSignal,
   focusRun,
   rootRunId,
   patchSessionMeta,
   sessionMeta as sessionMetaSignal,
   setTransientNotice,
 } from './tui/state/cliState';
-import type { TuiSession } from './tui/state/sessionRunState';
+import {
+  forgetSentDraft,
+  keepSentDraft,
+  newestWaiting,
+  type TuiSession,
+  visitedRun,
+  type WaitingMessage,
+  waitingMessages,
+} from './tui/state/sessionRunState';
 import {
   oneShotResumeNotice,
   type ResumeInvocation,
@@ -65,7 +78,7 @@ import {
 import { listing, sessionView } from './tui/state/sessionView';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import {
-  createTuiHostInteractions,
+  followTuiPreviews,
   presentInTranscript,
 } from './tui/state/subscribeApprovals';
 import { chatOf, SELECTED_TASK_GONE } from '@texra/shared/session/surface';
@@ -79,7 +92,6 @@ import {
   reportRequestDefect,
 } from './tui/state/transcript';
 import type { ApprovalPolicy } from '@texra-ai/worldline/schemas';
-import type { SessionRequests } from './tui/state/approvalQueue';
 import {
   EMPTY_DRAFT,
   type SubmittedDraft,
@@ -88,8 +100,7 @@ import {
   type InputDraft,
 } from './tui/input/draftAttachments';
 import type { ModelConnection } from './tui/modelConnection';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
-import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
 // ---------------------------------------------------------------------------
 // Controller
@@ -98,8 +109,7 @@ import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 /**
  * The recovery tail every run/resume program below shares. A typed failure
  * from a host call and a throw from the imperative body alike reach
- * `recover` with the original value, which is exactly what the `try`/`catch`
- * around these bodies did before they became programs. Interruption is not
+ * `recover` with the original value. Interruption is not
  * taken in: a fiber the runtime is tearing down is not a run failure to
  * report, and the caller's own result still sees it.
  */
@@ -130,15 +140,19 @@ export interface ChatSessionController {
    */
   resume(id: RunId): Effect.Effect<void, Error, ProcessServices>;
 
-  /** Resume a task beside the chat (a program run, `/resume all`'s
-   *  interrupted ones): it joins the agent list, and the chat keeps its own
-   *  conversation. A failed launch is shown here; a rejection is the
+  /** Resume a task beside the chat (`/resume all`'s interrupted ones): it
+   *  joins the agent list, and the chat keeps its own conversation. A failed launch is shown here; a rejection is the
    *  caller's to word. */
   resumeTask(id: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
 
   /** Stop the root run as the user: its remote background work is
-   *  cancelled with it. */
+   *  cancelled with it, and the messages this chat queued for it return to
+   *  the input. */
   stop(): void;
+
+  /** Bring the newest message this chat queued for the run on screen back
+   *  into the input. False when none is waiting. */
+  takeBack(): boolean;
 
   /**
    * A message the composer submits (a slash command is the chat's to
@@ -150,6 +164,14 @@ export interface ChatSessionController {
     message: SubmittedDraft,
     holdUntil?: 'turn',
   ): Effect.Effect<void, Error, ProcessServices>;
+  /**
+   * Run `change` in the chat's one order: where each message goes, and what
+   * a command makes of the chat (its task, model or approval policy), are
+   * decided one at a time, in the order typed. A message that starts a task
+   * holds the order until the session holds that task, so nothing decides
+   * from a chat between two tasks. {@link resume} is run through it too.
+   */
+  inOrder<A, E, R>(change: Effect.Effect<A, E, R>): Effect.Effect<A, E, R>;
   /** Succeeds once every message submitted so far has been sent, or has
    *  started its run. */
   readonly submitted: Effect.Effect<void>;
@@ -167,6 +189,7 @@ interface ChatSessionControllerInit {
    *  launched and resumed, its requests land and its view is read there,
    *  and the chat's host attaches to it. */
   readonly runSession: Session;
+  readonly attach: Session['attach'];
 
   /** How the user invoked this CLI, for the commands a notice names. */
   readonly invocation: ResumeInvocation;
@@ -181,9 +204,8 @@ interface ChatSessionControllerInit {
   readonly untilShutdown: ScopeRunner;
 
   readonly cwd: string;
-  /** The setting slots, threaded from the `CliPlatformServices` the chat
-   *  entry point already holds rather than looked up again here. */
-  readonly stores: SettingsStores;
+  /** The settings a run's model is chosen under. */
+  readonly config: ConfigProvider;
   /** The process runtime, for a stop alone: Ctrl-C asks for one, and a
    *  second Ctrl-C leaves the process at once, closing the shutdown scope
    *  before a fiber it held could land the request. */
@@ -219,16 +241,15 @@ export function createChatSessionController(
     chat,
     untilShutdown,
     cwd,
-    stores,
+    config,
     runtime,
     draft,
     modelConnection,
   } = init;
-  const requests: SessionRequests = runSession;
   /** Issue one request to the session's runtime and read its Effect result
    *  as the response: the rejection text, or undefined on success. */
   const request = (req: RuntimeCommand): Effect.Effect<string | undefined> =>
-    requests.request(req).pipe(
+    runSession.request(req).pipe(
       Effect.match({
         onFailure: requestErrorText,
         onSuccess: () => undefined,
@@ -236,11 +257,16 @@ export function createChatSessionController(
     );
 
   /** Publish the configuration of the conversation the TUI adopts. */
-  const adoptRunConfig = (config: AgentConfig, modelSource?: 'history'): void =>
+  const adoptRunConfig = (config: AgentConfig, identity?: RunIdentity): void =>
     patchSessionMeta({
       chat: chatOf(config),
       model: config.model,
-      ...(modelSource ? { modelSource } : {}),
+      ...(identity
+        ? {
+            modelSource: 'history',
+            externalAgent: runCodingAgent(identity),
+          }
+        : {}),
     });
 
   // -----------------------------------------------------------------------
@@ -266,33 +292,27 @@ export function createChatSessionController(
   ): Effect.Effect<void> =>
     Effect.suspend(() => {
       if (rootRunId.get() !== runId) return Effect.void;
-      if (runViewOf(listing.get(), runId)?.outcome === RUN_OUTCOME.CANCELLED)
-        return Effect.void;
+      const run = runViewOf(listing.get(), runId);
+      if (run && outcomeOf(run) === RUN_OUTCOME.CANCELLED) return Effect.void;
       session.rootFailed(runId);
       return showFailure(error);
     });
 
   // One interaction host for the chat session's lifetime, as the extension
-  // and desktop attach theirs. The session routes every request to its last
-  // attachment, so a background child of an earlier turn keeps an answerable
-  // approval path after its root finalizes, with no per-turn generation.
-  const interactions = createTuiHostInteractions({
-    requests: runSession,
-    chat,
-  });
-  // Attached to the chat's session for its lifetime: here, its requests'
-  // host; in the service, one of its project's windows, whose notices its
-  // tasks raise here.
-  // The attachment closes after the interactions are disposed.
-  chat.sync(
-    Effect.gen(function* () {
-      const attached = yield* Scope.fork(chat.scope);
-      yield* Effect.addFinalizer(() => Effect.sync(interactions.dispose));
-      yield* runSession
-        .attach(interactions)
-        .pipe(Scope.provide(attached), Effect.forkScoped);
-    }),
+  // and desktop attach theirs. The session routes every notice to its last
+  // attachment, so a background child of an earlier turn still reaches the
+  // chat after its root finalizes. In the service it is one of the project's
+  // windows, whose notices its tasks raise here.
+  chat.fork(
+    init
+      .attach({
+        emit: (event, payload) => {
+          presentInTranscript[event](payload);
+        },
+      })
+      .pipe(Scope.provide(chat.scope)),
   );
+  chat.fork(followTuiPreviews(runSession));
 
   // The terminal's binding of the hosts' one run-action body. A run is
   // taken up by the path that launched it (the root launch adopts its run;
@@ -302,8 +322,6 @@ export function createChatSessionController(
     present: notices,
     launched: () => Effect.void,
   });
-  const resumeTask: ChatSessionController['resumeTask'] = (id) =>
-    runActions.resume(id);
 
   // -----------------------------------------------------------------------
   // The root launch
@@ -312,7 +330,10 @@ export function createChatSessionController(
   /** Done once the chat's view shows `runId` held here. */
   const shownHeld = (runId: RunId): Effect.Effect<void> =>
     Effect.callback<void>((resume) => {
-      const shown = () => runViewOf(listing.get(), runId)?.holder === 'here';
+      const shown = () => {
+        const run = runViewOf(listing.get(), runId);
+        return run !== undefined && isHeld(run);
+      };
       if (shown()) return resume(Effect.void);
       const unsubscribe = subscribeToSignalChanges([listing], () => {
         if (shown()) resume(Effect.void);
@@ -375,8 +396,7 @@ export function createChatSessionController(
 
   /**
    * The one root-run launch: claims the root launch, then prepares and
-   * starts the run on its own fiber, so a message typed while the model is
-   * chosen already sees the launch. `shownInstruction` goes to the
+   * starts the run on its own fiber. `shownInstruction` goes to the
    * transcript when preparing failed before any run could show it.
    * Completes with whether the session holds the run.
    */
@@ -401,15 +421,12 @@ export function createChatSessionController(
         );
         const launch = Effect.gen(function* () {
           const config = yield* prepared;
-          // Each chat round mints a fresh root run id, so bash/tool-edit/
-          // super-YOLO bypass, which is keyed per stream, would otherwise
-          // reset every round even though the user is continuing the same
-          // conversation. The new round continues the previous one, so bypass
-          // resolution falls through to whatever the prior round had, unless
-          // this round sets its own explicit value. A launch that fails is
-          // shown by the run actions.
+          // Each chat round is a fresh root run, and a grant is its run's, so
+          // the round names the one it continues and starts with its grants
+          // (`rootRun`). A launch that fails is shown by the run actions.
           const run = yield* runActions.runValidated(config, {
             runId,
+            externalAgent: sessionMetaSignal.get().externalAgent,
             continues: rootRunId.get(),
             approval: launchApproval(init.approvalPolicy()),
           });
@@ -454,23 +471,6 @@ export function createChatSessionController(
           yield* endWithout(CliExitCode.Usage);
           return;
         }
-        // A program run takes no chat: it resumes beside this one, as
-        // `/resume all` resumes it, and joins the agent list.
-        if (programOf(setup.config) !== null) {
-          appendLocalNotice(`Resuming program run ${id}. Tab lists it.`);
-          yield* endWithout(CliExitCode.Success);
-          // Owned by the process's shutdown scope, as the chat's own
-          // resume is: an exit interrupts a resume still on its way.
-          yield* Effect.forkIn(
-            resumeTask(id).pipe(
-              Effect.catch((rejection) =>
-                Effect.sync(() => appendLocalRequestRejection(rejection, id)),
-              ),
-            ),
-            untilShutdown.scope,
-          );
-          return;
-        }
         const oneShot = oneShotResumeNotice(
           init.invocation,
           id,
@@ -483,25 +483,49 @@ export function createChatSessionController(
           return;
         }
 
-        // A rejection is the resume's answer, not a failure: the chat says
-        // it in the session's words and exits as a usage error.
-        const run = yield* resumeRun(runSession, id).pipe(
-          Effect.catchIf(isRequestRejection, (rejection) =>
-            Effect.succeed(rejection),
-          ),
-        );
-        if (isRequestRejection(run)) {
+        // The run keeps its model, so one that cannot run is said here with
+        // what to do, as `texra resume` says it.
+        if (!runCodingAgent(setup.identity))
+          yield* selectChatModel(config, {
+            model: setup.config.model,
+            reason: 'explicit-override',
+          });
+
+        // An idle CLI thread resumes on its next message. Opening it here
+        // just adopts the conversation, without spending a model turn.
+        const idleThread =
+          runCodingAgent(setup.identity) &&
+          Option.exists(
+            yield* Stream.runHead(runSession.view.listingsFor([id])),
+            (listing) => {
+              const stored = runViewOf(listing, id);
+              return (
+                stored !== undefined &&
+                acceptsFollowUp(stored) &&
+                !isHeld(stored) &&
+                stored.queuedFollowUps.length === 0
+              );
+            },
+          );
+        const run = idleThread
+          ? undefined
+          : yield* resumeRun(runSession, id).pipe(
+              Effect.catchIf(isRequestRejection, (rejection) =>
+                Effect.succeed(rejection),
+              ),
+            );
+        if (run && isRequestRejection(run)) {
           appendLocalRequestRejection(run);
           yield* endWithout(CliExitCode.Usage);
           return;
         }
         // Keep the current chat and draft until the requested run opens.
-        adoptRunConfig(setup.config, 'history');
+        adoptRunConfig(setup.config, setup.identity);
         clearLocalTranscript();
-        // The transcript and the work plan are the view's: the TUI
-        // subscribes the run's aggregate and renders `transcript.rows`, and
-        // an open `/plan` reader reads the same `RunView`.
-        focusRun(run.runId);
+        // The transcript is the view's: the TUI subscribes the run's
+        // aggregate and renders `transcript.rows`.
+        focusRun(id);
+        if (!run) return session.endLaunch(launched, { runId: id });
         // A stop asked before this point lands on the run adopted here.
         yield* handOver(launched, run);
       });
@@ -531,19 +555,50 @@ export function createChatSessionController(
   // stop
   // -----------------------------------------------------------------------
 
+  /** Take one queued message out of its run and back into the input. The
+   *  two are one step: a message out of the queue is always in the input.
+   *  Answers why the run kept it. */
+  const returnQueued = ({ runId, id, draft: message }: WaitingMessage) => {
+    forgetSentDraft(id);
+    return Effect.uninterruptible(
+      Effect.tap(request({ kind: 'followUp.remove', runId, id }), (rejection) =>
+        rejection === undefined ? returnToInput(message) : Effect.void,
+      ),
+    );
+  };
+  const takeBack = (): boolean => {
+    const newest = newestWaiting.get();
+    if (!newest) return false;
+    untilShutdown.fork(
+      Effect.map(returnQueued(newest), (rejection) => {
+        if (rejection !== undefined) setTransientNotice(rejection);
+      }),
+    );
+    return true;
+  };
+
   /** A launch hands over once its holder is visible or the run has
    *  already ended. Only the former needs a stop. */
-  const stopRoot = (runId: RunId | null) => {
+  const stopRoot = Effect.fnUntraced(function* (runId: RunId | null) {
     const { listing, historyId } = runSession.view.current();
     const run = runViewOf(listing, runId);
-    if (!historyId || run?.holder !== 'here') return Effect.void;
-    return request({
+    if (!historyId || !run || !isHeld(run)) return;
+    const rejection = yield* request({
       kind: 'run.stop',
       runId: run.id,
       target: { historyId, createdAt: run.createdAt },
       reason: 'user',
     });
-  };
+    // An answer cut mid-sentence otherwise reads as the whole one.
+    // `/clear` also stops the old run, and has started a new chat by now.
+    if (rejection === undefined && rootRunId.get() === run.id)
+      appendLocalNotice('Stopped.', run.id);
+    // In the order they were typed. The run may have read one already.
+    for (const message of waitingMessages(
+      runViewOf(runSession.view.current().listing, runId),
+    ))
+      yield* returnQueued(message);
+  });
   const stop = (): void => {
     const launched = session.launched;
     runtime.runFork(
@@ -563,10 +618,12 @@ export function createChatSessionController(
     launchRootRun(
       Effect.gen(function* () {
         const meta = sessionMetaSignal.get();
-        const selection = yield* selectChatModel(stores, {
-          model: meta.model,
-          reason: meta.modelSource,
-        });
+        const selection = meta.externalAgent
+          ? meta
+          : yield* selectChatModel(config, {
+              model: meta.model,
+              reason: meta.modelSource,
+            });
         return {
           ...meta.chat,
           model: selection.model,
@@ -579,8 +636,7 @@ export function createChatSessionController(
       instruction,
     );
 
-  // Where each message goes is decided one at a time, in the order typed,
-  // so a message typed while the chat starts its run waits until the
+  // A message typed while the chat starts its run waits here until the
   // session holds that run. The send itself runs outside: the session keeps
   // a run's messages in order.
   const inOrder = Semaphore.makeUnsafe(1).withPermit;
@@ -588,7 +644,7 @@ export function createChatSessionController(
   const sending = untilShutdown.sync(FiberSet.make<MessageResult>());
 
   /**
-   * Send `line`, with the skills the user activated for it, to `target`.
+   * Send `line`, the text of `message`, to `recipient`.
    * The session decides everything about the
    * message: whether the run takes it, waiting for a run that is stopping
    * to finish, and resuming a run that is not running. `continuing`: the
@@ -600,26 +656,27 @@ export function createChatSessionController(
     recipient: RunView | undefined,
     historyId: string | undefined,
     continuing: boolean,
+    message: InputDraft,
     line: string,
-    skills: readonly string[],
-    mediaFiles: readonly string[],
+    media: SubmittedDraft['media'],
     holdUntil: 'turn' | undefined,
   ) {
+    const { skills } = message;
     if (!recipient || !historyId) return returned(SELECTED_TASK_GONE);
-    const { id: target, createdAt, holder } = recipient;
-    const wasHeld = holder === 'here';
+    const { id: target, createdAt } = recipient;
+    const wasHeld = isHeld(recipient);
     // The request and its presentation are one uninterruptible step: a
     // request that committed is always followed by its notice.
     return yield* Effect.uninterruptible(
       Effect.gen(function* () {
-        const outcome = yield* requests
+        const outcome = yield* runSession
           .request({
             kind: 'followUp.send',
             runId: target,
             target: { historyId, createdAt },
             text: line,
             skills: skills.length > 0 ? [...skills] : undefined,
-            media: mediaFiles.length > 0 ? [...mediaFiles] : undefined,
+            media: media.length > 0 ? media : undefined,
             holdUntil,
           })
           .pipe(
@@ -638,31 +695,16 @@ export function createChatSessionController(
             ),
           );
         if (outcome.kind !== 'sent') return outcome;
+        const { followUpId } = outcome.value;
+        if (followUpId !== undefined) keepSentDraft(followUpId, message);
         // Only this chat's message can continue its root. The session
-        // also resumes other tasks beside it, including programs.
+        // also resumes other tasks beside it.
         if (
           continuing &&
           (!wasHeld || outcome.value.status === 'queued') &&
           session.continueRoot(target)
-        ) {
+        )
           focusRun(target);
-          const setup = yield* Effect.result(
-            runSession.records.readSetup({
-              runId: target,
-              historyId,
-              createdAt,
-            }),
-          );
-          // A new conversation can start while the configuration is read.
-          if (rootRunId.get() === target && !session.launched) {
-            if (Result.isSuccess(setup) && setup.success?.config)
-              adoptRunConfig(setup.success.config, 'history');
-            else
-              appendLocalErrorTranscript(
-                `Resumed run ${target}: its configuration could not be adopted: ${Result.isFailure(setup) ? toErrorMessage(setup.failure) : 'it has no stored configuration'}`,
-              );
-          }
-        }
         return SENT;
       }),
     );
@@ -689,7 +731,7 @@ export function createChatSessionController(
     );
 
   const submit = Effect.fn('chatSubmit')(function* (
-    { draft: submitted, line, mediaFiles }: SubmittedDraft,
+    { draft: submitted, line, media }: SubmittedDraft,
     holdUntil?: 'turn',
   ) {
     // The message takes the skills activated for it.
@@ -709,46 +751,28 @@ export function createChatSessionController(
           recipient,
           historyId,
           continuing,
+          message,
           line,
-          skills,
-          mediaFiles,
+          media,
           holdUntil,
         ),
       );
     const route = Effect.gen(function* () {
       if (session.exited) return returned();
-      // The focused agent below the root takes the message.
-      let snapshot = sessionView().get();
-      const focused = runViewOf(snapshot.listing, selectedRunIdSignal.get());
-      if (isChildRun(focused))
-        return yield* send(focused, snapshot.historyId, false);
-      // A launch on its way: the message goes to its run once the session
-      // holds it. One that ended without a run leaves the message to start
-      // its own below.
-      const pending = session.launched;
-      if (pending !== undefined) {
-        const launchedRun = yield* Deferred.await(pending);
-        snapshot = runSession.view.current();
-        if (launchedRun !== null)
-          return yield* send(
-            runViewOf(snapshot.listing, launchedRun),
-            snapshot.historyId,
-            true,
-          );
-      }
-      // The root run the session holds, stopping or not, or one the user
-      // stopped, which the session continues; anything else (none yet, or
-      // one that failed) starts a fresh run, which picks its model again. A
-      // run that does not start gives back only the skills: its failure is
-      // in the transcript.
-      const root = runViewOf(snapshot.listing, rootRunId.get());
-      if (
-        root !== undefined &&
-        (root.holder === 'here' ||
-          (root.outcome === RUN_OUTCOME.CANCELLED && acceptsFollowUp(root)))
-      )
-        return yield* send(root, snapshot.historyId, true);
-      const started = yield* startSession(line, mediaFiles, skills);
+      // The run on screen takes the message.
+      const { historyId } = sessionView().get();
+      const visited = visitedRun.get();
+      if (visited) return yield* send(visited, historyId, false);
+      // A new conversation starts a fresh run, which picks its model
+      // again. A run that does not start gives back only the skills: its
+      // failure is in the transcript.
+      const root = session.continuedRoot();
+      if (root) return yield* send(root, historyId, true);
+      const started = yield* startSession(
+        line,
+        media.map((file) => file.path),
+        skills,
+      );
       if (!started) yield* returnToInput({ ...EMPTY_DRAFT, skills });
       return SENT;
     });
@@ -760,7 +784,8 @@ export function createChatSessionController(
     yield* Effect.gen(function* () {
       // Waiting for a model happens before the lane, so the exit's drain
       // (which takes the lane) never waits on a message that is not sent.
-      yield* modelConnection.connected;
+      if (!sessionMetaSignal.get().externalAgent)
+        yield* modelConnection.connected;
       const routed = yield* inOrder(route);
       return Fiber.isFiber(routed)
         ? yield* Effect.uninterruptible(Fiber.join(routed))
@@ -798,9 +823,11 @@ export function createChatSessionController(
 
   return {
     resume,
-    resumeTask,
+    resumeTask: runActions.resume,
     stop,
+    takeBack,
     submit,
+    inOrder,
     submitted: Effect.andThen(
       inOrder(Effect.void),
       FiberSet.awaitEmpty(sending),

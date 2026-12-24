@@ -10,18 +10,16 @@ import {
 
 import {
   type ApiKeyProviderId,
-  codexBackendModelId,
+  apiKeyEnvName,
   decideModelRoute,
   hasUsableApiKey,
-  isUnservedModel,
-  MODEL_CONFIGS,
+  isApiProvider,
   modelConfig,
   type ModelConfig,
   type ModelRoute,
   type PlanRoute,
   providerDisplayName,
   type ReasoningEffort,
-  resolveModelSource,
   routeConfig,
   routedApiKeyProvider,
   selectModel,
@@ -29,11 +27,10 @@ import {
 } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { type AppSignals, subscribeAppSignal } from '@platform/appSignals';
-import { AppState } from '@platform/interfaces';
+import { type AppSignals, subscribeAppSignal } from '@shared/appSignals';
 import { Secrets } from '@platform/secrets';
-import { Settings, StateWriteFailed } from '@shared/config/settings';
-import type { SettingsStores } from '@shared/config/settings';
+import { AppState, Settings, StateWriteFailed } from '@shared/config/settings';
+import type { ConfigProvider } from '@shared/config/settings';
 import {
   MODEL_AVAILABILITY_STATUS,
   type ModelAvailabilityKind,
@@ -44,25 +41,11 @@ import { readModelSettings } from './modelSettings';
 import {
   REASONING_LEVELS_KEY,
   routeReasoningOf,
-  servingBackend,
   type RouteReasoning,
 } from './reasoningLevel';
 
-/** A routed model's verdict; its wording reads the route it was decided
- *  over. `unknown-model` is the verdict on a model no route was decided for. */
-type ModelAvailabilityStatus =
-  | {
-      readonly kind: 'retired' | 'unserved';
-      /** Why no route serves the model: its route's `reason`. */
-      readonly reason: string;
-    }
-  | { readonly kind: CredentialVerdictKind };
-
-/** The verdicts a route that serves the model gives. */
-type CredentialVerdictKind = Exclude<
-  ModelAvailabilityKind,
-  'unknown-model' | 'retired' | 'unserved'
->;
+/** The verdicts on a model a route was decided for. */
+type RoutedVerdictKind = Exclude<ModelAvailabilityKind, 'unknown-model'>;
 
 /**
  * Everything an unavailable-reason builder needs to word its message — all of
@@ -83,7 +66,7 @@ interface UnavailableReasonContext {
  */
 const UNAVAILABLE_REASON_BUILDERS: {
   readonly [
-    K in CredentialVerdictKind
+    K in RoutedVerdictKind
   ]: (typeof MODEL_AVAILABILITY_STATUS)[K]['available'] extends true
     ? undefined
     : (reasonCtx: UnavailableReasonContext) => string;
@@ -94,6 +77,8 @@ const UNAVAILABLE_REASON_BUILDERS: {
     `Sign in to your subscription for ${providerDisplayName(source)} models to use "${model}".`,
   'session-unreadable': ({ model, source }) =>
     `Could not read the subscription session for ${providerDisplayName(source)} model "${model}". Check secret storage or sign in again.`,
+  unserved: ({ model }) =>
+    `The signed-in ChatGPT account does not list "${model}". Choose another model.`,
   'missing-key': ({ source }) => missingKeySentence(source),
   'key-unreadable': ({ source }) => keyUnreadableSentence(source),
 };
@@ -101,19 +86,14 @@ const UNAVAILABLE_REASON_BUILDERS: {
 /** What a model string no registry entry answers to reads as, wherever it
  *  is turned down: a picker row, a launch, a bind or a mid-run switch. */
 export const unknownModelSentence = (model: string): string =>
-  `Model "${model}" is not recognized.`;
-
-/** What a model no route serves reads as, on its picker row and where its
- *  run's bind or switch turns it down. `reason` is llm's (`unservedReason`). */
-export const unservedModelSentence = (
-  config: Pick<ModelConfig, 'label'>,
-  reason: string,
-): string => `${config.label} ${reason}. Choose another model.`;
+  `Model "${model}" is not in the model list. Choose another model.`;
 
 /** What a model whose route bills a `provider` key that is not set reads
  *  as, on its picker row and where its bind turns it down. */
 export const missingKeySentence = (provider: string): string =>
-  `Missing API key for ${providerDisplayName(provider)}. Set a provider API key in settings.`;
+  `Missing API key for ${providerDisplayName(provider)}. Add one in the settings${
+    isApiProvider(provider) ? ` or set ${apiKeyEnvName(provider)}` : ''
+  }.`;
 
 /** What a model whose `provider` key could not be read reads as, on its
  *  picker row and where its bind turns it down (with the store's `cause`). */
@@ -122,12 +102,6 @@ export const keyUnreadableSentence = (
   cause?: string,
 ): string =>
   `Could not read the ${providerDisplayName(provider)} API key${cause === undefined ? '.' : `: ${cause}`}`;
-
-/** What a model no API-key route serves reads as, where a bind for its key
- *  turns it down. */
-export const noApiKeyProviderSentence = (
-  config: Pick<ModelConfig, 'label'>,
-): string => `Model "${config.label}" has no direct API-key provider.`;
 
 /** A provider's key as read: usable, absent, or a store that could not be
  *  read, which is not an absent key. */
@@ -205,26 +179,9 @@ const reportInvalid = (invalid: string | undefined) =>
         `Invalid stored ${MODEL_SELECTION_KEY.key}; showing the default models.`,
       ).pipe(Effect.annotateLogs({ data: invalid }));
 
-/** A registry model this build serves no run on (`isUnservedModel`). */
-function isUnservedModelId(model: string): boolean {
-  const config = modelConfig(model);
-  return config !== undefined && isUnservedModel(config);
-}
-
 /**
- * The registry models a person can switch on, which is every one a run can be
- * served on ({@link setModelEnabled} refuses the rest): the rows the Models
- * tab, `texra models enabled` and `/models` list. A surface names a row's
- * provider with `resolveModelSource`.
- */
-export function enableableModels(): readonly ModelConfig[] {
-  return Object.values(MODEL_CONFIGS).filter(
-    (config) => !isUnservedModel(config),
-  );
-}
-
-/**
- * Unserved models drop out here, so no startup pass sweeps persisted state.
+ * A stored model the catalog no longer has drops out here, so no startup pass
+ * sweeps persisted state.
  * An explicitly enabled default is also kept in `enabledExtras`, so it stays
  * on if the curated defaults later drop it; the set de-duplicates it.
  */
@@ -238,11 +195,11 @@ function enabledModelsOf(
       ...curated.filter((model) => !disabled.has(model)),
       ...selection.enabledExtras,
     ]),
-  ].filter((model) => !isUnservedModelId(model));
+  ].filter((model) => modelConfig(model) !== undefined);
 }
 
 /**
- * When every enabled extra is unserved and every default is off, the picker
+ * When the catalog has no enabled extra and every default is off, the picker
  * would be empty with no way back out from the UI; it shows the defaults.
  */
 function enabledOrDefaults(
@@ -254,62 +211,52 @@ function enabledOrDefaults(
 }
 
 /** The stored selection, with an unreadable one reported and read as none. */
-const readSelection = (stores: Pick<SettingsStores, 'globalState'>) =>
-  Settings.stored(stores.globalState, MODEL_SELECTION_KEY).pipe(
-    Effect.map((selection) => selection ?? EMPTY_MODEL_SELECTION),
-    Effect.catchTag('StateValueInvalid', (invalid) =>
-      Effect.as(reportInvalid(invalid.message), EMPTY_MODEL_SELECTION),
-    ),
-  );
+const readSelection = Effect.flatMap(AppState, (state) =>
+  Settings.stored(state, MODEL_SELECTION_KEY),
+).pipe(
+  Effect.map((selection) => selection ?? EMPTY_MODEL_SELECTION),
+  Effect.catchTag('StateValueInvalid', (invalid) =>
+    Effect.as(reportInvalid(invalid.message), EMPTY_MODEL_SELECTION),
+  ),
+);
 
 /**
  * The models a person has switched on: the list the Models tab and
- * `texra models enabled` edit — the single reader of
+ * the terminal's `/config` edit — the single reader of
  * `MODEL_SELECTION_KEY` for every host. The picker also checks which of
  * these models the signed-in account serves.
  */
-export const getEnabledModels = Effect.fn('getEnabledModels')(function* (
-  stores: Pick<SettingsStores, 'config' | 'globalState'>,
-) {
-  return enabledOrDefaults(
-    stores.config.catalog.curatedModels,
-    yield* readSelection(stores),
-  );
+export const getEnabledModels = Effect.fn('getEnabledModels')(function* ({
+  catalog,
+}: ConfigProvider) {
+  return enabledOrDefaults(catalog.curatedModels, yield* readSelection);
 });
 
 /**
  * Enable or disable one model — the only writer of
  * `MODEL_SELECTION_KEY`.
  *
- * Two invariants: at least one model stays enabled, and an unserved model is
- * never enabled. Either violation fails with `StateWriteFailed`.
+ * Two invariants: at least one model stays enabled, and a model the
+ * catalog lacks is never enabled. Either violation fails with `StateWriteFailed`.
  */
 export function setModelEnabled(input: {
   readonly model: string;
   readonly enabled: boolean;
-  readonly stores: Pick<SettingsStores, 'config' | 'globalState'>;
+  readonly config: ConfigProvider;
 }) {
-  const curated = input.stores.config.catalog.curatedModels;
+  const curated = input.config.catalog.curatedModels;
   // Rejections are typed failures, never throws, so a UI can surface them.
-  const refuse = (message: string) =>
-    new StateWriteFailed({ key: MODEL_SELECTION_KEY.key, message });
-  if (input.enabled && isUnservedModelId(input.model)) {
-    return Effect.fail(
-      refuse(
-        `Model "${input.model}" is not available for runs and cannot be enabled.`,
-      ),
-    );
-  }
+  const refuse = (message: string) => new StateWriteFailed({ message });
+  if (input.enabled && modelConfig(input.model) === undefined)
+    return Effect.fail(refuse(unknownModelSentence(input.model)));
   let invalid: string | undefined;
   // Edit the list the picker shows — including the all-defaults fallback — and
   // re-encode the delta from it, so a write never acts on a hidden state. An
   // explicit enable is recorded in `enabledExtras` even for a default, so it
   // survives the model later leaving the curated defaults. A helper model
   // disabled here is not rewritten: `getHelperModelName` checks it at read.
-  return Settings.modifyState(
-    input.stores.globalState,
-    MODEL_SELECTION_KEY,
-    (stored) => {
+  return Effect.flatMap(AppState, (state) =>
+    Settings.modifyState(state, MODEL_SELECTION_KEY, (stored) => {
       invalid = Result.isFailure(stored) ? stored.failure.message : undefined;
       const selection = Result.getOrUndefined(stored) ?? EMPTY_MODEL_SELECTION;
       const others = enabledOrDefaults(curated, selection).filter(
@@ -335,7 +282,7 @@ export function setModelEnabled(input: {
               'At least one model must stay enabled. Enable another model before disabling this one.',
             ),
           );
-    },
+    }),
   ).pipe(Effect.ensuring(Effect.suspend(() => reportInvalid(invalid))));
 }
 
@@ -369,8 +316,8 @@ export type ModelVerdict =
       readonly savedEffort: ReasoningEffort | undefined;
       /**
        * What a run on the route sends for reasoning; absent when the model
-       * does not reason there, or no backend serves the route (a model
-       * with no route, whose row is unavailable).
+       * does not reason there, or has no route (`no-api-key`: its row is
+       * unavailable).
        */
       readonly reasoning: RouteReasoning | undefined;
     };
@@ -386,27 +333,24 @@ export type ModelVerdict =
  * failure affects only its models. A catalog failure reaches the caller.
  */
 export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
 ) {
-  const settings = yield* readModelSettings(stores);
+  const settings = yield* readModelSettings(config);
   const secrets = yield* Secrets;
   const accounts = yield* SubscriptionAccounts;
   const keyStatus = yield* Cache.make({
     capacity: Infinity,
-    // The settings read already checked Kimi Code to decide its route.
     lookup: (provider: ApiKeyProviderId) =>
-      provider === 'kimiCode'
-        ? Effect.succeed(settings.kimiCodeKey)
-        : hasUsableApiKey(secrets, provider).pipe(
-            Effect.catchTag('SecretsFailed', (failure) =>
-              Effect.logWarning(
-                `Failed to read ${providerDisplayName(provider)} API key status.`,
-              ).pipe(
-                Effect.annotateLogs({ data: failure.cause }),
-                Effect.as<KeyStatus>('unreadable'),
-              ),
-            ),
+      hasUsableApiKey(secrets, provider).pipe(
+        Effect.catchTag('SecretsFailed', (failure) =>
+          Effect.logWarning(
+            `Failed to read ${providerDisplayName(provider)} API key status.`,
+          ).pipe(
+            Effect.annotateLogs({ data: failure.cause }),
+            Effect.as<KeyStatus>('unreadable'),
           ),
+        ),
+      ),
   });
   const catalog = yield* Effect.cached(
     accounts.chatgptModels.pipe(
@@ -472,79 +416,56 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
       const entry = choiceOf(model);
       if ('availability' in entry) return entry;
       const { config: rawConfig, request } = entry.selected;
-      let route: ModelRoute = entry.route;
+      const { route } = entry;
       let label: string | undefined;
       if (
         labels &&
         route.kind === 'session' &&
         route.plan === 'chatgpt-subscription'
       ) {
-        label = labels.get(codexBackendModelId(rawConfig));
-        if (label === undefined) {
-          if (!rawConfig.retired) unlisted.add(model);
-          route = {
-            kind: 'unserved',
-            reason: 'is not listed for the signed-in ChatGPT account',
-          };
-        }
+        label = labels.get(rawConfig.id);
+        if (label === undefined) unlisted.add(model);
       }
       const routedConfig = routeConfig(rawConfig, route);
       const config =
         label === undefined ? routedConfig : { ...routedConfig, label };
-      let verdict: ModelAvailabilityStatus;
+      let verdict: RoutedVerdictKind;
       switch (route.kind) {
         case 'session': {
           const status = settings.signedIn[route.plan];
-          verdict = {
-            kind:
-              status === undefined
-                ? 'session-unreadable'
-                : status
-                  ? 'subscription-access'
-                  : 'needs-sign-in',
-          };
+          if (unlisted.has(model)) verdict = 'unserved';
+          else if (status === undefined) verdict = 'session-unreadable';
+          else verdict = status ? 'subscription-access' : 'needs-sign-in';
           break;
         }
         case 'no-api-key':
-          verdict = { kind: 'missing-key' };
-          break;
-        case 'unserved':
-          verdict = {
-            kind: rawConfig.retired === true ? 'retired' : 'unserved',
-            reason: route.reason,
-          };
+          verdict = 'missing-key';
           break;
         case 'api-key': {
           const status = keys.get(route.provider);
-          verdict = {
-            kind:
-              status === 'unreadable'
-                ? 'key-unreadable'
-                : status
-                  ? 'provider-key'
-                  : 'missing-key',
-          };
+          if (status === 'unreadable') verdict = 'key-unreadable';
+          else verdict = status ? 'provider-key' : 'missing-key';
           break;
         }
       }
 
       const source =
-        route.kind === 'api-key' ? route.provider : resolveModelSource(config);
+        route.kind === 'api-key' ? route.provider : config.provider;
       // The plan the route pays through, when the verdict says it can run.
       const usageRoute: PlanRoute | undefined =
-        route.kind === 'session' && verdict.kind === 'subscription-access'
+        route.kind === 'session' && verdict === 'subscription-access'
           ? route.plan
-          : route.kind === 'api-key' && verdict.kind === 'provider-key'
+          : route.kind === 'api-key' && verdict === 'provider-key'
             ? (route.plan ?? undefined)
             : undefined;
-      const unavailableReason =
-        'reason' in verdict
-          ? unservedModelSentence(config, verdict.reason)
-          : UNAVAILABLE_REASON_BUILDERS[verdict.kind]?.({ model, source });
+      const unavailableReason = UNAVAILABLE_REASON_BUILDERS[verdict]?.({
+        model,
+        source,
+      });
       const savedEffort = settings.reasoningLevels[config.ref];
       const option: ModelVerdict = {
         model,
-        availability: verdict.kind,
+        availability: verdict,
         ...(unavailableReason === undefined ? {} : { unavailableReason }),
         ...(usageRoute === undefined ? {} : { usageRoute }),
         published: rawConfig,
@@ -553,9 +474,9 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
         savedEffort,
         // The bind's own decision over the bind's inputs (`binding.ts`
         // `reasoningOf`): the routed config, the model string's request, the
-        // saved level and the route. A model no backend serves has none to show.
+        // saved level and the route. A model with no route has none to show.
         reasoning:
-          servingBackend(config) === undefined
+          route.kind === 'no-api-key'
             ? undefined
             : routeReasoningOf({
                 config,
@@ -569,7 +490,7 @@ export const modelOptionsFor = Effect.fn('modelOptionsFor')(function* (
     });
   });
   const enabled = yield* Effect.cached(
-    getEnabledModels(stores).pipe(
+    getEnabledModels(config).pipe(
       Effect.flatMap(resolve),
       Effect.map((choices) =>
         choices.filter(({ model }) => !unlisted.has(model)),

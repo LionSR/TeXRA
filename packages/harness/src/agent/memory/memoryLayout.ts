@@ -36,7 +36,7 @@ const MEMORY_INDEX_MAX_CHARS = 16_000;
 /**
  * The tools that read and write a note. A step that offers none of them has
  * no memory: nothing could open a note its index lists. Each is a file tool
- * of the built-ins, which `tools/builtinPlugins.ts` checks at compile time,
+ * of the built-ins, which `builtins/builtinPlugins.ts` checks at compile time,
  * so a renamed tool cannot switch memory off unseen.
  */
 export const MEMORY_FILE_TOOLS = Object.freeze([
@@ -141,7 +141,7 @@ export const memorySection = Effect.fn('memory.section')(function* ({
     )
     .join('; ');
   return `<memory>
-You have ${folders.length} folders of Markdown notes that persist across conversations: ${folderSummary}. They are ordinary files outside the workspace, which your file tools read and write by absolute path. Each folder's current ${MEMORY_INDEX} index is shown below, one line per note. The notes themselves are not shown.
+You have ${folders.length} folders of Markdown notes that persist across conversations: ${folderSummary}. They are ordinary files outside the workspace, which your file tools read and write by absolute path. Each folder's current ${MEMORY_INDEX} index is shown below, one line per note. The notes themselves are not shown. Keep them current as you work: when you learn what a later conversation would otherwise have to find out again (a decision and its reason, a convention, where something is kept, what was tried and failed), write it to a note and give it a line in the index, and correct a note you find to be wrong.
 ${indexes.join('\n')}
 </memory>`;
 });

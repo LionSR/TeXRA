@@ -19,8 +19,6 @@ const LOG_PAYLOAD_SCHEMAS = {
   [MESSAGE_TYPES.WEB_SEARCH]: WebSearchPayloadSchema,
   [MESSAGE_TYPES.MODEL_RESPONSE]: Schema.Undefined,
   [MESSAGE_TYPES.USER_MESSAGE]: Schema.optional(UserMessagePayloadSchema),
-  // A status note is its message alone: no payload can reach the transcript.
-  [MESSAGE_TYPES.PROGRESS_STATUS]: Schema.Undefined,
   [MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY]: CompactionActivityDataSchema,
   [MESSAGE_TYPES.ERROR]: Schema.optional(ErrorLogDataSchema),
   [MESSAGE_TYPES.CONTEXT_MANAGEMENT]: ContextManagementDataSchema,

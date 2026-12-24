@@ -5,9 +5,8 @@
 // HTML, and a text-mode math engine would only obscure the source. `$…$`
 // blocks fall through as plain markdown text (dim).
 //
-// The fence highlighter delegates to `cli-highlight`, which uses the same
-// `highlight.js` grammars the webview already pulls — keeping fence rendering
-// consistent between hosts without dragging the HTML wrapper through.
+// The fence highlighter prints the spans `highlightSpans` marks, the ones the
+// webviews style, in terminal colors.
 //
 // Model text carries HTML now and then (`<strong>`, `<br>`, `<p>`, …). The
 // terminal prints text, never HTML, so unlike the webview it lets markdown-it
@@ -15,9 +14,8 @@
 // markdown equivalents produce (`applyHtmlTags`); every other tag prints as
 // its literal text.
 
-import { Number as Num, Predicate } from 'effect';
+import { Array as Arr, Number as Num } from 'effect';
 import Table from 'cli-table3';
-import { highlight, supportsLanguage } from 'cli-highlight';
 import { LRUCache } from 'lru-cache';
 import MarkdownIt, {
   type RendererRule,
@@ -26,13 +24,14 @@ import MarkdownIt, {
 } from 'markdown-it';
 import stringWidth from 'string-width';
 
-import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { highlightSpans } from '@ui/highlighting/highlightCode';
 import { colorer } from '@cli/runtime/terminal/style';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
 import {
   MARKDOWN_CACHE_LIMITS,
   createMarkdownProcessor,
+  latexRestorersOf,
 } from '@ui/markdown/createMarkdownProcessor';
 import {
   createMarkdownRenderer,
@@ -73,25 +72,73 @@ function ansiMarkdownStyle(colorEnabled: boolean): AnsiMarkdownStyle {
   };
 }
 
+/** The color of each highlight.js class that has one; text in any other
+ *  keeps the color around it. */
+const TOKEN_FORMAT: Readonly<Record<string, Parameters<typeof colorer>[0]>> =
+  Object.freeze({
+    'hljs-keyword': 'blue',
+    'hljs-literal': 'blue',
+    'hljs-name': 'blue',
+    'hljs-title class_': 'blue',
+    'hljs-attr': 'cyan',
+    'hljs-built_in': 'cyan',
+    'hljs-type': 'cyan',
+    'hljs-title function_': 'yellow',
+    'hljs-number': 'green',
+    'hljs-comment': 'green',
+    'hljs-doctag': 'green',
+    'hljs-addition': 'green',
+    'hljs-string': 'red',
+    'hljs-regexp': 'red',
+    'hljs-deletion': 'red',
+    'hljs-meta': 'gray',
+    'hljs-tag': 'gray',
+    'hljs-emphasis': 'italic',
+    'hljs-strong': 'bold',
+    'hljs-link': 'underline',
+  });
+
+/** The parts of highlight.js's output: a span's start, its end, the text. */
+const SPAN_PARTS = /<span class="([^"]*)">|<\/span>|([^<]+)/g;
+/** The characters highlight.js escapes in that text. */
+const ESCAPED: Readonly<Record<string, string>> = Object.freeze({
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#x27;': "'",
+});
+
 function highlightForTui(
   code: string,
   lang: string,
   style: AnsiMarkdownStyle,
 ): string {
   const trimmed = code.replace(/\n+$/, '');
-  if (!style.enabled) return trimmed;
-  if (lang && supportsLanguage(lang)) {
-    try {
-      return highlight(trimmed, { language: lang, ignoreIllegals: true });
-    } catch (error) {
-      // The frame is the only surface the TUI has (its log sink is silent
-      // while Ink owns the screen), so the fallback carries its own notice.
-      return `${style.gray(trimmed)}\n${style.dim(
-        `[syntax highlighting failed for ${lang}; shown as plain text: ${toErrorMessage(error)}]`,
-      )}`;
+  const spans = style.enabled ? highlightSpans(trimmed, lang) : null;
+  if (spans === null) return style.gray(trimmed);
+  const plain = (text: string) => text;
+  const colors = [plain];
+  let out = '';
+  for (const [, token, text] of spans.matchAll(SPAN_PARTS)) {
+    const color = colors.at(-1) ?? plain;
+    if (text !== undefined)
+      // Each line on its own: a color left open would run into the gutter.
+      out += text
+        .replaceAll(
+          /&(?:amp|lt|gt|quot|#x27);/g,
+          (escaped) => ESCAPED[escaped] ?? escaped,
+        )
+        .split('\n')
+        .map((line) => (line === '' ? '' : color(line)))
+        .join('\n');
+    else if (token === undefined) colors.pop();
+    else {
+      const format = TOKEN_FORMAT[token];
+      colors.push(format === undefined ? color : colorer(format, true));
     }
   }
-  return style.gray(trimmed);
+  return out;
 }
 
 type ColumnAlign = 'left' | 'center' | 'right';
@@ -132,8 +179,8 @@ function tableColWidths(
   // Natural width per column = widest cell content + padding (clamped to the
   // minimum). `stringWidth` strips ANSI and counts wide glyphs as 2 cells.
   const natural = Array.from({ length: numCols }, (_, col) => {
-    let widest = head[col] === undefined ? 0 : stringWidth(head[col]);
-    for (const row of rows) {
+    let widest = 0;
+    for (const row of [head, ...rows]) {
       const cell = row[col];
       if (cell !== undefined) widest = Math.max(widest, stringWidth(cell));
     }
@@ -144,13 +191,12 @@ function tableColWidths(
   if (Num.sumAll(natural) <= usable) return natural;
 
   // Content overflows — distribute the usable width evenly and cap at `width`.
+  // The leftmost columns take the floor remainder so the table fills `width`.
   const base = Math.floor(usable / numCols);
-  const widths = Array.from({ length: numCols }, () => base);
-  // Hand the floor remainder to the leftmost columns so the table fills `width`.
-  let i = 0;
-  for (let remainder = usable - base * numCols; remainder > 0; remainder--)
-    widths[i++ % numCols] += 1;
-  return widths;
+  const remainder = usable - base * numCols;
+  return Array.from({ length: numCols }, (_, col) =>
+    col < remainder ? base + 1 : base,
+  );
 }
 
 // cli-table3 truncates a word that is wider than its cell, replacing the
@@ -192,18 +238,15 @@ function renderAnsiTable(
   for (const row of rows) {
     table.push(row.map((cell, col) => tableCell(cell, colWidths[col])));
   }
-  return table.toString();
-}
-
-/** `cell` with the protected LaTeX restored by the `restoreProtectedLatex`
- *  function the markdown processor puts on the render env, which reaches here
- *  through markdown-it's untyped env bag, so it is checked here. */
-function restoreProtectedLatexInCell(cell: string, env: unknown): string {
-  if (!Predicate.hasProperty(env, 'restoreProtectedLatex')) return cell;
-  const restore = env.restoreProtectedLatex;
-  if (!Predicate.isFunction(restore)) return cell;
-  const restored: unknown = restore(cell);
-  return typeof restored === 'string' ? restored : cell;
+  const lines = table.toString().split('\n');
+  // Rows of one line each need no rule between them: only the head's stays.
+  // A row whose cells wrapped is told from the next by its rule.
+  const isRule = (line: string): boolean => line.startsWith('├');
+  const unwrapped = lines.length === 2 * rows.length + 3;
+  const headRule = lines.findIndex(isRule);
+  return lines
+    .filter((line, i) => !unwrapped || i === headRule || !isRule(line))
+    .join('\n');
 }
 
 // A tag markdown-it tokenized that the terminal knows how to show. The name
@@ -255,12 +298,14 @@ function codeElementsAsSpans(
     end: m.index + m[0].length,
   }));
   // The next run of the same length closes a backtick code span.
-  const partner = new Int32Array(runs.length).fill(-1);
-  const nextOfLength = new Map<number, number>();
-  for (let k = runs.length - 1; k >= 0; k--) {
-    const length = runs[k].end - runs[k].start;
-    partner[k] = nextOfLength.get(length) ?? -1;
-    nextOfLength.set(length, k);
+  type Run = (typeof runs)[number];
+  const partner = new Map<Run, Run>();
+  const nextOfLength = new Map<number, Run>();
+  for (const opener of runs.toReversed()) {
+    const length = opener.end - opener.start;
+    const next = nextOfLength.get(length);
+    if (next) partner.set(opener, next);
+    nextOfLength.set(length, opener);
   }
   const closers = Array.from(content.matchAll(CODE_CLOSE_RE), (m) => ({
     start: m.index,
@@ -274,9 +319,9 @@ function codeElementsAsSpans(
   while (index < content.length) {
     const char = content[index];
     if (char === '`') {
-      while (runs[run].start < index) run++;
-      const close = partner[run];
-      index = close === -1 ? runs[run].end : runs[close].end;
+      let opener = Arr.getUnsafe(runs, run);
+      while (opener.start < index) opener = Arr.getUnsafe(runs, ++run);
+      index = (partner.get(opener) ?? opener).end;
       continue;
     }
     if (char === '<') {
@@ -284,14 +329,14 @@ function codeElementsAsSpans(
       const open = CODE_OPEN_RE.exec(content);
       if (open !== null) {
         const bodyStart = index + open[0].length;
-        while (closer < closers.length && closers[closer].start < bodyStart)
-          closer++;
-        if (closer === closers.length) break;
+        let close = closers[closer];
+        while (close && close.start < bodyStart) close = closers[++closer];
+        if (!close) break;
         pieces.push(
           content.slice(copied, index),
-          codeSpan(content.slice(bodyStart, closers[closer].start), decode),
+          codeSpan(content.slice(bodyStart, close.start), decode),
         );
-        copied = index = closers[closer].end;
+        copied = index = close.end;
         continue;
       }
     }
@@ -322,9 +367,10 @@ interface HtmlTag {
 
 function knownHtmlTag(token: Token): HtmlTag | undefined {
   if (token.type !== 'html_inline') return undefined;
-  const match = KNOWN_HTML_TAG_RE.exec(token.content);
-  if (!match || !VALUED_ATTRIBUTES_RE.test(token.content)) return undefined;
-  const tag = { name: match[2].toLowerCase(), closing: match[1] === '/' };
+  const [, slash, name] = KNOWN_HTML_TAG_RE.exec(token.content) ?? [];
+  if (name === undefined || !VALUED_ATTRIBUTES_RE.test(token.content))
+    return undefined;
+  const tag = { name: name.toLowerCase(), closing: slash === '/' };
   return tag.name === 'br' && tag.closing ? undefined : tag;
 }
 
@@ -350,8 +396,9 @@ function pairHtmlTags(
       continue;
     }
     const at = open.findLastIndex((i) => tags[i]?.name === tag.name);
-    if (at < 0) continue;
-    partner.set(open[at], index).set(index, open[at]);
+    const opener = open[at];
+    if (opener === undefined) continue;
+    partner.set(opener, index).set(index, opener);
     // Openers inside the closed pair stay unmatched, so pairs always nest.
     open.length = at;
   }
@@ -391,8 +438,9 @@ function pairBlockContainers(tokens: readonly Token[]): Set<Token> {
       const at = open.findLastIndex(
         (entry) => entry.name === tag.name && entry.level === before.level,
       );
-      if (at < 0) continue;
-      paired.add(open[at].token).add(child);
+      const opener = open[at];
+      if (!opener) continue;
+      paired.add(opener.token).add(child);
       open.length = at;
     }
   }
@@ -414,17 +462,16 @@ function convertHtmlTags(
   const out: (Token | HtmlTag)[] = [];
   for (const [index, child] of children.entries()) {
     const tag = tags[index];
-    const close = partner.get(index);
+    const style = partner.has(index) && tag && HTML_INLINE_STYLE[tag.name];
     if (tag === undefined) {
       out.push(child);
     } else if (tag.name === 'br') {
       out.push(new state.Token('hardbreak', 'br', 0));
     } else if (isBreakTag(tag) || containers.has(child)) {
       out.push(blocks ? tag : child);
-    } else if (close === undefined) {
+    } else if (!style) {
       out.push(child);
     } else {
-      const style = HTML_INLINE_STYLE[tag.name];
       const token = new state.Token(
         `${style.type}_${tag.closing ? 'close' : 'open'}`,
         style.type,
@@ -460,9 +507,9 @@ function splitParagraphAtHtml(
     const end = piece.findLastIndex((token) => !isBlankInline(token));
     const children = piece.slice(start, end + 1);
     piece = [];
-    if (start < 0) return;
-    const first = children[0];
-    const last = children[children.length - 1];
+    const [first] = children;
+    const last = children.at(-1);
+    if (!first || !last) return;
     if (first.type === 'text') first.content = first.content.trimStart();
     if (last.type === 'text') last.content = last.content.trimEnd();
     const kind = heading === undefined ? 'paragraph' : 'heading';
@@ -502,8 +549,7 @@ function applyHtmlTags(state: StateCore): void {
   // The heading a paired `<h2>` opened in an earlier paragraph, which every
   // paragraph up to its `</h2>` belongs to.
   let heading: string | undefined;
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index];
+  for (let index = 0, token = tokens[0]; token; token = tokens[++index]) {
     const children = token.children ?? [];
     const before = tokens[index - 1];
     const paragraph =
@@ -548,7 +594,7 @@ function configureAnsi(
   md.core.ruler.push('terminal_html', applyHtmlTags);
   const r = md.renderer.rules;
   let quoteDepth = 0;
-  let headingDepth = 0;
+  // The level of the heading being printed; 0 outside one.
   let headingLevel = 0;
   let listDepth = 0;
   let linkHref: string | undefined;
@@ -583,13 +629,12 @@ function configureAnsi(
   // at all — a heading would render as a plain paragraph — so the `#` markers
   // are re-emitted as the only structure cue a bare terminal can show.
   r.heading_open = (tokens, idx) => {
-    headingDepth += 1;
     headingLevel = Number(tokens[idx]?.tag.slice(1)) || 1;
     const gutter = quoteDepth === 0 ? '\n' : quoteBlockStart(tokens, idx);
     return style.enabled ? gutter : `${gutter}${'#'.repeat(headingLevel)} `;
   };
   r.heading_close = () => {
-    headingDepth = Math.max(0, headingDepth - 1);
+    headingLevel = 0;
     return '\n';
   };
 
@@ -623,15 +668,18 @@ function configureAnsi(
   // underline, h2 keeps the classic bold cyan, h3+ steps down to plain bold —
   // otherwise `#` and `####` are visually the same heading.
   const styleHeadingText = (text: string): string => {
-    if (headingDepth === 0) return text;
-    if (headingLevel <= 1) return style.underline(style.bold(style.cyan(text)));
+    if (headingLevel === 0) return text;
+    if (headingLevel === 1)
+      return style.underline(style.bold(style.cyan(text)));
     if (headingLevel === 2) return style.bold(style.cyan(text));
     return style.bold(text);
   };
 
   r.code_inline = (tokens, idx) => {
-    const code = `\`${tokens[idx]?.content ?? ''}\``;
-    return headingDepth > 0 ? styleHeadingText(code) : style.cyan(code);
+    const content = tokens[idx]?.content ?? '';
+    // Its color marks code; a terminal without color keeps the backticks.
+    const code = style.enabled ? content : `\`${content}\``;
+    return headingLevel > 0 ? styleHeadingText(code) : style.cyan(code);
   };
   r.fence = (tokens, idx) => {
     const token = tokens[idx];
@@ -701,11 +749,10 @@ function configureAnsi(
   // Emit raw SGR codes so the styling stays open across the link body. The
   // bracket characters are part of the styled run; if we styled `[` alone
   // here the close-code would land immediately and the link text would render
-  // unstyled (Cursor finding). Bright blue (94), not blue (34): non-bright
+  // unstyled. Bright blue (94), not blue (34): non-bright
   // ANSI blue is near-unreadable on stock dark palettes (~2.3:1 on xterm
-  // black). The destination is appended after the link text — the terminal
-  // has no other way to hand the URL to the reader — except when the text
-  // already is the URL (autolinks).
+  // black). Print the destination beside the label so it can always be
+  // copied. Autolinks already show the address.
   r.link_open = (tokens, idx) => {
     const token = tokens[idx];
     // Autolinks and linkified bare domains already show their destination as
@@ -743,25 +790,32 @@ function configureAnsi(
   // `ansi_table` token before the default render loop runs — otherwise the
   // in-cell `inline` tokens would stream into the output and the table tags
   // would fall through to markdown-it's default HTML renderer.
-  r.ansi_table = (tokens, idx) =>
-    `${withQuoteGutter(tokens, idx, tokens[idx]?.content ?? '')}\n\n`;
+  r.ansi_table = (tokens, idx) => {
+    // A tight list ends its last item without a blank line; a loose one's
+    // paragraph has already written it.
+    const afterTightList =
+      tokens[idx - 1]?.type.endsWith('_list_close') &&
+      tokens.slice(0, idx).findLast(({ type }) => type === 'paragraph_close')
+        ?.hidden;
+    return `${afterTightList ? '\n' : ''}${withQuoteGutter(tokens, idx, tokens[idx]?.content ?? '')}\n\n`;
+  };
 
   const renderInline = md.renderer.renderInline.bind(md.renderer);
   const render = md.renderer.render.bind(md.renderer);
   md.renderer.render = (tokens, options, env) => {
     quoteDepth = 0;
-    headingDepth = 0;
+    headingLevel = 0;
     listDepth = 0;
     linkHref = undefined;
     const collapsed: Token[] = [];
     // The table being collected, from its `table_open` to its `table_close`.
+    // Every cell holds one inline, so `cells.length` is the open cell's column.
     let inTable = false;
     let head: string[] = [];
     let rows: string[][] = [];
     let aligns: ColumnAlign[] = [];
     let cells: string[] = [];
     let inHeader = false;
-    let col = 0;
     // The blockquotes open around the token being read.
     let enclosingQuotes = 0;
     const pushTable = (): void => {
@@ -783,9 +837,6 @@ function configureAnsi(
           head = [];
           rows = [];
           aligns = [];
-          cells = [];
-          inHeader = false;
-          col = 0;
         } else {
           if (token.type === 'blockquote_open') enclosingQuotes += 1;
           if (token.type === 'blockquote_close') enclosingQuotes -= 1;
@@ -806,7 +857,6 @@ function configureAnsi(
           break;
         case 'tr_open':
           cells = [];
-          col = 0;
           break;
         case 'tr_close':
           if (inHeader) head.push(...cells);
@@ -816,32 +866,23 @@ function configureAnsi(
         case 'td_open': {
           const alignAttr = token.attrGet('style');
           if (inHeader)
-            aligns[col] = columnAlign(
+            aligns[cells.length] = columnAlign(
               typeof alignAttr === 'string' ? alignAttr : null,
             );
-          col++;
           break;
         }
-        case 'inline':
-          cells.push(
-            restoreProtectedLatexInCell(
-              renderInline(token.children ?? [], options, env),
-              env,
-            ),
-          );
+        case 'inline': {
+          // Columns are sized to the text they show, so a cell's protected
+          // LaTeX is restored before the table is laid out.
+          const cell = renderInline(token.children ?? [], options, env);
+          cells.push(latexRestorersOf(env)?.shown(cell) ?? cell);
           break;
+        }
       }
     }
     // A table the token stream never closes still renders, up to its end.
     if (inTable) pushTable();
-    try {
-      return render(collapsed, options, env);
-    } finally {
-      quoteDepth = 0;
-      headingDepth = 0;
-      listDepth = 0;
-      linkHref = undefined;
-    }
+    return render(collapsed, options, env);
   };
 }
 
@@ -852,7 +893,6 @@ export interface DisplayLines {
   readonly markdown?: {
     readonly source: string;
     readonly body: string;
-    readonly colorEnabled: boolean;
   };
 }
 
@@ -874,7 +914,8 @@ export function plainParagraphLine(
 const WORD_LINE =
   /^\p{Letter}[\p{Letter}\p{Number}\p{Mark}\p{Space_Separator}\p{Terminal_Punctuation}]*$/u;
 
-const processors = new Map<boolean, ReturnType<typeof createAnsiProcessor>>();
+// Made at the first layout, by when the color mode is set.
+let processor: ReturnType<typeof createAnsiProcessor> | undefined;
 
 /** Lay out a pane at its current width. The reader keeps the last layout
  *  with its row even after the bounded cache has evicted that source. */
@@ -885,16 +926,11 @@ export function renderAnsiMarkdown(
 ): DisplayLines {
   const line = plainParagraphLine(source, columns);
   if (line !== undefined) return { columns, lines: [line] };
-  const colorEnabled = isTuiColorEnabled();
-  let processor = processors.get(colorEnabled);
-  if (!processor) {
-    processor = createAnsiProcessor(colorEnabled);
-    processors.set(colorEnabled, processor);
-  }
+  processor ??= createAnsiProcessor();
   return processor(source, columns, previous);
 }
 
-function createAnsiProcessor(colorEnabled: boolean) {
+function createAnsiProcessor() {
   // Only horizontal rules and tables read the width during rendering.
   // A body that used it has to be rendered again when the pane changes size.
   let width: number;
@@ -903,7 +939,7 @@ function createAnsiProcessor(colorEnabled: boolean) {
     fitted = true;
     return width;
   };
-  const style = ansiMarkdownStyle(colorEnabled);
+  const style = ansiMarkdownStyle(isTuiColorEnabled());
   const renderer = createMarkdownRenderer({
     highlight: (code, lang) => highlightForTui(code, lang, style),
     configure: (md) => configureAnsi(md, layoutWidth, style),
@@ -930,7 +966,7 @@ function createAnsiProcessor(colorEnabled: boolean) {
     if (cached?.columns === columns) return cached;
     let markdown = cached?.markdown ?? previous?.markdown;
     fitted = false;
-    if (markdown?.source !== source || markdown.colorEnabled !== colorEnabled) {
+    if (markdown?.source !== source) {
       width = columns;
       const paragraph = WORD_LINE.test(source)
         ? renderer.utils.asciiTrim(source)
@@ -939,7 +975,7 @@ function createAnsiProcessor(colorEnabled: boolean) {
         paragraph !== undefined && !renderer.linkify.test(paragraph)
           ? paragraph
           : render(source);
-      markdown = { source, body, colorEnabled };
+      markdown = { source, body };
     }
     const wrapped = wrapAnsiToWidth(markdown.body, columns, true).trimEnd();
     const result = {

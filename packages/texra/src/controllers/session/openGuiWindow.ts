@@ -14,10 +14,10 @@
 import * as path from 'node:path';
 
 import {
+  Deferred,
   Effect,
   Exit,
   FileSystem,
-  Layer,
   Scope,
   Semaphore,
   Stream,
@@ -27,7 +27,6 @@ import type { Session, WorkspaceRoots } from '@texra-ai/worldline';
 import {
   presenterOn,
   presentRunFailure,
-  sessionFsLayer,
   workspaceEnvironmentLayer,
   type ProcessServices,
   setReasoningLevel,
@@ -39,22 +38,25 @@ import {
 } from '@texra-ai/worldline/node';
 import {
   AppSignals,
+  AppState,
   Secrets,
-  WorkspaceFs,
+  Settings,
   buildDiffHunks,
   countLineChanges,
   runDirUnder,
   undoHunks,
 } from '@texra-ai/worldline/plugins';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
+import { BOT_MODEL } from '@texra/model/modelOptions';
 import type {
   GettingStartedAction,
   HostCommand,
 } from '@texra/shared/session/hostRequest';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import type { PageReport } from '@texra/shared/session/livePage';
+import { messageDraft } from '@texra/shared/session/surface';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
-import { imageChip } from '@texra/shared/utils/pastedImageName';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import {
@@ -80,7 +82,7 @@ import {
   type ProjectOpener,
   type RunsWhere,
 } from './hostSnapshotSource';
-import { SessionBridge } from './SessionBridge';
+import { SessionBridge, type AttachedPort } from './SessionBridge';
 import { findLabelInWorkspace } from './workspaceFileOptions';
 import { windowNotices, type AskNotice } from './windowNotices';
 import { answerWorkspaceFile } from './workspaceFileRequest';
@@ -103,7 +105,12 @@ import {
   setFirstRunDone,
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
-import { entryAgent, SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import { Bot } from '@texra/tools/CoordinateTool';
+import {
+  entryAgent,
+  SETUP_AGENT_NAME,
+  SETUP_INSTRUCTION,
+} from '@texra/agent/entryAgent';
 import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 import {
   hostFailed,
@@ -142,7 +149,7 @@ const bound = <A>(verb: A | undefined, label: string) =>
     : Effect.succeed(verb);
 
 /** A finished edit as a host's diff view shows it. */
-export interface FinishedEdit {
+interface FinishedEdit {
   readonly absolutePath: string;
   /** The path as the transcript names it. */
   readonly path: string;
@@ -187,7 +194,6 @@ export interface GuiWindowHost {
    *  the window's setup conversation in the body below. */
   readonly onboarding: {
     signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
-    readonly openGettingStarted: HostVerb<void>;
   };
   /** The host's code editor, where it has one. Its files are absolute
    *  paths; the body below turns them into the launcher's
@@ -210,14 +216,11 @@ export interface GuiWindowHost {
   /** The window's other projects, where it holds several: open a folder as
    *  one, and show one it has open. The welcome page offers the folders
    *  other agents' history names only on a host with them. */
-  readonly projects?: ProjectOpener & {
-    /** Open the shared setup conversation in the window's Coordinator project. */
-    readonly runSetup: HostVerb<void>;
-  };
+  readonly projects?: ProjectOpener;
   /** What the window's editor does for its project's runs, here or in the
-   *  service. Announcing the files a service task wrote is the same on
-   *  every host, so the window's opening adds it. */
-  readonly window: Omit<WindowHost, 'filesWritten' | 'emit'>;
+   *  service. Announcing the files a service task wrote and drawing a page
+   *  are the same on every host, so the window's opening adds them. */
+  readonly window: Omit<WindowHost, 'filesWritten' | 'emit' | 'drawPage'>;
 
   readonly runs: {
     /** Bring the host's progress surface into view for a run this window
@@ -254,8 +257,7 @@ interface GuiWindowPorts {
    *  the window that last gained focus. */
   readonly focus: {
     now(): boolean;
-    /** Emits when the window gains focus, and on subscribing while it has
-     *  it. */
+    /** Emits when the window gains focus. */
     readonly gained: Stream.Stream<void>;
   };
   /** The one process recorder. */
@@ -314,6 +316,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   const secrets = yield* Secrets;
   // The packaged trace-viewer bundle a transcript export embeds.
   const resourcesRoot = yield* ResourcesRoot;
+  const appState = yield* AppState;
   // A notice's buttons run the verbs the window's requests run. The session
   // forks a notice outside any request, so the key store the set-key verb
   // reads is handed over here.
@@ -328,10 +331,43 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         .pipe(
           Effect.tapError((failed) => host.notify('error', failed.message)),
         ),
-    globalState: roots.globalState,
+    state: appState,
   });
+  // The pages the window's runs asked it to draw, by the id each answer names.
+  const looks = new Map<string, Deferred.Deferred<PageReport>>();
   const window: WindowHost = {
     ...host.window,
+    drawPage: Effect.fnUntraced(function* (look) {
+      const lookIn = Effect.fnUntraced(function* (port: AttachedPort) {
+        const id = crypto.randomUUID();
+        const drawn = yield* Deferred.make<PageReport>();
+        looks.set(id, drawn);
+        port.surfaceAction({ kind: 'drawPage', id, look });
+        return yield* Deferred.await(drawn).pipe(
+          Effect.ensuring(Effect.sync(() => looks.delete(id))),
+        );
+      });
+      const views = bridge.attached();
+      if (views.length === 0)
+        return yield* new Unavailable({
+          reason:
+            'No TeXRA view is open to draw the page. It is drawn when the user opens the message that shows it.',
+        });
+      // Any view can draw a new copy, and a hidden one is slow to.
+      if (look.open === undefined)
+        return yield* Effect.raceAllFirst(views.map(lookIn));
+      // The sidebar and the editor tab can show different conversations, or
+      // two copies of one page. The script runs in the first that has it.
+      const onScreen: string[] = [];
+      for (const view of views) {
+        const report = yield* lookIn(view);
+        if (report.onScreen === undefined) return report;
+        onScreen.push(...report.onScreen);
+      }
+      return yield* new Unavailable({
+        reason: `The user does not have ${look.open} on screen. On screen now: ${onScreen.join(', ') || 'no page'}.`,
+      });
+    }),
     emit: (event, payload) => notices[event](payload),
     // What a service task wrote is announced as a task here announces it:
     // the host's file tree or decorations follow the signal.
@@ -341,7 +377,14 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       }),
   };
   const present = presenterOn(window);
-  yield* Effect.forkScoped(runs.attachHost(window, ports.focus.gained));
+  // Each subscription (a reconnect starts one) is told the focus the window
+  // has now, never one it had before.
+  const focused = Stream.suspend(() =>
+    ports.focus.now()
+      ? Stream.concat(Stream.succeed(undefined), ports.focus.gained)
+      : ports.focus.gained,
+  );
+  yield* Effect.forkScoped(runs.attachHost(window, focused));
 
   const toolEditApprovals = new ToolEditApprovalController({
     host: ports.toolEdits,
@@ -352,8 +395,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   });
   yield* Effect.forkScoped(toolEditApprovals.follow);
 
-  const files = sessionFsLayer(roots);
-  const requestLayer = Layer.merge(files, env);
   const runActions = createHostRunActions({
     // A run this window started is in the window's view before it is in a
     // surface's, whose frames are cut from the session after it: each
@@ -401,9 +442,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       bridge.surfaceAction({ kind: 'select', runId: live.id });
       return;
     }
-    const model = yield* resolveSetupLaunchModel(roots);
+    const model = yield* resolveSetupLaunchModel(roots.config);
     if (model === null) {
-      yield* setOnboardingDeclined(roots.globalState, false);
+      yield* setOnboardingDeclined(appState, false);
       yield* host.runs.showRunView();
       bridge.surfaceAction({ kind: 'selectNew' });
       return;
@@ -414,8 +455,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       inputFiles: [],
       contextFiles: [],
       mediaFiles: [],
-      instruction:
-        'Help me set up TeXRA. Probe the environment and check model access. Ask before installing missing dependencies or changing settings. Verify each change, then help me start a first task in my chosen project.',
+      skills: [],
+      instruction: SETUP_INSTRUCTION,
     }).pipe(
       // runValidated has already presented a rejected launch.
       Effect.catch(() => Effect.undefined),
@@ -430,7 +471,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   }).pipe(
     setupLane.withPermitsIfAvailable(1),
     Effect.asVoid,
-    // Use this project's credentials even when another project requested setup.
+    // The editor's setup command runs this outside a request, whose layer
+    // would bring the project's `.env`.
     Effect.provide(env),
     Effect.catch((error) =>
       error instanceof Cancelled
@@ -447,12 +489,27 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     request: HostCommand,
     owner: Scope.Scope,
   ): Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices> {
-    // The editor only needs the rooted filesystem. Listing folders and
-    // reading or saving files need no synchronous read of the project's .env.
+    // The requests answered here need no synchronous read of the project's
+    // .env: a listing, a read, a save.
+    if (request.kind === 'readMedia')
+      return session.readMedia(request.media).pipe(
+        Effect.map((base64) => ({
+          kind: 'image' as const,
+          url: `data:${request.media.mimeType};base64,${base64}`,
+        })),
+        Effect.mapError((cause) => hostFailure('readMedia', cause)),
+      );
+    if (request.kind === 'pageDrawn')
+      return Effect.gen(function* () {
+        const look = looks.get(request.id);
+        if (look) yield* Deferred.succeed(look, request.report);
+        return done;
+      });
     if (request.kind === 'workspaceFile')
-      return Effect.provide(
-        answerWorkspaceFile(request.action, runs.writeFile),
-        files,
+      return answerWorkspaceFile(
+        roots.workspace,
+        request.action,
+        runs.writeFile,
       );
     if (request.kind === 'readJobResult')
       return Effect.gen(function* () {
@@ -464,7 +521,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           );
         if (!end)
           return yield* new Unavailable({
-            runId: run.runId,
             reason: 'This result is no longer available.',
           });
         return {
@@ -472,13 +528,28 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           text: end.output.response,
         } satisfies HostOutcome;
       });
+    if (request.kind === 'readLatestReply')
+      return session.records.readLatestReply(request.run).pipe(
+        Effect.map((reply) => ({
+          kind: 'text' as const,
+          // Its first paragraph of prose says what it came to. A heading, a
+          // table, a code block or a displayed formula does not.
+          text:
+            reply
+              ?.split(/\n\s*\n/)
+              .find((part) => !/^(?:#|```|\||\$\$|\\\[|!\[)/.test(part)) ?? '',
+        })),
+        Effect.mapError((cause) => hostFailure('readLatestReply', cause)),
+      );
     // An absolute path is used as is; a relative one names a file of this
     // session's workspace.
     const absolutePathOf = Effect.fnUntraced(function* (file: string) {
       if (path.isAbsolute(file)) return file;
-      return yield* (yield* WorkspaceFs)
-        .resolve(file)
-        .pipe(Effect.mapError((cause) => hostFailure(request.kind, cause)));
+      if (roots.workspace === undefined)
+        return yield* new Unavailable({
+          reason: 'Open a project folder first.',
+        });
+      return path.join(roots.workspace, file);
     });
     const answer: HostVerb<HostOutcome> = Effect.gen(function* () {
       switch (request.kind) {
@@ -624,7 +695,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           // the instruction to send again.
           const { agent } = request.launch;
           yield* runValidated(
-            config,
+            host.window.coordinate && (agent || !request.launch.chat)
+              ? Bot.launch(config, agent)
+              : config,
             agent === '' ? undefined : { externalAgent: agent },
           ).pipe(Effect.mapError(() => new Cancelled()));
           return done;
@@ -647,23 +720,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             from?.at,
           );
           const select = { kind: 'selectOnArrival', runId, cursor } as const;
-          if (from !== undefined) {
-            const { draft } = from;
-            // The composer keeps an image while its text holds the image's
-            // `[name]` chip, the attached file's name. A send from the CLI
-            // names it `[Image #N]` instead, so a missing chip is added.
-            const images = from.media.map((media) => ({
-              fileName: media.name,
-              media,
-            }));
-            const chips = images
-              .map(({ fileName }) => imageChip(fileName))
-              .filter((chip) => !draft.includes(chip));
-            bridge.surfaceAction({
-              ...select,
-              draft: { text: [draft, ...chips].join(' '), images },
-            });
-          } else bridge.surfaceAction(select);
+          bridge.surfaceAction(
+            from === undefined
+              ? select
+              : { ...select, draft: messageDraft(from.draft, from.media) },
+          );
           return done;
         }
         case 'record':
@@ -683,7 +744,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'exportTranscript':
           if (!runViewOf(session.view.current().listing, request.runId))
             return yield* new Unavailable({
-              runId: request.runId,
               reason: 'The run is no longer open.',
             });
           yield* exportRunTranscript(request.runId, {
@@ -708,16 +768,24 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             request.action,
           );
           return done;
+        case 'setBotModel':
+          if (!ports.project?.bot)
+            return yield* new Rejected({
+              reason: 'Open Bot to change its model.',
+            });
+          if (request.runId)
+            yield* session.request({
+              kind: 'run.model',
+              runId: request.runId,
+              model: request.model,
+            });
+          yield* Settings.setState(appState, BOT_MODEL, request.model);
+          return done;
         case 'setReasoningLevel':
-          yield* setReasoningLevel(roots.globalState, {
+          yield* setReasoningLevel({
             modelName: request.model,
             level: request.level,
           });
-          return done;
-        case 'openKeyGuide':
-          yield* host.openExternal(
-            texraGuideUrl('installation', 'setting-up-api-keys'),
-          );
           return done;
         case 'openInstallGuide':
           // Every dependency the banner lists installs from the one guide
@@ -733,16 +801,13 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               yield* host.setApiKey;
               return done;
             case 'skip':
-              yield* setOnboardingDeclined(roots.globalState, true);
+              yield* setOnboardingDeclined(appState, true);
               return done;
             case 'runSetup':
-              yield* host.projects?.runSetup ?? runSetup;
+              yield* runSetup;
               return done;
             case 'skipSetup':
-              yield* setFirstRunDone(roots.globalState);
-              return done;
-            case 'openGettingStarted':
-              yield* host.onboarding.openGettingStarted;
+              yield* setFirstRunDone(appState);
               return done;
             case 'findProjects':
               yield* snapshot.answer({
@@ -751,10 +816,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
               });
               return done;
           }
-          return done;
       }
     });
-    return Effect.provide(answer, requestLayer);
+    return Effect.provide(answer, env);
   }
 
   return {

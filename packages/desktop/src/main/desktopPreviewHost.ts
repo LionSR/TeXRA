@@ -107,14 +107,12 @@ export function createDesktopPreviewHost(
       );
       // The PDF lands beside its source; a failure's sentence is presented in
       // a native dialog (desktopWindowHost.ts's `presented`).
-      const pdfPath = yield* compileForDisplay(
-        roots,
-        fileLocation,
-        path.dirname(fileLocation.absolutePath),
-      );
+      const folder = path.dirname(fileLocation.absolutePath);
+      const pdfPath = yield* compileForDisplay(roots, fileLocation, folder);
 
       // A successful build names a PDF on disk.
       showPdf(roots.storage, pdfPath);
+      return folder;
     });
 
   return { openBuildDisplayIn, openExternal, openPath, showPdf };

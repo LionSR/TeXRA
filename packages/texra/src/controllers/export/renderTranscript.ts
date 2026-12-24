@@ -37,7 +37,7 @@ interface ExportFilenameInput {
 
 /**
  * A descriptive filename for the export.
- * Example: `texra-chat-2026-03-05-research-claude-opus-5-5.md`: the model
+ * Example: `texra-chat-2026-03-05-research-claude-opus-5-6.md`: the model
  * as its catalog label names it, without the effort the stored id carries.
  */
 function generateExportFilename(

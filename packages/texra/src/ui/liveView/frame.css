@@ -1,0 +1,67 @@
+/* What a page that styles nothing looks like: native elements in the app's
+   type and colors. The layer lets any rule of the page win. The variables
+   are the app's own, from `pageDocument.ts`. */
+@layer {
+  :root {
+    font: var(--font-size) / 1.5 var(--font);
+    color: var(--text);
+    accent-color: var(--accent);
+    /* The frame is as tall as the page. A scrollbar shown while the two are
+       being matched would narrow the page, and so keep itself needed. */
+    scrollbar-width: none;
+  }
+
+  body {
+    /* A page as tall as its window, with padding, would otherwise grow the
+       frame, and with it its window, at every step. */
+    box-sizing: border-box;
+    margin: 0;
+  }
+
+  button,
+  select,
+  textarea,
+  input:not([type='range'], [type='checkbox'], [type='radio'], [type='color']) {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--raised);
+    color: inherit;
+    font: inherit;
+  }
+
+  button:hover {
+    border-color: var(--muted);
+  }
+
+  a {
+    color: var(--accent);
+  }
+
+  code,
+  pre {
+    font-family: var(--mono);
+  }
+
+  table {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: start;
+  }
+
+  tex-math[display] {
+    display: block;
+    margin: 0.75em 0;
+  }
+}
+
+/* Plot's own style sheet is in no layer, so this one is not either. */
+[class^='plot-'] {
+  --plot-background: var(--raised);
+}

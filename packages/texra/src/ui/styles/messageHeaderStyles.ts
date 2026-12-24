@@ -10,7 +10,7 @@ export const messageHeaderStyles = css`
     display: flex;
     align-items: center;
     gap: var(--wa-space-xs);
-    min-height: var(--control-size-s);
+    min-height: var(--height-control-compact);
     padding: 0;
     min-width: 0;
   }
@@ -20,7 +20,7 @@ export const messageHeaderStyles = css`
     align-items: center;
     gap: var(--wa-space-xs);
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     font-weight: var(--font-weight-medium);
     color: var(--wa-color-text-normal);
   }
@@ -32,9 +32,8 @@ export const messageHeaderStyles = css`
     margin-inline-end: auto;
     text-align: start;
     line-height: var(--line-height-tight);
-    font-size: var(--font-size-xs);
+    ${captionDeclarations}
     font-variant-numeric: tabular-nums;
-    color: var(--color-text-secondary);
     white-space: nowrap;
   }
   /* A formatter's Copy is a light-DOM <copy-button> laid out as its button. */
@@ -45,12 +44,11 @@ export const messageHeaderStyles = css`
     opacity: 1;
   }
   .message-copy::part(base) {
-    min-height: var(--control-size-s);
+    min-height: var(--height-control-compact);
     padding: 0 var(--wa-space-xs);
-    border-radius: var(--field-radius);
-    font-size: var(--font-size-xs);
+    border-radius: var(--control-radius);
+    ${captionDeclarations}
     font-weight: var(--font-weight-normal);
-    color: var(--color-text-secondary);
   }
 `;
 
@@ -64,7 +62,7 @@ export const messageMetaStyles = css`
     display: flex;
     align-items: center;
     gap: var(--wa-space-2xs);
-    min-height: var(--control-size-s);
+    min-height: var(--height-control-compact);
     margin-block-start: var(--wa-space-3xs);
     opacity: var(--opacity-hover-reveal);
     transition: opacity var(--transition-fast);
@@ -73,6 +71,10 @@ export const messageMetaStyles = css`
     > .message-meta,
   .assistant-message:last-child > .message-meta {
     opacity: var(--opacity-full);
+  }
+  /* The first glyph, not its button, starts on the answer's text edge. */
+  .assistant-message > .message-meta {
+    margin-inline-start: calc(-1 * var(--wa-space-2xs));
   }
   .message-meta > .message-timestamp {
     margin-inline: var(--wa-space-2xs);
@@ -96,17 +98,17 @@ export const messageDisclosureStyles = css`
   wa-details.message-disclosure::part(header) {
     ${panelHeaderStyles}
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--control-size-s);
+    grid-template-columns: minmax(0, 1fr) var(--height-control-compact);
     gap: var(--wa-space-3xs);
   }
   wa-details.message-disclosure::part(icon) {
     display: grid;
     place-items: center;
-    width: var(--control-size-s);
-    height: var(--control-size-s);
+    width: var(--height-control-compact);
+    height: var(--height-control-compact);
     margin: 0;
     ${captionDeclarations}
-    border-radius: var(--field-radius);
+    border-radius: var(--control-radius);
   }
   wa-details.message-disclosure:hover::part(icon),
   wa-details.message-disclosure:focus-within::part(icon) {

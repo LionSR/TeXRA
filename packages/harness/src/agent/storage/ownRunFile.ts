@@ -4,7 +4,7 @@ import {
   runEntryUnder,
   runStorageLocationUnder,
 } from '@common/storage/storageLayout';
-import { SessionRoots } from '@platform/rootedFs';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   ToolError,
   type RunId,

@@ -24,17 +24,18 @@ export const runTabStyles = css`
 
   .tab-container {
     display: var(--run-tab-layout, flex);
-    grid-template-columns: var(--run-tab-status-width) minmax(0, 1fr) repeat(
-        2,
-        var(--control-size-s)
-      );
+    /* The status, the title, a chevron where there is one, and the time,
+       whose place the menu takes. */
+    grid-template-columns:
+      var(--run-tab-status-width) minmax(0, 1fr)
+      auto minmax(var(--run-tab-time-width), auto);
     align-items: center;
     position: relative;
     width: 100%;
     min-width: 0;
     max-width: 100%;
     gap: var(--wa-space-2xs);
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     border-radius: var(--run-tab-radius, var(--border-radius));
     padding-inline-end: var(--wa-space-2xs);
     box-sizing: border-box;
@@ -54,7 +55,7 @@ export const runTabStyles = css`
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    min-height: var(--row-height);
+    min-height: var(--height-control);
     justify-content: center;
     padding: var(--wa-space-2xs) var(--wa-space-xs);
     padding-inline-start: var(
@@ -66,10 +67,26 @@ export const runTabStyles = css`
     text-align: start;
     font-family: var(--font-family);
     box-sizing: border-box;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
     min-width: 0;
     overflow-x: hidden;
+  }
+
+  /* In the grid the whole row selects its task; the chevron and the menu
+     stand above that. */
+  :host([projectrail]) .tab {
+    padding-inline-end: 0;
+  }
+  :host([projectrail]) .tab::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .tab-expand,
+  .tab-actions {
+    position: relative;
+    z-index: 1;
   }
 
   .tab-header {
@@ -104,11 +121,11 @@ export const runTabStyles = css`
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
-    gap: var(--wa-space-3xs);
+    gap: var(--wa-space-2xs);
     max-width: var(--run-tab-status-width, 50%);
     overflow: hidden;
     color: var(--wa-color-text-normal);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     line-height: var(--line-height-tight);
     white-space: nowrap;
     justify-content: center;
@@ -125,10 +142,10 @@ export const runTabStyles = css`
 
   .tab-status:empty::before {
     content: '';
-    width: 6px;
-    height: 6px;
+    width: var(--status-dot-size);
+    height: var(--status-dot-size);
     border-radius: 50%;
-    background: var(--wa-color-neutral-border-normal, var(--color-border));
+    background: var(--wa-form-control-border-color, var(--color-border));
   }
 
   .tab-status-icon {
@@ -200,12 +217,22 @@ export const runTabStyles = css`
     ${captionDeclarations}
   }
 
-  /* The desktop project list shows the time beside the task title. */
+  /* The desktop project list ends a row with its time, and with its menu
+     instead once the row is pointed at or focused. The time keeps its
+     width, so the title stays as it was. */
+  .tab-container:has(.tab-actions):is(:hover, :focus-within) .tab-time {
+    visibility: hidden;
+  }
+  @media (hover: none) {
+    .tab-container:has(.tab-actions) .tab-time {
+      visibility: hidden;
+    }
+  }
   .tab-time {
-    inline-size: 4.7em;
+    grid-column: 4;
+    grid-row: 1;
     text-align: end;
     white-space: nowrap;
-    flex-shrink: 0;
     ${captionDeclarations}
     font-variant-numeric: tabular-nums;
   }
@@ -224,7 +251,7 @@ export const runTabStyles = css`
     width: 100%;
     min-width: 0;
     ${truncateDeclarations}
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
     color: var(--tone-color);
   }
 
@@ -238,6 +265,9 @@ export const runTabStyles = css`
   /* The menu button stays in the row, so keyboard and screen reader reach rename
      and delete; it is drawn once the row is pointed at or focused. */
   .tab-container:not(:hover, :focus-within) .tab-actions {
+    /* Zero where the button is hidden, full where nothing can hover. */
+    width: calc(var(--height-control-compact) * var(--opacity-hover-reveal));
+    overflow: hidden;
     opacity: var(--opacity-hover-reveal);
   }
 
@@ -245,9 +275,10 @@ export const runTabStyles = css`
     /* Last in the row wherever a list puts the status and the chevron. */
     grid-column: 4;
     grid-row: 1;
+    justify-self: end;
     display: block;
-    width: var(--control-size-s);
-    height: var(--control-size-s);
+    width: var(--height-control-compact);
+    height: var(--height-control-compact);
     flex-shrink: 0;
     color: var(--color-text-secondary);
   }
@@ -279,7 +310,7 @@ export const runTabStyles = css`
   }
 
   .tab-expand .icon-glyph {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   .worktree {
@@ -293,12 +324,23 @@ export const runTabStyles = css`
     max-width: 16ch;
   }
 
-  /* A run's name is unbounded length (a model writes a child's) — truncate rather than crowd
-     out the worktree chip/timestamp/model sharing this row. */
-  .tab-meta .agent-name {
+  /* A run's name is unbounded length (a model writes a child's), so it is cut
+     rather than crowd out what shares its line. */
+  .agent-name {
     flex-shrink: 1;
     min-width: 0;
     ${truncateDeclarations}
+  }
+  .tab-header .agent-name {
+    flex-shrink: 0;
+    max-width: 45%;
+    margin-inline-end: var(--wa-space-2xs);
+    ${captionDeclarations}
+  }
+
+  /* One fact a line. */
+  .tab-details {
+    white-space: pre-line;
   }
 
   @media (forced-colors: active) {

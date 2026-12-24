@@ -1,5 +1,5 @@
 /**
- * `texra serve`: the service's lifetime over its own socket. It listens on
+ * `texra service run`: the service's lifetime over its own socket. It listens on
  * a socket only it uses, claims the record (refusing to start beside a live
  * service), and then lives until one of three things ends it:
  *
@@ -35,23 +35,22 @@ import {
   Effect,
   Exit,
   FileSystem,
-  identity,
   Iterable,
   Layer,
   Option,
   Path,
+  PubSub,
   RcMap,
   Schema,
   Scope,
-  Semaphore,
   Stream,
   SubscriptionRef,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
-import { Sessions } from '@texra-ai/worldline';
-import type { RunId } from '@texra-ai/worldline/schemas';
+import { type LocalSession, Sessions } from '@texra-ai/worldline';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -60,14 +59,15 @@ import {
   withLogChannel,
   AppState,
   GlobalValues,
-  StateStores,
 } from '@texra-ai/worldline/plugins';
 import {
   openGlobalConfig,
+  continueWaiting,
   openLocalSession,
   openProjectRoots,
+  type ProjectOpenError,
+  isIdle,
 } from '@texra/controllers/session/openProjectSession';
-import { sessionStoreMovedAsideMessage } from '@ui/copy/sessionStore';
 import {
   probeService,
   serviceRecordUnreadable,
@@ -82,8 +82,9 @@ import {
   servicePaths,
 } from './discovery';
 import {
+  makeConversationControl,
+  type ServiceClients,
   type ServiceControl,
-  type ConversationOwners,
   type ServiceProject,
   type ServiceProjects,
   serviceHandlers,
@@ -129,7 +130,8 @@ type ServeExit = 'stopped' | 'drained' | 'idle';
 interface ServeOptions {
   /** The storage root every project's store sits under. */
   readonly storageRoot: string;
-  /** Exit after this long with no client and no task at work. */
+  /** How long a project nothing holds stays open, and how long the service
+   *  then stays with no project open and no task starting. */
   readonly idleAfter: Duration.Input;
   /** The host's own stop (a signal): ends the run as a `stop` would. */
   readonly shutdown: Deferred.Deferred<void>;
@@ -143,20 +145,21 @@ const CHANNEL = 'service';
  * and closed with it. A project is its session, opened on first use and
  * released once nothing has held it for `idleAfter` (`RcMap`): a client's
  * lease is its scope on `open`, and a run at work holds a lease of the
- * project's own, taken as the view shows one and let go as none is left,
- * so a project with a task running never idles out.
+ * project's own. A run waiting for a future note keeps that lease between
+ * turns so the project never idles out before the note is due.
  */
 const openProjects = Effect.fn('server.openProjects')(function* (
   storageRoot: string,
   idleAfter: Duration.Input,
+  clients: ServiceClients,
 ) {
   // The process's sessions, which each project's session is opened through.
   const sessions = yield* Sessions;
+  // The service has no window: what a config open finds is in its log.
+  const logged = () => Effect.void;
   // The windows and the CLI write these files while the service runs: a
   // store's read serves what they hold now, so a setting changed in any
   // client reaches the next task and the next turn.
-  // The service has no window: what a config open finds is in its log.
-  const logged = () => Effect.void;
   const globalConfig = yield* openGlobalConfig(storageRoot, logged);
   // What opening a project reads, captured once: `open` is called from
   // handlers that hold no process context of their own. Exactly these
@@ -168,19 +171,12 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     ChildProcessSpawner,
     FileSystem.FileSystem,
     Path.Path,
-    StateStores,
   )(
     yield* Effect.context<
-      | AppState
-      | ChildProcessSpawner
-      | FileSystem.FileSystem
-      | Path.Path
-      | StateStores
+      AppState | ChildProcessSpawner | FileSystem.FileSystem | Path.Path
     >(),
   );
-  const active = yield* SubscriptionRef.make<
-    readonly ServiceProject['owners'][]
-  >([]);
+  const opened = yield* SubscriptionRef.make(0);
   // Each project's approval policy is its persisted setting, which the
   // session reads at every decision through these following config stores:
   // a change any client writes applies to the next request, and nothing a
@@ -189,80 +185,66 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     root: string,
   ): Effect.fn.Return<
     ServiceProject,
-    Error,
+    ProjectOpenError,
     | Scope.Scope
     | AppState
     | ChildProcessSpawner
     | FileSystem.FileSystem
     | Path.Path
-    | StateStores
   > {
-    const projectScope = yield* Effect.scope;
     // A project still opening at the idle deadline keeps the service
     // alive. Closing its scope, even after a failed open, releases its
     // place and all claims on its conversations.
-    const owners = yield* SubscriptionRef.make<ConversationOwners>(new Map());
     yield* Effect.acquireRelease(
-      SubscriptionRef.update(active, (open) => [...open, owners]),
-      () =>
-        SubscriptionRef.update(active, (open) =>
-          open.filter((entry) => entry !== owners),
-        ),
+      SubscriptionRef.update(opened, (open) => open + 1),
+      () => SubscriptionRef.update(opened, (open) => open - 1),
     );
-    // The service is the process that holds each project's state.
     const roots = yield* openProjectRoots(
       storageRoot,
       root,
       globalConfig,
-      undefined,
       logged,
-    ).pipe(Scope.provide(projectScope));
+    );
     // A project store is held by one process, and one service serves a
     // storage root at a time (the client that replaces a service waits for
     // its exit), so a held store is another process's to answer for. The
-    // session closes as the project is released, before its roots
-    // (registered after them, so released first); the service's exit
-    // closes every session ahead of that (`serve`'s close of the sessions).
+    // session closes as the project is released; the service's exit closes
+    // every session ahead of that (`serve`'s close of the sessions).
     const session = yield* openLocalSession(sessions, roots);
-    // A damaged store moved aside at open is said once, in
-    // the service's log and to the project's first window: the windows
-    // open no store of their own to notice it.
-    const moved = session.storeMovedAside;
-    if (moved) {
-      const message = sessionStoreMovedAsideMessage(moved);
-      yield* Effect.logWarning(message).pipe(withLogChannel(CHANNEL));
-      yield* session.emit('requestShowInstruction', {
-        key: `store-moved-aside-${moved.aside}`,
-        message,
-      });
-    }
+    yield* continueWaiting(session);
     // A run at work holds the project through a lease of the project's
-    // own (not one waiting for its next message, which the service's close
-    // stops, resumable). The entry exists inside its own lookup's scope.
+    // own, and so does any run that is not idle (`isIdle`). The service's
+    // close stops an idle one, resumable. The entry exists inside its own
+    // lookup's scope.
     const held = RcMap.get(projects, root).pipe(
       Effect.orDie,
       Effect.andThen(Effect.never),
       Stream.fromEffect,
       Stream.scoped,
-      // A drain must check the live runs again when a working project
-      // releases its lease, even though the same projects remain open.
-      Stream.ensuring(SubscriptionRef.update(active, identity)),
     );
     yield* Effect.forkScoped(
-      session.view.activity.pipe(
-        Stream.map(() => !Iterable.isEmpty(runsAtWork(session))),
+      // Every listing change, not activity alone: cancelling a waiting
+      // run's note changes its queue and nothing about its turn.
+      session.view.listings.pipe(
+        Stream.map((listing) =>
+          session.heldIds().some((id) => {
+            // A launch counts even before the listing shows it.
+            const run = runViewOf(listing, id);
+            return !run || !isIdle(run);
+          }),
+        ),
         Stream.concat(Stream.succeed(false)),
         Stream.changes,
         Stream.switchMap((busy) => (busy ? held : Stream.empty)),
         Stream.runDrain,
       ),
     );
-    const commands = yield* RcMap.make({
-      lookup: (_root: RunId) => Semaphore.make(1),
-    });
-    return { session, commands, owners };
+    return {
+      session,
+      control: yield* makeConversationControl(session, clients),
+    };
   });
-  const projects: RcMap.RcMap<string, ServiceProject, Error> =
+  const projects: RcMap.RcMap<string, ServiceProject, ProjectOpenError> =
     yield* RcMap.make({
       lookup,
       idleTimeToLive: idleAfter,
@@ -277,7 +259,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Effect.provideContext(services),
       );
     },
-    active,
+    opened,
   } satisfies ServiceProjects;
 });
 
@@ -305,10 +287,6 @@ export const serve = Effect.fn('server.serve')(function* (
   // store any more (`stopService`), and a store is held exclusively. A run
   // that fails instead closes them with its scope, after the socket.
   const projectsScope = yield* Scope.fork(yield* Effect.scope);
-  const projects = yield* openProjects(
-    options.storageRoot,
-    options.idleAfter,
-  ).pipe(Scope.provide(projectsScope));
   const paths = servicePaths(options.storageRoot);
   // This service's own socket: a retired one that exits later can only
   // remove its own file, never this one's.
@@ -371,6 +349,13 @@ export const serve = Effect.fn('server.serve')(function* (
     .pipe(
       Effect.mapError((cause) => new ServiceListenFailed({ socket, cause })),
     );
+  // Each project's control of its conversations follows the clients
+  // connected to this socket, and hears each one leave.
+  const departures = yield* PubSub.unbounded<number>();
+  const projects = yield* openProjects(options.storageRoot, options.idleAfter, {
+    connected: protocol.clientIds,
+    departures,
+  }).pipe(Scope.provide(projectsScope));
   const control: ServiceControl = {
     socket,
     startedAt,
@@ -398,23 +383,7 @@ export const serve = Effect.fn('server.serve')(function* (
   };
   yield* Effect.forkScoped(
     RpcServer.make(TexraRpcs, {
-      onDisconnect: (id) =>
-        Effect.forEach(
-          SubscriptionRef.getUnsafe(projects.active),
-          (owners) =>
-            SubscriptionRef.updateSome(owners, (current) => {
-              if (
-                !Iterable.some(current.values(), (owner) => owner.client === id)
-              )
-                return Option.none();
-              return Option.some(
-                new Map(
-                  Iterable.filter(current, ([, owner]) => owner.client !== id),
-                ),
-              );
-            }),
-          { discard: true },
-        ),
+      onDisconnect: (id) => PubSub.publish(departures, id),
     }).pipe(
       Effect.provide(serviceHandlers(projects, control)),
       Effect.provideService(RpcServer.Protocol, protocol),
@@ -439,41 +408,46 @@ export const serve = Effect.fn('server.serve')(function* (
   if (holder !== null)
     return yield* new ServiceAlreadyRunning({ info: holder });
   yield* Effect.addFinalizer(() => release);
+  // Tells whoever spawned this process, and still runs, that it listens
+  // (`spawnService`).
+  if (process.connected) process.disconnect();
   yield* Effect.logInfo(
     `TeXRA service ${BUILD_VERSION} listening on ${socket}`,
   ).pipe(withLogChannel(CHANNEL));
 
-  // The facts the lifetime follows, as they change: the service's own and
-  // its open projects.
-  const facts = Stream.zipLatest(
-    SubscriptionRef.changes(state),
-    SubscriptionRef.changes(projects.active),
-  );
-  // A drain ends once no task is at work and none is starting. The
-  // projects' leases trigger a check; the decision reads the registries, which
-  // hold a run as its start ends, where the view shows it only once its
-  // rows are applied.
+  // A turn can finish without releasing its project's lease when a wake
+  // is pending. Wait for one busy session at a time, then read the live
+  // set again. Another project may have opened and begun work meanwhile.
   yield* Effect.forkScoped(
-    facts.pipe(
-      Stream.filterEffect(([now]) =>
-        now.leaving === 'drain' && now.starting === 0
-          ? Effect.map(sessions.list, (open) =>
-              open.every((session) => Iterable.isEmpty(runsAtWork(session))),
-            )
-          : Effect.succeed(false),
-      ),
-      Stream.runHead,
-      Effect.andThen(Deferred.succeed(ended, 'drained')),
-    ),
+    Effect.gen(function* () {
+      yield* SubscriptionRef.changes(state).pipe(
+        Stream.filter((now) => now.leaving === 'drain' && now.starting === 0),
+        Stream.runHead,
+      );
+      const working = (session: LocalSession) =>
+        !Iterable.isEmpty(runsAtWork(session));
+      for (;;) {
+        const busy = (yield* sessions.list).find(working);
+        if (!busy) break;
+        yield* busy.view.activity.pipe(
+          Stream.filter(() => !working(busy)),
+          Stream.runHead,
+        );
+      }
+      yield* Deferred.succeed(ended, 'drained');
+    }),
   );
   // Idle: no project open and nothing starting, for `idleAfter`. The leave
   // is decided in the same step that checks the starts again, so a
   // start that landed meanwhile keeps its run.
   yield* Effect.forkScoped(
-    facts.pipe(
+    Stream.zipLatest(
+      SubscriptionRef.changes(state),
+      SubscriptionRef.changes(projects.opened),
+    ).pipe(
       Stream.map(
         ([now, open]) =>
-          now.leaving === null && now.starting === 0 && open.length === 0,
+          now.leaving === null && now.starting === 0 && open === 0,
       ),
       Stream.changes,
       Stream.debounce(options.idleAfter),

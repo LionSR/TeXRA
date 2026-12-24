@@ -20,7 +20,8 @@ import {
   requestOnService,
   type ServiceClient,
 } from '@texra/controllers/server/client';
-import { EMPTY_TASK_LIST } from '@ui/copy/nestedRuns';
+import { EMPTY_TASK_LIST, SERVICE_TASK_MARK } from '@ui/copy/nestedRuns';
+import { continuesLabel } from '@ui/copy/queuedMessages';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
 
@@ -33,12 +34,13 @@ import {
   getStdoutColumns,
   writeTextStderr,
 } from '../runtime/platform/logSinks';
-import { selectCliRunModel } from '../runtime/models/launchDefaults';
+import { cliAgent, selectCliRunModel } from '../runtime/models/launchDefaults';
 import { attachTask } from '../runtime/headless/taskAttach';
 import { runOutcomeExitCode } from '../runtime/headless/terminalStatus';
 import { safeTerminalText } from '../runtime/terminal/terminalText';
 
 import {
+  AGENT_CONFIG,
   APPROVAL_POLICY_CONFIG,
   cliCommand,
   modelFlag,
@@ -99,16 +101,17 @@ function requestTask<R extends RuntimeCommand>(
 }
 
 function taskLine(task: ProjectRun): string {
-  const live = task.live ? '*' : ' ';
+  const live = task.live ? SERVICE_TASK_MARK.mark : ' ';
   // A title is a model's or a person's text: one line of it, no control
   // characters, as `texra history` prints a run's title.
   const label = collapseWhitespace(safeTerminalText(task.label));
-  return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})`;
+  // After the project, so the columns a script reads never shift.
+  const due = continuesLabel(task.continuesAt);
+  return `${live} ${task.runId}  ${runStatusLabel(task.statusKey).padEnd(12)} ${label}  (${task.workspace})${due ? `  ${due}` : ''}`;
 }
 
 const listCommand = cliCommand('list', {
-  description:
-    'List the tasks of every project, newest first (* = running in the service)',
+  description: `List the tasks of every project, newest first (${SERVICE_TASK_MARK.legend})`,
   config: {},
   platform: { startsService: true },
   catchExitCode: CliExitCode.AgentError,
@@ -163,6 +166,7 @@ const startCommand = cliCommand('start', {
   description: 'Start a task in the TeXRA service and print its id',
   config: {
     ...APPROVAL_POLICY_CONFIG,
+    ...AGENT_CONFIG,
     instruction: Flag.String('instruction').pipe(
       Flag.withDescription('What the assistant should do'),
     ),
@@ -176,6 +180,10 @@ const startCommand = cliCommand('start', {
       return yield* new CliUsageError({
         message: '--instruction must not be empty.',
       });
+    const modelOverride = Option.getOrUndefined(input.model);
+    const agent = (yield* cliAgent(Option.getOrUndefined(input.agent)))?.launch(
+      modelOverride,
+    );
     const services = yield* cliPlatform;
     // A task starts in the service only: a command that holds none fails
     // with why.
@@ -184,14 +192,11 @@ const startCommand = cliCommand('start', {
     // with what this command asked for riding the launch
     // (`launchApproval`).
     const requested = context.requestedApprovalPolicy;
-    const model = yield* selectCliRunModel(
-      context,
-      Option.getOrUndefined(input.model),
-      'chat',
-      services.roots,
-    );
+    const model =
+      agent?.model ??
+      (yield* selectCliRunModel(context, modelOverride, 'chat'));
     const payload: AgentConfigPayload = {
-      ...entryAgent(),
+      ...(agent?.chat ?? entryAgent()),
       model,
       inputFiles: [],
       contextFiles: [],
@@ -208,6 +213,7 @@ const startCommand = cliCommand('start', {
     const { runId } = yield* session.start({
       config,
       approval: launchApproval(requested),
+      externalAgent: agent?.externalAgent,
     });
     yield* emitCliResult(
       cliResult('task', { runId, workspace: context.cwd }, runId),

@@ -32,7 +32,7 @@ const CHANNEL = 'spendCap';
 /** The runs still open at or under `run`: itself, or under an ended run
  *  the runs it left running. */
 function* openUnder(view: SessionListing, run: RunView): Generator<RunView> {
-  if (run.outcome === null) {
+  if (run.standing.kind !== 'ended') {
     yield run;
     return;
   }

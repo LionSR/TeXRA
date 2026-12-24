@@ -6,8 +6,10 @@
  */
 import { Struct } from 'effect';
 import {
+  isHeld,
   isInterrupted,
   runStatusKey,
+  type RequestKind,
   type RunStatusKey,
   type RunView,
   type Stage,
@@ -51,6 +53,13 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
   completed: Object.freeze({ word: 'Completed', tone: 'success' }),
   cancelled: Object.freeze({ word: 'Stopped', tone: 'neutral' }),
   failed: Object.freeze({ word: 'Failed', tone: 'danger' }),
+  // Not a failure of the task: the plan's reset, or another way to pay,
+  // lets it go on.
+  limited: Object.freeze({
+    word: 'Usage limit',
+    tone: 'warning',
+    glyph: 'clock',
+  }),
   interrupted: Object.freeze({ word: 'Interrupted', tone: 'warning' }),
   // A question, not a warning: nothing went wrong, the run asks the person.
   waitingOnUser: Object.freeze({
@@ -63,9 +72,9 @@ const RUN_STATUS: Readonly<Record<RunStatusKey, StatusWord>> = Object.freeze({
 /** How each section reads, in the order the sections are painted: its
  *  label, and the tone of a count of its runs, the tone of the status that
  *  puts a run there. */
-const RUN_SECTIONS = Object.freeze({
-  running: RUN_STATUS.running,
+export const RUN_SECTIONS = Object.freeze({
   waiting: RUN_STATUS.waitingOnUser,
+  running: RUN_STATUS.running,
   interrupted: RUN_STATUS.interrupted,
   recent: Object.freeze({ word: 'Recent', tone: 'neutral' }),
 });
@@ -74,11 +83,10 @@ type RunSection = keyof typeof RUN_SECTIONS;
 
 /** The section a run list puts `run` in. */
 export function runSection(run: RunView): RunSection {
-  if (isInterrupted(run)) return 'interrupted';
-  if (run.approval === 'own') return 'waiting';
-  return run.holder === 'here' && run.position !== 'ready'
-    ? 'running'
-    : 'recent';
+  const status = runStatusKey(run);
+  if (status === 'waitingOnUser') return 'waiting';
+  if (status === 'interrupted') return 'interrupted';
+  return isHeld(run) && run.standing.kind !== 'created' ? 'running' : 'recent';
 }
 
 /** A count of runs in one section, as a rollup reads it: `2 waiting for input`. */
@@ -86,10 +94,16 @@ export function sectionCountLabel(section: RunSection, count: string): string {
   return `${count} ${RUN_SECTIONS[section].word.toLowerCase()}`;
 }
 
-/** Task list headings in the order shared by the terminal and the sidebar. */
+/** Task list headings in the order shared by the terminal and the sidebar.
+ *  A task between turns is still open, so its heading does not say that it
+ *  runs. */
 export const RUN_LIST_SECTIONS = Object.freeze(
   Struct.keys(RUN_SECTIONS).map((section) =>
-    Object.freeze({ section, ...RUN_SECTIONS[section] }),
+    Object.freeze({
+      section,
+      ...RUN_SECTIONS[section],
+      ...(section === 'running' && { word: 'Active' }),
+    }),
   ),
 );
 
@@ -158,7 +172,6 @@ export const COMPACTION_ACTIVITY_TONE: Readonly<
   running: 'running',
   completed: 'success',
   failed: 'danger',
-  cancelled: 'neutral',
   skipped: 'neutral',
   interrupted: 'warning',
 });
@@ -173,10 +186,17 @@ export function runStatusLabel(key: RunStatusKey): string {
   return RUN_STATUS[key].word;
 }
 
-/** How a status key is painted, for a row that reads as that status
- *  without being a run in it (a call or a parent a request waits under). */
-export function runStatusLook(key: RunStatusKey): StatusWord {
-  return RUN_STATUS[key];
+/** How waiting on the user is painted, for a row that reads so without
+ *  being the waiting run (a call or a parent a request waits under). */
+export const WAITING_ON_USER = RUN_STATUS.waitingOnUser;
+
+/** What the requests waiting on the user are, as a count or a row's clock
+ *  names them: approvals, questions, or both (`request`). */
+export function waitingRequestNoun(kinds: readonly RequestKind[]): string {
+  if (!kinds.includes('userQuestion')) return 'approval';
+  return kinds.every((kind) => kind === 'userQuestion')
+    ? 'question'
+    : 'request';
 }
 
 /** A run's news as a notification says it, in the status's word:
@@ -194,7 +214,7 @@ export function runAttentionLine(
  *  process died before the run's end closed the stage), else running. */
 export function stageStatus(
   stage: Pick<Stage, 'end'>,
-  run: Pick<RunView, 'holder' | 'outcome' | 'position'>,
+  run: Pick<RunView, 'standing'>,
 ): StatusWord {
   return RUN_STATUS[
     stage.end?.outcome ?? (isInterrupted(run) ? 'interrupted' : 'running')
@@ -207,9 +227,11 @@ export function stageStatus(
  * outranks a result its end lost.
  */
 export function runNoticeText(
-  run: Pick<RunView, 'statusNotice' | 'holder' | 'outcome' | 'position'>,
+  run: Pick<RunView, 'statusNotice' | 'standing' | 'actions'>,
 ): string | null {
   if (isInterrupted(run))
-    return 'The process running this task stopped before it finished. Resume it to continue.';
+    return run.actions.includes('resume')
+      ? 'The process running this task stopped before it finished. Resume it to continue.'
+      : 'The process running this task stopped before it finished.';
   return run.statusNotice;
 }

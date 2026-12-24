@@ -8,9 +8,8 @@ import {
   taskIdArgument,
 } from './_helpers/cliCommand';
 
-// Resume is dual-mode, so it takes the full run flag set: a tool-use task
-// reopens the interactive chat, while a program run resumes headless like
-// `texra run`.
+// A conversation reopens the interactive chat; a program's run cannot be
+// continued.
 export const resumeCommand = cliCommand('resume', {
   description: 'Continue a stored task where it stopped',
   config: {

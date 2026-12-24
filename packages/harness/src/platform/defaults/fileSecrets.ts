@@ -15,16 +15,18 @@
 import path from 'node:path';
 
 import {
+  Clock,
   Deferred,
   Effect,
   FileSystem,
+  Option,
   type PlatformError,
   Result,
   Schedule,
   Stream,
 } from 'effect';
 
-import { SecretsFailed, type SecretsOperation } from '@texra-ai/llm';
+import { SecretsFailed } from '@texra-ai/llm';
 import { withLogChannel } from '@logger/effectLog';
 import type { CredentialStore } from '@texra-ai/llm';
 import { nodeFileServices } from '@utils/files/fsDurability';
@@ -46,6 +48,9 @@ const STAGED_PREFIX = '%staged-';
 /** A watcher can see only the temporary directory's name. Identify its
  *  target without increasing the length of a key's filename. */
 const stagingPrefix = (key: string) => STAGED_PREFIX + sha256Hex(key);
+/** A write takes milliseconds, so a staging directory this old belongs to a
+ *  process that died inside one. */
+const STALE_STAGING_MS = 60_000;
 
 /**
  * Restart schedule for an `fs.watch` stream: up to 5 retries, 1 s doubling,
@@ -95,14 +100,11 @@ function keyFromFileName(
 /** A credential store operation's failure at `directory`. */
 function failure(
   directory: string,
-  operation: SecretsOperation,
+  action: 'read' | 'write',
   cause: unknown,
-  key?: string,
 ): SecretsFailed {
   return new SecretsFailed({
-    operation,
-    ...(key !== undefined && { key }),
-    message: `Could not ${operation === 'get' || operation === 'listStoredKeys' ? 'read' : 'write'} the credential store at ${directory}: ${toErrorMessage(cause)}`,
+    message: `Could not ${action} the credential store at ${directory}: ${toErrorMessage(cause)}`,
     cause,
   });
 }
@@ -120,11 +122,32 @@ const heldOpenOnWindows = (error: PlatformError.PlatformError): boolean =>
 const storedKeys = (directory: string) =>
   FileSystem.FileSystem.use((fs) => fs.readDirectory(directory)).pipe(
     Effect.catchIf(meansAbsent, () => Effect.succeed([])),
-    Effect.mapError((cause) => failure(directory, 'listStoredKeys', cause)),
+    Effect.mapError((cause) => failure(directory, 'read', cause)),
     Effect.flatMap((names) =>
       Effect.filterMapEffect(names, (name) => keyFromFileName(directory, name)),
     ),
   );
+
+/** Remove the credentials that writes cut short by a crash left staged. */
+const removeStaleStaging = Effect.fn('fileSecrets.removeStaleStaging')(
+  function* (fs: FileSystem.FileSystem, directory: string) {
+    const stale = (yield* Clock.currentTimeMillis) - STALE_STAGING_MS;
+    const names = yield* fs.readDirectory(directory);
+    // Another process can finish or remove a staged write between the listing
+    // and the stat.
+    yield* Effect.forEach(
+      names.filter((name) => name.startsWith(STAGED_PREFIX)),
+      (name) =>
+        Effect.gen(function* () {
+          const staging = path.join(directory, name);
+          const { mtime } = yield* fs.stat(staging);
+          if (Option.exists(mtime, (at) => at.getTime() < stale))
+            yield* fs.remove(staging, { recursive: true, force: true });
+        }).pipe(Effect.catchIf(meansAbsent, () => Effect.void)),
+      { discard: true },
+    );
+  },
+);
 
 /**
  * A host's handle on the credential directory. `onChanged` is told "re-read
@@ -134,9 +157,12 @@ const storedKeys = (directory: string) =>
  */
 export class FileSecrets implements CredentialStore {
   private readonly directory: string;
-  private readonly onChanged: (key: string) => void;
+  private readonly onChanged: (key: string) => Effect.Effect<void>;
 
-  constructor(directory: string, onChanged: (key: string) => void) {
+  constructor(
+    directory: string,
+    onChanged: (key: string) => Effect.Effect<void>,
+  ) {
     this.directory = directory;
     this.onChanged = onChanged;
   }
@@ -146,7 +172,7 @@ export class FileSecrets implements CredentialStore {
       fs.readFileString(this.fileOf(key)),
     ).pipe(
       Effect.catchIf(meansAbsent, () => Effect.undefined),
-      Effect.mapError((cause) => failure(this.directory, 'get', cause, key)),
+      Effect.mapError((cause) => failure(this.directory, 'read', cause)),
       Effect.provide(nodeFileServices),
     );
   }
@@ -155,7 +181,6 @@ export class FileSecrets implements CredentialStore {
     const { directory } = this;
     const file = this.fileOf(key);
     return this.mutate(
-      'set',
       key,
       Effect.fnUntraced(function* (fs) {
         yield* fs.makeDirectory(directory, {
@@ -167,8 +192,13 @@ export class FileSecrets implements CredentialStore {
           (staging) => {
             const staged = path.join(staging, 'value');
             // Write on the destination's filesystem, then replace the key's
-            // directory entry in one rename.
-            return fs.writeFileString(staged, value, { mode: FILE_MODE }).pipe(
+            // directory entry in one rename. The bytes reach the disk first:
+            // after a power loss the entry must not name an empty file.
+            return fs.open(staged, { flag: 'w', mode: FILE_MODE }).pipe(
+              Effect.flatMap((file) =>
+                Effect.andThen(file.writeAll(Buffer.from(value)), file.sync),
+              ),
+              Effect.scoped,
               Effect.andThen(
                 fs.rename(staged, file).pipe(
                   Effect.retry({
@@ -194,7 +224,7 @@ export class FileSecrets implements CredentialStore {
   }
 
   delete(key: string): Effect.Effect<void, SecretsFailed> {
-    return this.mutate('delete', key, (fs) =>
+    return this.mutate(key, (fs) =>
       fs.remove(this.fileOf(key), { force: true }),
     );
   }
@@ -209,7 +239,8 @@ export class FileSecrets implements CredentialStore {
 
   /**
    * `announce` every key another process writes under `directory`, for as
-   * long as the caller's fiber runs. Reconcile existing keys when each
+   * long as the caller's fiber runs, after removing what a crashed write left
+   * staged there. Reconcile existing keys when each
    * watch is installed, then announce individual file changes. A failed
    * watch retries with backoff before reporting that it stopped.
    */
@@ -241,6 +272,12 @@ export class FileSecrets implements CredentialStore {
         recursive: true,
         mode: DIRECTORY_MODE,
       });
+      yield* removeStaleStaging(fs, directory).pipe(
+        Effect.ignore({
+          log: 'Warn',
+          message: `Could not remove old credential staging in ${directory}`,
+        }),
+      );
       // Each subscription (including a retry) lists the keys after the
       // filesystem has installed its watcher and can buffer events.
       const changes = Stream.unwrap(
@@ -290,7 +327,6 @@ export class FileSecrets implements CredentialStore {
    * was cancelled.
    */
   private mutate(
-    operation: Extract<SecretsOperation, 'set' | 'delete'>,
     key: string,
     write: (
       fs: FileSystem.FileSystem,
@@ -300,10 +336,8 @@ export class FileSecrets implements CredentialStore {
       keyLanes,
       this.fileOf(key),
     )(FileSystem.FileSystem.use(write)).pipe(
-      Effect.mapError((cause) =>
-        failure(this.directory, operation, cause, key),
-      ),
-      Effect.ensuring(Effect.sync(() => this.onChanged(key))),
+      Effect.mapError((cause) => failure(this.directory, 'write', cause)),
+      Effect.ensuring(Effect.suspend(() => this.onChanged(key))),
       Effect.provide(nodeFileServices),
     );
   }

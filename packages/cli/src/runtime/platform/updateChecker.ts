@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import { Cause, Effect, Exit, Option, Result, Schema } from 'effect';
-import { executeCommand } from '@texra-ai/worldline/node';
+import { executeOutsideProject } from '@texra-ai/worldline/node';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   fetchUpdateSource,
@@ -9,12 +9,7 @@ import {
   type UpdateCheckFetchResult,
 } from '@texra/utils/system/updateCheck';
 
-import {
-  isQuiet,
-  readCliAmbientState,
-  readCliEntrypointPath,
-  type CliContext,
-} from './cliContext';
+import { isQuiet, readCliEntrypointPath, type CliContext } from './cliContext';
 import { CliExitCode } from './exitCodes';
 import { runForegroundCommand } from './foregroundCommand';
 import { confirmCliQuestion, writeTextStderr } from './logSinks';
@@ -127,15 +122,11 @@ function fetchCliDistTagVersions(): Effect.Effect<
 
 const readBrewStdout = Effect.fn('readBrewStdout')(function* (
   args: readonly string[],
-  cwd: string,
 ): Effect.fn.Return<string | undefined, Error, ChildProcessSpawner> {
-  // Runs before platform init (chat startup), so pass an
-  // explicit cwd — the wrapper's workspace-root default would throw — no
-  // setting slots, since none are open yet, and quiet: true so wrapper debug
-  // lines can't leak to the console sink.
-  const result = yield* executeCommand(['brew', ...args], {
+  // Quiet, so the wrapper's debug lines cannot reach the console sink of a
+  // chat that has not started yet.
+  const result = yield* executeOutsideProject(['brew', ...args], {
     timeout: HOMEBREW_COMMAND_TIMEOUT_MS,
-    cwd,
     quiet: true,
   });
   return result.success ? result.stdout : undefined;
@@ -192,14 +183,17 @@ function parseHomebrewFormulaVersion(
  */
 const fetchLatestHomebrewFormulaVersion = Effect.fn(
   'fetchLatestHomebrewFormulaVersion',
-)(function* (
-  cwd: string,
-): Effect.fn.Return<UpdateCheckFetchResult, Error, ChildProcessSpawner> {
-  const refreshStdout = yield* readBrewStdout(['update', '--quiet'], cwd);
-  const stdout = yield* readBrewStdout(
-    ['info', '--json=v2', CLI_HOMEBREW_FORMULA],
-    cwd,
-  );
+)(function* (): Effect.fn.Return<
+  UpdateCheckFetchResult,
+  Error,
+  ChildProcessSpawner
+> {
+  const refreshStdout = yield* readBrewStdout(['update', '--quiet']);
+  const stdout = yield* readBrewStdout([
+    'info',
+    '--json=v2',
+    CLI_HOMEBREW_FORMULA,
+  ]);
   const version =
     stdout == null
       ? undefined
@@ -214,7 +208,7 @@ function runCliUpdate(
   commandLine: string,
 ): Effect.Effect<boolean, never, ChildProcessSpawner> {
   // On the terminal: the package manager may print an interactive prompt or
-  // password request, which executeCommand's buffered output cannot forward.
+  // password request, which the wrapper's buffered output cannot forward.
   return runForegroundCommand(commandLine).pipe(
     Effect.map((code) => code === 0),
     Effect.catch((error: PlatformError) =>
@@ -225,11 +219,8 @@ function runCliUpdate(
   );
 }
 
-/** Once-per-process latch for {@link notifyCliUpdate}. */
-let updateNotifyStarted = false;
-
 /**
- * Once per process: check the package source for a newer release (at most
+ * Check the package source for a newer release (at most
  * once per day, throttled through a stamp persisted in global state) and, in
  * an interactive terminal, offer to run the matching global install. npm-like
  * installs read the npm registry; Homebrew installs refresh local tap metadata
@@ -244,18 +235,9 @@ let updateNotifyStarted = false;
 export function notifyCliUpdate(
   context: CliContext,
 ): Effect.Effect<number | undefined, Error, ProcessServices> {
-  if (updateNotifyStarted) return Effect.undefined;
-  updateNotifyStarted = true;
-
-  const ambient = readCliAmbientState();
-  if (ambient.isCi) return Effect.undefined;
-  // Require all three standard runs to be a TTY. stdout matters even though
-  // the prompt uses stdin/stderr: a half-redirected invocation like
-  // `texra chat > out` is an interactive-mode usage error the command rejects
-  // before this runs, and we must not prompt for (or run) a self-update
-  // before it does.
-  if (!ambient.stdinIsTty || !ambient.stdoutIsTty || !ambient.stderrIsTty)
-    return Effect.undefined;
+  // The chat has refused every other non-interactive terminal by now; the
+  // question is drawn on stderr.
+  if (!context.stderrIsTty) return Effect.undefined;
   if (context.outputFormat === 'ndjson' || isQuiet(context))
     return Effect.undefined;
   // A source checkout or `npm link` build runs from `packages/cli/dist`, not a
@@ -265,8 +247,8 @@ export function notifyCliUpdate(
 
   const style = createCliStyle(context.stderrColorEnabled);
   return Effect.gen(function* () {
-    // A typed failure or interruption leaves the update decision unset.
-    // A defect is logged before the check exits.
+    // A typed failure leaves the update decision unset. A defect is logged
+    // before the check exits. Ctrl-C at the question ends the command.
     const decision = yield* runDailyUpdateCheck<
       ChildProcessSpawner | HttpClient.HttpClient
     >({
@@ -274,7 +256,7 @@ export function notifyCliUpdate(
       host: 'cli',
       fetchLatest:
         method === 'brew'
-          ? fetchLatestHomebrewFormulaVersion(context.cwd)
+          ? fetchLatestHomebrewFormulaVersion()
           : fetchCliDistTagVersions().pipe(
               Effect.map((versions) => ({
                 versions,
@@ -313,13 +295,15 @@ export function notifyCliUpdate(
           return offer && { ...offer, confirmed };
         }),
       ),
-      Effect.catchCause((cause) =>
-        Cause.hasDies(cause)
-          ? logFailure(
-              CHANNEL,
-              'The update check failed unexpectedly',
-            )(cause).pipe(Effect.as(undefined))
-          : Effect.undefined,
+      Effect.catchCauseIf(
+        (cause) => !Cause.hasInterruptsOnly(cause),
+        (cause) =>
+          Cause.hasDies(cause)
+            ? logFailure(
+                CHANNEL,
+                'The update check failed unexpectedly',
+              )(cause).pipe(Effect.as(undefined))
+            : Effect.undefined,
       ),
     );
     if (!decision) return;

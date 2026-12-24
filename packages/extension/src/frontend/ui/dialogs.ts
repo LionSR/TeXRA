@@ -11,37 +11,13 @@ import type { OpenFilesDialog } from '@texra/controllers/session/launcherFilePic
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { withCancellationToken } from '@frontend/hosts/VscodeUiHost';
 
-export function quickPick<T extends string | vscode.QuickPickItem>(
+export function quickPick<T extends vscode.QuickPickItem>(
   items: readonly T[],
   options: vscode.QuickPickOptions,
 ): Effect.Effect<T | undefined, HostFailed> {
-  // A string shows as an item with that label; the pick maps back to its entry.
-  const entries = items.map((item) => {
-    const shown: string | vscode.QuickPickItem = item;
-    return {
-      item,
-      pick: typeof shown === 'string' ? { label: shown } : shown,
-    };
-  });
   return withCancellationToken(
-    async (token) => {
-      const picked = await vscode.window.showQuickPick(
-        entries.map(({ pick }) => pick),
-        options,
-        token,
-      );
-      return entries.find(({ pick }) => pick === picked)?.item;
-    },
+    (token) => vscode.window.showQuickPick(items, options, token),
     (cause) => hostFailed('quickPick', cause),
-  );
-}
-
-export function inputBox(
-  options: vscode.InputBoxOptions,
-): Effect.Effect<string | undefined, HostFailed> {
-  return withCancellationToken(
-    (token) => vscode.window.showInputBox(options, token),
-    (cause) => hostFailed('inputBox', cause),
   );
 }
 
@@ -60,29 +36,3 @@ export const openFilesDialog: OpenFilesDialog = (options) =>
       ),
     }),
   ).pipe(Effect.map((picked) => picked?.map((uri) => uri.fsPath)));
-
-interface FolderDialogOptions {
-  /** Label for the open button */
-  openLabel: string;
-  /** Dialog title */
-  title: string;
-}
-
-/**
- * Generic helper to show a folder-picker dialog and return the selected
- * absolute path, or `undefined` when the user cancels. It needs no
- * workspace, so it's safe to call before a workspace is available.
- */
-export function selectFolder(
-  options: FolderDialogOptions,
-): Effect.Effect<string | undefined, HostFailed> {
-  return fromHost('selectFolder', async () =>
-    vscode.window.showOpenDialog({
-      canSelectFiles: false,
-      canSelectFolders: true,
-      canSelectMany: false,
-      openLabel: options.openLabel,
-      title: options.title,
-    }),
-  ).pipe(Effect.map((folders) => folders?.[0]?.fsPath));
-}

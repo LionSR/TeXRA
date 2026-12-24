@@ -12,7 +12,8 @@ export class AppNamespace extends Context.Service<AppNamespace, string>()(
 ) {}
 
 /** The project history format, shared by its filename and hosts that attach to a running service. */
-export const PROJECT_STORE_FORMAT = 'project-v1';
+export const PROJECT_SCHEMA_VERSION = 109;
+export const PROJECT_STORE_FORMAT = `project-v${PROJECT_SCHEMA_VERSION}`;
 
 /** The app's variable for `name`: `<NAMESPACE>_<NAME>`. */
 export const appEnvName = (namespace: string, name: string): string =>

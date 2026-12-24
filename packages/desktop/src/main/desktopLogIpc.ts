@@ -5,22 +5,17 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
 import {
   DESKTOP_LOG_COMMANDS,
-  DesktopFollowLogMessageSchema,
   type DesktopLogSnapshot,
 } from '../shared/desktopLogMessages.js';
-import {
-  clipboard,
-  type SaveDialogOptions,
-  type SaveDialogReturnValue,
-} from 'electron';
+import { clipboard } from 'electron';
+import type { HostFailed } from '@texra/hosts/uiHosts';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 import {
-  fromHost,
   fromHostSync,
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
 import { getDesktopLogFilePath } from './desktopAppLog.js';
-import { parsedRoute, type DesktopCommandRoutes } from './desktopIpcTypes.js';
+import type { DesktopRoutes } from './desktopRoutes.js';
 
 /** How long the log file must stay quiet before a follow pushes it: a burst
  *  of entries is one repaint. */
@@ -31,13 +26,18 @@ interface DesktopLogIpcOptions {
   /** The window's one follow of the log file, run while its Logs tab is
    *  shown; closing the window interrupts it. */
   following: FiberHandle.FiberHandle<void>;
-  showSaveDialog(options: SaveDialogOptions): Promise<SaveDialogReturnValue>;
+  readonly pickLogPath: Effect.Effect<string | undefined, HostFailed>;
 }
 
 export function createDesktopLogIpc(
   post: (message: DesktopPush) => void,
   options: DesktopLogIpcOptions,
-): DesktopCommandRoutes {
+): DesktopRoutes<
+  | typeof DESKTOP_LOG_COMMANDS.REQUEST_LOG
+  | typeof DESKTOP_LOG_COMMANDS.FOLLOW_LOG
+  | typeof DESKTOP_LOG_COMMANDS.COPY_LOG
+  | typeof DESKTOP_LOG_COMMANDS.EXPORT_LOG
+> {
   function postSnapshot(): DesktopLogSnapshot {
     const log = options.readLog();
     post({
@@ -79,18 +79,9 @@ export function createDesktopLogIpc(
 
   // A cancelled dialog, or one that names no file, writes nothing.
   const exportLog = (text: string) =>
-    fromHost(
-      'dialog.showSaveDialog',
-      () =>
-        options.showSaveDialog({
-          title: 'Export TeXRA Desktop Log',
-          defaultPath: 'texra-desktop-log.txt',
-          filters: [{ name: 'Text Logs', extensions: ['txt', 'log'] }],
-        }),
-      'The save dialog could not be shown',
-    ).pipe(
-      Effect.flatMap(({ canceled, filePath }) =>
-        canceled || !filePath
+    options.pickLogPath.pipe(
+      Effect.flatMap((filePath) =>
+        !filePath
           ? Effect.void
           : FileSystem.FileSystem.use((fs) =>
               fs.writeFileString(filePath, text),
@@ -108,13 +99,10 @@ export function createDesktopLogIpc(
 
   return {
     [DESKTOP_LOG_COMMANDS.REQUEST_LOG]: () => Effect.sync(postSnapshot),
-    [DESKTOP_LOG_COMMANDS.FOLLOW_LOG]: parsedRoute(
-      DesktopFollowLogMessageSchema,
-      ({ following }) =>
-        following
-          ? Effect.asVoid(FiberHandle.run(options.following, follow))
-          : FiberHandle.clear(options.following),
-    ),
+    [DESKTOP_LOG_COMMANDS.FOLLOW_LOG]: ({ following }) =>
+      following
+        ? Effect.asVoid(FiberHandle.run(options.following, follow))
+        : FiberHandle.clear(options.following),
     [DESKTOP_LOG_COMMANDS.COPY_LOG]: () =>
       Effect.suspend(() => copyLog(postSnapshot().text)),
     [DESKTOP_LOG_COMMANDS.EXPORT_LOG]: () =>

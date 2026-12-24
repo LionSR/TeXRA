@@ -7,10 +7,8 @@ import { Schema } from 'effect';
 
 /**
  * The settings pages in nav order — single source of truth for tab names,
- * spelled the one way they travel: the panel name on the wire (`SET_TAB.tab`)
+ * spelled the one way they travel: the panel name in a `SettingsTarget`
  * and in every `data-panel` selector.
- * Retired internal panels are removed together with their producers and
- * command surfaces so no stale IPC target remains.
  */
 export const SETTINGS_TAB_ORDER = Object.freeze([
   'general',
@@ -19,6 +17,7 @@ export const SETTINGS_TAB_ORDER = Object.freeze([
   'agents',
   'memory',
   'plugins',
+  'slack',
   'latex',
 ] as const);
 
@@ -40,12 +39,8 @@ export const SETTINGS_PAGE_SECTIONS = Object.freeze({
   models: Object.freeze(['subscriptions', 'keys', 'models'] as const),
   agents: Object.freeze(['skills', 'advanced'] as const),
   plugins: Object.freeze([] as const),
-  latex: Object.freeze([
-    'dependencies',
-    'compile',
-    'formatting',
-    'vscode',
-  ] as const),
+  slack: Object.freeze([] as const),
+  latex: Object.freeze(['dependencies', 'compile', 'vscode'] as const),
   memory: Object.freeze([] as const),
   general: Object.freeze(['appearance', 'approval', 'privacy', 'git'] as const),
 } as const satisfies Record<SettingsTabPanelName, readonly string[]>);

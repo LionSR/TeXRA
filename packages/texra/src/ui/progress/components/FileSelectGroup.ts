@@ -71,8 +71,7 @@ export class FileSelectGroup extends LitElement {
     return LAUNCH_FILE_LISTS[this.type];
   }
 
-  /** A change to one of the launcher fields this group owns: its file list,
-   *  or a toggle from one of its two config menus. */
+  /** A change to the launcher's file list this group owns. */
   private patchLaunch(
     patch: Extract<SurfaceAction, { kind: 'launch' }>['patch'],
   ): void {
@@ -116,7 +115,7 @@ export class FileSelectGroup extends LitElement {
     this.patchLaunch({
       [this.listId]: files
         .toSpliced(index, 1)
-        .toSpliced(target, 0, files[index]),
+        .toSpliced(target, 0, ...files.slice(index, index + 1)),
     });
   }
 
@@ -161,7 +160,6 @@ export class FileSelectGroup extends LitElement {
                         icon: 'arrow-up',
                         label: `Move ${file} up`,
                         tooltip: `Move up: ${file}`,
-                        className: 'move-button',
                         disabled: index === 0,
                         onClick: () => this.moveFile(index, -1),
                       })}
@@ -170,7 +168,6 @@ export class FileSelectGroup extends LitElement {
                         icon: 'arrow-down',
                         label: `Move ${file} down`,
                         tooltip: `Move down: ${file}`,
-                        className: 'move-button',
                         disabled: index === this.files.length - 1,
                         onClick: () => this.moveFile(index, 1),
                       })}
@@ -182,7 +179,6 @@ export class FileSelectGroup extends LitElement {
                 icon: ACTION_ICON.dismiss,
                 label: `Remove ${file}`,
                 tooltip: `Remove: ${file}`,
-                className: 'remove-button',
                 onClick: () => this.removeFile(file),
               })}
             </div>
@@ -239,13 +235,14 @@ export class FileSelectGroup extends LitElement {
           <div class="file-select-actions">
             ${renderIconActionButton({
               id: `addOpened${typeLabel}FilesButton`,
-              icon: 'folder-open',
+              // The editor's open documents; the plus beside it picks files.
+              icon: 'file-lines',
               label: `Add opened files as ${type}`,
               onClick: this.handleAddOpenedFiles,
             })}
             ${renderIconActionButton({
               id: `empty${typeLabel}FilesButton`,
-              icon: 'trash',
+              icon: ACTION_ICON.dismiss,
               label: `Clear all ${type} files`,
               disabled: this.files.length === 0,
               onClick: this.handleEmptyFiles,

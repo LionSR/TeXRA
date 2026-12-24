@@ -32,12 +32,12 @@ import {
   toErrorMessage,
   NonNegativeIntSchema,
 } from '@texra-ai/worldline/schemas';
-import { readOrCreateInstallId } from '@texra/telemetry/installId';
+import { CLOUD_FUNCTIONS, readOrCreateInstallId } from '@texra/cloud';
 import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 
 const CHANNEL = 'UsageLogService';
 
-const USAGE_LOG_ENDPOINT = 'https://remote.texra.ai/functions/v1/log-usage-v2';
+const USAGE_LOG_ENDPOINT = `${CLOUD_FUNCTIONS}/log-usage-v2`;
 
 /**
  * One entry of the usage log's wire, a body of the `log-usage-v2` edge
@@ -195,7 +195,7 @@ const isTelemetryEnabledBySetting = Effect.fnUntraced(function* (
   // Which scope answers is the config store's rule (`projectValue`):
   // a project file may opt out but never opt in. A value that is not a
   // boolean reads as off by the row's own `invalidValue`.
-  return Settings.getConfig(config, TELEMETRY_ENABLED_SETTING);
+  return Settings.get(config, TELEMETRY_ENABLED_SETTING);
 });
 
 /** Why usage logging is off, or `null` when it is on. */

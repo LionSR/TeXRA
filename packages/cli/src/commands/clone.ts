@@ -46,7 +46,7 @@ function buildOverleafClonePorts(
     promptToken: Effect.fn('clone.promptToken')(function* () {
       const tokenTitle = CLONE_COPY.tokenTitle(remote);
       const tokenGuidance = CLONE_COPY.tokenGuidance(remote);
-      if (context.mode !== 'interactive' || context.outputFormat !== 'text') {
+      if (context.mode !== 'interactive') {
         return yield* new CliUsageError({
           message: `No saved ${tokenTitle} is available. ${tokenGuidance ? `${tokenGuidance} ` : ''}Run this command in an interactive terminal to enter and save one.`,
         });
@@ -141,8 +141,8 @@ export const cloneCommand = cliCommand('clone', {
   // they refuse before anything is opened.
   run: (context, input) => {
     const remote = parseLatexGitUrl(input.project);
-    if (!remote) {
-      throw new CliUsageError({ message: CLONE_COPY.invalidProject });
+    if (typeof remote === 'string') {
+      throw new CliUsageError({ message: CLONE_COPY[remote] });
     }
 
     const destination = Option.getOrUndefined(input.destination);

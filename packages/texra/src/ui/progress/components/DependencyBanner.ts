@@ -5,14 +5,12 @@ import { formatWordList } from '@texra-ai/worldline/schemas';
 import type { MissingTool } from '@texra/shared/session/hostSnapshot';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { bannerStyles } from '@ui/styles';
-import { focusRingStyles } from '@ui/styles/controlStyles';
 import { TexraElement } from '@ui/litBase';
 import {
   renderIconActionButton,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
-import { renderWarningBanner } from '@ui/wa/bannerFrame';
+import { renderNotice } from '@ui/wa/notice';
 
 /** `formatWordList(names, 'and')` in parts, so each name can be a link. */
 const NAME_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
@@ -26,11 +24,9 @@ const NAME_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
 export class DependencyBanner extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    bannerStyles,
-    focusRingStyles,
     css`
-      .message {
-        flex: 1 1 100%;
+      :host {
+        display: block;
       }
     `,
   ];
@@ -45,7 +41,6 @@ export class DependencyBanner extends TexraElement {
     const tools = this.missingTools;
     // The names to list: tools that satisfy one requirement as a choice.
     const groups = tools.map((tool) => formatWordList(tool.labels, 'or'));
-    const uses = [...new Set(tools.map((tool) => tool.usedFor))];
     const single = groups.length === 1 ? groups[0] : undefined;
     // One tool: its name is plain text and Install guide opens the guide.
     // Several: each name is its own install-guide link ("a and b",
@@ -64,46 +59,43 @@ export class DependencyBanner extends TexraElement {
                 <bdi dir="auto">${part.value}</bdi>
               </button>`,
         );
-    return renderWarningBanner({
+    return renderNotice({
       id: 'dependencyBanner',
+      tone: 'warning',
       role: 'status',
-      body: html`
-        <span class="message"
-          >${names} ${single ? "isn't" : "aren't"} installed, so TeXRA can't
-          ${formatWordList(uses, 'or')}.</span
-        >
-        <div class="actions">
-          ${
-            single
-              ? renderLabeledActionButton({
-                  icon: ACTION_ICON.guide,
-                  text: 'Install guide',
-                  onClick: () => this.install(),
-                })
-              : nothing
-          }
-          ${renderLabeledActionButton({
-            id: 'dependencyRecheckButton',
-            icon: ACTION_ICON.refresh,
-            text: 'Check again',
-            onClick: () =>
-              this.dispatchEvent(
-                SessionUiEvents.host({ kind: 'recheckDependencies' }),
-              ),
-          })}
-          ${renderIconActionButton({
-            id: 'dependencyDismissButton',
-            icon: ACTION_ICON.dismiss,
-            label: 'Hide for now',
-            onClick: () =>
-              this.dispatchEvent(
-                SessionUiEvents.host({
-                  kind: 'dismissBanner',
-                  banner: 'dependency',
-                }),
-              ),
-          })}
-        </div>
+      body: html`${names} ${single ? "isn't" : "aren't"} installed, so TeXRA
+      can't turn PDF figures into images.`,
+      actions: html`
+        ${
+          single
+            ? renderLabeledActionButton({
+                icon: ACTION_ICON.guide,
+                text: 'Install guide',
+                onClick: () => this.install(),
+              })
+            : nothing
+        }
+        ${renderLabeledActionButton({
+          id: 'dependencyRecheckButton',
+          icon: ACTION_ICON.refresh,
+          text: 'Check again',
+          onClick: () =>
+            this.dispatchEvent(
+              SessionUiEvents.host({ kind: 'recheckDependencies' }),
+            ),
+        })}
+        ${renderIconActionButton({
+          id: 'dependencyDismissButton',
+          icon: ACTION_ICON.dismiss,
+          label: 'Hide for now',
+          onClick: () =>
+            this.dispatchEvent(
+              SessionUiEvents.host({
+                kind: 'dismissBanner',
+                banner: 'dependency',
+              }),
+            ),
+        })}
       `,
     });
   }

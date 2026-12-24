@@ -1,105 +1,131 @@
-# Customizing TeXRA
+# Customizing
 
-The assistant's built-in prompt and core tools are fixed. You can extend its
-behavior in a project with the options below; each supplements the default
-assistant rather than replacing it.
+Say something once, and every agent follows it. Put this in a file called
+`AGENTS.md` at the top of your project:
 
-## Project instructions: `AGENTS.md`
+```markdown
+- Metric signature is (-,+,+,+), and we set ħ = c = 1.
+- Use the macros in macros.tex. Do not define new ones.
+- Build with `latexmk -pdf main.tex`.
+- Never edit files in data/.
+```
 
-Place project-wide rules that apply to every conversation (notation, macros,
-journal style, build commands, and files that should not be modified) in an
-`AGENTS.md` file at the workspace root. TeXRA includes this file in the
-assistant's instructions for every conversation. See
-[Project instructions](./configuration.md#project-instructions-agentsmd).
+That covers most needs. Rules for all your projects go in `~/.texra/AGENTS.md`. {#agents-md}
 
 ## Memory
 
-The assistant can save notes about the project in memory and read them in later
-conversations. See [Memory](./memory.md).
+```text
+Remember that we label equations eq:section-name.
+```
 
-## Enabling and disabling plugins
+The assistant keeps notes about you and about each project, as Markdown files you can edit. **Settings → Memory** opens them, or turns memory off.
 
-**Settings → Plugins** (or `/plugins` in the terminal chat) enables or disables
-each group of tools: web search, Lean, Wolfram, the Codex and Claude Code
-integrations, multi-agent workflows, and more. Disabled plugins are excluded
-from the assistant's tools and instructions.
+::: details Where notes are kept
+
+They are outside your project, so they are not committed or shared. The assistant sees the first 16,000 characters of each folder's `MEMORY.md` with every request, and opens other notes when that index points to them. Notes are plain text, so do not put passwords in them.
+
+:::
 
 ## Skills
 
-A skill is a directory containing a `SKILL.md` file with instructions for a
-specific type of task. TeXRA includes three built-in skills (`zotero`, see
-[Research tools](./research-tools.md); `plugin-authoring`, for writing a
-plugin with a native `harness.mjs`; and `write-up`, for turning completed
-work into a readable note and testing it with a helper agent that has no prior
-context from the run). TeXRA also loads skills from installed plugins, from
-`.texra/skills/` in the project, from your personal skills directory, and—when
-enabled—from `.agents`, `.claude`, `.codex`, and `.gemini` skill directories
-alongside the project and in your home directory. Enable skills with **Enable
-skills for agents** in the **Skills** section of **Settings → Agents**, where
-you also choose the sources. In the terminal, `texra skills list` shows them
-and `/skills` applies one to your next request. See
-[Skills in the CLI guide](./texra-cli.md#skills).
+A skill explains how to do one kind of task. Save this as `.texra/skills/referee-reply/SKILL.md`:
 
-## Install a plugin
+```markdown
+---
+name: referee-reply
+description: Draft a reply to a referee report. Use when the user shares one.
+---
 
-TeXRA supports installing plugins published for Claude Code and Codex. A plugin
-can provide skills, commands, agents, MCP servers, programs
-(`programs/<name>.js`), and native TeXRA extensions (`harness.mjs`):
+Quote each point, answer it, and name the section that changed.
+```
+
+Turn on **Enable skills for agents** in **Settings → Agents → Skills**. The assistant then uses a skill when it fits.
+
+::: details Use skills you already have
+
+Skills in `~/.texra/skills/` work in every project. To include those of `.agents`, `.claude`, `.codex` and `.gemini`, turn on **Use imported skills**. TeXRA comes with `zotero`, `write-up` and `plugin-authoring`.
+
+:::
+
+## Plugins
+
+TeXRA installs plugins made for Claude Code and Codex. Choose **Settings → Plugins → Add plugin**, or:
 
 ```bash
 texra plugin install github.com/<owner>/<repo>
 texra plugin enable <name>
 ```
 
-Installed plugins remain disabled until you review and trust their contents.
-Edits require a new review. When TeXRA first reads the plugin table, it loads
-a copy of each enabled, trusted native module. **Restart TeXRA** to replace
-or stop a loaded module, even after disabling or removing its plugin.
+A plugin stays off until you review and trust it, and again after its files change.
 
-In the terminal chat, you can also use
-`/plugins add`; in the VS Code extension and desktop app, manage installed
-plugins under **Settings → Plugins**. See
-[Plugins in the CLI guide](./texra-cli.md#plugins).
-
-Plugin agents are Claude Code subagent files (`agents/<name>.md`) containing a
-name, description, optional tool list, and instructions in the body. While the
-plugin is enabled, each agent is registered as `<plugin>:<name>` and can be
-invoked by the assistant on request (for example, "have `my-plugin:referee`
-read section 3"). An agent that does not specify a tool list receives the
-default file, shell, and web tools, the standard built-in agent tools (`plan`,
-`script`, `context`, and others), and the tools provided by all enabled
-plugins.
-
-## Write your own program
-
-A program is a JavaScript file that executes a fixed procedure on the specified
-input files. Placed in a plugin's `programs/` directory, it is registered as
-`<plugin>:<name>` and can be invoked from the CLI
-(`texra run <plugin>:<name> --input …`) or by the assistant on request. See
-[Programs in a plugin](./texra-cli.md#programs-in-a-plugin).
-
-The assistant can also create custom programs, save them in project memory, and
-reuse them in later conversations. See
-[Agent-authored programs](./texra-cli.md#agent-authored-programs).
+::: warning
+Under **Auto-approve**, the assistant can install and turn on plugins without asking, except those that contain `harness.mjs`, which is code that runs inside TeXRA. Choose **Ask** to review each one.
+:::
 
 ## MCP servers
 
-Model Context Protocol (MCP) servers defined by an installed plugin expose
-their tools to the assistant while the plugin is enabled. See
-[MCP servers](./agent-integrations.md#mcp-servers).
+Connect other applications in `~/.texra/mcp.json`, in the same format as Claude Code:
 
-## Customizing behavior with instructions
+```json
+{
+  "mcpServers": {
+    "notes": {
+      "command": "node",
+      "args": ["/path/to/server.js"],
+      "env": { "NOTES_TOKEN": "..." }
+    }
+  }
+}
+```
 
-You do not need a separate agent to change how a task is performed. Programs
-take their scope and perspective from the instruction—for example, passing
-"read as a referee for a physics journal and mark every unsupported claim" to
-`annotate`. To chain multiple steps, ask the assistant directly (for example,
-to run `annotate` and then address the flagged issues).
+Then ask for it: "start a helper with the tools `mcp__notes__*` and find my notes on anyons".
 
-::: info If you used 0.40
-Custom agent YAML files, the custom agents folder, the Agents library in
-Settings, and editing built-in agents have been removed.
-Move standing rules into `AGENTS.md`, checklists into skills, and repeatable
-procedures into plugin programs. The skill collections listed on the
-[Open source](./open-source.md) page are published as Claude Code plugins.
+::: details Limits
+
+Servers must run on your computer: HTTP servers are not supported. A call stops after 60 seconds. Variables that look like credentials are passed only if you list them in `env`. A plugin can also bring a server, and then the assistant gets its tools directly.
+
+:::
+
+## Your own programs
+
+```text
+Save this as a program I can run on any chapter.
+```
+
+Then run it, in this project, whenever you like:
+
+```bash
+texra run own:check-chapter --input chapter3.tex
+```
+
+::: details Share a program
+
+Put it in the `programs/` folder of a plugin. This one lists the TODO lines in its input files:
+
+```js
+// my-programs/programs/todo-list.js
+export const description = 'List the TODO lines of each input file.';
+export const uses = ['read_file'];
+
+export default async (args, { inputFiles }) => {
+  const found = [];
+  for (const file of inputFiles) {
+    const { output } = await tools.read_file({ path: file });
+    for (const line of output.split('\n'))
+      if (line.includes('TODO')) found.push(file + ': ' + line.trim());
+  }
+  return found.join('\n') || 'No TODO lines.';
+};
+```
+
+```bash
+mkdir -p my-programs/.claude-plugin
+echo '{ "name": "my-programs" }' > my-programs/.claude-plugin/plugin.json
+texra plugin install ./my-programs
+texra plugin enable my-programs
+texra run my-programs:todo-list --input paper.tex
+```
+
+The file must begin with `description` and `uses`, as plain quoted text. `uses` lists the only tools it can call. To start agents, add `subagent` and call it as in a [script](./agents.md#scripts).
+
 :::

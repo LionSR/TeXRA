@@ -36,13 +36,14 @@ import {
 } from 'effect';
 import {
   decodingDefault,
+  outcomeOf,
   RUN_OUTCOME,
-  runStatusKey,
-  type RunView,
+  type SessionListing,
   type StateKey,
 } from '@texra-ai/worldline/schemas';
 
 import {
+  AppState,
   Settings,
   logFailure,
   type StateStore,
@@ -54,8 +55,7 @@ import type { Session } from '@texra-ai/worldline';
 /** An onboarding flag: off until something sets it. */
 const OnboardingFlagSchema = decodingDefault(Schema.Boolean, false);
 
-/** "Skip for now" on the welcome page in State 0. The key keeps the CLI's spelling,
- *  under which it was first stored. */
+/** "Skip for now" on the welcome page in State 0. */
 const DECLINED_KEY = {
   key: 'cli.onboardingDeclined',
   schema: OnboardingFlagSchema,
@@ -89,29 +89,31 @@ export function setFirstRunDone(
  * failed read or write is logged and never reaches the session.
  */
 export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
-  function* (session: Session): Effect.fn.Return<void, never, Scope.Scope> {
-    const state = session.roots.globalState;
+  function* (
+    session: Session,
+  ): Effect.fn.Return<void, never, Scope.Scope | AppState> {
+    const state = yield* AppState;
     const done = Settings.state(state, FIRST_RUN_DONE_KEY);
     const failed = logFailure(
       'onboarding',
       'Failed to record the first completed turn',
     );
-    const completed = (run: RunView) => {
-      if (run.identity.kind !== 'agent') return false;
-      const status = runStatusKey(run);
-      return status === 'waiting' || status === RUN_OUTCOME.COMPLETED;
-    };
+    const completed = ({ runs }: SessionListing) =>
+      Iterable.some(
+        HashMap.values(runs),
+        (run) =>
+          run.identity.kind === 'agent' &&
+          ((run.standing.kind === 'waiting' &&
+            run.standing.failed === undefined) ||
+            outcomeOf(run) === RUN_OUTCOME.COMPLETED),
+      );
     let recorded = false;
     const record = Effect.gen(function* () {
       if (!(yield* done)) yield* setFirstRunDone(state);
       recorded = true;
     }).pipe(Effect.catch(failed));
     yield* Effect.addFinalizer(() =>
-      !recorded &&
-      Iterable.some(
-        HashMap.values(session.view.current().listing.runs),
-        completed,
-      )
+      !recorded && completed(session.view.current().listing)
         ? record
         : Effect.void,
     );
@@ -121,7 +123,7 @@ export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
           Effect.catch((error) => Effect.as(failed(error), false)),
         );
         if (recorded) return;
-        const first = yield* session.view.turnEnds.pipe(
+        const first = yield* session.view.listings.pipe(
           Stream.filter(completed),
           Stream.runHead,
         );

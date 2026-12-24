@@ -1,5 +1,5 @@
 import { layer } from '@effect/vitest';
-import { Effect, Schema, Context, Result } from 'effect';
+import { Effect, Schema, Context } from 'effect';
 import { assert, expect } from 'vitest';
 
 import {
@@ -12,7 +12,6 @@ import { emptyRunEndOutput, LOG_LEVELS } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
 import { publishTestRunStart, seedRows } from '@test/support/sessionTestUtils';
 import { toolUseTurn } from '@test/support/sessionRows';
-import { storedDraft } from '@agent/runtime/providerMessages';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import {
   SessionGraph,
@@ -36,11 +35,11 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* sessionHandleOf(yield* TestSession.open());
         const runId = Schema.decodeSync(RunIdSchema)('aa11bb22cc33');
         const aggregateId = runId;
-        const planFact = {
-          plugin: 'goal',
-          kind: 'plan',
+        const fact = {
+          plugin: 'notes',
+          kind: 'note',
           version: 1,
-          value: { objective: 'Check the argument' },
+          value: { text: 'Check the argument' },
         };
 
         yield* publishTestRunStart(session, runId);
@@ -49,13 +48,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           runId,
           Schema.decodeUnknownSync(AgentConfigSchema)({
             label: 'review',
-            model: 'anthropic/claude-sonnet-5-5',
+            model: 'anthropic/claude-sonnet-5-6',
             instruction: 'Solve the problem.',
             workingDirectory: '/workspace',
           }),
         );
         yield* seedRows(Context.get(session, SessionLog))([
-          Result.getOrThrow(storedDraft(toolUseTurn(runId).response)),
+          toolUseTurn(runId).response,
         ]);
         // The terminal fact is `run.end`; the view's outcome comes from it.
         yield* Context.get(session, SessionLog).transact([
@@ -76,7 +75,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           },
         ]);
         yield* Context.get(session, SessionLog).transact([
-          { type: 'plugin.fact', aggregateId, ...planFact },
+          { type: 'plugin.fact', aggregateId, ...fact },
         ]);
 
         const facts = yield* Context.get(session, SessionLog).facts(runId);
@@ -92,7 +91,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         expect(trace.runId).toBe(runId);
         expect(record).toMatchObject({
           label: 'review',
-          model: 'anthropic/claude-sonnet-5-5',
+          model: 'anthropic/claude-sonnet-5-6',
         });
         // The creation row is authored, not copied: an exported file has no
         // producer, no siblings and no writable host.
@@ -113,7 +112,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           expect.objectContaining({ type: 'run.end', outcome: 'completed' }),
         );
         expect(trace.events).toContainEqual(
-          expect.objectContaining({ type: 'plugin.fact', ...planFact }),
+          expect.objectContaining({ type: 'plugin.fact', ...fact }),
         );
         // The trace viewer reads the same document the export writes.
         expect(() => parseTraceData(trace)).not.toThrow();

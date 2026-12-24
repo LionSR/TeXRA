@@ -11,12 +11,12 @@ export const popoverPanelStyles: CSSResult = css`
     padding: 0;
     background: var(--menu-background);
     border-color: var(--menu-border);
-    box-shadow: var(--wa-shadow-l), var(--surface-edge-highlight);
+    box-shadow: var(--floating-shadow);
   }
 
   .popover-panel {
     width: min(var(--popover-panel-width), calc(100vw - 2 * var(--wa-space-m)));
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .popover-panel-head {

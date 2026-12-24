@@ -19,6 +19,7 @@ import {
   DatabaseAggregateClosed,
   type DatabaseReadFailed,
   DatabaseWriteFailed,
+  HistoryUnreadable,
 } from './database';
 import {
   RunHistoryInconsistent,
@@ -129,8 +130,9 @@ export function runWriteError(
   return new RunHistoryRefused({ runId, detail });
 }
 
-/** The run cell may append state rows. An inactive model switch holds the
- *  run exclusively until its configuration commits. */
+/** The run cell may append state rows. A model switch no loop will apply is
+ *  the exception: its configuration commits with the end of the run it was
+ *  asked of, or holds an inactive run exclusively until it has. */
 export const runStateAppend = (
   append: Append,
 ): ((events: readonly SessionRowDraft[]) => ReturnType<Append>) =>
@@ -139,15 +141,16 @@ export const runStateAppend = (
 
 /**
  * Whether `error`, anywhere down its cause chain, says a run's stored rows
- * cannot be used: they decode but cannot be continued (they cannot be
- * applied, the history's rules refuse them, or their turns were recorded on
- * a protocol the run's binding no longer speaks), which no retry heals.
- * False for a failure that may pass (the disk). A row the store cannot
- * read is never one: the reader skips it.
+ * cannot be used: this build cannot read one, they cannot be applied, the
+ * history's rules refuse them, or their turns were recorded on a protocol
+ * the run's binding no longer speaks, which no retry heals. False for a
+ * failure that may pass (the disk).
  */
 export const unusableRows = (error: unknown): boolean =>
   causeChain(error).some(
-    (cause) => cause instanceof RunHistoryRefused && cause.reason !== undefined,
+    (cause) =>
+      cause instanceof HistoryUnreadable ||
+      (cause instanceof RunHistoryRefused && cause.reason !== undefined),
   );
 
 /** What a run cell's commits and re-reads fail with. */
@@ -155,6 +158,12 @@ export type CellError =
   | RunHistoryRefused
   | DatabaseWriteFailed
   | DatabaseReadFailed;
+
+/** A batch ready to write, or the rows a synchronous database read selects
+ *  inside the publisher transaction. Do all external work before appending. */
+export type RunBatch =
+  | readonly RunHistoryDraft[]
+  | Effect.Effect<readonly RunHistoryDraft[], DatabaseReadFailed>;
 
 /**
  * One run's state holder and the writer of the run's own rows: the opening,
@@ -200,9 +209,7 @@ export interface RunCell {
    *   keys them by `callId`.
    */
   readonly append: (
-    rows:
-      | readonly RunHistoryDraft[]
-      | ((state: RunState) => readonly RunHistoryDraft[]),
+    rows: RunBatch | ((state: RunState) => readonly RunHistoryDraft[]),
     alongside?: Alongside,
   ) => Effect.Effect<RunState, CellError>;
 }
@@ -217,6 +224,10 @@ export type RunOpening<E = never> =
   | {
       /** Check the stored state before committing the activation. */
       readonly activation: (state: RunState | null) => Effect.Effect<void, E>;
+      /** What the activation takes off the run's input, read under its
+       *  transaction's lock and committed with its `run.activate`: an
+       *  activation that fails leaves the input as it was. */
+      readonly claim?: Effect.Effect<readonly SessionRowDraft[], E>;
     };
 
 /** The run history over one session's log. */
@@ -227,7 +238,7 @@ export class RunHistory extends Context.Service<
      * Rebuild a run's state from its rows. `null` only when no run history
      * row was applied; a run's input changes no state. Run history rows
      * without an opening `run.position` are corrupt history and fail
-     * `inconsistent`, because applying an `attempt` or a `response` to a
+     * `inconsistent`, because applying a `response` to a
      * fresh run is how a paid invocation gets issued twice. Reads the run
      * aggregate in full: the state comes from every row.
      */

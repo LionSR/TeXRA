@@ -29,6 +29,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   effectiveReasoningPick,
+  matchesModelChoice,
   persistentHint,
   modelChipFacts,
   modelChoiceAt,
@@ -37,11 +38,13 @@ import {
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import type {
-  AgentModelOption,
-  ModelOptionData,
+import {
+  isModelOptionData,
+  type AgentModelOption,
+  type ModelOptionData,
 } from '@texra/shared/pickerOptions';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { modelMakerIcon } from '@ui/copy/makerIcons';
 import { TexraElement } from '@ui/litBase';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import {
@@ -50,7 +53,8 @@ import {
 } from '@ui/styles/controlStyles';
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { popoverPanelStyles } from '@ui/styles/popoverPanelStyles';
-import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import { renderChipTrigger } from '@ui/wa/actionButtons';
 import { handleFilterListKey } from '@ui/wa/keyActivation';
 import { matchesQuery } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -78,20 +82,15 @@ interface ModelChoice {
  */
 function modelChoices(
   selected: string,
-  rows: readonly (ModelOptionData | AgentModelOption)[],
+  rows: readonly AgentModelOption[],
 ): { readonly current: ModelChoice; readonly choices: readonly ModelChoice[] } {
   const listed = rows.map((row) => ({
     value: row.value,
     label: row.label,
-    disabled: 'availability' in row && !isModelOptionAvailable(row),
+    disabled: isModelOptionData(row) && !isModelOptionAvailable(row),
     row,
   }));
-  const ref = modelRefOf(selected);
-  const current = listed.find(
-    ({ value, row }) =>
-      modelRefOf(value) === ref ||
-      row.efforts?.variants?.some((variant) => variant.value === selected),
-  );
+  const current = listed.find(({ row }) => matchesModelChoice(row, selected));
   if (current !== undefined) return { current, choices: listed };
   const own: ModelChoice = {
     value: selected,
@@ -101,40 +100,10 @@ function modelChoices(
   return { current: own, choices: [own, ...listed] };
 }
 
-/** A composer chip's trigger, shared with the composer's other chips. */
-export const chipTriggerStyles = css`
-  .chip-trigger {
-    flex: none;
-    max-width: 100%;
-  }
-  .chip-trigger::part(label) {
-    min-width: 0;
-  }
-  .chip-trigger::part(base) {
-    gap: var(--wa-space-2xs);
-    padding-inline: var(--wa-space-xs);
-    font-size: var(--font-size-sm);
-    border-radius: var(--field-radius);
-  }
-  .chip-trigger wa-icon {
-    flex: none;
-    font-size: var(--font-size-sm);
-  }
-  .chip-trigger::part(caret) {
-    flex: none;
-  }
-  .chip-label {
-    display: block;
-    max-width: 22ch;
-    ${truncateDeclarations}
-  }
-`;
-
 @customElement('model-picker')
 export class ModelPicker extends TexraElement {
   static override styles = [
     TexraElement.styles,
-    chipTriggerStyles,
     popoverPanelStyles,
     css`
       :host {
@@ -175,10 +144,10 @@ export class ModelPicker extends TexraElement {
         align-items: center;
         gap: var(--wa-space-xs);
         width: 100%;
-        min-height: var(--row-height);
+        min-height: var(--height-control);
         padding: 0 var(--wa-space-xs);
         ${buttonResetDeclarations}
-        border-radius: var(--field-radius);
+        border-radius: var(--control-radius);
         color: var(--wa-color-text-normal);
         text-align: start;
       }
@@ -189,10 +158,24 @@ export class ModelPicker extends TexraElement {
         color: var(--color-text-secondary);
         cursor: not-allowed;
       }
-      .choice-name {
+      .choice-maker {
+        flex: none;
+        width: 1em;
+        ${captionDeclarations}
+      }
+      .choice-text {
+        display: flex;
         flex: 1 1 auto;
+        flex-direction: column;
         min-width: 0;
+      }
+      .choice-name {
         ${truncateDeclarations}
+      }
+      /* Why a model cannot be chosen, under its name: a disabled row shows
+         no hover hint to a keyboard or a touch screen. */
+      .choice-reason {
+        ${captionDeclarations}
       }
       .choice-check {
         flex: none;
@@ -213,14 +196,14 @@ export class ModelPicker extends TexraElement {
       .level {
         padding: var(--wa-space-3xs) var(--wa-space-xs);
         ${buttonResetDeclarations}
-        border-radius: var(--field-radius);
+        border-radius: var(--control-radius);
         color: var(--color-text-secondary);
       }
       .level:hover {
         background: var(--surface-hover);
       }
-      .level[aria-checked='true'] {
-        background: var(--wa-color-surface-raised);
+      .level[aria-pressed='true'] {
+        background: var(--surface-selected);
         color: var(--wa-color-text-normal);
         font-weight: var(--font-weight-medium);
       }
@@ -267,18 +250,18 @@ export class ModelPicker extends TexraElement {
   /** The selected model at `level`: this task takes it now, even mid-run,
    *  and the model remembers an effort level for the next one. */
   private setLevel(current: ModelChoice, level: ReasoningPick): void {
-    const ref = modelRefOf(current.value);
-    const variant = current.row?.efforts?.variants?.find(
-      (item) => item.level === level,
-    );
     this.dispatchEvent(
       new CustomEvent<string>('model-pick', {
-        detail: variant?.value ?? modelChoiceAt(ref, level, this.selected),
+        detail: modelChoiceAt(current.row ?? current, level, this.selected),
       }),
     );
     if (this.agent || level === 'persistent') return;
     this.dispatchEvent(
-      SessionUiEvents.host({ kind: 'setReasoningLevel', model: ref, level }),
+      SessionUiEvents.host({
+        kind: 'setReasoningLevel',
+        model: modelRefOf(current.value),
+        level,
+      }),
     );
   }
 
@@ -308,25 +291,36 @@ export class ModelPicker extends TexraElement {
     current: ModelChoice,
   ): TemplateResult {
     const chosen = choice === current;
+    const reason = choice.row?.unavailableReason;
+    const mark = modelMakerIcon(choice.value);
     return html`<button
       id=${choiceId(index)}
       type="button"
       role="option"
       class=${classMap({ choice: true, 'is-active': index === this.active })}
       aria-selected=${chosen}
-      title=${choice.row?.unavailableReason ?? ''}
       ?disabled=${choice.disabled}
       @pointermove=${() => {
         this.active = index;
       }}
       @click=${() => this.pick(choice, current)}
     >
-      <span class="choice-name">${choice.label}</span>
+      ${mark ? waIcon(mark, { className: 'choice-maker' }) : nothing}
+      <span class="choice-text">
+        <span class="choice-name">${choice.label}</span>
+        ${
+          reason === undefined
+            ? nothing
+            : html`<span class="choice-reason">${reason}</span>`
+        }
+      </span>
       ${chosen ? waIcon('check', { className: 'choice-check' }) : nothing}
     </button>`;
   }
 
-  /** The selected model's levels, where its route offers a choice. */
+  /** The selected model's levels, where its route offers a choice: up to
+   *  seven, more than a segmented group holds, so each is a toggle button
+   *  in its own tab stop, the one in effect pressed. */
   private renderLevels(
     current: ModelChoice,
     sent: ReasoningPick | undefined,
@@ -334,14 +328,13 @@ export class ModelPicker extends TexraElement {
     const efforts = current.row?.efforts;
     if (efforts === undefined) return nothing;
     return html`<div class="foot">
-      <div class="levels" role="radiogroup" aria-label="Reasoning level">
+      <div class="levels" role="group" aria-label="Reasoning level">
         ${reasoningPicks(efforts).map(
           (pick) =>
             html`<button
               type="button"
-              role="radio"
               class="level"
-              aria-checked=${pick === sent}
+              aria-pressed=${pick === sent}
               title=${
                 pick === 'persistent' ? persistentHint(current.row) : nothing
               }
@@ -362,17 +355,15 @@ export class ModelPicker extends TexraElement {
     const shown = this.filtered(choices);
     const sent = effectiveReasoningPick(this.selected, current.row?.efforts);
     const chip = modelChipFacts(this.selected, current.row);
+    const trigger = renderChipTrigger({
+      id: 'composer-model',
+      title: 'Model',
+      label: chip.label,
+      // prettier-ignore
+      text: html`${chip.label}${chip.effort === undefined ? nothing : html` <span class="chip-effort">${chip.effort}</span>`}${chip.mode === undefined ? nothing : html` <span class="chip-effort">${chip.mode}</span>`}`,
+    });
     return html`
-      ${renderLabeledActionButton({
-        id: 'composer-model',
-        kind: 'ghost',
-        className: 'chip-trigger is-compact',
-        // prettier-ignore
-        text: html`<span class="chip-label">${chip.label}${chip.effort === undefined ? nothing : html` <span class="chip-effort">${chip.effort}</span>`}${chip.mode === undefined ? nothing : html` <span class="chip-effort">${chip.mode}</span>`}</span>`,
-        label: `Model: ${chip.label}`,
-        tooltip: 'Model',
-        caret: true,
-      })}
+      ${trigger.button}${trigger.tooltip}
       <wa-popover
         for="composer-model"
         placement="top-start"

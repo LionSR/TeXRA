@@ -7,12 +7,12 @@ import * as CommandLine from 'effect/process/CommandLine';
 
 import {
   APPROVAL_POLICY_DEFAULT,
+  programOf,
   type ApprovalPolicy,
   type RunId,
   type RunSetup,
 } from '@texra-ai/worldline/schemas';
 import { IS_WINDOWS } from '@texra-ai/worldline/node';
-import type { CliOutputFormat } from '@texra/shared/cliOutputFormat';
 
 import { readCliCwd, type CliContext } from './platform/cliContext';
 
@@ -34,9 +34,6 @@ interface ResumeCommandOptions {
   readonly approvalPolicy: ApprovalPolicy | undefined;
   /** Continue as a new task holding the run's conversation. */
   readonly fork?: boolean;
-  /** A program's resume repeats how its output was asked for. */
-  readonly outputFormat?: CliOutputFormat;
-  readonly print?: boolean;
 }
 
 /** The shell's directory, which the command is pasted back into; undefined
@@ -78,20 +75,16 @@ export function formatResumeCommand(
       ? ` --approval-policy ${options.approvalPolicy}`
       : '';
   const forkFlag = options.fork === true ? ' --fork' : '';
-  const outputFormatFlag =
-    options.outputFormat && options.outputFormat !== 'text'
-      ? ` --output-format ${options.outputFormat}`
-      : '';
-  const printFlag = options.print === true ? ' --print' : '';
   const sourceFlags = invocation.skillSourcePaths
     .map((source) => ` --source ${shellArgument(source)}`)
     .join('');
-  return `${taskCommand(invocation, `resume ${runId}${forkFlag}`)}${policyFlag}${outputFormatFlag}${printFlag}${sourceFlags}`;
+  return `${taskCommand(invocation, `resume ${runId}${forkFlag}`)}${policyFlag}${sourceFlags}`;
 }
 
-/** Why `run`, when it was launched to run once (a headless `texra run`)
- *  and has ended, is not reopened as a chat: it reads no messages, so a
- *  fork, a new task holding its conversation, is how it continues. One
+/** Why `run` is not reopened as a chat. A program's run cannot continue.
+ *  One launched to run once (a headless `texra run`) that has ended reads no
+ *  messages, so a fork, a new task holding its conversation, is how it
+ *  continues. One
  *  stopped mid-turn (no outcome yet) still resumes to finish it, and any
  *  other run resumes: both read undefined. */
 export function oneShotResumeNotice(
@@ -100,6 +93,8 @@ export function oneShotResumeNotice(
   run: RunSetup,
   approvalPolicy: ApprovalPolicy | undefined,
 ): string | undefined {
-  if (run.takesFollowUps || run.outcome === null) return undefined;
+  if (run.config && programOf(run.config) !== null)
+    return `Task ${runId} ran a program, which cannot be continued. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or run the program again.`;
+  if (run.takesFollowUps || run.standing.kind !== 'ended') return undefined;
   return `Task ${runId} is a one-shot task and cannot accept follow-up messages. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or fork it with \`${formatResumeCommand(invocation, runId, { approvalPolicy, fork: true })}\`.`;
 }

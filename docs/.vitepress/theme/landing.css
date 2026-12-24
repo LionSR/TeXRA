@@ -1,0 +1,120 @@
+/* The two landing pages: the home page and /worldline. */
+.VPHome section {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 3.5rem 1.5rem 0;
+}
+.VPHome section h2 {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  font-size: 1.5rem;
+  font-weight: 550;
+  line-height: 1.3;
+}
+.VPHome section p {
+  max-width: 44rem;
+  margin: 0;
+  line-height: 1.65;
+  color: var(--vp-c-text-2);
+}
+.VPHome .lead {
+  padding-top: 6rem;
+  text-align: center;
+}
+.VPHome .lead h2 {
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  letter-spacing: -0.02em;
+}
+.VPHome .lead p {
+  margin: 0 auto;
+  font-size: 1.1rem;
+}
+.VPHome .cards {
+  display: grid;
+  gap: 2rem;
+  max-width: 1128px;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 1.5rem;
+}
+.VPHome .cards section {
+  max-width: none;
+  margin: 0;
+  padding: 14px;
+}
+.VPHome .cards section p {
+  max-width: none;
+}
+.VPHome .made {
+  width: 100vw;
+  max-width: none;
+  margin-left: calc(50% - 50vw);
+  padding-bottom: 5rem;
+  overflow: hidden;
+}
+.VPHome .start {
+  display: inline-block;
+  padding: 0.7rem 1.5rem;
+  font-weight: 600;
+  color: var(--vp-c-bg);
+  text-decoration: none;
+  background: var(--vp-c-text-1);
+  border-radius: 999px;
+}
+.VPHome .lead p + p {
+  margin-top: 1rem;
+  font-size: 0.95rem;
+}
+.VPHome .sheet {
+  overflow: hidden;
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  box-shadow: 0 30px 70px -24px rgb(30 10 40 / 35%);
+}
+.VPHome .sheet.pad {
+  padding: 0.5rem 1.25rem;
+}
+.VPHome .sheet div[class*='language-'],
+.VPHome .sdk div[class*='language-'] {
+  margin: 0;
+  background: none;
+  border-radius: 0;
+}
+.VPHome .sheet .fig svg,
+.VPHome .sdk .fig svg {
+  min-width: 31rem;
+}
+.VPHome .sheet pre code,
+.VPHome .sdk .code pre code {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.VPHome .sheet .lang,
+.VPHome .sdk .lang {
+  display: none;
+}
+.VPHome .links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1.5rem;
+  padding: 0;
+  margin: 2.5rem 0 3rem;
+  text-align: left;
+  list-style: none;
+}
+.VPHome .links li {
+  margin: 0;
+  color: var(--vp-c-text-2);
+}
+.VPHome .links a {
+  display: block;
+  font-weight: 600;
+  text-decoration: none;
+}
+.VPHome .lead .catch {
+  max-width: 40rem;
+  padding-bottom: 5rem;
+  margin: 1.5rem auto 0;
+  font-size: 0.9rem;
+}

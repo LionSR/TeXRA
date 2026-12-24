@@ -10,6 +10,8 @@ import path from 'node:path';
 import {
   Cause,
   Effect,
+  Exit,
+  Fiber,
   FileSystem,
   type Path,
   Schema,
@@ -21,7 +23,6 @@ import type {
   ApprovalFileContents,
   ApprovalTempFiles,
 } from '@texra/controllers/approval/tempFileManager';
-import { sessionFsLayer } from '@texra-ai/worldline/host';
 import {
   logFailure,
   pathToLocationIn,
@@ -41,24 +42,16 @@ const CHANNEL = 'latexPreview';
 /**
  * The host's build-and-show display, as the program it is: `previewLatex`
  * below yields it, and the approval controller forks it so a build
- * outlives the preview whose completion race interrupts it.
+ * outlives the preview whose completion race interrupts it. It answers the
+ * folder the build writes into, whose files the preview's cleanup removes.
  */
 export type BuildDisplayFn = (
   location: FileLocation,
-) => Effect.Effect<void, Error, PreviewServices>;
+) => Effect.Effect<string, Error, PreviewServices>;
 
-/**
- * A TeX file a host could not compile to show it. The message is the whole
- * sentence the user reads.
- */
+/** A TeX file a host could not show, in the words the user reads. */
 class DisplayCompileFailed extends Schema.TaggedError<DisplayCompileFailed>()(
   'DisplayCompileFailed',
-  { message: Schema.String },
-) {}
-
-/** A preview asked for with no workspace folder to stage its files in. */
-class PreviewWorkspaceMissing extends Schema.TaggedError<PreviewWorkspaceMissing>()(
-  'PreviewWorkspaceMissing',
   { message: Schema.String },
 ) {}
 
@@ -78,10 +71,9 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
     outputDirectory: string,
   ): Effect.fn.Return<string, DisplayCompileFailed, PreviewServices> {
     const sourcePath = location.absolutePath;
-    const built = yield* Effect.provide(
-      compileLatex2Pdf(location, roots, { outputDirectory }),
-      sessionFsLayer(roots),
-    ).pipe(
+    const built = yield* compileLatex2Pdf(location, roots, {
+      outputDirectory,
+    }).pipe(
       // No compiler to drive: the message names it and how to install one.
       Effect.catchTag('ToolMissing', (missing) =>
         Effect.fail(
@@ -149,11 +141,15 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
   function* (
     entry: LatexPreviewEntry,
     action: 'previewProposed' | 'showLatexdiff',
-    openBuildDisplay: BuildDisplayFn,
+    // Starts the host's build in a fiber that outlives this preview, whose
+    // completion race interrupts the wait below but not the build.
+    startBuild: (
+      location: FileLocation,
+    ) => Effect.Effect<Fiber.Fiber<string, Error>, never, PreviewServices>,
   ) {
     const workspaceRoot = entry.roots.workspace;
     if (!workspaceRoot) {
-      return yield* new PreviewWorkspaceMissing({
+      return yield* new DisplayCompileFailed({
         message: 'No project folder open',
       });
     }
@@ -161,11 +157,7 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
     const { request } = entry.preview;
     const staged = yield* entry.preview.staged;
     // Keep the copies beside the source so relative inputs resolve there.
-    const { dir, name, ext } = path.parse(
-      path.isAbsolute(request.path)
-        ? request.path
-        : path.join(workspaceRoot, request.path),
-    );
+    const { dir, name, ext } = path.parse(request.path);
     const paths: string[] = [];
     const stage = Effect.fn('latexPreview.stage')(function* (
       side: 'original' | 'proposed' | 'preview',
@@ -224,8 +216,14 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
 
     // A failed or interrupted write can still leave partial files behind.
     // Wait until all writes end, then register one cleanup for this preview.
+    let build: Fiber.Fiber<string, Error> | undefined;
     const cleanup = Effect.gen(function* () {
-      const aux = yield* auxFilesOf(paths).pipe(
+      // The files scope closes after the build stops, so this await is
+      // immediate; a failed build names no folder.
+      const built = build && (yield* Fiber.await(build));
+      const buildFolder =
+        built && Exit.isSuccess(built) ? built.value : undefined;
+      const aux = yield* auxFilesOf(paths, buildFolder).pipe(
         Effect.catch((error) =>
           logFailure(
             CHANNEL,
@@ -241,7 +239,8 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
     const display = yield* prepare.pipe(
       Effect.onExit(() => Scope.addFinalizer(entry.files, cleanup)),
     );
-    yield* openBuildDisplay(pathToLocationIn(workspaceRoot, display));
+    build = yield* startBuild(pathToLocationIn(workspaceRoot, display));
+    yield* Fiber.join(build);
   },
   (operation, entry, action) =>
     operation.pipe(

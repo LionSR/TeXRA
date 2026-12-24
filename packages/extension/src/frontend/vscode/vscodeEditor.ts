@@ -33,55 +33,6 @@ export function lineToRange(
   return new vscode.Range(start, 0, end, Number.MAX_SAFE_INTEGER);
 }
 
-/** Find the already-visible editor for `uri`, if any. */
-function findVisibleEditor(uri: vscode.Uri): vscode.TextEditor | undefined {
-  return vscode.window.visibleTextEditors.find(
-    (e) => e.document.uri.fsPath === uri.fsPath,
-  );
-}
-
-/** Show `document`, reporting VS Code's refusal. */
-function showTextDocument(
-  uri: vscode.Uri,
-  document: vscode.TextDocument,
-  options: vscode.TextDocumentShowOptions,
-): Effect.Effect<vscode.TextEditor, HostFailed> {
-  return fromHost(
-    'openFileInEditor',
-    () => vscode.window.showTextDocument(document, options),
-    `Could not show ${uri.fsPath} in an editor`,
-  );
-}
-
-/**
- * Show `existingEditor`'s document in its own column if one is already open
- * for `uri`, otherwise open and show `uri` fresh.
- */
-function showDocument(
-  uri: vscode.Uri,
-  existingEditor: vscode.TextEditor | undefined,
-  preserveFocus: boolean,
-  preview: boolean,
-): Effect.Effect<vscode.TextEditor, HostFailed> {
-  if (existingEditor) {
-    return showTextDocument(uri, existingEditor.document, {
-      viewColumn: existingEditor.viewColumn,
-      preserveFocus,
-    });
-  }
-  return Effect.gen(function* () {
-    const document = yield* fromHost(
-      'openFileInEditor',
-      () => vscode.workspace.openTextDocument(uri),
-      `Could not open ${uri.fsPath}`,
-    );
-    return yield* showTextDocument(uri, document, {
-      preview,
-      preserveFocus,
-    });
-  });
-}
-
 /**
  * Open a file in a VS Code editor, answering the editor that shows it.
  *
@@ -97,11 +48,29 @@ export const openFileInEditor = Effect.fn('openFileInEditor')(function* (
     preview?: boolean;
   } = {},
 ): Effect.fn.Return<vscode.TextEditor, HostFailed> {
+  const { preserveFocus = false, preview = false } = options;
   const uri = vscode.Uri.file(absolutePath);
-  return yield* showDocument(
-    uri,
-    findVisibleEditor(uri),
-    options.preserveFocus ?? false,
-    options.preview ?? false,
+  // A file already on screen is shown in its own column. The whole address is
+  // compared: a diff's old side has the file's path under another scheme.
+  const shown = vscode.window.visibleTextEditors.find(
+    (editor) => editor.document.uri.toString() === uri.toString(),
+  );
+  const document =
+    shown?.document ??
+    (yield* fromHost(
+      'openFileInEditor',
+      () => vscode.workspace.openTextDocument(uri),
+      `Could not open ${uri.fsPath}`,
+    ));
+  return yield* fromHost(
+    'openFileInEditor',
+    () =>
+      vscode.window.showTextDocument(
+        document,
+        shown
+          ? { viewColumn: shown.viewColumn, preserveFocus }
+          : { preview, preserveFocus },
+      ),
+    `Could not show ${uri.fsPath} in an editor`,
   );
 });

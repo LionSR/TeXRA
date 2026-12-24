@@ -4,9 +4,8 @@
 // an agent just rewrote. This is deliberately minimal: no debugger, no
 // extensions.
 //
-// Monaco arrives through the shared @ui/monaco/monacoLoader so the worker
-// setup is identical to the diff viewer's (that config is a module global; two
-// copies would race).
+// Monaco arrives through ./monacoLoader so the worker setup is identical to
+// the diff viewer's (that config is a module global; two copies would race).
 //
 // File I/O goes over IPC to the main process, which owns the only trustworthy
 // view of the filesystem: the renderer is sandboxed with no node integration.
@@ -28,7 +27,7 @@ import {
 
 import { ensureError } from '@texra-ai/worldline/schemas';
 import type { Theme } from '@texra/shared/ipc';
-import { loadMonaco, type MonacoModule } from '@ui/monaco/monacoLoader';
+import { loadMonaco, type MonacoModule } from './monacoLoader';
 import { applyMonacoTheme } from './monacoTheme';
 import { monacoPresentationOptions } from './monacoOptions';
 import { installMonacoCommandDescriptions } from './monacoCommandDescriptions';

@@ -2,11 +2,12 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Deferred, Effect } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { FileSecrets, secretsDirectory } from '@texra-ai/worldline/node';
 import { withTempDirEffect } from '@test/support/tempDirs';
+import { nodeFileServices } from '@utils/files/fsDurability';
 
 function withStoreEffect<A, E, R>(
   run: (paths: { root: string; directory: string }) => Effect.Effect<A, E, R>,
@@ -16,7 +17,8 @@ function withStoreEffect<A, E, R>(
   );
 }
 
-const store = (directory: string) => new FileSecrets(directory, () => {});
+const store = (directory: string) =>
+  new FileSecrets(directory, () => Effect.void);
 
 describe('FileSecrets', () => {
   // POSIX file modes don't exist on Windows. skipIf (rather than an early
@@ -58,6 +60,32 @@ describe('FileSecrets', () => {
         expect([...(yield* secrets.listStoredKeys())].sort()).toEqual(
           [...keys].sort(),
         );
+      }),
+    ),
+  );
+
+  it.live('removes the secret a crashed write left staged', () =>
+    withStoreEffect(({ directory }) =>
+      Effect.gen(function* () {
+        yield* store(directory).set('apiKey.openai', 'sk-a');
+        const crashed = path.join(directory, '%staged-crashed');
+        const writing = path.join(directory, '%staged-writing');
+        yield* Effect.promise(async () => {
+          await fs.mkdir(writing);
+          await fs.mkdir(crashed);
+          await fs.writeFile(path.join(crashed, 'value'), 'sk-old');
+          await fs.utimes(crashed, new Date(0), new Date(0));
+        });
+        const announced = yield* Deferred.make<void>();
+        yield* Effect.raceFirst(
+          FileSecrets.watch(directory, () =>
+            Deferred.succeed(announced, undefined),
+          ),
+          Deferred.await(announced),
+        ).pipe(Effect.provide(nodeFileServices));
+        expect(
+          (yield* Effect.promise(() => fs.readdir(directory))).sort(),
+        ).toEqual(['%staged-writing', 'apiKey.openai']);
       }),
     ),
   );

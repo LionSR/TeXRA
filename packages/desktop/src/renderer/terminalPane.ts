@@ -9,13 +9,6 @@ import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { resolveXtermTheme, xtermStyles } from '@ui/wa/xtermTheme';
 
-/** xterm takes a numeric font size: the desktop chrome's computed size, so
- *  the terminal follows the CSS type scale instead of a separate number. */
-function chromeFontSize(): number {
-  const fontSize = Number.parseFloat(getComputedStyle(document.body).fontSize);
-  return Number.isFinite(fontSize) && fontSize > 0 ? fontSize : 14;
-}
-
 interface TerminalPaneCallbacks {
   /** Requests a pty for `sessionId` at the measured geometry. */
   start(sessionId: string, cols: number, rows: number): void;
@@ -87,7 +80,7 @@ export function createTerminalPane(
     const host = document.createElement('div');
     host.className = 'desktop-terminal-surface';
 
-    const { theme, fontFamily } = resolveXtermTheme(
+    const { theme, fontFamily, fontSize } = resolveXtermTheme(
       document.body,
       reportedTokens,
     );
@@ -96,7 +89,7 @@ export function createTerminalPane(
       convertEol: false,
       cursorBlink: true,
       fontFamily,
-      fontSize: chromeFontSize(),
+      fontSize,
       // Build logs and test output are long; a shallow buffer would discard the
       // beginning of exactly the runs users need to read.
       scrollback: 10_000,

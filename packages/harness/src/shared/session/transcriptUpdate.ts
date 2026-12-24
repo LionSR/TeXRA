@@ -6,14 +6,14 @@
  *
  * The caller supplies each event's clock and id, and the reducer owns no
  * clock, timer, IO, or durable write. Each event type writes the value the
- * event means: a plugin's stage its entry in `stages`, a tool card its row
+ * event means: a stage its entry in `stages`, a tool card its row
  * from one decode (and the stage of a script card the cards under it name),
  * a model's response its text rows, a `log` row its decoded payload
  * (`transcriptLogRows.ts`). The working state lives in `transcriptState.ts`;
  * the live text a stream writes before its response, in
  * `transcriptReads.ts`.
  */
-import { Predicate } from 'effect';
+import { Array as Arr, Predicate } from 'effect';
 import {
   MESSAGE_TYPES,
   RUN_OUTCOME,
@@ -44,7 +44,7 @@ import {
   type TranscriptSlot,
   type TranscriptWork,
 } from './transcriptState';
-import { standingAfter, type RunStanding } from './runRowReads';
+import { standingAfter, type LoopStanding } from './runRowReads';
 import type { TranscriptView } from './sessionView';
 
 /**
@@ -58,7 +58,7 @@ function openCardStage(d: TranscriptUpdate, card: string): void {
   const heading = d.ix.slots.get(card);
   if (heading?.kind !== 'tool') return;
   const at = d.ix.stageIndex.get(card);
-  if (at !== undefined && d.next.stages[at].end === null) return;
+  if (at !== undefined && d.next.stages[at]?.end === null) return;
   const stages = writableArray(d, d.next, 'stages');
   if (at === undefined) {
     const input = Predicate.isObject(heading.log.input)
@@ -75,7 +75,11 @@ function openCardStage(d: TranscriptUpdate, card: string): void {
     d.ix.stageIndex.set(card, stages.push(stage) - 1);
   } else {
     // Its time restarts with the resume, so its duration is time it ran.
-    stages[at] = { ...stages[at], startTime: d.at, end: null };
+    stages[at] = {
+      ...Arr.getUnsafe(stages, at),
+      startTime: d.at,
+      end: null,
+    };
   }
   d.touched = true;
 }
@@ -89,7 +93,7 @@ function closeCardStage(
   if (at === undefined) return;
   const stages = writableArray(d, d.next, 'stages');
   stages[at] = {
-    ...stages[at],
+    ...Arr.getUnsafe(stages, at),
     end: {
       outcome:
         status === TOOL_CALL_STATUS.COMPLETED
@@ -250,7 +254,7 @@ function closeText(
  */
 function closeWindow(
   d: TranscriptUpdate,
-  outcome: RunStanding['outcome'],
+  outcome: LoopStanding['outcome'],
 ): void {
   const { ix } = d;
   for (const slot of openSlots(ix)) {
@@ -277,6 +281,9 @@ function closeWindow(
 }
 
 const isOpenStage = (stage: Stage): boolean => stage.end === null;
+
+/** The unsent suggestions a conversation keeps: what a menu can list. */
+const MAX_SUGGESTED = 20;
 
 /** Update the slots a committed row touches. A session paints them onto
  * its view. The conversation index needs the same boundaries and positions
@@ -306,13 +313,20 @@ export function recordTranscriptEvent(
         d.touched = true;
       }
     }
+  } else if (event.type === 'followup.suggested') {
+    if (event.messages.length === 0) return d;
+    d.next.suggested = [
+      ...new Set([...event.messages, ...d.next.suggested]),
+    ].slice(0, MAX_SUGGESTED);
+    d.touched = true;
   } else if (isTranscriptEvent(event)) {
     record(d, event);
     const pending = d.ix.compactions;
-    if (!pending || !d.written.length) return d;
+    const [first] = d.written;
+    if (!pending || !first) return d;
     // A later tool result keeps its call's original position. It cannot
     // interrupt a compaction that began after the call.
-    const position = d.written[0].base.seqNo;
+    const position = first.base.seqNo;
     if (
       event.type === 'tool.start' ||
       event.type === 'tool.end' ||

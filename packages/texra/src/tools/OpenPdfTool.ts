@@ -67,16 +67,13 @@ export const OpenPdfTool = defineTool({
       return yield* new ToolError(`PDF file not found: ${displayPath}`);
     }
 
-    // The host viewer's own failure, matched by tag: the agent is told the
-    // viewer refused rather than seeing an unknown rejection escape the tool.
     yield* openPdf({
       path: absolute,
       preserveFocus: input.preserve_focus,
     }).pipe(
-      Effect.catchTag('PdfOpenFailed', (error) =>
-        Effect.fail(
+      Effect.mapError(
+        (error) =>
           new ToolError(`Failed to open PDF ${displayPath}: ${error.message}`),
-        ),
       ),
     );
 

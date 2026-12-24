@@ -1,11 +1,7 @@
 import { Effect } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
-import {
-  SessionRoots,
-  type StorageFs,
-  type WorkspaceFs,
-} from '@platform/rootedFs';
+import type { SessionRoots } from '@platform/workspaceRoots';
 import {
   APPROVAL_BYPASS_KINDS,
   NO_APPROVAL_GRANTS,
@@ -25,13 +21,13 @@ import {
   executeAgent,
   type ExecuteAgentOptions,
 } from './executeAgent';
-import { servableHelperModel } from './helperModelName';
 import { externalAgentRun } from './processRun';
 import { type LaunchRejection, RunRegistry } from './runRegistry';
 import type { SecretsFailed } from '@texra-ai/llm';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import type { Interactions } from './HostInteractions';
 import type { ProjectTools } from './loop/step';
+import type { PeerSessions } from './peerSessions';
 import type { HistoryQuery } from './historyQuery/HistoryQuery';
 
 /**
@@ -47,10 +43,9 @@ export type SessionServices =
   | HistoryQuery
   | Inbox
   | Interactions
+  | PeerSessions
   | ProjectTools
-  | SessionRoots
-  | WorkspaceFs
-  | StorageFs;
+  | SessionRoots;
 
 /** A root launch as `session.start` hands it over: the configuration it
  *  resolved, the run id it minted, the start's options in its own words
@@ -84,7 +79,7 @@ export const rootRun = Effect.fn('rootRun')(function* (
   const { runId, continues, approval } = launch;
   // A chat round takes the human grants of the round it continues, never
   // its launch limit: the round asks with the chat's policy now. A launch
-  // whose delegated work starts approved grants every bypass over them.
+  // that asks for Auto-approve turns every grant on over them.
   const inherited =
     continues !== undefined && continues !== runId
       ? inheritedGrants(
@@ -125,27 +120,14 @@ export const rootRun = Effect.fn('rootRun')(function* (
       }),
     );
   }
-  // The model (the helper model swap reads the enabled-model list and the
-  // routing switches from this session's setting slots), the agent and its
-  // tools resolve in the opening, each refused before any run is registered.
+  // The model, the agent and its tools resolve in the opening, each refused
+  // before any run is registered.
   return yield* runs.start(
     runId,
-    Effect.gen(function* () {
-      const config = launch.helperModel
-        ? {
-            ...launch.config,
-            model:
-              (yield* servableHelperModel(
-                yield* SessionRoots,
-                launch.config.model,
-              )) ?? launch.config.model,
-          }
-        : launch.config;
-      return yield* executeAgent(runId, config, {
-        stopAfterCycle: launch.interactive !== true,
-        tools: launch.tools,
-        entry: { kind: 'fresh', registration },
-      });
+    executeAgent(runId, launch.config, {
+      stopAfterCycle: launch.interactive !== true,
+      tools: launch.tools,
+      entry: { kind: 'fresh', registration },
     }),
   );
 });

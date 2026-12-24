@@ -1,6 +1,6 @@
 import { text as streamText } from 'node:stream/consumers';
 
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, type Path } from 'effect';
 
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
@@ -83,7 +83,7 @@ export function withExpandedRunInputs<T, E, R = never>(
   cwd: string,
   task: TaskKind,
   run: (inputs: TaskFiles) => Effect.Effect<T, E, R>,
-): Effect.Effect<T, E | Error, R | FileSystem.FileSystem> {
+): Effect.Effect<T, E | Error, R | FileSystem.FileSystem | Path.Path> {
   if (inputSpecs.some(isStdinSpec) && contextSpecs.some(isStdinSpec)) {
     return Effect.fail(
       new CliUsageError({

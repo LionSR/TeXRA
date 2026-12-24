@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { isAllowedExternalUrl } from '@desktop/main/desktopNavigationPolicy';
+import { opensInBrowser } from '@desktop/main/desktopNavigationPolicy';
 
 describe('desktop navigation policy', () => {
-  it('does not allow third-party Supabase project subdomains', () => {
-    // Only texra.ai is allowed; a blanket
-    // *.supabase.co allow-rule would let any Supabase project be opened.
-    expect(isAllowedExternalUrl('https://abc.supabase.co/auth/v1')).toBe(false);
-    expect(isAllowedExternalUrl('https://supabase.co/')).toBe(false);
+  it('opens web addresses and no other scheme', () => {
+    expect(opensInBrowser('https://arxiv.org/abs/2401.00001')).toBe(true);
+    expect(opensInBrowser('http://example.org/')).toBe(true);
+    for (const url of ['file:///etc/passwd', 'javascript:1', 'texra:x', 'x'])
+      expect(opensInBrowser(url), url).toBe(false);
   });
 
-  it('rejects suffix-spoof and path-spoof attacks', () => {
-    expect(isAllowedExternalUrl('https://texra.ai.evil.com/')).toBe(false);
-    expect(isAllowedExternalUrl('https://github.com.evil.com/')).toBe(false);
-    expect(
-      isAllowedExternalUrl('https://attacker.com/?redirect=texra.ai'),
-    ).toBe(false);
+  it('does not open Supabase project hosts', () => {
+    expect(opensInBrowser('https://abc.supabase.co/auth/v1')).toBe(false);
+    expect(opensInBrowser('https://supabase.co./')).toBe(false);
+    expect(opensInBrowser('https://notsupabase.co/')).toBe(true);
   });
 });

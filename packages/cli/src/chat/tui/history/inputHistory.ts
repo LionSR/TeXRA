@@ -1,11 +1,24 @@
 /** Global, bounded CLI input history. Older entries are replaced, not archived. */
-import { Cause, Clock, Effect, Fiber, Queue, Result, Stream } from 'effect';
+import {
+  type Cause,
+  Clock,
+  Effect,
+  Fiber,
+  Queue,
+  Result,
+  Stream,
+} from 'effect';
 import type { Scope } from 'effect';
 
 import { GlobalDatabase, INPUT_HISTORY_LIMIT } from '@texra-ai/worldline/node';
-import type { InputHistoryRecord } from '@texra-ai/worldline/schemas';
+import {
+  toErrorMessage,
+  type InputHistoryRecord,
+} from '@texra-ai/worldline/schemas';
 
 import { writeTextStderr } from '@cli/runtime/platform/logSinks';
+
+import { appendLocalNotice } from '../state/transcript';
 
 /** The longest entry kept: a longer line is cut to this many characters. */
 const INPUT_HISTORY_LINE_LIMIT = 4000;
@@ -18,8 +31,9 @@ const PENDING_APPENDS = 64;
 export interface InputHistory {
   /**
    * Add a nonempty entry: browsable at once, stored after the entries
-   * submitted before it. A failed store is reported on stderr; an adjacent
-   * duplicate is not stored again.
+   * submitted before it. A failed store is reported as a notice in the
+   * chat, or on stderr once the chat has closed; an adjacent duplicate is
+   * not stored again.
    */
   push(line: string): Effect.Effect<void>;
   reverseFind(
@@ -51,15 +65,17 @@ export const loadInputHistory: Effect.Effect<
   const appends = yield* Queue.bounded<InputHistoryRecord, Cause.Done>(
     PENDING_APPENDS,
   );
+  // Ink owns the terminal until the scope closes.
+  let closing = false;
   const storing = yield* Stream.fromQueue(appends).pipe(
     Stream.runForEach((record) =>
       // Global adjacency belongs to SQLite, not this CLI's cached view.
       database.inputHistory.append(record).pipe(
         Effect.catchCause((cause) =>
           Effect.sync(() => {
-            writeTextStderr(
-              `texra: failed to persist input history: ${String(Cause.squash(cause))}`,
-            );
+            const failure = `Input history could not be saved (${toErrorMessage(cause)}).`;
+            if (closing) writeTextStderr(`texra: ${failure}`);
+            else appendLocalNotice(failure);
           }),
         ),
       ),
@@ -67,7 +83,10 @@ export const loadInputHistory: Effect.Effect<
     Effect.forkScoped,
   );
   yield* Effect.addFinalizer(() =>
-    Queue.end(appends).pipe(Effect.andThen(Fiber.await(storing))),
+    Effect.suspend(() => {
+      closing = true;
+      return Queue.end(appends).pipe(Effect.andThen(Fiber.await(storing)));
+    }),
   );
   const history: InputHistory = {
     push: (line) =>

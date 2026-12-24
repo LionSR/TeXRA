@@ -11,6 +11,7 @@ import { type OverleafRemote } from '@texra/latex/overleafProject';
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 
 const REMOTE: OverleafRemote = {
+  protocol: 'https',
   host: 'git.overleaf.com',
   path: '/0123456789abcdef01234567',
   isOverleaf: true,

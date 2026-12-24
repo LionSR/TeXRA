@@ -1,26 +1,23 @@
 import { it } from '@effect/vitest';
 import { describe, expect } from 'vitest';
-import { Context, Effect, Layer } from 'effect';
+import { Effect, Layer } from 'effect';
 
 import {
   apiKeySecretName,
   decideModelRoute,
-  isUnservedModel,
   MODEL_CONFIGS,
   OWN_KEY_ROUTE_FACTS,
 } from '@texra-ai/llm';
 import { modelOptionsFor } from '@texra-ai/worldline/host';
-import { Secrets } from '@texra-ai/worldline/plugins';
+import { AppState, Secrets, Settings } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 import { CURATED_MODELS } from '@texra/model/curatedModels';
-import { FakeHost } from '@test/support/testKernel';
-import { modelOptionsFrom } from '@texra/model/modelOptions';
+import { FakeHost, hostAppState } from '@test/support/testKernel';
 import { MODEL_SELECTION_KEY } from '@model/computeModelOptions';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 
-const GPT55 = 'openai/gpt-5.5-2026-04-23';
-const KIMI_CODING = 'moonshot/kimi-for-coding';
+const GPT_SOL = 'openai/gpt-6.2-sol';
 
 const OPENAI_KEY_SECRETS = { [apiKeySecretName('openai')]: 'sk-openai' };
 
@@ -32,44 +29,42 @@ function onlyEnabled(models: readonly string[]) {
   };
 }
 
-/** The host's options for `models`, over its secret store. */
+/** The options for `models` of a host with the access state the case needs. */
 const readHostModelOptions = (
-  host: Context.Service.Shape<typeof FakeHost>,
+  options: {
+    readonly secrets: Record<string, string>;
+    readonly config?: Record<string, unknown>;
+  },
   models: readonly string[],
 ) =>
-  modelOptionsFor(host.roots).pipe(
-    Effect.flatMap((read) => read.named(models)),
-    Effect.provide(
-      Layer.merge(
-        Secrets.layer(host.secrets, host.app.client),
-        noHttpClientLayer,
+  Effect.gen(function* () {
+    const host = yield* FakeHost;
+    yield* Settings.setState(
+      yield* AppState,
+      MODEL_SELECTION_KEY,
+      onlyEnabled([GPT_SOL]),
+    );
+    return yield* modelOptionsFor(host.roots.config).pipe(
+      Effect.flatMap((read) => read.named(models)),
+      Effect.provide(
+        Layer.merge(
+          Secrets.layer(host.secrets, host.app.client),
+          noHttpClientLayer,
+        ),
       ),
-    ),
+    );
+  }).pipe(
+    Effect.provide(Layer.provideMerge(hostAppState, FakeHost.layer(options))),
   );
 
-/** Build, for the test, a host with the access state the case needs. */
-function installAccessPlatform(options: {
-  secrets?: Record<string, string>;
-  config?: Record<string, unknown>;
-}) {
-  return Layer.build(
-    FakeHost.layer({
-      config: options.config,
-      globalState: { [MODEL_SELECTION_KEY.key]: onlyEnabled([GPT55]) },
-      secrets: options.secrets ?? OPENAI_KEY_SECRETS,
-    }),
-  ).pipe(Effect.map((context) => Context.get(context, FakeHost)));
-}
-
 describe('model catalogue direct-route key ownership', () => {
-  it('assigns every servable direct route to an API-key provider', () => {
+  it('assigns every direct route to an API-key provider', () => {
     for (const [modelId, config] of Object.entries(MODEL_CONFIGS)) {
-      if (isUnservedModel(config)) continue;
       const route = decideModelRoute(config, OWN_KEY_ROUTE_FACTS);
 
       expect(
         route.kind,
-        `${modelId} (${config.provider}) is servable but has no direct API-key owner`,
+        `${modelId} (${config.provider}) has no direct API-key owner`,
       ).not.toBe('no-api-key');
     }
   });
@@ -82,20 +77,19 @@ describe('model availability', () => {
     () =>
       Effect.gen(function* () {
         const ended = JSON.stringify({ signedOut: true });
-        const host = yield* installAccessPlatform({
-          secrets: {
-            ...OPENAI_KEY_SECRETS,
-            [apiKeySecretName('xai')]: 'test-key',
-            'auth.chatgpt.active': 'k1',
-            'auth.chatgpt.account.k1': ended,
-            'auth.xai-grok.active': 'k1',
-            'auth.xai-grok.account.k1': ended,
+        const options = yield* readHostModelOptions(
+          {
+            secrets: {
+              ...OPENAI_KEY_SECRETS,
+              [apiKeySecretName('xai')]: 'test-key',
+              'auth.chatgpt.active': 'k1',
+              'auth.chatgpt.account.k1': ended,
+              'auth.xai-grok.active': 'k1',
+              'auth.xai-grok.account.k1': ended,
+            },
           },
-        });
-        const options = yield* readHostModelOptions(host, [
-          SETUP_MODEL_BY_PROVIDER.openai,
-          SETUP_MODEL_BY_PROVIDER.xai,
-        ]);
+          [SETUP_MODEL_BY_PROVIDER.openai, SETUP_MODEL_BY_PROVIDER.xai],
+        );
         expect(options.map(isModelOptionAvailable)).toStrictEqual([
           false,
           false,
@@ -111,39 +105,22 @@ describe('model availability', () => {
   // or rotate credentials even though the helper uses its own key.
   it.effect('checks a direct route without contacting ChatGPT', () =>
     Effect.gen(function* () {
-      const host = yield* installAccessPlatform({
-        config: { 'chatgptCodex.preferSubscription': true },
-        secrets: {
-          [apiKeySecretName('anthropic')]: 'test-key',
-          'auth.chatgpt.active': 'k1',
-          'auth.chatgpt.account.k1': JSON.stringify({
-            accessToken: 'access',
-            refreshToken: 'refresh',
-            expiresAtMs: 3600000,
-          }),
+      const [model] = yield* readHostModelOptions(
+        {
+          config: { 'chatgptCodex.preferSubscription': true },
+          secrets: {
+            [apiKeySecretName('anthropic')]: 'test-key',
+            'auth.chatgpt.active': 'k1',
+            'auth.chatgpt.account.k1': JSON.stringify({
+              accessToken: 'access',
+              refreshToken: 'refresh',
+              expiresAtMs: 3600000,
+            }),
+          },
         },
-      });
-      const [model] = yield* readHostModelOptions(host, [
-        'anthropic/claude-sonnet-5-5',
-      ]);
-      expect(model.availability).toBe('provider-key');
-    }),
-  );
-
-  it.effect('does not treat a Moonshot key as a Kimi Code credential', () =>
-    Effect.gen(function* () {
-      const host = yield* installAccessPlatform({
-        secrets: { [apiKeySecretName('moonshot')]: 'sk-moonshot' },
-      });
-
-      const [model] = modelOptionsFrom(
-        yield* readHostModelOptions(host, [KIMI_CODING]),
+        ['anthropic/claude-sonnet-5-6'],
       );
-
-      expect(model).toMatchObject({
-        provider: 'kimiCode',
-        availability: 'missing-key',
-      });
+      expect(model?.availability).toBe('provider-key');
     }),
   );
 });

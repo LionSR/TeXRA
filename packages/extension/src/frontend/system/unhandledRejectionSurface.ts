@@ -3,6 +3,9 @@
  * code that nothing owned: log it, tell the user, then rethrow so the host
  * still takes Node's fatal path. Any other rejection is left to the host.
  */
+// Node imports
+import { pathToFileURL } from 'node:url';
+
 // Third-party imports
 import { Effect, Queue } from 'effect';
 import * as vscode from 'vscode';
@@ -12,6 +15,10 @@ import { formatFatalErrorDetail } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { effectDiagnosticsLayer, IS_WINDOWS } from '@texra-ai/worldline/node';
 import { ensureError } from '@texra-ai/worldline/schemas';
+import {
+  FATAL_ERROR_HEADLINE,
+  FATAL_ERROR_REPORT_LINE,
+} from '@ui/copy/fatalError';
 
 /** The extension entry's own channel. */
 const CHANNEL = 'extension';
@@ -53,11 +60,12 @@ export const installUnhandledRejectionSurface = Effect.fn(
   const logError = (message: string, data: unknown): void => {
     Queue.offerUnsafe(entries, { message, data });
   };
-  // Windows paths differ in case between the install directory VS Code
-  // reports and the frames Node prints.
+  // A frame of an ES module names its file by URL. Windows paths differ in
+  // case between the install directory VS Code reports and the frames Node
+  // prints.
   const comparable = (text: string): string =>
     IS_WINDOWS ? text.toLowerCase() : text;
-  const ownDirectory = comparable(extensionPath);
+  const ownDirectory = comparable(pathToFileURL(extensionPath).href);
   const report = (error: unknown) => {
     if (
       !(error instanceof Error) ||
@@ -68,7 +76,7 @@ export const installUnhandledRejectionSurface = Effect.fn(
     logError('Unhandled extension-host rejection', error);
     void vscode.window
       .showErrorMessage(
-        `TeXRA encountered an unrecoverable error: ${formatFatalErrorDetail(error)}`,
+        `${FATAL_ERROR_HEADLINE}: ${formatFatalErrorDetail(error)}\n${FATAL_ERROR_REPORT_LINE}`,
       )
       .then(undefined, (notificationError: unknown) => {
         logError(

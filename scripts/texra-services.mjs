@@ -52,7 +52,7 @@ export function processExists(pid) {
 }
 
 /**
- * Whether `pid` is still a running `texra … serve`. A pid a service logged
+ * Whether `pid` is still a running `texra … service run`. A pid a service logged
  * long ago may have been reused, and a zombie (a service the caller spawned
  * and has not reaped) has exited. Windows has no `ps`: there only whether
  * the process exists.
@@ -66,7 +66,11 @@ export function serviceRunning(pid) {
   )
     .stdout.trim()
     .split(/\s+/);
-  return stat !== '' && !stat.startsWith('Z') && command.includes('serve');
+  return (
+    stat !== '' &&
+    !stat.startsWith('Z') &&
+    command.join(' ').includes('service run')
+  );
 }
 
 /** The services of `dataRoot` that still run. */

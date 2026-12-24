@@ -3,7 +3,6 @@
  * chunks, repainting open cards, and finishing open compactions.
  */
 import type { TextChunk } from '@shared/schemas';
-import { toolCallTexts } from '@shared/toolUse';
 import { isFinalRow, rowHeadline } from '@shared/transcript/transcriptRow';
 import { shownText } from '@shared/transcript/projectTranscriptRow';
 import {
@@ -45,11 +44,11 @@ function latestLine(
   last: TranscriptIndexes['last'],
   interrupted: boolean,
 ): string | null {
-  const message = Math.max(
-    last.message ?? -1,
-    interrupted ? (last.assistant ?? -1) : -1,
-  );
-  if (message >= 0) return rowHeadline(rows[message]);
+  const message =
+    rows[
+      Math.max(last.message ?? -1, interrupted ? (last.assistant ?? -1) : -1)
+    ];
+  if (message) return rowHeadline(message);
   const operational = Math.max(
     last.tool ?? -1,
     last.log ?? -1,
@@ -57,12 +56,11 @@ function latestLine(
   );
   for (let i = operational; i >= 0; i -= 1) {
     const row = rows[i];
-    if (row.kind === 'tool') {
+    if (row?.kind === 'tool') {
       const line =
-        nonEmpty(toolCallTexts(row.log).headerSummary) ??
-        nonEmpty(row.model.headerLabel);
+        nonEmpty(row.model.headerPreview) ?? nonEmpty(row.model.headerLabel);
       if (line) return line;
-    } else if (row.kind === 'error' || row.kind === 'log') {
+    } else if (row?.kind === 'error' || row?.kind === 'log') {
       const line = nonEmpty(rowHeadline(row));
       if (line) return line;
     }
@@ -98,8 +96,7 @@ export function publishTranscript(
   const { rows, finalRows } = transcript;
   let index = finalRows;
   let stop: number | undefined;
-  while (index < rows.length) {
-    const row = rows[index];
+  for (let row = rows[index]; row; row = rows[++index]) {
     if (!isFinalRow(row, run.identity)) break;
     // A stream beginning with whitespace already has a position. A later
     // row cannot print before it just because its text is still invisible.
@@ -114,7 +111,6 @@ export function publishTranscript(
       }
       if (row.seqNo >= stop) break;
     }
-    index += 1;
   }
   if (index !== finalRows) selected.content = { ...content, finalRows: index };
   const thinking = rows[ix.last.thinking ?? -1];

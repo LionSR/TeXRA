@@ -42,9 +42,9 @@ export interface CliContext {
   readonly cwd: string;
   readonly mode: CliMode;
   readonly outputFormat: CliOutputFormat;
-  /** The policy this invocation's chat launches decide privileged actions
-   *  under: the one it asked for, else the project's. What the chat's status
-   *  and resume hints read; a headless `texra run` approves every request
+  /** The policy asked for, else the project's, as read when this context was
+   *  built: what `texra resume` carries into the commands it prints. A chat
+   *  reads the setting live; a headless `texra run` approves every request
    *  whatever it says. */
   readonly approvalPolicy: ApprovalPolicy;
   /** The policy this invocation asked for itself (`--approval-policy` on
@@ -146,7 +146,7 @@ function resolveStreamColor(streamIsTty: boolean): boolean {
 
 /** Whether `name` is set to something that means on in this process's
  *  environment: `0`, `false`, `no` and `off` are off, as for every flag. */
-const envOn = (name: string): boolean =>
+export const envOn = (name: string): boolean =>
   Effect.runSync(envFlag(name, process.env));
 
 let cachedAmbient: CliAmbientState | undefined;
@@ -219,26 +219,16 @@ export interface CliGlobalArgs {
   readonly approvalPolicy?: ApprovalPolicy;
   /** `--no-color`: force-disable ANSI color on every stream. */
   readonly noColor?: boolean;
-  /**
-   * `--no-input`: the conventional "disable all prompts" switch. Forces
-   * headless mode, where nothing prompts; the approval policy is decided as
-   * for any other invocation.
-   */
-  readonly noInput?: boolean;
   readonly skillSourcePaths?: readonly string[];
 }
 
 function cliMode(globalArgs: CliGlobalArgs, ambient: CliAmbientState): CliMode {
-  // Headless trigger: explicit --print/-p, --no-input, CI=1, or stdin non-TTY.
+  // Headless trigger: explicit --print/-p, CI=1, or stdin non-TTY.
   // Piping stdout/stderr alone doesn't force headless here — `texra chat`
-  // hard-errors on its own TTY-stdout check (see `chat/tui/runChatTui.tsx`),
-  // and `texra run` is happy with piped output. `--no-input` is the canonical
-  // "disable all prompts" switch, so it forces headless like `--print`.
+  // hard-errors on its own TTY-stdout check (see `commands/chat.ts`),
+  // and `texra run` is happy with piped output.
   const headless =
-    globalArgs.print === true ||
-    globalArgs.noInput === true ||
-    ambient.isCi ||
-    !ambient.stdinIsTty;
+    globalArgs.print === true || ambient.isCi || !ambient.stdinIsTty;
   return headless ? 'headless' : 'interactive';
 }
 
@@ -301,7 +291,7 @@ const resolveCliCwd = Effect.fn('cliContext.resolveCliCwd')(function* (
   // When `--cwd` IS passed, validate it explicitly: a typo or stale path
   // should fail loudly instead of silently falling back to the resolved-but-
   // nonexistent string and running the agent against the wrong workspace.
-  if (typeof cwdFlag !== 'string' || cwdFlag.trim() === '') {
+  if (!cwdFlag?.trim()) {
     return canonicalizeWorkspaceRoot(readCliCwd());
   }
   const requested = path.resolve(cwdFlag);
@@ -370,8 +360,7 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
         configWarnings,
       ));
     const approvalPolicy =
-      requestedApprovalPolicy ??
-      Settings.getConfig(config, APPROVAL_POLICY_SETTING);
+      requestedApprovalPolicy ?? Settings.get(config, APPROVAL_POLICY_SETTING);
     const outputFormat: CliOutputFormat =
       init.globalArgs.outputFormat ??
       (yield* pickEnv(
@@ -380,7 +369,7 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
           Schema.is(CliOutputFormatSchema)(format) ? format : undefined,
         configWarnings,
       )) ??
-      Settings.getConfig(config, CLI_OUTPUT_FORMAT_SETTING);
+      Settings.get(config, CLI_OUTPUT_FORMAT_SETTING);
     let minimumLogLevel: LogLevel.LogLevel = 'Warn';
     if (init.globalArgs.quiet) minimumLogLevel = 'None';
     else if (init.globalArgs.verbose) minimumLogLevel = 'Debug';

@@ -4,7 +4,23 @@ import { decodingDefault } from './schemaDefaults.js';
 
 import { ActivatedSkillsSchema } from './activeSkills';
 import { FileFieldsSchema } from './fileFields';
+import { Sha256Schema } from './identifiers';
 import { PositiveIntSchema } from './nonNegativeInt';
+
+/** Where the user wrote a message. The link opens the original when available. */
+export const MessageSourceSchema = Schema.Struct({
+  service: Schema.NonEmptyString,
+  /** A stable delivery key. Each addressed follow-up gets its own turn
+   *  so a service can match the reply and safely retry the delivery. */
+  deliveryId: Schema.optional(Schema.NonEmptyString),
+  place: Schema.NonEmptyString,
+  workspace: Schema.NonEmptyString,
+  /** Quoted messages for the model. The transcript shows the user's own words. */
+  context: Schema.optional(Schema.NonEmptyString),
+  url: Schema.optional(
+    Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]+$/)),
+  ),
+});
 
 /** A run's launch configuration, as its `run.config` row records it. */
 export const AgentConfigSchema = FileFieldsSchema.mapFields(
@@ -34,12 +50,14 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
     instruction: decodingDefault(Schema.String, ''),
     /** Optional user-facing text for logs when instruction contains hidden context. */
     displayInstruction: Schema.optional(Schema.String),
+    /** The service that delivered the opening message, when external. */
+    messageSource: Schema.optional(MessageSourceSchema),
     /**
      * The skills the user activated for `instruction`, which stays as typed:
      * the run's first message leads with their activation blocks, and its
      * opening records them. A child or a script run takes none.
      */
-    skills: Schema.optional(ActivatedSkillsSchema),
+    skills: decodingDefault(ActivatedSkillsSchema, []),
     /** Working directory override for subagent tool calls (e.g. a git worktree). */
     workingDirectory: Schema.optional(Schema.String),
     /**
@@ -62,21 +80,28 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
         Schema.Struct({
           kind: Schema.Literal('background'),
           code: Schema.NonEmptyString,
+          /** The text the script reads as `inputs`, when it was given any. */
+          inputs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
           title: Schema.NonEmptyString,
           /** The tools the run offers the script, by name. */
           tools: Schema.Array(Schema.NonEmptyString),
           /** The script's wall-clock limit, when it set one. */
           timeoutMs: Schema.optional(PositiveIntSchema),
         }),
-        /** A plugin's program, by the name its plugin registers it under
-         *  (`Plugin.programs`): the run's script imports that module and
+        /** A plugin's program, by the name of the module that declares it
+         *  (`Plugin.scriptModules`): the run's script imports that module and
          *  calls its default export with `args` and the run's instruction
-         *  and files. The registration lists
+         *  and files. The module's header lists
          *  its tools, and its `subagent` calls were approved with its launch. */
         Schema.Struct({
           kind: Schema.Literal('program'),
           name: Schema.NonEmptyString,
           args: Schema.Record(Schema.String, Schema.Json),
+          /** The revision of the modules the run's script must run with
+           *  (`moduleRevision`) for an installed program a step launches or
+           *  a call that can reuse its result. A mismatch fails the run
+           *  before the script starts. */
+          revision: Schema.optional(Sha256Schema),
         }),
       ]),
     ),

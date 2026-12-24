@@ -46,8 +46,13 @@ import {
   inputBarContentRows,
   reverseSearchOpen as reverseSearchOpenSignal,
   setTransientNotice,
+  rootRunId,
   slashPaletteOpen,
 } from '../state/cliState';
+import {
+  earlierSuggestions,
+  suggestedFollowUps,
+} from '../state/sessionRunState';
 import { useSignal } from '../state/useSignal';
 import { useMountScope } from '../state/useMountScope';
 import { useSubscriptionRef } from '../state/useSubscriptionRef';
@@ -67,6 +72,9 @@ interface InputBarProps {
   readonly disabledMessage: string | undefined;
   /** Preserve component state while giving foreground panels the input rows. */
   readonly collapseWhenDisabled: boolean;
+  /** Take the newest queued message back into the draft: ↑ in an empty
+   *  input. False when none is waiting. */
+  readonly onTakeBack: () => boolean;
   /** Persistent input history: what ↑/↓ and Ctrl-R read. */
   readonly history: InputHistory;
   /** Whether the input currently owns terminal keys. */
@@ -116,12 +124,21 @@ const INPUT_BAR_DECORATION_COLUMNS =
   BORDERED_PANEL_CHROME_COLUMNS + PROMPT_PREFIX_COLUMNS;
 
 export function InputBar(props: InputBarProps): React.JSX.Element {
-  const { disabled, history, holdsKeystroke, keyboardActive, onSubmit } = props;
+  const {
+    disabled,
+    history,
+    holdsKeystroke,
+    keyboardActive,
+    onSubmit,
+    onTakeBack,
+  } = props;
   const { roots, chat } = useChatProcess();
   const mount = useMountScope();
   const draftRef = props.draft;
   const value = useSubscriptionRef(mount, draftRef).text;
   const reverseSearchOpen = useSignal(reverseSearchOpenSignal);
+  const conversationStarted = useSignal(rootRunId) !== undefined;
+  const offersSteps = useSignal(suggestedFollowUps).length > 0;
   const { columns } = useWindowSize();
   const commands = useSlashContext().commands;
   // Reads and writes go to the ref at once, so a keystroke chunk handled
@@ -130,39 +147,54 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     () => SubscriptionRef.getUnsafe(draftRef),
     [draftRef],
   );
+  // Only the unsent draft owns its attachments. History entries are text,
+  // even when one happens to spell the same label as the unsent draft.
+  const historyBrowseRef = useRef<
+    { index: number; savedDraft: InputDraft; applied: InputDraft } | undefined
+  >(undefined);
   const writeDraft = useCallback(
-    (next: InputDraft) => mount.sync(SubscriptionRef.set(draftRef, next)),
+    (next: InputDraft) => {
+      historyBrowseRef.current = undefined;
+      mount.sync(SubscriptionRef.set(draftRef, next));
+    },
     [draftRef, mount],
   );
-  // ↑/↓ history browsing (shell-style). `index` walks the persisted entries,
-  // `savedDraft` restores whatever was typed before browsing began, and
-  // `applied` detects edits to a recalled entry, which end the browse.
-  const historyBrowseRef = useRef<
-    { index: number; savedDraft: string; applied: string } | undefined
-  >(undefined);
   const setValue = useCallback(
-    (next: string) => {
-      if (next !== historyBrowseRef.current?.applied) {
-        historyBrowseRef.current = undefined;
-      }
-      writeDraft(withText(readDraft(), next));
+    (next: string) => writeDraft(withText(readDraft(), next)),
+    [readDraft, writeDraft],
+  );
+  const replaceDraft = useCallback(
+    (text: string) => {
+      const next = { ...EMPTY_DRAFT, text, skills: readDraft().skills };
+      writeDraft(next);
+      return next;
     },
     [readDraft, writeDraft],
   );
   const browseHistory = useCallback(
     (direction: -1 | 1) => {
-      const browse = historyBrowseRef.current;
-      if (!browse && direction === 1) return;
-      const index = (browse?.index ?? history.length()) + direction;
-      if (index < 0) return;
-      const savedDraft = browse?.savedDraft ?? readDraft().text;
-      // Walking ↓ past the newest entry restores the pre-browse draft.
-      const entry = history.at(index);
-      historyBrowseRef.current =
-        entry === undefined ? undefined : { index, savedDraft, applied: entry };
-      writeDraft(withText(readDraft(), entry ?? savedDraft));
+      const current = readDraft();
+      const previous = historyBrowseRef.current;
+      const browse = previous?.applied === current ? previous : undefined;
+      // The draft sits between the history above it and, while it is empty,
+      // the next steps to choose from, then the earlier ones, below it.
+      const suggested =
+        (browse?.savedDraft ?? current).text === ''
+          ? [...suggestedFollowUps.get(), ...earlierSuggestions.get()]
+          : [];
+      if (!browse && direction === -1 && current.text === '' && onTakeBack())
+        return;
+      const own = history.length();
+      const index = (browse?.index ?? own) + direction;
+      if (index < 0 || index > own + suggested.length) return;
+      const savedDraft = browse?.savedDraft ?? current;
+      const entry =
+        index < own ? history.at(index) : suggested[index - own - 1];
+      if (entry === undefined) return writeDraft(savedDraft);
+      const applied = replaceDraft(entry);
+      historyBrowseRef.current = { index, savedDraft, applied };
     },
-    [history, readDraft, writeDraft],
+    [history, onTakeBack, readDraft, replaceDraft, writeDraft],
   );
   const imagePasteQueue = useImagePastes(mount);
 
@@ -184,11 +216,6 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
     },
     [],
   );
-  const replaceDraft = useCallback(
-    (next: string) =>
-      writeDraft({ ...EMPTY_DRAFT, text: next, skills: readDraft().skills }),
-    [readDraft, writeDraft],
-  );
   const transformPaste = useCallback(
     (text: string): string => {
       const pasted = withPastedText(readDraft(), text);
@@ -201,6 +228,8 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   const onImagePaste = useMemo(
     () => ({
       pastes: imagePasteQueue,
+      hasImage: (reference: string) =>
+        readDraft().attachments.get(reference)?.kind === 'image',
       probe: () =>
         Effect.map(attachClipboardImage(roots), (result): string | null => {
           if (!result.ok) {
@@ -242,7 +271,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
       if (!message.line) return;
       // The chat's work, not the bar's: the entry is added even when a
       // foreground surface replaces the bar right after the submit. Storing
-      // it never holds the submit; a failed store is reported on stderr.
+      // it never holds the submit; a failed store is reported as a notice.
       if (historyText && !commands.shouldRedact(historyText)) {
         chat.fork(history.push(historyText));
       }
@@ -366,6 +395,14 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
 
   if (disabled && props.collapseWhenDisabled) return <></>;
 
+  let emptyInputText: string | undefined;
+  if (!conversationStarted)
+    emptyInputText = offersSteps
+      ? 'Ask about this project, ↓ for the step above, / for commands'
+      : 'Ask about this project, or type / for commands';
+  else if (offersSteps)
+    emptyInputText = '↓ to choose a next step, or write your own';
+
   return (
     <Box flexDirection="column">
       {showPalette ? (
@@ -407,6 +444,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
           ) : (
             <TextInput
               value={value}
+              placeholder={emptyInputText}
               focus={keyboardActive && !disabled && !reverseSearchOpen}
               onChange={setValue}
               layout={layout}

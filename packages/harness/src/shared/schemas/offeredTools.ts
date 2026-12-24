@@ -2,7 +2,7 @@
  * The payload of a run history's `tools.offered` row (`sessionEvent.ts`):
  * what one step of a run offered the model and each tool's identity; and
  * the `context.blob` row, the one store of the model-facing content those
- * rows, accepted operations and direct answers name by digest.
+ * rows name by digest.
  */
 import { Schema } from 'effect';
 
@@ -59,11 +59,6 @@ export const ToolsOfferedPayloadSchema = Schema.Struct({
    *  name and its tools' names (`PromptSectionsSchema`): what a later step
    *  appends to the history as a system message is the change from it. */
   context: Sha256Schema,
-  /** The modules a `script` of the step may import, each source's address
-   *  by specifier (`builtIn:<name>`), stored as a `context.blob`: a resumed
-   *  step held to this record offers these. Empty when the step offers no
-   *  script. */
-  modules: Schema.Record(Schema.String, Sha256Schema),
 });
 
 /**
@@ -83,8 +78,7 @@ const DelegationTargetsSchema = Schema.Struct({
 export type DelegationTargets = typeof DelegationTargetsSchema.Type;
 
 /** The context a run's model has been told, including the lists that
- *  first appear in the frozen script declaration. A module's source is
- *  pinned separately, even when its listing did not change. */
+ *  first appear in the frozen script declaration. */
 export const PromptSectionsSchema = Schema.Struct({
   sections: Schema.Record(Schema.String, Schema.String),
   tools: Schema.Array(Schema.String),
@@ -94,6 +88,9 @@ export const PromptSectionsSchema = Schema.Struct({
       programs: Schema.Array(
         Schema.Struct({ name: Schema.String, description: Schema.String }),
       ),
+      /** Revision of each plugin module by import specifier. A program
+       *  can also be available by name alone, without the script tool. */
+      revisions: Schema.optionalKey(Schema.Record(Schema.String, Sha256Schema)),
     }),
   ),
   delegation: Schema.optional(DelegationTargetsSchema),

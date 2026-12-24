@@ -2,25 +2,15 @@ import { Box, Text } from 'ink';
 
 import {
   getProposalFileGroups,
-  proposalOptionFlags,
   type AgentProposalRequest,
-  modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
+import { DELEGATION_APPROVAL_COPY } from '@ui/copy/delegationApproval';
 import {
-  CHILD_AGENT_COPY,
-  DELEGATION_APPROVAL_COPY,
-} from '@ui/copy/delegationApproval';
-import {
-  SCRIPT_REQUEST_COPY,
-  scriptRequestCallLine,
-  scriptRequestFirstAgentLine,
-} from '@ui/copy/scriptRequest';
-import {
-  PROGRAM_OPTIONS_LABEL,
   proposalAsk,
-  WORKING_DIRECTORY_LABEL,
+  proposalLines,
+  proposalText,
 } from '@ui/copy/requestCards';
 
 import { ConfirmCard, type RequestCardProps } from './ConfirmCard';
@@ -46,7 +36,7 @@ interface MetadataSegment {
  *
  * This is the single enumeration of the proposal card's content: both the
  * rendered JSX and the row-budget count (agentProposalMetadataRows) derive
- * from it, so a content change can no longer update one and silently
+ * from it, so a content change cannot update one and silently
  * mis-budget the other.
  */
 interface MetadataLine {
@@ -54,6 +44,9 @@ interface MetadataLine {
   readonly dim?: boolean;
   readonly marginTop?: boolean;
 }
+
+const metadataText = (line: MetadataLine): string =>
+  line.segments.map((segment) => segment.text).join('');
 
 function fileGroupLine(group: {
   readonly label: string;
@@ -76,94 +69,36 @@ function fileGroupLine(group: {
 function fileGroupLines(
   fileGroups: ReturnType<typeof getProposalFileGroups>,
 ): MetadataLine[] {
-  if (fileGroups.length === 0) {
-    return [];
-  }
-  const lines = fileGroups.map((group) => fileGroupLine(group));
-  const [first, ...rest] = lines;
-  return [{ ...first, marginTop: true }, ...rest];
+  return fileGroups.map((group, index) => ({
+    ...fileGroupLine(group),
+    ...(index === 0 && { marginTop: true }),
+  }));
 }
 
 function agentProposalMetadataLines({
-  fileGroups,
+  grant,
   payload,
-}: {
-  readonly fileGroups: ReturnType<typeof getProposalFileGroups>;
-  readonly payload: AgentProposalRequest;
-}): MetadataLine[] {
-  // A script's request for its `subagent` calls: what approving allows, the
-  // first agent, and the calls it issued first; its code is the scrolling
-  // text below, under its line count.
-  // A chat child: its name and tools, and the first sentence of its system
-  // text; a program's child has none.
-  const defined: MetadataLine[] =
-    payload.system === ''
-      ? []
-      : [
-          {
-            segments: [
-              { text: CHILD_AGENT_COPY.heading(payload.label, payload.tools) },
-            ],
-          },
-          { segments: [{ text: CHILD_AGENT_COPY.summary(payload.system) }] },
-        ];
-  if (payload.script) {
-    const { calls } = payload.script;
-    return [
-      ...defined,
-      { segments: [{ text: SCRIPT_REQUEST_COPY.grant }] },
-      {
-        segments: [
-          {
-            text: scriptRequestFirstAgentLine(
-              payload.label,
-              modelSelectionLabel(payload.model),
-              payload.instruction,
-            ),
-          },
-        ],
-      },
-      ...(calls.length > 0
-        ? [
-            {
-              segments: [{ text: `${SCRIPT_REQUEST_COPY.callsHeading}:` }],
-              dim: true,
-            },
-            ...calls.map((call) => ({
-              segments: [{ text: `  ${scriptRequestCallLine(call)}` }],
-              dim: true,
-            })),
-          ]
-        : []),
-      {
-        segments: [{ text: `${SCRIPT_REQUEST_COPY.code(payload.script)}:` }],
-        dim: true,
-      },
-    ];
-  }
-  const lines: MetadataLine[] = [...defined];
-  if (payload.workingDirectory) {
-    lines.push({
+}: Pick<
+  RequestCardProps<AgentProposalRequest>,
+  'grant' | 'payload'
+>): MetadataLine[] {
+  const lines: MetadataLine[] = proposalLines(payload).map(
+    ({ label, text, secondary }) => ({
       segments: [
-        { text: `${WORKING_DIRECTORY_LABEL}: `, bold: true },
-        { text: payload.workingDirectory },
+        ...(label === undefined ? [] : [{ text: `${label}: `, bold: true }]),
+        { text },
       ],
-    });
-  }
-  const flags = proposalOptionFlags(payload);
-  if (flags.length > 0) {
+      dim: secondary,
+    }),
+  );
+  if (payload.script) return lines;
+  lines.push(...fileGroupLines(getProposalFileGroups(payload)));
+  // Without a grant on offer the card has no `a` to explain.
+  if (grant)
     lines.push({
-      segments: [
-        { text: `${PROGRAM_OPTIONS_LABEL}: `, bold: true },
-        { text: flags.join(', ') },
-      ],
+      segments: [{ text: DELEGATION_APPROVAL_COPY.cliExplanation }],
+      dim: true,
     });
-  }
-  lines.push(...fileGroupLines(fileGroups));
-  lines.push({
-    segments: [{ text: DELEGATION_APPROVAL_COPY.cliExplanation }],
-    dim: true,
-  });
   return lines;
 }
 
@@ -179,10 +114,7 @@ function metadataLinesRows(
       (rows, line) =>
         rows +
         (line.marginTop ? margin : 0) +
-        wrappedRowCount(
-          line.segments.map((segment) => segment.text).join(''),
-          width,
-        ),
+        wrappedRowCount(metadataText(line), width),
       0,
     )
   );
@@ -213,27 +145,12 @@ function MetadataLineRow(props: {
   );
 }
 
-/** The text a proposal scrolls: a script's code or the agent's task, after
- *  a chat child's system text. */
-function proposalText(payload: AgentProposalRequest): string {
-  const { script, system } = payload;
-  const body = script ? script.source : payload.instruction;
-  if (system === '') return body;
-  const label = script
-    ? SCRIPT_REQUEST_COPY.code(script)
-    : CHILD_AGENT_COPY.instructionLabel;
-  return `${CHILD_AGENT_COPY.promptLabel}:\n${system}\n\n${label}:\n${body}`;
-}
-
 export function AgentProposal(
   props: RequestCardProps<AgentProposalRequest>,
 ): React.JSX.Element {
-  const fileGroups = getProposalFileGroups(props.payload);
   const { script } = props.payload;
-  const metadataLines = agentProposalMetadataLines({
-    fileGroups,
-    payload: props.payload,
-  });
+  const text = proposalText(props.payload);
+  const metadataLines = agentProposalMetadataLines(props);
 
   return (
     <ConfirmCard
@@ -243,29 +160,44 @@ export function AgentProposal(
       grant={props.grant}
       onDecide={props.onDecide}
     >
-      {(bodyRows, bodyWidth, compact) => (
-        <>
-          <Box
-            marginTop={compact ? 0 : METADATA_MARGIN_ROWS}
-            flexDirection="column"
-          >
-            {metadataLines.map((line, index) => (
-              <MetadataLineRow key={index} compact={compact} line={line} />
-            ))}
-          </Box>
-          <ScrollableModalText
-            hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
-            marginWhenSpacious={!compact}
-            rows={
-              bodyRows - metadataLinesRows(metadataLines, bodyWidth, compact)
-            }
-            scrollHint={script ? 'scroll code' : 'scroll prompt'}
-            showScrollHints={!compact}
-            text={proposalText(props.payload)}
-            width={bodyWidth}
-          />
-        </>
-      )}
+      {(bodyRows, bodyWidth, compact) => {
+        // Whole lines stay above the text while it keeps a row of its own;
+        // the rest scroll with it, so a short card hides nothing for good.
+        let kept = 0;
+        while (
+          kept < metadataLines.length &&
+          metadataLinesRows(
+            metadataLines.slice(0, kept + 1),
+            bodyWidth,
+            compact,
+          ) < bodyRows
+        )
+          kept += 1;
+        const shown = metadataLines.slice(0, kept);
+        const scrolled = metadataLines.slice(kept).map(metadataText);
+        return (
+          <>
+            <Box
+              marginTop={compact ? 0 : METADATA_MARGIN_ROWS}
+              flexDirection="column"
+            >
+              {shown.map((line, index) => (
+                <MetadataLineRow key={index} compact={compact} line={line} />
+              ))}
+            </Box>
+            <ScrollableModalText
+              hiddenNoun={script ? 'code row' : AGENT_PROPOSAL_HIDDEN_NOUN}
+              marginWhenSpacious={!compact}
+              rows={bodyRows - metadataLinesRows(shown, bodyWidth, compact)}
+              scrollHint={script ? 'scroll code' : 'scroll prompt'}
+              showScrollHints={!compact}
+              resetKey={text}
+              text={[...scrolled, text].join('\n')}
+              width={bodyWidth}
+            />
+          </>
+        );
+      }}
     </ConfirmCard>
   );
 }

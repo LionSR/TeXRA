@@ -55,27 +55,25 @@ function response(events: unknown[]): Response {
 describe('canonical Google Interactions protocol', () => {
   const fetchModel = vi.fn<typeof fetch>();
   const configuredModel = () =>
-    Effect.runSync(
-      googleInteractionsModel(
-        {
-          protocol: 'google-interactions',
-          requestedModel: 'gemini-test',
-          deployment: {
-            endpoint: 'https://synthetic.invalid',
-            credentialScope: 'test-account',
-          },
-          defaults: {
-            maxOutputTokens: 2048,
-            store: true,
-            thinkingLevel: 'high',
-          },
+    googleInteractionsModel(
+      {
+        protocol: 'google-interactions',
+        requestedModel: 'gemini-test',
+        deployment: {
+          endpoint: 'https://synthetic.invalid',
+          credentialScope: 'test-account',
         },
-        { apiKey: 'synthetic-key', fetch: fetchModel },
-      ),
+        defaults: {
+          maxOutputTokens: 2048,
+          store: true,
+          thinkingLevel: 'high',
+        },
+      },
+      { apiKey: 'synthetic-key', fetch: fetchModel },
     );
   /** The Request the model sent on fetch call `index`. */
   const sentRequest = (index: number): Request => {
-    const [input] = fetchModel.mock.calls[index];
+    const input = fetchModel.mock.calls[index]?.[0];
     if (!(input instanceof Request)) {
       throw new Error(`fetch call ${index} was not sent a Request`);
     }
@@ -125,6 +123,8 @@ describe('canonical Google Interactions protocol', () => {
             id: 'int_1',
             status: 'queued',
             model: 'gemini-returned',
+            // Unusable interim counts must not lose the running job.
+            usage: { total_input_tokens: -1 },
           }),
         );
         expect(yield* background.submit(turn)).toEqual({
@@ -210,7 +210,7 @@ describe('canonical Google Interactions protocol', () => {
             usage: {
               total_input_tokens: 12,
               total_output_tokens: 8,
-              total_tokens: 20,
+              total_tokens: 27,
               total_cached_tokens: 3,
               total_thought_tokens: 2,
               total_tool_use_tokens: 5,
@@ -231,12 +231,12 @@ describe('canonical Google Interactions protocol', () => {
         assert(completed?.kind === 'completed');
         expect(completed.result).toMatchObject({
           providerResponseId: 'int_1',
-          returnedModel: 'gemini-3.8-flash',
           finishReason: 'tool-calls',
           usage: {
             inputTokens: 12,
-            outputTokens: 8,
-            totalTokens: 20,
+            // Google states its 2 thought tokens beside its 8 output tokens.
+            outputTokens: 10,
+            totalTokens: 27,
             cachedInputTokens: 3,
             cacheWriteTokens: null,
             reasoningTokens: 2,
@@ -348,22 +348,21 @@ describe('canonical Google Interactions protocol', () => {
   // Failure mode: a stream that stops at Google's per-request decode limit
   // needs another billed request with its continuation token; the turn
   // fails without a resend, since an unchanged resend stops there again.
-  it.effect('fails a turn stopped at the decode limit as not retryable', () =>
+  it.effect('distinguishes a decode limit from a retryable failure', () =>
     Effect.gen(function* () {
+      const interaction = {
+        id: 'int_1',
+        status: 'requires_continuation',
+        continuation_token: 'synthetic-token',
+        usage: { total_tokens: 12 },
+      };
       fetchModel.mockImplementationOnce(async () =>
         response([
           {
             event_type: 'interaction.created',
             interaction: { id: 'int_1', status: 'in_progress' },
           },
-          {
-            event_type: 'interaction.completed',
-            interaction: {
-              id: 'int_1',
-              status: 'requires_continuation',
-              continuation_token: 'synthetic-token',
-            },
-          },
+          { event_type: 'interaction.completed', interaction },
         ]),
       );
       const configured = configuredModel();
@@ -373,11 +372,79 @@ describe('canonical Google Interactions protocol', () => {
         completedTurn(configured.streamTurn(turn)),
       );
       expect(fetchModel).toHaveBeenCalledTimes(1);
-      expect(failure).toMatchObject({
+      const stopped = {
         kind: 'provider-rejection',
         retryable: false,
         message: expect.stringContaining('decode limit'),
+        usage: { totalTokens: 12 },
+      };
+      expect(failure).toMatchObject(stopped);
+      fetchModel.mockImplementationOnce(async () => Response.json(interaction));
+      const background = yield* configured.prepareTurn({
+        ...REQUEST,
+        mode: 'background',
       });
+      assert(configured.background && background.mode === 'background');
+      expect(
+        yield* Effect.flip(configured.background.submit(background)),
+      ).toMatchObject({
+        ...stopped,
+        operation: { providerResponseId: 'int_1' },
+      });
+      fetchModel.mockImplementationOnce(async () =>
+        Response.json({
+          id: 'int_2',
+          status: 'failed',
+          usage: { total_tokens: -1 },
+        }),
+      );
+      const rejected = yield* Effect.flip(
+        configured.background.submit(background),
+      );
+      expect(rejected.retryable).toBe(true);
+      expect(rejected.usage).toBeUndefined();
+    }),
+  );
+
+  // Failure mode: Google's `incomplete` is a completed interaction whose
+  // output stopped short (its `max_output_tokens`); failing it would resend
+  // a request that stops at the same limit, where the other protocols end
+  // such a turn with its output and a `length` finish.
+  it.effect('ends an incomplete interaction as a length finish', () =>
+    Effect.gen(function* () {
+      fetchModel.mockImplementationOnce(async () =>
+        response([
+          {
+            event_type: 'interaction.created',
+            interaction: { id: 'int_1', status: 'in_progress' },
+          },
+          {
+            event_type: 'step.start',
+            index: 0,
+            step: { type: 'model_output', content: [] },
+          },
+          {
+            event_type: 'step.delta',
+            index: 0,
+            delta: { type: 'text', text: 'cut sh' },
+          },
+          { event_type: 'step.stop', index: 0 },
+          {
+            event_type: 'interaction.completed',
+            interaction: { id: 'int_1', status: 'incomplete' },
+          },
+        ]),
+      );
+      const configured = configuredModel();
+      const turn = yield* configured.prepareTurn(REQUEST);
+      assert(turn.mode === 'foreground');
+      const result = yield* completedTurn(configured.streamTurn(turn));
+      expect(result).toMatchObject({
+        providerResponseId: 'int_1',
+        finishReason: 'length',
+        content: [{ kind: 'message' }],
+      });
+      expect(JSON.stringify(result.content)).toContain('cut sh');
     }),
   );
 
@@ -443,6 +510,49 @@ describe('canonical Google Interactions protocol', () => {
 
   // Failure mode: judging a cancellation refusal must not turn the
   // lifecycle's explicit non-retryable result into a retryable rejection.
+  // Google's gateway answers before the Interactions API does, with a list of
+  // one error. The SDK's decoded `error` drops it, so only the raw body says
+  // that the key was refused and why.
+  it.effect("reads the reply of Google's gateway, a list of one error", () =>
+    Effect.gen(function* () {
+      const message = 'API key not valid. Please pass a valid API key.';
+      fetchModel.mockImplementationOnce(async () =>
+        Response.json(
+          [
+            {
+              error: {
+                code: 400,
+                message,
+                status: 'INVALID_ARGUMENT',
+                details: [
+                  {
+                    '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+                    reason: 'API_KEY_INVALID',
+                    domain: 'googleapis.com',
+                  },
+                ],
+              },
+            },
+          ],
+          { status: 400 },
+        ),
+      );
+      const configured = judgedModel(configuredModel(), 'api-key');
+      const turn = yield* configured.prepareTurn(REQUEST);
+      assert(turn.mode === 'foreground');
+      const failure = yield* configured
+        .streamTurn(turn)
+        .pipe(Stream.runDrain, Effect.flip);
+
+      expect(failure).toMatchObject({
+        kind: 'authentication',
+        status: 400,
+        retryable: false,
+        message,
+      });
+    }),
+  );
+
   it.effect('keeps a completed cancellation target non-retryable', () =>
     Effect.gen(function* () {
       const configured = judgedModel(configuredModel(), 'api-key');

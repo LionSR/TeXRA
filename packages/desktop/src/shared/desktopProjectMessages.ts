@@ -12,7 +12,7 @@ export const DESKTOP_PROJECT_COMMANDS = Object.freeze({
   STARTUP: 'desktop:projects:startup',
   /** The renderer's first ask after it boots: which projects are open. */
   REQUEST_PROJECTS: 'desktop:projects:request',
-  OPEN_COORDINATOR: 'desktop:projects:openCoordinator',
+  OPEN_BOT: 'desktop:projects:openBot',
   SELECT_PROJECT: 'desktop:projects:select',
   CLOSE_PROJECT: 'desktop:projects:close',
   /** Reopen a folder from the recent list the last projects message sent. */
@@ -61,6 +61,4 @@ export const DesktopSelectProjectMessageSchema = Schema.Struct({
 export const DesktopCloseProjectMessageSchema = Schema.Struct({
   command: Schema.Literal(DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT),
   key: Schema.String,
-  /** Dirtiness belongs to the addressed project's editor, including when hidden. */
-  hasUnsavedChanges: Schema.Boolean,
 });

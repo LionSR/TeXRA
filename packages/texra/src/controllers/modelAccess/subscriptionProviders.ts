@@ -9,9 +9,10 @@
  * package never reads; {@link subscriptionAuthStatus} joins the same two
  * facts for the settings views.
  */
-import { Effect, Schema } from 'effect';
+import { Deferred, Effect, Schema } from 'effect';
 
 import {
+  type LoopbackSignInFailed,
   LoopbackTransportUnavailableError,
   SubscriptionAccounts,
   type SubscriptionAccountStatus,
@@ -21,9 +22,10 @@ import {
   type SubscriptionSession,
   type SubscriptionSessionStatus,
 } from '@texra-ai/llm/node';
-import { SubscriptionPreference } from '@texra-ai/worldline/host';
 import {
   Cancelled,
+  formatError,
+  PLAN_SETTINGS,
   SUBSCRIPTION_ROUTES,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
@@ -41,10 +43,14 @@ import {
 } from '@ui/copy/accountAuth';
 import {
   emitAppSignal,
+  Settings,
   type AppSignals,
-  type SettingsStores,
-  ConfigWriteFailed,
+  type ConfigProvider,
+  type ConfigWriteFailed,
+  withLogChannel,
 } from '@texra-ai/worldline/plugins';
+
+const CHANNEL = 'subscriptionProviders';
 
 /**
  * A provider's id, spelled once: the wire vocabulary in
@@ -61,9 +67,12 @@ export interface SubscriptionSignInPresenter {
   /**
    * Show the one-time code and where to enter it. Runs once, on a child fiber
    * beside the poll loop: the flow does not wait for it and interrupts it when
-   * the sign-in ends. A host reports its own failure, so the channel is empty.
+   * the sign-in ends. A code that could not be shown ends the sign-in, which
+   * nobody could approve.
    */
-  presentDeviceCode(prompt: SubscriptionDeviceCodePrompt): Effect.Effect<void>;
+  presentDeviceCode(
+    prompt: SubscriptionDeviceCodePrompt,
+  ): Effect.Effect<void, Error>;
   /**
    * Show (and normally open) the loopback consent URL. The program runs to
    * completion before the callback wait begins, so a host may block on a
@@ -81,24 +90,48 @@ export const verificationTarget = (
 ): string => prompt.verificationUrlComplete ?? prompt.verificationUrl;
 
 /**
- * The text of a windowed host's device-code prompt. The code is copied with
- * `copy` before the prompt shows, since the prompt closes on any button; a
- * failed copy is logged and the steps then do not call the code copied.
+ * A windowed host's device-code prompt. The code is copied before the prompt
+ * shows, since the prompt closes on any button; a failed copy is logged and
+ * the steps then do not call the code copied. A page that does not open
+ * brings the prompt back, as the code still works in any browser.
  */
-export const deviceCodeDetail = Effect.fn('deviceCodeDetail')(function* (
-  copy: (text: string) => Effect.Effect<void, HostFailed>,
+export const showDeviceCode = Effect.fn('showDeviceCode')(function* (
   displayName: string,
   prompt: SubscriptionDeviceCodePrompt,
+  host: {
+    copy(text: string): Effect.Effect<void, HostFailed>;
+    /** Show the steps under `heading`, null the first time; whether the
+     *  person asks to open the page. */
+    ask(
+      heading: string | null,
+      steps: string,
+    ): Effect.Effect<boolean, HostFailed>;
+    open(url: string): Effect.Effect<void, HostFailed>;
+  },
 ) {
-  const copied = yield* copy(prompt.userCode).pipe(
+  const copied = yield* host.copy(prompt.userCode).pipe(
     Effect.as(true),
     Effect.catch((error) =>
       Effect.logWarning(
         SIGN_IN_PROMPT.codeCopyFailed(displayName, error.message),
-      ).pipe(Effect.as(false)),
+      ).pipe(withLogChannel(CHANNEL), Effect.as(false)),
     ),
   );
-  return SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
+  const steps = SIGN_IN_PROMPT.deviceCodeSteps(displayName, prompt, copied);
+  let heading: string | null = null;
+  while (yield* host.ask(heading, steps)) {
+    const opened = yield* host.open(verificationTarget(prompt)).pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.logWarning(error.message).pipe(
+          withLogChannel(CHANNEL),
+          Effect.as(false),
+        ),
+      ),
+    );
+    if (opened) return;
+    heading = SIGN_IN_PROMPT.pageNotOpened;
+  }
 });
 
 /** One account of a subscription, host-neutral. */
@@ -110,7 +143,7 @@ export interface SubscriptionAccount extends SubscriptionAccountStatus {
 interface SubscriptionSignInOptions {
   readonly present: SubscriptionSignInPresenter;
   /** Where the sign-in turns on the provider's subscription preference. */
-  readonly stores: SettingsStores;
+  readonly config: ConfigProvider;
   /** A stored account (its key) to sign in to again; absent: add one. */
   readonly account?: string | undefined;
 }
@@ -132,42 +165,42 @@ export interface SubscriptionProvider {
     options: SubscriptionSignInOptions,
   ): Effect.Effect<
     SubscriptionAccount,
-    Error,
+    | SubscriptionFailure
+    | LoopbackTransportUnavailableError
+    | LoopbackSignInFailed
+    | Cancelled
+    | SubscriptionSignInFailed,
     HttpClient.HttpClient | SubscriptionAccounts | AppSignals
   >;
   /**
    * The sign-out program, the mirror of `signIn`: `account` signed out (it
    * stays listed, to sign in to again), and when no other account of the
    * provider is signed in to take over, no account in use, so its models
-   * stop routing to the plan; `modelAccessChanged` is announced however
-   * the sign-out ends. A host runs it at its own edge; a failure is the
-   * provider's own auth error or the secret store's rejection.
+   * stop routing to the plan. A host runs it at its own edge; a failure is
+   * the provider's own auth error or the secret store's rejection. The
+   * account records announce their own change (`Secrets.announcing`), here
+   * and below.
    */
   signOut(
     account: string,
   ): Effect.Effect<
     SubscriptionSignOutResult,
     SubscriptionFailure,
-    SubscriptionAccounts | HttpClient.HttpClient | AppSignals
+    SubscriptionAccounts | HttpClient.HttpClient
   >;
   /** Make `account` the active one, which the next run of the provider's
-   *  models bills, and announce `modelAccessChanged`. A run already going
-   *  keeps the account it started with. */
+   *  models bills. A run already going keeps the account it started with. */
   switchTo(
     account: string,
   ): Effect.Effect<
     SubscriptionAccount,
     SubscriptionFailure,
-    SubscriptionAccounts | AppSignals
+    SubscriptionAccounts
   >;
-  /** Forget a signed-out `account`, and announce `modelAccessChanged`. */
+  /** Forget a signed-out `account`. */
   remove(
     account: string,
-  ): Effect.Effect<
-    void,
-    SubscriptionFailure,
-    SubscriptionAccounts | AppSignals
-  >;
+  ): Effect.Effect<void, SubscriptionFailure, SubscriptionAccounts>;
   /**
    * The accounts and the active one. A store that cannot be read fails
    * rather than reading as signed out.
@@ -184,9 +217,9 @@ export interface SubscriptionProvider {
    * edge and owns the failure.
    */
   setPreferSubscription(
-    stores: SettingsStores,
+    config: ConfigProvider,
     enabled: boolean,
-  ): Effect.Effect<void, ConfigWriteFailed | Error, AppSignals>;
+  ): Effect.Effect<void, ConfigWriteFailed, AppSignals>;
 }
 
 /** What a sign-out reports: the account signed out and the one that took
@@ -200,7 +233,8 @@ interface SubscriptionSignOutResult {
 type AccountOf<Id extends SubscriptionProviderId> =
   SubscriptionAccounts['Service'][(typeof SUBSCRIPTION_ROUTES)[Id]];
 
-/** A sign-in that could not finish: no transport this machine can use, or
+/** A sign-in that could not finish: no transport this machine can use, a
+ *  code that could not be shown, or
  *  an account signed in whose subscription could not be turned on. The
  *  message is the user-facing text. */
 class SubscriptionSignInFailed extends Schema.TaggedError<SubscriptionSignInFailed>()(
@@ -216,6 +250,7 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
   id: Id,
 ): SubscriptionProvider {
   const { label } = SUBSCRIPTION_AUTH_COPY[id];
+  const preference = PLAN_SETTINGS[SUBSCRIPTION_ROUTES[id]];
   const account: Effect.Effect<
     AccountOf<Id>,
     never,
@@ -225,10 +260,12 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     (accounts) => accounts[SUBSCRIPTION_ROUTES[id]],
   );
   /** Write the preference and say model access changed, so every launcher
-   *  and status bar that shows a route reads it again. */
-  const setPreference = (stores: SettingsStores, enabled: boolean) =>
-    SubscriptionPreference.set(id, stores, enabled).pipe(
+   *  and status bar that shows a route reads it again, even when the
+   *  settings view that asked closes during the write. */
+  const setPreference = (config: ConfigProvider, enabled: boolean) =>
+    Settings.set(config, preference, enabled).pipe(
       Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
+      Effect.uninterruptible,
     );
 
   /** `status` with its label. */
@@ -245,33 +282,44 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     // Read as any provider's session: only the names are reported.
     const subscription: SubscriptionCoordinator<SubscriptionSession> =
       yield* account;
-    const { signInWithDeviceCode } = subscription;
-    const session =
-      signInWithDeviceCode !== undefined
-        ? yield* signInWithDeviceCode(
-            (prompt) =>
-              // Show the code alongside the poll. Cancelling the flow closes it.
-              Effect.asVoid(
-                Effect.forkChild(options.present.presentDeviceCode(prompt)),
-              ),
-            options.account,
-          )
-        : yield* subscription.signInWithBrowser(
-            (url) =>
-              options.present.presentSignInUrl(url).pipe(
-                Effect.catchTag('HostFailed', (failure) =>
-                  Effect.fail(
-                    new LoopbackTransportUnavailableError({
-                      message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
-                    }),
-                  ),
+    const { present } = options;
+    const notShown = yield* Deferred.make<never, SubscriptionSignInFailed>();
+    const session = yield* subscription
+      .signIn(
+        {
+          // Show the code alongside the poll. Cancelling the flow closes it.
+          device: (prompt) =>
+            present.presentDeviceCode(prompt).pipe(
+              Effect.catch((cause) =>
+                Deferred.fail(
+                  notShown,
+                  new SubscriptionSignInFailed({
+                    message: formatError(
+                      SIGN_IN_PROMPT.presentFailed(label),
+                      cause,
+                    ),
+                    cause,
+                  }),
                 ),
               ),
-            options.account,
-          );
-    // The session is stored by now, so the change is announced whether
-    // or not the preference write follows it, as the sign-out's is.
-    yield* SubscriptionPreference.set(id, options.stores, true).pipe(
+              Effect.forkChild,
+              Effect.asVoid,
+            ),
+          browser: (url) =>
+            present.presentSignInUrl(url).pipe(
+              Effect.catchTag('HostFailed', (failure) =>
+                Effect.fail(
+                  new LoopbackTransportUnavailableError({
+                    message: `Could not open a browser for ${label} sign-in (${failure.member} failed).`,
+                  }),
+                ),
+              ),
+            ),
+        },
+        options.account,
+      )
+      .pipe(Effect.raceFirst(Deferred.await(notShown)));
+    yield* setPreference(options.config, true).pipe(
       Effect.mapError(
         (cause) =>
           new SubscriptionSignInFailed({
@@ -279,7 +327,6 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
             cause,
           }),
       ),
-      Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
     );
     return labelled({
       key: session.account,
@@ -312,48 +359,36 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     id,
     setPreferSubscription: setPreference,
     signIn,
-    signOut: (key: string) =>
-      signOut(key).pipe(
-        // The local tokens are dropped even when ending the session at the
-        // provider fails, so the change is announced however it ends.
-        Effect.ensuring(emitAppSignal('modelAccessChanged', undefined)),
-      ),
+    signOut,
     switchTo: (key: string) =>
       Effect.gen(function* () {
         const coordinator = yield* account;
         yield* coordinator.switchTo(key);
-        yield* emitAppSignal('modelAccessChanged', undefined);
         const { active } = yield* coordinator.getStatus();
         return labelled(active ?? { key, signedIn: true });
       }),
     remove: (key: string) =>
-      Effect.flatMap(account, (coordinator) => coordinator.remove(key)).pipe(
-        Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
-      ),
+      Effect.flatMap(account, (coordinator) => coordinator.remove(key)),
     getStatus: () =>
       Effect.flatMap(account, (coordinator) => coordinator.getStatus()),
   });
 }
 
-/**
- * "Sign in with ChatGPT": Codex-eligible models then run on the user's
- * ChatGPT plan instead of an OpenAI API key, through OpenAI's token sharing.
- * The sign-in is browser-only: OpenAI's flow has no device code.
- */
-const CHATGPT_PROVIDER = defineSubscriptionProvider('chatgpt');
-
-/**
- * Experimental "Sign in with Grok": xAI models then run on the user's
- * SuperGrok / xAI account OAuth token instead of an xAI API key.
- */
-const GROK_PROVIDER = defineSubscriptionProvider('grok');
-
 /** Canonical catalog of OAuth subscription providers, shared by every host. */
 const SUBSCRIPTION_PROVIDERS: Readonly<
   Record<SubscriptionProviderId, SubscriptionProvider>
 > = Object.freeze({
-  chatgpt: CHATGPT_PROVIDER,
-  grok: GROK_PROVIDER,
+  /**
+   * "Sign in with ChatGPT": Codex-eligible models then run on the user's
+   * ChatGPT plan instead of an OpenAI API key, through OpenAI's token sharing.
+   * The sign-in is browser-only: OpenAI's flow has no device code.
+   */
+  chatgpt: defineSubscriptionProvider('chatgpt'),
+  /**
+   * Experimental "Sign in with Grok": xAI models then run on the user's
+   * SuperGrok / xAI account OAuth token instead of an xAI API key.
+   */
+  grok: defineSubscriptionProvider('grok'),
 });
 
 /** Resolve a provider row by id. */
@@ -422,13 +457,13 @@ export function announceSignIn<E, R, R2>(
 /**
  * The subscription sign-in status as every host reports it: the accounts,
  * the active one, and the current routing preference. One composer, so the settings
- * views post, and `texra auth <provider> status` prints, the identical
+ * views post, and `texra auth status` prints, the identical
  * payload (the wire shape is validated by `SubscriptionAuthStatusSchema` at
  * each view's boundary).
  */
 export function subscriptionAuthStatus(
   providerId: SubscriptionProviderId,
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.Effect<
   SubscriptionAuthStatus,
   SubscriptionFailure,
@@ -438,7 +473,10 @@ export function subscriptionAuthStatus(
   return Effect.map(provider.getStatus(), (status) => ({
     accounts: status.accounts,
     ...(status.active && { active: status.active }),
-    preferSubscription: SubscriptionPreference.get(providerId, stores),
+    preferSubscription: Settings.get(
+      config,
+      PLAN_SETTINGS[SUBSCRIPTION_ROUTES[providerId]],
+    ),
   }));
 }
 
@@ -449,7 +487,7 @@ export function subscriptionAuthStatus(
  * set without a status here fails to compile.
  */
 export function subscriptionAuthStatuses(
-  stores: SettingsStores,
+  config: ConfigProvider,
 ): Effect.Effect<
   Readonly<Record<SubscriptionProviderId, SubscriptionAuthStatus>>,
   SubscriptionFailure,
@@ -457,8 +495,8 @@ export function subscriptionAuthStatuses(
 > {
   return Effect.all(
     {
-      chatgpt: subscriptionAuthStatus('chatgpt', stores),
-      grok: subscriptionAuthStatus('grok', stores),
+      chatgpt: subscriptionAuthStatus('chatgpt', config),
+      grok: subscriptionAuthStatus('grok', config),
     },
     { concurrency: 'unbounded' },
   );

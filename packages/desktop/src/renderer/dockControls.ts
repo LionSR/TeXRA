@@ -29,9 +29,6 @@ const GROUP_OPEN_KINDS = [
   'logs',
 ] as const satisfies readonly BareWorkbenchKind[];
 
-/** Where a tab's menu moves it into a new group. */
-const TAB_MOVE_POSITIONS = ['left', 'right', 'top', 'bottom'] as const;
-
 interface DockActions {
   api(): DockviewApi;
   tab(id: string): WorkbenchTab | undefined;
@@ -99,9 +96,8 @@ export function dockGroupActions(
       renderActionMenu({
         trigger: {
           id: `dock-pane-actions-${group.id}`,
-          icon: 'plus',
+          icon: ACTION_ICON.more,
           label: 'Pane actions',
-          size: 'm',
         },
         items,
       }),
@@ -163,9 +159,6 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
             id: `dock-tab-close-${id}`,
             icon: ACTION_ICON.dismiss,
             label: `Close ${tab.title}`,
-            kind: 'ghost',
-            className: 'is-compact',
-            size: 's',
             onClick: () => actions.close(id),
           })}
         </span>
@@ -180,20 +173,24 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
       .groups.filter((group) => group !== panel?.group);
     const alone = panel?.group.panels.length === 1;
     const moveToNewGroup = (
-      position: (typeof TAB_MOVE_POSITIONS)[number],
+      position: 'left' | 'right' | 'top' | 'bottom',
       label: string,
     ) => ({
       label,
-      disabled: alone,
       activate: () => {
         if (panel) panel.api.moveTo({ group: panel.group, position });
       },
     });
     const menu = actionMenu([
-      moveToNewGroup('right', 'Move right'),
-      moveToNewGroup('bottom', 'Move down'),
-      moveToNewGroup('left', 'Move left'),
-      moveToNewGroup('top', 'Move up'),
+      // The only tab of its pane has nothing to split away from.
+      ...(alone
+        ? []
+        : [
+            moveToNewGroup('right', 'Move right'),
+            moveToNewGroup('bottom', 'Move down'),
+            moveToNewGroup('left', 'Move left'),
+            moveToNewGroup('top', 'Move up'),
+          ]),
       ...groups.map((group, index) => ({
         label: `Move to ${group.activePanel?.title ?? `empty pane ${index + 1}`}`,
         dividerBefore: index === 0,

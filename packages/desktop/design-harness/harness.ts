@@ -1,5 +1,5 @@
 // Design harness: renders the proposed shell layouts with the real TeXRA
-// components (run-tabs, run-header, follow-up-input) and Web Awesome
+// components (run-tabs, run-header, session-composer) and Web Awesome
 // controls on fixture data. Its screenshots (shoot.mjs) feed the design canvas.
 import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
@@ -26,7 +26,7 @@ import { html, render, type TemplateResult } from 'lit';
 import { desktopScenes } from './scenes/desktop';
 import { extensionScenes } from './scenes/extension';
 import { settingsScenes } from './scenes/settings';
-// ── scenes ──────────────────────────────────────────────────────────────
+import { siteScenes } from './scenes/site';
 
 // ── styles for the harness chrome (tokens only; components bring their own) ──
 const style = html`<style>
@@ -38,20 +38,6 @@ const style = html`<style>
     padding: 24px;
     display: grid;
     place-items: start;
-  }
-
-  .ok {
-    color: var(--wa-color-success-on-quiet, #1a7f37);
-  }
-  .err {
-    color: var(--wa-color-danger-on-quiet, #a4381e);
-  }
-  .warn {
-    color: var(--wa-color-warning-on-quiet, #bf8700);
-  }
-  .run {
-    color: var(--wa-color-success-on-quiet, #1a7f37);
-    font-size: 8px;
   }
 
   /* extension frame: VS Code Light Modern surface, system font */
@@ -67,7 +53,7 @@ const style = html`<style>
     font-family:
       -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
     font-size: 13px;
-    border: 1px solid var(--wa-color-surface-border);
+    border: 1px solid var(--color-border);
   }
   .h-vscode-strip {
     display: flex;
@@ -75,14 +61,14 @@ const style = html`<style>
     gap: 14px;
     height: 34px;
     padding: 0 12px;
-    border-bottom: 1px solid var(--wa-color-surface-border);
+    border-bottom: 1px solid var(--color-border);
     background: var(--wa-color-surface-lowered);
     color: var(--wa-color-text-quiet);
   }
   .h-vscode-strip .active {
     padding: 3px 8px;
     border-radius: 5px;
-    background: var(--wa-color-surface-border);
+    background: var(--color-border);
     color: var(--wa-color-text-normal);
   }
 
@@ -90,11 +76,6 @@ const style = html`<style>
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
-  }
-
-  follow-up-input {
-    display: block;
-    padding: 0 8px 8px;
   }
 
   /* desktop frame: the real shell classes from desktopShell.css */
@@ -106,10 +87,7 @@ const style = html`<style>
     overflow: hidden;
     background: var(--wa-color-surface-default);
     color: var(--wa-color-text-normal);
-    border: 1px solid var(--wa-color-surface-border);
-  }
-  .h-desktop .shell-sidebar-brand {
-    padding-left: 12px;
+    border: 1px solid var(--color-border);
   }
 
   .h-conv-col {
@@ -117,13 +95,6 @@ const style = html`<style>
     margin: 0 auto;
     overflow: hidden;
     padding: 12px 0 0;
-  }
-  .h-conv-col .h-transcript {
-    padding: 12px 0;
-  }
-  .h-conv-col .h-tool {
-    font-size: 13px;
-    min-height: 34px;
   }
 
   .h-dock {
@@ -135,20 +106,8 @@ const style = html`<style>
     gap: 8px;
   }
 
-  .h-dock follow-up-input {
-    padding: 0;
-  }
-
   .h-ext-wide {
     width: 1100px;
-  }
-
-  .h-wide-col .h-body {
-    flex: 1 1 auto;
-  }
-
-  .h-conv-col .h-phases {
-    padding: 6px 0 0;
   }
 </style>`;
 
@@ -156,12 +115,11 @@ const scenes: Record<string, () => TemplateResult> = {
   ...extensionScenes,
   ...desktopScenes,
   ...settingsScenes,
+  ...siteScenes,
 };
 // shoot.mjs reads the scene list from here.
 document.documentElement.dataset.scenes = Object.keys(scenes).join(',');
-const scene =
-  new URLSearchParams(location.search).get('scene') ?? 'ext-session';
-render(
-  html`${style}${(scenes[scene] ?? scenes['ext-session'])()}`,
-  document.getElementById('app')!,
-);
+const name = new URLSearchParams(location.search).get('scene') ?? 'ext-session';
+const scene = scenes[name];
+if (!scene) throw new Error(`No scene is named ${name}.`);
+render(html`${style}${scene()}`, document.getElementById('app')!);

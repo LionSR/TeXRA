@@ -1,6 +1,7 @@
 // Third-party imports
 import { css } from 'lit';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 /**
  * Base log entry styles for log lines, banners, and common elements.
@@ -14,8 +15,8 @@ export const logEntryStyles = css`
     width: 100%;
     padding-block: var(--message-gap);
     padding-inline: max(
-      var(--conversation-gutter, var(--wa-space-m)),
-      calc((100% - var(--conversation-width, 760px)) / 2)
+      var(--conversation-gutter),
+      calc((100% - var(--conversation-width)) / 2)
     );
     box-sizing: border-box;
     min-width: 0;
@@ -51,28 +52,10 @@ export const logEntryStyles = css`
     contain-intrinsic-size: auto 24px;
   }
 
-  .log-line--render-error {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-    padding: var(--wa-space-2xs) var(--wa-space-xs);
-    margin: var(--wa-space-2xs) 0;
-    background: var(--wa-color-warning-fill-quiet);
-    border: var(--border-thin) solid var(--wa-color-warning-border-quiet);
-    border-radius: var(--border-radius);
-    color: var(--color-warning);
-    font-style: italic;
-  }
-
   .log-reveal-row {
     display: flex;
     justify-content: center;
     margin: var(--wa-space-2xs) 0;
-  }
-
-  .render-error-icon {
-    font-style: normal;
-    flex-shrink: 0;
   }
 
   .log-entry-content {
@@ -89,7 +72,7 @@ export const logEntryStyles = css`
   }
 
   .memory-path .file-source {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-caption);
   }
 
   /* Web search result styles */
@@ -129,7 +112,7 @@ export const logEntryStyles = css`
   /* Per-level log icons. Font Awesome glyphs render in currentColor, so each
      level sets its own color to keep the severity readable at a glance. */
   .log-level-icon {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     vertical-align: -0.1em;
   }
 
@@ -171,7 +154,15 @@ export const logEntryStyles = css`
     contain-intrinsic-size: auto 40px;
   }
 
-  /* Base/content resets and the header's padding come from
+  /* An answer holds most of a long task's elements. Its meta line starts
+     left of the text, outside the box a contained element paints in. */
+  .assistant-message {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 200px;
+    overflow-clip-margin: var(--wa-space-2xs);
+  }
+
+  /* The content's reset and the header's padding come from
      commonViewStyles, which every consumer of this sheet loads first. Only
      the compact header height is specific to log banners. */
   wa-details.banner-details::part(header) {
@@ -181,8 +172,7 @@ export const logEntryStyles = css`
   .details-summary {
     gap: var(--wa-space-xs);
     min-width: 0;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
   }
 
   .details-summary > .icon {
@@ -200,14 +190,25 @@ export const logEntryStyles = css`
   }
 
   .banner-content--thinking {
-    padding: var(--wa-space-xs) var(--wa-space-s);
-    border-radius: var(--border-radius-medium);
-    background: color-mix(
-      in srgb,
-      var(--wa-color-neutral-fill-quiet) 72%,
-      transparent
-    );
+    border-inline-start: var(--border-thin) solid var(--color-border);
+    padding-inline-start: var(--wa-space-s);
     color: var(--color-text-secondary);
+  }
+
+  .banner-content--thinking p {
+    white-space: pre-line;
+  }
+
+  /* Keep the newest lines in view as the thought grows. One flex child
+     keeps reading and selection order intact, including when scrolling up. */
+  .live-thought {
+    display: flex;
+    flex-direction: column-reverse;
+    max-block-size: min(8lh, 30vh);
+    overflow-y: auto;
+  }
+  .live-thought > div {
+    flex: none;
   }
 
   /* Raw streamed text has no <p>/<br> tags to carry line breaks (unlike the
@@ -233,10 +234,6 @@ export const logEntryStyles = css`
     vertical-align: top;
   }
 
-  .banner-details:not([open]) .banner-content {
-    display: none;
-  }
-
   /* Terminal-style output: monospace font, tighter spacing, no log bullets.
      Applied to runs that proxy raw process output (e.g. bash child runs)
      so their stdout/stderr reads like a terminal instead of a logger. */
@@ -253,17 +250,16 @@ export const logEntryStyles = css`
 
   @container (max-width: 640px) {
     .log-container {
-      padding-inline: var(--conversation-gutter, var(--wa-space-xs));
+      padding-inline: var(--conversation-gutter);
     }
   }
 `;
 
 /**
- * Shared collapsing rules for the custom-element banner panels
- * (`<context-management>`, and `<latexdiff-results>` in the file list). These run inside the
- * component shadow root, so the class-scoped `.banner-details` rule in this
- * sheet cannot reach them; each panel loads this block alongside its own
- * `wa-details` margin.
+ * Collapsing rules for the `<context-management>` banner. It renders in its
+ * own shadow root, where the class-scoped `.banner-details` rule in this
+ * sheet cannot reach, so it loads this block alongside its own `wa-details`
+ * margin.
  */
 export const bannerDetailsWaDetailsStyles = css`
   wa-details {

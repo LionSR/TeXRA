@@ -15,6 +15,8 @@ import {
   type ToolDependencyStatus,
 } from '@texra-ai/worldline/schemas';
 
+type InstalledRow = Extract<PluginRow, { kind: 'installed' }>;
+
 const TOOL_DEPENDENCY_STATUS_FALLBACK_LABELS = {
   available: 'Ready',
   'not-found': 'Needs setup',
@@ -32,8 +34,6 @@ export function toolDependencyStatusLabel(
 
 /** The page's own copy. */
 export const PLUGINS_PAGE = Object.freeze({
-  description:
-    "Tools and agents from TeXRA's built-in plugins, installed Claude Code and Codex plugins, and your MCP servers.",
   add: 'Add plugin',
   recheck: 'Re-check',
   openMcpConfig: 'Open mcp.json',
@@ -74,12 +74,16 @@ export const PLUGINS_PAGE = Object.freeze({
   actionFailed: (action: string) => `Plugin ${action} failed`,
 });
 
+/** A built-in plugin's name in the Plugins view and shell commands.
+ * Installed plugin names cannot contain a colon. */
+export const texraPluginName = (id: string) => `texra:${id}`;
+
 /** The row's identity, unique across the three kinds: the page's repeat key
  *  and the TUI's select value. */
 export function pluginRowKey(row: PluginRow): string {
   switch (row.kind) {
     case 'texra':
-      return `texra:${row.item.id}`;
+      return texraPluginName(row.item.id);
     case 'installed':
       return `installed:${row.plugin.name}`;
     case 'mcp':
@@ -87,18 +91,34 @@ export function pluginRowKey(row: PluginRow): string {
   }
 }
 
-/** Whether the row's switch can be flipped: a TeXRA plugin with a switch,
- *  or an installed plugin TeXRA can read and run. An MCP server is listed
- *  only. */
-export function pluginRowSwitchable(row: PluginRow): boolean {
+/** What flipping the row's switch does, or null when it cannot be flipped.
+ *  An installed plugin that is on can always be switched off; switching one
+ *  on takes one TeXRA can read and run, and asks to trust it first. An MCP
+ *  server is listed only. */
+export function pluginRowToggle(row: PluginRow): 'enable' | 'disable' | null {
   switch (row.kind) {
     case 'texra':
-      return row.item.switch !== 'always-on';
+      if (row.item.switch === 'always-on') return null;
+      return row.item.switch === 'on' ? 'disable' : 'enable';
     case 'installed':
-      return !('problem' in row.plugin) && row.plugin.code.length === 0;
+      if (row.plugin.enabled) return 'disable';
+      return pluginRunnable(row.plugin) ? 'enable' : null;
     case 'mcp':
-      return false;
+      return null;
   }
+}
+
+/** Whether TeXRA can read the installed plugin and run what it holds. */
+function pluginRunnable(
+  plugin: InstalledRow['plugin'],
+): plugin is Exclude<InstalledRow['plugin'], { readonly problem: string }> {
+  return !('problem' in plugin) && plugin.code.length === 0;
+}
+
+/** Whether an installed plugin is on but not loaded, because it changed since
+ *  it was trusted: it waits for another review. */
+export function pluginNeedsReview(plugin: InstalledRow['plugin']): boolean {
+  return pluginRunnable(plugin) && plugin.enabled && !plugin.trusted;
 }
 
 /** A plugin's name with its version, when it states one: how every surface
@@ -122,15 +142,14 @@ export function pluginRowName(row: PluginRow): string {
   }
 }
 
-/** Where the row comes from, then what it adds: "TeXRA plugin · 6 tools". */
+/** What the row adds ("6 tools"), after where it comes from when that is
+ *  not TeXRA itself. */
 export function pluginRowSummary(row: PluginRow): string {
   switch (row.kind) {
     case 'texra':
-      return joinFacts([
-        'TeXRA plugin',
-        row.item.tools.length > 0 &&
-          formatResultCount(row.item.tools.length, 'tool'),
-      ]);
+      return row.item.tools.length > 0
+        ? formatResultCount(row.item.tools.length, 'tool')
+        : '';
     case 'installed': {
       const { plugin } = row;
       if ('problem' in plugin) return 'Claude Code or Codex plugin';
@@ -173,15 +192,16 @@ export function pluginRowState(row: PluginRow): string {
  */
 export function pluginRowTrust(row: PluginRow): string | null {
   // One that cannot be switched on has no trust question to answer.
-  if (row.kind !== 'installed' || 'problem' in row.plugin) return null;
+  if (row.kind !== 'installed' || !pluginRunnable(row.plugin)) return null;
   const { plugin } = row;
-  if (plugin.code.length > 0) return null;
   const revision =
-    plugin.commit === undefined ? plugin.version : shortPluginId(plugin.commit);
+    plugin.origin.kind === 'git'
+      ? shortPluginId(plugin.origin.commit)
+      : plugin.version;
   if (plugin.trusted) return revision ? `trusted at ${revision}` : 'trusted';
-  return plugin.enabled
+  return pluginNeedsReview(plugin)
     ? 'needs review after update before loading'
-    : 'not trusted yet — switch on to review';
+    : 'not trusted yet, switch on to review';
 }
 
 /**

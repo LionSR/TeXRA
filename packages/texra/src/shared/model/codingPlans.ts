@@ -8,8 +8,7 @@
  * this catalog's.
  */
 import {
-  GLM_CODING_PLAN_SETTING,
-  KIMI_CODE_PREFER_SETTING,
+  PLAN_SETTINGS,
   providerRegionSetting,
   type SettingRow,
 } from '@texra-ai/worldline/schemas';
@@ -26,13 +25,11 @@ import {
  *  (`providerDisplayName`, `providerKeyUrl`) are the credential's. */
 interface CodingPlanRow {
   readonly displayName: string;
-  /** The switch that routes the provider's models through the plan. */
-  readonly preference: SettingRow<boolean>;
   readonly modelFamily: string;
 }
 
 /** A catalog row with the facts the route already holds: the route itself,
- *  the provider whose key pays for it, and whether that key is the plan's
+ *  the provider whose key pays for it, its switch, and whether that key is the plan's
  *  own (`exclusiveCredential`: its provider is no backend, so no per-token
  *  route takes the key) or also the provider's API key. */
 function codingPlan<R extends KeyPlanRoute, const T extends CodingPlanRow>(
@@ -40,10 +37,13 @@ function codingPlan<R extends KeyPlanRoute, const T extends CodingPlanRow>(
   row: T,
 ) {
   const apiProvider = PLAN_ROUTES[usageRoute].provider;
+  /** The switch that routes the provider's models through the plan. */
+  const preference: SettingRow<boolean> = PLAN_SETTINGS[usageRoute];
   return Object.freeze({
     ...row,
     usageRoute,
     apiProvider,
+    preference,
     exclusiveCredential: !Object.hasOwn(BACKEND_PROTOCOLS, apiProvider),
   });
 }
@@ -53,12 +53,10 @@ function codingPlan<R extends KeyPlanRoute, const T extends CodingPlanRow>(
 const CODING_PLANS = Object.freeze({
   'kimi-code-subscription': codingPlan('kimi-code-subscription', {
     displayName: 'Kimi Code',
-    preference: KIMI_CODE_PREFER_SETTING,
     modelFamily: 'Kimi models',
   }),
   'glm-coding-plan-subscription': codingPlan('glm-coding-plan-subscription', {
     displayName: 'GLM Coding Plan',
-    preference: GLM_CODING_PLAN_SETTING,
     modelFamily: 'GLM models',
   }),
 } satisfies { readonly [R in KeyPlanRoute]: { readonly usageRoute: R } });

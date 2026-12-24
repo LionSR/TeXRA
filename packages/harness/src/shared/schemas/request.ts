@@ -12,11 +12,11 @@
  * opened it, and one decision answers it and lets that one waiting call go
  * on.
  *
- * The three declining cases are the three provenances a declined request can
+ * The two declining cases are the two provenances a declined request can
  * have, each carrying the fact that names it: `reject` is a person declining
- * (with optional feedback for the agent), `deny` is a policy or a headless
- * host with no person to ask (`reason`), and `cancel` is an automatic close
- * (the run ended, the session was disposed) with its `cause`.
+ * (with optional feedback for the agent), and `deny` is a policy or a
+ * headless host with no person to ask (`reason`). A request whose run stops
+ * or whose process exits is not declined: it goes with the call that asked.
  */
 import { Schema } from 'effect';
 
@@ -27,8 +27,8 @@ import {
 import {
   AgentProposalRequestSchema,
   BashRequestSchema,
-  PlanApprovalRequestSchema,
   PluginTrustRequestSchema,
+  ToolCallRequestSchema,
   ToolEditRequestSchema,
   UserQuestionAnswersSchema,
   UserQuestionRequestSchema,
@@ -37,8 +37,8 @@ import { RunIdSchema } from './identifiers';
 import type { RunAction } from './run';
 
 /** What a person changed in a proposal's launch form before approving it:
- *  its agent and model when they are not the proposal's, its instruction
- *  and file lists as the form holds them. */
+ *  its model when it is not the proposal's, its instruction and file lists
+ *  as the form holds them. */
 const ProposalEditSchema = Schema.Struct({
   kind: Schema.Literal('proposal'),
   model: Schema.optional(Schema.String),
@@ -47,8 +47,6 @@ const ProposalEditSchema = Schema.Struct({
   contextFiles: Schema.optional(Schema.Array(Schema.String)),
   mediaFiles: Schema.optional(Schema.Array(Schema.String)),
 });
-/** A proposal approval's changes ({@link ProposalEditSchema}). */
-export type ProposalEdit = typeof ProposalEditSchema.Type;
 
 /** What an approval changed in what it approves, named by the request kind
  *  it belongs to: a proposal's launch form, or a tool edit's proposed file
@@ -65,10 +63,6 @@ export const RequestDecisionSchema = Schema.Union([
     action: Schema.Literal('approve'),
     edit: Schema.optional(ApprovalEditSchema),
   }),
-  Schema.Struct({
-    action: Schema.Literal('approve_and_goal'),
-    autoApproveAll: Schema.optional(Schema.Literal(true)),
-  }),
   /** A user question's answers, keyed by question text. */
   Schema.Struct({
     action: Schema.Literal('submit'),
@@ -83,21 +77,17 @@ export const RequestDecisionSchema = Schema.Union([
     feedback: Schema.optional(Schema.String),
   }),
   Schema.Struct({ action: Schema.Literal('deny'), reason: Schema.String }),
-  Schema.Struct({
-    action: Schema.Literal('cancel'),
-    cause: Schema.optional(Schema.String),
-  }),
 ]);
 /** A person's or a host's answer to a request a run waits on. */
 export type RequestDecision = typeof RequestDecisionSchema.Type;
 
 /** The cases that decline a request, whatever the provenance. */
-export type RefusalDecision = Extract<
+export type DeclineDecision = Extract<
   RequestDecision,
-  { action: 'reject' | 'deny' | 'cancel' }
+  { action: 'reject' | 'deny' }
 >;
 
-/** What a pending request shows (diff, command, question), never host
+/** What a pending request shows (diff, command, call, question), never host
  *  handles. */
 const RequestPayloadSchema = Schema.Union([
   Schema.Struct({
@@ -106,16 +96,16 @@ const RequestPayloadSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('bash'), data: BashRequestSchema }),
   Schema.Struct({
+    kind: Schema.Literal('toolCall'),
+    data: ToolCallRequestSchema,
+  }),
+  Schema.Struct({
     kind: Schema.Literal('pluginTrust'),
     data: PluginTrustRequestSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal('proposal'),
     data: AgentProposalRequestSchema,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal('planApproval'),
-    data: PlanApprovalRequestSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal('userQuestion'),
@@ -130,24 +120,24 @@ export type RequestPayload = typeof RequestPayloadSchema.Type;
  * drifts fails to compile.
  */
 export type RequestKind = RequestPayload['kind'];
-/** The actions that answer a request, as against the three declines any
+/** The actions that answer a request, as against the two declines any
  *  request takes. */
 type AnswerAction = Exclude<
   RequestDecision['action'],
-  RefusalDecision['action']
+  DeclineDecision['action']
 >;
 
-/** The actions each kind takes besides the three declines. */
+/** The actions each kind takes besides the two declines. */
 const REQUEST_ANSWERS = {
   toolEdit: ['approve'],
   bash: ['approve'],
+  toolCall: ['approve'],
   pluginTrust: ['approve'],
   proposal: ['approve'],
-  planApproval: ['approve', 'approve_and_goal'],
   userQuestion: ['submit', 'skip'],
 } as const satisfies Record<RequestKind, readonly AnswerAction[]>;
 
-/** The decisions a request of kind `K` takes: its own actions and the three
+/** The decisions a request of kind `K` takes: its own actions and the two
  *  declines, an approval carrying only its own kind's edit. */
 export type DecisionOf<K extends RequestKind> =
   | Exclude<
@@ -165,7 +155,7 @@ export type DecisionOf<K extends RequestKind> =
           >;
         }
       : never)
-  | RefusalDecision;
+  | DeclineDecision;
 
 /**
  * Who answers a request: a person, or the run grant that answers it
@@ -190,22 +180,12 @@ export const PendingRequestSchema = Schema.Struct({
   answeredBy: AnsweredBySchema,
 });
 
-/** The grants that stand for each grant: its own, and the delegated-work
- *  grant, which stands for every one. */
-const STANDS_FOR: Readonly<
-  Record<ApprovalBypassKind, readonly ApprovalBypassKind[]>
-> = {
-  bash: ['bash', 'superYolo'],
-  toolEdit: ['toolEdit', 'superYolo'],
-  superYolo: ['superYolo'],
-};
-
-/** Whether a grant `held` answers a request `answeredBy` names: one that
- *  stands for its grant. None answers a person's. */
+/** Whether a grant `held` answers a request `answeredBy` names: that grant,
+ *  or `all`. None answers a person's. */
 export const grantAnswering = (
   held: (bypass: ApprovalBypassKind) => boolean,
   answeredBy: AnsweredBy,
-): boolean => answeredBy !== 'person' && STANDS_FOR[answeredBy].some(held);
+): boolean => answeredBy !== 'person' && (held(answeredBy) || held('all'));
 
 /** The run grant a request offers to turn on ("approve all in this
  *  task"): the one that answers it, none for a person's, and none while
@@ -213,7 +193,7 @@ export const grantAnswering = (
  *  there). The one reading every surface renders the offer from. */
 export const offeredGrant = (
   request: { readonly answeredBy: AnsweredBy },
-  run: { readonly actions: readonly RunAction[] } | null | undefined,
+  run: { readonly actions: readonly RunAction[] } | undefined,
 ): ApprovalBypassKind | null =>
   request.answeredBy === 'person' || run?.actions.includes('grant') !== true
     ? null
@@ -232,7 +212,6 @@ export function decisionFits<P extends { readonly kind: RequestKind }>(
   return (
     decision.action === 'reject' ||
     decision.action === 'deny' ||
-    decision.action === 'cancel' ||
     answers.includes(decision.action)
   );
 }
@@ -248,7 +227,7 @@ export function answerMismatch(
     readonly answeredBy: AnsweredBy;
   },
   decision: RequestDecision,
-  grant?: ApprovalBypassKind | null,
+  grant?: ApprovalBypassKind,
 ): string | null {
   const { action } = decision;
   const { payload, answeredBy } = request;
@@ -259,7 +238,7 @@ export function answerMismatch(
       ? `A ${kind} request's approval cannot carry a ${edit.kind} edit.`
       : `A ${kind} request is not answered with "${action}".`;
   if (
-    grant != null &&
+    grant !== undefined &&
     (action !== 'approve' ||
       !grantAnswering((held) => held === grant, answeredBy))
   )

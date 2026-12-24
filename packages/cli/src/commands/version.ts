@@ -15,7 +15,7 @@ export const versionCommand = Command.make('version', {}, () =>
     const { version } = context;
     yield* emitCliResult({
       json: { version },
-      ndjson: { kind: 'version', version },
+      ndjson: [{ kind: 'version', version }],
       text: version,
     }).pipe(provideCliInvocation(context));
   }),

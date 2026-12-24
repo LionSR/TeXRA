@@ -11,14 +11,25 @@ import {
   Exit,
   FileSystem,
   Path,
-  Queue,
+  PubSub,
   Scope,
   Stream,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import { HttpClient } from 'effect/http';
 
-import type { ProcessServices } from '@texra-ai/worldline/host';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import {
+  ToolAvailability,
+  type ProcessServices,
+} from '@texra-ai/worldline/host';
+import {
+  AppState,
+  ToolCatalog,
+  ToolRegistry,
+  withLogChannel,
+  GlobalValues,
+  Secrets,
+} from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer';
 import { openGuiWindow } from '@texra/controllers/session/openGuiWindow';
@@ -29,12 +40,11 @@ import type {
 } from '@texra/controllers/session/SessionBridge';
 import {
   DESKTOP_WORKSPACE_COMMANDS,
-  DesktopWorkspaceInboundMessageSchema,
+  type DesktopWorkspaceInboundMessage,
   type DesktopWorkspaceReply,
 } from '../shared/desktopWorkspaceMessages.js';
 import { createDesktopHostRequests } from './desktopHostRequests.js';
 import { createDesktopPtyHost } from './desktopPtyHost.js';
-import { parsedRoute, type DesktopCommandRoute } from './desktopIpcTypes.js';
 import type { DesktopSettingsIpc } from './desktopSettingsIpc.js';
 import type {
   DesktopProject,
@@ -43,7 +53,6 @@ import type {
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 
 interface ProjectBinding {
-  readonly runSetup: Effect.Effect<void, never, ProcessServices>;
   readonly bridge: SessionBridge;
   /** This window's port on the project's bridge. */
   readonly port: AttachedPort;
@@ -65,18 +74,19 @@ export interface ProjectBindings {
   readonly releaseAll: Effect.Effect<void>;
   /** Answer a project's workspace message (its terminals).
    *  A closed project's request is dropped, not routed to a stranger. */
-  readonly workspaceRoute: DesktopCommandRoute;
+  workspaceRequest(
+    message: DesktopWorkspaceInboundMessage,
+  ): Effect.Effect<void, Error, ProcessServices>;
 }
 
 interface ProjectBindingsOptions {
-  readonly runSetup: Effect.Effect<void, Error, ProcessServices>;
   readonly host: DesktopWindowHost;
   readonly projects: DesktopProjectRegistry;
   /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
-  /** The window's settings surface, built after these bindings and absent
-   *  while the window switches projects. */
-  readonly settings: () => DesktopSettingsIpc | undefined;
+  /** The window's settings surface, built after these bindings and again
+   *  when the window switches projects. */
+  readonly settings: Effect.Effect<DesktopSettingsIpc>;
 }
 
 export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
@@ -110,26 +120,13 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         post,
         onError: host.reportTerminalError,
       });
-      // A reconnect starts a new subscription. Tell it the current focus,
-      // never a focus the project had before the connection was lost.
       const now = () =>
         projects.state.active === project && host.window.isFocused();
-      let target: Queue.Enqueue<void> | undefined;
+      // Each focus the window gains while this project is shown.
+      const gained = yield* PubSub.unbounded<void>();
       const focus = () => {
-        if (target) Queue.offerUnsafe(target, undefined);
+        PubSub.publishUnsafe(gained, undefined);
       };
-      const gained = Stream.callback<void>((queue) =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            target = queue;
-            if (now()) focus();
-          }),
-          () =>
-            Effect.sync(() => {
-              if (target === queue) target = undefined;
-            }),
-        ),
-      );
       const gui = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
@@ -140,20 +137,28 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         workspaceRootsChanged: Stream.never,
         filesChanged: Stream.never,
         toolEdits: host.toolEditPreviewIn(project.roots),
-        focus: { now, gained },
+        focus: { now, gained: Stream.fromPubSub(gained) },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
-          // A tool callback needs the process file services, never this binding's scope.
+          // Bot callbacks outlive an individual settings view; worker replies
+          // outlive a turn but never their window binding.
+          scope: owner,
           services: Context.pick(
+            GlobalValues,
+            Secrets,
+            HttpClient.HttpClient,
             FileSystem.FileSystem,
             Path.Path,
             ChildProcessSpawner,
+            AppState,
+            ToolCatalog,
+            ToolRegistry,
+            ToolAvailability,
           )(yield* Effect.context<ProcessServices>()),
           window: host,
           project,
           projects,
           settings: options.settings,
-          runSetup: options.runSetup,
         }),
       });
       const { bridge, snapshot } = gui;
@@ -181,7 +186,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         bridge,
         port,
         terminals,
-        runSetup: gui.runSetup,
         focus,
       };
     });
@@ -216,18 +220,11 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       bind,
       release,
       releaseAll,
-      workspaceRoute: parsedRoute(
-        DesktopWorkspaceInboundMessageSchema,
-        (message) => {
-          const binding = bindings.get(message.session);
-          if (!binding) {
-            return Effect.logWarning(
-              `Dropped a workspace request for closed project ${message.session}`,
-            ).pipe(withLogChannel('desktop'));
-          }
-          return binding.terminals.handle(message);
-        },
-      ),
+      workspaceRequest: (message) =>
+        bindings.get(message.session)?.terminals.handle(message) ??
+        Effect.logWarning(
+          `Dropped a workspace request for closed project ${message.session}`,
+        ).pipe(withLogChannel('desktop')),
     };
   },
 );

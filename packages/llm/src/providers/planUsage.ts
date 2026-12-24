@@ -35,27 +35,7 @@ import {
   KIMI_CODE_BASE_URL,
   type RegionalBaseUrl,
 } from './providerPlugins.js';
-
-/** One quota window of a plan, as a share of its limit. */
-export interface PlanUsageWindow {
-  /** The provider's own name for the window (`five_hour`, `weekly`). */
-  readonly name: string;
-  /** The model the window limits, when the plan meters one model on its
-   *  own; absent for a window of the whole plan. */
-  readonly model?: string;
-  readonly percentUsed: number;
-  /** When the window resets, in epoch milliseconds. */
-  readonly resetAt?: number;
-  /** How long the window is, in minutes, when the provider says. */
-  readonly windowMinutes?: number;
-}
-
-/** A plan's reported usage. No window means the body named none it reads. */
-export interface PlanUsage {
-  /** The plan's tier as the provider names it, when the body says. */
-  readonly planName?: string;
-  readonly windows: readonly PlanUsageWindow[];
-}
+import type { PlanUsage, PlanUsageWindow } from './planUsageSchema.js';
 
 /**
  * How each plan states its quota: asked at its endpoint with its key, read
@@ -329,7 +309,9 @@ function chatgptReplyUsage(
       name,
       { used: numberField(fields, 'used') },
       timestampField(fields, 'resetAt') ??
-        (after === undefined ? undefined : receivedAt + after * 1000),
+        (after === undefined
+          ? undefined
+          : receivedAt + Math.round(after * 1000)),
       numberField(fields, 'minutes'),
     );
     return window === undefined ? [] : [window];
@@ -508,7 +490,7 @@ function parseKimiCodeUsage(body: unknown): PlanUsage {
   };
   const limits = data?.limits;
 
-  if (Array.isArray(limits)) {
+  if (Arr.isArray(limits)) {
     for (const [index, item] of limits.entries()) {
       const rawName = stringField(asObject(item), 'name', 'type', 'quota_type');
       add(rawName ?? (index === 0 ? 'five_hour' : `limit_${index + 1}`), item);
@@ -520,11 +502,6 @@ function parseKimiCodeUsage(body: unknown): PlanUsage {
   }
 
   add('weekly_limit', data?.usage);
-
-  // Older responses named the two quota records directly and reported USD
-  // usage rather than limit/remaining counts.
-  add('five_hour', data?.quota_5_hour);
-  add('seven_day', data?.quota_7_day);
 
   return {
     planName: stringField(data, 'plan', 'plan_name', 'account_status'),
@@ -576,85 +553,11 @@ function classifyGlmLimits(values: readonly unknown[]): {
   return { fiveHour, weekly };
 }
 
-/** A window's key in a reply's windows: one per model and name, so a
- *  model's window never replaces the plan's of the same name. */
-const windowKey = ({ name, model }: PlanUsageWindow): string =>
-  model === undefined ? name : `${model}:${name}`;
-
-function addRemainingWindows(
-  windows: Map<string, PlanUsageWindow>,
-  value: unknown,
-  model?: string,
-): void {
-  const object = asObject(value);
-  if (!object) return;
-  const add = (window: PlanUsageWindow | undefined) => {
-    if (window === undefined) return;
-    const scoped = model === undefined ? window : { ...window, model };
-    windows.set(windowKey(scoped), scoped);
-  };
-  add(
-    usageWindow(
-      'five_hour',
-      {
-        remaining: numberField(
-          object,
-          'current_interval_remaining_percent',
-          'currentIntervalRemainingPercent',
-        ),
-      },
-      timestampField(
-        object,
-        'current_interval_end_time',
-        'currentIntervalEndTime',
-        'interval_end_time',
-      ),
-    ),
-  );
-  add(
-    usageWindow(
-      'weekly',
-      {
-        remaining: numberField(
-          object,
-          'current_weekly_remaining_percent',
-          'currentWeeklyRemainingPercent',
-        ),
-      },
-      timestampField(
-        object,
-        'weekly_end_time',
-        'weeklyEndTime',
-        'current_weekly_end_time',
-      ),
-    ),
-  );
-
-  const modelRemains = object.model_remains ?? object.modelRemains;
-  if (Array.isArray(modelRemains)) {
-    for (const modelRemain of modelRemains) {
-      // An entry that names no model still limits one model, not the plan.
-      const modelName = stringField(
-        asObject(modelRemain),
-        'model_name',
-        'modelName',
-      );
-      addRemainingWindows(windows, modelRemain, modelName ?? 'model');
-    }
-  } else {
-    for (const [modelName, remains] of Object.entries(
-      asObject(modelRemains) ?? {},
-    )) {
-      addRemainingWindows(windows, remains, modelName);
-    }
-  }
-}
-
 function parseGlmCodingPlanUsage(body: unknown): PlanUsage {
   const root = asObject(body);
   if (root?.success === false) return { windows: [] };
   const data = asObject(root?.data) ?? root;
-  const windows = new Map<string, PlanUsageWindow>();
+  const windows: PlanUsageWindow[] = [];
   const classified = classifyGlmLimits(
     Array.isArray(data?.limits) ? data.limits : [],
   );
@@ -672,13 +575,11 @@ function parseGlmCodingPlanUsage(body: unknown): PlanUsage {
       },
       entry.resetAt,
     );
-    if (window) windows.set(name, window);
+    if (window) windows.push(window);
   }
-
-  addRemainingWindows(windows, data);
 
   return {
     planName: stringField(data, 'level', 'plan', 'plan_name'),
-    windows: [...windows.values()],
+    windows,
   };
 }

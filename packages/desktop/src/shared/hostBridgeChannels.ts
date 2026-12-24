@@ -1,4 +1,4 @@
-/** The `desktop:*` and settings-view commands: renderer to main, and back. */
+/** The `desktop:*` commands: renderer to main, and back. */
 export const ELECTRON_WEBVIEW_MESSAGE_CHANNEL = 'texra:webview-message';
 export const ELECTRON_WEBVIEW_PUSH_CHANNEL = 'texra:webview-push';
 
@@ -8,17 +8,26 @@ export const ELECTRON_WEBVIEW_PUSH_CHANNEL = 'texra:webview-push';
 export const ELECTRON_SESSION_MESSAGE_CHANNEL = 'texra:session-message';
 export const ELECTRON_SESSION_PUSH_CHANNEL = 'texra:session-push';
 
+/** The renderer's argument that carries the content policy's script nonce
+ *  from main to the preload. */
+export const SCRIPT_NONCE_ARGUMENT = '--texra-script-nonce=';
+
 /** Global key where the preload exposes the session channel to the renderer. */
 export const SESSION_WIRE_API_KEY = '__texraDesktopSessionWire';
 
 /** The preload delivers pushes in order, including ones sent before the
  *  renderer connected. Each channel has one listener. */
-export interface DesktopPushesApi {
+interface PushChannel {
   onMessage(listener: (message: unknown) => void): void;
 }
 
+export interface DesktopPushesApi extends PushChannel {
+  /** The main process's `process.platform`. */
+  readonly platform: string;
+}
+
 /** The renderer's end of the session channel: a pipe, no decoding. */
-export interface SessionWireApi extends DesktopPushesApi {
+export interface SessionWireApi extends PushChannel {
   post(message: unknown): void;
 }
 

@@ -1,4 +1,3 @@
-import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
 import { html, render } from 'lit';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 
@@ -12,20 +11,11 @@ import { createOverlayDialog } from './overlayDialog';
  * asks about each one in order.
  */
 export function createDiscardChangesDialog(appRoot: HTMLElement) {
-  const message = document.createElement('p');
-  message.classList.add('desktop-discard-message');
-  const actions = document.createElement('div');
-  actions.classList.add('desktop-overlay-actions');
-  const content = document.createElement('div');
-  content.append(message, actions);
-
-  const { dialog } = createOverlayDialog({
-    appRoot,
-    prefix: 'desktop-discard',
-    closeLabel: DISCARD_CHANGES_COPY.keep,
-    title: DISCARD_CHANGES_COPY.question,
-    content,
-  });
+  const message = document.createElement('div');
+  const dialog = createOverlayDialog(
+    'desktop-discard-overlay',
+    DISCARD_CHANGES_COPY.question,
+  );
   // The head is the request on screen. `showing` stays true until the
   // dialog has finished closing; `answered` stops a second answer (a
   // double click, or the wa-hide a Discard click causes) from taking the
@@ -43,7 +33,8 @@ export function createDiscardChangesDialog(appRoot: HTMLElement) {
   };
 
   render(
-    html`${renderLabeledActionButton({
+    html`${message}${renderLabeledActionButton({
+      slot: 'footer',
       text: DISCARD_CHANGES_COPY.keep,
       kind: 'secondary',
       className: 'desktop-discard-cancel',
@@ -51,6 +42,7 @@ export function createDiscardChangesDialog(appRoot: HTMLElement) {
         dialog.open = false;
       },
     })}${renderLabeledActionButton({
+      slot: 'footer',
       text: DISCARD_CHANGES_COPY.discard,
       kind: 'danger',
       className: 'desktop-discard-confirm',
@@ -62,16 +54,16 @@ export function createDiscardChangesDialog(appRoot: HTMLElement) {
         head?.discard();
       },
     })}`,
-    actions,
+    dialog,
   );
+  appRoot.append(dialog);
   // Keep editing, the close button and Escape all close through wa-hide.
-  dialog.addEventListener('wa-hide', (event) => {
-    if (event.target !== dialog || answered) return;
+  dialog.addEventListener('wa-hide', () => {
+    if (answered) return;
     answered = true;
     queue.shift();
   });
-  dialog.addEventListener('wa-after-hide', (event) => {
-    if (event.target !== dialog) return;
+  dialog.addEventListener('wa-after-hide', () => {
     // The dialog sets `open = false` just before this event. Reopening in the
     // same update leaves `open` unchanged, so the dialog would never show its
     // modal: show the next request once that update has run.

@@ -17,6 +17,7 @@ import {
   ancestorRuns,
   runViewOf,
   runBypasses,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import { formatTaskDiagnostics } from '@ui/copy/taskDiagnostics';
@@ -25,9 +26,12 @@ import { agentAncestors } from '@ui/progress/desktopActivity';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { CopyButtonController } from '@ui/litControllers/CopyButtonController';
 import { runNoticeText, runStatus } from '@ui/copy/runStatus';
-import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
+import { agentNameBeside, TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { TexraElement } from '@ui/litBase';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 import {
   buttonResetDeclarations,
   truncateDeclarations,
@@ -44,7 +48,7 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
-import { windowAction } from '../windowAction';
+import { shellActions } from '../windowAction';
 import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
 import { renameRunField } from './runRename';
 import type {
@@ -59,7 +63,7 @@ import type {
  * shell slots its own controls around it (the Sessions button at `start`,
  * New task at `end`), so a run never shows two rows of chrome: path and
  * title, status, time, an active run grant, Stop, and one menu holding the
- * run's actions, the shell's window items, and last, Delete task.
+ * run's actions, the shell's items, and last, Delete task.
  */
 @customElement('run-header')
 export class RunHeader extends TexraElement {
@@ -83,8 +87,7 @@ export class RunHeader extends TexraElement {
         box-sizing: border-box;
         min-width: 0;
         max-width: 100%;
-        font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        ${detailTextDeclarations}
       }
 
       #activeRunName {
@@ -97,6 +100,14 @@ export class RunHeader extends TexraElement {
         font-weight: var(--font-weight-semibold);
         line-height: var(--line-height-heading);
         letter-spacing: var(--letter-spacing-tight);
+      }
+
+      /* The agent's name leads what it was asked. */
+      .agent-name {
+        flex: 0 0 auto;
+        max-width: 24ch;
+        ${truncateDeclarations}
+        color: var(--color-text-secondary);
       }
 
       .rename-input {
@@ -114,7 +125,7 @@ export class RunHeader extends TexraElement {
         padding: var(--wa-space-3xs) var(--wa-space-2xs);
         ${buttonResetDeclarations}
         border-radius: var(--border-radius);
-        background: var(--wa-color-neutral-fill-quiet);
+        background: var(--control-fill);
         color: var(--color-text-secondary);
       }
       .run-chip:hover {
@@ -122,10 +133,13 @@ export class RunHeader extends TexraElement {
       }
       .forked-from {
         ${truncateDeclarations}
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
       }
 
-      .status-label,
+      .status-label {
+        flex: 0 1 auto;
+        ${truncateDeclarations}
+      }
       tool-timer {
         flex: 0 0 auto;
         white-space: nowrap;
@@ -143,14 +157,8 @@ export class RunHeader extends TexraElement {
       .status-working {
         display: inline-flex;
         flex-shrink: 0;
-        font-size: var(--font-size-xs);
+        font-size: var(--font-size-caption);
         color: var(--tone-color);
-      }
-
-      .menu-status {
-        padding: var(--wa-space-2xs) var(--wa-space-s) var(--wa-space-3xs);
-        ${captionDeclarations}
-        white-space: nowrap;
       }
 
       /* The ancestors path, root first, capped at 40% of the row; laid out
@@ -172,7 +180,7 @@ export class RunHeader extends TexraElement {
         display: inline-flex;
         align-items: center;
         gap: var(--wa-space-3xs);
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
       }
       .ancestor-label {
         ${truncateDeclarations}
@@ -229,8 +237,7 @@ export class RunHeader extends TexraElement {
     // Every fork starts a root. Keep ids alone so renames use the current titles.
     const forks = new Map<RunId, RunId[]>();
     const { runs, order } = this.view;
-    for (let i = order.length - 1; i >= 0; --i) {
-      const id = order[i];
+    for (const id of order.toReversed()) {
       const origin = HashMap.getUnsafe(runs, id).forkedFrom;
       if (!origin) continue;
       const siblings = forks.get(origin.id);
@@ -255,7 +262,13 @@ export class RunHeader extends TexraElement {
         className: 'rename-input',
         onClose: () => (this.renaming = false),
       });
-    return html`<h1 id="activeRunName" data-run=${run.id}>${run.title}</h1>
+    const name = isChildRun(run) ? agentNameBeside(run) : undefined;
+    return html`${
+        name === undefined
+          ? nothing
+          : html`<span class="agent-name">${name}</span>`
+      }
+      <h1 id="activeRunName" data-run=${run.id}>${run.title}</h1>
       <wa-tooltip for="activeRunName">${run.label}</wa-tooltip>`;
   }
 
@@ -289,6 +302,8 @@ export class RunHeader extends TexraElement {
   override render(): TemplateResult {
     const run = this.run;
     const status = runStatus(run);
+    // The session view keeps a start only while the run works.
+    const startedAt = turnStartedAt(run);
     // The header offers exactly what the session view's `actions` licenses.
     const canStop = run.actions.includes('stop');
     const canGrant = run.actions.includes('grant');
@@ -316,8 +331,19 @@ export class RunHeader extends TexraElement {
         <wa-tooltip for="statusIndicator">
           ${runNoticeText(run) ?? status.word}
         </wa-tooltip>
-        <span class="status-label" aria-hidden="true">${status.word}</span>
-        ${this.renderRunElapsed(run)}
+        ${
+          // The spinner and the clock say a run is working.
+          status.tone === 'running' && startedAt !== null
+            ? nothing
+            : html`<span class="status-label" aria-hidden="true"
+                >${status.word}</span
+              >`
+        }
+        ${
+          startedAt === null
+            ? nothing
+            : html`<tool-timer .startTime=${startedAt}></tool-timer>`
+        }
         <span class="header-spacer"></span>
         ${
           canGrant
@@ -331,7 +357,7 @@ export class RunHeader extends TexraElement {
             ? renderIconActionButton({
                 id: 'stopStreamBtn',
                 icon: ACTION_ICON.stop,
-                label: 'Stop',
+                label: TASK_ACTIONS.stop,
                 onClick: () =>
                   this.dispatchEvent(SessionUiEvents.stopTask(run)),
               })
@@ -347,7 +373,6 @@ export class RunHeader extends TexraElement {
           items: this.forks
             ? this.menuItems(run, this.forks.get(run.id) ?? [])
             : [],
-          header: html`<div class="menu-status">${status.word}</div>`,
         })}
       </div>
     `;
@@ -414,7 +439,7 @@ export class RunHeader extends TexraElement {
           void this.copyDiagnostics.copy(formatTaskDiagnostics(run)),
       });
     if (this.placement !== 'embedded')
-      items.push(windowAction(this.placement, this));
+      items.push(...shellActions(this.placement, this));
     if (actions.includes('delete'))
       items.push({
         icon: ACTION_ICON.delete,
@@ -424,13 +449,6 @@ export class RunHeader extends TexraElement {
         activate: () => this.dispatchEvent(SessionUiEvents.deleteTask(run)),
       });
     return items;
-  }
-
-  private renderRunElapsed(run: RunView): TemplateResult | typeof nothing {
-    // The session view keeps a start only while the run works: no clock
-    // otherwise.
-    if (run.runStartedAt === null) return nothing;
-    return html`<tool-timer .startTime=${run.runStartedAt}></tool-timer>`;
   }
 
   /** The path to this conversation, with a link to each ancestor.

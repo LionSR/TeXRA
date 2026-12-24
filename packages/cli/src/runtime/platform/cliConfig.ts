@@ -2,13 +2,9 @@
 import { Effect, Predicate, Result, Schema } from 'effect';
 
 // Local imports - platform
-import { modelConfig, MODELS } from '@texra-ai/llm';
+import { MODEL_CONFIGS, modelConfig } from '@texra-ai/llm';
 import { mcpConfigPathOf, readMcpConfig } from '@texra-ai/worldline/host';
-import {
-  Settings,
-  type SettingsStores,
-  type ConfigProvider,
-} from '@texra-ai/worldline/plugins';
+import { Settings, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   JsonConfigProvider,
   nodeFileServices,
@@ -23,10 +19,6 @@ import {
   CLI_RUN_SETTING,
   TEXRA_SETTINGS,
 } from '@texra/shared/settings/texraSettings';
-
-// Local imports - tools
-
-// Local imports - utilities
 
 /** The `texra.*` command sections: `texra.chat` and `texra.run`. */
 const COMMAND_SECTIONS = {
@@ -57,7 +49,7 @@ export const unknownCliModelMessage = (model: string): string =>
 /**
  * The model string a CLI argument names: a model reference with optional
  * `@effort`/`+mode` as given, or an unambiguous spelling of a model's API id or label
- * (`grok-4.7`, `Opus 5.5`).
+ * (`grok-4.7`, `Opus 5.6`).
  */
 export function resolveKnownCliModelId(model: string): string | undefined {
   const trimmed = model.trim();
@@ -65,7 +57,7 @@ export function resolveKnownCliModelId(model: string): string | undefined {
   if (modelConfig(trimmed)) return trimmed;
 
   const lower = trimmed.toLowerCase();
-  const ids = MODELS;
+  const ids = Object.keys(MODEL_CONFIGS);
   const exactIdMatch = ids.find((id) => id.toLowerCase() === lower);
   if (exactIdMatch) return exactIdMatch;
 
@@ -109,17 +101,15 @@ export interface CliStartupConfig {
 
 /**
  * The model for one command: its own `texra.chat` / `texra.run` section over
- * the top-level `texra.model` row, resolved through the setting slots the
- * caller holds — the ones `CliPlatform` handed back, so the value read here
- * is the value `texra config` writes.
+ * the top-level `texra.model` row.
  */
 export function cliCommandModel(
-  stores: SettingsStores,
+  config: ConfigProvider,
   role: CliCommandRole,
 ): string | undefined {
   return (
-    Settings.getConfig(stores.config, COMMAND_SECTIONS[role])?.model ??
-    Settings.getConfig(stores.config, CLI_MODEL_SETTING)
+    Settings.get(config, COMMAND_SECTIONS[role])?.model ??
+    Settings.get(config, CLI_MODEL_SETTING)
   );
 }
 

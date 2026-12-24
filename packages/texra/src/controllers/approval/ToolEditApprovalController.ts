@@ -20,7 +20,7 @@
  * user never changed just goes. A window that goes while the request still
  * waits takes its edits with it.
  */
-import { Cause, Effect, Fiber, Ref, Scope, Semaphore } from 'effect';
+import { Cause, Effect, Ref, Scope, Semaphore } from 'effect';
 
 import {
   type OutcomeOf,
@@ -31,6 +31,7 @@ import { followPendingRequests } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   toErrorMessage,
+  type FileLocation,
   type PendingRequest,
   type RunId,
   type ToolEditContent,
@@ -38,7 +39,6 @@ import {
   type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
 import { HostFailed, type Dialogs } from '@texra/hosts/uiHosts';
-import { isLatexFile } from '@texra/shared/latexFileTypes';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
   previewLatex,
@@ -65,18 +65,21 @@ export type ToolEditPreviewRead =
   | { readonly kind: 'preview'; readonly content: ToolEditContent }
   | { readonly kind: 'unavailable'; readonly reason: string };
 
+/** What sends a pending edit's preview: a session, or the service's client. */
+interface PreviewSource {
+  readonly request: (
+    request: Extract<RuntimeCommand, { kind: 'request.preview' }>,
+  ) => Effect.Effect<OutcomeOf<'request.preview'>, Error>;
+}
+
 /**
  * Read a pending tool edit's preview from the session holding it, as every
  * surface does before it shows the prompt. A session that does not send it
  * and one that holds none are the same answer for the prompt: no diff, with
  * the reason, logged here once.
  */
-export function readToolEditPreview(
-  session: {
-    readonly request: (
-      request: Extract<RuntimeCommand, { kind: 'request.preview' }>,
-    ) => Effect.Effect<OutcomeOf<'request.preview'>, Error>;
-  },
+function readToolEditPreview(
+  session: PreviewSource,
   runId: RunId,
   requestId: string,
 ): Effect.Effect<ToolEditPreviewRead> {
@@ -121,7 +124,7 @@ const isToolEdit = (request: PendingRequest): request is PendingToolEdit =>
  * the request's own, which closes then and releases what it holds.
  */
 export const followToolEditPreviews = <R>(
-  session: Pick<Session, 'request'> & {
+  session: PreviewSource & {
     readonly view: Pick<Session['view'], 'requests'>;
   },
   show: (
@@ -155,8 +158,6 @@ interface ToolEditPreview {
 export interface ToolEditApprovalHost {
   /** Open the host's diff view, or bring it back after the user closed it. */
   showDiff(preview: ToolEditPreview): PreviewCall<void>;
-  /** Open the proposed copy in the host's plain file viewer. */
-  openProposed(proposedPath: string): PreviewCall<void>;
   /** Proposed content including edits the user made in the host's view. */
   readProposedContent(proposedPath: string): PreviewCall<string>;
   /**
@@ -279,18 +280,6 @@ export class ToolEditApprovalController {
             );
           case 'previewProposed':
           case 'showLatexdiff':
-            if (
-              payload.action === 'previewProposed' &&
-              !isLatexFile(entry.preview.request.path)
-            ) {
-              return Effect.uninterruptible(
-                entry.preview.stage.pipe(
-                  Effect.flatMap(({ proposedPath }) =>
-                    this.options.host.openProposed(proposedPath),
-                  ),
-                ),
-              );
-            }
             return previewLatex(
               entry,
               payload.action,
@@ -438,7 +427,7 @@ export class ToolEditApprovalController {
           (cause) =>
             new HostFailed({
               member: 'readProposedContent',
-              message: `${toErrorMessage(cause)} The proposed ${pending.payload.data.path} as you left it is kept at ${proposedPath}.`,
+              message: `${toErrorMessage(cause)} The proposed ${pending.payload.data.relativePath} as you left it is kept at ${proposedPath}.`,
               cause,
             }),
         ),
@@ -469,12 +458,12 @@ export class ToolEditApprovalController {
   /** The display program the LaTeX previews get for one entry: the host's
    *  build runs to its end, in the request's scope, so its close waits for
    *  it rather than delete the files it reads. */
-  private buildDisplayFor(entry: StagedPreview): BuildDisplayFn {
-    return (location) =>
+  private buildDisplayFor(entry: StagedPreview) {
+    return (location: FileLocation) =>
       Effect.forkIn(
         Effect.uninterruptible(this.options.host.openBuildDisplay(location)),
         entry.scope,
-      ).pipe(Effect.flatMap(Fiber.join));
+      );
   }
 
   private report(failure: unknown): Effect.Effect<void> {

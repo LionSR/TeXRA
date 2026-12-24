@@ -1,5 +1,5 @@
-// Scrollable, closable readers over one run: its full transcript (Ctrl-T) and
-// its plan. Ctrl-T's predecessor printed the transcript straight into terminal
+// The scrollable, closable reader over one run's full transcript (Ctrl-T).
+// Ctrl-T's predecessor printed the transcript straight into terminal
 // scrollback, which the terminal owns and nothing can take back. A reader
 // renders in the live region instead, so Esc restores the conversation exactly
 // as it was. ↑/↓ scrolls line by line; PgUp/PgDn pages.
@@ -12,12 +12,11 @@ import { Chunk } from 'effect';
 import { useMemo } from 'react';
 import { useInput, useWindowSize } from 'ink';
 
-import { planOf, type RunId } from '@texra-ai/worldline/schemas';
+import { type RunId } from '@texra-ai/worldline/schemas';
 import { ReaderPanel, readerLayout } from '@cli/tui/ui/BorderedPanel';
 import { CLOSE_HINTS, READER_SCROLL_HINTS } from '@cli/tui/ui/KeyHints';
 
 import { ScrollableModalText } from '../modals/ScrollableModalText';
-import { useRun } from '../state/sessionView';
 import { useConversationRows } from '../state/transcript';
 import { useTranscriptLines } from '../state/transcriptLines';
 
@@ -98,22 +97,6 @@ export function TranscriptReader(props: ReaderProps): React.JSX.Element {
       {...props}
       layout={layout}
       hiddenNoun="transcript row"
-      text={text}
-    />
-  );
-}
-
-/** A run's plan as the view the chat renders states it, live. */
-export function WorkPlanReader(props: ReaderProps): React.JSX.Element {
-  const run = useRun(props.runId);
-  const objective = (run ? planOf(run) : null)?.objective ?? '(no objective)';
-  const layout = useReaderLayout(props);
-  const text = `Objective\n${objective}`;
-  return (
-    <ReaderPane
-      {...props}
-      layout={layout}
-      hiddenNoun="work plan row"
       text={text}
     />
   );

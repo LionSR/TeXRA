@@ -6,10 +6,11 @@
 import { Result } from 'effect';
 import { Box, Text } from 'ink';
 import stringWidth from 'string-width';
-import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
-import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 
 // Local imports - CLI TUI rendering
+import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
+import { LinkedText } from '@cli/tui/ui/LinkedText';
+import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { COMPACTION_ACTIVITY_TONE } from '@ui/copy/runStatus';
 import { ToolUseRow } from './ToolUseRow';
 import {
@@ -62,9 +63,14 @@ export function TranscriptEntry({
     rowColor = TONE_PAINT[COMPACTION_ACTIVITY_TONE[entry.status]].color;
   }
 
+  const Body =
+    entry.kind === 'assistant' ||
+    (entry.kind === 'log' && entry.origin !== 'local')
+      ? LinkedText
+      : Text;
   return (
     <Box {...boxProps}>
-      <Text
+      <Body
         color={rowColor}
         dimColor={
           received || (entry.kind === 'log' && entry.origin === 'local')
@@ -72,7 +78,7 @@ export function TranscriptEntry({
         inverse={own}
       >
         {lines.join('\n')}
-      </Text>
+      </Body>
       {layout.note && <Text dimColor>{layout.note}</Text>}
     </Box>
   );

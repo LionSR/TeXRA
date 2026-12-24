@@ -45,6 +45,40 @@ theorem two : 1 + 1 = 2 := cheat
 layer(Layer.merge(SessionGraph.hosted, CodeSandbox.layer), {
   excludeTestServices: true,
 })('the prove program', (it) => {
+  // Lean's own wording: straight quotes once, backticks in current releases.
+  it.effect.each(["declaration uses 'sorry'", 'declaration uses `sorry`'])(
+    'counts a declaration left open: %s',
+    (message) =>
+      Effect.gen(function* () {
+        const lean = Layer.succeed(
+          LeanLanguageServices,
+          // cast: the check reads a file's diagnostics and nothing else.
+          {
+            fetchDiagnosticsForFile: () =>
+              Effect.succeed({
+                complete: true,
+                diagnostics: [
+                  {
+                    severity: 2,
+                    message,
+                    range: {
+                      start: { line: 0, character: 0 },
+                      end: { line: 0, character: 7 },
+                    },
+                  },
+                ],
+                axioms: [],
+              }),
+          } as unknown as LeanLanguageServices['Service'],
+        );
+        const result = yield* callTool(LeanDiagnosticsTool, {
+          file: 'Basic.lean',
+          command: 'list',
+        }).pipe(Effect.provide(Layer.merge(nativeToolTestLayer(), lean)));
+        expect(result).toMatchObject({ value: { sorries: 1 } });
+      }),
+  );
+
   it.effect('a child that adds an axiom leaves the file unproved', () =>
     Effect.gen(function* () {
       let source = STATED;

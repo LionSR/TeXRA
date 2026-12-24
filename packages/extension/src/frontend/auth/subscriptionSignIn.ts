@@ -5,22 +5,18 @@ import { Effect } from 'effect';
 import { Cancelled } from '@texra-ai/worldline/schemas';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { copyText, vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import {
-  showLoggedErrorMessage,
-  showLoggedInfoMessage,
-} from '@frontend/ui/errorHandlingUtils';
+import { showLoggedInfoMessage } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
 import {
-  deviceCodeDetail,
+  showDeviceCode,
   subscriptionProvider,
-  verificationTarget,
   type SubscriptionAccount,
   type SubscriptionProvider,
   type SubscriptionProviderId,
   type SubscriptionSignInPresenter,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import type { AppSignals, SettingsStores } from '@texra-ai/worldline/plugins';
+import type { AppSignals, ConfigProvider } from '@texra-ai/worldline/plugins';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { HttpClient } from 'effect/http';
 
@@ -33,21 +29,21 @@ function vscodePresenter(
   const { label, signInLabel, sessionName, copyTarget } =
     SUBSCRIPTION_AUTH_COPY[provider.id];
   return {
-    presentDeviceCode: Effect.fn('presentDeviceCode')(
-      function* (prompt) {
-        const choice = yield* vscodeUi.ask(
-          'info',
-          yield* deviceCodeDetail(copyText, label, prompt),
-          { items: [SIGN_IN_PROMPT.openVerificationLabel] },
-        );
-        if (choice === SIGN_IN_PROMPT.openVerificationLabel) {
-          yield* vscodeOpener.openExternal(verificationTarget(prompt));
-        }
-      },
-      Effect.catch((error) =>
-        showLoggedErrorMessage(SIGN_IN_PROMPT.presentFailed(label), error),
-      ),
-    ),
+    presentDeviceCode: (prompt) =>
+      showDeviceCode(label, prompt, {
+        copy: copyText,
+        ask: (heading, steps) =>
+          vscodeUi
+            .ask('info', heading === null ? steps : `${heading}\n${steps}`, [
+              SIGN_IN_PROMPT.openVerificationLabel,
+            ])
+            .pipe(
+              Effect.map(
+                (choice) => choice === SIGN_IN_PROMPT.openVerificationLabel,
+              ),
+            ),
+        open: vscodeOpener.openExternal,
+      }),
     presentSignInUrl: Effect.fn('subscriptionSignIn.presentSignInUrl')(
       function* (url) {
         // `openExternal` always targets the system default browser. The
@@ -59,10 +55,8 @@ function vscodePresenter(
         const choice = yield* vscodeUi.ask(
           'info',
           `${signInLabel}. ${SIGN_IN_PROMPT.otherBrowser(sessionName)}`,
-          {
-            modal: true,
-            items: [OPEN_DEFAULT_BROWSER, SIGN_IN_PROMPT.copyLinkLabel],
-          },
+          [OPEN_DEFAULT_BROWSER, SIGN_IN_PROMPT.copyLinkLabel],
+          { modal: true },
         );
         if (choice === SIGN_IN_PROMPT.copyLinkLabel) {
           yield* copyText(url);
@@ -87,7 +81,7 @@ function vscodePresenter(
  * `Cancelled`.
  */
 export function signInWithSubscription(
-  stores: SettingsStores,
+  config: ConfigProvider,
   providerId: SubscriptionProviderId,
   account?: string,
 ): Effect.Effect<
@@ -105,7 +99,7 @@ export function signInWithSubscription(
     () =>
       provider.signIn({
         present: vscodePresenter(provider),
-        stores,
+        config,
         account,
       }),
   );

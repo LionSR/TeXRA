@@ -18,9 +18,9 @@ import { logFailure } from '@texra-ai/worldline/plugins';
 import { Effect } from 'effect';
 
 import {
-  describeRefusal,
+  describeRejection,
   runViewOf,
-  runActionRefusal,
+  runActionRejection,
   type RunAction,
   type RunId,
   Cancelled,
@@ -42,12 +42,11 @@ const CHANNEL = 'HostRunActions';
 
 /** The launch facts an action adds to a validated request, as the
  *  session's `start` takes them: the run's id when the host minted it, the
- *  run a chat's new round continues, the round's approval, whether the
- *  run takes the helper model (the compile fixer), and the coding agent
- *  that answers it in place of TeXRA's own. */
+ *  run a chat's new round continues, the round's approval, and the coding
+ *  agent that answers it in place of TeXRA's own. */
 type RunValidatedOptions = Pick<
   StartInput,
-  'helperModel' | 'approval' | 'runId' | 'continues' | 'externalAgent'
+  'approval' | 'runId' | 'continues' | 'externalAgent'
 >;
 
 interface HostRunActionPorts {
@@ -105,7 +104,9 @@ export function createHostRunActions(
       const run = runViewOf(session.view.current().listing, runId);
       return run === undefined || run.actions.includes(action)
         ? Effect.void
-        : Effect.fail(new Rejected({ reason: runActionRefusal(run, action) }));
+        : Effect.fail(
+            new Rejected({ reason: runActionRejection(run, action) }),
+          );
     });
   /**
    * Every run this window starts, resumes or forks: a launch that fails
@@ -157,8 +158,7 @@ export function createHostRunActions(
       const setup = yield* readRelaunchSetup(session, runId);
       if (setup === null)
         return yield* new Unavailable({
-          runId,
-          reason: describeRefusal({ kind: 'missing', record: 'run' }),
+          reason: describeRejection({ kind: 'missing', record: 'run' }),
         });
       return setup.config;
     }),

@@ -1,10 +1,10 @@
 /**
  * The root-scoped event store contract; SQLite and its lifetime belong to
- * the controller layer. Each storage error has one outcome (README
- * "Storage failures"):
+ * the controller layer. Each storage error has one outcome:
  * - `DatabaseOpenFailed`: the session does not open.
  * - `DatabaseReadFailed`: the call that read fails. A row this build cannot
- *   read is no failure: the reader skips it, and its run reads from the rest.
+ *   read fails only the read a run continues from (`HistoryUnreadable`, its
+ *   cause); every other reader skips it.
  * - `DatabaseWriteFailed`: nothing written; a run ends (`findStorageWriteError`).
  * - `DatabaseAggregateClosed`, never wrapped: a batch named a closed
  *   aggregate; nothing written.
@@ -67,7 +67,7 @@ export const AggregateStateSchema = Schema.Struct({
   parentId: Schema.NullOr(RunIdSchema),
   startCommit: Schema.NullOr(PositiveIntSchema),
 });
-export type AggregateState = typeof AggregateStateSchema.Type;
+type AggregateState = typeof AggregateStateSchema.Type;
 
 /** A store failure's fields, and its text: a `SqlError`'s message and the
  *  SQLite error that says why (`database is locked`), its reason's cause,
@@ -77,7 +77,11 @@ const storeFailure = { path: Schema.String, cause: Schema.Defect() };
 /** The database could not be opened, or its schema could not be applied. */
 export class DatabaseOpenFailed extends Schema.TaggedError<DatabaseOpenFailed>()(
   'DatabaseOpenFailed',
-  storeFailure,
+  {
+    ...storeFailure,
+    /** Another process has the store open; nothing is wrong with it. */
+    held: Schema.optionalKey(Schema.Literal(true)),
+  },
 ) {
   override readonly message = toErrorMessage(this.cause);
 }
@@ -115,6 +119,13 @@ export class DatabaseReadFailed extends Schema.TaggedError<DatabaseReadFailed>()
 ) {
   override readonly message = toErrorMessage(this.cause);
 }
+
+/** A run's history holds a row this build cannot read, so the run cannot
+ *  go on from it: the cause of the `DatabaseReadFailed` that `rows` gives. */
+export class HistoryUnreadable extends Schema.TaggedError<HistoryUnreadable>()(
+  'HistoryUnreadable',
+  { message: Schema.String },
+) {}
 
 type Read<A> = Effect.Effect<A, DatabaseReadFailed>;
 
@@ -154,7 +165,8 @@ export interface CurrentValues {
     keys: readonly K[],
     change: ValuesChange<K, T | undefined, A, E>,
   ) => Effect.Effect<A, E | DatabaseWriteFailed>;
-  /** Every row of a family, latest write first. */
+  /** Every row of a family, latest write first. One that no longer decodes
+   *  is logged and left out, so it does not hide the others. */
   readonly list: <T>(
     family: ValueFamily<T>,
   ) => Effect.Effect<
@@ -178,7 +190,7 @@ export interface CurrentValues {
  *  in memory), which it keeps: an open asking for the other is refused. */
 export class SessionOptionsConflict extends Schema.TaggedError<SessionOptionsConflict>()(
   'SessionOptionsConflict',
-  { storage: Schema.String, message: Schema.String },
+  { message: Schema.String },
 ) {}
 
 /** Why a session's root could not be opened: its database or its reads
@@ -222,15 +234,17 @@ export interface RunReads {
     readonly calls: readonly ScriptCallCard[];
     readonly files: readonly string[];
   }>;
-  /** Rows that issue or update model and tool calls across all runs,
-   *  in commit order, after `from` and through `through`. */
-  readonly calls: (
+  /** What the history query lists: rows that issue or update model and tool
+   *  calls and rows that queue or take messages, across all runs, in commit
+   *  order, after `from` and through `through`. */
+  readonly queryRows: (
     from: CommitOrdinal,
     through: CommitOrdinal,
   ) => Stream.Stream<SessionRow, DatabaseReadFailed>;
   /** The selected kinds of a run's rows, in sequence order, up to and
-   *  including `through`. Launches and ends omit the bodies available via
-   *  `config` and `result`. */
+   *  including `through`: what the run continues from, so one that this build
+   *  cannot read fails the read ({@link HistoryUnreadable}). Launches and
+   *  ends omit the bodies available via `config` and `result`. */
   readonly rows: <K extends SessionRow['type']>(
     id: RunId,
     kinds: readonly K[],
@@ -260,12 +274,6 @@ export interface RunReads {
     id: RunId,
     through: number,
   ) => Read<readonly ToolFact[]>;
-  /** Children started during this activation, newest first. */
-  readonly childRecords: (
-    parent: RunId,
-    after: CommitOrdinal,
-    through: CommitOrdinal,
-  ) => Read<readonly RunRows[]>;
   /** Charges in order for each activation. Its end commit identifies the
    *  same run even if a later launch reuses its id. A removed run has no
    *  entry, an activation with no charges an empty array. */
@@ -374,7 +382,8 @@ export class Database extends Context.Service<
       through: CommitOrdinal,
       deleted: readonly RowOf<'run.removed'>[],
     ) => Stream.Stream<SessionBatch<DisplayRow>, DatabaseReadFailed>;
-    /** The starts, titles and status rows for this project's matching roots. */
+    /** The starts, titles, status rows and unread messages of this
+     *  project's matching roots. */
     readonly readProjectRuns: (
       query: Required<ProjectRunQuery>,
     ) => Read<readonly DisplayRow[]>;
@@ -394,17 +403,6 @@ export class Database extends Context.Service<
     }>;
     /** The root's current values: application state, not history. */
     readonly values: CurrentValues;
-    /** The job that removes a run tree (`SessionEvents.removeRun`): reread
-     *  it, refuse one already closed (`DatabaseAggregateClosed`) or started
-     *  again since `expectedStartCommit` (`RunChanged`), append the deletion
-     *  marker. */
-    readonly runRemoval: (
-      id: RunId,
-      expectedStartCommit: CommitOrdinal,
-    ) => Effect.Effect<
-      readonly SessionRow[],
-      DatabaseAggregateClosed | RunChanged | DatabaseWriteFailed
-    >;
     /** The deletion markers not collected yet, and one's collection: `cleanup`
      *  removes its run directories, then its closed aggregate, dependents, rows
      *  and orphaned blobs go; a failed cleanup keeps it for the next pass. */
@@ -429,6 +427,8 @@ export class Database extends Context.Service<
 export class GlobalDatabase extends Context.Service<
   GlobalDatabase,
   {
+    /** Set when this open moved a damaged store aside. */
+    readonly movedAside: SessionStoreMovedAside | null;
     /** The bounded CLI input rows, oldest first, and a new last one. */
     readonly inputHistory: {
       readonly read: Effect.Effect<
@@ -444,8 +444,8 @@ export class GlobalDatabase extends Context.Service<
   }
 >()('@texra-ai/worldline/session/GlobalDatabase') {}
 
-/** Persistent project connections, retained by project and session scopes
- *  until the last borrower releases one (never an ephemeral in-memory one). */
+/** Persistent project connections, each retained until its last borrower's
+ *  scope closes (never an ephemeral in-memory one). */
 export class ProjectDatabases extends Context.Service<
   ProjectDatabases,
   RcMap.RcMap<string, Database['Service'], DatabaseOpenFailed>

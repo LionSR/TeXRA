@@ -21,15 +21,9 @@ import {
   type WorkbenchTab,
 } from '../shared/desktopShellState';
 import {
-  DESKTOP_LOCAL_COMMANDS,
-  desktopCommandEntry,
-  desktopCommandIcon,
-} from '../shared/desktopCommandSurface';
-import {
   DESKTOP_WORKSPACE_COMMANDS,
   type DesktopWorkspaceRequest,
 } from '../shared/desktopWorkspaceMessages';
-import { createPathToolbar } from './editorFileNotice';
 import { createEditorPane, EditorPaneError } from './editorPane';
 import { createFileTree } from './fileTree';
 import { createPdfPane } from './pdfPane';
@@ -82,7 +76,7 @@ export function createProjectWorkbench(options: {
   const send = (message: DesktopWorkspaceRequest) =>
     postToMain({ ...message, session });
   // The editor's file I/O is a host request answered to the pane, its
-  // refusal worded as the progress view words one; closing the pane
+  // rejection worded as the progress view words one; closing the pane
   // interrupts whatever is still pending.
   const unexpected = (outcome: HostOutcome) =>
     Effect.fail(
@@ -244,14 +238,7 @@ export function createProjectWorkbench(options: {
         );
         if (currentTheme) editor.setTheme(currentTheme);
         editors.set(tab.id, editor);
-        host.append(
-          editor.element,
-          createPathToolbar(tab.target, {
-            text: desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.SAVE_FILE).title,
-            icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SAVE_FILE),
-            onClick: () => void editor.save(),
-          }),
-        );
+        host.append(editor.element);
         void editor.open();
       },
       layout: (tab) => editors.get(tab.id)?.layout(),

@@ -11,6 +11,7 @@ import {
   formatCount,
   sessionActivity,
   heldRuns,
+  isLive,
   sumUsageStats,
   type RunId,
   type SessionTitleState,
@@ -33,13 +34,15 @@ interface TaskStatus {
   readonly working: number;
   /** The spend of every run tree still in flight: a root counts, with all
    *  its runs, finished children included, while any run in its tree is
-   *  live. A child's spend is on its root's `treeUsage`. */
+   *  live (`isLive`, the reading the working count takes), so a
+   *  conversation idle between turns adds nothing. A child's spend is on
+   *  its root's `treeUsage`. */
   readonly usage: TokenUsageStats;
 }
 
 function taskStatus(view: SessionListing): TaskStatus {
   const liveRoots = new Set<RunId>();
-  for (const run of heldRuns(view)) liveRoots.add(run.rootId);
+  for (const run of heldRuns(view)) if (isLive(run)) liveRoots.add(run.rootId);
   return {
     activity: sessionActivity(view),
     working: view.rollup.running,
@@ -59,7 +62,7 @@ function paint(
 ): void {
   // The project's persisted policy: what a run here, or the service's for
   // this project, decides under.
-  const policy = Settings.getConfig(config, APPROVAL_POLICY_SETTING);
+  const policy = Settings.get(config, APPROVAL_POLICY_SETTING);
   const policyLine = APPROVAL_POLICY_LINE.project(policy);
   if (isEmptyUsage(usage)) {
     item.tooltip = `${policyLine}\n\nClick to show TeXRA tasks`;
@@ -126,7 +129,8 @@ export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
         Stream.map(({ listing }) => taskStatus(listing)),
         Stream.changes,
       ),
-      appSignalStream('approvalPolicyChanged').pipe(
+      appSignalStream('settingChanged').pipe(
+        Stream.filter(({ key }) => key === APPROVAL_POLICY_SETTING.key),
         Stream.map(() => taskStatus(session.view.current().listing)),
       ),
     ).pipe(

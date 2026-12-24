@@ -1,5 +1,3 @@
-// Node imports
-
 // Third-party imports
 import {
   Effect,
@@ -35,11 +33,13 @@ import {
 } from '@texra/shared/settings/texraSettings';
 
 // Local file imports
-import { NO_RUNNABLE_MODEL_COPY } from './models/modelAccess';
+import {
+  CLI_SETUP_RECOVERY,
+  NO_RUNNABLE_MODEL_COPY,
+} from './models/modelAccess';
 import { writeCliResult } from './platform/output';
 import { writeTextStderr } from './platform/logSinks';
 import { createCliStyle } from './terminal/style';
-import { SUBSCRIPTION_LOGIN_HINT } from './models/subscriptionLogin';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { CliContext } from './platform/cliContext';
 import { readCliNodeRange } from './platform/cliManifest';
@@ -156,7 +156,7 @@ function checkModels(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
       return {
         status: 'fail',
         message: NO_RUNNABLE_MODEL_COPY,
-        hint: `Run \`texra models list --all\` to inspect access, sign in with ${SUBSCRIPTION_LOGIN_HINT}, or add a provider API key with \`texra setup\`.`,
+        hint: CLI_SETUP_RECOVERY,
       };
     }),
     Effect.catch((error) =>
@@ -242,14 +242,6 @@ function checkConfig(
     }),
   );
 }
-
-/**
- * What TeXRA reports about the user's own usage, and how to stop it.
- *
- * `doctor` is where a user goes to see what the CLI is doing, and usage logging
- * is the one thing it does that leaves the machine without being asked for. The
- * wording states what is in a record and how to switch it off.
- */
 
 /** The setting's key as the config file stores it, which the check names
  *  when the setting is what switched usage logging off. */

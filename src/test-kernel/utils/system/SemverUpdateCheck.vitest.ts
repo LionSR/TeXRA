@@ -12,15 +12,17 @@ import { UPDATE_CHECKS } from '@texra/utils/system/updateCheck';
 
 describe('checkForDesktopUpdate', () => {
   const nowMs = Date.UTC(2026, 0, 1);
-  /** The releases API, answering with release 1.1.0 and a preview of the
-   *  next, which a stable build is not offered. */
+  /** The releases API, answering with desktop release 1.1.0, a preview of
+   *  the next, which a stable build is not offered, and a newer release of
+   *  the extension, which has no installer. */
   const releases = FetchHttpClient.layer.pipe(
     Layer.provide(
       Layer.succeed(FetchHttpClient.Fetch)(() =>
         Promise.resolve(
           Response.json([
-            { tag_name: 'v1.2.0-preview.1' },
-            { tag_name: 'v1.1.0' },
+            { tag_name: 'v1.2.0' },
+            { tag_name: 'desktop-v1.2.0-preview.1' },
+            { tag_name: 'desktop-v1.1.0' },
           ]),
         ),
       ),

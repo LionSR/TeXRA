@@ -7,7 +7,7 @@
  * the harness's settings stores theirs in `controllers/session/appStateStore.ts`,
  * a plugin, a host or the app its own. A family names the schema its value
  * decodes with at the database boundary; a row that no longer decodes fails
- * the read.
+ * a read of its key and is left out of a list.
  */
 import type { Result, Schema } from 'effect';
 

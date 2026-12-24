@@ -4,7 +4,6 @@ import * as vscode from 'vscode';
 
 // Local imports
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { showLoggedErrorMessage } from '@frontend/ui/errorHandlingUtils';
 
 /** A VS Code command the extension dispatched and VS Code refused. */
 class VscodeCommandRefused extends Schema.TaggedError<VscodeCommandRefused>()(
@@ -25,19 +24,4 @@ export function executeVscodeCommand<T = void>(
     catch: (cause) =>
       new VscodeCommandRefused({ message: toErrorMessage(cause), cause }),
   });
-}
-
-/** Execute a VS Code command, reporting a rejection once (on the
- *  caller's log channel) and answering `undefined` in its place. */
-export function safeExecuteCommand<T>(
-  command: string,
-  args: unknown[] = [],
-): Effect.Effect<T | undefined> {
-  return executeVscodeCommand<T>(command, ...args).pipe(
-    Effect.catch((err) =>
-      showLoggedErrorMessage(`Error executing command ${command}`, err).pipe(
-        Effect.as(undefined),
-      ),
-    ),
-  );
 }

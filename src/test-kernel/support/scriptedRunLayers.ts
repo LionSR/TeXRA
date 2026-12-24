@@ -20,16 +20,17 @@ import {
 
 import { UsageLog } from '@texra-ai/worldline/host';
 import type { ITool } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@agent/runtime/ToolServices';
-import { modelInvokerLayer } from '@agent/runtime/ModelInvoker';
+import type { PluginToolServices } from '@tools/toolServices';
+import { ModelInvoker } from '@agent/runtime/ModelInvoker';
 import {
   AgentRun,
   type AgentRunShape,
   type RunLaunch,
 } from '@agent/runtime/run/AgentRun';
-import { TraceEmitter } from '@agent/trace/TraceEmitter';
+import type { AgentTrace } from '@shared/session/agentTrace';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
+import { SessionRoots } from '@platform/workspaceRoots';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
@@ -48,6 +49,7 @@ import {
   ModelError,
   ResolvedTurnSchema,
   type Model,
+  type ResolvedTurn,
   type TurnEvent,
   type TurnResult,
 } from '@texra-ai/llm';
@@ -60,6 +62,8 @@ export interface ScriptedModel {
   readonly model: Model;
   /** Attempts the model has served, in order. */
   readonly attempts: () => number;
+  /** The requests they answered, as the invoker prepared them. */
+  readonly requests: readonly ResolvedTurn[];
 }
 
 /**
@@ -72,6 +76,7 @@ export function scriptedModel(
   script: readonly ScriptedAttempt[],
 ): ScriptedModel {
   let served = 0;
+  const requests: ResolvedTurn[] = [];
   const next = (): ScriptedAttempt => {
     const attempt = script[Math.min(served, script.length - 1)];
     served += 1;
@@ -99,9 +104,10 @@ export function scriptedModel(
           },
         }),
       ),
-    streamTurn: () =>
+    streamTurn: (request) =>
       Stream.unwrap(
         Effect.sync(() => {
+          requests.push(request);
           const attempt = next();
           if (attempt === 'hang') return Stream.never;
           if (attempt instanceof ModelError) return Stream.fail(attempt);
@@ -114,7 +120,6 @@ export function scriptedModel(
                     kind: 'identified',
                     providerResponseId: attempt.providerResponseId,
                     requestedOrigin: attempt.requestedOrigin,
-                    returnedModel: null,
                   },
                   completed,
                 ]
@@ -123,7 +128,7 @@ export function scriptedModel(
         }),
       ),
   };
-  return { model, attempts: () => served };
+  return { model, attempts: () => served, requests };
 }
 
 type HttpContent = TurnResult['content'];
@@ -135,7 +140,6 @@ const httpTurn = (
 ): TurnResult => ({
   providerResponseId,
   requestedOrigin: TEST_ORIGIN,
-  returnedModel: null,
   content,
   finishReason,
   usage: null,
@@ -180,7 +184,7 @@ export const toolCallTurn = (
  * the binding the run holds, usage is not recorded, and resends wait on the
  * process's route gate, as `processLayer` serves it.
  */
-export const scriptedInvokerLayer = modelInvokerLayer().pipe(
+export const scriptedInvokerLayer = ModelInvoker.layer().pipe(
   Layer.provideMerge(
     Layer.mergeAll(
       UsageLog.disabled,
@@ -193,6 +197,7 @@ export const scriptedInvokerLayer = modelInvokerLayer().pipe(
               Effect.map(ScopedRef.get(run.model), (bound) => ({ ...bound })),
             switchRejection: () =>
               Effect.die(new Error('A scripted run switches no model.')),
+            planResetAt: () => Effect.undefined,
           };
         }),
       ),
@@ -243,7 +248,7 @@ const testEntry = (
  */
 export function testLaunch(
   runId: RunId,
-  over: Partial<RunLaunch> = {},
+  over: Partial<RunLaunch> & Pick<RunLaunch, 'env'>,
 ): RunLaunch {
   const logger = over.logger ?? noopTrace;
   const config = over.config ?? testConfig();
@@ -255,8 +260,6 @@ export function testLaunch(
     stopAfterCycle: false,
     entry: testEntry(runId, config),
     ...over,
-    // A fixture names no session roots: it works in its working directory.
-    cwd: over.cwd ?? over.workingDirectory,
   };
 }
 
@@ -266,12 +269,15 @@ export function testLaunch(
  * case under test reads.
  */
 export function testAgentRun(
-  base: Pick<AgentRunShape, 'runId' | 'logger' | 'model' | 'steps' | 'scope'>,
+  base: Pick<
+    AgentRunShape,
+    'runId' | 'env' | 'logger' | 'model' | 'steps' | 'scope'
+  >,
   over: Partial<AgentRunShape> = {},
 ): AgentRunShape {
-  const { runId, logger, model, steps, scope } = base;
+  const { runId, env, logger, model, steps, scope } = base;
   return {
-    ...testLaunch(runId, { logger }),
+    ...testLaunch(runId, { env, logger }),
     model,
     steps,
     scope,
@@ -287,7 +293,7 @@ export interface ScriptedRunInit {
   readonly runId: RunId;
   readonly session: Context.Context<SessionServices>;
   readonly tools?: Record<string, ITool<Error, PluginToolServices>>;
-  readonly logger?: TraceEmitter;
+  readonly logger?: AgentTrace;
   /** The model the run is bound to, with the binding's overrides. */
   readonly model: Model;
   readonly bound?: Parameters<typeof testBinding>[1];
@@ -295,9 +301,6 @@ export interface ScriptedRunInit {
   readonly parentId?: RunId | null;
   /** Headless: the run stops after one turn instead of waiting for input. */
   readonly stopAfterCycle?: boolean;
-  readonly mediaFiles?: readonly string[];
-  /** A script run: what it runs is its call, not a prompt. */
-  readonly scriptCall?: (typeof AgentConfigSchema.Encoded)['script'];
   /** The launch resumes the run its rows hold. */
   readonly resume?: boolean;
 }
@@ -310,17 +313,22 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
       const model = yield* ScopedRef.make(() =>
         testBinding(init.model, init.bound),
       );
-      const logger = init.logger ?? new TraceEmitter(() => {});
+      const logger = init.logger ?? noopTrace;
       const scope: Scope.Scope = yield* Effect.scope;
       const tools = init.tools ?? {};
       const config = Schema.decodeUnknownSync(AgentConfigSchema)({
         ...testConfig(),
-        ...(init.mediaFiles ? { mediaFiles: init.mediaFiles } : {}),
-        ...(init.scriptCall ? { script: init.scriptCall } : {}),
         tools: Object.keys(init.tools ?? {}),
       });
       return testAgentRun(
-        { runId: init.runId, logger, model, steps: yield* noStep(), scope },
+        {
+          runId: init.runId,
+          env: { roots: yield* SessionRoots, cwd: undefined },
+          logger,
+          model,
+          steps: yield* noStep(),
+          scope,
+        },
         {
           config,
           stopAfterCycle: init.stopAfterCycle === true,
@@ -341,11 +349,8 @@ export function agentRunTestLayer(init: ScriptedRunInit) {
  * What the tool-use loop runs over: the invoker, the run's tools and its own
  * services, on the session's run history.
  */
-export const toolUseLoopLayer = (
-  init: ScriptedRunInit,
-  invoker: typeof scriptedInvokerLayer = scriptedInvokerLayer,
-) =>
-  invoker.pipe(
+export const toolUseLoopLayer = (init: ScriptedRunInit) =>
+  scriptedInvokerLayer.pipe(
     Layer.provideMerge(
       nativeToolTestLayer({
         run: { runId: init.runId, session: init.session },

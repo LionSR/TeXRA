@@ -14,6 +14,7 @@ import {
   inRunTree,
   type SessionListing,
   heldRuns,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
 import { compareByNewestCreationTime } from '@texra-ai/worldline/transcript';
 import type { SelectItem } from '@cli/tui/ui/Select';
@@ -48,6 +49,8 @@ export interface SessionMeta {
   /** What the chat's root runs are: their name, system text and tools,
    *  the entry agent's or a resumed run's. */
   readonly chat: ChatLaunch;
+  /** A coding agent handles its own login, model and thread. */
+  readonly externalAgent?: string;
   readonly model: string;
   readonly modelSource: RunModelDecisionReason;
 }
@@ -169,7 +172,7 @@ function inChat(
   root: RunId | undefined,
   run: RunView | undefined,
 ): boolean {
-  return run?.holder === 'here' || inRunTree(view, run, root);
+  return (run !== undefined && isHeld(run)) || inRunTree(view, run, root);
 }
 
 /** Decisions in this conversation or on another run the terminal holds. */
@@ -256,7 +259,7 @@ function listSessions(): SessionList {
     )
       detached.push(run);
   };
-  if (root && root.holder !== 'here') start(root);
+  if (root && !isHeld(root)) start(root);
   for (const held of heldRuns(view)) start(held);
   roots.sort(compareByNewestCreationTime);
   roots.push(...detached.sort(compareByNewestCreationTime));
@@ -378,7 +381,7 @@ export function closeInfoPane(): void {
 /** Passive reader target. Holding the captured run id rather than a text
  * snapshot keeps each reader live even if transcript focus moves elsewhere. */
 interface ForegroundReaderTarget {
-  readonly kind: 'transcript' | 'script' | 'workPlan';
+  readonly kind: 'transcript' | 'script';
   readonly runId: RunId;
 }
 
@@ -403,8 +406,10 @@ export function openTranscriptReader(runId: RunId): void {
  *  component, so a repaint or a foreground surface taking over (an
  *  approval) hands the popup back exactly as it was. */
 export interface ScriptPopupView {
-  readonly stageId: string | undefined;
-  readonly selectedId: string | undefined;
+  /** The run it was opened on; another run's popup starts afresh. */
+  readonly runId?: RunId;
+  readonly stageId?: string;
+  readonly selectedId?: string;
 }
 
 /** The popup and its transcript subscriptions follow the same stage.
@@ -421,36 +426,18 @@ export function scriptStageIndex(
   );
 }
 
-const INITIAL_SCRIPT_POPUP_VIEW: ScriptPopupView = {
-  stageId: undefined,
-  selectedId: undefined,
-};
-
 /** Held per run: closing it to look at a call's child and coming back
  *  lands where the user left it. */
-const SCRIPT_POPUP_VIEW = signal<{
-  readonly runId: RunId | undefined;
-  readonly view: ScriptPopupView;
-}>({ runId: undefined, view: INITIAL_SCRIPT_POPUP_VIEW });
-export const scriptPopupView: Signal.Computed<ScriptPopupView> = computed(
-  () => SCRIPT_POPUP_VIEW.get().view,
-);
+export const scriptPopupView = signal<ScriptPopupView>({});
 
 /** Open the script popup on the scripts a run's transcript holds. */
 export function openScriptPopup(runId: RunId): void {
-  if (SCRIPT_POPUP_VIEW.get().runId !== runId) {
-    SCRIPT_POPUP_VIEW.set({ runId, view: INITIAL_SCRIPT_POPUP_VIEW });
-  }
+  if (scriptPopupView.get().runId !== runId) scriptPopupView.set({ runId });
   FOREGROUND_READER.set({ kind: 'script', runId });
 }
 
 export function updateScriptPopupView(patch: Partial<ScriptPopupView>): void {
-  const current = SCRIPT_POPUP_VIEW.get();
-  SCRIPT_POPUP_VIEW.set({ ...current, view: { ...current.view, ...patch } });
-}
-
-export function openWorkPlanReader(runId: RunId): void {
-  FOREGROUND_READER.set({ kind: 'workPlan', runId });
+  scriptPopupView.set({ ...scriptPopupView.get(), ...patch });
 }
 
 export function closeForegroundReader(): void {
@@ -473,21 +460,13 @@ export const inputBarContentRows = signal<number>(1);
 // Transient notice
 // ---------------------------------------------------------------------------
 
-/** Regenerable status-bar text with explicit behavior for exit confirmation. */
-export type TransientNotice =
-  | { readonly kind: 'message'; readonly text: string }
-  | {
-      readonly kind: 'exit';
-      readonly text: string;
-      /** The command that reopens the chat's task, once it has one. */
-      readonly resumeCommand?: string;
-    };
-
-/** A notice's fields other than its text, `kind` defaulting to `message`. */
-type TransientNoticeOptions = { readonly ttlMs?: number } & (
-  | { readonly kind?: 'message' }
-  | Omit<Extract<TransientNotice, { kind: 'exit' }>, 'text'>
-);
+/** Regenerable status-bar text. */
+export interface TransientNotice {
+  readonly text: string;
+  /** The command that reopens the chat's task: an exit confirmation shows it
+   *  in place of the key hints. */
+  readonly resumeCommand?: string;
+}
 
 const DEFAULT_TRANSIENT_NOTICE_TTL_MS = 4_000;
 
@@ -510,20 +489,15 @@ let transientNoticeTimer: ReturnType<typeof setTimeout> | undefined;
  * single-slot model already bounds how long a stale notice can linger. */
 export function setTransientNotice(
   text: string,
-  options: TransientNoticeOptions = {},
+  {
+    ttlMs = DEFAULT_TRANSIENT_NOTICE_TTL_MS,
+    resumeCommand,
+  }: { readonly ttlMs?: number; readonly resumeCommand?: string } = {},
 ): void {
-  const ttlMs = options.ttlMs ?? DEFAULT_TRANSIENT_NOTICE_TTL_MS;
   const singleLineText = text
     .replaceAll(/[ \t]*\r?\n[ \t]*/g, FACT_SEPARATOR)
     .trim();
-  const notice: TransientNotice =
-    options.kind === 'exit'
-      ? {
-          kind: 'exit',
-          text: singleLineText,
-          resumeCommand: options.resumeCommand,
-        }
-      : { kind: 'message', text: singleLineText };
+  const notice: TransientNotice = { text: singleLineText, resumeCommand };
   if (transientNoticeTimer) clearTimeout(transientNoticeTimer);
   transientNotice.set(notice);
   if (!Number.isFinite(ttlMs)) {
@@ -536,7 +510,7 @@ export function setTransientNotice(
       transientNoticeTimer = undefined;
     }
   }, ttlMs);
-  transientNoticeTimer.unref?.();
+  transientNoticeTimer.unref();
 }
 
 /** Remove the current status-bar notice, including its pending expiry timer. */
@@ -552,17 +526,16 @@ export interface FormProgress {
   readonly status: 'running' | 'succeeded' | 'failed';
   readonly title: string;
   readonly message?: string;
-  /** A message that carries a sign-in link, the link its copy key takes,
-   *  and whether `archiveCopyable` has already written the message to
+  /** A message that carries a sign-in link or code, the text its copy key
+   *  takes, and whether `archiveCopyable` has already written the message to
    *  scrollback. */
   readonly copyable?: {
     readonly text: string;
-    readonly link: string;
+    readonly copies: string;
     readonly archived: boolean;
   };
   readonly archiveCopyable: () => void;
   readonly cancel: () => void;
-  readonly dismiss: () => void;
 }
 
 export const formProgress = chatField('formProgress');

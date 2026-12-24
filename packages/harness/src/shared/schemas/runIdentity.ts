@@ -9,7 +9,8 @@ import { Schema } from 'effect';
 export const RunIdentitySchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('agent'),
-    /** The run's display name: the same value `AgentConfig.label` carries. */
+    /** The run's display name: for a child, its own in its conversation
+     *  (`nameChild`), whatever agent `AgentConfig.label` says it runs. */
     agent: Schema.NonEmptyString,
     /** The external CLI driving this agent, absent for native: its
      *  registered name ("codex", "claude_code", "antigravity") for a tool
@@ -33,10 +34,8 @@ export const RunIdentitySchema = Schema.Union([
 export type RunIdentity = typeof RunIdentitySchema.Type;
 
 /** Whether an identity denotes a native agent rather than an external CLI. */
-export function isPlainAgentIdentity(
-  identity: RunIdentity | null | undefined,
-): boolean {
-  return identity?.kind === 'agent' && identity.tool === undefined;
+export function isPlainAgentIdentity(identity: RunIdentity): boolean {
+  return identity.kind === 'agent' && identity.tool === undefined;
 }
 
 /** The registered name an agent identity's `tool` carries, and the plugin

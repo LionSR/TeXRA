@@ -18,6 +18,8 @@ import {
 } from '@shared/schemas';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import { pluralize } from '@utils/text/stringUtils';
+import { SessionRoots } from '@platform/workspaceRoots';
+import type { ToolEnv } from '@tools/core/ToolTypes';
 import { ToolRegistry } from '@tools/toolTable';
 
 /**
@@ -42,7 +44,7 @@ export const validateLaunch = Effect.fn('validateLaunch')(function* (
 
   // One wording, so a surface that shows only text says what the notice
   // says.
-  const message = `${unknownModelSentence(config.model)} Review the documentation for supported models.`;
+  const message = unknownModelSentence(config.model);
   return yield* new LaunchRefused({
     message,
     notice: {
@@ -71,3 +73,15 @@ export function parseWorkingDirectory(
   }
   return Result.succeed(trimmed);
 }
+
+/** Where a run of `config` works, decided once at its launch. Every tool
+ *  call carries it and trusts it rather than checking it again. */
+export const launchEnv = Effect.fn('launchEnv')(function* (
+  config: AgentConfig,
+): Effect.fn.Return<ToolEnv, ToolError, SessionRoots> {
+  const workingDirectory = yield* Effect.fromResult(
+    parseWorkingDirectory(config.workingDirectory),
+  );
+  const roots = yield* SessionRoots;
+  return { roots, workingDirectory, cwd: workingDirectory ?? roots.workspace };
+});

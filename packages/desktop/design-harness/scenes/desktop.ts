@@ -36,8 +36,7 @@ import {
   ALL_RUNS,
   tail,
 } from '@test/shared/session/fanOutScenario';
-import type { PlanUsage } from '@texra/shared/model/subscriptionUsage';
-import type { ProjectDisplay } from '@texra/shared/session/hostSnapshot';
+import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { emptySurface, type Surface } from '@texra/shared/session/surface';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
@@ -113,23 +112,18 @@ function withConversation(): SessionView {
   ]);
 }
 
-const display = (key: string, name: string): ProjectDisplay => ({
-  key,
-  name,
-});
-
 function project(
-  displayRecord: ProjectDisplay,
+  { key, name }: { readonly key: string; readonly name: string },
   view: SessionView,
   selected: RunId | null = null,
 ) {
   const surface: Surface = {
-    ...emptySurface(displayRecord.key),
+    ...emptySurface(key),
     shown:
       selected === null ? { _tag: 'New' } : { _tag: 'Run', runId: selected },
   };
   return {
-    display: displayRecord,
+    display: { name },
     view: view.listing,
     run: runViewOf(view.listing, selected),
     snapshots: signal(view),
@@ -137,10 +131,10 @@ function project(
   };
 }
 
-const LP = display('LP', 'LDT-Lean-Paper');
-const CT = display('CT', 'CoolingTNS');
-const TN = display('TN', 'TNLean');
-const CO = display('CO', 'coauthor');
+const LP = { key: 'LP', name: 'LDT-Lean-Paper' };
+const CT = { key: 'CT', name: 'CoolingTNS' };
+const TN = { key: 'TN', name: 'TNLean' };
+const CO = { key: 'CO', name: 'coauthor' };
 
 const shellOf = (
   active: string,
@@ -162,7 +156,9 @@ const rail = (projects: readonly RailProject[], shell: Shell) =>
     },
     {
       onNewTask: noop,
-      onCoordinator: noop,
+      onBot: noop,
+      onBotHistory: noop,
+      onNextRequest: noop,
       onOpenCommands: noop,
       onOpenFolder: noop,
       onOpenRecent: noop,
@@ -177,7 +173,7 @@ const iconBtn = (name: Parameters<typeof waIcon>[0], label: string) =>
   html`<wa-button
     appearance="plain"
     size="s"
-    class="shell-header-button action-icon-button is-size-l"
+    class="shell-header-button action-icon-button"
     aria-label=${label}
     title=${label}
     >${waIcon(name)}</wa-button
@@ -205,6 +201,7 @@ const conversationPane = (
           <session-composer
             .run=${active.run ?? null}
             .parent=${runViewOf(active.view, active.run?.parentId)}
+            .snapshots=${active.snapshots}
             .surface=${active.surface}
           ></session-composer>
         </div>
@@ -335,10 +332,10 @@ function sceneDesktopProjects(): TemplateResult {
     '288px minmax(0,1fr) 440px',
     rail(projects, shellOf('LP', ['LP', 'CT', 'TN'])),
     conversationPane(lp, run ? transcriptBody(lp, run) : nothing),
-    workbench(lp.display.key, tabs, pdf.id, pdfPane.elementFor(pdf)),
+    workbench(lp.surface.session, tabs, pdf.id, pdfPane.elementFor(pdf)),
     html`<div style="grid-column:1/-1">
       ${shellStatusBarTemplate({
-        active: lp.display.key,
+        active: lp.surface.session,
         planUsage: PLAN_USAGE,
       })}
     </div>`,

@@ -11,12 +11,9 @@ import type { RunId } from '@texra-ai/worldline/schemas';
 export function formatInterruptedResumeHint(
   context: CliContext,
   runId: RunId,
-  subject: 'session' | 'program',
 ): string {
   const resumeCommand = formatResumeCommand(context, runId, {
     approvalPolicy: undefined,
-    outputFormat: subject === 'program' ? context.outputFormat : undefined,
-    print: subject === 'program' && context.mode === 'headless',
   });
   return `${TASK_ACTIONS.resumeHint} ${resumeCommand}`;
 }

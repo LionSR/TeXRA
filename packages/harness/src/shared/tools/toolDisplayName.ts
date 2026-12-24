@@ -22,6 +22,18 @@ const MCP_PREFIX = 'mcp:';
 export const MCP_NAME_SEPARATOR = '__';
 /** Every harness MCP tool's name starts with this, then `<server>__<tool>`. */
 export const MCP_TOOL_PREFIX = `mcp${MCP_NAME_SEPARATOR}`;
+/** Function-name contract every provider accepts. */
+export const MAX_TOOL_NAME_LENGTH = 64;
+/** The hash a tool name cut to fit ends in, after a `_`. */
+export const TOOL_NAME_HASH_LENGTH = 12;
+/** The longest server name whose tools keep `mcp__<server>__` when a long
+ *  name is cut to fit, so they still parse as that server's. */
+export const MCP_SERVER_NAME_MAX_LENGTH =
+  MAX_TOOL_NAME_LENGTH -
+  TOOL_NAME_HASH_LENGTH -
+  1 -
+  MCP_TOOL_PREFIX.length -
+  MCP_NAME_SEPARATOR.length;
 
 /** Whether a declared MCP name is a server's wildcard, `mcp__<server>__*`:
  *  every tool the server lists. */

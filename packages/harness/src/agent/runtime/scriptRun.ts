@@ -8,7 +8,7 @@
  * children spent), as its result, its failure, or the notice a person's stop
  * leaves.
  */
-import { Clock, Effect } from 'effect';
+import { Effect } from 'effect';
 
 import { runViewOf } from '@shared/session/sessionView';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -44,8 +44,8 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   failure: string | null,
   /** Why a stopped run stopped. */
   stopReason: RunStopReason | undefined,
-  /** When this launch or resume of the run started. */
-  startedAt: number,
+  /** How long this launch or resume of the run has run. */
+  wallTimeMs: number,
 ): Effect.fn.Return<
   ChildRunDelivery | null,
   DatabaseReadFailed,
@@ -56,17 +56,14 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     runId,
   );
   const view = yield* (yield* SessionViewAccess).latest;
-  const now = yield* Clock.currentTimeMillis;
   // A call with no result is counted cancelled.
-  const tally = { ok: 0, failed: 0, cancelled: 0, skipped: 0 };
+  const tally = { completed: 0, failed: 0, cancelled: 0, skipped: 0 };
   for (const call of calls) {
     switch (call.status) {
-      case 'completed':
-        tally.ok += 1;
-        break;
       case 'unfinished':
         tally.cancelled += 1;
         break;
+      case 'completed':
       case 'failed':
       case 'skipped':
         tally[call.status] += 1;
@@ -88,7 +85,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     sectionCount: new Set(calls.flatMap(({ section }) => section ?? [])).size,
     tally,
     costUsd: runViewOf(view, runId)?.treeUsage.cost ?? 0,
-    durationMs: Math.max(0, Math.round(now - startedAt)),
+    durationMs: Math.max(0, Math.round(wallTimeMs)),
     files,
     errorCause,
   });
@@ -102,7 +99,7 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     return {
       ...delivery,
       summary: stopped,
-      message: `The script '${title}' was stopped after ${stopped.tally.ok} of ${tallyTotal(stopped.tally)} calls. ${RUN_AGAIN_HINT}`,
+      message: `The script '${title}' was stopped after ${stopped.tally.completed} of ${tallyTotal(stopped.tally)} calls. ${RUN_AGAIN_HINT}`,
     };
   }
   if (outcome === RUN_OUTCOME.COMPLETED && script?.status === 'executed')

@@ -12,8 +12,8 @@
  * session view's local snapshot. One value per session, served as its
  * `Approvals`.
  */
-import { Array as Arr, Deferred, Effect, Exit } from 'effect';
-import { SessionRoots } from '@platform/rootedFs';
+import { Deferred, Effect, Ref } from 'effect';
+import { SessionRoots } from '@platform/workspaceRoots';
 import {
   ancestry,
   APPROVAL_BYPASS_KINDS,
@@ -29,59 +29,21 @@ import {
   grantAnswering,
   type RequestDecision,
   type RunId,
-  type ToolEditContent,
 } from '@shared/schemas';
-import type { SessionApprovals } from '@shared/session/sessionApprovals';
-import { runViewOf, type PendingRequest } from '@shared/session/sessionView';
+import type {
+  SessionApprovals,
+  WaitingRequest,
+} from '@shared/session/sessionApprovals';
+import type { PendingRequest } from '@shared/session/sessionView';
 import { Settings } from '@shared/config/settings';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import type { RunRows } from '@shared/session/runRowsShape';
 import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
 
-/**
- * A run's grants once it activates again, or null when they stand as
- * recorded. A goal's grant does not outlive the activation that armed it:
- * the run's own goal ends, and a kind an ancestor's goal grants it is marked
- * `parent`, derived rather than chosen: the run follows its ancestry's human
- * values for it, live, and no longer that goal, which is not this
- * activation's either.
- */
-export const activationPolicy = Effect.fn('activationPolicy')(function* (
-  log: Pick<SessionLog['Service'], 'facts'>,
-  runId: RunId,
-) {
-  // The activation is still in its transaction. Follow the stored
-  // parent edges once and retain only the grants this decision uses.
-  const seen = new Set<RunId>();
-  const line: ApprovalGrants[] = [];
-  for (let id: RunId | null = runId; id !== null && !seen.has(id);) {
-    const facts: RunRows | null = yield* log.facts(id);
-    if (!facts) break;
-    seen.add(id);
-    line.push(facts.grants ?? NO_APPROVAL_GRANTS);
-    id = facts.start?.parent?.id ?? null;
-  }
-  const recorded = line[0] ?? NO_APPROVAL_GRANTS;
-  const pinned = APPROVAL_BYPASS_KINDS.filter(
-    (kind) =>
-      !recorded.goal.includes(kind) && resolveBypass(line, kind) === 'goal',
-  );
-  if (recorded.goal.length === 0 && pinned.length === 0) return null;
-  const own = { ...recorded.own };
-  for (const kind of pinned) own[kind] = 'parent';
-  return policyRow(runId, { ...recorded, own, goal: [] });
-});
-
-/** Whether two grants decide every kind alike: the same own value, the
- *  same goal grant and the same limit, whatever order their keys were
- *  written in. */
+/** Whether two grants decide every kind alike: the same own values and
+ *  the same limit, whatever order their keys were written in. */
 const sameGrants = (a: ApprovalGrants, b: ApprovalGrants): boolean =>
   a.limit === b.limit &&
-  APPROVAL_BYPASS_KINDS.every(
-    (kind) =>
-      a.own[kind] === b.own[kind] &&
-      a.goal.includes(kind) === b.goal.includes(kind),
-  );
+  APPROVAL_BYPASS_KINDS.every((kind) => a.own[kind] === b.own[kind]);
 
 /** The `approval.policy` row that records `snapshot` as a run's grants. */
 const policyRow = (runId: RunId, snapshot: ApprovalGrants) => ({
@@ -101,19 +63,17 @@ export function runPolicy(
   return project;
 }
 
-/** A request waiting on a person here: what the view lists, what its
- *  preview shows, and the answer its asker waits on. */
-interface Waiting {
-  readonly request: PendingRequest;
-  readonly preview: ToolEditContent | undefined;
+/** A waiting request with the answer its asker waits on. */
+interface Waiting extends WaitingRequest {
   readonly answer: Deferred.Deferred<RequestDecision>;
 }
 
 /** The session's approvals over its view, its record door and its
- *  config. `listed` is told the requests waiting here, whole, each time one
- *  starts or stops waiting: what the session's view lists. */
+ *  config. `list` publishes the requests waiting here, whole, each time one
+ *  starts or stops waiting: what the session's view lists. It reads them as
+ *  it publishes, so the last to publish publishes the newest. */
 export const sessionApprovals = (
-  listed: (requests: readonly PendingRequest[]) => void,
+  list: (requests: () => readonly PendingRequest[]) => Effect.Effect<void>,
 ): Effect.Effect<
   SessionApprovals,
   never,
@@ -131,42 +91,45 @@ export const sessionApprovals = (
     ): boolean => {
       const line = [...ancestry(current().listing, request.runId)];
       return grantAnswering(
-        (kind) => resolveBypass(line, kind) !== null,
+        (kind) => resolveBypass(line, kind),
         request.answeredBy,
       );
     };
     // In the order they were asked; each one leaves as its asker stops
     // waiting.
-    const waiting = new Map<string, Waiting>();
-    const forRun = (runId: RunId, requestId: string) => {
-      const held = waiting.get(requestId);
-      return held?.request.runId === runId ? held : undefined;
-    };
-    const list = () =>
-      listed([...waiting.values()].map(({ request }) => request));
-    // An answered request stops waiting in the same step, before its asker
-    // wakes: nothing lists or answers it twice.
-    const answer: SessionApprovals['answer'] = (runId, requestId, decision) => {
-      const held = forRun(runId, requestId);
+    const waiting = yield* Ref.make<ReadonlyMap<string, Waiting>>(new Map());
+    const publish = list(() =>
+      Array.from(Ref.getUnsafe(waiting).values(), ({ request }) => request),
+    );
+    /** Stop listing the request, and return it if it was still waiting. */
+    const take = (runId: RunId, requestId: string) =>
+      Ref.modify(waiting, (all) => {
+        const held = all.get(requestId);
+        if (held?.request.runId !== runId) return [undefined, all];
+        const rest = new Map(all);
+        rest.delete(requestId);
+        return [held, rest];
+      }).pipe(Effect.tap((held) => (held ? publish : Effect.void)));
+    // An answered request stops waiting before its asker wakes: nothing
+    // lists or answers it twice.
+    const answer: SessionApprovals['answer'] = Effect.fnUntraced(function* (
+      runId,
+      requestId,
+      decision,
+    ) {
+      const held = yield* take(runId, requestId);
       if (held === undefined) return false;
-      waiting.delete(requestId);
-      list();
-      return Deferred.doneUnsafe(held.answer, Exit.succeed(decision));
-    };
+      return yield* Deferred.succeed(held.answer, decision);
+    }, Effect.uninterruptible);
     return {
       bypass,
       policy: (runId) =>
         runPolicy(
-          Settings.getConfig(roots.config, APPROVAL_POLICY_SETTING),
+          Settings.get(roots.config, APPROVAL_POLICY_SETTING),
           ancestry(current().listing, runId),
         ),
-      change: (runId, edit, except) => {
-        // The view has applied every change by the time it returns, so a
-        // change the view already shows writes nothing.
-        const shown = runViewOf(current().listing, runId)?.grants;
-        if (shown !== undefined && sameGrants(shown, edit(shown)))
-          return Effect.void;
-        return log
+      change: (runId, edit, except) =>
+        log
           .transact((append) =>
             Effect.gen(function* () {
               const recorded =
@@ -179,57 +142,66 @@ export const sessionApprovals = (
           .pipe(
             // The view holds the grant now: every request it answers as it
             // would answer one opening, down the run's tree, is approved.
-            Effect.tap(() =>
-              Effect.sync(() => {
-                for (const { request } of waiting.values())
-                  if (request.requestId !== except && granted(request))
-                    answer(request.runId, request.requestId, {
-                      action: 'approve',
-                    });
-              }),
+            Effect.andThen(Ref.get(waiting)),
+            Effect.flatMap((all) =>
+              Effect.forEach(
+                all.values(),
+                ({ request }) =>
+                  request.requestId !== except && granted(request)
+                    ? answer(request.runId, request.requestId, {
+                        action: 'approve',
+                      })
+                    : Effect.void,
+                { discard: true },
+              ),
             ),
-          );
-      },
+            // No interrupt between the commit and its approvals: a covered
+            // request would go on waiting beside a grant already recorded.
+            Effect.uninterruptible,
+          ),
       ask: (request, preview) =>
         Effect.acquireUseRelease(
-          // Listed in the same step that reads the grants: one recorded
-          // since the asker read the policy answers it, unlisted.
-          Effect.sync((): Waiting | null => {
-            if (granted(request)) return null;
+          Effect.gen(function* () {
             // A restarted call may ask again under the same call id.
             // An answer from the previous window must reach only its own request.
             const held: Waiting = {
               request: { ...request, requestId: crypto.randomUUID() },
               preview,
-              answer: Deferred.makeUnsafe<RequestDecision>(),
+              answer: yield* Deferred.make<RequestDecision>(),
             };
-            waiting.set(held.request.requestId, held);
-            list();
+            // Waiting from the step that reads the grants: one recorded
+            // since the asker read the policy answers it, unlisted.
+            const waits = yield* Ref.modify(waiting, (all) =>
+              granted(request)
+                ? [false, all]
+                : [true, new Map(all).set(held.request.requestId, held)],
+            );
+            if (!waits) return null;
+            yield* publish;
             return held;
           }),
           (held) =>
             held === null
               ? Effect.succeed<RequestDecision>({ action: 'approve' })
               : Deferred.await(held.answer),
+          // An asker that stops unanswered leaves here.
           (held) =>
-            Effect.sync(() => {
-              // An asker that stops unanswered leaves here.
-              if (held && waiting.delete(held.request.requestId)) list();
-            }),
+            held === null
+              ? Effect.void
+              : take(request.runId, held.request.requestId),
         ),
-      waiting: (runId, requestId) => {
-        const held = forRun(runId, requestId);
-        return held === undefined
-          ? undefined
-          : { request: held.request, preview: held.preview };
-      },
+      waiting: (runId, requestId) =>
+        Effect.map(Ref.get(waiting), (all) => {
+          const held = all.get(requestId);
+          return held?.request.runId === runId ? held : undefined;
+        }),
       answer,
     };
   });
 
 /** The human values a run's ancestry gives it, as grants of its own: what a
  *  run keeps when its edge goes, or a conversation's next round starts
- *  with. A goal's grant is not carried: it ends with its goal. */
+ *  with. */
 export function inheritedGrants(
   source: ApprovalGrantSource,
   runId: RunId,
@@ -240,14 +212,13 @@ export function inheritedGrants(
     limit ??= grants.limit;
     for (const kind of APPROVAL_BYPASS_KINDS) {
       const value = grants.own[kind];
-      if (value !== undefined && value !== 'parent') own[kind] ??= value;
+      if (value !== undefined) own[kind] ??= value;
     }
   }
-  return { own, goal: [], ...(limit !== undefined && { limit }) };
+  return { own, ...(limit !== undefined && { limit }) };
 }
 
-/** A human's value for some kinds of one run: it supersedes the run's goal
- *  grant of those kinds. */
+/** A person's value for some kinds of one run. */
 export const humanGrant =
   (kinds: readonly ApprovalBypassKind[], enabled: boolean) =>
   (grants: ApprovalGrants): ApprovalGrants => ({
@@ -258,11 +229,4 @@ export const humanGrant =
         kinds.map((kind) => [kind, enabled ? 'on' : 'off']),
       ),
     },
-    goal: Arr.difference(grants.goal, kinds),
   });
-
-/** Exactly the kinds a run's autonomous goal grants it; empty ends the
- *  grant, leaving what a human decided standing. */
-export const goalGrant =
-  (kinds: readonly ApprovalBypassKind[]) =>
-  (grants: ApprovalGrants): ApprovalGrants => ({ ...grants, goal: kinds });

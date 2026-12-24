@@ -144,7 +144,7 @@ const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
   }
 
   // A deletion that fails reports its error and exits Usage, the way
-  // every other refusal on this command does; a defect reaches the crash
+  // every other rejection on this command does; a defect reaches the crash
   // handler.
   const session = yield* stores.history;
   const deletion = yield* Effect.result(session.deleteRuns(options.target));

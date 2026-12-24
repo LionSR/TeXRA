@@ -1,10 +1,10 @@
 import { Effect } from 'effect';
 import * as vscode from 'vscode';
 
-import { withLogChannel, type StateStore } from '@texra-ai/worldline/plugins';
+import { AppState, withLogChannel } from '@texra-ai/worldline/plugins';
 import { withCommandDirs } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { askNotice } from '@frontend/hosts/VscodeUiHost';
+import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { showLoggedErrorMessage } from '@frontend/ui/errorHandlingUtils';
 import { vscodeEditorIntegration } from '@frontend/vscodeEditorIntegration';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
@@ -20,9 +20,7 @@ const INSTALL = 'Install';
 
 /** Prepare the host environment and recommend LaTeX Workshop when useful.
  *  Never fails: each step logs its own failure and the next still runs. */
-export function initializeLatexSupport(
-  globalState: StateStore,
-): Effect.Effect<void> {
+export function initializeLatexSupport(): Effect.Effect<void, never, AppState> {
   // Extend process.env.PATH with common TeX installation directories so that
   // child processes spawned by other extensions (e.g., LaTeX Workshop) can
   // find latexmk, pdflatex, and other TeX binaries.  When VS Code is launched
@@ -63,8 +61,8 @@ export function initializeLatexSupport(
         'LaTeX Workshop extension not found, prompting installation',
       );
       const choice = yield* askUnlessSilenced(
-        askNotice,
-        globalState,
+        vscodeUi.ask,
+        yield* AppState,
         'latex-workshop-install',
         `Install LaTeX Workshop for ${LATEX_WORKSHOP_FEATURES}?`,
         [INSTALL],

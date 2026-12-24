@@ -112,8 +112,7 @@ export const writeEvidence = (
             parentId: run.parentId,
             identity: run.identity,
             model: run.model,
-            position: run.position,
-            outcome: run.outcome,
+            standing: run.standing,
             usage: run.usage,
           })),
         ),
@@ -150,7 +149,7 @@ export const writeEvidence = (
       const storage = join(workspace, 'storage');
       await mkdir(join(dir, 'store'), { recursive: true });
       for (const entry of await readdir(storage, { recursive: true }))
-        if (/\.project-v1\.db(-wal|-shm)?$/.test(entry))
+        if (/\.project-v\d+\.db(-wal|-shm)?$/.test(entry))
           await copyFile(
             join(storage, entry),
             join(dir, 'store', entry.replaceAll('/', '__')),

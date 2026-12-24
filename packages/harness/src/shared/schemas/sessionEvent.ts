@@ -9,14 +9,10 @@
  * the trace (`AgentEvent`) shapes field for field where the session view reads
  * them, so a publisher translates by naming fields.
  *
- * One run owns one aggregate, `('run', runId)`:
+ * One run owns one aggregate, its `runId`:
  * display rows and the run's private records land on the same aggregate, and
  * whether a row reaches a renderer is a property of its type
  * (`isDisplayRow`), not of a second aggregate.
- *
- * Layering: this module lives under `packages/harness/src/shared/schemas` so
- * the view update and the transport stay free of `@agent/*`. Nothing checks
- * that edge; `shared/` imports no `@agent/*` module by convention.
  */
 import { absurd, Schema, Struct, Tuple } from 'effect';
 
@@ -256,8 +252,8 @@ const DisplayRowDraftSchema = Schema.Union([
     ...FollowUpRequestSchema.fields,
   }),
   /** The follow-up left the queue, in the batch of the rows that took it,
-   *  and why (`disposition`: part of a turn's message, answered, applied,
-   *  or dropped): never delivered twice. */
+   *  and why (`disposition`: part of a turn's message, answered or
+   *  dropped): never delivered twice. */
   durable('followup.consumed', {
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
@@ -266,12 +262,22 @@ const DisplayRowDraftSchema = Schema.Union([
    *  activation's result and all unread messages. Only later user input
    *  can wake the run until the next activation. */
   durable('followup.paused', {}),
+  /** The next steps the agent offers the person, each a message to send, the
+   *  one it recommends first: a composer lists them, and nothing reads them as
+   *  input until one is sent. They
+   *  answer the turn before them, so the run's next input or step ends them.
+   *  `usage` is the priced request that wrote them, part of the run's spend;
+   *  absent when none was priced. A request that gave none is an empty list. */
+  durable('followup.suggested', {
+    messages: Schema.Array(Schema.NonEmptyString),
+    usage: Schema.optional(TokenUsageStatsSchema),
+  }),
   durable('approval.policy', { snapshot: ApprovalGrantsSchema }),
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row
    * renderers read: the session view derives the live phase from it (`waiting`
-   * waits the run, any other position is running) and `RunView.position`
-   * carries its coordinates; its five siblings below are run-history-private.
+   * waits the run, any other position is running) and its turn. The kinds
+   * below are run-history-private.
    */
   durable('run.position', { payload: RunPositionPayloadSchema }),
   ...TraceRowFieldsSchema.mapMembers(Tuple.map(onRunAggregate)).members,
@@ -401,12 +407,14 @@ export function listingKeyOf(event: SessionRow): string | null {
   return type;
 }
 
-/** The kinds of row a model call's spend is recorded on: {@link pricedUsage}
- *  has a case for each, which the compiler checks. */
+/** The rows that record spend, including a process turn's own charge.
+ *  {@link pricedUsage} has a case for each, which the compiler checks. */
 export const PRICED_ROW_TYPES = Object.freeze([
   'model.message',
   'context.edit',
   'run.description',
+  'followup.suggested',
+  'usage',
 ] as const);
 const PRICED_KINDS: readonly string[] = PRICED_ROW_TYPES;
 const isPricedRow = (
@@ -429,7 +437,9 @@ export function pricedUsage(event: SessionRow): TokenUsageStats | null {
     case 'context.edit':
       if (event.payload.cause === 'compaction') priced = event.payload.usage;
       break;
+    case 'usage':
     case 'run.description':
+    case 'followup.suggested':
       priced = event.usage;
       break;
     default:
@@ -448,7 +458,7 @@ export const DISPLAY_ROW_TYPES: readonly string[] = Object.freeze(
   ),
 );
 
-/** A run's private records and the profile-state rows never enter display transport. */
+/** A run's private records never enter display transport. */
 export function isDisplayRow(event: SessionRow): event is DisplayRow {
   return event.type === 'response' || DISPLAY_ROW_TYPES.includes(event.type);
 }

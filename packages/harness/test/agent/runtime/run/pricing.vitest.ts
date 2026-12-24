@@ -15,7 +15,7 @@ import {
   TEST_ORIGIN,
   testBinding,
 } from '@test/support/modelConfigTestUtils';
-import { makeFakeSettingsStores } from '@test/support/settingsStoresFake';
+import { fakeConfig } from '@test/support/FakePlatform';
 import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import type { UsageLog } from '@shared/usageLog';
 
@@ -26,7 +26,7 @@ const INPUT_PRICE = 3;
 const OUTPUT_PRICE = 15;
 const WRITE_5M_PRICE = INPUT_PRICE * 1.25;
 const WRITE_1H_PRICE = INPUT_PRICE * 2;
-/** Cache reads bill at the model's discount; 0.05x is Opus 5.5's rate. */
+/** Cache reads bill at the model's discount; 0.05x is Opus 5.6's rate. */
 const CACHE_DISCOUNT = 0.05;
 
 /** The turn's non-write cost: uncached input, the cache read, the output. */
@@ -187,7 +187,7 @@ describe('reportUsage on a Kimi Code plan call', () => {
         },
         1234,
         { agentName: 'custom', runId: null },
-        makeFakeSettingsStores().stores,
+        { config: fakeConfig() },
       ),
     );
 

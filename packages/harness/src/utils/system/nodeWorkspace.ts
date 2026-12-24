@@ -49,9 +49,20 @@ export function relativeToRoot(
 }
 
 /**
+ * Returns once this process's environment is the person's: at once, unless
+ * the app is still reading it from their login shell. A run's launch and a
+ * dependency probe wait for it, since the PATH and the keys they would find
+ * earlier are not the person's; opening and reading a project does not.
+ */
+export const MachineEnvironmentReady = Context.Reference<Effect.Effect<void>>(
+  '@texra-ai/worldline/MachineEnvironmentReady',
+  { defaultValue: () => Effect.void },
+);
+
+/**
  * The variables of the project the work belongs to, from its `.env` file,
  * served over this process's own environment by
- * `workspaceEnvironmentLayer` (`nodePlatform`): to each run as it launches, and to a
+ * `workspaceEnvironmentLayer`: to each run as it launches, and to a
  * single-project host's own reads. One process (the service) holds many
  * projects without merging any of them into `process.env`. Empty elsewhere.
  */

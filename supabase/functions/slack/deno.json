@@ -1,0 +1,9 @@
+{
+  "imports": {
+    "@slack/web-api": "npm:@slack/web-api@8.10.0",
+    "effect": "npm:effect@4.2.1",
+    "@hono/hono": "jsr:@hono/hono@4.13.7",
+    "@supabase/supabase-js": "jsr:@supabase/supabase-js@2.115.0",
+    "@std/assert": "jsr:@std/assert@1.0.19"
+  }
+}

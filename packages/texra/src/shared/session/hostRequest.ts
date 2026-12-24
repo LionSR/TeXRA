@@ -9,7 +9,7 @@
  * Only the cases the shell components dispatch are declared; each new
  * component adds its case here with its first dispatch.
  */
-import { Schema } from 'effect';
+import { Schema, Struct } from 'effect';
 import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
@@ -24,10 +24,10 @@ import {
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { SettingsTargetSchema } from '@texra/shared/settingsView/settingsTarget';
 
+import { PageReportSchema } from './livePage';
 import { LaunchSurfaceSchema } from './surface';
 
 const GettingStartedActionSchema = Schema.Literals([
-  'createSampleProject',
   'cloneOverleaf',
   'downloadArxiv',
 ]);
@@ -59,6 +59,11 @@ export const HostCommandSchema = Schema.Union([
   /** Read the original answer when opening a delivered job in place. */
   Schema.Struct({
     kind: Schema.Literal('readJobResult'),
+    run: SelectedRunSchema,
+  }),
+  /** The opening of a task's newest answer, for a list of tasks. */
+  Schema.Struct({
+    kind: Schema.Literal('readLatestReply'),
     run: SelectedRunSchema,
   }),
   /** Continue a finished run on the session that holds it. */
@@ -100,6 +105,12 @@ export const HostCommandSchema = Schema.Union([
     kind: Schema.Literal('refreshUsage'),
     force: Schema.Boolean,
   }),
+  /** One model for Bot. An open conversation uses the pick now. */
+  Schema.Struct({
+    kind: Schema.Literal('setBotModel'),
+    model: Schema.NonEmptyString,
+    runId: Schema.optional(RunIdSchema),
+  }),
   /** Remember `level` as a model's reasoning level: every later run on the
    *  model starts at it, until another is picked. */
   Schema.Struct({
@@ -137,7 +148,11 @@ export const HostCommandSchema = Schema.Union([
    *  instruction among them; the host validates them and runs. */
   Schema.Struct({
     kind: Schema.Literal('launch'),
-    launch: LaunchSurfaceSchema,
+    // The form starts chats only; it shows its file lists only while open
+    // on a program's proposal, so a launch carries none of them.
+    launch: LaunchSurfaceSchema.mapFields(
+      Struct.omit(['inputFiles', 'contextFiles']),
+    ),
   }),
   Schema.Struct({ kind: Schema.Literal('polish'), text: Schema.String }),
   /** A pasted image, stored host-side; the outcome names the file the
@@ -149,7 +164,8 @@ export const HostCommandSchema = Schema.Union([
   }),
   /** File I/O on the session's workspace: for the desktop editor pane a
    *  directory's entries, a file's contents, or a write; for a message that
-   *  names a picture by its path, the picture. */
+   *  names a picture by its path, the picture; for a live view, a file's
+   *  bytes. */
   Schema.Struct({
     kind: Schema.Literal('workspaceFile'),
     action: Schema.Union([
@@ -159,6 +175,7 @@ export const HostCommandSchema = Schema.Union([
         kind: Schema.Literal('readImage'),
         path: Schema.String,
       }),
+      Schema.Struct({ kind: Schema.Literal('readData'), path: Schema.String }),
       Schema.Struct({
         kind: Schema.Literal('write'),
         path: Schema.String,
@@ -169,6 +186,17 @@ export const HostCommandSchema = Schema.Union([
         base: Schema.NullOr(Schema.String),
       }),
     ]),
+  }),
+  /** The page a `drawPage` action asked this surface to draw. */
+  Schema.Struct({
+    kind: Schema.Literal('pageDrawn'),
+    id: Schema.String,
+    report: PageReportSchema,
+  }),
+  /** A sent message's stored media, read by content address. */
+  Schema.Struct({
+    kind: Schema.Literal('readMedia'),
+    media: StoredMediaSchema,
   }),
   /** A tool-edit prompt's verbs over the preview the host staged: the
    *  approval applies the proposed file as the user left it, so the host
@@ -189,7 +217,6 @@ export const HostCommandSchema = Schema.Union([
   }),
   // The New-task state's banners and the welcome page (host-owned state,
   // HostSnapshot.banners, .onboarding, .setup and .foundProjects).
-  Schema.Struct({ kind: Schema.Literal('openKeyGuide') }),
   Schema.Struct({ kind: Schema.Literal('recheckDependencies') }),
   Schema.Struct({ kind: Schema.Literal('openInstallGuide') }),
   Schema.Struct({
@@ -211,7 +238,6 @@ export const HostCommandSchema = Schema.Union([
       'skip',
       'runSetup',
       'skipSetup',
-      'openGettingStarted',
       'findProjects',
     ]),
   }),

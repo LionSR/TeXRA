@@ -35,7 +35,7 @@ type UpdateCheckRecord = typeof UpdateCheckRecordSchema.Type;
  * stays on stable releases and a preview build moves to the next preview or
  * to the release that follows it. A version that does not parse is skipped,
  * so a malformed registry or release response never prompts an update.
- * Parsing is strict: the desktop strips a release tag's leading `v` first.
+ * Parsing is strict: the desktop strips a release tag's `desktop-v` first.
  * The result is the parsed version printed again, so it holds only the
  * letters, digits, `.`, `-` and `+` of the semver grammar.
  *

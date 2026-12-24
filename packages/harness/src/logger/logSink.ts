@@ -49,6 +49,25 @@ const ENTRY_LEVEL = {
 } as const satisfies { [S in LogLevel.Severity]: Uppercase<S> };
 
 /**
+ * The Effect severity an entry's level came from: the inverse of the
+ * uppercasing {@link logEntryOf} applied, which the type holds it to, for a
+ * sink that filters by severity (the CLI's `minimumLogLevel`).
+ */
+const ENTRY_SEVERITY = {
+  FATAL: 'Fatal',
+  ERROR: 'Error',
+  WARN: 'Warn',
+  INFO: 'Info',
+  DEBUG: 'Debug',
+  TRACE: 'Trace',
+} as const satisfies { [S in LogLevel.Severity as Uppercase<S>]: S };
+
+/** The {@link LogLevel.Severity} an entry was logged at, from its level. */
+export function logEntrySeverity(level: LogEntry['level']): LogLevel.Severity {
+  return ENTRY_SEVERITY[level];
+}
+
+/**
  * The entry Effect's structured formatter makes of one log call, or
  * `undefined` for the `All` and `None` levels, which mark a minimum and
  * name no call (`Effect.logWithLevel` takes a severity).
@@ -99,7 +118,9 @@ export function entryChannel(
  * shapes fold here rather than at each host.
  */
 export function entryMessage(entry: Pick<LogEntry, 'message'>): string {
-  const parts = Array.isArray(entry.message) ? entry.message : [entry.message];
+  const parts: readonly unknown[] = Array.isArray(entry.message)
+    ? entry.message
+    : [entry.message];
   return parts
     .map((part) => (typeof part === 'string' ? part : JSON.stringify(part)))
     .join(' ');
@@ -219,9 +240,9 @@ export function writeLogEntry(entry: LogEntry): void {
 }
 
 /**
- * One `WARN` channel line, for the few synchronous publication points with no
- * fiber to run `Effect.log*` on (the trace emitter, pre-runtime and shutdown
- * paths). The entry has the shape the logger layer writes.
+ * One `WARN` channel line, for the few synchronous reads and callbacks with no
+ * fiber to run `Effect.log*` on (a setting read, a terminal's callback). The
+ * entry has the shape the logger layer writes.
  */
 export function writeLogLine(channel: string, message: string): void {
   writeLogEntry({

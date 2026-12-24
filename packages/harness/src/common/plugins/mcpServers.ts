@@ -15,12 +15,9 @@ import { Array as Arr, Effect, Result, Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
 
 // Local imports - shared contracts
-import { Settings, type SettingsStores } from '@shared/config/settings';
+import { AppState, Settings } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
 import { MCP_NAME_SEPARATOR } from '@shared/tools/toolDisplayName';
-
-// Local imports - utilities
-import { isPathName } from '@utils/system/platformPaths';
 
 /** One configured stdio server, as the MCP plugin spawns it. */
 export interface McpServerConfig {
@@ -58,30 +55,17 @@ const MCP_REVISION_KEY = {
  * then records a new revision once, and every plugin with a server asks for
  * trust again.
  */
-export const revisionKey = Effect.fn('mcpServers.revisionKey')(function* (
-  globalState: SettingsStores['globalState'],
-) {
-  return yield* Settings.stateOrCreate(globalState, MCP_REVISION_KEY, () =>
+export const revisionKey = Effect.flatMap(AppState, (state) =>
+  Settings.stateOrCreate(state, MCP_REVISION_KEY, () =>
     randomBytes(32).toString('hex'),
-  );
-});
+  ),
+);
 
 /** A keyed digest of a server's env values, unreadable back to a value. */
 export const envDigest = (key: string, env: Readonly<Record<string, string>>) =>
   createHmac('sha256', Buffer.from(key, 'hex'))
     .update(stableStringify(env))
     .digest('hex');
-
-/**
- * The PATH a server's entry names for itself, in any casing (the last one
- * when it names several), or `undefined` when it names none and runs on the
- * process's. The one reading for the spawn, which runs the command on it,
- * and for a plugin's trust digest, which pins the binary found on it.
- */
-export const serverOwnPath = (
-  server: Pick<McpServerConfig, 'env'>,
-): string | undefined =>
-  Object.entries(server.env).findLast(([name]) => isPathName(name))?.[1];
 
 /**
  * A server name: the `<server>` in its tools' `mcp__<server>__<tool>` names,

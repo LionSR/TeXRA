@@ -4,7 +4,7 @@
 //
 // This union adds no new wire shape — it composes the per-surface schemas the
 // renderer's route table decodes every `desktop:*` push against, on the one
-// renderer-push channel it shares with the settings view. Inbound (renderer → main) halves of a
+// renderer-push channel. Inbound (renderer → main) halves of a
 // request/response pair are deliberately excluded: they never cross this
 // channel in the outbound direction.
 //
@@ -14,7 +14,6 @@
 // `DesktopPush`.
 
 import { Schema } from 'effect';
-import type { SettingsViewOutboundMessage } from '@texra/shared/settingsView/settingsViewMessages';
 
 import {
   DesktopCloseDiffMessageSchema,
@@ -31,7 +30,9 @@ import {
 } from './desktopPdfMessages.js';
 import { DesktopShowPromptMessageSchema } from './desktopPromptMessages.js';
 import { DesktopRunCommandMessageSchema } from './desktopCommandSurface.js';
+import { DesktopSettingsAnswerSchema } from './desktopSettingsMessages.js';
 import { DesktopOpenSettingsMessageSchema } from './desktopShellMessages.js';
+import { SlackPage } from './desktopSlackMessages.js';
 import {
   DesktopTerminalDataMessageSchema,
   DesktopTerminalErrorMessageSchema,
@@ -57,14 +58,13 @@ export const DesktopOutboundMessageSchema = Schema.Union([
   // Shell and logs
   DesktopRunCommandMessageSchema,
   DesktopOpenSettingsMessageSchema,
+  DesktopSettingsAnswerSchema,
+  SlackPage,
   DesktopSetLogMessageSchema,
   // Projects
   DesktopProjectsMessageSchema,
   DesktopStartupMessageSchema,
 ]);
 
-/** What the main process may push on the renderer's one webview channel:
- *  a desktop surface's message or the settings view's. */
-export type DesktopPush =
-  | typeof DesktopOutboundMessageSchema.Type
-  | SettingsViewOutboundMessage;
+/** What the main process may push on the renderer's one webview channel. */
+export type DesktopPush = typeof DesktopOutboundMessageSchema.Type;

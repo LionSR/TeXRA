@@ -15,6 +15,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
 import { finishedEditDiff } from '@frontend/approval/finishedEditDiff';
+import { makeInlineComments } from '@frontend/comments/inlineComments';
 import { openBuilt } from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
@@ -31,14 +32,12 @@ import {
   fromHostSync,
   hostFailed,
 } from '@texra/controllers/session/hostCallFailure';
-import type { HostFailed } from '@texra/hosts/uiHosts';
-import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
+import { HostFailed } from '@texra/hosts/uiHosts';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
-import {
-  PdfOpenFailed,
-  type EditorCapabilities,
-  type ManualCriticismEntry,
+import type {
+  EditorCapabilities,
+  ManualCriticismEntry,
 } from '@texra/tools/editorHost';
 import type { SessionWire } from '@texra/shared/session/sessionFrames';
 import { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
@@ -174,11 +173,13 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         act: (view: ProgressViewProvider) => Effect.Effect<A, E, R>,
       ) => Effect.flatMap(Deferred.await(built), act);
       // What this window does for a run, whether it runs here or in the
-      // service: notices, and the editor's diagnostics, inline criticism and
-      // PDF viewer, which the editor tools read through the registry.
+      // service: notices, and the editor's diagnostics, inline criticism,
+      // comment threads and PDF viewer, which the editor tools read through
+      // the registry.
       const editor: EditorCapabilities = {
         readDiagnostics: getLinterMessages,
         addCriticism: (payload) => Effect.sync(() => addCriticism(payload)),
+        inlineComments: yield* makeInlineComments,
         openPdf: ({ path: pdfPath, preserveFocus }) =>
           executeVscodeCommand('vscode.open', vscode.Uri.file(pdfPath), {
             viewColumn: vscode.ViewColumn.Beside,
@@ -186,19 +187,14 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
           } satisfies vscode.TextDocumentShowOptions).pipe(
             Effect.mapError(
               (cause) =>
-                new PdfOpenFailed({
+                new HostFailed({
+                  member: 'openPdf',
                   message: 'Could not open the PDF in VS Code.',
                   cause,
                 }),
             ),
           ),
       };
-      const focusChanged = eventStream(
-        vscode.window.onDidChangeWindowState,
-      ).pipe(
-        Stream.filter((state) => state.focused),
-        Stream.as(undefined),
-      );
       // Only input files affect the project starter.
       const filePattern = `**/*.{${getFilterExtensions('input').join(',')}}`;
       const gui = yield* openGuiWindow({
@@ -238,18 +234,15 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         ),
         focus: {
           now: () => vscode.window.state.focused,
-          gained: Stream.suspend(() =>
-            vscode.window.state.focused
-              ? Stream.concat(Stream.succeed(undefined), focusChanged)
-              : focusChanged,
+          gained: eventStream(vscode.window.onDidChangeWindowState).pipe(
+            Stream.filter((state) => state.focused),
+            Stream.as(undefined),
           ),
         },
         draftRequests,
         host: {
           ...createExtensionHostRequests({
             roots,
-            extensionId: context.extension.id,
-            resourcesRoot: yield* ResourcesRoot,
             ...settings,
           }),
           showEdit,
@@ -429,7 +422,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       if (closed()) return;
       surface.attached = attached;
       yield* scopedDisposable(() =>
-        view.webview.onDidReceiveMessage((message) => {
+        view.webview.onDidReceiveMessage((message: unknown) => {
           this.fork(attached.receive(message));
         }),
       ).pipe(Scope.provide(attached.scope));
@@ -472,7 +465,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     return undefined;
   }
 
-  /** `texra.execute` with no configuration (Cmd+Alt+E): the composer's
+  /** `texra.execute` with no configuration: the composer's
    *  Send in the view the user is in, which is the visible surface and its
    *  own draft. With none showing, the sidebar, shown first so the action
    *  has a surface to land on. */
@@ -579,9 +572,9 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     if (this.visibleSurface() !== undefined) return;
     // The toast is the delivered surface when the view cannot be made
     // visible, even if the user dismisses it without retrying the reveal.
-    const selection = yield* vscodeUi.ask('info', launchNotice(config), {
-      items: [commandCatalogById['texra.showProgressView'].title],
-    });
+    const selection = yield* vscodeUi.ask('info', launchNotice(config), [
+      commandCatalogById['texra.showProgressView'].title,
+    ]);
     if (!selection) return;
     yield* this.showProgressView().pipe(
       Effect.ignore({

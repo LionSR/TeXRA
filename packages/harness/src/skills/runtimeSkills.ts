@@ -17,8 +17,9 @@ import {
 import { Rejected } from '@shared/session/runtimeRequest';
 import { readDisabledTools } from '@shared/state/disabledTools';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
-import { Settings } from '@shared/config/settings';
-import type { SettingsStores } from '@shared/config/settings';
+import { AppState, Settings } from '@shared/config/settings';
+import type { WorkspaceRoots } from '@platform/workspaceRoots';
+import type { ConfigProvider } from '@shared/config/settings';
 import { appEnvName } from '@utils/system/appNamespace';
 import { homeDirectory } from '@utils/system/platformPaths';
 
@@ -30,7 +31,7 @@ import {
   type SourcedSkill,
 } from './loadSkills';
 
-import { skillTiers, type SkillSourceCall } from './skillSources';
+import { interopHomes, skillTiers, type SkillSourceCall } from './skillSources';
 import {
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
@@ -66,20 +67,21 @@ export const HostSkillSources = Context.Reference<
 interface DisabledSkills {
   readonly names: readonly string[];
   readonly scopes: readonly ActiveSkillSourceScope[];
-  /** The tool plugins switched off, whose bundled skills go with them. */
-  readonly plugins: readonly string[];
+  /** Whether a plugin, by id, is off for this read: switched off, or not
+   *  one a step draws on. Its skills go with it. */
+  readonly plugin: (id: string) => boolean;
 }
 
 /**
  * The roots one skill read answers for: the workspace whose project skills
  * it finds (the home folder without one), the storage root whose `skills/`
- * holds the user's own, and the setting slots that switch skills, sources
- * and plugins off. A session's `WorkspaceRoots` is one.
+ * holds the user's own, and the configuration that switches skills and
+ * sources off.
  */
-export type SkillRoots = SettingsStores & {
-  readonly workspace: string | undefined;
-  readonly storageRoot: string;
-};
+export type SkillRoots = Pick<
+  WorkspaceRoots,
+  'workspace' | 'storageRoot' | 'config'
+>;
 
 /**
  * Group sources before scanning. Only an inventory needs the disabled
@@ -105,6 +107,7 @@ const skillSources = Effect.fn('skills.sources')(function* (
           additionalPaths: additionalPaths ?? host.additionalPaths,
           cwd: roots.workspace,
           home,
+          agentHomes: yield* interopHomes(home),
           storageRoot: roots.storageRoot,
           plugins,
         });
@@ -132,7 +135,7 @@ const pluginIdOf = ({ plugin }: SkillSource): string | undefined =>
 /** Whether the source is a plugin's that is switched off. */
 const pluginOff = (source: SkillSource, disabled: DisabledSkills): boolean => {
   const plugin = pluginIdOf(source);
-  return plugin !== undefined && disabled.plugins.includes(plugin);
+  return plugin !== undefined && disabled.plugin(plugin);
 };
 
 /** Whether the source is switched off: its scope, or its plugin. */
@@ -145,18 +148,11 @@ const isSkillDisabled = (
 ): boolean =>
   disabled.names.includes(skill.name) || sourceOff(source, disabled);
 
-/**
- * The disabled names and scopes of one workspace, read from the slots the
- * caller holds: a host settings surface passes its session roots, a run passes
- * the roots its prompt is being built for, so the answer is that project's
- * rather than the calling context's.
- */
-function readSkillSwitches(stores: SettingsStores) {
-  return Effect.all({
-    names: Settings.get(stores, DISABLED_SKILLS_SETTING),
-    scopes: Settings.get(stores, DISABLED_SKILL_SOURCES_SETTING),
-  });
-}
+/** The disabled names and scopes of `config`'s workspace. */
+const readSkillSwitches = (config: ConfigProvider) => ({
+  names: Settings.get(config, DISABLED_SKILLS_SETTING),
+  scopes: Settings.get(config, DISABLED_SKILL_SOURCES_SETTING),
+});
 
 /**
  * What a host's read discovers for one session's roots as they stand now:
@@ -169,11 +165,12 @@ const hostSources = Effect.fn('skills.hostSources')(function* (
   roots: SkillRoots,
   additionalPaths?: readonly string[],
 ) {
+  const off = yield* readDisabledTools(yield* AppState);
   const disabled: DisabledSkills = {
-    ...(yield* readSkillSwitches(roots)),
-    plugins: [...(yield* readDisabledTools(roots.globalState))],
+    ...readSkillSwitches(roots.config),
+    plugin: (id) => off.has(id),
   };
-  const { loadable, withheld } = yield* readInstalledPluginLoad(roots);
+  const { loadable, withheld } = yield* readInstalledPluginLoad;
   const sources = yield* skillSources(
     roots,
     loadable,
@@ -354,19 +351,18 @@ export const skillActivationText = Effect.fn('skills.activationText')(
 );
 
 /**
- * The skills one step draws on: discovery's enabled set, whatever a tool
- * plugin's switch says, kept to core sources and the plugins the step
- * pinned (`contributors`). `catalog` is what it lists, the first
- * SKILL_CATALOG_MAX_SKILLS in discovery's order (source precedence, then
- * skill directory), bounded after that filter so a plugin the step does not
- * draw on never pushes a listed skill out; `named` is each skill of
+ * The skills one step draws on: discovery's enabled set over core sources
+ * and the plugins the step pinned (`contributors`), whatever a tool
+ * plugin's switch says; a plugin the step does not draw on is read as
+ * switched off, so its skills neither list nor take a name. `catalog` is
+ * what it lists, the first SKILL_CATALOG_MAX_SKILLS in discovery's order
+ * (source precedence, then skill directory); `named` is each skill of
  * `named` it draws on, past that bound.
  */
 export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
   function* (run: {
     /** The run's session roots: its workspace (undefined with no folder
-     *  open), its storage root, and the slots holding its disabled-skill
-     *  lists. */
+     *  open), its storage root, and its configuration. */
     readonly roots: SkillRoots;
     /** The installed plugins the step accepted, and every plugin whose
      *  skills it draws on, by id. */
@@ -379,17 +375,18 @@ export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
     readonly named?: readonly string[];
   }) {
     const { plugins, contributors } = run.skills;
-    const disabled = { ...(yield* readSkillSwitches(run.roots)), plugins: [] };
+    const disabled: DisabledSkills = {
+      ...readSkillSwitches(run.roots.config),
+      plugin: (id) => !contributors.has(id),
+    };
     const { active } = yield* skillSources(run.roots, plugins, disabled);
     const result = yield* readActiveSkills(active, disabled);
-    const drawn = result.skills.filter((entry) => {
-      const plugin = pluginIdOf(entry.source);
-      return plugin === undefined || contributors.has(plugin);
-    });
     const named = new Set(run.named);
     return {
-      catalog: drawn.slice(0, SKILL_CATALOG_MAX_SKILLS).map(catalogEntry),
-      named: drawn
+      catalog: result.skills
+        .slice(0, SKILL_CATALOG_MAX_SKILLS)
+        .map(catalogEntry),
+      named: result.skills
         .filter(({ skill }) => named.has(skill.name))
         .map(catalogEntry),
       issues: result.errors,

@@ -26,7 +26,7 @@ export function approvalPolicyLabel(policy: ApprovalPolicy): string {
   return choices[policy].label;
 }
 
-export function formatApprovalPolicy(policy: ApprovalPolicy): string {
+function formatApprovalPolicy(policy: ApprovalPolicy): string {
   return choices[policy].description;
 }
 

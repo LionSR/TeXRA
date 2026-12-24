@@ -6,6 +6,9 @@
  * every file is what it was when the program started, whitespace aside. Its
  * answer names each file where anything else changed.
  */
+export const description =
+  'Review the LaTeX files in `inputFiles` by inserting `\\criticize{comment}{severity}{confidence}` annotations in place, using the review perspective in the instruction if given. Reports main findings and flags any file modified outside annotations.';
+export const uses = ['subagent', 'read_file'];
 
 /** The \criticize annotation: its arguments, scale and definition. */
 const CRITICIZE = [

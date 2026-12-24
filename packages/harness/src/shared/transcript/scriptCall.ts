@@ -26,7 +26,7 @@ export function formatScriptCallFiles(files: {
 
 /** The outcomes a tally counts, in the order it reads them. */
 const TALLY_OUTCOMES = EffectRecord.keys({
-  ok: true,
+  completed: true,
   failed: true,
   cancelled: true,
   skipped: true,
@@ -36,8 +36,8 @@ const TALLY_OUTCOMES = EffectRecord.keys({
 export const tallyTotal = (tally: ScriptTally): number =>
   Num.sumAll(TALLY_OUTCOMES.map((key) => tally[key]));
 
-/** `6 ok · 1 failed · 1 cancelled` — the one spelling of a tally, by outcome,
- *  so no count can read as "done" beside a failure it includes. */
+/** `6 completed · 1 failed · 1 cancelled`: the one spelling of a tally, by
+ *  outcome, so a count of completed calls never stands for a failed one. */
 export function formatScriptTally(tally: ScriptTally): string {
   return (
     joinFacts(

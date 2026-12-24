@@ -1,13 +1,19 @@
-// Embeds the code sandbox worker in the bundle that imports it. The import
+// Two things, under the name of one: the esbuild options every bundle of the
+// harness's sources starts from (`harnessBundleOptions`, below: the worker
+// plugin, the `?raw` text loader, the WASM loader, the build identity and
+// `keepNames`), which each host's and the harness's build imports; and the
+// code sandbox worker those options embed, which vitest.config.mjs bundles
+// alone (`bundleCodeSandboxWorker`).
+//
+// The worker is embedded in the bundle that imports it. The import
 // `virtual:code-sandbox-worker` resolves to the worker entry
 // (packages/harness/src/agent/codeSandbox/worker.ts) bundled on its own as CommonJS source
 // text, which the host starts with `new Worker(source, { eval: true })`.
 //
 // Embedding the text rather than emitting a second file is what the QuickJS
 // WASM bytes already do (packages/harness/src/agent/codeSandbox/codeSandbox.ts): no host
-// resolves a worker path at run time, so the extension's CJS bundle, the
-// CLI's single ESM file, the desktop's split ESM chunks and the desktop's
-// app.asar all start the same worker without a per-host lookup table.
+// resolves a worker path at run time, so every host's split chunks and the
+// desktop's app.asar start the same worker without a per-host lookup table.
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 

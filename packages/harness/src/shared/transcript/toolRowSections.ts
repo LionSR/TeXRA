@@ -2,7 +2,13 @@
  * The sections a tool states or its input describes, and what its output
  * adds to them. Only the latter changes as the call prints more text.
  */
-import { Option, Predicate, Record as EffectRecord, Schema } from 'effect';
+import {
+  Array as Arr,
+  Option,
+  Predicate,
+  Record as EffectRecord,
+  Schema,
+} from 'effect';
 import {
   AGENT_TOOL_NAME,
   DiffHunkSchema,
@@ -15,12 +21,20 @@ import {
   type ToolCard,
 } from '@shared/schemas';
 import {
+  asString,
+  asStringArray,
   executionsWaitTimeoutSeconds,
   lineRangeOf,
   TOOL_RESULT_METADATA_FIELDS,
   type toolCallOutput,
 } from '@shared/toolUse';
-import { executionsAction } from '@shared/tools/executionsDisplay';
+import {
+  executionsAction,
+  executionsMessage,
+  executionsPath,
+  executionsSql,
+  type SentMessage,
+} from '@shared/tools/executionsDisplay';
 import {
   isEditLikeToolName,
   type ToolDisplayKind,
@@ -40,15 +54,6 @@ import type {
 // ---------------------------------------------------------------------------
 
 type ToolOutput = ReturnType<typeof toolCallOutput>;
-
-function asString(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
-function toStringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  return value.filter(Predicate.isString);
-}
 
 /**
  * What a call's child answered (`subagent`, `self`): the `response` of the run
@@ -146,7 +151,7 @@ function buildEditSections(
   // A file section labels every diff under it until the next file.
   // An unnamed edit reverts to the call's path or its fallback label.
   let labelledPath = filePath;
-  for (const raw of Array.isArray(input.edits) ? input.edits : [input]) {
+  for (const raw of Arr.isArray(input.edits) ? input.edits : [input]) {
     if (!Predicate.isObject(raw)) continue;
     const oldText = asString(raw.old_str) ?? asString(raw.old_string);
     const newText = asString(raw.new_str) ?? asString(raw.new_string);
@@ -169,7 +174,7 @@ function buildEditSections(
 function buildExecutionsSections(input: unknown): ToolSection[] {
   if (!Predicate.isObject(input)) return [];
   const sections: ToolSection[] = [];
-  const path = asString(input.path) ?? '';
+  const path = executionsPath(input);
   if (path) {
     sections.push({
       kind: 'file',
@@ -185,13 +190,12 @@ function buildExecutionsSections(input: unknown): ToolSection[] {
     sections.push(textSection('Action:', `wait (timeout: ${timeout}s)`));
   } else if (action === 'kill') {
     sections.push(textSection('Action:', 'kill'));
-  } else if (action === 'send' && typeof input.message === 'string') {
-    sections.push(textSection('Message:', input.message));
-  } else if (action === 'query' && typeof input.sql === 'string') {
-    sections.push(textSection('SQL:', input.sql));
+  } else if (action === 'query') {
+    const sql = executionsSql(input);
+    if (sql !== undefined) sections.push(textSection('SQL:', sql));
   }
 
-  const viewRange = lineRangeOf(input.view_range);
+  const viewRange = lineRangeOf(input.range);
   if (viewRange.start !== undefined)
     sections.push(
       textSection(
@@ -249,9 +253,9 @@ function buildDelegationSections(
   if (instruction) sections.push(textSection('Instruction:', instruction));
 
   const groups = getProposalFileGroups({
-    inputFiles: toStringArray(input.inputFiles),
-    contextFiles: toStringArray(input.contextFiles),
-    mediaFiles: toStringArray(input.mediaFiles),
+    inputFiles: asStringArray(input.inputFiles),
+    contextFiles: asStringArray(input.contextFiles),
+    mediaFiles: asStringArray(input.mediaFiles),
   });
   if (groups.length)
     sections.push({ kind: 'fileGroups', label: 'Files:', groups });
@@ -308,6 +312,13 @@ function mcpResultSections({ parsed: raw, text }: ToolOutput): ToolSection[] {
   return sections;
 }
 
+/** A tool's answer handed on whole: read as its text, since JSON would show
+ *  the text on one line with its breaks escaped. */
+const ToolAnswer = Schema.Struct({
+  output: Schema.optional(Schema.String),
+  summary: Schema.String,
+});
+
 /**
  * A finished script's output, read apart by the value its result carries:
  * the value as JSON, and what the output says around it (a note before the
@@ -322,9 +333,14 @@ function scriptReturn({ parsed, text }: ToolOutput): ToolSection[] {
   if (at === -1) return [];
   const note = text.slice(0, at).replace(SCRIPT_RETURNED_HEADING, '').trim();
   const log = text.slice(at + json.length).trim();
+  const answer = Schema.decodeUnknownOption(ToolAnswer)(parsed.value, {
+    onExcessProperty: 'error',
+  });
   return [
     ...(note ? [textSection('', note)] : []),
-    codeSection('Returned:', json, 'json'),
+    Option.isSome(answer)
+      ? textSection('Returned:', answer.value.output ?? answer.value.summary)
+      : codeSection('Returned:', json, 'json'),
     ...(log ? [textSection('', log)] : []),
   ];
 }
@@ -397,9 +413,29 @@ export function inputSections(ctx: {
     };
   } else if (kind === 'script') {
     const code = Predicate.isObject(input) ? asString(input.code) : undefined;
-    if (code !== undefined)
-      return { kind, sections: [codeSection('', code, 'javascript')] };
+    if (code !== undefined && Predicate.isObject(input))
+      return {
+        kind,
+        sections: [
+          codeSection('', code, 'javascript'),
+          ...Object.entries(
+            Predicate.isObject(input.inputs) ? input.inputs : {},
+          ).flatMap(([name, text]) =>
+            typeof text === 'string'
+              ? [codeSection(`inputs.${name}:`, text, 'plaintext')]
+              : [],
+          ),
+        ],
+      };
   } else if (ctx.executions) {
+    // The header names the run it went to.
+    const sent = Predicate.isObject(input) && executionsMessage(input);
+    if (sent)
+      return {
+        kind: 'message',
+        sections: [textSection('Message:', sent.text)],
+        sent,
+      };
     const sections = buildExecutionsSections(input);
     if (sections.length) return { kind: 'executions', sections };
   } else if (DELEGATION_TOOLS.has(toolName) && Predicate.isObject(input)) {
@@ -428,22 +464,22 @@ type InputSections = { readonly sections: readonly ToolSection[] } & (
     }
   | { readonly kind: 'delegation'; readonly fallback: readonly ToolSection[] }
   | { readonly kind: 'edit'; readonly filePath: string }
+  | { readonly kind: 'message'; readonly sent: SentMessage }
 );
 
 /** How a matched builder's sections stand for the call's output:
- *  `rendered-by-sections` when they hold its text, `replaced-by-diff` when
- *  an applied edit's diff says what its confirmation would, and the file
- *  link the builder built (`read-link`, `write-link`) otherwise. */
-export type SectionsOutput =
-  | 'rendered-by-sections'
-  | 'replaced-by-diff'
-  | 'read-link'
-  | 'write-link';
+ *  `rendered-by-sections` when they hold its text, `withheld` when they say
+ *  it in another form (an applied edit's diff, the file a read links to, a
+ *  message sent), and `write-link` when a link stands for a bare
+ *  confirmation, which the output may say more than. */
+export type SectionsOutput = 'rendered-by-sections' | 'withheld' | 'write-link';
 
 export function dispatchSections(
   input: InputSections,
   result: ToolOutput,
   failed: boolean,
+  /** The person declined the call with a note, stored as its failure. */
+  declined: boolean,
   mcp: boolean,
 ): {
   sections: readonly ToolSection[];
@@ -454,10 +490,10 @@ export function dispatchSections(
   if (kind === 'default') return { sections };
   if (kind === 'card')
     return { sections: withLineChanges(sections, result.parsed) };
+  if (kind === 'message') return { sections, output: 'withheld' };
 
   // MCP suppresses raw output even when another builder matched first.
-  // For example, mcp:server/edit has a diff and suppresses raw output
-  // even when the edit failed.
+  // For example, mcp:server/edit has a diff and suppresses raw output.
   let holdsOutput = mcp;
   if ((kind === 'edit' && input.filePath) || kind === 'write') {
     // The call's own file leads its sections: the link opens it where the
@@ -494,12 +530,14 @@ export function dispatchSections(
     const extra = mcpResultSections(result);
     if (extra.length) sections = [...sections, ...extra];
   }
-  // An applied diff stands for its confirmation. A failed edit's output
-  // is the failure, which the diff cannot show.
+  // A failed edit changed nothing, so its row shows the failure and no diff.
+  // A declined one keeps the change the person's note is about.
+  if (kind === 'edit' && failed && !declined)
+    sections = sections.filter((section) => section.kind !== 'diff');
+  // An applied diff stands for its confirmation.
   if (holdsOutput) return { sections, output: 'rendered-by-sections' };
-  if (kind === 'edit' && !failed)
-    return { sections, output: 'replaced-by-diff' };
-  if (kind === 'read' || kind === 'write')
-    return { sections, output: `${kind}-link` };
+  if (kind === 'edit' && !failed) return { sections, output: 'withheld' };
+  if (kind === 'read') return { sections, output: 'withheld' };
+  if (kind === 'write') return { sections, output: 'write-link' };
   return { sections };
 }

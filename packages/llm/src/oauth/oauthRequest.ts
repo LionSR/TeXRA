@@ -10,15 +10,13 @@
  * render `message` at their run edge.
  */
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Effect, Option, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 
 // Local imports
-import { isAuthFailureStatus, toErrorMessage } from '../errors.js';
-import {
-  SubscriptionOAuthErrorKindSchema,
-  type SubscriptionOAuthErrorKind,
-} from './subscriptionOAuthError.js';
+import { isRetryableStatus, toErrorMessage } from '../errors.js';
+import { absentWhenInvalid } from './jwtDecode.js';
+import { SubscriptionOAuthErrorKindSchema } from './subscriptionOAuthError.js';
 
 /**
  * The endpoint could not be reached, or did not answer (headers and body)
@@ -51,13 +49,35 @@ export type OAuthRequestError =
   | OAuthHttpError
   | OAuthUnexpectedResponse;
 
-/** A grant rejection (a 400, or a rejected credential) is the session's
- *  end; everything else may pass. */
-export function oauthTokenErrorKind(
-  status: number,
-): SubscriptionOAuthErrorKind {
-  return status === 400 || isAuthFailureStatus(status) ? 'fatal' : 'transient';
-}
+/** Whether repeating the same request can succeed: the endpoint was not
+ *  reached, or answered with a retryable status. */
+export const isTransientOAuthError = (error: OAuthRequestError): boolean =>
+  error._tag === 'OAuthNetworkError' ||
+  (error._tag === 'OAuthHttpError' && isRetryableStatus(error.status));
+
+/**
+ * The error codes that end a session at any status: the endpoint refused its
+ * grant or its client, so no repeat can succeed.
+ */
+const SESSION_ENDED = new Set([
+  'invalid_grant',
+  'invalid_client',
+  'unauthorized_client',
+  // OpenAI's own names for a refused refresh token.
+  'refresh_token_expired',
+  'refresh_token_reused',
+  'refresh_token_invalidated',
+]);
+
+/** The code of an OAuth error body, which OpenAI wraps in an object. */
+const OAuthErrorBodySchema = Schema.Struct({
+  error: absentWhenInvalid(
+    Schema.Union([Schema.String, Schema.Struct({ code: Schema.String })]),
+  ),
+});
+const decodeErrorBody = Schema.decodeUnknownOption(
+  Schema.fromJsonString(OAuthErrorBodySchema),
+);
 
 /** A fully read response: status and the body text. */
 interface OAuthResponse {
@@ -106,8 +126,6 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       orElse: () =>
         Effect.fail(
           new OAuthNetworkError({
-            // The wording `AbortSignal.timeout` produced, so the message the
-            // provider error carries is unchanged.
             message: `${networkErrorMessage}: The operation was aborted due to timeout`,
             cause: undefined,
           }),
@@ -116,17 +134,30 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
   );
 });
 
-/** Fail with {@link OAuthHttpError} describing a non-ok response. */
-export const oauthHttpError = Effect.fn('oauthRequest.oauthHttpError')(
-  function* (response: OAuthResponse, label: string) {
-    const detail = response.text;
-    return yield* new OAuthHttpError({
-      message: `${label} failed (HTTP ${response.status})${detail ? `: ${detail}` : ''}`,
-      status: response.status,
-      kind: oauthTokenErrorKind(response.status),
-    });
-  },
-);
+/** The error code a non-ok response names, if its body is an OAuth error. */
+export function oauthErrorCode(response: OAuthResponse): string | undefined {
+  const error = Option.getOrUndefined(decodeErrorBody(response.text))?.error;
+  return typeof error === 'string' ? error : error?.code;
+}
+
+/** A non-ok response as its failure. It names the error code and not the
+ *  body, which can repeat a credential the request sent. A 401 ends the
+ *  session only with a code, known or not: without one, a proxy or a
+ *  firewall in between may have answered. */
+export function oauthHttpError(
+  response: OAuthResponse,
+  label: string,
+): OAuthHttpError {
+  const code = oauthErrorCode(response);
+  return new OAuthHttpError({
+    message: `${label} failed (HTTP ${response.status})${code ? `: ${code}` : ''}`,
+    status: response.status,
+    kind:
+      code !== undefined && (response.status === 401 || SESSION_ENDED.has(code))
+        ? 'fatal'
+        : 'transient',
+  });
+}
 
 /** Parse a successful JSON body through a schema. */
 export const parseOAuthJson = Effect.fn('oauthRequest.parseOAuthJson')(

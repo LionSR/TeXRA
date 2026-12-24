@@ -20,8 +20,12 @@
  */
 
 import { Cause, Effect, Schedule, Scope, type Duration } from 'effect';
-import { HttpClient, HttpClientError } from 'effect/http';
+import { FetchHttpClient, HttpClient, HttpClientError } from 'effect/http';
 
+import {
+  proxyAgent,
+  undiciFetchThrough,
+} from '@platform/defaults/longRunningModelTransport';
 import { ToolError } from '@shared/schemas';
 import { randomizedExponentialBackoff } from '@utils/core/backoffSchedule';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -86,12 +90,19 @@ export const scopedClient = Effect.map(
 /**
  * The process client for one attempt under `withRequestTimeout`, where
  * a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
- * its requests.
+ * its requests, which go through the work's proxy policy (a project's `.env`
+ * proxy over the process's), as `web_fetch`'s do.
  */
-export const scopedOkClient = Effect.map(
-  scopedClient,
-  HttpClient.filterStatusOk,
-);
+export const scopedOkClient = Effect.gen(function* () {
+  const agent = yield* proxyAgent('service', {});
+  const fetchThroughAgent: typeof fetch = (input, init) =>
+    undiciFetchThrough(agent, input, init);
+  return HttpClient.filterStatusOk(yield* scopedClient).pipe(
+    HttpClient.transform((response) =>
+      Effect.provideService(response, FetchHttpClient.Fetch, fetchThroughAgent),
+    ),
+  );
+});
 
 /**
  * One request under a deadline of `timeout` that spans the whole of
@@ -101,18 +112,19 @@ export const scopedOkClient = Effect.map(
  * and otherwise with the request's own failure. Defects and interruption are
  * not converted into request failures.
  */
-export const withRequestTimeout = Effect.fn('timeouts.withRequestTimeout')(
+const withRequestTimeout = Effect.fn('timeouts.withRequestTimeout')(
   <T, E, R>(
     timeout: Duration.Input,
     request: Effect.Effect<T, E, R | Scope.Scope>,
   ) => Effect.scoped(request).pipe(Effect.timeout(timeout)),
 );
 
-/** How {@link retryTransientFetch} retries: its retry count, base backoff,
- *  per-attempt deadline and transient-failure observer. */
+/** Retries after the first attempt of a {@link retryTransientFetch}. */
+const TRANSIENT_FETCH_RETRIES = 2;
+
+/** How {@link retryTransientFetch} retries: its base backoff, per-attempt
+ *  deadline and transient-failure observer. */
 export interface RetryTransientFetchOptions<E> {
-  /** Retries after the first attempt. */
-  readonly retries: number;
   /**
    * Base backoff before the first retry; doubles per retry, then scaled by
    * a uniform factor in [1, 2) — see {@link randomizedExponentialBackoff}.
@@ -134,8 +146,8 @@ export interface RetryTransientFetchOptions<E> {
 /**
  * Run `request` under a per-attempt deadline, retrying only transient
  * failures (timeout, transport failure, 408/429, 5xx) with exponential
- * backoff and full jitter — the pattern every network-boundary tool (web
- * fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
+ * backoff scaled by a uniform factor in [1, 2) — the pattern every
+ * network-boundary tool (web fetch/search, Loogle) repeats. Any other failure — a non-transient HTTP
  * status, a response-shape or size-limit failure reported by `request` — ends
  * the retry immediately and is the program's failure. Interruption stops both
  * the active attempt and the backoff sleep.
@@ -152,12 +164,15 @@ export const retryTransientFetch = Effect.fn('timeouts.retryTransientFetch')(
             return;
           }
           const { attempt } = yield* Schedule.CurrentMetadata;
-          yield* options.onFailedAttempt(error, options.retries - attempt);
+          yield* options.onFailedAttempt(
+            error,
+            TRANSIENT_FETCH_RETRIES - attempt,
+          );
         }),
       ),
       Effect.retry({
         schedule: randomizedExponentialBackoff(options.minTimeout),
-        times: options.retries,
+        times: TRANSIENT_FETCH_RETRIES,
         while: isTransientRequestError,
       }),
     ),
@@ -173,7 +188,8 @@ interface FetchToolErrorMessages {
 
 /**
  * Classify the failure of a {@link retryTransientFetch} program into a
- * {@link ToolError}: timeout, HTTP status, network failure, or fallback.
+ * {@link ToolError}: timeout, HTTP status, network failure, or fallback. A
+ * `ToolError` the request itself failed with stays as it is.
  * The retry decision reads the same `HttpClientError` reasons, so an error
  * cannot be retried as transient and then mislabeled, or vice versa.
  */
@@ -181,6 +197,7 @@ export function toFetchToolError(
   error: Error,
   messages: FetchToolErrorMessages,
 ): ToolError {
+  if (error instanceof ToolError) return error;
   if (Cause.isTimeoutError(error)) return new ToolError(messages.timeout);
   if (HttpClientError.isHttpClientError(error)) {
     const { reason } = error;

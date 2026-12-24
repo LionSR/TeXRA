@@ -4,7 +4,10 @@ import { css } from 'lit';
 // Shared styles
 import { visuallyHiddenStyles } from '@ui/styles';
 import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
-import { overlineDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  overlineDeclarations,
+  panelCollapsibleStyles,
+} from '@ui/styles/commonViewStyles';
 import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { noticeStyles, readingColumnStyles } from '@ui/styles/surfaceStyles';
 
@@ -13,23 +16,16 @@ import { placeholderStyles } from '@ui/wa/emptyState';
 import { heroStyles } from './components/NewTaskHero';
 
 /**
- * Layout for the `<progress-app>` shell: the 38px header, the body, the
+ * Layout for the `<progress-app>` shell: the header, the body, the
  * docked task list of the wide editor tab, and the empty state.
  */
 export const progressAppStyles = css`
   ${noticeStyles}
+  ${panelCollapsibleStyles}
 
   .request-notice {
     ${readingColumnStyles}
     margin-block: var(--message-gap);
-  }
-
-  .request-notice-content {
-    display: flex;
-    align-items: start;
-    justify-content: space-between;
-    gap: var(--wa-space-s);
-    overflow-wrap: anywhere;
   }
 
   :host {
@@ -72,18 +68,8 @@ export const progressAppStyles = css`
 
   /* Workspace controls live in the host's own title bar. This header
      belongs to the task and aligns with the host's file-tab strip. */
-  :host([placement='embedded']) run-conversation {
-    --conversation-width: 960px;
-  }
-
   :host([placement='embedded']) .shell-header {
     border-bottom: 0;
-  }
-  /* One readable column, as the wide editor tab has: the host's window
-     is wide and a launcher stretched edge to edge reads as packed. */
-  :host([placement='embedded']) .reading > .empty {
-    width: min(740px, 100%);
-    margin: 0 auto;
   }
   /* The embedded new task is one centred group: hero, attachments and
      composer together, not the hero at the top and the composer across an
@@ -93,13 +79,28 @@ export const progressAppStyles = css`
     justify-content: safe center;
     --hero-align: start;
     --hero-text-align: start;
-    --hero-heading-size: 28px;
     --hero-padding-inline: 0;
+    /* One readable column, as the wide editor tab has: the host's window is
+       wide and a launcher stretched edge to edge reads as packed. The pane
+       still scrolls at its own edge. */
+    --column-inset: calc((100% - var(--conversation-width)) / 2);
     box-sizing: border-box;
-    padding: var(--wa-space-xl) var(--wa-space-l) var(--wa-space-5xl);
+    padding: var(--wa-space-l)
+      max(var(--wa-space-l), var(--column-inset) + var(--wa-space-l))
+      var(--wa-space-4xl);
+    scrollbar-width: thin;
+  }
+  /* With past tasks under the composer the page reads from the top, so the
+     composer keeps its place from one project to the next. */
+  :host([placement='embedded']) .empty:has(project-overview) {
+    justify-content: start;
+    padding-top: 8vh;
+  }
+  project-overview {
+    padding-block: var(--wa-space-xl);
   }
   :host([placement='embedded']) .hero-wrap {
-    padding-block: 0 var(--wa-space-l);
+    padding-block: 0 var(--wa-space-m);
   }
   :host([placement='embedded']) .header-main {
     padding-inline: var(--wa-space-l);
@@ -116,7 +117,7 @@ export const progressAppStyles = css`
     height: 100%;
     padding: 0 var(--wa-space-2xs) 0 var(--wa-space-xs);
     border-inline-end: var(--border-thin) solid var(--color-border);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
   }
 
   .header-main {
@@ -125,7 +126,7 @@ export const progressAppStyles = css`
     align-items: center;
     gap: var(--wa-space-3xs);
     min-width: 0;
-    padding: 0 var(--wa-space-2xs);
+    padding: 0 var(--wa-space-xs);
   }
 
   .shell-title {
@@ -144,19 +145,11 @@ export const progressAppStyles = css`
   }
 
   .activity {
-    flex: 0 0 clamp(280px, 30%, 380px);
+    display: flex;
+    flex: 0 0 clamp(300px, 31%, 380px);
     min-width: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: var(--wa-space-s);
     border-inline-start: var(--border-thin) solid var(--color-border);
     background: var(--wa-color-surface-default);
-  }
-
-  .activity h2 {
-    margin: var(--wa-space-xs) var(--wa-space-xs) var(--wa-space-s);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
   }
 
   @container (max-width: 740px) {
@@ -167,7 +160,7 @@ export const progressAppStyles = css`
       width: min(340px, 100%);
       box-sizing: border-box;
       z-index: var(--layer-pinned);
-      box-shadow: var(--wa-shadow-m);
+      box-shadow: var(--floating-shadow);
     }
   }
 
@@ -193,6 +186,22 @@ export const progressAppStyles = css`
     border-bottom: var(--border-thin) solid var(--color-border);
   }
 
+  /* A task off screen waits for the person: its list's button is dotted. */
+  .sessions-button.has-request {
+    position: relative;
+  }
+  .sessions-button.has-request::after {
+    content: '';
+    position: absolute;
+    inset-block-start: var(--wa-space-3xs);
+    inset-inline-end: var(--wa-space-3xs);
+    width: var(--status-dot-size);
+    height: var(--status-dot-size);
+    border-radius: 50%;
+    background: var(--color-warning);
+    pointer-events: none;
+  }
+
   .shell.is-docked .shell-header {
     display: grid;
     grid-template-columns: var(--task-dock-width) minmax(0, 1fr);
@@ -209,7 +218,7 @@ export const progressAppStyles = css`
     align-items: stretch;
   }
   .shell.is-docked .reading > .empty {
-    width: min(760px, 100%);
+    width: min(var(--conversation-width), 100%);
     margin: 0 auto;
   }
 
@@ -228,22 +237,18 @@ export const progressAppStyles = css`
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
-    gap: var(--wa-space-m);
-    padding: var(--wa-space-l) var(--wa-space-xs);
+    gap: var(--wa-space-s);
+    padding: var(--wa-space-m) var(--wa-space-xs);
   }
 
   ${heroStyles}
-
-  .context::part(base) {
-    border-radius: var(--border-radius-medium);
-  }
 
   .context-summary {
     display: inline-flex;
     align-items: center;
     gap: var(--wa-space-2xs);
     min-width: 0;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
   }
 
   .context-files {
@@ -263,11 +268,11 @@ export const progressAppStyles = css`
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 0 var(--wa-space-2xs) var(--wa-space-3xs);
+    padding: 0 var(--wa-space-xs) var(--wa-space-3xs);
   }
 
   .active-label {
-    padding: 0 var(--wa-space-2xs) var(--wa-space-3xs);
+    padding: 0 0 var(--wa-space-3xs);
     ${overlineDeclarations}
   }
 
@@ -276,7 +281,7 @@ export const progressAppStyles = css`
     min-height: 0;
   }
 
-  /* The five banners sit directly above the composer; the free
+  /* The banners sit directly above the composer; the free
      space is above them. */
   .launch-banners {
     flex: 0 0 auto;

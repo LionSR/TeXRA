@@ -9,18 +9,18 @@
  * external API key or internet access.
  *
  * `TEXRA_EXAMPLE_MODEL` (a `provider/model` string such as
- * `anthropic/claude-sonnet-5-5`) selects a real route instead: no fetch is
+ * `anthropic/claude-sonnet-5-6`) selects a real route instead: no fetch is
  * supplied, the harness's own transport carries the requests, and the
  * provider's API key comes from its usual environment variable.
  */
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Layer } from 'effect';
 import { ModelFetch, type AgentPlatform } from '@texra-ai/worldline';
 import { nodePlatform } from '@texra-ai/worldline/node';
-import type { ExportNode } from '@texra-ai/worldline/schemas';
+import { settingsCatalog, type ExportNode } from '@texra-ai/worldline/schemas';
 
 /** The app the examples sign in and send model requests as: the harness and
  *  llm name no client of their own. */
@@ -58,7 +58,7 @@ function formatAnthropicSse(step: ScriptedTurn, turnIndex: number): string {
         type: 'message',
         role: 'assistant',
         content: [],
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         stop_reason: null,
         stop_sequence: null,
         usage: {
@@ -145,7 +145,8 @@ function scriptedFetch(
     });
 
   return async (input, init) => {
-    const rawBody = await new Request(input, init).text();
+    const request = new Request(input, init);
+    const rawBody = await request.text();
     requests.push(
       (rawBody ? JSON.parse(rawBody) : {}) as Record<string, unknown>,
     );
@@ -163,7 +164,16 @@ function scriptedFetch(
       console.error(message);
       return error(400, 'invalid_request_error', message);
     }
-    await step.after;
+    if (step.after !== undefined) {
+      const { signal } = request;
+      signal.throwIfAborted();
+      // A stopped run aborts its request, which then rejects as `fetch` does:
+      // the provider's client clears its request timer only once it has.
+      const aborted = new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason)),
+      );
+      await Promise.race([step.after, aborted]);
+    }
     if (step.refuse !== undefined) {
       return error(
         step.refuse,
@@ -207,13 +217,14 @@ export async function makeExampleWorkspace(
   const platform = nodePlatform({
     storageDir: join(workspace, 'storage'),
     workspaceDir: workspace,
+    settings: settingsCatalog({ namespace: 'example-app', rows: [] }),
   });
   return {
     workspace,
     requests,
     platform,
     route: {
-      model: realModel ?? 'anthropic/claude-sonnet-5-5',
+      model: realModel ?? 'anthropic/claude-sonnet-5-6',
       transport: scripted
         ? Layer.succeed(ModelFetch)(scriptedFetch(turns, requests))
         : Layer.empty,

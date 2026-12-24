@@ -8,7 +8,7 @@ import { Effect, Predicate, Result, Schema } from 'effect';
 // Local imports
 import { API_KEY_PROVIDER_IDS, apiKeyEntry, apiKey } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
-import type { SettingsStores } from '@texra-ai/worldline/plugins';
+import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
@@ -111,9 +111,9 @@ const probeFallback =
  * No account identifier belongs in the report.
  */
 export const setupCredentialReport = Effect.fn('setupCredentialReport')(
-  function* (stores: SettingsStores) {
+  function* (config: ConfigProvider) {
     const models = yield* Effect.result(
-      modelOptionsFor(stores).pipe(Effect.flatMap(readSetupModels)),
+      modelOptionsFor(config).pipe(Effect.flatMap(readSetupModels)),
     );
     const hasAnyUsableCredential = yield* Effect.fromResult(models).pipe(
       Effect.flatMap(setupLaunchModelOf),
@@ -214,7 +214,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
           ),
           { concurrency: 'unbounded' },
         ),
-        setupCredentialReport(roots),
+        setupCredentialReport(roots.config),
         secrets.listStoredKeys().pipe(
           // An unreadable store is not an empty one: the report names it
           // unavailable rather than listing no stored secrets.
@@ -347,7 +347,7 @@ export const ProbeEnvironmentTool = defineTool({
   name: 'probe_environment',
   // A function of scripts: offered with the script tool, never sent.
   scriptGlobal: { positional: 'tool', withScript: true },
-  description: `Probe the active host and environment and return a structured JSON summary covering host kind, OS, shell, PATH, detected package manager (brew/apt/scoop), installation status of TeXRA's core LaTeX dependencies (${PROBED_TOOL_NAMES}), the LaTeX Workshop VS Code extension, each provider API key's origin (TeXRA secrets, environment, or absent; values are never returned), ChatGPT subscription state, broader usable credential status, and the rest of TeXRA's persisted credential store (\`storedSecrets\`: \`staleSecrets\`, the stored credential entries that do not count as a saved credential (an \`apiKey.*\` entry for an unknown provider, or a known provider's key whose stored value is blank), by raw key name, and a redacted count of other secret names; \`"unavailable"\` when the store cannot be read). Recognised providers' keys can be removed with unset_api_key, and other entries only through the current host's credential-management surface. With {"tool": "<name>"}, re-checks only that tool on PATH and answers in one line (use after an install command to confirm it worked). Read-only, no approval required.`,
+  description: `Probe the active host and environment and return a structured JSON summary covering host kind, OS, shell, PATH, detected package manager (brew/apt/scoop), installation status of TeXRA's core LaTeX dependencies (${PROBED_TOOL_NAMES}), the LaTeX Workshop VS Code extension, each provider API key's origin (TeXRA secrets, environment, or absent; values are never returned), ChatGPT subscription state, broader usable credential status, and the rest of TeXRA's persisted credential store (\`storedSecrets\`: \`staleSecrets\`, the stored credential entries that do not count as a saved credential (an \`apiKey.*\` entry for an unknown provider, or a known provider's key whose stored value is blank), by raw key name, and a redacted count of other secret names; \`"unavailable"\` when the store cannot be read). Entries are removed only through the current host's credential-management surface. With {"tool": "<name>"}, re-checks only that tool on PATH and answers in one line (use after an install command to confirm it worked). Read-only, no approval required.`,
   schema: ProbeEnvironmentInputSchema,
   execute: probe,
 });

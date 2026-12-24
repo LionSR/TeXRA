@@ -5,50 +5,15 @@
 // cost them work.
 
 import { getBasename, toErrorMessage } from '@texra-ai/worldline/schemas';
-import '@awesome.me/webawesome/dist/components/callout/callout.js';
-import { html, nothing, render, type TemplateResult } from 'lit';
+import { nothing, render } from 'lit';
 
-import { statusGlyph } from '@ui/copy/runStatus';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
-import type { IconName } from '@ui/wa/iconNames';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
+import { renderNotice } from '@ui/wa/notice';
 
 interface Notice {
   readonly message: string;
   /** The answers it offers, each a button. */
   readonly actions: readonly { readonly label: string; run(): void }[];
-}
-
-/** The danger callout a pane shows above its content for a failure, with
- *  the buttons that answer it. */
-export function renderNoticeCallout(
-  message: string,
-  buttons: unknown = nothing,
-): TemplateResult {
-  return html`<wa-callout variant="danger" size="s" role="alert">
-    ${waIcon(statusGlyph({ tone: 'danger' }), { slot: 'icon' })}
-    <span class="desktop-editor-notice-text">${message}</span>
-    ${buttons}
-  </wa-callout>`;
-}
-
-/** The footer under a file pane: the file's path and the pane's one action. */
-export function createPathToolbar(
-  path: string,
-  action: { readonly text: string; readonly icon: IconName; onClick(): void },
-): HTMLElement {
-  const footer = document.createElement('footer');
-  footer.className = 'shell-editor-toolbar';
-  render(
-    html`<span class="shell-editor-path truncate" title=${path}>${path}</span>
-      ${renderLabeledActionButton({
-        ...action,
-        kind: 'ghost',
-        className: 'is-compact',
-      })}`,
-    footer,
-  );
-  return footer;
 }
 
 /** The notice of the editor of the file at `path`. */
@@ -70,19 +35,24 @@ export function createEditorFileNotice(
     render(
       notice === undefined
         ? nothing
-        : renderNoticeCallout(notice.message, [
-            ...notice.actions.map((action) =>
+        : renderNotice({
+            tone: 'danger',
+            role: 'alert',
+            body: notice.message,
+            actions: [
+              ...notice.actions.map((action) =>
+                renderLabeledActionButton({
+                  text: action.label,
+                  kind: 'secondary',
+                  onClick: () => action.run(),
+                }),
+              ),
               renderLabeledActionButton({
-                text: action.label,
-                kind: 'secondary',
-                onClick: () => action.run(),
+                text: 'Dismiss',
+                onClick: () => show(undefined),
               }),
-            ),
-            renderLabeledActionButton({
-              text: 'Dismiss',
-              onClick: () => show(undefined),
-            }),
-          ]),
+            ],
+          }),
       element,
     );
   }

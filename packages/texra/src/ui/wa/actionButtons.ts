@@ -11,12 +11,6 @@ import { waSpinner } from './spinner';
 import { waIcon } from './webAwesomeIcons';
 
 type ActionButtonKind = 'primary' | 'secondary' | 'ghost' | 'link' | 'danger';
-/**
- * Step on the shared `--control-size` scale (24 / 28 / 32px). Use this instead
- * of a local `width`/`height` override: the skin derives the icon size and
- * radius from the same token, so a hand-written geometry desynchronizes them.
- */
-type ActionButtonSize = 's' | 'm' | 'l';
 
 interface ActionButtonSkin {
   readonly className?: string;
@@ -120,8 +114,6 @@ type IconActionButtonOptions = ActionButtonCommon & {
     | DisclosureGlyph
   ) & {
     readonly label: string;
-    /** Icon-button geometry off the `--control-size` scale. Defaults to `s`. */
-    readonly size?: ActionButtonSize;
     /**
      * When defined, the button renders inside an overlay wrapper: while
      * `true` a spinner covers the (hidden, disabled) button so the toolbar
@@ -159,7 +151,6 @@ type ActionButtonBaseOptions = ActionButtonCommon & {
   readonly expanded?: boolean;
   readonly label?: string;
   readonly text?: string | TemplateResult;
-  readonly size?: ActionButtonSize;
   readonly busy?: boolean;
   readonly splitMain?: boolean;
   readonly caret?: boolean;
@@ -175,27 +166,29 @@ interface ActionButtonParts {
   readonly tooltip: TemplateResult | typeof nothing;
 }
 
-function renderActionButtonParts({
-  id,
-  icon,
-  label,
-  text,
-  action,
-  className,
-  slot,
-  kind,
-  size,
-  disabled,
-  pressed,
-  expanded,
-  current,
-  shortcut,
-  busy,
-  tooltip,
-  splitMain,
-  caret,
-  onClick,
-}: ActionButtonBaseOptions): ActionButtonParts {
+export function renderActionButtonParts(
+  options: IconActionButtonOptions | LabeledActionButtonOptions,
+): ActionButtonParts {
+  const {
+    id,
+    icon,
+    label,
+    text,
+    action,
+    className,
+    slot,
+    kind,
+    disabled,
+    pressed,
+    expanded,
+    current,
+    shortcut,
+    busy,
+    tooltip,
+    splitMain,
+    caret,
+    onClick,
+  }: ActionButtonBaseOptions = options;
   let baseClass: string | undefined;
   if (!splitMain) baseClass = text ? 'action-button' : 'action-icon-button';
   let skin = PLAIN_SKIN;
@@ -205,9 +198,6 @@ function renderActionButtonParts({
     baseClass,
     skin.className,
     busy ? 'is-busy' : undefined,
-    // Only meaningful on the square icon variant; a labeled button is sized by
-    // its text and the shared button height.
-    text || size === undefined ? undefined : `is-size-${size}`,
     className,
   ]
     .filter(Boolean)
@@ -282,10 +272,10 @@ function renderActionButtonParts({
 }
 
 function renderActionButtonBase(
-  options: ActionButtonBaseOptions,
+  options: IconActionButtonOptions | LabeledActionButtonOptions,
 ): TemplateResult {
   const { button, tooltip } = renderActionButtonParts(options);
-  const { busy } = options;
+  const { busy }: ActionButtonBaseOptions = options;
 
   // `busy` undefined → plain button (unchanged for every other caller).
   // `busy` defined → stable overlay wrapper so toggling never reflows the row.
@@ -311,21 +301,31 @@ export function renderLabeledActionButton(
 }
 
 /**
- * Same button shapes as {@link renderIconActionButton} /
- * {@link renderLabeledActionButton}, but returns the button and its tooltip
- * as separate templates instead of concatenating them. Use inside a
- * `<wa-button-group>`: render every `.button` in the group's default slot,
- * then every `.tooltip` as a sibling after the group closes.
+ * A composer chip: the compact ghost trigger of a menu or popover, its
+ * label truncated in a `.chip-label` span (skinned in `buttonStyles`), with
+ * the caret. `title` is the hint and the start of its accessible name.
  */
-export function renderIconActionButtonParts(
-  options: IconActionButtonOptions,
-): ActionButtonParts {
-  return renderActionButtonParts(options);
-}
-
-/** Labeled counterpart to {@link renderIconActionButtonParts}. */
-export function renderLabeledActionButtonParts(
-  options: LabeledActionButtonOptions,
-): ActionButtonParts {
-  return renderActionButtonParts(options);
+export function renderChipTrigger(options: {
+  readonly id: string;
+  readonly title: string;
+  /** The chip's words, which the accessible name ends with. */
+  readonly label: string;
+  /** What the chip shows, when more than `label` (a template). */
+  readonly text?: TemplateResult;
+  readonly icon?: IconName;
+  readonly slot?: string;
+}): ActionButtonParts {
+  const { id, title, label, text, icon, slot } = options;
+  return renderActionButtonParts({
+    id,
+    slot,
+    kind: 'ghost',
+    className: 'chip-trigger is-compact',
+    icon,
+    // prettier-ignore
+    text: html`<span class="chip-label">${text ?? label}</span>`,
+    label: `${title}: ${label}`,
+    tooltip: title,
+    caret: true,
+  });
 }

@@ -3,7 +3,7 @@ import { modelRefOf } from '@texra-ai/llm';
 import { withLogChannel } from '@logger/effectLog';
 import { getEnabledModels, modelOptionsFor } from '@model/computeModelOptions';
 import { Settings } from '@shared/config/settings';
-import type { SettingsStores } from '@shared/config/settings';
+import type { ConfigProvider } from '@shared/config/settings';
 import { HELPER_MODEL_SETTING } from '@shared/state/stateSettings';
 
 const CHANNEL = 'helperModel';
@@ -19,21 +19,15 @@ const CHANNEL = 'helperModel';
  * premium default.
  *
  * The one resolution of the chain: every surface that shows or uses the
- * helper model reads it here, from the setting slots the caller holds.
+ * helper model reads it here, from the config the caller holds.
  */
 export const getHelperModelName = Effect.fn('getHelperModelName')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
 ) {
-  const configured = (yield* Settings.get(
-    stores,
-    HELPER_MODEL_SETTING,
-  ))?.trim();
-  const fallback = Settings.defaultOf(
-    stores.config.catalog,
-    HELPER_MODEL_SETTING,
-  );
+  const configured = Settings.get(config, HELPER_MODEL_SETTING)?.trim();
+  const fallback = Settings.defaultOf(config.catalog, HELPER_MODEL_SETTING);
   if (configured === undefined || configured === fallback) return fallback;
-  const enabled = yield* getEnabledModels(stores);
+  const enabled = yield* getEnabledModels(config);
   return enabled.includes(modelRefOf(configured)) ? configured : fallback;
 });
 
@@ -41,28 +35,29 @@ export const getHelperModelName = Effect.fn('getHelperModelName')(function* (
  * The model a helper task runs on: the helper model ({@link getHelperModelName})
  * while it can serve, else `fallback`, the model the asking run or launch
  * already has. A user who can reach only that model's provider still gets
- * the helper task without the setting being rewritten for them; the swap is
- * logged. With no helper model the answer is `fallback`, and with neither
- * `undefined`.
+ * the helper task without the setting being rewritten for them; the swap
+ * from a helper they chose is logged. With no helper model the answer is
+ * `fallback`, and with neither `undefined`.
  *
- * The one decision for both helper uses: a launch that opts in with
- * `helperModel` (small, quick fix-up actions a host runs off the user's
- * heavyweight model) and a helper call (`helperCall`). `stores` are the
- * setting slots the caller holds, so the preference and the availability
- * answer are read from the same stores as the run itself.
+ * `config` is the asking session's, so the preference and the availability
+ * answer are the ones the run itself reads.
  */
 export const servableHelperModel = Effect.fn('servableHelperModel')(function* (
-  stores: SettingsStores,
+  config: ConfigProvider,
   fallback: string | undefined,
 ) {
-  const helperModel = yield* getHelperModelName(stores);
+  const helperModel = yield* getHelperModelName(config);
   if (helperModel === undefined) return fallback;
   if (fallback === undefined || fallback === helperModel) return helperModel;
-  const options = yield* modelOptionsFor(stores);
+  const options = yield* modelOptionsFor(config);
   const [option] = yield* options.named([helperModel]);
   const unavailable = option?.unavailableReason;
   if (!unavailable) return helperModel;
-  yield* Effect.logWarning(
+  const chosen =
+    helperModel !== Settings.defaultOf(config.catalog, HELPER_MODEL_SETTING);
+  // The catalog's default may name a provider the user never set up, which
+  // is no fault to report on every run.
+  yield* Effect.logWithLevel(chosen ? 'Warn' : 'Debug')(
     `Using ${fallback}: helper model ${helperModel} is unavailable. ${unavailable}`,
   ).pipe(withLogChannel(CHANNEL));
   return fallback;

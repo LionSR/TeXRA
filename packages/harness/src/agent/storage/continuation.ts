@@ -1,8 +1,8 @@
 import { continuesFromRows } from '@shared/session/runActions';
 import type { RunRows } from '@shared/session/runRowsShape';
 
-/** A conversation can resume even after failure or cancellation. A finished
- * program runs again instead. A missing plugin must be loaded before its
+/** A conversation can resume even after failure or cancellation. A script
+ * or program runs again instead. A missing plugin must be loaded before its
  * facts can be used. The configuration remains readable in either case. */
 export function continuationOf(facts: RunRows | null) {
   const record = facts?.launch?.config;
@@ -15,7 +15,6 @@ export function continuationOf(facts: RunRows | null) {
     } as const;
   if (
     !continuesFromRows({
-      ended: facts.end !== null,
       program: config.program,
       identity: start.identity,
       takesFollowUps: start.takesFollowUps,

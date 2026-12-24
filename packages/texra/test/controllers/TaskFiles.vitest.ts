@@ -29,30 +29,6 @@ describe('task files', () => {
     ),
     { buildPerTest: true, excludeTestServices: true },
   )((it) => {
-    it.effect('keeps media inputs out of the text inputs', () =>
-      Effect.gen(function* () {
-        yield* Effect.promise(() =>
-          Promise.all(
-            ['paper.tex', 'figure.png'].map((name) =>
-              fs.writeFile(path.join(root, name), ''),
-            ),
-          ),
-        );
-        const expanded = yield* resolveTaskFiles(
-          [
-            { role: 'input', spec: 'paper.tex' },
-            { role: 'input', spec: 'figure.png' },
-          ],
-          root,
-          'program',
-        ).pipe(Effect.scoped, Effect.provide(nodePlatformLayer));
-        expect(expanded).toMatchObject({
-          inputFiles: ['paper.tex'],
-          mediaFiles: ['figure.png'],
-        });
-      }),
-    );
-
     it.effect(
       'removes the file written from captured text on platform shutdown',
       () =>
@@ -79,7 +55,7 @@ describe('task files', () => {
               );
               yield* Deferred.succeed(
                 materialized,
-                path.resolve(root, inputFiles[0]),
+                path.resolve(root, ...inputFiles),
               );
               return yield* Effect.never;
             }).pipe(Effect.scoped),

@@ -35,7 +35,6 @@ import {
   EVENT_JOINS,
   EVENT_COLUMNS,
   MODEL_ACTIVITY,
-  aggregateColumns,
 } from './rowCodec';
 import { AGGREGATE, PAGE_ROWS, type RowReader } from './rowReader';
 import {
@@ -48,42 +47,20 @@ import type { StoreConnection } from './storeConnection';
 
 const PROJECTORS = {
   listing: {
-    // v3: a `run.position` is listed by where it stands (`listingKeyOf`).
-    // v4: a row a catch-up cannot read is skipped, never listed.
-    // v5: requests are not rows, so a request an earlier build left open
-    // is listed no more.
-    // v6: a process run's exit is on its `run.end`, so an earlier build's
-    // `process.exit` row is listed no more.
-    // v7: index pending messages and report recipients by delivery id.
-    // v8: private reports need only the event index, like tool offers.
-    // v9: compact display bodies for launches and ends, including child replies.
-    // v10: index the latest plugin fact even if this process skips its value.
-    // v11: identify a sender by the run that submitted its message.
     version: 11,
     inputs: SessionRowDraftSchema.members
       .map((schema) => schema.fields.type.literal)
       .filter((type) => listingTypeOf({ type }) !== null),
   },
   usage: {
-    // v2: the rows carry `TurnUsage`'s count names and no `elapsedTime`.
-    // v3: a model label's `run.description` is priced too.
-    // v4: no `usage` row is stored: a display read takes it off its priced
-    // row (`pricedUsage`).
-    // v5: index model activity and its charges by commit.
-    version: 5,
-    inputs: [...PRICED_ROW_TYPES, 'usage'],
+    version: 6,
+    inputs: PRICED_ROW_TYPES,
   },
   cards: {
     version: 1,
     inputs: ['script.call', 'model.message'],
   },
   conversation: {
-    // v2: every numbered message has a role, including those omitted from previews.
-    // v3: a new activation closes calls left by an interrupted owner.
-    // v4: keep names and identifiers as JSON strings.
-    // v5: the cumulative message count before each block of commits.
-    // v6: a missing text link excludes its own row in every page.
-    // v7: distinguish provider reasoning from other messages omitted in previews.
     version: 7,
     inputs: CONVERSATION_TYPES,
   },
@@ -117,12 +94,11 @@ const inputVersions = Record.map(PROJECTORS, ({ inputs }) =>
 );
 
 /** One projection's checkpoint: its projector's version and the commit it
- *  read through. A name this build does not know (a later build's, or one
- *  an earlier build kept) is ignored. */
+ *  read through. A name this build does not know is ignored. */
 const ProjectionStateSchema = Schema.Struct({
   name: Schema.String,
   version: Schema.Int,
-  inputs: Schema.NullOr(Schema.String),
+  inputs: Schema.String,
   through: NonNegativeIntSchema,
 });
 
@@ -145,7 +121,7 @@ export function projectionUpkeep(
   const states = Effect.map(
     exec(
       `SELECT name, version, through_commit AS through, versions AS inputs
-       FROM projection_state LEFT JOIN projection_inputs USING (name)`,
+       FROM projection_state JOIN projection_inputs USING (name)`,
     ),
     (rows) =>
       new Map(
@@ -213,15 +189,20 @@ export function projectionUpkeep(
       if (listing && type === 'followup.queued') {
         const { content, followUpId } = event;
         // A report, notification, or message from a person asks no run
-        // for an answer. Retain the first copy even after consumption.
+        // for an answer. A run of another project is named with it. Retain
+        // the first copy even after consumption.
         const sender =
           !('delivery' in content) && content.from.kind === 'run'
-            ? JSON.stringify([content.from.runId, content.from.uid])
+            ? JSON.stringify([
+                content.from.runId,
+                content.from.uid,
+                content.from.elsewhere?.project,
+              ])
             : null;
         yield* exec(
           `INSERT INTO follow_up (aggregate, id, queued, sender)
            VALUES (${AGGREGATE}, ?, ?, ?) ON CONFLICT(aggregate, id) DO NOTHING`,
-          [...aggregateColumns(aggregateId), followUpId, commit, sender],
+          [aggregateId, followUpId, commit, sender],
         );
         continue;
       }
@@ -233,7 +214,7 @@ export function projectionUpkeep(
            SET consumed = excluded.consumed, sender = CASE WHEN ? THEN NULL ELSE sender END
            WHERE consumed IS NULL`,
           [
-            ...aggregateColumns(aggregateId),
+            aggregateId,
             event.followUpId,
             commit,
             event.disposition === 'dropped' ? 1 : 0,
@@ -261,16 +242,17 @@ export function projectionUpkeep(
             `INSERT INTO listing_entry (aggregate, key, "commit")
              VALUES (${AGGREGATE}, ?, ?) ON CONFLICT(aggregate, key)
              DO UPDATE SET "commit" = excluded."commit"`,
-            [...aggregateColumns(aggregateId), key, commit],
+            [aggregateId, key, commit],
           );
       }
       if (!usage) continue;
-      const charge = type === 'usage' ? event.usage : pricedUsage(event);
+      const charge = pricedUsage(event);
       // An append can contain the entire prompt or a tool's output. No
-      // display or call read needs it. A summary contributes only its cost.
+      // display or call read needs it. A run's title is counted separately
+      // after its calls, so it stays out of the activation's charge index.
       if (
         (type === 'model.message' && event.payload.kind !== 'append') ||
-        (type === 'context.edit' && charge !== null)
+        (charge !== null && type !== 'run.description')
       )
         yield* exec(
           'INSERT INTO model_activity ("commit", usage) VALUES (?, ?)',
@@ -292,7 +274,7 @@ export function projectionUpkeep(
         [JSON.stringify(cards)],
       );
     for (const [id, { commit, items }] of charges) {
-      const aggregate = aggregateColumns(id);
+      const aggregate = [id];
       const [prior] = yield* exec(
         `SELECT usage FROM run_usage WHERE aggregate = ${AGGREGATE}`,
         aggregate,
@@ -402,12 +384,13 @@ export function projectionUpkeep(
         if (names) names.push(name);
         else groups.set(through, [name]);
       }
-      if (!groups.size) return true;
       // Read once for every projection at the earliest checkpoint. Stop
       // at the next checkpoint so the groups advance together thereafter.
-      const [[through, names], [until] = [top]] = [...groups].toSorted(
+      const [earliest, [until] = [top]] = [...groups].toSorted(
         ([a], [b]) => a - b,
       );
+      if (!earliest) return true;
+      const [through, names] = earliest;
       // A projection not in this group covers the entire selected interval.
       // Use its compact display rows and skip private model appends.
       const columns = names.includes('listing') ? RAW_COLUMNS : EVENT_COLUMNS;

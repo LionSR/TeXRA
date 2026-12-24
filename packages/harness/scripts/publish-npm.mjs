@@ -6,11 +6,11 @@
 // The version names the dist-tag: `latest` for X.Y.Z, `preview` for
 // X.Y.Z-preview.N. Release CI runs it on an `sdk-vX.Y.Z` release over npm
 // Trusted Publishing.
-// pnpm packs (only it applies `publishConfig.exports` and resolves the
-// `workspace:` and `catalog:` specifiers) and npm publishes each tarball. A
-// version already on npm is skipped, so a failed run can be run again.
+// The tarballs it publishes are the ones it first installs in a fresh
+// consumer and runs the example on (`example-packed.mjs`). A version already
+// on npm is skipped, so a failed run can be run again.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -19,6 +19,7 @@ import {
   parseVersion,
   releaseChannel,
 } from '../../../scripts/release-version.mjs';
+import { packSdk } from './pack-sdk.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -33,7 +34,7 @@ const packages = ['llm', 'harness'].map((dir) => {
   const manifest = JSON.parse(
     readFileSync(join(packagesRoot, dir, 'package.json'), 'utf8'),
   );
-  return { name: manifest.name, version: manifest.version };
+  return { dir, name: manifest.name, version: manifest.version };
 });
 const versions = new Set(packages.map((pkg) => pkg.version));
 if (versions.size !== 1) {
@@ -51,16 +52,13 @@ if (version == null) {
 }
 const distTag = releaseChannel(version).npmTag;
 
-/** Run a command; a failure ends the publish with its output shown. */
-const run = (command, args, options = {}) => {
-  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-  if (result.status !== 0) {
-    console.error(
-      `Failed: ${command} ${args.join(' ')}\n${result.stdout ?? ''}${result.stderr ?? ''}`,
-    );
-    process.exit(result.status ?? 1);
+/** Run a command; a failure ends the publish. */
+const run = (command, args) => {
+  const { status } = spawnSync(command, args, { stdio: 'inherit' });
+  if (status !== 0) {
+    console.error(`Failed: ${command} ${args.join(' ')}`);
+    process.exit(status ?? 1);
   }
-  return result.stdout;
 };
 
 /** Whether this exact version is on npm; a 404 is "no", any other failure ends the publish. */
@@ -76,36 +74,18 @@ const isPublished = ({ name, version }) => {
 
 const outDir = mkdtempSync(join(tmpdir(), 'texra-sdk-publish-'));
 try {
-  // Pack both before publishing either, so a pack failure publishes nothing.
-  // Each pack runs its package's `prepack`, which builds what it publishes.
-  const tarballs = packages.map((pkg) => {
-    const dest = join(outDir, pkg.name.slice('@texra-ai/'.length));
-    run(
-      'corepack',
-      ['pnpm', '--filter', pkg.name, 'pack', '--pack-destination', dest],
-      { cwd: packagesRoot, stdio: ['ignore', 'pipe', 'inherit'] },
-    );
-    const [file] = readdirSync(dest).filter((entry) => entry.endsWith('.tgz'));
-    const tarball = join(dest, file);
-    const packedManifest = run('tar', [
-      '-xOzf',
-      tarball,
-      'package/package.json',
-    ]);
-    const unresolved = packedManifest.match(/"(workspace|catalog):[^"]*"/);
-    if (unresolved !== null) {
-      console.error(
-        `${pkg.name}: the packed package.json still names ${unresolved[0]}.`,
-      );
-      process.exit(1);
-    }
-    return { ...pkg, tarball };
-  });
+  // Both are packed and tested before either is published, so a failure
+  // publishes nothing.
+  packSdk(outDir);
+  run(process.execPath, [
+    join(import.meta.dirname, 'example-packed.mjs'),
+    outDir,
+  ]);
 
   console.log(
     `\nPublishing the SDK at ${packages[0].version} under dist-tag ${distTag}${dryRun ? ' (dry run)' : ''}.`,
   );
-  for (const pkg of tarballs) {
+  for (const pkg of packages) {
     if (isPublished(pkg)) {
       console.log(`${pkg.name}@${pkg.version} is already on npm; skipped.`);
       continue;
@@ -114,14 +94,14 @@ try {
     // preview must never land. Publishing a tarball runs no package script.
     const args = [
       'publish',
-      pkg.tarball,
+      join(outDir, `${pkg.dir}.tgz`),
       '--access',
       'public',
       '--tag',
       distTag,
     ];
     if (dryRun) args.push('--dry-run');
-    run('npm', args, { stdio: 'inherit' });
+    run('npm', args);
   }
 } finally {
   rmSync(outDir, { recursive: true, force: true });

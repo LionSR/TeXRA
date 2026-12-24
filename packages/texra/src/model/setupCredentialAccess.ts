@@ -5,7 +5,7 @@ import { Array as Arr, Effect } from 'effect';
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
 import {
-  type SettingsStores,
+  type ConfigProvider,
   StateReadFailed,
 } from '@texra-ai/worldline/plugins';
 
@@ -70,7 +70,6 @@ export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
   );
   if (unreadable !== undefined) {
     return yield* new StateReadFailed({
-      key: unreadable.provider,
       message: `Could not read the ${unreadable.provider} credential, so whether setup has a model is unknown.`,
       cause: undefined,
     });
@@ -78,18 +77,14 @@ export const setupLaunchModelOf = Effect.fn('setupLaunchModelOf')(function* (
   return null;
 });
 
-/** {@link setupLaunchModelOf} over a fresh read of the setup models. */
-export const resolveSetupLaunchModel = (stores: SettingsStores) =>
-  modelOptionsFor(stores).pipe(
+/**
+ * {@link setupLaunchModelOf} over a fresh read of the setup models: null
+ * when nothing can run. A check that cannot be answered fails typed: an
+ * unreadable store is not the fact "no credential", and each caller decides
+ * what an unknown answer means for its surface.
+ */
+export const resolveSetupLaunchModel = (config: ConfigProvider) =>
+  modelOptionsFor(config).pipe(
     Effect.flatMap(readSetupModels),
     Effect.flatMap(setupLaunchModelOf),
   );
-
-/**
- * True when the setup launch has a model to launch with. A check that cannot
- * be answered fails typed: an unreadable store is not the fact "no
- * credential", and each caller decides what an unknown answer means for its
- * surface.
- */
-export const hasUsableSetupCredential = (stores: SettingsStores) =>
-  resolveSetupLaunchModel(stores).pipe(Effect.map((model) => model !== null));

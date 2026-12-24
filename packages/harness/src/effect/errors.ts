@@ -7,8 +7,7 @@
  * session store (`DatabaseOpenFailed`, `DatabaseReadFailed`,
  * `SessionOptionsConflict`: the `SessionOpenError` union in
  * `@shared/session/database`), for eight in the session lifecycle. The entry
- * exports other tagged errors too; `config/api-reports/harness.api.md` lists
- * the whole surface.
+ * exports other tagged errors too.
  *
  * Request failures are not defined here. A `session.request` answers with the
  * runtime's own `RequestError` union (`@shared/session/runtimeRequest`), the
@@ -18,7 +17,7 @@
 import { Schema } from 'effect';
 
 import type { LaunchRefused } from '@common/errors/agentErrors';
-import { ResumeRefusalSchema } from '@shared/schemas';
+import { ResumeRejectionSchema } from '@shared/schemas';
 
 /**
  * The plugin list cannot be composed, for a defect `toolTable` refuses: an
@@ -40,10 +39,7 @@ export class PluginsRefused extends Schema.TaggedError<PluginsRefused>()(
  */
 export class ToolsRefused extends Schema.TaggedError<ToolsRefused>()(
   'ToolsRefused',
-  {
-    tools: Schema.Array(Schema.String),
-    message: Schema.String,
-  },
+  { message: Schema.String },
 ) {}
 
 /** A run that failed on its own: an activation with no readable end.
@@ -55,12 +51,12 @@ export class RunFailure extends Schema.TaggedError<RunFailure>()('RunFailure', {
 }) {}
 
 /** A run `session.resume` will not continue, for the runtime's reason
- *  (`ResumeRefusal`). */
+ *  (`ResumeRejection`). */
 export class ResumeRefused extends Schema.TaggedError<ResumeRefused>()(
   'ResumeRefused',
   {
     runId: Schema.String,
-    reason: ResumeRefusalSchema,
+    reason: ResumeRejectionSchema,
     message: Schema.String,
   },
 ) {}

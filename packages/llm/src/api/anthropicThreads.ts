@@ -29,8 +29,8 @@ import type {
 // The server keeps a thread 5 minutes after its last stored response; the
 // margin covers the time between storing and the next request leaving.
 const THREAD_LIFETIME_MS = 270_000;
-// Each entry is one live conversation on this binding (a run and its
-// concurrent turns), so a handful is the working set.
+// Each entry is one live conversation on this binding, so a handful is the
+// working set.
 const MAX_THREADS = 16;
 
 /**
@@ -89,8 +89,9 @@ export type SdkSource =
  * removes it; the response that continuation produces is stored next.
  */
 export function messageThreads(options: {
-  readonly endpoint: string;
-  /** Sends on the beta endpoint when a thread is named. */
+  /** Whether the endpoint is Anthropic's own. */
+  readonly official: boolean;
+  /** Sends `body`, on `thread` when one is named. */
   readonly open: (
     body: MessageCreateParamsStreaming,
     thread?: BetaMessageThreadParam,
@@ -101,7 +102,7 @@ export function messageThreads(options: {
   ) => Effect.Effect<MessageParam, ModelError>;
 }) {
   const live = new Map<string, StoredThread>();
-  let supported = URL.parse(options.endpoint)?.hostname === 'api.anthropic.com';
+  let supported = options.official;
   const prune = (nowMs: number) => {
     for (const [key, stored] of live)
       if (stored.expiresAtMs <= nowMs) live.delete(key);
@@ -181,6 +182,7 @@ export function messageThreads(options: {
   return Effect.fnUntraced(function* (
     body: MessageCreateParamsStreaming,
     prefix: MessageCreateParamsStreaming | undefined,
+    fork: boolean,
   ) {
     const attempt = (
       request: MessageCreateParamsStreaming,
@@ -192,6 +194,9 @@ export function messageThreads(options: {
         mode,
       }));
     const whole = attempt(body, { threaded: false });
+    // Nothing continues a fork's answer, so it takes and stores no thread.
+    if (fork)
+      return { source: (yield* whole).source, finalize: Effect.succeed };
     const create = (replayed: boolean) =>
       attempt(body, { threaded: true, replayed }, { type: 'create' });
     const request = supported

@@ -118,7 +118,7 @@ export const DesktopTerminalOpenCommandMessageSchema =
     }),
   );
 
-/** Everything the main process accepts from the renderer. */
+/** A request to a project's terminals. */
 export const DesktopWorkspaceInboundMessageSchema = Schema.Union([
   DesktopTerminalStartMessageSchema,
   DesktopTerminalInputMessageSchema,
@@ -136,13 +136,6 @@ export type DesktopWorkspaceRequest =
       ? Omit<M, 'session'>
       : never
     : never;
-
-/** The commands the main process routes to a project's workspace. */
-export const DESKTOP_WORKSPACE_INBOUND_COMMANDS = Object.freeze(
-  DesktopWorkspaceInboundMessageSchema.members.map(
-    (member) => member.fields.command.literal,
-  ),
-);
 
 type WorkspaceOutbound =
   | typeof DesktopWorkspaceFilesChangedMessageSchema.Type

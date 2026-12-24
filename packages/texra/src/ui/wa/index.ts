@@ -5,8 +5,6 @@
 //   - packages/extension/src/common/styles/common.css   (VS Code)
 //   - packages/texra/src/ui/styles/standalonePalette.css     (Electron)
 //
-// App entry points import registration from ./webAwesomeIcons directly because
-// icon registration is intentionally a one-time side effect at webview startup.
 // Component imports themselves (e.g. wa-button, wa-input) live alongside the
 // component family they belong to.
 

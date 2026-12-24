@@ -17,7 +17,8 @@ import {
   type SessionListing,
   type RunView,
   type RunId,
-  type RunStanding,
+  outcomeOf,
+  turnStartedAt,
   collapseWhitespace,
   formatClippedList,
   formatCompactDuration,
@@ -30,6 +31,7 @@ import {
   runStatus,
   runStatusLabel,
 } from '@ui/copy/runStatus';
+import { retryingText } from '@ui/copy/modelRetry';
 
 import {
   safeTerminalText,
@@ -83,7 +85,8 @@ class RunProgressRenderer {
   ): Effect.Effect<void, never, Scope.Scope> {
     return Effect.gen({ self: this }, function* () {
       let previous: SessionListing | undefined;
-      let painted: RunStanding | undefined;
+      // The status last painted: an outcome, or where the run stands.
+      let painted: string | undefined;
       const scripts = this.plain
         ? yield* scriptPlainOutput(session, runId, (line) => {
             this.preserve();
@@ -104,16 +107,14 @@ class RunProgressRenderer {
         const before = previous;
         previous = view;
         const root = runViewOf(view, runId);
-        this.clock = root?.outcome === null;
+        this.clock = root !== undefined && root.standing.kind !== 'ended';
         if (root) {
-          const { position, outcome } = root;
-          const changed =
-            (position !== 'ready' || outcome !== null) &&
-            (position !== painted?.position || outcome !== painted.outcome);
-          if (changed) painted = { position, outcome };
+          const status = outcomeOf(root) ?? root.standing.kind;
+          const changed = status !== 'created' && status !== painted;
+          if (changed) painted = status;
           // The final status lasts until a new activation.
-          if (changed || runViewOf(before, runId)?.outcome == null)
-            this.render(view, root, changed || outcome !== null);
+          if (changed || runViewOf(before, runId)?.standing.kind !== 'ended')
+            this.render(view, root, changed || root.standing.kind === 'ended');
         }
       };
       if (scripts) {
@@ -175,8 +176,13 @@ class RunProgressRenderer {
       this.lastLine = fitted;
     } else {
       // Off a TTY every line is permanent, so one is written per change of
-      // state; the elapsed clock alone ticking over is not a change.
-      if (state === this.lastLine) return;
+      // state; the elapsed clock alone ticking over is not a change, and a
+      // task between turns with nothing below it running is doing nothing.
+      const idle =
+        root.standing.kind === 'waiting' &&
+        root.approval === 'none' &&
+        activeAgents(view, root.id).count === 0;
+      if (state === this.lastLine || idle) return;
       writeRawStderr(`${line}\n`);
       this.lastLine = state;
     }
@@ -192,11 +198,11 @@ class RunProgressRenderer {
     readonly line: string;
     readonly state: string;
   } {
-    // The session view's turn; a run whose loop has not moved yet carries none.
     // The agent as the cards name it (`runIdentityName`): a program
     // launch's `source:name` key reads as its name.
     const agentName = root.identity.kind === 'agent' ? root.label : undefined;
     const parts: string[] = [];
+    // A run whose loop has not started a turn yet carries none.
     const turnLabel = formatLoopPositionLabel(root.turn);
     if (turnLabel !== undefined) parts.push(`[${turnLabel}]`);
     const subject = [agentName, formatInputLabel(root.inputFiles)]
@@ -208,12 +214,11 @@ class RunProgressRenderer {
       parts.push(phase);
     // The turn's clock, while the view says one runs; a run between turns
     // or waiting on a person shows none.
+    const startedAt = turnStartedAt(root);
     const elapsed =
-      root.runStartedAt === null
-        ? undefined
-        : formatCompactDuration(now - root.runStartedAt);
+      startedAt === null ? undefined : formatCompactDuration(now - startedAt);
     const { count, first } =
-      root.outcome === null && root.childIds.length
+      root.standing.kind !== 'ended' && root.childIds.length
         ? activeAgents(view, root.id)
         : { count: 0, first: undefined };
     if (first) {
@@ -266,8 +271,10 @@ class RunProgressRenderer {
 /** The session view's label for every state but a running run,
  *  whose live task is its description once the AI one-liner has arrived. */
 function livePhaseText(root: RunView): string | undefined {
-  if (root.outcome === null && root.position === 'ready') return undefined;
-  if (root.outcome === null && root.position === 'running') {
+  if (root.standing.kind === 'created') return undefined;
+  if (root.retrying !== null)
+    return safeTerminalText(retryingText(root.retrying));
+  if (root.standing.kind === 'running') {
     // A description is a model's or a person's text: a line break or a
     // control sequence in it would move the cursor off the status row.
     const description = collapseWhitespace(

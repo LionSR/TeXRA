@@ -1,19 +1,19 @@
 /**
  * One follow-up: input put on a run's queue and read at its next turn
- * boundary. Every producer — the user's composer, a child's report, a
- * parent's or peer's message, a host notice, the run's own note for a later
- * time — writes this one row, so messaging between runs and subagent
- * reporting are the same row: a message's text, or a child's report as its
- * typed delivery.
+ * boundary. Every producer (the user's composer, a child's report, a
+ * parent's or peer's message, the run's own note for a later time) writes
+ * this one row, so messaging between runs and subagent reporting are the
+ * same row: a message's text, or a child's report as its typed delivery.
  */
 import { Schema, Struct } from 'effect';
 
 import { DELIVERY_FAMILY_PATTERN } from '@shared/deliveryTags';
 import { ActivatedSkillsSchema } from './activeSkills';
+import { MessageSourceSchema } from './agentConfig';
 import { RunIdSchema } from './identifiers';
 import { ProcessExitSchema } from './runRecords';
 import { ScriptDeliverySummarySchema } from './scriptDelivery';
-import { StoredMediaSchema } from './storedTurn';
+import { StoredMediaSchema } from './historyMessage';
 import { TokenUsageStatsSchema } from './usage';
 
 /**
@@ -21,26 +21,27 @@ import { TokenUsageStatsSchema } from './usage';
  * relative to the recipient changes nothing about how its message is read.
  */
 export const FollowUpSenderSchema = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('user') }),
+  Schema.Struct({
+    kind: Schema.Literal('user'),
+    /** The service that delivered this message. Omitted for local input. */
+    source: Schema.optional(MessageSourceSchema),
+  }),
   Schema.Struct({
     kind: Schema.Literal('run'),
     runId: RunIdSchema,
     /** A link requires the sender's identity when the message was sent.
      *  A source known only by name can still be displayed. */
     uid: Schema.optional(Schema.String.check(Schema.isUUID())),
-  }),
-  /** A host notice about the run's world (a watched PR's CI or review). It
-   *  informs the run and never becomes its instruction. */
-  Schema.Struct({
-    kind: Schema.Literal('notification'),
-    /** What sent it, as the sender names itself (`github`); nothing
-     *  branches on it. */
-    source: Schema.String,
+    /** Set when the sender is a run of another project: that project's
+     *  folder and the sender's name there. Its id names no run here. */
+    elsewhere: Schema.optional(
+      Schema.Struct({ project: Schema.String, label: Schema.String }),
+    ),
   }),
   /** The run itself, earlier: a note it arranged to read at a later time
    *  (the `wake` tool). The row is queued when the run asks and is not read
-   *  before `due`, in epoch milliseconds (`readableMessages`). It reminds
-   *  the run of its own intent and never becomes its instruction. */
+   *  before `due`, in epoch milliseconds (the input rules in
+   *  `FollowUpReader.ts`). */
   Schema.Struct({ kind: Schema.Literal('self'), due: Schema.Int }),
 ]);
 /** Who sent a run a follow-up message. */
@@ -95,7 +96,7 @@ const ChildRunDeliverySchema = Schema.Struct({
 /** A child run's report to its parent ({@link ChildRunDeliverySchema}). */
 export type ChildRunDelivery = typeof ChildRunDeliverySchema.Type;
 
-/** A message: a user's or a run's text, or a host's notice. */
+/** A message: a user's or a run's text, or the run's own note. */
 const FollowUpMessageSchema = Schema.Struct({
   text: Schema.String,
   /** What the transcript and the queued list show instead of `text`. */
@@ -109,18 +110,14 @@ const FollowUpMessageSchema = Schema.Struct({
   skills: Schema.optional(ActivatedSkillsSchema),
   from: FollowUpSenderSchema,
 });
-/** A follow-up that is a message, not a child's delivery. */
-export type FollowUpMessage = typeof FollowUpMessageSchema.Type;
-
 /**
  * One follow-up as it is queued, taken, and shown: a message, or a child's
  * delivery to its parent, whose facts are rendered once, as the envelope its
- * parent's model reads, where the row becomes the run's message. `from` is
- * the provenance a consumer reads: a user's or parent's text becomes the
- * run's instruction, and a run's own note (`self`) is framed as one where it
- * becomes the message (`wakeNoteText`). A loop's own maintenance wake and a
+ * parent's model reads, where the row becomes the run's message. A run's own
+ * note (`from.kind: 'self'`) is framed as one there (`wakeNoteText`). A
+ * loop's own maintenance wake and a
  * person's `/compact` or model switch are never follow-up rows: the run's
- * loop holds those in memory (`FollowUpReader`).
+ * loop holds those in memory (`followUpReader`).
  */
 const FollowUpContentSchema = Schema.Union([
   FollowUpMessageSchema,
@@ -132,11 +129,65 @@ const FollowUpContentSchema = Schema.Union([
 /** One follow-up: a message, or a child run's delivery. */
 export type FollowUpContent = typeof FollowUpContentSchema.Type;
 
+/** What a follow-up is to the run that reads it: what a person typed, another
+ *  run's message, the report of a run it started or asked, or its own note
+ *  for a later time. */
+export type FollowUpKind = 'user' | 'message' | 'report' | 'note';
+
+const KIND_OF_SENDER = {
+  user: 'user',
+  run: 'message',
+  self: 'note',
+} as const satisfies Record<FollowUpSender['kind'], FollowUpKind>;
+
+export const followUpKind = (followUp: {
+  readonly from: FollowUpSender;
+  readonly delivery?: unknown;
+}): FollowUpKind =>
+  'delivery' in followUp ? 'report' : KIND_OF_SENDER[followUp.from.kind];
+
+/**
+ * What a person's Stop does to each kind of follow-up until the run's next
+ * activation. `continues`: one sent after the Stop wakes the run. `waits`:
+ * it is accepted and read once the person continues the run. `refused`: a
+ * new one is rejected, and one already queued waits. `dropped`: a new one is
+ * rejected, and a stop of the run, whatever its reason, drops those queued
+ * unread.
+ */
+const AFTER_STOP = {
+  user: 'continues',
+  report: 'waits',
+  message: 'refused',
+  note: 'dropped',
+} as const satisfies Record<
+  FollowUpKind,
+  'continues' | 'waits' | 'refused' | 'dropped'
+>;
+
+/** Whether a person's Stop rejects a new follow-up of `kind` until the
+ *  run's next activation. */
+export const refusedAfterStop = (kind: FollowUpKind): boolean =>
+  AFTER_STOP[kind] === 'refused' || AFTER_STOP[kind] === 'dropped';
+
+/** Whether a stop of its run drops a pending follow-up of `kind` unread. */
+export const droppedByStop = (kind: FollowUpKind): boolean =>
+  AFTER_STOP[kind] === 'dropped';
+
+/** Whether a follow-up of `kind` queued at `commit` waits for the person
+ *  after their Stop at `pausedAt` (null when none since the run's
+ *  activation): it wakes nothing, and is read once they continue the run. */
+export const heldByStop = (
+  kind: FollowUpKind,
+  commit: number,
+  pausedAt: number | null,
+): boolean =>
+  pausedAt !== null && (commit <= pausedAt || AFTER_STOP[kind] !== 'continues');
+
 /** What a follow-up asks of its run, as its `followup.queued` row stores
  *  it. */
 export const FollowUpRequestSchema = Schema.Struct({
   content: FollowUpContentSchema,
-  /** When the row may be read; the rules are `readableMessages`. */
+  /** When the row may be read; the rules are in `FollowUpReader.ts`. */
   holdUntil: Schema.optional(Schema.Literal('turn')),
 });
 
@@ -145,8 +196,9 @@ export const FollowUpRequestSchema = Schema.Struct({
  * `followup.consumed` row: it became part of a turn's user message
  * (`turn`); a child's prompt or delivery was answered by the report or tool
  * result committed beside it (`answered`); or it was dropped unread (`dropped`):
- * a wake note its run cancelled or a stop of its run ended. Who a run worked
- * for (`askedBy`) reads the first two.
+ * a message a person took back, or a wake note its run cancelled or a stop of
+ * its run ended. Who a run worked for (the session database's `asking`)
+ * reads the first two.
  */
 export const FollowUpDispositionSchema = Schema.Literals([
   'turn',
@@ -166,7 +218,7 @@ export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;
  * the run holds, and `cause` names its plugin, kind and stored version),
  * or `notResumable` (e.g. its input is closed).
  */
-export const ResumeRefusalSchema = Schema.Union([
+export const ResumeRejectionSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('missing'),
     record: Schema.Literals(['run', 'configuration']),
@@ -180,18 +232,18 @@ export const ResumeRefusalSchema = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('notResumable') }),
 ]);
-/** One reason a resume is refused ({@link ResumeRefusalSchema}). */
-export type ResumeRefusal = typeof ResumeRefusalSchema.Type;
+/** One reason a resume is rejected ({@link ResumeRejectionSchema}). */
+export type ResumeRejection = typeof ResumeRejectionSchema.Type;
 
-/** The reason a message or resume was refused, shared by hosts and tools. */
-export function describeRefusal(reason: ResumeRefusal): string {
+/** The reason a message or resume was rejected, shared by hosts and tools. */
+export function describeRejection(reason: ResumeRejection): string {
   switch (reason.kind) {
     case 'missing':
       return reason.record === 'run'
         ? 'This task is no longer in this project.'
         : 'This task has no saved configuration.';
     case 'finished':
-      return 'This run has finished. Start a new agent task to continue.';
+      return 'This run cannot be continued. Start it again, or start a new agent task.';
     case 'unusableCheckpoint':
       return "This run's saved state could not be loaded, so it cannot be continued. Delete it from history and start a new agent task.";
     case 'pluginUnavailable':

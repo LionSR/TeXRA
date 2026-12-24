@@ -1,5 +1,5 @@
 /**
- * `<progress-app>`: the one conversation shell of the extension.
+ * `<progress-app>`: the one conversation shell of every web host.
  * It is the root, the only element that holds the three records, and it
  * renders exactly one of two states from `shownRun(surface)`: the New task
  * empty state (hero, the context disclosure, the Active now strip, the
@@ -19,7 +19,7 @@
 
 // Third-party imports
 import { signal } from '@lit-labs/signals';
-import { runViewOf, getBasename, planOf } from '@texra-ai/worldline/schemas';
+import { runViewOf, getBasename, topRuns } from '@texra-ai/worldline/schemas';
 import { requestsForRun } from '@texra-ai/worldline/transcript';
 import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
@@ -27,7 +27,6 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import '@awesome.me/webawesome/dist/components/callout/callout.js';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
@@ -43,45 +42,43 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { designTokens } from '@ui/styles';
-import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { renderFilterField } from '@ui/wa/filterField';
 import {
   renderIconActionButton,
-  renderIconActionButtonParts,
+  renderActionButtonParts,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
-import { registerTeXRAWebAwesomeIcons, waIcon } from '@ui/wa/webAwesomeIcons';
+import { renderNotice } from '@ui/wa/notice';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { requestErrorText } from '@ui/copy/requestErrors';
-import { statusGlyph } from '@ui/copy/runStatus';
+import { runStatusLabel } from '@ui/copy/runStatus';
 
 // Local imports - progress view frontend
-import { agentAncestors, hasDesktopChildren } from './desktopActivity';
 import { progressAppStyles } from './progressAppStyles';
 import './components/RunTabs';
 import './components/RunConversation';
 import './components/BackgroundTasksPanel';
-import './components/PlanView';
+import './components/ActivitySummary';
 import './components/SessionBanners';
 import './components/SessionComposer';
 import './components/NewTaskHero';
 import './components/LaunchAttachments';
 import './components/SessionDrawer';
 import './components/FileSelectGroup';
+import './components/ProjectOverview';
 import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
 import { editedProposal } from './proposalEdit';
-import type { SessionSurface } from './sessionSurfaces';
-import { windowAction } from './windowAction';
-import { renderActionMenu } from '@ui/wa/actionMenu';
+import type { ConversationOrigin, SessionSurface } from './sessionSurfaces';
+import { shellActions } from './windowAction';
+import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import type {
   SessionListing,
   SessionView,
   RunView,
 } from '@texra-ai/worldline/schemas';
-
-registerTeXRAWebAwesomeIcons();
 
 @customElement('progress-app')
 export class ProgressApp extends LitElement {
@@ -104,12 +101,21 @@ export class ProgressApp extends LitElement {
    *  and owns New task, Settings and the window's commands. */
   @property() placement: 'sidebar' | 'editor' | 'embedded' = 'sidebar';
 
+  /** Other open projects whose launch forms the host can show. */
+  @property({ attribute: false }) otherProjects: readonly ActionMenuItem[] = [];
+  @property({ attribute: false }) origins?: ReadonlyMap<
+    RunView['id'],
+    ConversationOrigin
+  >;
+
   private readJobResult?: SessionSurface['readJobResult'];
+  private readLatestReply?: SessionSurface['readLatestReply'];
 
   /** Show `session` as its records stand now, or nothing without one. A
    *  host's root calls this on every change of its sessions. */
   showSession(session: SessionSurface | undefined): void {
     this.readJobResult = session?.readJobResult;
+    this.readLatestReply = session?.readLatestReply;
     this.view = session?.view$.get() ?? null;
     this.surface = session?.surface$.get() ?? null;
     this.host = session?.host$.get() ?? null;
@@ -123,7 +129,9 @@ export class ProgressApp extends LitElement {
 
   private resizeEditor(event: WaResizeEvent): void {
     if (event.target !== event.currentTarget) return;
-    const width = event.detail.entries[0].contentRect.width;
+    const [entry] = event.detail.entries;
+    if (!entry) return;
+    const { width } = entry.contentRect;
     this.editorTasks =
       width === 0 ? undefined : width >= 720 ? 'dock' : 'drawer';
   }
@@ -150,49 +158,18 @@ export class ProgressApp extends LitElement {
     const desktop = this.placement === 'embedded';
     const layout = editor ? this.editorTasks : desktop ? undefined : 'drawer';
     const tasks = layout === 'dock' || surface.drawerOpen ? layout : undefined;
-    const ancestor =
-      desktop && run && run.identity.kind !== 'agent'
-        ? agentAncestors(view, run).next().value
-        : undefined;
-    const owner = ancestor ?? run;
-    const plan =
-      owner && !owner.program && owner.identity.kind !== 'process'
-        ? planOf(owner)
-        : null;
-    const children =
-      owner &&
-      (desktop ? hasDesktopChildren(owner) : owner.childIds.length > 0);
-    const activity =
-      owner && (plan || children)
-        ? html`
-            ${
-              plan
-                ? html`<plan-view
-                    .plan=${plan}
-                    .runId=${owner.id}
-                    .controls=${surface.runs}
-                    ?side=${desktop}
-                  ></plan-view>`
-                : nothing
-            }
-            ${
-              children
-                ? html`<background-tasks-panel
-                    .activity=${{ owner, view }}
-                    .controls=${surface.runs.get(owner.id)}
-                    .selected=${selected}
-                    ?side=${desktop}
-                  ></background-tasks-panel>`
-                : nothing
-            }
-          `
-        : desktop && owner?.identity.kind === 'agent'
-          ? renderEmptyMessage('No activity yet.')
-          : nothing;
+    const inline =
+      !desktop && run?.childIds.length
+        ? html`<background-tasks-panel
+            .activity=${{ owner: run, view }}
+            .controls=${surface.runs.get(run.id)}
+            .selected=${selected}
+          ></background-tasks-panel>`
+        : nothing;
 
     const shell = html`
       <div class=${classMap({ shell: true, 'is-docked': tasks === 'dock' })}>
-        ${this.renderHeader(run, host, surface, view, desktop && activity !== nothing)}
+        ${this.renderHeader(run, host, surface, view)}
         <div class="shell-body">
           ${
             editor || tasks
@@ -211,6 +188,7 @@ export class ProgressApp extends LitElement {
             ${
               run
                 ? html`<run-conversation
+                    .origin=${this.origins?.get(run.id)}
                     .snapshots=${this.snapshots}
                     .readJobResult=${desktop ? this.readJobResult : undefined}
                     .run=${run}
@@ -219,16 +197,19 @@ export class ProgressApp extends LitElement {
                     .parent=${runViewOf(view, run.parentId)}
                     .surface=${surface}
                     .host=${host}
-                    >${desktop ? nothing : activity}</run-conversation
+                    >${inline}</run-conversation
                   >`
                 : this.renderEmptyState(view, surface, host)
             }
           </main>
           ${
-            desktop && this.activityOpen && activity !== nothing
+            desktop && this.activityOpen && run
               ? html`<aside class="activity" aria-label="Activity">
-                  <h2>Activity</h2>
-                  ${activity}
+                  <activity-summary
+                    .snapshots=${this.snapshots}
+                    .run=${run}
+                    .controls=${surface.runs}
+                  ></activity-summary>
                 </aside>`
               : nothing
           }
@@ -245,22 +226,22 @@ export class ProgressApp extends LitElement {
   private renderRequestError(): TemplateResult | typeof nothing {
     const error = this.surface?.requestError;
     if (!error) return nothing;
-    return html`<wa-callout class="request-notice" variant="danger">
-      ${waIcon(statusGlyph({ tone: 'danger' }), { slot: 'icon' })}
-      <div class="request-notice-content">
-        <div>${requestErrorText(error)}</div>
-        ${renderIconActionButton({
-          id: 'dismiss-request-notice',
-          icon: ACTION_ICON.dismiss,
-          label: 'Dismiss message',
-          onClick: () => {
-            this.dispatchEvent(
-              SessionUiEvents.surface({ kind: 'dismissRequestError' }),
-            );
-          },
-        })}
-      </div>
-    </wa-callout>`;
+    return renderNotice({
+      className: 'request-notice',
+      tone: 'danger',
+      role: 'alert',
+      body: requestErrorText(error),
+      actions: renderIconActionButton({
+        id: 'dismiss-request-notice',
+        icon: ACTION_ICON.dismiss,
+        label: 'Dismiss message',
+        onClick: () => {
+          this.dispatchEvent(
+            SessionUiEvents.surface({ kind: 'dismissRequestError' }),
+          );
+        },
+      }),
+    });
   }
 
   private renderHeader(
@@ -268,46 +249,56 @@ export class ProgressApp extends LitElement {
     host: HostSnapshot,
     surface: Surface,
     view: SessionListing,
-    hasActivity: boolean,
   ): TemplateResult | typeof nothing {
     const embedded = this.placement === 'embedded';
-    const sessions = renderIconActionButtonParts({
+    const origin = run && this.origins?.get(run.id);
+    // The list marks which task waits; while it is closed, its button says so.
+    const shownId = run?.id;
+    const elsewhere =
+      !surface.drawerOpen &&
+      view.requests.some(({ runId }) => runId !== shownId);
+    const sessions = renderActionButtonParts({
       id: 'shell-sessions',
       icon: ACTION_ICON.tasks,
-      label: 'Tasks',
-      className: 'sessions-button',
+      label: elsewhere
+        ? `Tasks (${runStatusLabel('waitingOnUser').toLowerCase()})`
+        : 'Tasks',
+      className: `sessions-button ${elsewhere ? 'has-request' : ''}`,
       slot: 'start',
       pressed: surface.drawerOpen,
       onClick: this.toggleDrawer,
     });
     const newTaskTitle = commandCatalogById['texra.showMainView'].title;
-    const newTask = renderIconActionButtonParts({
+    const newTask = renderActionButtonParts({
       id: 'shell-new-task',
       icon: ACTION_ICON.add,
       label: newTaskTitle,
       slot: 'end',
       onClick: this.selectNew,
     });
-    const settingsCommand = commandCatalogById['texra.showDashboard'];
-    const settings = renderIconActionButtonParts({
-      id: 'shell-settings',
-      icon: ACTION_ICON.settings,
-      label: settingsCommand.shortTitle ?? settingsCommand.title,
-      slot: 'end',
-      onClick: () =>
-        this.dispatchEvent(SessionUiEvents.host({ kind: 'openSettings' })),
-    });
-    // New task and Settings end the row unless the host's chrome has
-    // them. Docked wide, the dock's column + 1fr: the dock names the project.
+    // New task ends a task's row unless the host's chrome has it. Docked
+    // wide, the dock's column + 1fr: the dock names the project.
     const start = embedded ? [] : [sessions];
-    const end = embedded ? [] : [newTask, settings];
+    const end = embedded ? [] : [newTask];
     return html`
       <header class="shell-header">
         <div class="header-dock">
           <span class="shell-title">${host.project.name}</span>
         </div>
         <div class="header-main">
-          <slot name="header-start"></slot>
+          ${
+            origin
+              ? renderLabeledActionButton({
+                  id: 'open-conversation-origin',
+                  icon: origin.icon,
+                  text: origin.label,
+                  kind: 'ghost',
+                  label: `Open ${origin.description}`,
+                  tooltip: `Open ${origin.description}. Desktop messages stay in TeXRA.`,
+                  onClick: () => origin.open(),
+                })
+              : nothing
+          }
           ${
             run
               ? html`<run-header
@@ -320,18 +311,15 @@ export class ProgressApp extends LitElement {
               : html`${start.map((b) => [b.button, b.tooltip])}
                   <span class="shell-title header-main-title">New task</span>
                   <span class="spacer"></span>
-                  ${end.map((b) => [b.button, b.tooltip])}
                   ${this.renderOverflow()}`
           }
           ${
-            hasActivity
-              ? renderLabeledActionButton({
+            embedded && run
+              ? renderIconActionButton({
                   id: 'shell-activity',
                   icon: ACTION_ICON.activity,
-                  text: 'Activity',
-                  tooltip: 'Plan, agents, and unfinished commands and scripts',
-                  kind: 'ghost',
-                  className: 'is-compact',
+                  label: 'Activity',
+                  tooltip: 'Activity: outputs, agents, jobs, and sources',
                   pressed: this.activityOpen,
                   onClick: () => {
                     this.activityOpen = !this.activityOpen;
@@ -339,18 +327,17 @@ export class ProgressApp extends LitElement {
                 })
               : nothing
           }
-          <slot name="header-end"></slot>
         </div>
       </header>
     `;
   }
 
-  /** The New-task state's menu: the window items alone. */
+  /** The New-task state's menu: the shell's items alone. */
   private renderOverflow(): TemplateResult | typeof nothing {
     if (this.placement === 'embedded') return nothing;
     return renderActionMenu({
       trigger: { id: 'shell-more', icon: ACTION_ICON.more, label: 'More' },
-      items: [windowAction(this.placement, this)],
+      items: shellActions(this.placement, this),
     });
   }
 
@@ -374,7 +361,7 @@ export class ProgressApp extends LitElement {
         })}
       </div>
       <run-tabs
-        sections
+        list="sections"
         .view=${view}
         .runs=${surface.runs}
         .selected=${shownRun(surface)}
@@ -387,15 +374,11 @@ export class ProgressApp extends LitElement {
    *  has no LaTeX files, else the prompt. Until the onboarding funnel is
    *  done the welcome page replaces the whole state (see below). */
   private renderHero(host: HostSnapshot): TemplateResult {
-    if (host.banners.gettingStarted) {
-      return html`<new-task-hero
-          .projectName=${host.project.name}
-        ></new-task-hero>
-        <project-starter></project-starter>`;
-    }
     return html`<new-task-hero
-      .projectName=${host.project.name}
-    ></new-task-hero>`;
+        .projectName=${host.project.name}
+        .otherProjects=${this.otherProjects}
+      ></new-task-hero>
+      ${host.banners.gettingStarted ? html`<project-starter></project-starter>` : nothing}`;
   }
 
   /** The hero while the form is open on an agent's proposal: whose launch
@@ -465,9 +448,9 @@ export class ProgressApp extends LitElement {
           ${this.renderEditingHero(view, surface) ?? this.renderHero(host)}
           ${
             documentPass
-              ? html`<wa-details class="context" open>
+              ? html`<wa-details class="panel-collapsible" open>
                   <span slot="summary" class="context-summary"
-                    >${waIcon('file-circle-plus')} Documents and attachments
+                    >${waIcon('file')} Documents and attachments
                     <span class="context-files"
                       >${
                         selectedFiles.length === 0
@@ -497,8 +480,7 @@ export class ProgressApp extends LitElement {
             ? html`<section class="active-now" aria-label="Active now">
                 <div class="active-label">Active now</div>
                 <run-tabs
-                  activeOnly
-                  topLevelOnly
+                  list="active"
                   .view=${view}
                   .runs=${surface.runs}
                   .search=${surface.search}
@@ -512,10 +494,21 @@ export class ProgressApp extends LitElement {
         <launch-attachments .files=${documentPass ? [] : launch.mediaFiles}
           ><session-composer
             class="launch-composer"
+            .tasks=${topRuns(view)}
             .surface=${surface}
             .host=${host}
           ></session-composer
         ></launch-attachments>
+        ${
+          // Beside its own task list an editor needs no second one.
+          this.placement === 'embedded' && view.order.length > 0
+            ? html`<project-overview
+                .view=${view}
+                .historyId=${this.snapshots.get()?.historyId}
+                .readLatestReply=${this.readLatestReply}
+              ></project-overview>`
+            : nothing
+        }
       </div>
     `;
   }

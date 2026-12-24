@@ -3,20 +3,21 @@ import { Effect, Result, Stream } from 'effect';
 import {
   runViewOf,
   isInterrupted,
-  planOf,
   formatResultCount,
   type RunView,
   topRuns,
+  isHeld,
 } from '@texra-ai/worldline/schemas';
 import { type Session } from '@texra-ai/worldline';
 import { loadModelOptions } from '@texra/model/modelOptions';
+import {
+  codingAgent,
+  runCodingAgent,
+} from '@texra/tools/agentCli/externalAgents';
 import { formatCliSessionStatus } from '@cli/chat/tui/sessionStatus';
 import {
   selectedRunId as selectedRunIdSignal,
-  clearTransientNotice,
-  closeForegroundReader,
   openInfoPane,
-  openWorkPlanReader,
   rootRunId,
   sessionMeta,
   setTransientNotice,
@@ -49,23 +50,6 @@ export function showCliSlashCommandHelp(commands: SlashCommands): void {
   );
 }
 
-/** Open the focused run's work plan from the view it is rendered from. */
-export function showCliWorkPlan(): void {
-  const runId = selectedRunIdSignal.get();
-  if (!runId) {
-    setTransientNotice('No focused agent.');
-    return;
-  }
-  clearTransientNotice();
-  const run = runViewOf(listing.get(), runId);
-  if (run && planOf(run) !== null) {
-    openWorkPlanReader(runId);
-  } else {
-    closeForegroundReader();
-    setTransientNotice('The focused agent has no work plan.');
-  }
-}
-
 export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
   function* (context: SlashCommandContext) {
     const meta = sessionMeta.get();
@@ -78,13 +62,17 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
       activeRunId === undefined
         ? []
         : yield* context.runSession.records.readSkills(activeRunId);
-    const [option] = yield* loadModelOptions(context.stores, [model]);
+    const name = run ? runCodingAgent(run.identity) : meta.externalAgent;
+    const agent = name && codingAgent(name);
+    const [option] = agent
+      ? []
+      : yield* loadModelOptions(context.cliContext.config, [model]);
     appendLocalNotice(
       formatCliSessionStatus(view, run, {
         agent: meta.chat.label,
         model,
         modelReasoning: option?.reasoning,
-        modelAccess: option?.usageRoute,
+        modelAccess: agent ? { login: agent.label } : option?.usageRoute,
         activeSkills,
         sessionId: run ? rootRunId.get() : undefined,
         invocation: context.cliContext,
@@ -116,6 +104,24 @@ function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
     );
   });
 }
+
+/** `/retry`: send the focused agent's failed turn again. The agent working
+ *  is the answer, so only a rejection says anything. */
+const retryCliTurn = (runSession: Session): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    const runId = selectedRunIdSignal.get();
+    const run = runId && runViewOf(listing.get(), runId);
+    if (!run?.actions.includes('retry')) {
+      setTransientNotice('No failed message to try again.');
+      return Effect.void;
+    }
+    return runSession.request({ kind: 'run.retry', runId: run.id }).pipe(
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => appendLocalRequestRejection(error, run.id)),
+      ),
+    );
+  });
 
 /** The root tasks this window can resume that no process holds and that
  *  did not end, newest first. */
@@ -227,7 +233,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
     const ended = yield* context.runSession.view.listingsFor([runId]).pipe(
       Stream.takeUntil((view) => {
         const run = runViewOf(view, runId);
-        return run === undefined || run.holder !== 'here';
+        return run === undefined || !isHeld(run);
       }),
       Stream.runDrain,
       Effect.timeout('10 seconds'),
@@ -242,7 +248,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
     yield* context.resumeRun(fork);
     const title = source ? source.title : runId;
     appendLocalNotice(
-      `${TASK_ACTIONS.forkedFrom(title)}. Original task remains in /resume.`,
+      `${TASK_ACTIONS.forkedFrom(title)}. The assistant remembers that conversation; the original stays in /resume.`,
       fork,
     );
   });
@@ -261,11 +267,18 @@ export function sessionContributions(): SlashCommand[] {
         requestCliSessionCompaction(context.runSession),
     },
     {
+      name: 'retry',
+      description: 'Try again after a model request failed',
+      category: 'session',
+      echo: true,
+      handler: (_remainder, context) => retryCliTurn(context.runSession),
+    },
+    {
       name: 'fork',
       description: 'Fork this conversation into a new task',
       category: 'session',
       echo: true,
-      handler: (_remainder, context) => forkCliTask(context),
+      handler: (_remainder, context) => context.inOrder(forkCliTask(context)),
     },
     {
       name: 'rename',

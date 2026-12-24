@@ -68,7 +68,7 @@ describe('executeCliConfig', () => {
               label: 'command_runner',
               system: 'Run one command.',
               tools: ['bash'],
-              model: 'openai/gpt-5.6-sol',
+              model: 'openai/gpt-6.2-sol',
               instruction: '',
             },
             yield* headless,

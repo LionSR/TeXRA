@@ -8,7 +8,7 @@ import {
   systemUpdateText,
   type ResponsesReasoningSettingSchema,
 } from '../message.js';
-import { sameModelOrigin, takesAudioType } from '../protocol.js';
+import { mediaTypeOf, sameModelOrigin, takesAudioType } from '../protocol.js';
 import { invalidRequest } from '../errors.js';
 import { PERSISTENT_DEADLINE } from '../models/reasoningChoice.js';
 import {
@@ -114,15 +114,14 @@ export function responseHistory(
   let covered = from === 0 ? undefined : last;
   let coveredItems = from === 0 ? 0 : items;
   const start = known && prefix ? prefix.length : 0;
-  for (let i = start; i < turn.messages.length; ++i) {
-    const message = turn.messages[i];
+  for (const [offset, message] of turn.messages.slice(start).entries()) {
     if (message.role === 'assistant') {
       items += message.content.length;
       if (sameModelOrigin(message.origin, turn))
         last = recordedSetting(message.content) ?? last;
       first ??= last;
     } else items += message.role === 'tool' ? message.results.length : 1;
-    if (i + 1 === from) {
+    if (start + offset + 1 === from) {
       coveredItems = items;
       covered = last;
     }
@@ -234,7 +233,7 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
           return yield* invalidRequest(
             'This Responses route cannot accept audio.',
           );
-        const mime = part.mimeType.toLowerCase();
+        const mime = mediaTypeOf(part.mimeType);
         if (!takesAudioType('openai-responses', mime))
           return yield* invalidRequest(
             'Use WAV, MP3, M4A, WebM or Ogg for Responses audio.',

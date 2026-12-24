@@ -3,7 +3,10 @@
 import { css, type CSSResult } from 'lit';
 
 import { visuallyHiddenDeclarations } from '@ui/styles';
-import { captionDeclarations } from '@ui/styles/commonViewStyles';
+import {
+  captionDeclarations,
+  detailTextDeclarations,
+} from '@ui/styles/commonViewStyles';
 
 export const userQuestionPanelStyles: CSSResult = css`
   /* The questions are the card; the dock scrolls rather than this body. */
@@ -27,7 +30,7 @@ export const userQuestionPanelStyles: CSSResult = css`
     padding: var(--wa-space-xs);
     border: var(--border-thin) solid var(--color-border);
     border-radius: var(--border-radius);
-    background: var(--color-bg-secondary);
+    background: var(--wa-color-surface-lowered);
   }
 
   .user-question-request__heading {
@@ -48,8 +51,7 @@ export const userQuestionPanelStyles: CSSResult = css`
   }
 
   .user-question-request__header {
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    ${detailTextDeclarations}
     font-weight: var(--font-weight-semibold);
     flex: 0 0 auto;
   }
@@ -78,7 +80,7 @@ export const userQuestionPanelStyles: CSSResult = css`
   }
 
   .user-question-request__option {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size);
     line-height: var(--line-height-normal);
     color: var(--wa-color-text-normal);
   }
@@ -100,7 +102,7 @@ export const userQuestionPanelStyles: CSSResult = css`
   }
 
   .user-question-request__answer-requirement {
-    min-height: calc(var(--font-size-xs) * var(--line-height-normal));
+    min-height: calc(var(--font-size-caption) * var(--line-height-normal));
     margin: 0;
     ${captionDeclarations}
     line-height: var(--line-height-normal);

@@ -22,8 +22,7 @@ export function causeChain(err: unknown): unknown[] {
     if (!Predicate.isObjectOrArray(current) || seen.has(current)) return;
     seen.add(current);
     chain.push(current);
-    if (current instanceof AggregateError)
-      for (const error of current.errors) visit(error);
+    if (current instanceof AggregateError) current.errors.forEach(visit);
     if ('cause' in current) visit(current.cause);
     if (
       'reason' in current &&

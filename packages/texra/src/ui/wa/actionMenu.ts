@@ -12,7 +12,7 @@ import { live } from 'lit/directives/live.js';
 import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js';
 
 // Local imports
-import { renderIconActionButtonParts } from './actionButtons';
+import { renderActionButtonParts } from './actionButtons';
 import type { IconName } from './iconNames';
 import { afterDropdownHides, selectedItemValue } from './selectTemplates';
 import { waIcon } from './webAwesomeIcons';
@@ -75,27 +75,26 @@ interface ActionMenuOptions {
     readonly icon: IconName;
     readonly label: string;
     readonly tooltip?: string;
-    readonly size?: 's' | 'm';
   };
   readonly items: readonly ActionMenuItem[];
   readonly className?: string;
-  /** What the menu shows above its items. */
-  readonly header?: TemplateResult;
+  /** Above the button where it stands at the window's foot. */
+  readonly placement?: 'top-end';
 }
 
-/** A menu of actions behind an icon button, opening below its end edge. */
+/** A menu of actions behind an icon button, opening from its end edge. */
 export function renderActionMenu({
   trigger,
   items,
   className,
-  header,
+  placement,
 }: ActionMenuOptions): TemplateResult {
   const menu = actionMenu(items);
-  const button = renderIconActionButtonParts({ ...trigger, slot: 'trigger' });
+  const button = renderActionButtonParts({ ...trigger, slot: 'trigger' });
   return html`<wa-dropdown
       class=${className ?? nothing}
-      placement="bottom-end"
+      placement=${placement ?? 'bottom-end'}
       @wa-select=${menu.onSelect}
-      >${button.button}${header ?? nothing}${menu.items}</wa-dropdown
+      >${button.button}${menu.items}</wa-dropdown
     >${button.tooltip}`;
 }

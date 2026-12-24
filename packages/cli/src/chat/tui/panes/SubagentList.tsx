@@ -9,9 +9,10 @@ import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
 import { nestedRollupLabel } from '@ui/copy/nestedRuns';
-import { formatLoopPositionLabel, runStatus } from '@ui/copy/runStatus';
+import { runStatus } from '@ui/copy/runStatus';
 
 import { useSlashContext } from '../commands/slashRegistry';
+import { runLabelOf } from '../state/sessionRunState';
 import { canStopChild } from '../state/sessionView';
 import {
   CHILD_ROW_METADATA_MIN_COLUMNS,
@@ -34,6 +35,7 @@ import {
   type PendingRequest,
   type RunId,
   type RunView,
+  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 
 const SUBAGENT_SUMMARY_MAX_COLUMNS = 100;
@@ -99,19 +101,20 @@ function SessionRow({
   const { word: statusLabel, tone } = runStatus(run);
   // The turn's clock, while the view says one runs; a child between turns
   // or waiting on a person shows none.
-  const nowMs = useLiveNowMs(run.runStartedAt !== null, run.runStartedAt);
+  const startedAt = turnStartedAt(run);
+  const nowMs = useLiveNowMs(startedAt !== null, startedAt);
   const elapsed =
-    run.runStartedAt === null
-      ? undefined
-      : formatCompactDuration(nowMs - run.runStartedAt);
-  const positionLabel = formatLoopPositionLabel(run.turn);
+    startedAt === null ? undefined : formatCompactDuration(nowMs - startedAt);
   const modelLabel = isChildRun(run) ? run.modelLabel : undefined;
   const metadataText = metadataColumn
     ? childRowMetadataText(run, elapsed)
     : undefined;
-  const summary = run.description;
+  const label = runLabelOf(run);
+  // An agent goes by its name, with what it was asked beside it; another
+  // task's label is its title already.
+  const summary = label === run.title ? undefined : run.title;
   const color = TONE_PAINT[tone].color;
-  const rollup = expanded ? '' : nestedRollupLabel(run.rollup);
+  const rollup = expanded ? '' : nestedRollupLabel(run.rollup.dispatched);
   return (
     <Box
       flexDirection="row"
@@ -129,9 +132,8 @@ function SessionRow({
         {CHILD_STATUS_MARKER}
       </Text>
       <RowSegment bold={active} color={color} flexShrink={1}>
-        {run.label}
-        {statusLabel ? ` ${statusLabel}` : ''}
-        {positionLabel ? `${FACT_SEPARATOR}${positionLabel}` : ''}
+        {label}
+        {statusLabel ? `${FACT_SEPARATOR}${statusLabel}` : ''}
         {modelLabel ? `${FACT_SEPARATOR}${modelLabel}` : ''}
         {!metadataColumn && elapsed ? `${FACT_SEPARATOR}${elapsed}` : ''}
       </RowSegment>
@@ -168,7 +170,7 @@ interface SubagentListProps {
   readonly contentRows: number;
   readonly onCancel: () => void;
   readonly onFocusRun: (runId: RunId) => void;
-  readonly onKillRun: (run: RunView) => void;
+  readonly onStopRun: (run: RunView) => void;
   readonly list: SessionList;
 }
 
@@ -185,7 +187,7 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
       const next = key.rightArrow || (!key.leftArrow && !expanded);
       actOnSurface({ kind: 'expand', runId: run.id, expanded: next });
     } else if (input === 'x') {
-      if (canStopChild(run)) props.onKillRun(run);
+      if (canStopChild(run)) props.onStopRun(run);
     }
   });
   return (
@@ -200,11 +202,10 @@ export function SubagentList(props: SubagentListProps): React.JSX.Element {
       <Select
         activeValue={activeRunId && list.runs.get(activeRunId)}
         highlightedValue={selectedRow ?? null}
-        hotkeys={false}
+        arrowsOnly
         items={list.items}
         maxVisibleItems={contentRows}
         onCancel={props.onCancel}
-        wrap={false}
         onHighlightChange={(row) => {
           if (typeof row !== 'string') highlightChildListRun(row.run.id);
         }}

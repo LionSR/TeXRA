@@ -1,7 +1,7 @@
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect } from 'effect';
-import { afterEach, expect } from 'vitest';
+import { Effect, Layer } from 'effect';
+import { assert, expect } from 'vitest';
 
 // Local imports
 import {
@@ -10,14 +10,12 @@ import {
   MODEL_CONFIGS,
   type ModelConfig,
 } from '@texra-ai/llm';
-import {
-  GLM_CODING_PLAN_SETTING,
-  KIMI_CODE_PREFER_SETTING,
-} from '@texra-ai/worldline/schemas';
+import { PLAN_SETTINGS } from '@texra-ai/worldline/schemas';
 import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { Secrets } from '@texra-ai/worldline/plugins';
 import { readModelSettings } from '@model/modelSettings';
-import { FakeHost } from '@test/support/testKernel';
+import type { FakePlatformOptions } from '@test/support/FakePlatform';
+import { FakeHost, hostAppState } from '@test/support/testKernel';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';
 
 const GLM53 = MODEL_CONFIGS['glm/glm-5.3'];
@@ -33,8 +31,9 @@ const withHostSecrets = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 const boundEndpoint = (config: ModelConfig) =>
   Effect.gen(function* () {
     const { roots } = yield* FakeHost;
-    const { route: facts } =
-      yield* readModelSettings(roots).pipe(withHostSecrets);
+    const { route: facts } = yield* readModelSettings(roots.config).pipe(
+      withHostSecrets,
+    );
     const route = decideModelRoute(config, facts);
     if (route.kind !== 'api-key') {
       throw new Error(`unexpected ${route.kind} route`);
@@ -45,70 +44,85 @@ const boundEndpoint = (config: ModelConfig) =>
       : { baseUrl };
   });
 
-// Each test's host is its own, so the state a case writes reaches no other.
+/** A host and its application state, which the plan reads consult. */
+const hostWith = (options: FakePlatformOptions) =>
+  Layer.provideMerge(hostAppState, FakeHost.layer(options));
+
+// Each test's host is its own, so a setting a case writes reaches no other.
 layer(
-  FakeHost.layer({
-    globalState: {
-      [GLM_CODING_PLAN_SETTING.key]: true,
-      [KIMI_CODE_PREFER_SETTING.key]: false,
+  hostWith({
+    config: {
+      [PLAN_SETTINGS['glm-coding-plan-subscription'].key]: true,
+      [PLAN_SETTINGS['kimi-code-subscription'].key]: false,
     },
     secrets: { [apiKeySecretName('glm')]: 'glm-key' },
   }),
   { buildPerTest: true },
 )('coding-plan subscription runtime', (it) => {
-  afterEach(() => {
-    delete MODEL_CONFIGS['glm/glm-5.3'].baseUrl;
-  });
-
   it.effect.each([
     {
       name: 'Coding Plan',
       providerEndpoint: '',
-      modelBaseUrl: undefined,
       baseUrl: 'https://open.bigmodel.cn/api/v1',
       usageRoute: 'glm-coding-plan-subscription',
     },
     {
       name: 'provider custom endpoint',
       providerEndpoint: 'http://proxy.test/api/coding/paas/v4/',
-      modelBaseUrl: undefined,
       baseUrl: 'http://proxy.test/api/coding/paas/v4',
-      usageRoute: undefined,
-    },
-    {
-      name: 'model custom endpoint',
-      providerEndpoint: 'provider.test/v4',
-      modelBaseUrl: 'https://model.test/v4',
-      baseUrl: 'https://model.test/v4',
       usageRoute: undefined,
     },
   ])(
     'keeps the bound endpoint and subscription usage aligned for $name',
-    ({ providerEndpoint, modelBaseUrl, baseUrl, usageRoute }) =>
+    ({ providerEndpoint, baseUrl, usageRoute }) =>
       Effect.gen(function* () {
         const { roots } = yield* FakeHost;
-        yield* roots.globalState.update(
+        yield* roots.config.update(
           'endpoint.glm.openai-responses',
           providerEndpoint,
+          'global',
         );
-        if (modelBaseUrl) MODEL_CONFIGS['glm/glm-5.3'].baseUrl = modelBaseUrl;
 
-        const endpoint = yield* boundEndpoint({
-          ...GLM53,
-          baseUrl: modelBaseUrl,
-        });
+        assert(GLM53);
+        const endpoint = yield* boundEndpoint(GLM53);
 
         expect(endpoint).toEqual({
           baseUrl,
           ...(usageRoute && { usageRoute }),
         });
         expect(
-          (yield* modelOptionsFor(roots).pipe(
+          (yield* modelOptionsFor(roots.config).pipe(
             Effect.flatMap((read) => read.named(['glm/glm-5.3'])),
             withHostSecrets,
             Effect.provide(noHttpClientLayer),
           ))[0]?.usageRoute,
         ).toBe(usageRoute);
       }),
+  );
+});
+
+// Failure mode: a Kimi Code switch a person turned on, its key removed since,
+// billed the per-token Moonshot key without a word.
+layer(
+  hostWith({ secrets: { [apiKeySecretName('moonshot')]: 'moonshot-key' } }),
+  { buildPerTest: true },
+)('a Kimi Code switch without its key', (it) => {
+  it.effect('keeps the plan once turned on, and not by its default', () =>
+    Effect.gen(function* () {
+      const { roots } = yield* FakeHost;
+      const kimi = MODEL_CONFIGS['moonshot/kimi-k3.1-pro'];
+      assert(kimi);
+      expect(yield* boundEndpoint(kimi)).not.toHaveProperty('usageRoute');
+
+      yield* roots.config.update(
+        PLAN_SETTINGS['kimi-code-subscription'].key,
+        true,
+        'global',
+      );
+      expect(yield* boundEndpoint(kimi)).toHaveProperty(
+        'usageRoute',
+        'kimi-code-subscription',
+      );
+    }),
   );
 });

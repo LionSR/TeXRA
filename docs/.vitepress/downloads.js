@@ -46,7 +46,6 @@ let loading;
 /** Resolve the newest desktop release. A failed lookup keeps the releases list. */
 export function loadLatestDesktopRelease() {
   if (loading != null) return loading;
-  if (typeof fetch !== 'function') return Promise.resolve();
   loading = fetch(RELEASES_API, {
     headers: { accept: 'application/vnd.github+json' },
   })
@@ -77,5 +76,3 @@ export function loadLatestDesktopRelease() {
     });
   return loading;
 }
-
-if (typeof window !== 'undefined') loadLatestDesktopRelease();

@@ -25,7 +25,7 @@ const DEFAULT_PAGER = IS_WINDOWS ? '' : 'less -FIRX';
 /**
  * Write `text` to stdout, paging through `$PAGER` (default `less -FIRX`, none on Windows) **only**
  * when `interactive` (stdout is a TTY and the context is not headless). When it
- * is not (piped, redirected, `--print`, `--no-input`, `--output-format
+ * is not (piped, redirected, `--print`, `--output-format
  * json|ndjson`) this is a strict
  * no-op wrapper around `writeTextStdout` — byte-identical to writing directly,
  * so headless parity is preserved.

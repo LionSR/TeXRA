@@ -7,7 +7,6 @@
  */
 import { Effect } from 'effect';
 
-import { Inbox } from '@agent/followUp/Inbox';
 import { endRunRows } from '@agent/storage/runLifecycle';
 import { DELIVERY_ATTRIBUTE, DELIVERY_FAMILY } from '@shared/deliveryTags';
 import { NESTED_NOUNS, RUN_OUTCOME } from '@shared/schemas';
@@ -36,12 +35,11 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
     for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
       if (registry.get(id) !== undefined) continue;
       const child = requireRun(view, id);
-      if (child.outcome === null) below.push(child);
+      if (child.standing.kind !== 'ended') below.push(child);
       if (!child.rollup.open) continue;
       for (const next of child.childIds.toReversed()) pending.push(next);
     }
 
-    const inbox = yield* Inbox;
     const interrupted = new Set(below.map((child) => child.id));
     for (const child of below.reverse()) {
       yield* endRunRows(child.id, (facts) => {
@@ -53,6 +51,8 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
             (child.activation ?? child.createdAt)
         )
           return null;
+        // Stopped before the process exited: only its end is missing.
+        if (facts.stop !== null) return { outcome: RUN_OUTCOME.CANCELLED };
         const noun = NESTED_NOUNS[child.identity.kind];
         const message = `The process running this ${noun} stopped before it finished, so its outcome is unknown. Check what it changed before running it again.`;
         const delivery = {
@@ -70,15 +70,15 @@ export const endLeftoverChildren = Effect.fn('endLeftoverChildren')(
           report: delivery,
         };
       }).pipe(
-        Effect.map((ended) => {
-          // A child being ended here keeps its own children's reports for
-          // a later resume. Other recipients can read them now.
-          if (ended?.delivered.length)
-            inbox.delivered(
-              undefined,
-              ended.delivered.filter((id) => !interrupted.has(id)),
-            );
-        }),
+        // A child being ended here keeps its own children's reports for a
+        // later resume. Other recipients can read them now.
+        Effect.tap((ended) =>
+          Effect.forEach(
+            ended?.delivered.filter((id) => !interrupted.has(id)) ?? [],
+            (id) => registry.wake(id),
+            { discard: true },
+          ),
+        ),
         Effect.uninterruptible,
       );
     }

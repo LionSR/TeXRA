@@ -329,8 +329,8 @@ export const MessageSchema = Schema.Union([
       }),
     ).check(Schema.isMinLength(1)),
   }),
-  /** An instruction the run's context adds mid-conversation, after the
-   *  system text its requests freeze: sent as the protocol's own system
+  /** An instruction added mid-conversation, after the system text that stays
+   *  fixed: sent as the protocol's own system
    *  message where the binding takes one, otherwise as `systemUpdateText`. */
   Schema.Struct({
     role: Schema.Literal('system'),
@@ -447,6 +447,8 @@ function plainContent(
  *   local calls of the assistant entry before it by `callOrdinal` (the
  *   pairing `checkPreparedHistory` requires); a result that answers no call
  *   is an invalid request;
+ * - an assistant entry with no content is dropped, and the user entries it
+ *   separated are joined;
  * - what another model of the turn's own protocol wrote (a mid-run model
  *   switch) replays as plain content, without that model's reasoning, item
  *   ids or refusal marking, none of which the new model can take. An
@@ -456,22 +458,19 @@ function plainContent(
  *   and calls: a reasoning part or provider evidence there is an invalid
  *   request, so a codec sees reasoning and evidence only from the turn's
  *   own origin.
- *
- * Below the resolved turn, so the recorded request is not what changes.
  */
 export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
   messages: readonly HistoryMessage[],
   turn: ModelOrigin,
-  from = 0,
+  from: number = 0,
 ): Effect.fn.Return<readonly LowerableMessage[], ModelError> {
   const out: LowerableMessage[] = [];
   let joined: (typeof InputPartSchema.Type)[] | undefined;
   let dropped = false;
-  for (let index = from; index < messages.length; index++) {
-    const message = messages[index];
+  for (const [offset, message] of messages.slice(from).entries()) {
     let next: LowerableMessage;
     if (message.role === 'tool') {
-      const previous = messages[index - 1];
+      const previous = messages[from + offset - 1];
       const calls =
         previous?.role === 'assistant'
           ? previous.content.filter((part) => part.kind === 'local-call')
@@ -486,6 +485,10 @@ export const replayableHistory = Effect.fn('llm.replayableHistory')(function* (
         answered.push({ call, result });
       }
       next = { role: 'tool', answered };
+    } else if (message.role === 'assistant' && message.content.length === 0) {
+      // A reply that ended with no content says nothing to replay.
+      dropped = true;
+      continue;
     } else if (
       message.role === 'assistant' &&
       !sameModelOrigin(message.origin, turn)

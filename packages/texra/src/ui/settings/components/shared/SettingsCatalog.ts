@@ -20,7 +20,6 @@ import { settingsCatalogStyles } from './SettingsCatalog.styles';
 export interface SettingsCatalogItem {
   readonly key: string;
   readonly name: string;
-  readonly description: string;
   readonly group: string;
   readonly searchText: string;
   readonly control: TemplateResult;
@@ -40,10 +39,7 @@ export class SettingsCatalog extends TexraElement {
     const matches = this.items.filter(
       (item) =>
         (this.group === 'all' || item.group === this.group) &&
-        matchesQuery(
-          `${item.name} ${item.description} ${item.searchText}`,
-          this.query,
-        ),
+        matchesQuery(`${item.name} ${item.searchText}`, this.query),
     );
     return [...Map.groupBy(matches, (item) => item.group).values()].flat();
   }
@@ -113,18 +109,22 @@ export class SettingsCatalog extends TexraElement {
             this.query = value;
           },
         })}
-        <wa-select
-          label="Source"
-          size="s"
-          .value=${this.group}
-          @change=${(event: Event) => {
-            this.group = readSelectValue(event);
-          }}
-        >
-          <wa-option value="all">All sources</wa-option>
-          ${sources.map((group) => html`<wa-option value=${group}>${group}</wa-option>`)}
-        </wa-select>
-        <div class="catalog-actions"><slot name="actions"></slot></div>
+        ${
+          sources.length > 1
+            ? html`<wa-select
+                label="Source"
+                size="s"
+                .value=${this.group}
+                @change=${(event: Event) => {
+                  this.group = readSelectValue(event);
+                }}
+              >
+                <wa-option value="all">All sources</wa-option>
+                ${sources.map((group) => html`<wa-option value=${group}>${group}</wa-option>`)}
+              </wa-select>`
+            : nothing
+        }
+        <slot name="actions"></slot>
       </div>
       <div class="catalog-panel">
         <div
@@ -162,13 +162,8 @@ export class SettingsCatalog extends TexraElement {
                         tabindex=${item.key === this.activeKey ? '0' : '-1'}
                         @click=${() => this.select(item.key)}
                       >
-                        <span class="catalog-row-text"
-                          ><bdi class="catalog-row-name" dir="auto"
-                            >${item.name}</bdi
-                          >
-                          <span class="catalog-row-description" dir="auto"
-                            >${item.description}</span
-                          ></span
+                        <bdi class="catalog-row-name" dir="auto"
+                          >${item.name}</bdi
                         >
                       </button>
                       <div class="catalog-row-control">${item.control}</div>
@@ -193,8 +188,11 @@ export class SettingsCatalog extends TexraElement {
         </div>
       </div>
       <div class="catalog-count" role="status">
-        ${items.length} of ${this.items.length}
-        ${this.label.toLocaleLowerCase()}
+        ${
+          items.length === this.items.length
+            ? nothing
+            : `${items.length} of ${this.items.length} ${this.label.toLocaleLowerCase()}`
+        }
       </div>
     `;
   }

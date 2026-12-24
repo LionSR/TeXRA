@@ -107,9 +107,3 @@ export function canStopChild(run: RunView | undefined): boolean {
 export function resumableRunId(run: RunView | undefined): RunId | undefined {
   return run?.actions.includes('resume') === true ? run.id : undefined;
 }
-
-/** The name a run goes by on this surface: `main` for a root, the
- *  session view's label below it. */
-export function runLabelOf(run: RunView): string {
-  return isChildRun(run) ? run.label : 'main';
-}

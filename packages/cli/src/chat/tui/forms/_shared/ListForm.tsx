@@ -248,6 +248,9 @@ interface AsyncListFormProps<TData, TValue> extends Omit<
     data: TData,
   ) => Pick<LoadedListProps<TValue>, 'items'> &
     Partial<LoadedListProps<TValue>>;
+  /** A question the form asks about a row, drawn in the list's place while
+   *  it waits for the answer; the list keeps its data and its writes. */
+  readonly question?: ReactNode;
   readonly onSelect: (
     value: TValue,
     controls: AsyncListFormControls<TData>,
@@ -262,7 +265,7 @@ interface AsyncListFormProps<TData, TValue> extends Omit<
 export function AsyncListForm<TData, TValue>(
   props: AsyncListFormProps<TData, TValue>,
 ): React.JSX.Element {
-  const { loadingLabel, load, list, onSelect, ...listProps } = props;
+  const { loadingLabel, load, list, question, onSelect, ...listProps } = props;
   const { data, loading, error, update } = useAsyncListForm<TData>({
     load,
     onClose: listProps.onCancel,
@@ -277,6 +280,7 @@ export function AsyncListForm<TData, TValue>(
   if (data === undefined) {
     throw new Error(`${listProps.title} list finished loading without data.`);
   }
+  if (question) return <>{question}</>;
 
   return (
     <ListForm

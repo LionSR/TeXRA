@@ -11,8 +11,7 @@ import {
   DISABLED_SKILL_SOURCES_SETTING,
 } from '@texra-ai/worldline/schemas';
 import WaSwitch from '@awesome.me/webawesome/dist/components/switch/switch.js';
-import { postToHost } from '@ui/settings/messageDispatcher';
-import { SETTINGS_VIEW_COMMANDS } from '@texra/shared/ipc';
+import { askHost } from '@ui/settings/settingsHost';
 import { TexraSignalElement } from '@ui/litBase';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
@@ -22,11 +21,11 @@ import {
   skillSourceToggleLabel,
 } from '@ui/copy/skills';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
+import { renderLoadingState } from '@ui/wa/loadingState';
 import { renderSettingsToggleRow } from '@ui/wa/settingsSection';
-import { renderStatusBadge } from '@ui/wa/statusIcons';
 import { renderStateSettingToggleRow } from '../components/shared/stateSettingRows';
 import { catalogDetailStyles } from '../components/shared/catalogDetailStyles';
-import { hostState, settingSignal } from '../settingsState';
+import { hostState, settingValue, unavailableReason } from '../settingsState';
 import type { SettingsCatalogItem } from '../components/shared/SettingsCatalog';
 import '../components/shared/SettingsCatalog';
 
@@ -49,7 +48,7 @@ export class SkillsTab extends TexraSignalElement {
       }
       .skill-issues {
         display: block;
-        font-size: var(--font-size-sm);
+        font-size: var(--font-size);
         margin-block: var(--wa-space-xs);
       }
       .skill-issues ul {
@@ -70,16 +69,21 @@ export class SkillsTab extends TexraSignalElement {
   ];
   @state() private selectedKey: string | null = null;
 
-  private get masterEnabled(): boolean {
-    return settingSignal(AGENT_SKILLS_ENABLED_SETTING).get();
+  /** Whether a skill or a source can be switched: skills are on, and a
+   *  project is open to hold the lists. The master switch says why not. */
+  private get switchable(): boolean {
+    return (
+      settingValue(AGENT_SKILLS_ENABLED_SETTING) &&
+      unavailableReason(DISABLED_SKILLS_SETTING) === undefined
+    );
   }
 
   private get disabledSources(): readonly string[] {
-    return settingSignal(DISABLED_SKILL_SOURCES_SETTING).get();
+    return settingValue(DISABLED_SKILL_SOURCES_SETTING);
   }
 
   /** A delta, not the list: the host applies it to the list it holds, so a
-   *  second switch before this one's snapshot returns cannot undo it. */
+   *  second switch before this one's state returns cannot undo it. */
   private setEnabled(
     key:
       | typeof DISABLED_SKILLS_SETTING.key
@@ -87,19 +91,14 @@ export class SkillsTab extends TexraSignalElement {
     item: string,
     enabled: boolean,
   ): void {
-    postToHost({
-      command: SETTINGS_VIEW_COMMANDS.SET_SKILL_ENABLED,
-      key,
-      item,
-      enabled,
-    });
+    askHost((host) => host.setSkillEnabled({ key, item, enabled }));
   }
 
   private renderSourceToggle(scope: ActiveSkillSourceScope): TemplateResult {
     return html`<wa-switch
       id=${`skill-source-${scope}`}
       .checked=${live(!this.disabledSources.includes(scope))}
-      ?disabled=${!this.masterEnabled}
+      ?disabled=${!this.switchable}
       @change=${(event: Event) => {
         if (event.target instanceof WaSwitch)
           this.setEnabled(
@@ -116,9 +115,8 @@ export class SkillsTab extends TexraSignalElement {
     return {
       key: item.path,
       name: item.name,
-      description: item.description,
       group: SKILL_SOURCE_LABEL[item.scope],
-      searchText: item.path,
+      searchText: `${item.description} ${item.path}`,
       control: renderIconActionButton({
         id: `skill-enabled-${encodeURIComponent(item.path)}`,
         className: 'catalog-row-toggle',
@@ -128,7 +126,7 @@ export class SkillsTab extends TexraSignalElement {
         tooltip: item.enabled
           ? PLUGINS_PAGE.availableToAgents
           : 'Unavailable to agents',
-        disabled: !this.masterEnabled || item.locked,
+        disabled: !this.switchable || item.locked,
         onClick: (event) => {
           event.stopPropagation();
           this.setEnabled(
@@ -145,13 +143,18 @@ export class SkillsTab extends TexraSignalElement {
     return html`<section slot="detail" aria-labelledby="skill-detail-name">
       <div class="catalog-detail-header">
         <h3 class="catalog-detail-name" id="skill-detail-name">${item.name}</h3>
-        ${renderStatusBadge({ label: SKILL_SOURCE_LABEL[item.scope] })}
       </div>
-      <p class="catalog-detail-description">${item.description}</p>
+      <p class="catalog-detail-description">
+        ${item.description
+          .split(/`([^`]+)`/)
+          .map((part, index) =>
+            index % 2 ? html`<code>${part}</code>` : part,
+          )}
+      </p>
       ${renderSettingsToggleRow({
         label: PLUGINS_PAGE.availableToAgents,
         checked: item.enabled,
-        disabled: !this.masterEnabled || item.locked,
+        disabled: !this.switchable || item.locked,
         onChange: (checked) =>
           this.setEnabled(DISABLED_SKILLS_SETTING.key, item.name, checked),
       })}
@@ -165,7 +168,9 @@ export class SkillsTab extends TexraSignalElement {
   }
 
   override render(): TemplateResult {
-    const { skills = [], issues = [] } = hostState.get().skills ?? {};
+    const page = hostState.get().skills;
+    if (page === undefined) return renderLoadingState('Loading skills…');
+    const { skills, issues } = page;
     const selected =
       skills.find((item) => item.path === this.selectedKey) ?? skills[0];
     return html`
@@ -186,6 +191,7 @@ export class SkillsTab extends TexraSignalElement {
       ${
         issues.length
           ? html`<wa-details
+              appearance="plain"
               class="collapsible-quiet skill-issues"
               summary=${skillLoadIssuesLabel(issues.length)}
               ><ul>
@@ -195,6 +201,7 @@ export class SkillsTab extends TexraSignalElement {
           : nothing
       }
       <wa-details
+        appearance="plain"
         class="collapsible-quiet skill-source-settings"
         summary="Skill sources"
       >

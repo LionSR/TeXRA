@@ -3,9 +3,9 @@
  * model's documented reasoning controls and what the caller selected.
  *
  * llm-zoo records what each model accepts (`ModelConfig.reasoning`); this
- * module decides what to send. Every route and every agent (native, Claude
- * Code, Codex) goes through it, so the default, the handling of a level a
- * model lacks, and the report of what was changed are the same everywhere.
+ * module decides what to send. Every route goes through it, so the default,
+ * the handling of a level a model lacks, and the report of what was changed
+ * are the same everywhere.
  */
 import { Array as Arr, Order, Result, Schema } from 'effect';
 import {
@@ -23,31 +23,18 @@ import type { ModelRoute } from './modelRoute.js';
 const DEFAULT_EFFORT = ReasoningEffort.MEDIUM;
 
 /**
- * The reasoning controls `config` has on `route`; without a route, the
- * model's own. The one owner of what a route's request can say: the wire
- * rows derive from it. Each provider serves one protocol
- * (`BACKEND_PROTOCOLS`): Gemini's Interactions request and Kimi's Responses
- * request have no switch that turns thinking off, DashScope's has none that
- * turns Qwen's thinking on, and MiniMax's names `high` as its one effort. A
- * subscription plan serves every effort the model has.
+ * The reasoning controls a request can state for `config`: the model's own,
+ * but MiniMax's models without levels think only when a request names an
+ * effort, so they take `high` as their one level.
  */
-function routeControls(
+function controlsOf(
   config: Pick<ModelConfig, 'provider' | 'reasoning'>,
-  route: ModelRoute | undefined,
 ): ModelConfig['reasoning'] {
   const { reasoning } = config;
-  if (route === undefined || reasoning === undefined) return reasoning;
-  switch (config.provider) {
-    case ModelProvider.DASHSCOPE:
-      return undefined;
-    case ModelProvider.GOOGLE:
-    case ModelProvider.MOONSHOT:
-      return { ...reasoning, off: undefined };
-    case ModelProvider.MINIMAX:
-      return { ...reasoning, efforts: [ReasoningEffort.HIGH] };
-    default:
-      return reasoning;
-  }
+  return config.provider === ModelProvider.MINIMAX &&
+    reasoning?.efforts.length === 0
+    ? { ...reasoning, efforts: [ReasoningEffort.HIGH] }
+    : reasoning;
 }
 
 /** What a request asks for, and how that differs from what was selected. */
@@ -57,7 +44,7 @@ export interface ReasoningChoice {
   /** The effort level to send; `null` sends none (the model has no effort control, or thinking is off without one). */
   readonly effort: ReasoningEffort | null;
   readonly mode: ReasoningMode | null;
-  /** Why `effort` is not the level asked for (explicitly or by default), for the run's log. */
+  /** Why `effort` is not the level asked for (explicitly or by default), for the caller's log. */
   readonly note?: string;
 }
 
@@ -76,8 +63,7 @@ const rank = (effort: ReasoningEffort) => EFFORT_SCALE.indexOf(effort);
  * The accepted level nearest to `wanted`; a tie goes to the higher level, so
  * a missing `medium` between `low` and `high` becomes `high`. Providers name
  * different levels, so a level chosen on one model is carried to another by
- * this rule: the run's own choice, and a picker moving a choice between
- * models.
+ * this rule.
  */
 export function nearestEffort(
   accepted: readonly ReasoningEffort[],
@@ -119,7 +105,7 @@ function snapped(
 
 /**
  * How long a persistent turn may run: the deadline a direct API request
- * states (`wire`), and the same span in milliseconds for an agent that
+ * states (`wire`), and the same span in milliseconds for a caller that
  * keeps the deadline itself.
  */
 export const PERSISTENT_DEADLINE = Object.freeze({
@@ -127,13 +113,14 @@ export const PERSISTENT_DEADLINE = Object.freeze({
   ms: 86_400_000,
 } as const);
 
-/** A ChatGPT plan uses the agent's deadline and instructions. Only a direct
- *  API request asks the provider for a clock and a deadline. */
-const agentKeepsDeadline = (route: ModelRoute | undefined): boolean =>
+/** On a ChatGPT plan the caller keeps the deadline and states it in its own
+ *  instructions. Only a direct API request asks the provider for a clock and
+ *  a deadline. */
+const callerKeepsDeadline = (route: ModelRoute | undefined): boolean =>
   route?.kind === 'session' && route.plan === 'chatgpt-subscription';
 
 /**
- * How long, in milliseconds, the agent itself lets a turn of `request` run
+ * How long, in milliseconds, the caller itself lets a turn of `request` run
  * on `route`: a persistent turn on a route whose provider keeps no deadline
  * for it. `undefined` when the provider keeps the deadline or the request
  * has none.
@@ -142,7 +129,7 @@ export const agentTurnLimit = (
   request: ReasoningRequest,
   route: ModelRoute,
 ): number | undefined =>
-  request.mode === 'persistent' && agentKeepsDeadline(route)
+  request.mode === 'persistent' && callerKeepsDeadline(route)
     ? PERSISTENT_DEADLINE.ms
     : undefined;
 
@@ -150,15 +137,12 @@ export const agentTurnLimit = (
 export interface ChooseReasoningOptions {
   /** The user's saved level for this model, used when the selection names none. */
   readonly userEffort?: ReasoningEffort;
-  /** The route the request is bound on, which may carry fewer controls than the model has. */
+  /** The route the request is bound on, which decides who keeps a persistent turn's deadline. */
   readonly route?: ModelRoute;
-  /** The caller's own ceiling on the levels it can serve (e.g. an installed Codex CLI's). */
-  readonly routeEfforts?: readonly ReasoningEffort[];
 }
 
 /**
- * Decide thinking, effort and mode for one request, over the controls the
- * model has on `options.route`.
+ * Decide thinking, effort and mode for one request.
  *
  * - The effort is the selection's, else the user's saved level, else
  *   `medium`.
@@ -176,7 +160,7 @@ export function chooseReasoning(
   request: ReasoningRequest = {},
   options: ChooseReasoningOptions = {},
 ): Result.Result<ReasoningChoice, ReasoningChoiceError> {
-  const reasoning = routeControls(config, options.route);
+  const reasoning = controlsOf(config);
   const label = config.label;
 
   if (
@@ -202,7 +186,7 @@ export function chooseReasoning(
     return Result.succeed({
       thinking: true,
       effort: null,
-      mode: agentKeepsDeadline(options.route) ? null : mode,
+      mode: callerKeepsDeadline(options.route) ? null : mode,
     });
   }
   const wanted = explicit ?? options.userEffort ?? DEFAULT_EFFORT;
@@ -244,18 +228,8 @@ export function chooseReasoning(
     return Result.succeed({ thinking: false, effort: null, mode });
   }
 
-  const accepted = options.routeEfforts
-    ? reasoning.efforts.filter((effort) =>
-        options.routeEfforts?.includes(effort),
-      )
-    : reasoning.efforts;
-  // A model with no levels of its own, on a route that adds none, thinks
-  // without one; a route ceiling that leaves it none refuses the level
-  // instead (`snapped`).
-  if (
-    reasoning.efforts.length === 0 &&
-    config.reasoning?.efforts.length === 0
-  ) {
+  // A model with no levels of its own thinks without one.
+  if (reasoning.efforts.length === 0) {
     if (explicit === undefined && options.userEffort === undefined)
       return Result.succeed({ thinking: true, effort: null, mode });
     return Result.succeed({
@@ -265,7 +239,7 @@ export function chooseReasoning(
       note: `${label} has no effort levels; ignoring ${wanted}.`,
     });
   }
-  return Result.map(snapped(accepted, wanted, label), (effort) => ({
+  return Result.map(snapped(reasoning.efforts, wanted, label), (effort) => ({
     thinking: true,
     mode,
     ...effort,
@@ -273,23 +247,21 @@ export function chooseReasoning(
 }
 
 /**
- * What `route` carries of a model's reasoning, over its controls there
- * (without a route, the model's own):
+ * How a request states a model's reasoning:
  *
- * - `acceptedEfforts`: the effort values it may send, the levels it accepts
- *   while thinking plus `none` where `none` is how thinking is turned off;
+ * - `acceptedEfforts`: the effort values it may send, the levels the model
+ *   accepts while thinking plus `none` where `none` is how thinking is
+ *   turned off;
  * - `wireEffort`: the effort it sends for a {@link chooseReasoning} choice,
- *   the chosen level, or `none` when thinking is off and `none` is how the
- *   route says so.
+ *   the chosen level, or `none` when thinking is off and `none` says so.
  */
-export function reasoningOnRoute(
+export function wireReasoning(
   config: Pick<ModelConfig, 'provider' | 'reasoning'>,
-  route?: ModelRoute,
 ): {
   readonly acceptedEfforts: readonly ReasoningEffort[];
   readonly wireEffort: (choice: ReasoningChoice) => ReasoningEffort | null;
 } {
-  const reasoning = routeControls(config, route);
+  const reasoning = controlsOf(config);
   const offSendsNone = reasoning?.off !== undefined;
   return {
     acceptedEfforts:

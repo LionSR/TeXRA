@@ -29,12 +29,7 @@ function dependencies(
     verifyToken: () => Promise.resolve(claims),
     createAppClient: () =>
       Promise.resolve({
-        getRepositoryIdentity: () =>
-          Promise.resolve({
-            id: 123,
-            ownerId: 456,
-            defaultBranch: 'main',
-          }),
+        repository: { id: 123, ownerId: 456 },
         isWorkflowOnDefaultBranch: () => Promise.resolve(true),
         mintRepositoryToken: () => Promise.resolve('installation-token'),
       }),
@@ -79,12 +74,7 @@ Deno.test('exchange rejects workflow content that differs from the default branc
         }),
       createAppClient: () =>
         Promise.resolve({
-          getRepositoryIdentity: () =>
-            Promise.resolve({
-              id: 123,
-              ownerId: 456,
-              defaultBranch: 'main',
-            }),
+          repository: { id: 123, ownerId: 456 },
           isWorkflowOnDefaultBranch: () => Promise.resolve(false),
           mintRepositoryToken: () => {
             minted = true;

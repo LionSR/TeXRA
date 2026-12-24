@@ -19,25 +19,18 @@
  * open-source client; models and inference; preview limitations).
  */
 
-// Node imports
-
 // Third-party imports
-import { Effect, Option, Schedule, Schema, SchemaGetter, Struct } from 'effect';
+import { Effect, Option, Schema, SchemaGetter, Struct } from 'effect';
 
 // Local imports
 import {
   NonEmptyJwtClaim,
   absentWhenInvalid,
-  decodeJwtClaimsWithSchema,
+  grantClaims,
 } from '../jwtDecode.js';
 import { verifyIdToken } from '../idToken.js';
-import { oauthHttpError, postOAuthForm } from '../oauthRequest.js';
 import { SubscriptionOAuthError } from '../subscriptionOAuthError.js';
-import {
-  SubscriptionSessionBaseSchema,
-  SubscriptionTokenResponseSchema,
-} from '../subscriptionSessionSchema.js';
-import { isRetryableStatus } from '../../errors.js';
+import { SubscriptionSessionBaseSchema } from '../subscriptionSessionSchema.js';
 import { OPENAI_DEFAULT_ENDPOINT } from '../../providers/providerPlugins.js';
 import type { ClientIdentity } from '../../node.js';
 import type {
@@ -119,7 +112,6 @@ const ChatgptClaimsSchema = Schema.Struct({
   email: Schema.optional(Schema.String),
   planType: Schema.optional(Schema.String),
 });
-type ChatgptClaims = typeof ChatgptClaimsSchema.Type;
 
 /** Validates an untrusted decoded JWT payload and distills the claims read. */
 const ChatgptJwtPayloadSchema = Schema.Struct({
@@ -159,26 +151,6 @@ const ChatgptJwtPayloadSchema = Schema.Struct({
   }),
 );
 
-const EMPTY_CLAIMS: ChatgptClaims = {};
-
-/** Subject, account id, email and plan, from the ID token first, field by
- *  field. */
-function extractChatgptClaims(
-  idToken: string | undefined,
-  accessToken: string | undefined,
-): ChatgptClaims {
-  const decode = (token: string): ChatgptClaims =>
-    decodeJwtClaimsWithSchema(token, ChatgptJwtPayloadSchema, EMPTY_CLAIMS);
-  const id = idToken ? decode(idToken) : undefined;
-  const access = accessToken ? decode(accessToken) : undefined;
-  return {
-    subject: id?.subject ?? access?.subject,
-    accountId: id?.accountId ?? access?.accountId,
-    email: id?.email ?? access?.email,
-    planType: id?.planType ?? access?.planType,
-  };
-}
-
 /**
  * A code grant is accepted only with plan usage granted and a verified ID
  * token: the ID token alone does not authorize plan usage. A declined plan
@@ -210,40 +182,6 @@ const acceptChatgptGrant = Effect.fn('chatgpt.acceptGrant')(function* (
   }
 });
 
-/** Revoke the refresh token (RFC 7009) before sign-out deletes it, retrying a
- *  network failure or a status `isRetryableStatus` calls transient; an
- *  unconfirmed revocation tells the user how to end the session in ChatGPT,
- *  after sign-out deletes the tokens anyway. */
-const revokeSession = Effect.fn('chatgpt.revokeSession')(function* (
-  session: ChatgptSession,
-  client: ClientIdentity,
-) {
-  const body = new URLSearchParams({
-    token: session.refreshToken,
-    token_type_hint: 'refresh_token',
-    client_id: session.clientId ?? REGISTRATION_CLIENT_ID,
-  });
-  yield* Effect.flatMap(postOAuthForm(CHATGPT_REVOKE_URL, body), (response) =>
-    response.ok ? Effect.void : oauthHttpError(response, 'Token revocation'),
-  ).pipe(
-    Effect.retry({
-      times: 2,
-      schedule: Schedule.exponential('1 second'),
-      while: (error) =>
-        error._tag === 'OAuthNetworkError' ||
-        (error._tag === 'OAuthHttpError' && isRetryableStatus(error.status)),
-    }),
-    Effect.mapError(
-      (cause) =>
-        new SubscriptionOAuthError({
-          message: `Signed out of ChatGPT on this machine, but OpenAI did not confirm that the session was revoked (${cause.message}). To end it, disconnect ${client.name} in ChatGPT settings.`,
-          kind: 'transient',
-          cause,
-        }),
-    ),
-  );
-});
-
 /** This machine's stable id for OpenAI, created on first use. */
 const hostId = Effect.fn('chatgpt.hostId')(function* (
   secrets: CredentialStore,
@@ -270,10 +208,10 @@ export const chatgptPolicy = (
     sessionSchema: ChatgptSessionSchema,
     tokenEndpoint: Object.freeze({
       tokenUrl: CHATGPT_TOKEN_URL,
+      revokeUrl: CHATGPT_REVOKE_URL,
       // Every stored session carries the client it registered; this is only
       // the registration id every authorize request names.
       clientId: REGISTRATION_CLIENT_ID,
-      tokenResponseSchema: SubscriptionTokenResponseSchema,
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
     }),
     displayName: 'ChatGPT',
@@ -299,22 +237,19 @@ export const chatgptPolicy = (
     }),
     // The person, and the workspace: OpenAI binds a client to both.
     accountOf: (tokens) => {
-      const { subject, accountId } = extractChatgptClaims(
-        tokens.id_token ?? undefined,
-        tokens.access_token,
+      const { subject, accountId } = grantClaims(
+        tokens,
+        ChatgptJwtPayloadSchema,
       );
       return subject && `${subject} ${accountId ?? ''}`;
     },
-    endSession: (session) => revokeSession(session, client),
-    buildSession(tokens, refreshToken, nowMs, previous) {
-      const claims = extractChatgptClaims(
-        tokens.id_token ?? undefined,
-        tokens.access_token,
-      );
+    endElsewhere: `To end it, disconnect ${client.name} in ChatGPT settings.`,
+    buildSession(tokens, refreshToken, expiresAtMs, previous) {
+      const claims = grantClaims(tokens, ChatgptJwtPayloadSchema);
       return {
         accessToken: tokens.access_token,
         refreshToken,
-        expiresAtMs: nowMs + tokens.expires_in * 1000,
+        expiresAtMs,
         accountId: claims.accountId ?? previous?.accountId,
         email: claims.email ?? previous?.email,
         planType: claims.planType ?? previous?.planType,

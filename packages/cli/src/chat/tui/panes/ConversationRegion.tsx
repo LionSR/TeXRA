@@ -1,25 +1,20 @@
 // Conversation render boundary: static scrollback, live transcript, foreground
-// surfaces, and queued follow-ups above the footer, with the compact side
-// panels below it.
+// surfaces, and what follows a failed call and the queued follow-ups above
+// the footer, with the compact side panels below it.
 
 // Third-party imports
-import { Box, Text } from 'ink';
+import { Box } from 'ink';
 import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 // Local imports - shared constants and schemas
-import {
-  isChildRun,
-  planOf,
-  planSummaryLine,
-  type RunId,
-  type RunView,
-} from '@texra-ai/worldline/schemas';
+import { type RunId, type RunView } from '@texra-ai/worldline/schemas';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 
 // Local imports - conversation panes and layout
 import { SLASH_PALETTE_ROWS } from '../commands/SlashPalette';
 import { REVERSE_SEARCH_ROWS } from '../input/ReverseSearch';
 import { ConversationPane } from './ConversationPane';
+import { RetryNoticePanel, retryNoticeRowCount } from './RetryNoticePanel';
 import {
   QueuedFollowUpsPanel,
   queuedFollowUpPanelRowCount,
@@ -27,6 +22,10 @@ import {
 import { StaticConversationTranscript } from './StaticConversationTranscript';
 import type { ChatScrollback } from './staticTranscriptRing';
 import { SubagentList } from './SubagentList';
+import {
+  nextStepRows,
+  SuggestedFollowUpsPanel,
+} from './SuggestedFollowUpsPanel';
 import {
   inputBarContentRows,
   reverseSearchOpen as reverseSearchOpenSignal,
@@ -36,6 +35,11 @@ import {
   slashPaletteOpen as slashPaletteOpenSignal,
   focusChildList,
 } from '../state/cliState';
+import {
+  newestWaiting,
+  suggestedFollowUps,
+  visitedRun,
+} from '../state/sessionRunState';
 import { useRun } from '../state/sessionView';
 import { useConversationRows } from '../state/transcript';
 import { useSignal } from '../state/useSignal';
@@ -61,14 +65,14 @@ interface ConversationRegionProps {
   readonly scrollback: ChatScrollback;
   readonly foreground: ForegroundSurface | undefined;
   readonly onFocusSession: (runId: RunId) => void;
-  readonly onKillRun: (run: RunView) => void;
+  readonly onStopRun: (run: RunView) => void;
 }
 
 export function ConversationRegion({
   columns,
   inputBarVisible,
   onFocusSession,
-  onKillRun,
+  onStopRun,
   footer,
   foreground,
   rows,
@@ -83,31 +87,45 @@ export function ConversationRegion({
   const childListFocused = list !== undefined;
   const activeRun = useRun(activeRunId);
   // Ink appends to the root's scrollback before the root id is known.
-  // Keep its key stable when the id arrives. A focused child owns its own.
-  const scopedTranscript = isChildRun(activeRun);
+  // Keep its key stable when the id arrives. A visited run owns its own.
+  const visitedId = useSignal(visitedRun)?.id;
   const revision = useSignal(scrollback.revision);
-  const owner = scopedTranscript ? `run:${activeRunId}` : 'root';
-  const historyId = scopedTranscript ? activeRunId : (rootRunId ?? activeRunId);
+  const owner = visitedId ? `run:${visitedId}` : 'root';
+  const historyId = visitedId ?? rootRunId ?? activeRunId;
   const history = useConversationRows(historyId);
 
-  const activePlan =
-    activeRun && !childListFocused && !foregroundOpen
-      ? planOf(activeRun)
-      : null;
   const queuedFollowUps = activeRun?.queuedFollowUps ?? [];
+  const canTakeBack = useSignal(newestWaiting) !== undefined;
+  const steps = nextStepRows(useSignal(suggestedFollowUps), columns);
   // Multi-line drafts and their border stay above the two status rows.
   const inputRows = useSignal(inputBarContentRows);
   const footerRows =
     STATUS_ROWS + (inputBarVisible ? inputRows + INPUT_BORDER_ROWS : 0);
-  const remaining = Math.max(0, rows - footerRows);
+  const beforeNotice = Math.max(0, rows - footerRows);
+  const noticeRows = foregroundOpen
+    ? 0
+    : Math.min(beforeNotice, retryNoticeRowCount(activeRun));
+  const remaining = beforeNotice - noticeRows;
   const queuedFollowUpPanelRows = foregroundOpen
     ? 0
     : Math.min(remaining, queuedFollowUpPanelRowCount(queuedFollowUps));
-  const aboveQueue = remaining - queuedFollowUpPanelRows;
+  // The next steps leave the live text its rows in a short terminal.
+  const stepPanelRows = foregroundOpen
+    ? 0
+    : Math.max(
+        0,
+        Math.min(
+          remaining -
+            queuedFollowUpPanelRows -
+            COMPACT_LIVE_TRANSCRIPT_RESERVE_ROWS,
+          steps.length,
+        ),
+      );
+  const aboveQueue = remaining - queuedFollowUpPanelRows - stepPanelRows;
   // In a short terminal the root's scrollback leaves two rows for live text.
   // A foreground form keeps one transcript row when the terminal is tall enough.
   const staticTranscriptRows =
-    scopedTranscript ||
+    visitedId !== undefined ||
     foregroundOpen ||
     rows > COMPACT_STATIC_TRANSCRIPT_MAX_ROWS
       ? undefined
@@ -129,11 +147,10 @@ export function ConversationRegion({
     Math.max(1, foreground?.maxRows ?? middleRows),
   );
   const transcriptWidth = clampModalWidth(columns);
-  // Keep the last transcript row. The focused list can take the rest,
-  // the plan summary at most half. Both need a blank separator above.
-  const available = transcriptRows - 1;
-  const requested = list ? list.items.length : activePlan ? 1 : 0;
-  const room = list ? available : Math.floor(available / 2);
+  // Keep the last transcript row. The focused list can take the rest, with a
+  // blank separator above.
+  const room = transcriptRows - 1;
+  const requested = list?.items.length ?? 0;
   const panelRows =
     !foregroundOpen && requested > 0 && room >= 2
       ? Math.min(BOTTOM_PANEL_MAX_ROWS, requested + 1, room)
@@ -188,31 +205,30 @@ export function ConversationRegion({
             </Box>
           ) : null}
         </Box>
+        {activeRun && noticeRows > 0 ? (
+          <RetryNoticePanel run={activeRun} maxRows={noticeRows} />
+        ) : null}
         {queuedFollowUpPanelRows > 0 ? (
           <QueuedFollowUpsPanel
             maxRows={queuedFollowUpPanelRows}
+            canTakeBack={canTakeBack}
             followUps={queuedFollowUps}
           />
         ) : null}
+        {stepPanelRows > 0 ? (
+          <SuggestedFollowUpsPanel rows={steps.slice(0, stepPanelRows)} />
+        ) : null}
         {footer}
-        {panelRows > 0 ? (
+        {list && panelRows > 0 ? (
           <Box flexDirection="column" overflowY="hidden">
-            {list ? (
-              <SubagentList
-                contentRows={panelRows - 1}
-                onCancel={() => focusChildList(false)}
-                onFocusRun={onFocusSession}
-                onKillRun={onKillRun}
-                list={list}
-                activeRunId={activeRunId}
-              />
-            ) : activePlan ? (
-              <Box marginTop={1} minWidth={0} overflowY="hidden" paddingX={1}>
-                <Text dimColor wrap="truncate-end">
-                  {planSummaryLine(activePlan.objective)}
-                </Text>
-              </Box>
-            ) : null}
+            <SubagentList
+              contentRows={panelRows - 1}
+              onCancel={() => focusChildList(false)}
+              onFocusRun={onFocusSession}
+              onStopRun={onStopRun}
+              list={list}
+              activeRunId={activeRunId}
+            />
           </Box>
         ) : null}
       </Box>
