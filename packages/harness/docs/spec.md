@@ -526,7 +526,7 @@ also read by `applyRunRows`.
   each a message to send, the recommended one first, and what the request that
   wrote them cost. A root run
   asks for them on its own prompt prefix once it waits for a person
-  (`agent/runtime/run/followUpSuggestions.ts#suggestFollowUps`); an external
+  (`agent/runtime/run/followUpSuggestions.ts#followUpSuggestions`); an external
   CLI's own guess is written with its `run.end`. The view drops them once
   input is queued or the run goes on; an open transcript keeps the ones not
   sent (`TranscriptView.suggested`). They are no part of the conversation:
@@ -845,7 +845,7 @@ A failed turn is sent again in two ways, each a `turn.ready` after that
   failure the run binds its model again, so a new key, sign-in or plan setting
   takes effect (`agent/runtime/loop/modelSwitch.ts#rebindModel`).
 - **The plan that ran out resets.** A root that waits for its person records when
-  (`agent/runtime/loop/runLoop.ts#'toolUse.failedTurn'`), unless
+  (`agent/runtime/run/resendAtReset.ts#failedTurn`), unless
   `model.retry.atReset` is off or nothing states the reset. It keeps the account
   it is bound to. When the run is on another model or account by then, the loop
   MUST NOT send the turn by itself. An app that opens the project resumes the run

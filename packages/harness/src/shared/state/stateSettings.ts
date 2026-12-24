@@ -185,8 +185,8 @@ export const MODEL_RETRY_AT_RESET_SETTING = {
 
 /**
  * Whether a run waiting for a person offers the next steps to choose from
- * (`suggestFollowUps`, `agent/runtime/run/followUpSuggestions.ts`): one more
- * model request a turn, so it is off unless the app or the person turns it on.
+ * (`agent/runtime/run/followUpSuggestions.ts`): one more model request a
+ * turn, so it is off unless the app or the person turns it on.
  */
 export const SUGGEST_FOLLOW_UPS_SETTING = {
   key: 'suggestFollowUps',
