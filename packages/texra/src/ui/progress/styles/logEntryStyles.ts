@@ -52,28 +52,10 @@ export const logEntryStyles = css`
     contain-intrinsic-size: auto 24px;
   }
 
-  .log-line--render-error {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-    padding: var(--wa-space-2xs) var(--wa-space-xs);
-    margin: var(--wa-space-2xs) 0;
-    background: var(--wa-color-warning-fill-quiet);
-    border: var(--border-thin) solid var(--wa-color-warning-border-quiet);
-    border-radius: var(--border-radius);
-    color: var(--color-warning);
-    font-style: italic;
-  }
-
   .log-reveal-row {
     display: flex;
     justify-content: center;
     margin: var(--wa-space-2xs) 0;
-  }
-
-  .render-error-icon {
-    font-style: normal;
-    flex-shrink: 0;
   }
 
   .log-entry-content {
