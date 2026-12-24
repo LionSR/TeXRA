@@ -260,7 +260,7 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
         imagePaste &&
         !key.meta &&
         !key.ctrl &&
-        (key.backspace === true || key.delete === true)
+        (key.backspace || key.delete)
       ) {
         const chip = deleteImageChip(
           latest.value,

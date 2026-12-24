@@ -92,7 +92,7 @@ export const declineNotePrompt = (kind: RequestPayload['kind']): string =>
 export const WORKING_DIRECTORY_LABEL = 'Working directory';
 
 /** The label of a proposed program's arguments. */
-export const PROGRAM_OPTIONS_LABEL = 'Options';
+const PROGRAM_OPTIONS_LABEL = 'Options';
 
 /**
  * Each request's ask: the one line that says what the agent wants. A host

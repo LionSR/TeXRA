@@ -287,7 +287,7 @@ export function buildLineChangeStats(changes: LineChanges): TemplateResult {
 export function buildCodeBlock(
   text: string,
   language: string,
-  className = '',
+  className: string,
 ): TemplateResult {
   const preClasses = { hljs: true, [className]: Boolean(className) };
   // A command keeps its source while each new line of output replaces the row.

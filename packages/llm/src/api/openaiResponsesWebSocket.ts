@@ -281,12 +281,13 @@ const connect = Effect.fnUntraced(function* (
       return responseEvents(chunks, origin, { finalize }).pipe(
         Stream.mapEffect(
           Effect.fnUntraced(function* (event) {
-            if (event.kind === 'identified') {
-              if (event.providerResponseId === latestResponseId)
-                return yield* wireFail(
-                  'The Responses connection repeated its preceding response identity.',
-                );
-            }
+            if (
+              event.kind === 'identified' &&
+              event.providerResponseId === latestResponseId
+            )
+              return yield* wireFail(
+                'The Responses connection repeated its preceding response identity.',
+              );
             if (event.kind !== 'completed') return event;
             latestResponseId = event.result.providerResponseId ?? undefined;
             completed = true;

@@ -277,7 +277,7 @@ function isSettingsCommand(id: string): id is SettingsTabCommandId {
  */
 export function postDesktopSettingsView(
   postToRenderer: (message: DesktopPush) => void,
-  tab?: SettingsTarget,
+  tab: SettingsTarget | undefined,
 ): void {
   postToRenderer({
     command: DESKTOP_SHELL_COMMANDS.OPEN_SETTINGS,

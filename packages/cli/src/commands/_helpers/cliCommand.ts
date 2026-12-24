@@ -480,7 +480,7 @@ const selectCommandLine = Effect.fn('selectCommandLine')(function* <
 ) {
   const selection = yield* Ref.make<CliLaunch | number>(CliExitCode.Success);
   const colors =
-    readCliAmbientState().stdoutColorEnabled === true &&
+    readCliAmbientState().stdoutColorEnabled &&
     !Arr.takeWhile(argv, (word) => word !== '--').includes('--no-color');
   return yield* Command.runWith(command, {
     version: readCliVersion(),

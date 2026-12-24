@@ -197,7 +197,7 @@ export function formatMessageLine({
 /** A received message or a person's own message. */
 export function formatUserMessageTemplate(
   row: UserRow,
-  origin?: ConversationOrigin,
+  origin: ConversationOrigin | undefined,
 ): TemplateResult {
   if (row.sender !== undefined)
     return formatReceivedMessage(row.text.full, row.sender);

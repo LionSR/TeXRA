@@ -194,7 +194,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
         },
       ] as const);
     });
-  const reply = (text: string, buttons?: Parameters<SlackRelay['reply']>[2]) =>
+  const reply = (text: string, buttons: Parameters<SlackRelay['reply']>[2]) =>
     relay.reply(event, text, buttons).pipe(
       Effect.retry({
         schedule: retry,

@@ -15,9 +15,6 @@ export const SubscriptionOAuthErrorKindSchema = Schema.Literals([
   'transient',
   'config',
 ]);
-/** {@link SubscriptionOAuthErrorKindSchema}'s value. */
-export type SubscriptionOAuthErrorKind =
-  typeof SubscriptionOAuthErrorKindSchema.Type;
 
 /** A subscription sign-in or refresh failed; `kind` says what to do next. */
 export class SubscriptionOAuthError extends Schema.TaggedError<SubscriptionOAuthError>()(

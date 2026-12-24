@@ -259,7 +259,7 @@ function sameWords(
   output: string,
   preview: string,
   key: OutputComparison,
-  live?: LiveOutput,
+  live: LiveOutput | undefined,
 ): boolean {
   const prior = live?.distinct;
   if (!preview || prior === 'blank' || prior?.[key] === preview) return false;
@@ -296,7 +296,7 @@ function rowOutput(
   errorText: string,
   headerPreview: string,
   sections: SectionsOutput | undefined,
-  live?: LiveOutput,
+  live: LiveOutput | undefined,
 ): ToolRowOutput {
   if (!outputText) return { kind: 'empty' };
   const text = transcriptText(outputText);
