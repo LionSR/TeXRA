@@ -1,9 +1,6 @@
 /** The Antigravity CLI plugin: the `antigravity` tool and its sessions, its
  *  availability check, its icons and its card. */
 
-// Third-party imports
-import { Effect } from 'effect';
-
 // Local imports
 import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { AntigravitySessions } from './agentCliSessionStores';
@@ -17,7 +14,7 @@ import {
 } from './antigravity';
 import {
   installCommandLines,
-  preferredInstallCommand,
+  probeCliBinary,
   type InstallCommands,
 } from './availabilityProbes';
 import { antigravityAccountLine } from './cliAccounts';
@@ -37,15 +34,11 @@ export const antigravity = texraPlugin({
     // What the CLI last said of its account's quota, kept while the plugin
     // is on.
     processLayer: AntigravityQuota.layer,
-    availability: Effect.gen(function* () {
-      const binary = yield* findAntigravityBinary;
-      if (binary === undefined)
-        return {
-          available: false,
-          statusDetail: `Antigravity CLI (\`agy\`) not found. Install with: ${yield* preferredInstallCommand(INSTALL)}`,
-        };
-      const account = yield* antigravityAccountLine(binary);
-      return { available: true, statusDetail: account };
+    availability: probeCliBinary({
+      findBinary: () => findAntigravityBinary,
+      binaryLabel: 'Antigravity CLI (`agy`)',
+      install: INSTALL,
+      accountLine: antigravityAccountLine,
     }),
   }),
   icons: ANTIGRAVITY_ICONS,
