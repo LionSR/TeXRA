@@ -94,10 +94,10 @@ layer(SessionGraph.hosted)('GrepTool run', (it) => {
           // Without ripgrep installed the search fails; the marker decides.
           Effect.ignore,
           Effect.provide(
-            Layer.mergeAll(
-              nativeToolTestLayer(),
-              nodeSpawnerLayer,
-              workspaceEnvironmentLayer(dir),
+            workspaceEnvironmentLayer(dir).pipe(
+              Layer.provideMerge(
+                Layer.mergeAll(nativeToolTestLayer(), nodeSpawnerLayer),
+              ),
             ),
           ),
         );
