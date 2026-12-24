@@ -1,13 +1,11 @@
 /**
- * What a project still has to do with nobody asking ({@link pendingWork}):
- * what a host reads whose process can end at any time and that starts it
- * again itself, such as a Durable Object, whose alarm does, or a scheduled job.
+ * What a project still has to do with nobody asking, read from its listing:
+ * the runs {@link LocalSession.resumePending} resumes, and what it answers.
  */
 import { HashMap } from 'effect';
 
 import { isLoopDriven, type RunId } from '@shared/schemas';
-
-import { continuesFromRows } from './runActions';
+import { continuesFromRows } from '@shared/session/runActions';
 import {
   ancestorRuns,
   continuesAt,
@@ -16,22 +14,9 @@ import {
   isLive,
   type RunView,
   type SessionListing,
-} from './sessionView';
+} from '@shared/session/sessionView';
 
-/** What {@link pendingWork} answers. */
-export interface PendingWork {
-  /** Runs to resume now, oldest first. No process drives them, and each was
-   *  cut while it worked, has a message to read, or has reached the time it
-   *  goes on by itself. A run cut under a conversation still open is resumed
-   *  through that conversation, which reads what became of it. */
-  readonly resumable: readonly RunId[];
-  /** A run works in this process, which ending would cut. */
-  readonly working: boolean;
-  /** When the next run goes on by itself, in epoch milliseconds: a note it
-   *  wrote itself for later (`wake`), or a turn to send again. Undefined
-   *  when none waits for a time after `now`. */
-  readonly nextAt: number | undefined;
-}
+import type { PendingWork } from './sessions.js';
 
 /** The run a resume of `run`, which has not ended, goes through: the
  *  outermost one above it that has not ended either. A run reads what
@@ -44,22 +29,20 @@ function resumedThrough(view: SessionListing, run: RunView): RunView {
 }
 
 /**
- * What the project's runs need at `now` with nobody asking, from its
- * listing. A host resumes the `resumable` ones, keeps its process while
- * `working`, and otherwise may end it until `nextAt`:
- *
- * ```ts
- * const read = () => pendingWork(session.view.current().listing, Date.now());
- * for (const id of read().resumable)
- *   yield* session.resume(id, { interactive: true });
- * const { working, nextAt } = read();
- * ```
+ * What the project's runs need at `now`. `resumable` are the runs to resume,
+ * oldest first: no process drives them, and each was cut while it worked, has
+ * a message to read, or has reached the time it goes on by itself. A run cut
+ * under a conversation still open is resumed through that conversation, which
+ * reads what became of it.
  *
  * What waits for a person is not counted: a run they stopped, a message held
  * back by that stop, and a conversation idle between turns. A request a run
  * asks a person is in its process's memory, so that run is still working.
  */
-export function pendingWork(listing: SessionListing, now: number): PendingWork {
+export function pendingWork(
+  listing: SessionListing,
+  now: number,
+): PendingWork & { readonly resumable: readonly RunId[] } {
   const resumable = new Set<RunView>();
   let working = false;
   let nextAt: number | undefined;

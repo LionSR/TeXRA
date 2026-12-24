@@ -111,6 +111,17 @@ export type ResumeInput = Pick<
   'runTools' | 'interactive' | 'apiKeys'
 >;
 
+/** What a project has left to do once {@link LocalSession.resumePending} has
+ *  resumed its runs. */
+export interface PendingWork {
+  /** A run works in this process, which ending would cut. */
+  readonly working: boolean;
+  /** When the next run goes on by itself, in epoch milliseconds: a note it
+   *  wrote itself for later (`wake`), or a turn to send again. Undefined when
+   *  none waits for a time still to come. */
+  readonly nextAt: number | undefined;
+}
+
 /** An activation and its result, whether it runs here or in the background service. */
 export interface RunHandle {
   /** The run's id, known before its first model call. */
@@ -276,6 +287,22 @@ export interface LocalSession extends Session<Run> {
     },
     RunFailure
   >;
+  /**
+   * Resume every run that has something to do with nobody asking: one cut
+   * while it worked, one with a message to read, one whose time to go on has
+   * come. Each goes on as it was started, open for messages or not. Answers
+   * what is left, for a host whose process can end at any time and that
+   * starts it again itself (a Durable Object's alarm, a scheduled job): keep
+   * the process while a run is `working`, otherwise come back at `nextAt`.
+   *
+   * What waits for a person is left alone: a run they stopped, a
+   * conversation between turns. A run that cannot go on is logged at warn and
+   * keeps no other waiting. `input` goes to each resume, as for
+   * {@link Session.resume}.
+   */
+  readonly resumePending: (
+    input?: Omit<ResumeInput, 'interactive'>,
+  ) => Effect.Effect<PendingWork>;
   /** The run `runId` if this process is running it. */
   readonly held: (runId: RunId) => HeldRun | undefined;
   /** The ids of all runs opening or running in this process, in registration

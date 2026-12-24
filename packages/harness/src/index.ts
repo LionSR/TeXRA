@@ -75,6 +75,7 @@ export { ModelFetch } from '@platform/defaults/longRunningModelTransport';
 export type {
   ApprovalHandler,
   LocalSession,
+  PendingWork,
   ResumeInput,
   Run,
   RunHandle,
