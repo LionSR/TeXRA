@@ -14,6 +14,7 @@ import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
 // Local imports - session
 import {
+  formatWordList,
   runViewOf,
   topRuns,
   type RunId,
@@ -52,7 +53,6 @@ import { renderedMarkdownStyles } from '../styles/logStyles';
 const RECENT_SHOWN = 6;
 /** Agents a task at work names before it counts the others. */
 const AGENTS_NAMED = 4;
-const NAMES = new Intl.ListFormat(undefined, { type: 'conjunction' });
 
 @customElement('project-overview')
 export class ProjectOverview extends TexraSignalElement {
@@ -196,7 +196,7 @@ export class ProjectOverview extends TexraSignalElement {
             `${agents.length - AGENTS_NAMED + 1} more`,
           ]
         : agents;
-    return `${nestedCountsLabel({ agent: agents.length, process: 0, script: 0 })}: ${NAMES.format(named)}`;
+    return `${nestedCountsLabel({ agent: agents.length, process: 0, script: 0 })}: ${formatWordList(named, 'and')}`;
   }
 
   private renderRow(run: RunView): TemplateResult {
