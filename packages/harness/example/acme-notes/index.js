@@ -4,8 +4,6 @@
 import { Effect, Schema } from 'effect';
 import { definePlugin, defineTool } from '@texra-ai/worldline/plugins';
 
-export const PLUGIN_ID = 'acme-notes';
-
 /** The value of a `note` fact, at version 1. */
 export const NoteSchema = Schema.Struct({ text: Schema.String });
 
@@ -21,12 +19,12 @@ const noteAdd = defineTool({
       output: `noted: ${text}`,
       value: { text },
       // The run's latest note: a fact of this plugin's own kind.
-      facts: [{ plugin: PLUGIN_ID, kind: 'note', version: 1, value: { text } }],
+      facts: [{ kind: 'note', version: 1, value: { text } }],
     }),
 });
 
 export const acmeNotes = definePlugin({
-  id: PLUGIN_ID,
+  id: 'acme-notes',
   tools: [noteAdd],
   scriptModules: {
     // A program, as its header says: started by name, by a model's
@@ -42,12 +40,5 @@ export default async ({ notes }) => {
   return kept;
 };`,
   },
-  factKinds: [
-    {
-      plugin: PLUGIN_ID,
-      kind: 'note',
-      version: 1,
-      schema: NoteSchema,
-    },
-  ],
+  factKinds: [{ kind: 'note', version: 1, schema: NoteSchema }],
 });

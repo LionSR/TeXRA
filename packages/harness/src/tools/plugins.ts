@@ -33,6 +33,7 @@ import type { PlatformServices } from '@platform/processRuntime';
 import {
   type RunId,
   type SessionRowDraft,
+  type StatedFact,
   type ToolFact,
   type FactName,
 } from '@shared/schemas';
@@ -52,8 +53,8 @@ import type {
  * Fact kinds live beside their readers, in modules webviews can import.
  */
 export interface FactKind {
-  /** The plugin's id: a fact kind is its own plugin's, never another's. */
-  readonly plugin: string;
+  /** The kind's name within the plugin that lists it, whose id its rows
+   *  carry: a fact kind is its own plugin's, never another's. */
   readonly kind: string;
   readonly version: number;
   readonly schema: Schema.Codec<unknown, unknown>;
@@ -196,31 +197,30 @@ export const definePlugin = <RProcess = never, RSession = never>(
 export type FactKinds = Readonly<Record<FactName, FactKind>>;
 
 /**
- * Throw unless every fact a call of `plugin`'s tool states is a row of one of
- * that plugin's own fact kinds, at the kind's version, with a value its
- * schema accepts: the dispatch turns the throw into the call's error result, so a
- * fact the store could not read back, or one that would mark the store as
- * written by a newer build, never commits.
+ * The facts a call of `plugin`'s tool states, as its plugin's: throws unless
+ * each is of one of that plugin's own fact kinds, at the kind's version,
+ * with a value its schema accepts. The dispatch turns the throw into the
+ * call's error result, so a fact the store could not read back, or one that
+ * would mark the store as written by a newer build, never commits.
  */
 export function checkOwnFacts(
   toolName: string,
   plugin: Plugin | undefined,
-  facts: readonly ToolFact[],
-): void {
-  for (const { kind, version, value, ...fact } of facts) {
+  facts: readonly StatedFact[],
+): readonly ToolFact[] {
+  return facts.map(({ kind, version, value }) => {
     if (plugin === undefined)
       throw new Error(
-        `the tool ${toolName} states the fact ${fact.plugin}/${kind}, but no loaded plugin offers it`,
+        `the tool ${toolName} states a ${kind} fact, but no loaded plugin offers it`,
       );
     const factKind = plugin.factKinds?.find((own) => own.kind === kind);
-    if (factKind === undefined || fact.plugin !== plugin.id)
-      throw new Error(`the fact ${fact.plugin}/${kind} is not its plugin's`);
+    if (factKind === undefined)
+      throw new Error(`${plugin.id} has no fact kind ${kind}`);
     if (version !== factKind.version)
-      throw new Error(
-        `${factKind.plugin}/${kind} is at version ${factKind.version}`,
-      );
+      throw new Error(`${plugin.id}/${kind} is at version ${factKind.version}`);
     Schema.decodeUnknownSync(factKind.schema)(value);
-  }
+    return { plugin: plugin.id, kind, version, value };
+  });
 }
 
 /**

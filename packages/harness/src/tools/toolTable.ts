@@ -255,9 +255,8 @@ export const programsOf = (
  * its installed plugin's, checked where it is loaded. Over both: a
  * repeated plugin id, tool name, external agent name or script module name,
  * an empty agent name, an agent or script module named with a colon,
- * a script module whose program header is wrong, a row kind of another
- * plugin's id or one already contributed,
- * or a plugin another `requires` that is missing.
+ * a script module whose program header is wrong, a row kind a plugin
+ * contributes twice, or a plugin another `requires` that is missing.
  */
 const tableOf = (
   listed: readonly Plugin[],
@@ -343,10 +342,10 @@ const tableOf = (
   const factKinds = new Map<FactName, FactKind>();
   for (const { id, factKinds: own = [] } of plugins)
     for (const factKind of own) {
-      const name = factName(factKind);
-      if (factKind.plugin !== id || factKinds.has(name))
+      const name = factName({ plugin: id, kind: factKind.kind });
+      if (factKinds.has(name))
         return Result.fail(
-          `plugin ${id} contributes the row kind ${name}, which is not its own or is contributed twice.`,
+          `plugin ${id} contributes the row kind ${name} twice.`,
         );
       factKinds.set(name, factKind);
     }

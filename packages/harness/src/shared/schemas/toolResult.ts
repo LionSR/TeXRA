@@ -92,17 +92,24 @@ const ToolResultSharedFields = {
   userInstruction: Schema.optional(Schema.String),
 };
 
-/** A `plugin.fact` of one of the calling tool's plugin's fact kinds
- *  (`Plugin.factKinds`), committed in its call's `tool.result` batch. */
-export const ToolFactSchema = Schema.Struct({
-  plugin: Schema.NonEmptyString,
+/** A fact a tool's call states about its run, of one of its plugin's fact
+ *  kinds (`Plugin.factKinds`): the plugin is the tool's. */
+const StatedFactSchema = Schema.Struct({
   kind: Schema.NonEmptyString,
   /** The fact kind's version `value` is written at: a plugin changes its
    *  kinds without a core row version. */
   version: PositiveIntSchema,
   value: Schema.Json,
 });
-/** A fact a tool's call states about its run (`ToolFactSchema`). */
+/** A fact a tool's call states about its run (`ToolResult.facts`). */
+export type StatedFact = typeof StatedFactSchema.Type;
+
+/** A `plugin.fact` row's fields: a stated fact and the plugin whose tool
+ *  stated it, committed in its call's `tool.result` batch. */
+export const ToolFactSchema = StatedFactSchema.mapFields(
+  Struct.assign({ plugin: Schema.NonEmptyString }),
+);
+/** A `plugin.fact` row's fields (`ToolFactSchema`). */
 export type ToolFact = typeof ToolFactSchema.Type;
 
 /**
@@ -163,7 +170,7 @@ const ExecutedToolResultSchema = ExecutedResultFieldsSchema.mapFields(
     consumedFollowUps: Schema.optional(Schema.Array(Schema.NonEmptyString)),
     /** Facts about the call's run, committed beside its `tool.result` as
      *  `plugin.fact` rows; never stored on the result itself. */
-    facts: Schema.optional(Schema.Array(ToolFactSchema)),
+    facts: Schema.optional(Schema.Array(StatedFactSchema)),
   }),
 );
 
