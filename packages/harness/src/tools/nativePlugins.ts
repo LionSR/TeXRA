@@ -112,9 +112,12 @@ const NativeShape = Schema.Struct({
   tools: Schema.optional(
     Schema.Array(
       Schema.Struct({
+        // Its input is an Effect Schema (`defineTool`'s): a JSON Schema
+        // `parameters` is an MCP server's tool's alone.
         definition: Schema.Struct({
           name: Schema.String,
           description: Schema.String,
+          schema: Schema.declare(Schema.isSchema),
         }),
         call: FunctionValue,
       }),
@@ -222,9 +225,6 @@ const unreadableDefinition = (
   tool: NonNullable<Plugin['tools']>[number],
 ): string | undefined => {
   const { definition } = tool;
-  // As the command guard reads it: a null `parameters` is none.
-  if (!definition.schema && !definition.parameters)
-    return 'declares neither a schema nor parameters';
   try {
     toolEntry(plugin, tool, '');
     declarationOf(definition, true);
