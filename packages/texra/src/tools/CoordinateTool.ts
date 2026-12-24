@@ -2,7 +2,7 @@
 import { Buffer } from 'node:buffer';
 
 // Third-party imports
-import { Effect, Layer, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 import {
   MessagePageSchema,
   MessagePageQuerySchema,
@@ -15,7 +15,6 @@ import {
 import {
   defineTool,
   definePlugin,
-  HostCapabilities,
   optionalInput,
   ToolContext,
   ToolError,
@@ -34,6 +33,7 @@ import {
 } from '@texra/shared/session/botReview';
 import {
   EditorHost,
+  editorLayer,
   type EditorRegistry,
   type EditorCapability,
 } from './editorHost';
@@ -472,10 +472,7 @@ export const botPlugin = (editors: EditorRegistry): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: Bot.id,
     toggle: 'on',
-    processLayer: Layer.merge(
-      Layer.succeed(EditorHost)(editors),
-      Layer.succeed(HostCapabilities)(editors),
-    ),
+    processLayer: editorLayer(editors),
     tools: nativeTools,
     externalTools,
     prompt: ({ offered }) =>

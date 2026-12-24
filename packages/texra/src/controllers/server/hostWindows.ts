@@ -125,8 +125,6 @@ export const makeWindowTable = () => {
     }
     return focused;
   };
-  const offers = (key: string, capability: HostCapability) =>
-    target(key, capability) !== undefined;
 
   /** Send a call nothing waits on past the window having it: the window
    *  carries it out and says itself when it could not. A window that went
@@ -239,53 +237,38 @@ export const makeWindowTable = () => {
       },
     };
   };
-  /** What `key`'s project's windows offer its runs' editor tools,
+  /** What `key`'s project's windows offer its runs' editor tools now,
    *  routed to the window focused last that offers each. */
   const editorOf = (key: string): EditorCapabilities => {
-    const coordinate: NonNullable<EditorCapabilities['coordinate']> = (
-      request,
-    ) =>
-      ask(
-        key,
-        request.input,
-        (calls) => calls.coordinate(request),
-        request.runId,
-      );
+    const offered = <A>(capability: HostCapability, member: A) =>
+      target(key, capability) === undefined ? undefined : member;
     return {
-      get readDiagnostics(): EditorCapabilities['readDiagnostics'] {
-        if (!offers(key, 'readDiagnostics')) return undefined;
-        return (request) =>
-          ask(key, 'readDiagnostics', (calls) =>
-            calls.readDiagnostics(request),
-          );
-      },
-      get addCriticism(): EditorCapabilities['addCriticism'] {
-        if (!offers(key, 'addCriticism')) return undefined;
-        return (entry) =>
-          ask(key, 'addCriticism', (calls) => calls.addCriticism({ entry }));
-      },
-      get inlineComments(): EditorCapabilities['inlineComments'] {
-        if (!offers(key, 'inlineComments')) return undefined;
-        return (request) =>
-          ask(key, 'inlineComments', (calls) =>
-            calls.inlineComments({ request }),
-          );
-      },
-      get coordinate(): EditorCapabilities['coordinate'] {
-        return offers(key, 'coordinate') ? coordinate : undefined;
-      },
-      get slack(): EditorCapabilities['slack'] {
-        return offers(key, 'slack') || undefined;
-      },
-      get openPdf(): EditorCapabilities['openPdf'] {
-        if (!offers(key, 'openPdf')) return undefined;
-        return (request) =>
-          ask(key, 'openPdf', (calls) => calls.openPdf(request));
-      },
-      get drawPage(): EditorCapabilities['drawPage'] {
-        if (!offers(key, 'drawPage')) return undefined;
-        return (look) => ask(key, 'drawPage', (calls) => calls.drawPage(look));
-      },
+      readDiagnostics: offered('readDiagnostics', (request) =>
+        ask(key, 'readDiagnostics', (calls) => calls.readDiagnostics(request)),
+      ),
+      addCriticism: offered('addCriticism', (entry) =>
+        ask(key, 'addCriticism', (calls) => calls.addCriticism({ entry })),
+      ),
+      inlineComments: offered('inlineComments', (request) =>
+        ask(key, 'inlineComments', (calls) =>
+          calls.inlineComments({ request }),
+        ),
+      ),
+      coordinate: offered('coordinate', (request) =>
+        ask(
+          key,
+          request.input,
+          (calls) => calls.coordinate(request),
+          request.runId,
+        ),
+      ),
+      slack: offered('slack', true),
+      openPdf: offered('openPdf', (request) =>
+        ask(key, 'openPdf', (calls) => calls.openPdf(request)),
+      ),
+      drawPage: offered('drawPage', (look) =>
+        ask(key, 'drawPage', (calls) => calls.drawPage(look)),
+      ),
     };
   };
   /** A window's reply to a call of its client here. */

@@ -17,11 +17,7 @@ import {
   multiAgent,
   web,
 } from '@texra-ai/worldline/builtins';
-import {
-  HostCapabilities,
-  definePlugin,
-  type Plugin,
-} from '@texra-ai/worldline/plugins';
+import { definePlugin, type Plugin } from '@texra-ai/worldline/plugins';
 
 // Local imports
 import { AskUserQuestionTool } from '@texra/tools/userQuestion/UserQuestionTool';
@@ -34,7 +30,12 @@ import type { InstallCommands } from './agentCli/availabilityProbes';
 import { CODING_AGENT_PLUGINS } from './agentCli/externalAgents';
 import { InlineCommentTool } from './comment/InlineCommentTool';
 import { DiagnosticsTool } from './DiagnosticsTool';
-import { EditorHost, editorRegistry, type EditorRegistry } from './editorHost';
+import {
+  type EditorHost,
+  editorLayer,
+  editorRegistry,
+  type EditorRegistry,
+} from './editorHost';
 import { lean4 } from './lean/plugin';
 import { botPlugin } from './CoordinateTool';
 import { LookAtPageTool } from './LookAtPageTool';
@@ -91,16 +92,12 @@ export type TexraPlugin = Plugin & {
 };
 
 /** The editor's diagnostics, offered while an editor attached for the
- *  session reads them: the plugin serves `HostCapabilities` from the same
- *  registry its tool reads. */
+ *  session reads them. */
 const latexDiagnostics = (editors: EditorRegistry): TexraPlugin => ({
   ...definePlugin<EditorHost>({
     id: 'latex-diagnostics',
     tools: [DiagnosticsTool],
-    processLayer: Layer.mergeAll(
-      Layer.succeed(EditorHost)(editors),
-      Layer.succeed(HostCapabilities)(editors),
-    ),
+    processLayer: editorLayer(editors),
   }),
   icons: { diagnostics: 'list-check' },
   dashboard: {
@@ -155,10 +152,7 @@ const core = (editors: EditorRegistry): TexraPlugin => ({
     },
     // The editor's comment threads and PDF viewer: `inline_comment` and
     // `open_pdf` are offered while an attached window has them.
-    processLayer: Layer.mergeAll(
-      Layer.succeed(EditorHost)(editors),
-      Layer.succeed(HostCapabilities)(editors),
-    ),
+    processLayer: editorLayer(editors),
   }),
 });
 
