@@ -69,6 +69,9 @@ const DelegationTargetsSchema = Schema.Struct({
   agents: Schema.Array(
     Schema.Struct({
       name: Schema.NonEmptyString,
+      /** The supplying plugin's trust decision and the agent definition.
+       *  A name alone cannot authorize a launch on resume. */
+      revision: Schema.optionalKey(Sha256Schema),
       description: Schema.String,
       tools: Schema.Array(Schema.String),
     }),

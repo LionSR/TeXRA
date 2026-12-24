@@ -9,15 +9,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import {
-  Array as Arr,
-  Cache,
-  Effect,
-  FileSystem,
-  Predicate,
-  Result,
-  Schema,
-} from 'effect';
+import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
 
 // Local imports - common
 import {
@@ -30,15 +22,23 @@ import {
   harnessToolOfClaudeTool,
 } from '@tools/claudeTools';
 import { withLogChannel } from '@logger/effectLog';
-import { qualifiedName, splitQualifiedName, ToolError } from '@shared/schemas';
+import {
+  type DelegationTargets,
+  qualifiedName,
+  splitQualifiedName,
+  ToolError,
+} from '@shared/schemas';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
+import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
+import { collapseWhitespace } from '@utils/text/stringUtils';
 
 /** An installed plugin's agent, as its file gives it. */
 interface PluginAgent {
   /** `<plugin>:<name>`. */
   readonly name: string;
+  readonly revision: string;
   readonly description?: string;
   readonly system: string;
   /** The tools it names; absent when it names none and takes the
@@ -57,11 +57,11 @@ const SubagentFrontmatterSchema = Schema.Struct({
   ),
 });
 
-/** Read the subagent file `file` of plugin `plugin`: the agent,
- *  and the tools it names that the harness has no counterpart for. */
+/** Read the agent and the names of any tools it declares that the
+ *  harness has no counterpart for. */
 const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
   file: string,
-  plugin: string,
+  { record, trust }: LoadablePlugin,
 ) {
   const content = yield* readNormalizedFile(
     yield* FileSystem.FileSystem,
@@ -111,8 +111,8 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
     return yield* new ToolError(
       `${file}: an agent's name is letters, digits, "_" and "-", starting with a letter or digit; give it one as \`name\` in the frontmatter.`,
     );
-  const entry: PluginAgent = {
-    name: qualifiedName(plugin, name),
+  const entry = {
+    name: qualifiedName(record.name, name),
     description: parsed.success.description,
     system: systemPrompt,
     ...(declared === undefined || declared.length === 0
@@ -120,7 +120,9 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
       : { tools: [...new Set(mapped.filter(Predicate.isNotUndefined))] }),
   };
   return {
-    entry,
+    // The file is read separately from the trust check. Bind the offer to
+    // both the trusted plugin and the definition this read actually gave us.
+    entry: { ...entry, revision: sha256({ trust, entry }) },
     dropped: (declared ?? []).filter((_, index) => mapped[index] === undefined),
   };
 });
@@ -131,21 +133,21 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
  * and returned so a launch that misses one names why. A tool a file names
  * that the harness has no counterpart for is dropped and logged.
  */
-export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
+const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
   loadable: readonly LoadablePlugin[],
 ) {
   const entries: PluginAgent[] = [];
   const issues: { readonly path: string; readonly message: string }[] = [];
   // The files are read concurrently, then recorded in their listed order.
   const reads = yield* Effect.forEach(
-    loadable.flatMap(({ record, plugin }) =>
-      plugin.agents.map((relative) => ({
-        file: path.join(record.path, relative),
-        pluginName: record.name,
+    loadable.flatMap((source) =>
+      source.plugin.agents.map((relative) => ({
+        file: path.join(source.record.path, relative),
+        source,
       })),
     ),
-    ({ file, pluginName }) =>
-      Effect.map(Effect.result(readPluginAgent(file, pluginName)), (read) => ({
+    ({ file, source }) =>
+      Effect.map(Effect.result(readPluginAgent(file, source)), (read) => ({
         file,
         read,
       })),
@@ -169,6 +171,21 @@ export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
   return { entries, issues };
 });
 
+/** The display fields and the revision a step holds for dispatch.
+ *  The child's system text stays out of the parent prompt. */
+export const offeredPluginAgents = Effect.fn('pluginAgents.offered')(function* (
+  installed: readonly LoadablePlugin[],
+) {
+  const { entries } = yield* pluginAgentsOf(installed);
+  return entries.map((entry) => ({
+    name: entry.name,
+    revision: entry.revision,
+    // A blank line in a description would read as the end of the list.
+    description: collapseWhitespace(entry.description || 'No description'),
+    tools: [...(entry.tools ?? [])],
+  }));
+});
+
 /**
  * The installed plugin's agent `name` (`<plugin>:<name>`) as a launch runs
  * it: its plugin loads now, and its system text and tools are read from its
@@ -178,58 +195,57 @@ export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
  * and web tools, and the injected and installed plugins' tools at each of
  * its steps, wherever it runs.
  */
-export const pluginAgent = Effect.fn('pluginAgent')(function* (name: string) {
+export const pluginAgent = Effect.fn('pluginAgent')(function* (
+  name: string,
+  offered: DelegationTargets['agents'],
+) {
   const qualified = splitQualifiedName(name);
   if (qualified === undefined)
     return yield* new ToolError(
       `'${name}' is not an installed plugin's agent (those are named <plugin>:<name>). Write the child with \`system\` and \`tools\` instead.`,
     );
-  // Only a miss needs the other plugins, for the list of available agents. Keep this lookup's results for that
-  // list so that it reports exactly what the launch read.
+  // Only the calling step can offer a name. A live lookup can withdraw it.
+  const target = offered.find((agent) => agent.name === name);
+  if (target === undefined)
+    return yield* new ToolError(
+      `Agent '${name}' is not available in this step. Offered agents: ${offered.map((agent) => agent.name).join(', ') || 'none'}.`,
+    );
   const enabled = yield* enabledPluginSources;
-  if ('issue' in enabled)
+  if ('issue' in enabled) {
     yield* Effect.logWarning(enabled.issue).pipe(
       withLogChannel('pluginAgents'),
     );
-  const { sources } = enabled;
-  const agents = yield* Cache.make({
-    capacity: sources.length,
-    lookup: Effect.fnUntraced(function* ({ load }: (typeof sources)[number]) {
-      const loaded = yield* load;
-      if (Result.isFailure(loaded)) return Result.fail(loaded.failure.reason);
-      return Result.succeed(yield* pluginAgentsOf([loaded.success]));
-    }),
-  });
-  const inspect = (plugins: typeof sources) =>
-    Effect.forEach(plugins, (source) => Cache.get(agents, source), {
-      concurrency: 4,
-    }).pipe(Effect.map(Arr.separate));
-  const { plugin } = qualified;
-  const [owners, withheld] = yield* inspect(
-    sources.filter((source) => source.name === plugin),
+    return yield* new ToolError(`Agent ${name} does not run: ${enabled.issue}`);
+  }
+  const owner = enabled.sources.find(
+    (source) => source.name === qualified.plugin,
   );
-  if (owners.length === 0) {
+  if (owner === undefined)
     return yield* new ToolError(
-      `Agent ${name} does not run: ${
-        withheld[0] ?? `plugin ${plugin} is not installed or not enabled.`
-      }`,
+      `Agent ${name} does not run: plugin ${qualified.plugin} is not installed or not enabled.`,
     );
-  }
-  const entry = owners
-    .flatMap(({ entries }) => entries)
-    .find((agent) => agent.name === name);
+  const loaded = yield* owner.load;
+  if (Result.isFailure(loaded))
+    return yield* new ToolError(
+      `Agent ${name} does not run: ${loaded.failure.reason}`,
+    );
+  const { entries, issues } = yield* pluginAgentsOf([loaded.success]);
+  const entry = entries.find((agent) => agent.name === name);
   if (entry === undefined) {
-    const [all] = yield* inspect(sources);
-    const entries = all.flatMap(({ entries }) => entries);
-    const issue = owners
-      .flatMap(({ issues }) => issues)
-      .find(({ path: file }) => path.basename(file, '.md') === qualified.name);
+    const issue = issues.find(
+      ({ path: file }) => path.basename(file, '.md') === qualified.name,
+    );
     return yield* new ToolError(
-      `Unknown agent '${name}'${issue ? ` (${issue.message})` : ''}. Available: ${entries.map((agent) => agent.name).join(', ') || 'none'}`,
+      `Agent '${name}' is no longer available.${issue ? ` ${issue.message}` : ''}`,
     );
   }
+  if (entry.revision !== target.revision)
+    return yield* new ToolError(
+      `Agent '${name}' does not match the revision offered in this step. Try again on the next step.`,
+    );
   return {
     name: entry.name,
+    revision: entry.revision,
     system: entry.system,
     tools: entry.tools ?? CLAUDE_COUNTERPART_TOOLS,
     toolScope:

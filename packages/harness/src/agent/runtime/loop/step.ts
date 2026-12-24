@@ -58,6 +58,7 @@ import {
 import { subscriptionDeadline } from '@agent/runtime/modelAccess/ModelAccess';
 import { pluginSections } from '@agent/prompt/PromptBuilder';
 import { readDelegationTargets } from '@agent/runtime/delegation/delegationAvailability';
+import { offeredPluginAgents } from '@agent/runtime/delegation/pluginAgents';
 import { moduleRevision, programModule } from '@agent/runtime/programRun';
 import type { ITool } from '@tools/core/ToolTypes';
 import { LaunchRefused } from '@common/errors/agentErrors';
@@ -71,7 +72,9 @@ import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { AppState, Settings } from '@shared/config/settings';
 import {
+  AGENT_TOOL_NAME,
   type AgentConfig,
+  type DelegationTargets,
   PROGRAM_TOOL_NAME,
   programGrants,
   programOrigin,
@@ -151,6 +154,9 @@ export interface OpenStep {
   readonly holding: boolean;
   /** What opening it raised, reported once it replaced the previous step. */
   readonly warnings: readonly string[];
+  /** The agents this step offered, kept through dispatch even if a model
+   *  switch clears the next request's context. Absent without `subagent`. */
+  readonly agents: DelegationTargets['agents'] | undefined;
   /** The modules and programs its tool descriptions list. */
   readonly script: PromptSections['script'];
   /** The skills its system text lists, by name. */
@@ -302,6 +308,7 @@ const openStep = Effect.fn('Step.open')(function* (
     const available = pinned.plugins.filter(
       ({ id }) => !resolved.unavailable.has(id),
     );
+    const installed = [...pinned.installed.values()];
     let pluginModules = pinned.modules;
     let pluginPrograms = programs
       ? [
@@ -311,18 +318,19 @@ const openStep = Effect.fn('Step.open')(function* (
                 ? [{ ...program, name }]
                 : [],
           ),
-          ...[...pinned.installed.values()].flatMap(
-            ({ plugin }) => plugin.programs.loaded,
-          ),
+          ...installed.flatMap(({ plugin }) => plugin.programs.loaded),
         ]
       : [];
     // On restart a response still belongs to the request that made it.
     // A new name or revision can join the next request only.
+    let agents: OpenStep['agents'];
     if (state.accepted !== null || state.pendingResponse !== null) {
-      const shown =
+      const context =
         state.offeredContext === null
           ? undefined
-          : stored(state, state.offeredContext, PromptSectionsSchema).script;
+          : stored(state, state.offeredContext, PromptSectionsSchema);
+      agents = context?.delegation?.agents;
+      const shown = context?.script;
       const matches = (specifier: string) => {
         const revision = shown?.revisions?.[specifier];
         return (
@@ -338,6 +346,8 @@ const openStep = Effect.fn('Step.open')(function* (
       pluginPrograms = pluginPrograms.filter(
         ({ name }) => names.has(name) && matches(programModule(name)),
       );
+    } else if (registry.has(AGENT_TOOL_NAME)) {
+      agents = yield* offeredPluginAgents(installed);
     }
     // A program-only step needs the launch revisions but offers no imports.
     if (!scripts)
@@ -428,7 +438,7 @@ const openStep = Effect.fn('Step.open')(function* (
       ...pinned.plugins.map(({ id }) => id),
       ...pinned.installed.keys(),
     ]);
-    const skills = { plugins: [...pinned.installed.values()], contributors };
+    const skills = { plugins: installed, contributors };
     const names =
       state.at === null
         ? activatedSkills(run.config)
@@ -513,6 +523,7 @@ const openStep = Effect.fn('Step.open')(function* (
       ],
       withheld: resolved.withheldForApproval,
       skills,
+      agents,
       script: scripts || programs ? script : undefined,
       listed: listed.map(({ name }) => name),
       sections: Effect.gen(function* () {
@@ -629,11 +640,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   );
   const { tools } = step;
   const roots = yield* SessionRoots;
-  const delegation = yield* readDelegationTargets(
-    tools,
-    step.skills.plugins,
-    roots.config,
-  );
+  const delegation = yield* readDelegationTargets(step.agents, roots.config);
   const offered = [...tools.registry.keys()];
   const sections = yield* step.sections;
   const deadline = subscriptionDeadline(

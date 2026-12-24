@@ -411,6 +411,16 @@ The private rows themselves are never sent to a renderer
   withholds the module. A call also checks an installed file's revision
   before reuse or launch, including a background launch. An agent's
   own programs have a display limit that does not restrict calls.
+  A model switch before dispatch leaves the step's offer in force for
+  the calls in that response.
+  A named plugin agent must appear in this step's delegation list before
+  the call can launch it or reuse a result. Its plugin must still load
+  when the call resolves the name. The recorded revision covers the
+  plugin's trust decision and the agent definition read for the offer.
+  A missing or different revision blocks the call, including on resume.
+  A named agent's reuse key includes its requested name. Its system text
+  and tools are checked in the revision, so a change to either returns
+  `StaleResult` for the same call. A new `id` requests a new run.
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
 

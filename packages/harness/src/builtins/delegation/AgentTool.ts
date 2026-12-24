@@ -182,8 +182,8 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const script = call.script ?? undefined;
   const { runId: parentId } = run;
   const { program } = launch;
-  const offered =
-    program === null ? undefined : (yield* ScopedRef.get(run.steps))?.script;
+  const namedAgent = program === null && launch.agentName != null;
+  const step = yield* ScopedRef.get(run.steps);
   // What the child is, decided once, the one place a chat and a program
   // differ in it. A program's child is the program's own run, named for it,
   // over the program's three lists; a name no plugin registers fails here,
@@ -194,6 +194,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   let child: {
     readonly agent: {
       readonly name: string;
+      readonly revision?: string;
       readonly system: string;
       readonly tools: readonly string[];
       readonly toolScope?: AgentConfig['toolScope'];
@@ -207,7 +208,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     // the agent's own programs can be started beyond the displayed list.
     if (
       programOrigin(name) !== 'own' &&
-      !offered?.programs.some((entry) => entry.name === name)
+      !step?.script?.programs.some((entry) => entry.name === name)
     )
       return errorResult(`Program '${name}' is not available in this step.`);
     const known = yield* Effect.result(
@@ -225,8 +226,10 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       contextFiles: [],
       mediaFiles: launch.mediaFiles,
     };
-    if (launch.agentName != null) {
-      const named = yield* Effect.result(pluginAgent(launch.agentName));
+    if (namedAgent) {
+      const named = yield* Effect.result(
+        pluginAgent(launch.agentName, step?.agents ?? []),
+      );
       if (Result.isFailure(named)) return errorResult(named.failure.message);
       child = { agent: named.success, files };
     } else
@@ -294,16 +297,16 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     return errorResult(
       '`timeoutMs` limits how long a call waits for its child, and this call runs in the background. Call it from a script without `run_in_background: true`, or drop the limit; `maxCostUsd` holds for a background child too.',
     );
-  // The requested model, not the one availability resolves to, so a reuse
-  // does not depend on which credentials are configured now.
+  // Key by what the caller chose, including the requested model. A named
+  // agent's system and tools belong to its revision: putting them in the
+  // key would repeat the call instead of finding and checking its result.
   const key =
     awaited && script !== undefined
       ? yield* reuseKey(
           {
             prompt: launch.prompt,
             agent: agent.name,
-            system: agent.system,
-            tools: agent.tools,
+            ...(!namedAgent && { system: agent.system, tools: agent.tools }),
             model: launch.model ?? null,
             schema: outputSchema ?? null,
             ...files,
@@ -316,11 +319,12 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
           ),
         )
       : undefined;
-  // Read only on a reuse hit or after approval, never across the wait.
+  // A named agent's system and tools are already resolved. A program
+  // reads its code only on a reuse hit or after approval.
   const revision =
     agent.script === undefined
-      ? Effect.undefined
-      : programRevision(agent.script, offered).pipe(
+      ? Effect.succeed(agent.revision)
+      : programRevision(agent.script, step?.script).pipe(
           Effect.mapError(asToolError),
         );
   if (key !== undefined && script !== undefined) {
@@ -330,8 +334,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   // A plugin's agent and a program are named for what they are unless the
   // call says otherwise; a custom agent has only the name its call gives.
-  const wanted =
-    program === null && launch.agentName == null ? undefined : agent.name;
+  const wanted = program !== null || namedAgent ? agent.name : undefined;
   const name = yield* nameChild(parentId, launch.label?.trim() || wanted);
 
   const model = yield* childModel(call, launch.model);
@@ -390,7 +393,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     return yield* awaitChild(call, runId, config, registration, {
       timeoutMs: launch.timeoutMs,
       ...(key !== undefined && {
-        reuse: { key, revision: programOf(config)?.revision },
+        reuse: { key, revision: programOf(config)?.revision ?? agent.revision },
       }),
     });
   // Its report arrives later as a follow-up, and a follow-up to it is a
@@ -430,7 +433,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
 
 In a script, \`await subagent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
-Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS} Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
+Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS} Completed results are reused for the same prompt, options and file contents. Reusing a result from a different revision of a plugin agent fails with \`StaleResult\`. Use a new \`id\` to run it again. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
       launchChildAgent({ ...input, program: null }),
