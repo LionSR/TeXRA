@@ -3,6 +3,7 @@
 
 import { Effect } from 'effect';
 
+import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { SessionLog } from '@shared/session/runHistory';
 import type { SessionLogShape } from '@shared/session/sessionLog';
@@ -16,6 +17,7 @@ import {
   type AgentConfig,
   isAgentRunRecord,
   type RunRecord,
+  type ChildRunDelivery,
 } from '@shared/schemas';
 
 /** A read of a run's records, over its session log. */
@@ -55,17 +57,25 @@ export const readAgentConfig = (
 
 /** Read the latest report only for a run with a readable start. A damaged
  *  start can still have a sequence and a report in storage. */
-export const readRunReport = (
+export const readRunDelivery = (
   facts: RunRows | null,
-): RecordRead<string | null> => {
+): RecordRead<ChildRunDelivery | null> => {
   const start = facts?.start;
   if (!start) return Effect.succeed(null);
   return SessionLog.use((log) =>
     Effect.map(log.last(start.aggregateId, 'run.report'), (row) =>
-      row?.type === 'run.report' ? row.report : null,
+      row?.type === 'run.report' ? row.delivery : null,
     ),
   );
 };
+
+/** The latest report as the envelope its recipient's model read. */
+export const readRunReport = (
+  facts: RunRows | null,
+): RecordRead<string | null> =>
+  Effect.map(readRunDelivery(facts), (delivery) =>
+    delivery === null ? null : formatDelivery(delivery),
+  );
 
 /** A model-only switch keeps the last explicit backend. Start at the
  *  current launch if it is in range, or seek back to a fork's cut. */

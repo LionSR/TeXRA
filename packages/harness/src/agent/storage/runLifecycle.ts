@@ -6,7 +6,6 @@ import { Clock, Effect, Result, Schema } from 'effect';
 
 import { needsWake } from '@agent/followUp/FollowUpReader';
 import { queueMessage } from '@agent/followUp/Inbox';
-import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
@@ -285,7 +284,7 @@ const endIn = Effect.fn('endIn')(function* (
           {
             type: 'run.report' as const,
             aggregateId: runId,
-            report: formatDelivery(input.report),
+            delivery: input.report,
           },
           ...replies.rows,
         ];

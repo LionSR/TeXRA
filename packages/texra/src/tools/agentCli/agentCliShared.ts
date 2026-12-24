@@ -294,20 +294,14 @@ function followUpInstructions<I, S, R>(
 /**
  * The provider as a task's own agent (`Plugin.externalAgents`): each turn
  * is the tool's launch with the task's prompt, on the thread the task's
- * last report names. The report is the stored envelope a tool's delivery
- * renders to, whose attribute after the provider's `idField` (`-` for `_`)
- * holds that thread; a failed turn's report repeats the thread it
- * continued, so the turn after it still finds it.
+ * last report names in its attribute after the provider's `idField` (`-`
+ * for `_`); a failed turn's report repeats the thread it continued, so the
+ * turn after it still finds it.
  */
 function agentCliAgent<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
 ): ExternalAgent<R | S> {
   const { family, attribute } = deliveryNames(provider);
-  // Read attribute by attribute: a value holds no `"` (the envelope escapes
-  // it) but may hold `>`, as the echoed prompt of "show x > 0" does.
-  const threadIn = new RegExp(
-    `^<[\\w-]+(?: [\\w-]+="[^"]*")*? ${attribute}="([^"]+)"`,
-  );
   return {
     turn: ({
       logger,
@@ -320,7 +314,9 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       env,
       tools,
     }) => {
-      const thread = previous?.match(threadIn)?.[1];
+      const thread = previous?.attributes?.find(
+        ({ name }) => name === attribute,
+      )?.value;
       return childTurn<R | S>({
         family,
         attribute,

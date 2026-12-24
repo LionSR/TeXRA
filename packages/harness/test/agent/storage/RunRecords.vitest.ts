@@ -6,7 +6,7 @@ import { RunIdSchema, AgentConfigSchema } from '@texra-ai/worldline/schemas';
 import {
   readRunRecord,
   readAgentConfig,
-  readRunReport,
+  readRunDelivery,
   readRunEnd,
 } from '@agent/storage/runOwnership';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -24,14 +24,14 @@ const runId = Schema.decodeUnknownSync(RunIdSchema)('abcdef');
 /** The run's report as child delivery commits it. */
 const seedReport = (
   session: Context.Context<SessionServices>,
-  report: string,
+  response: string,
 ) =>
   Context.get(session, SessionLog)
     .transact([
       {
         type: 'run.report',
         aggregateId: runId,
-        report,
+        delivery: { family: 'subagent', runId, response },
       },
     ])
     .pipe(Effect.asVoid);
@@ -71,7 +71,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               yield* seedReport(session, 'private report');
               const facts = yield* log.facts(runId);
               expect(yield* readAgentConfig(facts)).toEqual(config);
-              expect(yield* readRunReport(facts)).toBe('private report');
+              expect(yield* readRunDelivery(facts)).toMatchObject({
+                response: 'private report',
+              });
               const visible = yield* log.display(runId);
               // The configuration is the run's one `run.config` display
               // row; the report stays private.
@@ -109,7 +111,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               },
             ]);
             const facts = yield* log.facts(runId);
-            expect(yield* readRunReport(facts)).toBe('retained report bytes');
+            expect(yield* readRunDelivery(facts)).toMatchObject({
+              response: 'retained report bytes',
+            });
             // The result is the terminal fact with the process's exit.
             expect(yield* readRunEnd(facts)).toEqual({
               outcome: 'completed',
@@ -125,7 +129,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const deleted = yield* log.facts(runId);
             expect(deleted).toBeNull();
             expect(yield* readRunRecord(deleted)).toBeNull();
-            expect(yield* readRunReport(deleted)).toBeNull();
+            expect(yield* readRunDelivery(deleted)).toBeNull();
             expect(yield* log.workspaceFiles(runId)).toEqual([]);
             expect(yield* readRunEnd(deleted)).toBeNull();
           }),

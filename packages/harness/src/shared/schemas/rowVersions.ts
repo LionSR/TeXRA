@@ -81,7 +81,7 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'tool.end': Object.freeze({ ...V1, listing: 'none' }),
     usage: Object.freeze({ ...V1, listing: 'none' }),
     'context.state': Object.freeze({ ...V1, listing: 'own' }),
-    'run.report': Object.freeze({ version: 2, listing: 'none' }),
+    'run.report': Object.freeze({ version: 3, listing: 'none' }),
     'process.output': Object.freeze({ ...V1, listing: 'none' }),
     'model.message': Object.freeze({ version: 4, listing: 'none' }),
     'context.edit': Object.freeze({ version: 5, listing: 'none' }),

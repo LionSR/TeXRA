@@ -25,7 +25,11 @@ import {
   ListedConfigSchema,
   RunStopReasonSchema,
 } from './runRecords';
-import { FollowUpDispositionSchema, FollowUpRequestSchema } from './followUp';
+import {
+  ChildRunDeliverySchema,
+  FollowUpDispositionSchema,
+  FollowUpRequestSchema,
+} from './followUp';
 import { RunIdentitySchema } from './runIdentity';
 import { RunBindingSchema } from './runInput';
 import { TokenUsageStatsSchema, type TokenUsageStats } from './usage';
@@ -295,9 +299,9 @@ const DisplaySessionEventDraftSchema = Schema.Union([
 /** The run's private records, read by the runtime and never by a renderer
  *  (`isDisplayRow`). */
 const RunRecordEventDraftSchema = Schema.Union([
-  /** The envelope a child's end reports to the runs it worked for,
-   *  written only when it has one. */
-  durable('run.report', { report: Schema.String }),
+  /** What a child's end reports to the runs it worked for, written only
+   *  when it has one. */
+  durable('run.report', { delivery: ChildRunDeliverySchema }),
 ]);
 /**
  * The run history's private rows: the byte-exact conversation and the loop's
