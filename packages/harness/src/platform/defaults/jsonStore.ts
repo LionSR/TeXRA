@@ -117,7 +117,7 @@ const flush = Effect.fn('JsonStore.flush')(function* (
  * (`withFileWriteLane`), which this process's writers of it share; across processes
  * the atomic rename is the only guarantee, so two hosts flushing the same file
  * in the same instant can still lose one of the two mutations. Reads (`get`,
- * `snapshot`, `keys`) follow the file: each compares its inode, mtime and
+ * `snapshot`) follow the file: each compares its inode, mtime and
  * size with the version the view was read from (about a microsecond) and
  * re-reads it when they differ, so another process's or another instance's
  * write is served; a `set` still queued behind another one has changed

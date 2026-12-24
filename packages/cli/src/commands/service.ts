@@ -47,7 +47,7 @@ function installServiceLogSink(): void {
       const data = entry.annotations.data;
       writeTextStderr(
         [
-          `${entry.timestamp} ${String(entry.level)} ${entryLine(entry)}`,
+          `${entry.timestamp} ${entry.level} ${entryLine(entry)}`,
           // The cause and payload a warning carries are what makes a
           // service log answerable after the fact.
           ...(entry.cause === undefined

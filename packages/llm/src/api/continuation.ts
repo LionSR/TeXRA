@@ -129,7 +129,7 @@ export function anchoredPrefix(
     ResolvedTurn['messages'][number],
     { readonly role: 'assistant' }
   >['content'],
-  previous?: VerifiedPrefix,
+  previous: VerifiedPrefix | undefined,
 ) {
   const reply = { role: 'assistant' as const, origin, content };
   const { digest } = fingerprint(

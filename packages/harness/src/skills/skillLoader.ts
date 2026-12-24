@@ -88,7 +88,7 @@ interface LoadedSkill {
 export function issue(
   severity: SkillIssueSeverity,
   message: string,
-  options: { path?: string; code?: SkillIssueCode } = {},
+  options: { path?: string; code?: SkillIssueCode },
 ): SkillLoadIssue {
   return { severity, message, ...options };
 }

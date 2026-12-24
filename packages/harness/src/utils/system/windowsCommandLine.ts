@@ -23,19 +23,22 @@ function escapeCmdArgument(arg: string): string {
   return quoted.replaceAll(CMD_META, '^$1').replaceAll(CMD_META, '^$1');
 }
 
+/** The environment is plain text, since `which` reads the child's PATH from
+ *  it. */
+type ArgvOptions = Omit<ChildProcess.CommandOptions, 'env'> & {
+  readonly env?: Record<string, string | undefined>;
+};
+
 /**
  * Node's spawn does no PATHEXT resolution and, since CVE-2024-27980, refuses
  * a `.cmd`/`.bat` without a shell. An `.exe`/`.com` hit is spawned by its
  * resolved path; a shim becomes one escaped `cmd.exe` line; a miss is spawned
- * as named and fails to start. The environment is plain text, since `which`
- * reads the child's PATH from it.
+ * as named and fails to start.
  */
 function toWindowsCommand(
   argv0: string,
   args: readonly string[],
-  options: Omit<ChildProcess.CommandOptions, 'env'> & {
-    readonly env?: Record<string, string | undefined>;
-  },
+  options: ArgvOptions,
 ): ChildProcess.StandardCommand {
   // On the PATH the child is handed (`Path` on Windows), extended already.
   const resolved = which.sync(argv0, {
@@ -64,9 +67,7 @@ function toWindowsCommand(
 export function argvCommand(
   argv0: string,
   args: readonly string[],
-  options: Omit<ChildProcess.CommandOptions, 'env'> & {
-    readonly env?: Record<string, string | undefined>;
-  },
+  options: ArgvOptions,
 ): ChildProcess.StandardCommand {
   return IS_WINDOWS
     ? toWindowsCommand(argv0, args, options)

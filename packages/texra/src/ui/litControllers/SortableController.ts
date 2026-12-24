@@ -88,7 +88,10 @@ export class SortableController implements ReactiveController {
     this.bound = undefined;
   }
 
-  private handleSortEnd(oldIndex?: number, newIndex?: number): void {
+  private handleSortEnd(
+    oldIndex: number | undefined,
+    newIndex: number | undefined,
+  ): void {
     if (
       oldIndex === undefined ||
       newIndex === undefined ||

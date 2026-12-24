@@ -92,7 +92,7 @@ type StateSettingNumberRowOptions = Omit<
  */
 export function renderStateSettingNumberRow(
   row: SettingRow<number>,
-  options: StateSettingNumberRowOptions = {},
+  options: StateSettingNumberRowOptions,
 ): TemplateResult {
   const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
   return renderSettingsNumberRow({

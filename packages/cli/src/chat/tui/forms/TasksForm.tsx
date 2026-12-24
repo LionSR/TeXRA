@@ -158,7 +158,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const attempt = useRef(0);
   const act = (
     program: (a: AttachedTaskActions) => Effect.Effect<void, Error>,
-    onFailed?: () => void,
+    onFailed: () => void,
   ) => {
     const current = ++attempt.current;
     const say = (notice: string) => {
@@ -174,7 +174,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       program(ready).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
-            onFailed?.();
+            onFailed();
             say(toErrorMessage(error));
           }),
         ),

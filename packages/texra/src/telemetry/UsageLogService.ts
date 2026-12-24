@@ -383,7 +383,7 @@ export const usageLogLayer = (
       /** The host's own switch (VS Code's telemetry setting) and the user's opt-outs, read live. */
       const allowed = (
         config: ConfigProvider,
-        env?: Readonly<Record<string, string | undefined>>,
+        env: Readonly<Record<string, string | undefined>> | undefined,
       ): Effect.Effect<boolean> =>
         hostTelemetryEnabled()
           ? isTelemetryEnabledBySetting(config, env)

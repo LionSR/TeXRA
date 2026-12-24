@@ -99,8 +99,8 @@ const signedOut = (
 const digest = (text: string): string =>
   hash('sha256', text, 'hex').slice(0, 16);
 
-const isSignedOut = <S extends SubscriptionSession>(
-  record: S | SignedOut,
+const isSignedOut = (
+  record: SubscriptionSession | SignedOut,
 ): record is SignedOut => 'signedOut' in record;
 
 /** The {@link SubscriptionCoordinator} over a provider's policy. */
@@ -339,7 +339,7 @@ export class SubscriptionOAuthCoordinator<
 
   private buildSession(
     tokens: SubscriptionTokenResponse,
-    previous?: S,
+    previous: S | undefined,
     clientId: string | undefined = previous?.clientId,
   ): Effect.Effect<S, SubscriptionOAuthError> {
     const refreshToken = tokens.refresh_token ?? previous?.refreshToken;

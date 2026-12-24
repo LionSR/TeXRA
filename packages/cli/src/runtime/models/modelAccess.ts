@@ -75,7 +75,7 @@ export type GetModelSwitchDisabledReason = (
 export function cliModelItemDescription(
   model: CliPickerModel['row'],
   disabledReason: string | undefined,
-  reasoning?: string,
+  reasoning: string | undefined,
 ): string {
   if (!isModelOptionData(model)) return joinFacts([model.value, reasoning]);
   const choice = reasoning ?? model.reasoning;

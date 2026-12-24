@@ -134,13 +134,13 @@ const McpFileSchema = Schema.Record(Schema.String, Schema.Unknown);
  * plugin with one is refused. Hooks run out of process (`./pluginHooks`).
  */
 const CODE_COMPONENTS = [
-  { label: 'LSP servers', field: 'lspServers', files: ['.lsp.json'] },
+  { label: 'LSP servers', field: 'lspServers', file: '.lsp.json' },
 ] as const;
 
 /** Data components the harness does not load. They are reported, never read. */
 const IGNORED_COMPONENTS = [
-  { label: 'output styles', field: 'outputStyles', files: ['output-styles'] },
-  { label: 'apps', field: 'apps', files: ['.app.json'] },
+  { label: 'output styles', field: 'outputStyles', file: 'output-styles' },
+  { label: 'apps', field: 'apps', file: '.app.json' },
 ] as const;
 
 /** A file or state-store failure, as a plugin error the user reads. */
@@ -522,7 +522,7 @@ function presentComponents(
   components: readonly {
     readonly label: string;
     readonly field: keyof PluginManifest;
-    readonly files: readonly string[];
+    readonly file: string;
   }[],
 ) {
   return Effect.filter(
@@ -530,14 +530,7 @@ function presentComponents(
     (component) =>
       manifests.some((manifest) => manifest[component.field] !== undefined)
         ? Effect.succeed(true)
-        : Effect.map(
-            Effect.forEach(
-              component.files,
-              (file) => exists(path.join(dir, file)),
-              { concurrency: 'unbounded' },
-            ),
-            (found) => found.some(Boolean),
-          ),
+        : exists(path.join(dir, component.file)),
     { concurrency: 'unbounded' },
   ).pipe(Effect.map((found) => found.map((component) => component.label)));
 }

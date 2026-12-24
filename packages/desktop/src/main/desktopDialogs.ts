@@ -24,7 +24,7 @@ import type { DesktopSpawn } from './desktopWindows.js';
 
 /** The project as the title where the platform draws one, and as a line of
  *  detail on macOS, which draws none. */
-function inProject(project: string | undefined, detail?: string) {
+function inProject(project: string | undefined, detail: string | undefined) {
   if (project === undefined) return { detail };
   return {
     title: project,

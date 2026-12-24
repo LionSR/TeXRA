@@ -197,7 +197,7 @@ export function createDesktopWindows(options: {
     }),
   );
 
-  const reopen = (then?: () => void) => {
+  const reopen = (then: (() => void) | undefined) => {
     // An interrupted reopen (the shutdown) neither logs nor runs `then`.
     runtime.runFork(
       FiberSet.run(

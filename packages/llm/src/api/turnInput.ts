@@ -75,8 +75,8 @@ const decodeHistory = Schema.decodeUnknownEffect(PreparedHistorySchema);
  *  user messages or change how the last instruction in the prefix is sent. */
 export function replayPrefix<T>(
   turn: ResolvedTurn,
-  previous?: Messages,
-  encoded?: T,
+  previous: Messages | undefined,
+  encoded: T | undefined,
 ) {
   if (!previous || encoded === undefined) return undefined;
   const next = turn.messages[previous.length];
