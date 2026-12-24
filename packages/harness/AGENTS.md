@@ -207,3 +207,7 @@ The nullable-optional rule is in root `AGENTS.md` "Effect Schema Patterns".
   optional, with the default applied at dispatch; a required parameter models
   routinely omit is a tool bug. Keep a description that enumerates dispatch
   behavior in step with the dispatch table.
+- **A limit protects the person or the process**, and says which. How long a
+  command may run, how many results come back and when to wake are the model's
+  to judge: bound them only where something breaks past the bound. Reject what
+  is past it; never change the value the model gave.
