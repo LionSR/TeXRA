@@ -18,17 +18,7 @@
  */
 
 // Third-party imports
-import {
-  Clock,
-  Effect,
-  Option,
-  Predicate,
-  Queue,
-  Ref,
-  Result,
-  Schema,
-  Stream,
-} from 'effect';
+import { Clock, Effect, Queue, Ref, Result, Schema, Stream } from 'effect';
 
 // Local imports
 import {
@@ -36,7 +26,6 @@ import {
   optionalInput,
   ToolError,
   withLogChannel,
-  type AgentTrace,
   type ToolEnv,
   type ToolCardHandle,
 } from '@texra-ai/worldline/plugins';
@@ -65,12 +54,10 @@ import {
 import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliTool,
-  agentCliTurnRecord,
   type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  namedThread,
+  threadIdInput,
   type AgentCliAccess,
-  type AgentCliTurn,
 } from './agentCliShared';
 import type { AgentMcp } from './agentMcp';
 
@@ -109,8 +96,7 @@ const CodexInputSchema = Schema.Struct({
     AgentCliEffortSchema,
     "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
   ),
-  thread_id: optionalInput(
-    Schema.String,
+  thread_id: threadIdInput(
     'Continue an existing Codex thread with a follow-up instruction. Wait for the previous call on that thread to finish first. Reported token counts can include earlier calls on the thread.',
   ),
 });
@@ -384,9 +370,9 @@ const showCodexItem = Effect.fnUntraced(function* (
   item: ThreadItem,
   completed: boolean,
   turn: AgentCliTurnRecord,
-  logger: AgentTrace,
   unknownTypes: Set<string>,
 ) {
+  const { logger } = turn;
   switch (item.type) {
     case 'command_execution':
       yield* turn.show(item.id, buildCodexCommandToolLog(item));
@@ -491,21 +477,24 @@ const threadEvents = (thread: Thread, prompt: string) =>
     }).pipe(Queue.into(queue)),
   );
 
-/** Show one turn of a thread and answer its result. `events` is what Codex
- *  says while it answers: the SDK's, whose agent works on this computer, or a
- *  Codex Cloud one (codexCloud.ts). */
+/** Show the turns Codex takes on a thread on `turn`. `events` is what Codex
+ *  says while it answers: the SDK's, whose agent works on this computer, or
+ *  a Codex Cloud one (codexCloud.ts). */
 export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
-  /** Its `id` is null until Codex names a new thread. */
-  thread: { readonly id: string | null },
   events: Stream.Stream<ThreadEvent, ToolError>,
-  logger: AgentTrace,
+  turn: AgentCliTurnRecord,
+  /** When the thread Codex names can be continued. Codex on this computer
+   *  can name a thread before it saves the prompt, so only a turn that
+   *  completed (or failed, as Codex reported) keeps it. A Codex Cloud
+   *  thread exists from the moment it is named. */
+  kept: 'when-named' | 'after-a-turn',
 ) {
-  const turn = yield* agentCliTurnRecord(logger);
-  // The turn Codex is in, and the last one it completed.
+  const { logger } = turn;
+  // The thread Codex named, and the turn it is in.
+  let thread: string | undefined;
   const active = yield* Ref.make<
     { readonly card: ToolCardHandle; readonly startedAt: number } | undefined
   >(undefined);
-  const completed = yield* Ref.make<AgentCliTurn | undefined>(undefined);
   const unknownItemTypes = new Set<string>();
   const closeTurn = Effect.fnUntraced(function* (
     state: 'completed' | 'failed',
@@ -519,21 +508,26 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
     );
   });
   yield* Effect.addFinalizer(() => closeTurn('failed'));
+  const keepThread = Effect.suspend(() =>
+    thread === undefined ? Effect.void : turn.named(thread),
+  );
+  /** End the turn, and the invocation, on a failure Codex reported. */
   const failed = (failure: string) =>
-    Effect.andThen(
-      closeTurn('failed', failure),
-      Effect.suspend(() =>
-        turn.finish({ failure, usage: null, thread: namedThread(thread.id) }),
-      ),
-    );
+    Effect.gen(function* () {
+      yield* closeTurn('failed', failure);
+      yield* keepThread;
+      yield* turn.finish({ failure, usage: null });
+      return true;
+    });
 
-  /** Show one event, answering the result of an event that ends the
-   *  invocation as a failure. */
+  /** Show one event; true when it ended the invocation. */
   const onEvent = Effect.fnUntraced(function* (event: ThreadEvent) {
     switch (event.type) {
       case 'thread.started':
+        thread = event.thread_id || undefined;
+        if (kept === 'when-named') yield* keepThread;
         yield* logger.openToolCard(buildCodexThreadToolLog(event));
-        return;
+        return false;
       case 'turn.started':
         if (yield* Ref.get(active))
           return yield* failed(
@@ -546,7 +540,7 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
             buildCodexTurnToolLog({ state: 'in_progress' }),
           ),
         });
-        return;
+        return false;
       case 'item.started':
       case 'item.updated':
       case 'item.completed':
@@ -554,10 +548,9 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
           event.item,
           event.type === 'item.completed',
           turn,
-          logger,
           unknownItemTypes,
         );
-        return;
+        return false;
       case 'turn.completed': {
         if (!(yield* Ref.get(active)))
           return yield* failed('Codex completed a turn it had not started.');
@@ -568,7 +561,8 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
           );
         const usage = counts.success;
         yield* closeTurn('completed');
-        const result = yield* turn.finish({
+        yield* keepThread;
+        yield* turn.finish({
           usage: {
             inputTokens: usage.input_tokens,
             outputTokens: usage.output_tokens,
@@ -577,10 +571,8 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
             reasoningTokens: usage.reasoning_output_tokens,
             cachedInputTokens: usage.cached_input_tokens,
           },
-          thread: namedThread(thread.id),
         });
-        yield* Ref.set(completed, result);
-        return;
+        return false;
       }
       case 'turn.failed':
         return yield* failed(event.error.message);
@@ -589,29 +581,13 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
     }
   });
 
-  return yield* events.pipe(
+  yield* events.pipe(
     Stream.mapEffect(onEvent),
-    Stream.filter(Predicate.isNotUndefined),
-    Stream.runHead,
-    Effect.flatMap(
-      Effect.fnUntraced(function* (failure) {
-        if (Option.isSome(failure)) return failure.value;
-        const last = yield* Ref.get(completed);
-        return last === undefined || (yield* Ref.get(active))
-          ? yield* new ToolError('Codex ended before completing its turn.')
-          : last;
-      }),
-    ),
-    // Codex can emit thread.started before it creates a transcript. If
-    // the stream breaks, only a completed turn establishes a new ID.
-    Effect.catch((error) =>
-      Effect.flatMap(Ref.get(completed), (last) =>
-        last === undefined
-          ? Effect.fail(error)
-          : Effect.succeed({ ...last, failure: error.message }),
-      ),
-    ),
+    Stream.takeUntil((ended) => ended),
+    Stream.runDrain,
   );
+  if (yield* Ref.get(active))
+    return yield* new ToolError('Codex ended before completing its turn.');
 }, Effect.scoped);
 
 // ============================================================================
@@ -625,7 +601,7 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   mcp: AgentMcp | undefined,
 ) {
   const codex = yield* openCodexClient(mcp);
-  const threadId = namedThread(input.thread_id);
+  const threadId = input.thread_id;
   // Resumed threads keep their stored workspace unless the run names its
   // own working directory.
   const workspace =
@@ -677,8 +653,12 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   return {
     modelRef: run.config.ref,
     launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.choice.note ? ` ${run.choice.note}` : ''}`,
-    turn: (logger: AgentTrace) =>
-      runStreamedTurn(thread, threadEvents(thread, input.prompt), logger),
+    turn: (record: AgentCliTurnRecord) =>
+      runStreamedTurn(
+        threadEvents(thread, input.prompt),
+        record,
+        'after-a-turn',
+      ),
   };
 });
 
@@ -726,7 +706,6 @@ export const codexCli = agentCliTool(
     threadLabel: 'Codex thread',
     idField: 'thread_id',
     store: CodexThreads,
-    resumeId: (input: CodexInput) => namedThread(input.thread_id),
     input: ({ prompt, model, thread }) => ({
       prompt,
       model,

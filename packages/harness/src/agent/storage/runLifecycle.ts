@@ -6,7 +6,6 @@ import { Clock, Effect, Result, Schema } from 'effect';
 
 import { needsWake } from '@agent/followUp/FollowUpReader';
 import { queueMessage } from '@agent/followUp/Inbox';
-import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
@@ -140,9 +139,9 @@ export interface RunEnding {
   /** The agent's guess at the person's next message, its run's
    *  `followup.suggested`. */
   readonly suggestedFollowUp?: string;
-  /** The run's report: its delivery, kept rendered as the run's
-   *  `run.report` (the envelope a recipient's model reads) and queued typed
-   *  on the input of each run it worked for, unless that run's call awaits
+  /** The run's report: its delivery, kept typed as the run's `run.report`
+   *  (rendered as the envelope a recipient's model reads only when read,
+   *  `readRunReport`) and queued typed on the input of each run it worked for, unless that run's call awaits
    *  it (it reads the report itself). Null, or absent: nothing to report
    *  (a stop). */
   readonly report?: ChildRunDelivery | null;
@@ -285,7 +284,7 @@ const endIn = Effect.fn('endIn')(function* (
           {
             type: 'run.report' as const,
             aggregateId: runId,
-            report: formatDelivery(input.report),
+            delivery: input.report,
           },
           ...replies.rows,
         ];

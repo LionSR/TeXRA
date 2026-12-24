@@ -643,7 +643,11 @@ describe('the session event table and its one publisher', () => {
         const report: SessionRowDraft = {
           type: 'run.report',
           aggregateId: runStartRow.aggregateId,
-          report: 'Checked.',
+          delivery: {
+            family: 'subagent',
+            runId: runStartRow.aggregateId,
+            response: 'Checked.',
+          },
         };
         yield* Effect.flatMap(Database, (db) =>
           db.appendAll([runStartRow, olderStart, waiting, report]),

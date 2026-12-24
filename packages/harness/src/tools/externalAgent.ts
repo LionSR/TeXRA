@@ -51,9 +51,9 @@ export interface ExternalTurn {
   readonly asked: string;
   /** The run's model string, as its configuration names it. */
   readonly model: string;
-  /** The run's last report as stored (its `run.report`), null before its
-   *  first turn ended: where the agent reads the thread it continues. */
-  readonly previous: string | null;
+  /** The run's last report (its `run.report`), null before its first turn
+   *  ended: where the agent reads the thread it continues. */
+  readonly previous: ChildRunDelivery | null;
   /** Whether the run's work runs unasked (`workAutoApproved`). */
   readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */

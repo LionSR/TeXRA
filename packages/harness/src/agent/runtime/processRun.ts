@@ -62,6 +62,7 @@ import { classifyAgentError } from '@common/errors/failureVerdict';
 import {
   exitFailure,
   type AgentConfig,
+  type ChildRunDelivery,
   type CommitOrdinal,
   asToolError,
   ToolError,
@@ -282,7 +283,7 @@ type ExternalEntry = {
         'grants' | 'description' | 'maxCostUsd'
       >;
     }
-  | { readonly kind: 'resume'; readonly previous: string | null }
+  | { readonly kind: 'resume'; readonly previous: ChildRunDelivery | null }
 );
 
 /**

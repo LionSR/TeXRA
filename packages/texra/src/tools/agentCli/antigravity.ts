@@ -50,7 +50,6 @@ import {
   optionalInput,
   ToolError,
   type AgentQuota,
-  type AgentTrace,
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
@@ -66,11 +65,10 @@ import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliTool,
-  agentCliTurnRecord,
+  type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  namedThread,
+  threadIdInput,
   type AgentCliAccess,
-  type AgentCliTurn,
 } from './agentCliShared';
 import { runAgy } from './cliAccounts';
 import type { AgentMcp } from './agentMcp';
@@ -88,8 +86,7 @@ const AntigravityInputSchema = Schema.Struct({
     Schema.String,
     "One of the Antigravity CLI's own model ids, which carry the thinking level (e.g. 'gemini-4-neon-high'). An id the signed-in plan does not serve is refused with the ids it does. Defaults to the model the CLI is set to.",
   ),
-  session_id: optionalInput(
-    Schema.String,
+  session_id: threadIdInput(
     'Continue an existing Antigravity session with a follow-up instruction, as its next turn. A session whose turn is still running refuses another until that turn is delivered.',
   ),
 });
@@ -288,11 +285,10 @@ interface AntigravityLaunch {
  *  the child's trace. */
 function runTurn(
   launch: AntigravityLaunch,
-  logger: AgentTrace,
-): Effect.Effect<AgentCliTurn, ToolError, ChildProcessSpawner> {
+  turn: AgentCliTurnRecord,
+): Effect.Effect<void, ToolError, ChildProcessSpawner> {
+  const { logger } = turn;
   return Effect.gen(function* () {
-    const turn = yield* agentCliTurnRecord(logger);
-
     // Text arrives in chunks under a message id; a message is logged whole
     // when the next one, a tool call or the turn's end follows it.
     let open:
@@ -525,9 +521,10 @@ function runTurn(
     );
     yield* closeMessage;
 
+    yield* turn.named(sessionId);
     // The CLI counts cache reads beside the input; the usage record counts
     // them inside it.
-    return yield* turn.finish({
+    yield* turn.finish({
       usage: usage
         ? {
             inputTokens: usage.inputTokens + (usage.cachedReadTokens ?? 0),
@@ -536,7 +533,6 @@ function runTurn(
             cachedInputTokens: usage.cachedReadTokens,
           }
         : null,
-      thread: sessionId,
       lines: [
         ...(stopReason === 'end_turn'
           ? []
@@ -645,7 +641,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
     binary,
     cwd: workspace.workingDirectory,
     additionalDirectories: workspace.additionalDirectories ?? [],
-    sessionId: namedThread(input.session_id),
+    sessionId: input.session_id,
     model,
     prompt: input.prompt,
     autoApproved,
@@ -657,8 +653,8 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
         ? ANTIGRAVITY_DEFAULT_MODEL
         : antigravityModelRef(model),
     launchedLine: `Antigravity agent launched (model: ${model ?? "the CLI's current model"}, permission: ${autoApproved ? 'every request granted' : 'file edits only'}).`,
-    turn: (logger: AgentTrace) =>
-      runTurn(launch, logger).pipe(
+    turn: (record: AgentCliTurnRecord) =>
+      runTurn(launch, record).pipe(
         Effect.provideService(ChildProcessSpawner, spawner),
       ),
   };
@@ -803,7 +799,6 @@ export const antigravityCli = agentCliTool(
     threadLabel: 'Antigravity session',
     idField: 'session_id',
     store: AntigravitySessions,
-    resumeId: (input: AntigravityInput) => namedThread(input.session_id),
     // A task's model is the CLI's own id, with or without the launch
     // reference's prefix. Any other name reaches the CLI, which refuses one
     // it lacks.

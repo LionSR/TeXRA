@@ -1,8 +1,9 @@
 /**
  * What a run's end tells the runs it worked for (a child's parent, and any
  * run whose message it took): its delivery, built once at the run's
- * terminal (`endRun`) from the run's report, kept rendered as the run's
- * `run.report` and queued typed on each recipient's input by the end
+ * terminal (`endRun`) from the run's report, kept typed as the run's
+ * `run.report` (rendered when read, `readRunReport`) and queued typed on
+ * each recipient's input by the end
  * transaction (`endIn`). A subagent, or a root another run asked, delivers
  * its reply or its failure; a background script its calls' summary, its
  * failure, or, stopped by a person, a notice naming the run to resume; a

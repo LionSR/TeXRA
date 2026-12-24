@@ -50,7 +50,6 @@ import {
   optionalInput,
   Settings,
   ToolError,
-  type AgentTrace,
   type CurrentValues,
   type ToolEnv,
   type ValueFamily,
@@ -72,11 +71,10 @@ import { buildClaudeAgentEnv } from './claudeAgentConfig';
 import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
-  agentCliTurnRecord,
   type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
+  threadIdInput,
   type AgentCliAccess,
-  type AgentCliTurn,
 } from './agentCliShared';
 import {
   AgentCliEffortSchema,
@@ -184,8 +182,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
     AgentCliEffortSchema,
     "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
   ),
-  session_id: optionalInput(
-    Schema.NonEmptyString,
+  session_id: threadIdInput(
     'Continue an existing Claude Code session with a follow-up instruction, as its next turn. A session whose turn is still running refuses another until that turn is delivered.',
   ),
   fork_session: optionalInput(
@@ -194,7 +191,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
   ),
 }).check(
   Schema.makeFilter((input) =>
-    input.fork_session !== true || input.session_id != null
+    input.fork_session !== true || input.session_id !== undefined
       ? undefined
       : { path: ['fork_session'], issue: 'fork_session requires session_id' },
   ),
@@ -571,14 +568,14 @@ const accountQuota = Effect.gen(function* () {
 
 const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   prompt: string;
-  logger: AgentTrace;
+  turn: AgentCliTurnRecord;
   options: ClaudeTurnOptions;
   /** Where each session's spend so far is kept. */
   values: CurrentValues;
   limits: ClaudeAccountLimits['Service'];
-}): Effect.fn.Return<AgentCliTurn, ToolError, Scope.Scope> {
-  const { logger, prompt, options, values, limits } = params;
-  const turn = yield* agentCliTurnRecord(logger);
+}): Effect.fn.Return<void, ToolError, Scope.Scope> {
+  const { turn, prompt, options, values, limits } = params;
+  const { logger } = turn;
 
   const { query } = yield* Effect.tryPromise({
     try: () => import('@anthropic-ai/claude-agent-sdk'),
@@ -600,7 +597,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
 
   // A single prompt has one result. The SDK can still yield notifications
   // or throw on process exit after reporting the session and its charges.
-  let result: AgentCliTurn | undefined;
+  let reported = false;
   let account: AccountInfo | undefined;
   let route: UsageRoute | undefined;
 
@@ -610,7 +607,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   ) {
     switch (raw.type) {
       case 'assistant':
-        yield* handleAssistantBlocks(raw.message.content, logger, turn);
+        yield* handleAssistantBlocks(raw.message.content, turn);
         break;
       case 'user':
         if (Array.isArray(raw.message.content)) {
@@ -631,12 +628,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         break;
       }
       case 'prompt_suggestion':
-        // It follows the result it guesses from; a failed turn offers none.
-        if (result !== undefined && result.failure === undefined)
-          result = {
-            ...result,
-            suggestedFollowUp: readSuggestion(raw.suggestion),
-          };
+        // It follows the result it guesses from.
+        yield* turn.suggest(readSuggestion(raw.suggestion));
         break;
       case 'system':
         switch (raw.subtype) {
@@ -663,10 +656,11 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   });
 
   const record = Effect.fnUntraced(function* (raw: SDKResultMessage) {
-    if (result !== undefined)
+    if (reported)
       return yield* new ToolError(
         'Claude Code returned more than one result for a single prompt.',
       );
+    reported = true;
     const models = yield* decodeModelUsage(raw.modelUsage).pipe(
       Effect.mapError(
         (cause) =>
@@ -721,6 +715,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     const startupFailed =
       raw.subtype === 'error_during_execution' &&
       raw.startup_failure_reason !== undefined;
+    // The session the turn's spend is kept under.
     let thread: string | undefined;
     if (!startupFailed) {
       if (
@@ -728,6 +723,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         !(options.forkSession && raw.session_id === options.resume)
       ) {
         thread = raw.session_id;
+        yield* turn.named(thread);
       } else {
         errors.push(
           options.forkSession
@@ -739,13 +735,8 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         if (!options.forkSession) thread = options.resume;
       }
     }
-    result = yield* turn.finish({
+    yield* turn.finish({
       usage,
-      thread,
-      lines:
-        usage !== null && usage.cost > 0
-          ? [`<cost-usd>${usage.cost.toFixed(4)}</cost-usd>`]
-          : undefined,
       failure: errors.length ? errors.join('\n') : undefined,
     });
     if (spend !== null && thread !== undefined) {
@@ -767,7 +758,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     }
   }, Effect.uninterruptible);
 
-  const stream = yield* Effect.acquireUseRelease(
+  yield* Effect.acquireUseRelease(
     Effect.try({ try: () => query({ prompt, options }), catch: asToolError }),
     (running) =>
       Effect.gen(function* () {
@@ -789,25 +780,11 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     // servers. On normal completion let it finish writing its session.
     (running, exit) =>
       Exit.isFailure(exit) ? Effect.sync(() => running.close()) : Effect.void,
-  ).pipe(Effect.result);
-  if (Result.isFailure(stream)) {
-    if (result === undefined) return yield* stream.failure;
-    // The SDK also throws for an error result. Report that error once.
-    const { message } = stream.failure;
-    if (result.failure === undefined) return { ...result, failure: message };
-    if (!message.includes(result.failure))
-      yield* logger.warn(
-        `Claude Code also failed while closing the stream: ${message}`,
-      );
-  }
-  if (result === undefined)
-    return yield* new ToolError('Claude Code ended before reporting a result.');
-  return result;
+  );
 }, Effect.scoped);
 
 const handleAssistantBlocks = Effect.fnUntraced(function* (
   blocks: SDKAssistantMessage['message']['content'],
-  logger: AgentTrace,
   turn: AgentCliTurnRecord,
 ) {
   for (const block of blocks) {
@@ -826,7 +803,7 @@ const handleAssistantBlocks = Effect.fnUntraced(function* (
           block.name,
           block.input,
         );
-        if (violation !== undefined) yield* logger.warn(violation);
+        if (violation !== undefined) yield* turn.logger.warn(violation);
         yield* turn.show(block.id, log);
         break;
       }
@@ -948,10 +925,10 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   return {
     modelRef: claudeRun.config.ref,
     launchedLine: `Claude Code agent launched (model: ${claudeRun.config.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.choice.note ? ` ${claudeRun.choice.note}` : ''}`,
-    turn: (logger: AgentTrace) =>
+    turn: (turn: AgentCliTurnRecord) =>
       runStreamedTurn({
         prompt: input.prompt,
-        logger,
+        turn,
         options,
         values,
         limits,
@@ -974,9 +951,7 @@ export const claudeCodeCli = agentCliTool(
     threadLabel: 'Claude Code session',
     idField: 'session_id',
     store: ClaudeAgentSessions,
-    // A fork only reads its source session: it claims nothing.
-    resumeId: (input: ClaudeAgentInput) =>
-      input.fork_session === true ? undefined : (input.session_id ?? undefined),
+    forks: (input: ClaudeAgentInput) => input.fork_session === true,
     input: ({ prompt, model, thread }) => ({
       prompt,
       model,

@@ -8,7 +8,7 @@ import { Cause, Clock, Effect, Schema, type Scope } from 'effect';
 // Local imports
 import { needsWake } from '@agent/followUp/FollowUpReader';
 import { continuationOf } from '@agent/storage/continuation';
-import { readAgentConfig, readRunReport } from '@agent/storage/runOwnership';
+import { readAgentConfig, readRunDelivery } from '@agent/storage/runOwnership';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   type CommitOrdinal,
@@ -247,7 +247,7 @@ const openResume = Effect.fn('resumeRun.open')(function* (
       kind: 'resume',
       agent: stored.identity.tool,
       config,
-      previous: yield* readRunReport(facts),
+      previous: yield* readRunDelivery(facts),
     });
   }
   // Its parent, less one the store no longer lists: the run's edge for

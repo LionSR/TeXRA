@@ -443,8 +443,9 @@ The `model.message` arms:
 
 ### 3.2 Run records (private to the runtime)
 
-`run.report` holds the run's report text (a child's delivery, written with its
-`run.end`, which also carries how a process run's command exited)
+`run.report` holds the run's report, typed (a child's delivery, written with
+its `run.end`, which also carries how a process run's command exited, and
+rendered as its envelope when read)
 (`shared/schemas/sessionEvent.ts#RunRecordEventDraftSchema`). No row closes a
 run's input: a message is refused by what the run's rows already say, a
 deletion (`run.removed`), a user's stop (`agent/followUp/Inbox.ts#queueMessage`),

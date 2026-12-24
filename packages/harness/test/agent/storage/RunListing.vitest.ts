@@ -34,7 +34,15 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* seedRows(Context.get(session, SessionLog))([
             runStart(broken),
             { type: 'run.config', aggregateId: broken, config },
-            { type: 'run.report', aggregateId: broken, report: 'Checked.' },
+            {
+              type: 'run.report',
+              aggregateId: broken,
+              delivery: {
+                family: 'subagent',
+                runId: broken,
+                response: 'Checked.',
+              },
+            },
             runStart(healthy),
             { type: 'run.config', aggregateId: healthy, config },
           ]);

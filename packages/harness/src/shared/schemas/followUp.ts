@@ -54,7 +54,7 @@ export type FollowUpSender = typeof FollowUpSenderSchema.Type;
  * `<family>-error` for one that carries `message`. Every surface shows the
  * same facts summarized (`followUpDisplay`), never the XML.
  */
-const ChildRunDeliverySchema = Schema.Struct({
+export const ChildRunDeliverySchema = Schema.Struct({
   /** The envelope's family (`subagent`, a plugin's `codex`). */
   family: Schema.String.check(
     Schema.isPattern(new RegExp(`^${DELIVERY_FAMILY_PATTERN}$`)),
