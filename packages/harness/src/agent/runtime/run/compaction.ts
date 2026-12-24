@@ -14,7 +14,7 @@
  * a compaction activity. The fork seed (`forkRun.ts`) is the one other
  * writer of a `context.edit`, as a run's first row.
  */
-import { Effect, Exit, Ref, ScopedRef } from 'effect';
+import { Effect, Exit, ScopedRef } from 'effect';
 import { hostedDeadline } from '@texra-ai/llm';
 
 import { startCompactionActivity } from '@agent/trace/traceLogs';
@@ -190,19 +190,13 @@ const completed = (
   });
 };
 
-/** A threshold summary that came to nothing: the view's size then, and the
- *  model that was asked. */
-export interface Unsummarized {
-  readonly tokens: number;
-  readonly modelId: RunState['modelId'];
-}
-
 /**
  * Summarize the part of the history `rangeOf` names on the run's binding
  * now in force, the one its summary call goes out on, and land the summary
  * on `cell`, on the caller's fiber: messages `[from, to)` are replaced by it, and a provider-side
- * continuation over the old history is dropped with them. The state is unchanged when that part is too
- * short to summarize or the summary failed, each logged and shown as the
+ * continuation over the old history is dropped with them. Answers the state
+ * after it, unchanged when that part is too short to summarize, or null when
+ * a summary was tried and came to nothing. That is logged and shown as the
  * compaction's activity, never silent and never a stop.
  */
 const compact = Effect.fn('compaction.compact')(function* (
@@ -211,8 +205,6 @@ const compact = Effect.fn('compaction.compact')(function* (
   offered: SummaryPrefix | null,
   /** The tokens a threshold summary leaves as written. */
   tail: number = 0,
-  /** Takes the attempt when a summary was tried and came to nothing. */
-  unsummarized?: Ref.Ref<Unsummarized | null>,
 ) {
   const { runId, logger, model } = yield* AgentRun;
   const bound = yield* ScopedRef.get(model);
@@ -227,7 +219,7 @@ const compact = Effect.fn('compaction.compact')(function* (
       yield* Effect.logDebug(
         'Conversation too short for compaction, skipping',
       ).pipe(withLogChannel(CHANNEL));
-    return yield* cell.current; // nothing landed
+    return state;
   }
   const contextWindow = bound.config.contextWindow;
   const tokensBefore = contextTokens(state);
@@ -247,11 +239,6 @@ const compact = Effect.fn('compaction.compact')(function* (
     withLogChannel(CHANNEL),
   );
   const finish = yield* startCompactionActivity(logger);
-  if (unsummarized)
-    yield* Ref.set(unsummarized, {
-      tokens: tokensBefore,
-      modelId: state.modelId,
-    });
   // A threshold summary leaves out the tail. A manual one sends the whole
   // view, so reserve room for its two extra messages (conservatively one
   // token per character). When they would fill the window, use the same
@@ -304,7 +291,7 @@ const compact = Effect.fn('compaction.compact')(function* (
       `Compaction skipped (${reason}), keeping original messages`,
     );
     yield* finish({ state: 'skipped' });
-    return yield* cell.current;
+    return null;
   });
   if (budget?.kind === 'overflow')
     return yield* skip(
@@ -327,7 +314,7 @@ const compact = Effect.fn('compaction.compact')(function* (
       `Compaction failed, continuing with original messages: ${toErrorMessage(summarized.cause)}`,
       { data: summarized.cause },
     );
-    return yield* cell.current;
+    return null;
   }
   // No row carries the spend of a summary that is not used: say so.
   const unusable = (reason: string) =>
@@ -370,7 +357,6 @@ const compact = Effect.fn('compaction.compact')(function* (
   ]);
   // No count measures the edited view yet: what remains is its estimate,
   // the figure the context gauge then shows.
-  if (unsummarized) yield* Ref.set(unsummarized, null);
   yield* completed(
     finish,
     tokensBefore,
@@ -430,48 +416,55 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
 );
 
 /**
- * The compaction a request boundary may need, no attempt open: one a
- * `/compact` asked for (`asked`), else one when the history has reached
- * the threshold share of the run's window (none with the threshold off or
- * the window unknown; the setting is read at each check). The request waits
- * for the summary and goes out over the state this answers.
+ * The compaction a request boundary may need, for one activation of a run,
+ * no attempt open: one a `/compact` asked for (`asked`), else one when the
+ * history has reached the threshold share of the run's window (none with the
+ * threshold off or the window unknown; the setting is read at each check).
+ * The request waits for the summary and goes out over the state this answers.
  */
-export const compactAtBoundary = Effect.fn('compaction.atBoundary')(function* (
-  cell: RunCell,
-  asked: boolean,
-  prefix: SummaryPrefix,
-  /** The threshold summary that last came to nothing. That model's next
-   *  waits until the view has grown by a tenth, or has shrunk. */
-  unsummarized: Ref.Ref<Unsummarized | null>,
-) {
-  if (asked) return yield* compact(cell, 'user', prefix);
-  const state = yield* cell.current;
-  const percent = Settings.get(
-    (yield* SessionRoots).config,
-    MODEL_COMPACTION_THRESHOLD_SETTING,
-  );
-  const { contextWindow } = (yield* ScopedRef.get((yield* AgentRun).model))
-    .config;
-  const threshold =
-    contextWindow > 0 ? Math.floor((percent / 100) * contextWindow) : 0;
-  const tokens = contextTokens(state);
-  const last = yield* Ref.get(unsummarized);
-  if (
-    threshold === 0 ||
-    tokens <= threshold ||
-    (last !== null &&
-      last.modelId === state.modelId &&
-      tokens >= last.tokens &&
-      tokens < 1.1 * last.tokens)
-  )
-    return state;
-  return yield* compact(
-    cell,
-    'context-limit',
-    prefix,
-    TAIL_SHARE * threshold,
-    unsummarized,
-  );
+export const boundaryCompaction = Effect.sync(() => {
+  // The threshold summary that last came to nothing: the view's size then,
+  // and the model that was asked. That model's next waits until the view has
+  // grown by a tenth, or has shrunk.
+  let unsummarized: {
+    readonly tokens: number;
+    readonly modelId: RunState['modelId'];
+  } | null = null;
+  return Effect.fn('compaction.atBoundary')(function* (
+    cell: RunCell,
+    asked: boolean,
+    prefix: SummaryPrefix,
+  ) {
+    const state = yield* cell.current;
+    if (asked) return (yield* compact(cell, 'user', prefix)) ?? state;
+    const percent = Settings.get(
+      (yield* SessionRoots).config,
+      MODEL_COMPACTION_THRESHOLD_SETTING,
+    );
+    const { contextWindow } = (yield* ScopedRef.get((yield* AgentRun).model))
+      .config;
+    const threshold =
+      contextWindow > 0 ? Math.floor((percent / 100) * contextWindow) : 0;
+    const tokens = contextTokens(state);
+    if (
+      threshold === 0 ||
+      tokens <= threshold ||
+      (unsummarized !== null &&
+        unsummarized.modelId === state.modelId &&
+        tokens >= unsummarized.tokens &&
+        tokens < 1.1 * unsummarized.tokens)
+    )
+      return state;
+    const compacted = yield* compact(
+      cell,
+      'context-limit',
+      prefix,
+      TAIL_SHARE * threshold,
+    );
+    unsummarized =
+      compacted === null ? { tokens, modelId: state.modelId } : null;
+    return compacted ?? state;
+  });
 });
 
 /**
@@ -490,6 +483,6 @@ export const compactAfterOverflow = Effect.fn('compaction.afterOverflow')(
       return null;
     const compacted = yield* compact(cell, 'overflow', null);
     // Its edit is what marks the turn compacted: none landed without it.
-    return compacted.overflowCompacted ? compacted : null;
+    return compacted?.overflowCompacted ? compacted : null;
   },
 );

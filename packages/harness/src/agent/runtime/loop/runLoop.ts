@@ -26,7 +26,7 @@
 
 import * as path from 'node:path';
 
-import { Clock, Effect, Exit, Ref, type Schema, ScopedRef } from 'effect';
+import { Clock, Effect, Exit, type Schema, ScopedRef } from 'effect';
 
 import { buildOpeningSystemPrompt } from '@agent/prompt/PromptBuilder';
 import { getDisplayedInstruction } from '@agent/runtime/sessionDescription';
@@ -68,9 +68,8 @@ import { formatResultCount } from '@utils/text/stringUtils';
 import { AgentRun } from '../run/AgentRun';
 import {
   agentEditsAtBoundary,
+  boundaryCompaction,
   compactAfterOverflow,
-  compactAtBoundary,
-  type Unsummarized,
 } from '../run/compaction';
 import { followUpSuggestions } from '../run/followUpSuggestions';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
@@ -411,8 +410,9 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const run = yield* AgentRun;
   const invoker = yield* ModelInvoker;
   const { runId } = run;
-  const isChild = () => run.entry.start.parent !== null;
+  const isChild = run.entry.start.parent !== null;
   const suggestions = yield* followUpSuggestions;
+  const compactAtBoundary = yield* boundaryCompaction;
 
   // ---------------------------------------------------------------- state
   const { cell, followUps } = opened;
@@ -434,7 +434,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   });
 
   // ------------------------------------------------------------ the turn
-  const unsummarized = yield* Ref.make<Unsummarized | null>(null);
   const runTurn = Effect.fn('toolUse.turn')(function* (
     cell: RunCell,
   ): Effect.fn.Return<TurnExit, LoopError, TurnServices | ModelInvoker> {
@@ -497,7 +496,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           cell,
           yield* followUps.reader.takeCompact,
           { system: step.system, tools: step.tools.sent },
-          unsummarized,
         );
         // An edit dropped the context updates: a new step renders them.
         if (state.offeredContext === null) {
@@ -559,7 +557,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         // its loop has already delivered the turn offered at the boundary.
         const input = yield* followUps.reader.read;
         const queued = input.pending;
-        if (isChild() && state.failed !== null && !queued)
+        if (isChild && state.failed !== null && !queued)
           return { state, outcome: RUN_OUTCOME.FAILED };
         const failed = state.failed ?? undefined;
         const dropped =
@@ -577,7 +575,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
           ]);
         // A root's wait opens a step, recorded like a request's; a
         // child's idle is its parent's.
-        const step = isChild() ? null : yield* stepFor(run, state, true);
+        const step = isChild ? null : yield* stepFor(run, state, true);
         if (step !== null && step.rows.length > 0)
           state = yield* cell.append(step.rows);
         // A one-shot run ends when it waits, unless a message queued for it
@@ -666,7 +664,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       const next =
         block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
       const pin =
-        next !== null && !isChild() ? yield* stepFor(run, state, true) : null;
+        next !== null && !isChild ? yield* stepFor(run, state, true) : null;
       state =
         next === null
           ? yield* cell.append(ending)
