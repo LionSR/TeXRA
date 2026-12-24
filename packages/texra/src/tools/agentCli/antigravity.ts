@@ -50,7 +50,6 @@ import {
   optionalInput,
   ToolError,
   type AgentQuota,
-  type AgentTrace,
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 import {
@@ -66,11 +65,10 @@ import type { AgentModelOption } from '@texra/shared/pickerOptions';
 import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliTool,
-  agentCliTurnRecord,
+  type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
   namedThread,
   type AgentCliAccess,
-  type AgentCliTurn,
 } from './agentCliShared';
 import { runAgy } from './cliAccounts';
 import type { AgentMcp } from './agentMcp';
@@ -288,11 +286,10 @@ interface AntigravityLaunch {
  *  the child's trace. */
 function runTurn(
   launch: AntigravityLaunch,
-  logger: AgentTrace,
-): Effect.Effect<AgentCliTurn, ToolError, ChildProcessSpawner> {
+  turn: AgentCliTurnRecord,
+): Effect.Effect<void, ToolError, ChildProcessSpawner> {
+  const { logger } = turn;
   return Effect.gen(function* () {
-    const turn = yield* agentCliTurnRecord(logger);
-
     // Text arrives in chunks under a message id; a message is logged whole
     // when the next one, a tool call or the turn's end follows it.
     let open:
@@ -525,9 +522,10 @@ function runTurn(
     );
     yield* closeMessage;
 
+    yield* turn.named(sessionId);
     // The CLI counts cache reads beside the input; the usage record counts
     // them inside it.
-    return yield* turn.finish({
+    yield* turn.finish({
       usage: usage
         ? {
             inputTokens: usage.inputTokens + (usage.cachedReadTokens ?? 0),
@@ -536,7 +534,6 @@ function runTurn(
             cachedInputTokens: usage.cachedReadTokens,
           }
         : null,
-      thread: sessionId,
       lines: [
         ...(stopReason === 'end_turn'
           ? []
@@ -657,8 +654,8 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
         ? ANTIGRAVITY_DEFAULT_MODEL
         : antigravityModelRef(model),
     launchedLine: `Antigravity agent launched (model: ${model ?? "the CLI's current model"}, permission: ${autoApproved ? 'every request granted' : 'file edits only'}).`,
-    turn: (logger: AgentTrace) =>
-      runTurn(launch, logger).pipe(
+    turn: (record: AgentCliTurnRecord) =>
+      runTurn(launch, record).pipe(
         Effect.provideService(ChildProcessSpawner, spawner),
       ),
   };

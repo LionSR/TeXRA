@@ -57,18 +57,35 @@ import type { AgentMcp } from './agentMcp';
 /** How much of its prompt a delivery echoes. */
 const DELIVERY_PROMPT_MAX = 200;
 
+/** A turn the CLI finished, failed or not. */
+interface FinishedTurn {
+  /** What the agent said since the turn before it. */
+  readonly response: string;
+  /** Body lines the delivery carries, failed or not (Claude's cost). */
+  readonly lines?: readonly string[];
+  /** Set when the provider reported the turn failed without throwing. */
+  readonly failure?: string;
+}
+
 /**
- * The trace of one agent CLI invocation, for the caller's scope. A CLI can
- * take several turns to answer a single prompt. Each turn has its own cards
- * and text. The parent gets the last turn's response and the sum of the
- * reported usage.
+ * The record of one agent CLI invocation, which its adapter reports to as
+ * the CLI streams. A CLI can take several turns to answer a single prompt.
+ * Each turn has its own cards and text, and is charged as it finishes. The
+ * parent gets the last turn's response and the sum of the charges, on the
+ * thread the CLI last named, or else the one the invocation continues
+ * (`continued`, none for a fork). {@link childTurn} decides from it how
+ * the invocation ended.
  */
-export const agentCliTurnRecord = Effect.fnUntraced(function* (
+const agentCliTurnRecord = Effect.fnUntraced(function* (
   logger: AgentTrace,
+  continued: string | undefined,
 ) {
   const cards = yield* Ref.make<ReadonlyMap<string, ToolCardHandle>>(new Map());
   const responses = yield* Ref.make<readonly string[]>([]);
   const spent = yield* Ref.make<TokenUsageStats | null>(null);
+  const last = yield* Ref.make<FinishedTurn | undefined>(undefined);
+  const thread = yield* Ref.make({ id: continued, named: false });
+  const suggestion = yield* Ref.make<string | undefined>(undefined);
   /** Fail what a turn, or the invocation, left open. */
   const closeCards = Effect.flatMap(
     Ref.getAndSet(cards, new Map()),
@@ -77,8 +94,18 @@ export const agentCliTurnRecord = Effect.fnUntraced(function* (
   yield* Effect.addFinalizer(() => closeCards);
   const respond = (text: string) =>
     Ref.update(responses, (earlier) => [...earlier, text]);
+  const reported = Effect.gen(function* () {
+    return {
+      turn: yield* Ref.get(last),
+      thread: yield* Ref.get(thread),
+      usage: yield* Ref.get(spent),
+      suggestedFollowUp: yield* Ref.get(suggestion),
+    };
+  });
 
-  return {
+  const record = {
+    /** The child's trace, for what the adapter logs beside its turns. */
+    logger,
     /** Show `log` on the card of `id`, opening it on the first log. A log
      *  with a final status closes the card. */
     show: Effect.fnUntraced(function* (id: string, log: ToolUseLog) {
@@ -117,12 +144,20 @@ export const agentCliTurnRecord = Effect.fnUntraced(function* (
           ? Effect.void
           : respond(text),
       ),
-    /** Record each charge when the CLI reports it. A later turn can fail or
-     *  be stopped before the invocation returns a result. */
+    /** The thread a later call continues from now on, whatever becomes of
+     *  the rest of the invocation: name it once the CLI has kept it. */
+    named: (id: string) => Ref.set(thread, { id, named: true }),
+    /** The agent's guess at the person's next message, when it made one. */
+    suggest: (text: string | undefined) => Ref.set(suggestion, text),
+    /** End a turn: close its cards and record its charge now, as a later
+     *  turn can fail or be stopped before the invocation returns. */
     finish: Effect.fnUntraced(function* ({
       usage,
       ...turn
-    }: Omit<AgentCliTurn, 'response'>): Effect.fn.Return<AgentCliTurn> {
+    }: Omit<FinishedTurn, 'response'> & {
+      /** The turn's own charge, null when the provider reported none. */
+      readonly usage: TokenUsageStats | null;
+    }) {
       yield* closeCards;
       if (usage !== null) {
         yield* logger.emit({ type: 'usage', usage });
@@ -130,18 +165,17 @@ export const agentCliTurnRecord = Effect.fnUntraced(function* (
           before === null ? usage : sumUsageStats([before, usage]),
         );
       }
-      return {
-        ...turn,
-        response: (yield* Ref.getAndSet(responses, [])).join('\n\n'),
-        usage: yield* Ref.get(spent),
-      };
+      const response = (yield* Ref.getAndSet(responses, [])).join('\n\n');
+      yield* Ref.set(last, { ...turn, response });
     }),
   };
+
+  return { record, reported };
 });
 
 export type AgentCliTurnRecord = Effect.Success<
   ReturnType<typeof agentCliTurnRecord>
->;
+>['record'];
 
 interface AgentWorkspaceOptions {
   workingDirectory?: string;
@@ -176,32 +210,16 @@ export const namedThread = (
   id: string | null | undefined,
 ): string | undefined => (id === '' ? undefined : (id ?? undefined));
 
-/** The result of one agent CLI invocation. */
-export interface AgentCliTurn {
-  readonly response: string;
-  /** Sum of the reported charges, null when the provider reported none. */
-  readonly usage: TokenUsageStats | null;
-  /** The thread a later call continues, when the provider named one. */
-  readonly thread?: string;
-  /** Body lines the delivery carries, failed or not (Claude's cost). */
-  readonly lines?: readonly string[];
-  /** Set when the provider reported the turn failed without throwing. */
-  readonly failure?: string;
-  /** The agent's guess at the message the person sends next, when the
-   *  launch asked for one and the agent made it. */
-  readonly suggestedFollowUp?: string;
-}
-
 /** A launch the provider prepared from the call's input. */
 interface AgentCliLaunch {
   /** The model reference the child run is labeled with. */
   readonly modelRef: string;
   /** The receipt's first line: what launched, and how. */
   readonly launchedLine: string;
-  /** The turn, on the trace of the run the launch registered. A stop
-   *  interrupts it: the provider hands its SDK a signal that interruption
-   *  aborts. */
-  readonly turn: (logger: AgentTrace) => Effect.Effect<AgentCliTurn, ToolError>;
+  /** The invocation, reporting its turns on the record of the run the
+   *  launch registered. A stop interrupts it: the provider hands its SDK a
+   *  signal that interruption aborts. */
+  readonly turn: (record: AgentCliTurnRecord) => Effect.Effect<void, ToolError>;
 }
 
 /** The run’s approval policy and the tools offered to its own agent. */
@@ -306,43 +324,45 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       return childTurn<R | S>({
         family,
         attribute,
+        label: provider.label,
         prompt: asked,
         runId,
         logger,
-        resumeId: thread,
+        thread,
         claim: undefined,
-        turn: Effect.gen(function* () {
-          // The MCP server and its protocol schemas load with the first turn.
-          const { openAgentMcp } = yield* Effect.promise(
-            () => import('./agentMcp.js'),
-          );
-          const launch = yield* provider.prepare(
-            provider.input({ prompt, model, thread }),
-            env,
-            {
-              autoApproved,
-              answersPerson: true,
-              mcp: yield* openAgentMcp(tools),
-            },
-          );
-          if (thread === undefined) return yield* launch.turn(logger);
-          // The thread is this task's own, so only a tool call that named
-          // it holds the claim.
-          const claimThread = yield* provider.store;
-          return yield* Effect.acquireUseRelease(
-            claimThread(thread),
-            (claim) =>
-              claim === undefined
-                ? Effect.fail(
-                    new ToolError(
-                      `${provider.threadLabel} '${thread}' is still processing a turn another run sent it.`,
-                    ),
-                  )
-                : launch.turn(logger),
-            (claim, exit) =>
-              claim === undefined ? Effect.void : Scope.close(claim, exit),
-          );
-        }).pipe(Effect.scoped),
+        turn: (record) =>
+          Effect.gen(function* () {
+            // The MCP server and its protocol schemas load with the first turn.
+            const { openAgentMcp } = yield* Effect.promise(
+              () => import('./agentMcp.js'),
+            );
+            const launch = yield* provider.prepare(
+              provider.input({ prompt, model, thread }),
+              env,
+              {
+                autoApproved,
+                answersPerson: true,
+                mcp: yield* openAgentMcp(tools),
+              },
+            );
+            if (thread === undefined) return yield* launch.turn(record);
+            // The thread is this task's own, so only a tool call that named
+            // it holds the claim.
+            const claimThread = yield* provider.store;
+            return yield* Effect.acquireUseRelease(
+              claimThread(thread),
+              (claim) =>
+                claim === undefined
+                  ? Effect.fail(
+                      new ToolError(
+                        `${provider.threadLabel} '${thread}' is still processing a turn another run sent it.`,
+                      ),
+                    )
+                  : launch.turn(record),
+              (claim, exit) =>
+                claim === undefined ? Effect.void : Scope.close(claim, exit),
+            );
+          }).pipe(Effect.scoped),
       });
     },
   };
@@ -487,13 +507,15 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
           prompt: input.prompt,
           runId,
           logger,
-          turn: Effect.andThen(
-            logger.info(input.prompt, {
-              messageType: MESSAGE_TYPES.USER_MESSAGE,
-            }),
-            launch.turn(logger),
-          ),
-          resumeId: claim?.thread,
+          label: provider.label,
+          turn: (record) =>
+            Effect.andThen(
+              logger.info(input.prompt, {
+                messageType: MESSAGE_TYPES.USER_MESSAGE,
+              }),
+              launch.turn(record),
+            ),
+          thread: claim?.thread,
           claim: claim?.scope,
         }),
     }).pipe(
@@ -524,12 +546,17 @@ function childTurn<R = never>(params: {
   family: string;
   /** The attribute that names the thread the turn ran on. */
   attribute: string;
+  /** What the CLI is called in a failure. */
+  label: string;
   prompt: string;
   runId: RunId;
   logger: AgentTrace;
-  turn: Effect.Effect<AgentCliTurn, ToolError, R | PlatformServices>;
-  /** A failed launch can retry the requested thread. A fork has none. */
-  resumeId: string | undefined;
+  turn: (
+    record: AgentCliTurnRecord,
+  ) => Effect.Effect<void, ToolError, R | PlatformServices>;
+  /** The thread the invocation continues, which a failure names until the
+   *  CLI names one. A fork continues none. */
+  thread: string | undefined;
   /** A tool transfers its claim to the child. A direct task claims inside its turn. */
   claim: Scope.Closeable | undefined;
 }): ProcessTurn<R> {
@@ -550,29 +577,65 @@ function childTurn<R = never>(params: {
   });
   const run = Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
-    const turn = yield* params.turn;
+    const { record, reported } = yield* agentCliTurnRecord(
+      logger,
+      params.thread,
+    );
+    // How the invocation ended, the same for every CLI: one that ends
+    // without finishing a turn failed; one that fails after a finished turn
+    // or a named thread delivers that turn and thread with the failure, so
+    // neither its charge nor its thread is lost; one that fails before
+    // either fails the run.
+    const ended = yield* params.turn(record).pipe(
+      Effect.andThen(reported),
+      Effect.flatMap(({ turn }) =>
+        turn === undefined
+          ? Effect.fail(
+              new ToolError(
+                `${params.label} ended before it finished its turn.`,
+              ),
+            )
+          : Effect.succeed(turn),
+      ),
+      Effect.catch(
+        Effect.fnUntraced(function* (error: ToolError) {
+          const { turn, thread } = yield* reported;
+          if (turn === undefined && !thread.named) return yield* error;
+          if (turn?.failure === undefined)
+            return { response: '', ...turn, failure: error.message };
+          // The SDK can also throw for the failure it reported: say it once.
+          if (!error.message.includes(turn.failure))
+            yield* logger.warn(
+              `${params.label} also failed after its turn: ${error.message}`,
+            );
+          return turn;
+        }),
+      ),
+    );
+    const { thread, usage, suggestedFollowUp } = yield* reported;
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
-    if (turn.failure !== undefined) {
-      yield* logger.error(turn.failure);
+    if (ended.failure !== undefined) {
+      yield* logger.error(ended.failure);
       return {
         report: {
-          ...delivery(turn.thread ?? params.resumeId),
-          lines: turn.lines,
-          message: turn.failure,
+          ...delivery(thread.id),
+          lines: ended.lines,
+          message: ended.failure,
         },
       };
     }
     return {
       report: {
-        ...delivery(turn.thread),
+        ...delivery(thread.id),
         wallTimeMs,
-        response: turn.response,
-        ...(turn.usage !== null && { usage: turn.usage }),
-        lines: turn.lines,
+        response: ended.response,
+        ...(usage !== null && { usage }),
+        lines: ended.lines,
       },
-      suggestedFollowUp: turn.suggestedFollowUp,
+      suggestedFollowUp,
     };
   }).pipe(
+    Effect.scoped,
     // The run's end keeps the reason for its parent. A person reads the
     // conversation, and a task a person started has no parent.
     Effect.tapError((error) => logger.error(toErrorMessage(error))),
@@ -583,7 +646,7 @@ function childTurn<R = never>(params: {
   return {
     run,
     reportError: (error) => ({
-      ...delivery(params.resumeId),
+      ...delivery(params.thread),
       message: toErrorMessage(error),
     }),
   };

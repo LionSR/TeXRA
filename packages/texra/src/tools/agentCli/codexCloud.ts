@@ -42,14 +42,17 @@ import {
   asToolError,
   optionalInput,
   ToolError,
-  type AgentTrace,
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
 
 // Local file imports
 import { CodexCloudThreads } from './agentCliSessionStores';
 import { agentCliModelOptions, agentCliRun } from './agentCliModel';
-import { agentCliTool, namedThread, type AgentCliTurn } from './agentCliShared';
+import {
+  agentCliTool,
+  namedThread,
+  type AgentCliTurnRecord,
+} from './agentCliShared';
 import { runStreamedTurn } from './codex';
 import { CODEX_MODEL_RULE, CODEX_MODELS } from './codexConfig';
 import { findCodexBinaryPath } from './codexImport';
@@ -175,7 +178,6 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
   readonly args: readonly string[];
   readonly cwd: string;
   readonly prompt: string;
-  readonly thread: string | undefined;
 }) {
   const handle = yield* (yield* ChildProcessSpawner)
     .spawn(
@@ -217,26 +219,14 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
       ].join('\n'),
     );
   }).pipe(Effect.mapError(asToolError));
-  let id = launch.thread ?? null;
-  const events = handle.stdout.pipe(
+  return handle.stdout.pipe(
     Stream.decodeText(),
     Stream.splitLines,
     Stream.filter((line) => line.trim() !== ''),
     Stream.mapError(asToolError),
     Stream.mapEffect(decodeEvent),
-    Stream.tap((event) =>
-      Effect.sync(() => {
-        if (event.type === 'thread.started') id = event.thread_id;
-      }),
-    ),
     Stream.concat(Stream.fromEffectDrain(exited)),
   );
-  return {
-    get id() {
-      return id;
-    },
-    events,
-  };
 });
 
 // ============================================================================
@@ -288,11 +278,11 @@ const prepareLaunch = Effect.fn('codexCloud.prepareLaunch')(function* (
   return {
     modelRef: model,
     launchedLine: `Codex Cloud agent launched${run ? ` (model: ${model})` : ''}. ${files.line}`,
-    turn: (logger: AgentTrace): Effect.Effect<AgentCliTurn, ToolError> =>
+    turn: (record: AgentCliTurnRecord): Effect.Effect<void, ToolError> =>
       Effect.gen(function* () {
-        if (files.missing) yield* logger.warn(files.line);
-        else yield* logger.info(files.line);
-        const cloud = yield* openCloudThread({
+        if (files.missing) yield* record.logger.warn(files.line);
+        else yield* record.logger.info(files.line);
+        const events = yield* openCloudThread({
           binary: cli.binary,
           args: [
             'exec',
@@ -307,22 +297,8 @@ const prepareLaunch = Effect.fn('codexCloud.prepareLaunch')(function* (
           ],
           cwd,
           prompt: input.prompt,
-          thread,
         });
-        return yield* runStreamedTurn(cloud, cloud.events, logger).pipe(
-          // A thread exists in Codex Cloud from the moment it is named, so a
-          // turn that broke off here still says how to continue it.
-          Effect.catch((error) =>
-            cloud.id === null
-              ? Effect.fail(error)
-              : Effect.succeed({
-                  response: '',
-                  usage: null,
-                  thread: cloud.id,
-                  failure: error.message,
-                }),
-          ),
-        );
+        yield* runStreamedTurn(events, record, 'when-named');
       }).pipe(
         Effect.scoped,
         Effect.provideService(ChildProcessSpawner, spawner),
