@@ -145,9 +145,12 @@ const program = Effect.gen(function* () {
       approval: 'autoApprove',
     });
     const { outcome } = yield* run.result;
+    const edited = yield* session.records.readWorkspaceFiles(run.runId);
     const words = readFileSync(join(disk, folder, 'words.txt'), 'utf8').trim();
     if (outcome !== 'completed' || words !== '5' || existsSync(folder))
       throw new Error(`${project}: ${outcome}, ${words} words`);
+    if (edited.map((file) => file.path).join() !== 'abstract.md')
+      throw new Error(`${project}: the file it wrote is not listed`);
     console.log(
       `[17] ${project}: written, counted and read on its own machine; history in ${relative(workspace, session.roots.storage).split('/')[0]}/ here`,
     );

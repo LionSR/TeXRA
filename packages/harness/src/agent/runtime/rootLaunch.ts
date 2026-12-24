@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, type FileSystem } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import type { SessionRoots } from '@platform/workspaceRoots';
@@ -33,8 +33,10 @@ import type { HistoryQuery } from './historyQuery/HistoryQuery';
 /**
  * A session's own services: each owner its layer built (`sessionOwners.ts`),
  * which its runs, its requests and the SDK's reads of it take from context.
+ * The file system is the project's, which can be another machine's.
  */
 export type SessionServices =
+  | FileSystem.FileSystem
   | RunRegistry
   | SessionLog
   | SessionViewAccess

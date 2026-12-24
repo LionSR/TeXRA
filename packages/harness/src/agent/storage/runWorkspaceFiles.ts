@@ -5,7 +5,6 @@ import { Effect, FileSystem, Order, Predicate } from 'effect';
 import { SessionRoots } from '@platform/workspaceRoots';
 import type { RunId, RunFileEntry } from '@shared/schemas';
 import { relativeWithin } from '@utils/core/pathCore';
-import { nodeFileServices } from '@utils/files/fsDurability';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 
 import { SessionLog } from '@shared/session/runHistory';
@@ -88,5 +87,4 @@ export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')(
     const files = entries.filter(Predicate.isNotUndefined);
     return files.toSorted(Order.mapInput(Order.String, (file) => file.path));
   },
-  Effect.provide(nodeFileServices),
 );

@@ -3,7 +3,7 @@
  * Check the listing once for ordinary commands. Stop can precede a start,
  * and the inbox checks its recipient in submission order.
  */
-import { Context, Effect, FileSystem, Path } from 'effect';
+import { Context, Effect, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { selectModel } from '@texra-ai/llm';
 
@@ -497,7 +497,6 @@ export class SessionRequests extends Context.Service<
     const process = Context.pick(
       AppState,
       GlobalValues,
-      FileSystem.FileSystem,
       Path.Path,
       ChildProcessSpawner,
       ToolRegistry,

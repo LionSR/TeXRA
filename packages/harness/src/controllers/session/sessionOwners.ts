@@ -12,6 +12,7 @@ import {
   Context,
   Deferred,
   Effect,
+  FileSystem,
   Layer,
   Scope,
   Semaphore,
@@ -174,6 +175,7 @@ export const sessionOwnersLayer = (
         Context.add(ProjectTools, tools),
         Context.add(HistoryQuery, history),
         Context.add(SessionRoots, roots),
+        Context.add(FileSystem.FileSystem, yield* FileSystem.FileSystem),
         Context.add(PeerSessions, yield* PeerSessions),
       );
 
