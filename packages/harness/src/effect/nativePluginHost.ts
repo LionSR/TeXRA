@@ -97,9 +97,10 @@ export interface NativePluginHost {
 }
 
 /** A native entry module (`harness.mjs`): its default export returns the
- *  plugin, written with `harness.plugins.definePlugin`. */
+ *  plugin's fields. It names no `id`: the plugin is its installed plugin,
+ *  under the name that plugin's manifest gives it. */
 export interface NativeEntryModule {
-  readonly default: (harness: NativePluginHost) => Plugin;
+  readonly default: (harness: NativePluginHost) => Omit<Plugin, 'id'>;
 }
 
 export const NATIVE_PLUGIN_HOST: NativePluginHost = Object.freeze({
