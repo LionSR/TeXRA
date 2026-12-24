@@ -20,7 +20,7 @@
  * the row writer. Live chunks repaint only their own rows.
  */
 
-import { Equal, HashMap, Struct, type Types } from 'effect';
+import { Equal, HashMap, Record, Struct, type Types } from 'effect';
 import {
   listingKeyOf,
   isTranscriptEvent,
@@ -34,7 +34,6 @@ import {
   type ModelRetry,
   type DisplayRow,
   type TranscriptSubscription,
-  factName,
   followUpKind,
   heldByStop,
   type FollowUpKind,
@@ -47,9 +46,10 @@ import { messageSender } from '@shared/transcript/projectTranscriptRow';
 import { ownCopy, turnRegression } from './runRows';
 import {
   NO_RUN_ROWS,
+  loopOf,
+  positionSinceActivation,
   recordAfter,
   standingAfter,
-  type LoopStanding,
 } from './runRowReads';
 import { applyTranscriptEvent } from './transcriptUpdate';
 import {
@@ -71,9 +71,9 @@ import {
   emptySessionView,
   hasOpenWork,
   isHeld,
-  isInterrupted,
   isLive,
   runViewOf,
+  waitsOnUser,
   emptyRollup,
   countChild,
 } from './sessionView';
@@ -432,7 +432,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
   const rollup = { ...previous.rollup };
   const counts = new Map<RunId, ReturnType<typeof emptyRollup>>();
   const count = (run: RunView, delta: 1 | -1) => {
-    if (isInterrupted(run) || run.approval === 'own') rollup.waiting += delta;
+    if (waitsOnUser(run)) rollup.waiting += delta;
     else if (isLive(run)) rollup.running += delta;
     // A child's contribution to its parent includes its whole subtree.
     // Subtract the old contribution before adding the new one. A deleted
@@ -542,9 +542,10 @@ interface RunWork {
   /** Child references in childIds order. Their runs can change, so the
    *  next charge reads the current amounts in the same order as a replay. */
   children?: RunWork[];
-  /** The run's record (`recordAfter`): its title, its attached parent and
-   *  what its end left are read off it, so the view states none of those
-   *  rules itself. */
+  /** The run's record (`recordAfter`): where its loop stands, its
+   *  configuration, title, grants and plugin facts, and what its end left
+   *  are read off it (`readRecord`), so the view replays no record row into
+   *  a copy of its own. */
   record: RunRows;
   /** The newest commit of each listing fact in this run. */
   latest?: Map<string, number>;
@@ -554,9 +555,6 @@ interface RunWork {
   /** Number of children whose subtree has a pending approval. This
    *  survives a request on the parent that hides the child's request. */
   childApprovals: number;
-  /** Where the run's rows leave its loop (`standingAfter`): with the
-   *  process's holders, the input to `RunView.standing`. */
-  loop: LoopStanding;
   /** The current turn's start as the rows record it: the `since` of a
    *  running standing, kept while the run's holder is not yet known. */
   turnStartedAt: number | null;
@@ -770,7 +768,6 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     depth: parent ? parent.depth + 1 : 0,
     record: NO_RUN_ROWS,
     childApprovals: 0,
-    loop: NOT_ACTIVATED,
     turnStartedAt: null,
   };
   u.state.runs.set(id, work);
@@ -809,17 +806,16 @@ function placeRuns(u: Update): void {
 // Derived per-run facts
 // ---------------------------------------------------------------------------
 
-const NOT_ACTIVATED: LoopStanding = { position: 'ready', outcome: null };
 // Shared by every run view the updater publishes, so frozen.
 const CREATED: RunStanding = Object.freeze({ kind: 'created' });
 const INTERRUPTED: RunStanding = Object.freeze({ kind: 'interrupted' });
 
-/** Where the run stands, from where its rows leave its loop and whether
- *  the process holds it (`asking` while it asks for a decision, absent
- *  when nobody here holds it). An end outranks the holder, a wait is a
- *  wait whoever holds it, and anything else nobody holds is interrupted. */
+/** Where the run stands, from where its record leaves its loop (`loopOf`)
+ *  and whether the process holds it (`asking` while it asks for a decision,
+ *  absent when nobody here holds it). An end outranks the holder, a wait is
+ *  a wait whoever holds it, and anything else nobody holds is interrupted. */
 function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
-  const { position, outcome, failed } = work.loop;
+  const { position, outcome, failed } = loopOf(work.record);
   if (outcome !== null) return { kind: 'ended', outcome };
   if (position === 'waiting')
     return {
@@ -928,7 +924,11 @@ function applyRunEvent(
     case 'run.stop':
     case 'followup.paused':
     case 'run.end':
-      // `applyEvent` creates and removes the run; the rest change the
+    case 'run.config':
+    case 'plugin.fact':
+    case 'run.description':
+      // `applyEvent` creates and removes the run and reads what a record
+      // row says off the record (`readRecord`); the rest change the
       // transcript or session-level fields, and a stop's interruption
       // reaches the view as the end it leads to.
       return run;
@@ -942,15 +942,13 @@ function applyRunEvent(
       return run;
     case 'run.activate':
       // Every activation (the launch, a resume, a follow-up) sets the run
-      // running (`applyEvent` puts it there), which clears its outcome; the
+      // running (its record's `loopOf`), which clears its outcome; the
       // tool-call count carries over. Its turn starts here (`applyEvent`).
       run.activation = event.commit;
-      run.turn = null;
       work.suggested = undefined;
       run.suggestedFollowUps = NO_SUGGESTIONS;
       return run;
     case 'run.position':
-      run.turn = event.payload.turn;
       work.suggested = undefined;
       run.suggestedFollowUps = NO_SUGGESTIONS;
       if (event.payload.at === 'waiting') run.finishedTurn = event.payload.turn;
@@ -986,36 +984,6 @@ function applyRunEvent(
       work.suggested = event;
       run.suggestedFollowUps = event.messages;
       return run;
-    case 'run.config': {
-      const { config } = event;
-      // Only root conversations get automatic titles. For a delegated task
-      // use the assignment, respecting any redaction in its display text.
-      const assignment =
-        run.parentId !== null &&
-        run.identity.kind === 'agent' &&
-        'assignment' in config
-          ? config.assignment
-          : '';
-      // Trimmed, as its launch reads it (`parseWorkingDirectory`).
-      const workingDirectory = config.workingDirectory?.trim();
-      run.title = run.description || assignment || run.label;
-      // A process has no model; any other run is on its newest config's.
-      run.model =
-        run.identity.kind === 'process' ? null : (config.model ?? run.model);
-      if ('messageSource' in config) run.messageSource = config.messageSource;
-      run.command =
-        run.identity.kind === 'process' && 'instruction' in config
-          ? config.instruction
-          : null;
-      run.inputFiles = 'inputFiles' in config ? config.inputFiles : [];
-      run.workingDirectory = workingDirectory || null;
-      run.program = 'program' in config ? config.program : null;
-      run.modelLabel =
-        run.model === null || run.identity.kind === 'script' || run.program
-          ? null
-          : modelSelectionLabel(run.model);
-      return run;
-    }
     case 'context.state':
       run.context = {
         inputTokens: event.inputTokens,
@@ -1026,15 +994,51 @@ function applyRunEvent(
         ),
       };
       return run;
-    case 'plugin.fact':
-      run.facts = { ...run.facts, [factName(event)]: event.value };
-      return run;
-    case 'run.description':
-      if (work.record.title !== event) return run;
-      run.description = event.description;
-      run.title = event.description || run.label;
-      return run;
   }
+}
+
+/** What the run's record (`recordAfter`) says of it, read off the record
+ *  whenever a row changed it (from `before`): where its loop stepped, its
+ *  grants, its plugin facts, its configuration and its title. */
+function readRecord(
+  run: Types.Mutable<RunView>,
+  record: RunRows,
+  before: RunRows,
+): void {
+  const { launch, title, grants, facts } = record;
+  if (grants !== null) run.grants = grants;
+  if (facts !== before.facts)
+    run.facts = Record.map(facts, ({ value }) => value);
+  run.turn = positionSinceActivation(record)?.payload.turn ?? null;
+  run.description = title?.description ?? null;
+  const config = launch?.config;
+  // Only root conversations get automatic titles. For a delegated task use
+  // the assignment, respecting any redaction in its display text.
+  const assignment =
+    run.launch !== null &&
+    run.identity.kind === 'agent' &&
+    config !== undefined &&
+    'assignment' in config
+      ? config.assignment
+      : '';
+  run.title = run.description || assignment || run.label;
+  if (config === undefined) return;
+  // A process has no model; any other run is on its newest config's.
+  run.model =
+    run.identity.kind === 'process' ? null : (config.model ?? run.model);
+  if ('messageSource' in config) run.messageSource = config.messageSource;
+  run.command =
+    run.identity.kind === 'process' && 'instruction' in config
+      ? config.instruction
+      : null;
+  run.inputFiles = 'inputFiles' in config ? config.inputFiles : [];
+  // Trimmed, as its launch reads it (`parseWorkingDirectory`).
+  run.workingDirectory = config.workingDirectory?.trim() || null;
+  run.program = 'program' in config ? config.program : null;
+  run.modelLabel =
+    run.model === null || run.identity.kind === 'script' || run.program
+      ? null
+      : modelSelectionLabel(run.model);
 }
 
 /** Attach a new run or promote a surviving child of a removed parent. */
@@ -1122,18 +1126,19 @@ function applyEvent(u: Update, input: EventInput): boolean {
       throw new Error(`${event.type} on ${runId}: ${problem}`);
   }
   const before = work.run;
-  const { pausedAt, end } = work.record;
-  work.record = recordAfter(work.record, event);
+  const recorded = work.record;
+  work.record = recordAfter(recorded, event);
   if (
     work.queue &&
-    (pausedAt !== work.record.pausedAt || end !== work.record.end)
+    (recorded.pausedAt !== work.record.pausedAt ||
+      recorded.end !== work.record.end)
   )
     queueChanged(u, work, work.queue);
   const next = applyRunEvent(u, work, input);
+  if (work.record !== recorded) readRecord(next, work.record, recorded);
   // An activation starts its own clock even after an interrupted turn.
   if (event.type === 'run.activate') work.turnStartedAt = null;
   if (standing !== null) {
-    work.loop = standing;
     work.turnStartedAt =
       standing.position === 'running' ? (work.turnStartedAt ?? event.at) : null;
   }
@@ -1143,7 +1148,6 @@ function applyEvent(u: Update, input: EventInput): boolean {
   // Neither must its charge, which shares its commit.
   if (!ASIDE_KEYS.some((key) => work.latest?.get(key) === event.commit))
     next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
-  next.grants = work.record.grants ?? before.grants;
   if (starts || standing !== null)
     updateRun(u, next, starts ? undefined : before);
   else {

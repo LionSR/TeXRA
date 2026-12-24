@@ -1,6 +1,7 @@
 /**
  * What a project still has to do with nobody asking, read from its listing:
- * the runs {@link LocalSession.resumePending} resumes, and what it answers.
+ * the runs {@link LocalSession.resumePending} and
+ * {@link LocalSession.continueWaiting} resume, and what they answer.
  */
 import { HashMap } from 'effect';
 
@@ -8,12 +9,11 @@ import { isLoopDriven, type RunId } from '@shared/schemas';
 import { continuesFromRows } from '@shared/session/runActions';
 import {
   ancestorRuns,
-  continuesAt,
   isHeld,
   isInterrupted,
-  isLive,
   type RunView,
   type SessionListing,
+  unattendedWork,
 } from '@shared/session/sessionView';
 
 import type { PendingWork } from './sessions.js';
@@ -28,12 +28,17 @@ function resumedThrough(view: SessionListing, run: RunView): RunView {
   return through;
 }
 
+const oldestFirst = (runs: Iterable<RunView>): readonly RunId[] =>
+  [...runs].toSorted((a, b) => a.createdAt - b.createdAt).map(({ id }) => id);
+
 /**
- * What the project's runs need at `now`. `resumable` are the runs to resume,
- * oldest first: no process drives them, and each was cut while it worked, has
- * a message to read, or has reached the time it goes on by itself. A run cut
- * under a conversation still open is resumed through that conversation, which
- * reads what became of it.
+ * What the project's runs need at `now` (`unattendedWork`), for the runs no
+ * process drives, oldest first. `resumable` has something to do now: each
+ * was cut while it worked, has a message to read, or has reached the time it
+ * goes on by itself. A run cut under a conversation still open is resumed
+ * through that conversation, which reads what became of it. `waiting` are
+ * the conversations between turns that go on by themselves at a time still
+ * to come, which a process that stays up keeps waiting for it.
  *
  * What waits for a person is not counted: a run they stopped, a message held
  * back by that stop, and a conversation idle between turns. A request a run
@@ -42,37 +47,43 @@ function resumedThrough(view: SessionListing, run: RunView): RunView {
 export function pendingWork(
   listing: SessionListing,
   now: number,
-): PendingWork & { readonly resumable: readonly RunId[] } {
+): PendingWork & {
+  readonly resumable: readonly RunId[];
+  readonly waiting: readonly RunId[];
+} {
   const resumable = new Set<RunView>();
+  const waiting: RunView[] = [];
   let working = false;
   let nextAt: number | undefined;
   for (const run of HashMap.values(listing.runs)) {
     if (run.controlledElsewhere) continue;
-    const at = continuesAt(run);
-    if (at !== undefined && at > now && (nextAt === undefined || at < nextAt))
-      nextAt = at;
-    const ready =
-      (at !== undefined && at <= now) ||
-      run.queuedFollowUps.some(
-        ({ due, interrupted }) => due === undefined && !interrupted,
-      );
+    const work = unattendedWork(run, now);
+    if (typeof work === 'number' && (nextAt === undefined || work < nextAt))
+      nextAt = work;
     if (isHeld(run)) {
-      if (ready || isLive(run)) working = true;
+      if (work === 'now') working = true;
       continue;
     }
     // An ended run continues only for something to read.
     const through =
       run.standing.kind === 'ended' ? run : resumedThrough(listing, run);
     // Only a message resumes an external agent's conversation.
-    const goesOn =
-      ready || (isInterrupted(run) && isLoopDriven(through.identity));
-    if (goesOn && !isHeld(through) && continuesFromRows(through))
-      resumable.add(through);
+    if (
+      work === 'now' ||
+      (isInterrupted(run) && isLoopDriven(through.identity))
+    ) {
+      if (!isHeld(through) && continuesFromRows(through))
+        resumable.add(through);
+    } else if (
+      typeof work === 'number' &&
+      run.standing.kind === 'waiting' &&
+      continuesFromRows(run)
+    )
+      waiting.push(run);
   }
   return {
-    resumable: [...resumable]
-      .toSorted((a, b) => a.createdAt - b.createdAt)
-      .map(({ id }) => id),
+    resumable: oldestFirst(resumable),
+    waiting: oldestFirst(waiting),
     working,
     nextAt,
   };

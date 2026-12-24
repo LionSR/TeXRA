@@ -157,16 +157,48 @@ export interface LoopStanding {
   readonly failed?: FailedTurn;
 }
 
+/** The run's latest `run.position` since its latest activation: null
+ *  before its first, and from each activation until its loop steps. */
+export const positionSinceActivation = ({
+  activation,
+  position,
+}: Pick<RunRows, 'activation' | 'position'>): RowOf<'run.position'> | null =>
+  position !== null && (activation === null || position.seq > activation.seq)
+    ? position
+    : null;
+
+/** Where a run's record leaves its loop, as {@link standingAfter} leaves it
+ *  after the record's rows: ended on the end of its lifecycle, else where
+ *  its loop stepped since its activation, else running once activated. */
+export function loopOf(
+  record: Pick<RunRows, 'activation' | 'position' | 'end'>,
+): LoopStanding {
+  if (record.end !== null)
+    return { position: 'ready', outcome: record.end.outcome };
+  const stepped = positionSinceActivation(record);
+  if (stepped === null)
+    return {
+      position: record.activation === null ? 'ready' : 'running',
+      outcome: null,
+    };
+  const { at, failed } = stepped.payload;
+  return {
+    position: at === 'waiting' ? 'waiting' : 'running',
+    outcome: null,
+    ...(failed && { failed }),
+  };
+}
+
 /**
  * Where a lifecycle row leaves its run, or null for a row that changes
  * neither: an activation and every loop step but `waiting` put it inside a
  * turn, `waiting` between turns, and `run.end` ends it on its outcome,
- * ready for the next activation. The one statement of the rule: the session
- * view's standing, the transcript boundary and the held chunk text all
- * follow it.
+ * ready for the next activation. The transcript boundary and the held chunk
+ * text follow it row by row; the session view reads the same rule off the
+ * run's record (`loopOf`).
  */
 export function standingAfter(row: SessionRow):
-  | (LoopStanding & {
+  | (Omit<LoopStanding, 'failed'> & {
       /** An activation closes any streams and calls left by the previous owner. */
       readonly closesWindow: boolean;
     })
@@ -175,12 +207,10 @@ export function standingAfter(row: SessionRow):
     case 'run.activate':
       return { position: 'running', outcome: null, closesWindow: true };
     case 'run.position': {
-      const { at, failed } = row.payload;
-      const waiting = at === 'waiting';
+      const waiting = row.payload.at === 'waiting';
       return {
         position: waiting ? 'waiting' : 'running',
         outcome: null,
-        ...(failed && { failed }),
         closesWindow: waiting,
       };
     }

@@ -50,7 +50,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
 
 import { type LocalSession, Sessions } from '@texra-ai/worldline';
-import { runViewOf } from '@texra-ai/worldline/schemas';
+import { runViewOf, unattendedWork } from '@texra-ai/worldline/schemas';
 import {
   canonicalizeWorkspaceRoot,
   IS_WINDOWS,
@@ -62,11 +62,9 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   openGlobalConfig,
-  continueWaiting,
   openLocalSession,
   openProjectRoots,
   type ProjectOpenError,
-  isIdle,
 } from '@texra/controllers/session/openProjectSession';
 import {
   probeService,
@@ -211,11 +209,12 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     // session closes as the project is released; the service's exit closes
     // every session ahead of that (`serve`'s close of the sessions).
     const session = yield* openLocalSession(sessions, roots);
-    yield* continueWaiting(session);
-    // A run at work holds the project through a lease of the project's
-    // own, and so does any run that is not idle (`isIdle`). The service's
-    // close stops an idle one, resumable. The entry exists inside its own
-    // lookup's scope.
+    yield* session.continueWaiting;
+    // A run held here with work left (`unattendedWork`: a turn, a request
+    // to a person, a message to read, a time to go on by itself) holds the
+    // project through a lease of the project's own. The service's close
+    // stops one idle between turns, resumable. The entry exists inside its
+    // own lookup's scope.
     const held = RcMap.get(projects, root).pipe(
       Effect.orDie,
       Effect.andThen(Effect.never),
@@ -226,12 +225,14 @@ const openProjects = Effect.fn('server.openProjects')(function* (
       // Every listing change, not activity alone: cancelling a waiting
       // run's note changes its queue and nothing about its turn.
       session.view.listings.pipe(
-        Stream.map((listing) =>
-          session.heldIds().some((id) => {
-            // A launch counts even before the listing shows it.
-            const run = runViewOf(listing, id);
-            return !run || !isIdle(run);
-          }),
+        Stream.mapEffect((listing) =>
+          Effect.map(Clock.currentTimeMillis, (now) =>
+            session.heldIds().some((id) => {
+              // A launch counts even before the listing shows it.
+              const run = runViewOf(listing, id);
+              return !run || unattendedWork(run, now) !== null;
+            }),
+          ),
         ),
         Stream.concat(Stream.succeed(false)),
         Stream.changes,

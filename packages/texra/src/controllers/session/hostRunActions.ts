@@ -1,9 +1,10 @@
-/** The run actions every host binds: launch, resume, Run again… and fork,
- *  for the GUI windows and the terminal chat. */
+/** The run actions every host binds: launch, resume and Run again…, for
+ *  the GUI windows and the terminal chat. A fork is a request of the
+ *  session's (`forkRun`): the new task waits for its next message, which
+ *  the session continues it for, as it does a conversation reopened. */
 
 import type {
   LaunchError,
-  OutcomeOf,
   RunHandle,
   RunFailure,
   Session,
@@ -28,7 +29,6 @@ import {
   Unavailable,
 } from '@texra-ai/worldline/schemas';
 import {
-  forkRun,
   readRelaunchSetup,
   resumeRun,
 } from '@texra/controllers/session/runActionPolicy';
@@ -79,13 +79,6 @@ export interface HostRunActions {
   resume(runId: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
   /** The saved setup Run again… opens the launch form on. */
   runAgain(runId: RunId): Effect.Effect<AgentConfig, RequestRejection>;
-  /** A new task holding the run's conversation up to `at` (its latest
-   *  finished point when absent), continued here so it takes a message:
-   *  the fork and its creation commit. */
-  fork(
-    runId: RunId,
-    at: number | undefined,
-  ): Effect.Effect<OutcomeOf<'run.fork'>, RequestRejection, ProcessServices>;
 }
 
 export function createHostRunActions(
@@ -113,8 +106,7 @@ export function createHostRunActions(
    * before its run opens has no row to show it, so it is logged and shown
    * here, once, by the notice it carries; a request rejection (a resume the
    * run does not take) is the surface's to word, so it passes through. The
-   * fork is shown with its draft even if resuming it fails. A failed
-   * launch still fails the action, which no caller presents again.
+   * failed launch still fails the action, which no caller presents again.
    */
   const launch = <E>(
     start: Effect.Effect<RunHandle, E, ProcessServices>,
@@ -163,20 +155,5 @@ export function createHostRunActions(
       return setup.config;
     }),
     runValidated,
-    fork: Effect.fn('HostRunActions.fork')(function* (runId, at) {
-      const forked = yield* forkRun(session, runId, at);
-      // The fork waits for its host: continuing it waits on the user's
-      // next message. A failed continuation leaves the fork its Resume; the
-      // fork stands either way. `launch` told every failure but a
-      // rejection, which only the log keeps.
-      yield* launch(resumeRun(session, forked.runId)).pipe(
-        Effect.catchIf(
-          isRequestRejection,
-          logFailure(CHANNEL, `Fork ${forked.runId} was not continued`),
-        ),
-        Effect.ignore,
-      );
-      return forked;
-    }),
   };
 }

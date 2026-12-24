@@ -79,6 +79,7 @@ export {
   selectedRunOf,
   atRest,
   continuesAt,
+  unattendedWork,
   type RunSetup,
   AgentRunListingEntrySchema,
   AgentRunQuerySchema,

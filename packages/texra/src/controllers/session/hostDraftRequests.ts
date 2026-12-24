@@ -2,10 +2,7 @@
 import { Buffer } from 'node:buffer';
 
 import {
-  Cause,
   Effect,
-  Exit,
-  Fiber,
   FileSystem,
   Latch,
   Option,
@@ -21,6 +18,7 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import { polishTextWithAI } from '@texra/controllers/session/draftPolish';
+import { whileAttached } from '@texra/controllers/session/SessionBridge';
 import {
   recordingsDir,
   startRecording,
@@ -109,27 +107,19 @@ export class HostDraftRequests {
         if (request.action.kind === 'stop') {
           // A queued stop from a closed view or a different project
           // must not reach the recording that replaced its own.
-          yield* SubscriptionRef.updateSomeEffect(this.active, (state) => {
-            if (owner.state._tag === 'Closed')
-              return Effect.fail(new Cancelled());
-            if (state?.target == null || state.session !== roots.storage)
-              return Effect.succeed(Option.none());
-            return Effect.as(
-              state.stopped.open,
-              Option.some({ ...state, target: null }),
-            );
-          }).pipe(Effect.uninterruptible);
+          yield* SubscriptionRef.updateSomeEffect(this.active, (state) =>
+            state?.target == null || state.session !== roots.storage
+              ? Effect.succeed(Option.none())
+              : Effect.as(
+                  state.stopped.open,
+                  Option.some({ ...state, target: null }),
+                ),
+          ).pipe(Effect.uninterruptible, whileAttached(owner));
           return { kind: 'done' };
         }
-        const fiber = yield* Effect.forkIn(
-          this.start(roots, request.action.target, owner),
-          owner,
-          { startImmediately: true },
+        return yield* this.start(roots, request.action.target).pipe(
+          whileAttached(owner),
         );
-        const exit = yield* Fiber.await(fiber);
-        if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
-          return yield* new Cancelled();
-        return yield* exit;
       }
     }
   });
@@ -138,13 +128,11 @@ export class HostDraftRequests {
     this: HostDraftRequests,
     roots: WorkspaceRoots,
     target: string,
-    owner: Scope.Scope,
   ) {
     const stopped = yield* Latch.make();
     return yield* Effect.acquireUseRelease(
       SubscriptionRef.modifyEffect(this.active, (active) =>
         Effect.gen(function* () {
-          if (owner.state._tag === 'Closed') return yield* new Cancelled();
           if (active)
             return yield* new Rejected({
               reason: 'A recording is already in progress.',

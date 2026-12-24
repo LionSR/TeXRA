@@ -53,6 +53,7 @@ import {
 } from '@texra/shared/session/sessionFrames';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
 import type { SessionSubscription } from '@texra-ai/worldline/transcript';
+import { Cancelled } from '@texra-ai/worldline/schemas';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import {
   hostAnswer,
@@ -96,6 +97,24 @@ interface SessionPort {
   readonly id: string;
   readonly send: (message: SessionWire) => void;
 }
+
+/**
+ * `work` for as long as the attachment that asked for it lasts (its scope,
+ * `owner`): closing the attachment interrupts the work, and the work fails
+ * `Cancelled`, as it does when the attachment had already closed. A
+ * recording, a page drawn in one view: what a view started ends with it.
+ */
+export const whileAttached =
+  (owner: Scope.Scope) =>
+  <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E | Cancelled, R> =>
+    Effect.gen(function* () {
+      const exit = yield* Fiber.await(
+        yield* Effect.forkIn(work, owner, { startImmediately: true }),
+      );
+      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
+        return yield* new Cancelled();
+      return yield* exit;
+    });
 
 /** What the bridge gives a host per attached port. */
 export interface AttachedPort {

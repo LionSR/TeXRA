@@ -979,8 +979,13 @@ Opening a session starts no run. A host whose process can end at any time
 asks the session to go on (`effect/sessionPrograms.ts#resumePending`): it
 resumes the runs with something to do that nobody has to ask for
 (`effect/pendingWork.ts#pendingWork`), then answers whether one works here
-and the time the next goes on by itself. A conversation that waits for its
-next message is left as it is.
+and the time the next goes on by itself. A host whose process stays up asks
+it instead to keep waiting (`effect/sessionPrograms.ts#continueWaiting`):
+each conversation that goes on by itself at a time still to come is resumed,
+so its loop waits for that time here. Both read one rule of what a run has to
+do with nobody asking (`shared/session/sessionView.ts#unattendedWork`), which
+also says what keeps a process and what closing it would cut. A conversation
+that waits for its next message is left as it is.
 
 The activation is one transaction: it folds the stored rows and commits the
 activation rows (`agent/runtime/makeRunHistory.ts#activate`). A request the

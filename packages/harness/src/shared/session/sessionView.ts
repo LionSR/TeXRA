@@ -42,8 +42,8 @@ import { takesMessages } from './runRowsShape';
 import type { ReadonlyDeep } from './readonlyDeep';
 
 /**
- * Where a run stands, one case per state a reader tells apart. The loop's
- * rows (`standingAfter`) say whether it is inside a turn, between turns or
+ * Where a run stands, one case per state a reader tells apart. The run's
+ * record (`loopOf`) says whether it is inside a turn, between turns or
  * ended; the process's holders say whether a launch here drives it.
  */
 const RunStandingSchema = Schema.Union([
@@ -497,10 +497,7 @@ export function countChild(
     delta * ((child.identity.kind === 'agent' ? 1 : 0) + under.agents);
   rollup.open +=
     delta * ((child.standing.kind === 'ended' ? 0 : 1) + under.open);
-  rollup.waiting +=
-    delta *
-    ((isInterrupted(child) || child.approval === 'own' ? 1 : 0) +
-      under.waiting);
+  rollup.waiting += delta * ((waitsOnUser(child) ? 1 : 0) + under.waiting);
   if (child.launch?.stageId !== undefined) return;
   const { dispatched } = rollup;
   dispatched.running +=
@@ -543,11 +540,36 @@ export const atTurnEnd = ({ standing }: Pick<RunView, 'standing'>): boolean =>
  *  in the background do not count: each starts another turn if it is read. */
 export const atRest = (
   run: Pick<RunView, 'standing' | 'queuedFollowUps'>,
-): boolean =>
-  atTurnEnd(run) &&
-  run.queuedFollowUps.every(
-    ({ due, interrupted }) => due !== undefined || interrupted,
+): boolean => atTurnEnd(run) && !hasMessageToRead(run);
+
+/** Whether the run's queue holds a message it reads as soon as its loop
+ *  asks: one sent to it, neither a note for later nor one a stop or a
+ *  failure left for the person. */
+const hasMessageToRead = ({
+  queuedFollowUps,
+}: Pick<RunView, 'queuedFollowUps'>): boolean =>
+  queuedFollowUps.some(
+    ({ due, interrupted }) => due === undefined && !interrupted,
   );
+
+/**
+ * What `run` has to do with nobody asking, at `now`: `'now'` while it
+ * works, asks a person (`isLive`), has a message to read or has reached the
+ * time it goes on by itself; that time while it is still to come; null when
+ * only a person continues it. A turn cut while it worked is not counted:
+ * whether it goes on unasked is its host's choice. The one reading of what
+ * keeps a project's process, what closing it would cut and what reopening
+ * it continues.
+ */
+export function unattendedWork(
+  run: Pick<RunView, 'standing' | 'approval' | 'queuedFollowUps'>,
+  now: number,
+): 'now' | number | null {
+  const at = continuesAt(run);
+  if (isLive(run) || hasMessageToRead(run) || (at !== undefined && at <= now))
+    return 'now';
+  return at ?? null;
+}
 
 /** Whether the run was cut while it worked (its `interrupted` standing). */
 export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
@@ -607,12 +629,16 @@ export const hasNews = (run: Pick<RunView, 'standing'>): boolean => {
 export const turnStartedAt = (run: Pick<RunView, 'standing'>): number | null =>
   run.standing.kind === 'running' ? run.standing.since : null;
 
-/**
- * Whether the run or a run under it needs the user: a request of its own
- * waits here, it is interrupted, or a descendant needs the user.
- */
+/** Whether the run itself waits on its user: a request of its own waits
+ *  here, or it is interrupted. The one reading every count of runs waiting
+ *  on the user takes: a run's `rollup`, the session's and `needsUser`. */
+export const waitsOnUser = (
+  run: Pick<RunView, 'standing' | 'approval'>,
+): boolean => run.approval === 'own' || isInterrupted(run);
+
+/** Whether the run or a run under it needs the user ({@link waitsOnUser}). */
 export const needsUser = (run: RunView): boolean =>
-  run.approval === 'own' || isInterrupted(run) || run.rollup.waiting > 0;
+  waitsOnUser(run) || run.rollup.waiting > 0;
 
 /** An ended run can still have open work under it. */
 export const hasOpenWork = (run: RunView): boolean =>
