@@ -213,8 +213,8 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           title: title ?? null,
         }),
   );
-  // A program's run whose result its call may reuse runs the revision that
-  // call recorded, or nothing: other code would answer under its name.
+  // A launch that checked the program's revision holds it to that code
+  // through the child's own read of the catalog.
   const program = yield* inRunSession(({ run }) =>
     Effect.succeed(programOf(run.config)),
   );

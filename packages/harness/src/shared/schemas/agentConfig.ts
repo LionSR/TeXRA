@@ -98,8 +98,8 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
           name: Schema.NonEmptyString,
           args: Schema.Record(Schema.String, Schema.Json),
           /** The revision of the modules the run's script must run with
-           *  (`moduleRevision`), when its launching call may reuse its
-           *  result: a run whose step hands the script any other fails
+           *  (`moduleRevision`) for an installed program a step launches or
+           *  a call that can reuse its result. A mismatch fails the run
            *  before the script starts. */
           revision: Schema.optional(Sha256Schema),
         }),
