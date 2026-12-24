@@ -9,15 +9,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import {
-  Array as Arr,
-  Cache,
-  Effect,
-  FileSystem,
-  Predicate,
-  Result,
-  Schema,
-} from 'effect';
+import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
 
 // Local imports - common
 import {
@@ -30,7 +22,12 @@ import {
   harnessToolOfClaudeTool,
 } from '@tools/claudeTools';
 import { withLogChannel } from '@logger/effectLog';
-import { qualifiedName, splitQualifiedName, ToolError } from '@shared/schemas';
+import {
+  type DelegationTargets,
+  qualifiedName,
+  splitQualifiedName,
+  ToolError,
+} from '@shared/schemas';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
@@ -178,54 +175,48 @@ export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
  * and web tools, and the injected and installed plugins' tools at each of
  * its steps, wherever it runs.
  */
-export const pluginAgent = Effect.fn('pluginAgent')(function* (name: string) {
+export const pluginAgent = Effect.fn('pluginAgent')(function* (
+  name: string,
+  offered: DelegationTargets['agents'],
+) {
   const qualified = splitQualifiedName(name);
   if (qualified === undefined)
     return yield* new ToolError(
       `'${name}' is not an installed plugin's agent (those are named <plugin>:<name>). Write the child with \`system\` and \`tools\` instead.`,
     );
-  // Only a miss needs the other plugins, for the list of available agents. Keep this lookup's results for that
-  // list so that it reports exactly what the launch read.
+  // Only the calling step can offer a name. A live lookup can withdraw it.
+  const target = offered.find((agent) => agent.name === name);
+  if (target === undefined)
+    return yield* new ToolError(
+      `Agent '${name}' is not available in this step. Offered agents: ${offered.map((agent) => agent.name).join(', ') || 'none'}.`,
+    );
   const enabled = yield* enabledPluginSources;
-  if ('issue' in enabled)
+  if ('issue' in enabled) {
     yield* Effect.logWarning(enabled.issue).pipe(
       withLogChannel('pluginAgents'),
     );
-  const { sources } = enabled;
-  const agents = yield* Cache.make({
-    capacity: sources.length,
-    lookup: Effect.fnUntraced(function* ({ load }: (typeof sources)[number]) {
-      const loaded = yield* load;
-      if (Result.isFailure(loaded)) return Result.fail(loaded.failure.reason);
-      return Result.succeed(yield* pluginAgentsOf([loaded.success]));
-    }),
-  });
-  const inspect = (plugins: typeof sources) =>
-    Effect.forEach(plugins, (source) => Cache.get(agents, source), {
-      concurrency: 4,
-    }).pipe(Effect.map(Arr.separate));
-  const { plugin } = qualified;
-  const [owners, withheld] = yield* inspect(
-    sources.filter((source) => source.name === plugin),
-  );
-  if (owners.length === 0) {
-    return yield* new ToolError(
-      `Agent ${name} does not run: ${
-        withheld[0] ?? `plugin ${plugin} is not installed or not enabled.`
-      }`,
-    );
+    return yield* new ToolError(`Agent ${name} does not run: ${enabled.issue}`);
   }
-  const entry = owners
-    .flatMap(({ entries }) => entries)
-    .find((agent) => agent.name === name);
-  if (entry === undefined) {
-    const [all] = yield* inspect(sources);
-    const entries = all.flatMap(({ entries }) => entries);
-    const issue = owners
-      .flatMap(({ issues }) => issues)
-      .find(({ path: file }) => path.basename(file, '.md') === qualified.name);
+  const owner = enabled.sources.find(
+    (source) => source.name === qualified.plugin,
+  );
+  if (owner === undefined)
     return yield* new ToolError(
-      `Unknown agent '${name}'${issue ? ` (${issue.message})` : ''}. Available: ${entries.map((agent) => agent.name).join(', ') || 'none'}`,
+      `Agent ${name} does not run: plugin ${qualified.plugin} is not installed or not enabled.`,
+    );
+  const loaded = yield* owner.load;
+  if (Result.isFailure(loaded))
+    return yield* new ToolError(
+      `Agent ${name} does not run: ${loaded.failure.reason}`,
+    );
+  const { entries, issues } = yield* pluginAgentsOf([loaded.success]);
+  const entry = entries.find((agent) => agent.name === name);
+  if (entry === undefined) {
+    const issue = issues.find(
+      ({ path: file }) => path.basename(file, '.md') === qualified.name,
+    );
+    return yield* new ToolError(
+      `Agent '${name}' is no longer available.${issue ? ` ${issue.message}` : ''}`,
     );
   }
   return {

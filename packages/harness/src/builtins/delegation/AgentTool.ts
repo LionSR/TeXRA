@@ -17,6 +17,7 @@ import { Effect, Result, Schema, ScopedRef } from 'effect';
 import { nameChild } from '@agent/runtime/agentNames';
 import { programLaunch } from '@agent/runtime/programRun';
 import { requestApproval } from '@agent/runtime/requests';
+import { stored } from '@agent/runtime/run/requestContext';
 import { inRunSession } from '@agent/runtime/RunCall';
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@tools/toolServices';
@@ -28,6 +29,7 @@ import {
   programGrants,
   programOf,
   programOrigin,
+  PromptSectionsSchema,
   AGENT_TOOL_NAME,
   generateRunId,
   asToolError,
@@ -226,7 +228,14 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       mediaFiles: launch.mediaFiles,
     };
     if (launch.agentName != null) {
-      const named = yield* Effect.result(pluginAgent(launch.agentName));
+      const state = yield* call.state;
+      const context =
+        state.offeredContext === null
+          ? undefined
+          : stored(state, state.offeredContext, PromptSectionsSchema);
+      const named = yield* Effect.result(
+        pluginAgent(launch.agentName, context?.delegation?.agents ?? []),
+      );
       if (Result.isFailure(named)) return errorResult(named.failure.message);
       child = { agent: named.success, files };
     } else
