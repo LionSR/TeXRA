@@ -42,8 +42,8 @@ import { takesMessages } from './runRowsShape';
 import type { ReadonlyDeep } from './readonlyDeep';
 
 /**
- * Where a run stands, one case per state a reader tells apart. The loop's
- * rows (`standingAfter`) say whether it is inside a turn, between turns or
+ * Where a run stands, one case per state a reader tells apart. The run's
+ * record (`loopOf`) says whether it is inside a turn, between turns or
  * ended; the process's holders say whether a launch here drives it.
  */
 const RunStandingSchema = Schema.Union([
