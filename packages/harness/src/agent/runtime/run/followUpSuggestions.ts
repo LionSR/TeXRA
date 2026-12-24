@@ -13,13 +13,19 @@
  *
  * The model decides what to offer: it reads how its earlier offers fared from
  * the run's rows. What is decided here is only what must be known before it is
- * asked: whether the request is cheap, and wanted at all.
+ * asked: whether the run waits for its person at all, and whether the request
+ * is wanted and cheap.
  *
  * What it answers is the run's `followup.suggested` row, which carries what
  * the request cost and is no part of the conversation the model reads.
  */
 import { Effect, ScopedRef } from 'effect';
 
+import {
+  type FollowUpBatch,
+  type InputReading,
+  isFromPerson,
+} from '@agent/followUp/FollowUpReader';
 import { classifyAgentError } from '@common/errors/failureVerdict';
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/workspaceRoots';
@@ -34,7 +40,7 @@ import {
 import { turnText } from '@shared/session/runFacts';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
-import { topRuns } from '@shared/session/sessionView';
+import { runViewOf, topRuns } from '@shared/session/sessionView';
 import { SUGGEST_FOLLOW_UPS_SETTING } from '@shared/state/stateSettings';
 import { collapseWhitespace, truncateSummary } from '@utils/text/stringUtils';
 
@@ -199,22 +205,20 @@ function suggestionsIn(answer: string): string[] {
 /**
  * Ask for the steps that may follow the finished turn of `state` and commit
  * them. `offered` is what the run's next request would send, and
- * `last` what the turn's last request used, null when the provider did not
- * say. Never fails: a request that does is a warning, and the run waits
- * without suggestions. The wait interrupts it once input arrives.
+ * `last` what the turn's last request used. Never fails: a request that does
+ * is a warning, and the run waits without suggestions.
  */
-export const suggestFollowUps = Effect.fn('followUps.suggest')(
+const suggest = Effect.fn('followUps.suggest')(
   function* (
     state: RunState,
     offered: Pick<InvokeRequest, 'system' | 'tools'>,
-    last: TokenUsageStats | null,
+    last: TokenUsageStats,
   ) {
     const { runId, model, config: launched } = yield* AgentRun;
     // The person answers such a run in that service, which offers none.
     if (launched.messageSource !== undefined) return;
     const { config: settings } = yield* SessionRoots;
     if (!Settings.get(settings, SUGGEST_FOLLOW_UPS_SETTING)) return;
-    if (last === null) return;
     const { inputTokens, cachedInputTokens = 0, cacheWriteTokens = 0 } = last;
     if (
       inputTokens - cachedInputTokens - cacheWriteTokens >
@@ -273,3 +277,58 @@ const warnFailure = (cause: unknown) =>
   Effect.logWarning(
     `No follow-up suggestions: ${runEndErrorMessage(classifyAgentError(cause))}`,
   ).pipe(withLogChannel(CHANNEL));
+
+/**
+ * When one activation of a run suggests: at the wait after a turn it
+ * finished, once for each time the person wrote. A turn that a wake-up or a
+ * child's report starts earns no request of its own, and neither does a wait
+ * resumed or entered again.
+ */
+export const followUpSuggestions = Effect.gen(function* () {
+  const { runId, entry } = yield* AgentRun;
+  const views = yield* SessionViewAccess;
+  const childrenRunning = Effect.map(
+    views.latest,
+    (view) => (runViewOf(view, runId)?.rollup.dispatched.running ?? 0) > 0,
+  );
+  // Whether the person wrote since the run last suggested.
+  let asked = entry.opening.kind === 'register';
+  // What the newest request since the last wait used, null when the provider
+  // did not say.
+  let last: TokenUsageStats | null = null;
+  return {
+    /** The run takes `batch` from its input. */
+    took: (batch: FollowUpBatch): void => {
+      asked ||= isFromPerson(batch);
+    },
+    /** A request of the run's turn was answered and used `usage`. */
+    answered: (usage: TokenUsageStats | null): void => {
+      last = usage;
+    },
+    /** What to run beside the wait of `state`, over the `input` it starts
+     *  from: the request for suggestions, or nothing. It never completes, so
+     *  whatever ends the wait drops a request still unfinished. Work still
+     *  running, or a note due later, goes on without the person: the
+     *  suggestions wait for the turn that ends it. */
+    besideWait: (
+      state: RunState,
+      offered: Pick<InvokeRequest, 'system' | 'tools'>,
+      input: InputReading,
+    ) =>
+      Effect.map(childrenRunning, (running) => {
+        const used = last;
+        last = null;
+        if (
+          !asked ||
+          used === null ||
+          state.failed !== null ||
+          input.pending ||
+          input.nextDue !== undefined ||
+          running
+        )
+          return Effect.never;
+        asked = false;
+        return Effect.andThen(suggest(state, offered, used), Effect.never);
+      }),
+  };
+});
