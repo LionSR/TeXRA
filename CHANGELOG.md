@@ -107,6 +107,9 @@ Everything below is relative to 0.40.10.
   Choose one below the new task, or run `texra run --agent claude_code`. Under
   Auto-approve, Claude Code now runs in its own auto mode, which refuses actions
   beyond the task.
+- **Codex Cloud** runs a Codex agent in OpenAI's cloud, from your project's GitHub
+  repository, for the assistant or for a whole task. Turn it on under **Settings →
+  Plugins**.
 - **New models:** Claude Opus 5.6 and Sonnet 5.6, GPT-6.2 Sol, which is the default
   for new chats, GPT-6.3 Astra with turns of up to 24 hours, Gemini Helium, MiniMax
   M4, GLM 5.4 and Kimi K3.1 Pro. Anthropic keeps Opus 5.6 requests for 30 days; use
@@ -123,6 +126,9 @@ Everything below is relative to 0.40.10.
   or hard results, and fixes what was unclear.
 - **Formulas survive scripts.** A script takes text separately from its code, so LaTeX
   reaches your files exactly as written.
+- **Scratch files stay out of your project.** Each agent keeps its scripts, intermediate
+  results and test builds in a folder of its own, which is deleted with the task.
+  **Open task folder** shows them.
 - **Spending limits.** Say "spend at most $2 on each agent". The limit covers
   everything that agent starts.
 - **It comes back by itself.** Ask it to check a job at 18:00, and the task continues

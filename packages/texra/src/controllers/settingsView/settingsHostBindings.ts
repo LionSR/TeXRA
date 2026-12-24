@@ -45,7 +45,7 @@ export interface SettingsHostBindings {
   /** Open a folder in the system's file manager, as the window host's
    *  `openDirectory` does. */
   openDirectory(directory: string): HostEffect;
-  /** Run one subscription's sign-in (`SubscriptionProvider.signIn`) over
+  /** Run one subscription's sign-in (the app's `signInSubscription`) over
    *  this host's prompts and answer the account: a sign-in again to
    *  `account` when given, else an added account. The body tells the user
    *  how it ended; a user who backs out of a prompt fails with `Cancelled`,

@@ -9,7 +9,7 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Clock, Effect, FileSystem, Option } from 'effect';
+import { Effect, FileSystem, Option } from 'effect';
 
 // Local imports - utilities
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -282,12 +282,11 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
   input: string,
   places: HookPlaces,
 ): Effect.fn.Return<
-  { readonly run: HookRun; readonly durationMs: number },
+  HookRun,
   never,
   ChildProcessSpawner | FileSystem.FileSystem
 > {
   const fs = yield* FileSystem.FileSystem;
-  const started = yield* Clock.currentTimeMillis;
   const appDirs = (yield* CommandDirs)();
   // A hook with no `args` is a shell command line; one with them is run as
   // written.
@@ -302,10 +301,7 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
         ? null
         : ([shell, ['-c', hook.command]] as const);
   if (invocation === null)
-    return {
-      run: { kind: 'unstartable', message: `${hook.command}: ${NO_SHELL}` },
-      durationMs: 0,
-    };
+    return { kind: 'unstartable', message: `${hook.command}: ${NO_SHELL}` };
   const [command, args] = invocation;
   // A hook where no home resolves (logged by `homeDirectory`) runs without
   // HOME, as its shell would.
@@ -324,55 +320,51 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
     kind: 'unstartable',
     message: `${hook.args === undefined ? hook.command : command}: ${toErrorMessage(error)}`,
   });
-  const run: HookRun = yield* fs
-    .makeDirectory(places.pluginData, { recursive: true })
-    .pipe(
-      Effect.andThen(
-        Effect.gen(function* () {
-          const { end, stdout, stderr } = yield* runProcess(
-            argvCommand(command, args, {
-              cwd: places.projectDir,
-              env,
-              extendEnv: false,
-              detached: true,
-            }),
-            { input, drainGrace: STDIO_GRACE, maxChars: HOOK_OUTPUT_MAX_CHARS },
-          );
-          const exited = (exitCode: number | null) =>
-            ({ kind: 'exited', exitCode, stdout, stderr }) as const;
-          switch (end._tag) {
-            // A process the hook left behind may still hold its output. It is
-            // not waited for: the hook has exited, so its answer is whole.
-            case 'Exited':
-            case 'OutputHeld':
-              return exited(end.code);
-            // Killed by a signal it was not sent by us: the spawner has no
-            // exit code to report.
-            case 'Signalled':
-              return exited(null);
-            case 'TimedOut':
-              return { kind: 'timeout' } as const;
-            case 'SpawnFailed':
-              return unstartable(end.error);
-            case 'ReadFailed':
-              yield* Effect.logWarning(
-                `A hook's output could not be read: ${toErrorMessage(end.error)}`,
-              );
-              return { kind: 'unread' } as const;
-            // Its output passed the runner's ceiling, which stopped it.
-            case 'LimitExceeded':
-              return { kind: 'unread' } as const;
-          }
-        }),
-      ),
-      // The deadline covers the whole hook, its data folder and its spawn
-      // included; interrupting the runner kills the hook's process group.
-      Effect.timeoutOrElse({
-        duration: `${hook.timeoutSeconds} seconds`,
-        orElse: () => Effect.succeed<HookRun>({ kind: 'timeout' }),
+  return yield* fs.makeDirectory(places.pluginData, { recursive: true }).pipe(
+    Effect.andThen(
+      Effect.gen(function* () {
+        const { end, stdout, stderr } = yield* runProcess(
+          argvCommand(command, args, {
+            cwd: places.projectDir,
+            env,
+            extendEnv: false,
+            detached: true,
+          }),
+          { input, drainGrace: STDIO_GRACE, maxChars: HOOK_OUTPUT_MAX_CHARS },
+        );
+        const exited = (exitCode: number | null) =>
+          ({ kind: 'exited', exitCode, stdout, stderr }) as const;
+        switch (end._tag) {
+          // A process the hook left behind may still hold its output. It is
+          // not waited for: the hook has exited, so its answer is whole.
+          case 'Exited':
+          case 'OutputHeld':
+            return exited(end.code);
+          // Killed by a signal it was not sent by us: the spawner has no
+          // exit code to report.
+          case 'Signalled':
+            return exited(null);
+          case 'TimedOut':
+            return { kind: 'timeout' } as const;
+          case 'SpawnFailed':
+            return unstartable(end.error);
+          case 'ReadFailed':
+            yield* Effect.logWarning(
+              `A hook's output could not be read: ${toErrorMessage(end.error)}`,
+            );
+            return { kind: 'unread' } as const;
+          // Its output passed the runner's ceiling, which stopped it.
+          case 'LimitExceeded':
+            return { kind: 'unread' } as const;
+        }
       }),
-      Effect.catch((error) => Effect.succeed(unstartable(error))),
-    );
-  const durationMs = (yield* Clock.currentTimeMillis) - started;
-  return { run, durationMs };
+    ),
+    // The deadline covers the whole hook, its data folder and its spawn
+    // included; interrupting the runner kills the hook's process group.
+    Effect.timeoutOrElse({
+      duration: `${hook.timeoutSeconds} seconds`,
+      orElse: () => Effect.succeed<HookRun>({ kind: 'timeout' }),
+    }),
+    Effect.catch((error) => Effect.succeed(unstartable(error))),
+  );
 });

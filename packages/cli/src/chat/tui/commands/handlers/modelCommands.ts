@@ -61,6 +61,10 @@ export interface CliModelPick {
   readonly effort?: ReasoningPick;
 }
 
+/** Why `/model` only lists while a launch is on its way. */
+export const MODEL_SWITCH_WHILE_STARTING =
+  'This task is starting; switch its model in a moment.';
+
 /** One write path for switching the chat's model or effort, pre-run or
  *  live, in the chat's one order. */
 const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
@@ -78,7 +82,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
           level,
         });
   if (!context.session.canSelectModel()) {
-    setTransientNotice('Finish the active response before switching models.');
+    setTransientNotice(MODEL_SWITCH_WHILE_STARTING);
     return;
   }
   // The task the next message continues keeps its model on its own rows; a
@@ -117,7 +121,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   // whose bind may still refuse it.
   appendLocalNotice(
     agent || held
-      ? `Model switched to ${model}. Future turns will use it.`
+      ? `Model switched to ${model}; the next model call uses it.`
       : `Model set to ${model}; it applies when this conversation resumes.`,
   );
 });

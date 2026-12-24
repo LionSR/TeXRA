@@ -109,7 +109,7 @@ export function matchesModelChoice(
 export function modelChoiceAt(
   row: Pick<AgentModelOption, 'value' | 'efforts'>,
   level: ReasoningPick,
-  currentSelected?: string,
+  currentSelected: string | undefined,
 ): string {
   const variant = row.efforts?.variants?.find((item) => item.level === level);
   if (variant) return variant.value;

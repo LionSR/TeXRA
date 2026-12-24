@@ -9,13 +9,15 @@ type Maker =
   | `${ModelProvider}`
   | ApiKeyProviderId
   | SubscriptionAuthProvider
-  | HistorySource;
+  | HistorySource
+  | 'codex-cloud';
 
 const MAKER_ICON: Readonly<Record<string, IconName>> = Object.freeze({
   anthropic: 'brand-claude',
   antigravity: 'brand-gemini',
   'claude-code': 'brand-claude',
   codex: 'brand-openai',
+  'codex-cloud': 'brand-openai',
   chatgpt: 'brand-openai',
   copilot: 'brand-copilot',
   dashscope: 'brand-qwen',

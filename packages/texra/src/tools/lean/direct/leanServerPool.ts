@@ -1,23 +1,17 @@
 /**
- * The {@link LeanLanguageServices} over `lake env lean --server`, in every
- * host: every operation as an Effect over an `RcMap` of the roots in use,
- * keyed by workspace root.
+ * The {@link LeanLanguageServices} over `lake env lean --server`. The process
+ * shares one server per Lake root. A TeXRA project can issue commands only
+ * for roots its runs or calls hold, even when the server itself has stopped.
  *
- * The map counts who holds a root: a call holds it for its duration, and
- * once more in the scope the caller provides (its run's), so a root lives
- * while a run that used it lives or a call uses it, and its server stops
- * when the last of them ends. Which server serves the root is the root's
- * own, decided under its lock: the first call starts one, and a call that
- * finds it ended (a crash, a failed start, `stop_server`) starts another,
- * once for every call that found it so. `restart_server` replaces every
- * root's (each on its own, so one failure does not interrupt a sibling); a
- * spawn that hits a full file table stops the other roots' servers and
- * retries once. Closing the layer's scope ends the map and its servers.
- * Nothing is spawned until a Lean tool is invoked.
+ * Each root starts and replaces its server under its own lock. The last
+ * project to release a root stops its server. Closing the process layer
+ * stops them all. Nothing is spawned until a Lean tool is invoked.
  */
 
+// Node imports
 import * as path from 'node:path';
 
+// Third-party imports
 import {
   Deferred,
   Effect,
@@ -33,8 +27,9 @@ import {
   ScopedRef,
   Semaphore,
 } from 'effect';
-
 import { ChildProcessSpawner } from 'effect/process';
+
+// Local imports
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { pathExists } from '@texra-ai/worldline/node';
 import {
@@ -45,7 +40,7 @@ import {
 
 import { runLakeCommand } from './lakeCommands';
 import { makeLeanServer, type LeanServer } from './leanServer';
-import { LeanLanguageServices } from '../leanLanguageServices';
+import { LeanLanguageServices, type LeanRun } from '../leanLanguageServices';
 import {
   LEAN_INSPECTIONS,
   LeanFailed,
@@ -57,7 +52,7 @@ import type { LeanServerInfo } from '../leanServerInfo';
 const LOG_CHANNEL = 'lean.direct';
 
 /**
- * Lake arguments for project commands that fan out across all active servers.
+ * Lake arguments for project commands that fan out across the project's roots.
  * The server commands (restart_server, stop_server) have own branches.
  */
 const LAKE_PROJECT_ARGS = {
@@ -89,6 +84,12 @@ const STOPPED: Current = Object.freeze({ status: 'stopped' });
 interface Slot {
   readonly lock: Semaphore.Semaphore;
   readonly current: ScopedRef.ScopedRef<Current>;
+  readonly runs: WeakSet<Scope.Scope>;
+}
+
+interface ProjectRoot {
+  readonly project: string;
+  readonly root: string;
 }
 
 const make = Effect.fn('LeanServerPool.make')(function* () {
@@ -102,16 +103,40 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       Effect.all({
         lock: Semaphore.make(1),
         current: ScopedRef.make<Current>(() => STOPPED),
+        runs: Effect.sync(() => new WeakSet<Scope.Scope>()),
       }),
   });
 
-  /** Every root the map holds now, read without taking a reference. */
-  const heldSlots = Effect.suspend(() => {
-    const { state } = slots;
-    if (state._tag === 'Closed') return Effect.succeed([]);
-    return Effect.forEach([...state.map], ([root, entry]) =>
-      Effect.map(Deferred.await(entry.deferred), (slot) => ({ root, slot })),
+  // Two projects can use the same Lake root. Each releases its own access
+  // when its last run and call finish, even if the other keeps the server.
+  const projectRoots = yield* RcMap.make({
+    lookup: ({ root }: ProjectRoot) => RcMap.get(slots, root),
+  });
+
+  /** The call already holds this entry. A run belongs to one project and
+   *  needs only one finalizer per root, however many calls it makes. */
+  const holdForRun = Effect.fnUntraced(function* (
+    run: LeanRun,
+    root: string,
+    slot: Slot,
+  ) {
+    if (slot.runs.has(run.scope)) return;
+    slot.runs.add(run.scope);
+    yield* RcMap.get(projectRoots, { project: run.project, root }).pipe(
+      Scope.provide(run.scope),
     );
+  }, Effect.uninterruptible);
+
+  /** Pin existing roots for this call. A root released during selection
+   *  must not be opened again by a command without a file. */
+  const inProject = Effect.fnUntraced(function* (project: string) {
+    const held = [];
+    for (const key of [...(yield* RcMap.keys(projectRoots))]) {
+      if (key.project !== project) continue;
+      const slot = yield* RcMap.getOption(projectRoots, key);
+      if (Option.isSome(slot)) held.push({ root: key.root, slot: slot.value });
+    }
+    return held;
   });
 
   /** Set what the slot holds, closing the server it held. */
@@ -163,51 +188,34 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     );
 
   /**
-   * The root's slot, held in the caller's scope and in `owner`: a root lives
-   * while a run that used it lives or a call uses it. Both references are
-   * to one slot, since the first keeps it in the map.
+   * If the file table is full, stop the project's other servers and retry
+   * once. Every start comes through here for the same setup advice.
    */
-  const hold = Effect.fn('LeanServerPool.hold')(function* (
+  const serveWithRetry = Effect.fn('LeanServerPool.serveWithRetry')(function* (
+    project: string,
     root: string,
-    owner: Scope.Scope,
-  ) {
-    const slot = yield* RcMap.get(slots, root).pipe(Scope.provide(owner));
-    yield* RcMap.get(slots, root);
-    return slot;
-  });
-
-  /**
-   * The root's running server, its slot held as `hold` holds it. A spawn
-   * that finds the file table full stops the other roots' servers, whose
-   * descriptors that frees, and retries once. Every call that starts a
-   * server comes through here, so a failed start carries the setup advice
-   * whatever the command.
-   */
-  const lease = Effect.fn('LeanServerPool.lease')(function* (
-    root: string,
-    owner: Scope.Scope,
+    slot: Slot,
     restart = false,
   ) {
-    const slot = yield* hold(root, owner);
     return yield* serve(root, slot, restart).pipe(
       Effect.catchIf(
         (error) => isFileTableExhausted(error),
         Effect.fnUntraced(function* (error: LeanFailed) {
-          const others = (yield* heldSlots).filter(
+          const others = (yield* inProject(project)).filter(
             (held) =>
               held.root !== root &&
               ScopedRef.getUnsafe(held.slot.current).status === 'started',
           );
           if (others.length === 0) return yield* error;
           yield* Effect.logWarning(
-            `Lean spawn hit a full file table; stopping other servers and retrying (${toErrorMessage(error)})`,
+            `Lean spawn hit a full file table; stopping this project's other servers and retrying (${toErrorMessage(error)})`,
           ).pipe(withLogChannel(LOG_CHANNEL));
           yield* Effect.forEach(others, (held) => stop(held.slot), {
             concurrency: 'unbounded',
             discard: true,
           });
           return yield* serve(root, slot, false);
-        }),
+        }, Effect.scoped),
       ),
       // A server that did not start says what to install: a missing
       // toolchain is the usual cause.
@@ -244,23 +252,26 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
 
   /**
    * Run `use` on the file's server with the file's resolved absolute path,
-   * held for the call and in the caller's scope.
+   * held for both the call and the run.
    */
   const withServer = <A>(
     filePath: string,
+    run: LeanRun,
     use: (server: LeanServer, absolute: string) => Effect.Effect<A, LeanFailed>,
   ) =>
     Effect.gen(function* () {
-      const owner = yield* Scope.Scope;
       const { root, absolute } = yield* requireRoot(filePath);
-      return yield* Effect.scoped(
-        Effect.flatMap(lease(root, owner), (server) => use(server, absolute)),
-      );
-    });
+      const slot = yield* RcMap.get(projectRoots, {
+        project: run.project,
+        root,
+      });
+      yield* holdForRun(run, root, slot);
+      const server = yield* serveWithRetry(run.project, root, slot);
+      return yield* use(server, absolute);
+    }).pipe(Effect.scoped);
 
   const runLake = Effect.fn('LeanServerPool.runLake')(function* (
     roots: ReadonlyArray<string>,
-    owner: Scope.Scope,
     args: readonly string[],
   ) {
     if (roots.length === 0) {
@@ -268,21 +279,14 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
         message: `No Lean project session active. Run a Lean tool against a file in your project first, then retry "${args.join(' ')}".`,
       });
     }
-    // Held for the command's duration: a build is the root's activity. It
-    // needs no server, so it starts none.
+    // The command already holds these roots. A build needs no server.
     const results = yield* Effect.forEach(
       roots,
       (root) =>
-        Effect.scoped(
-          hold(root, owner).pipe(
-            Effect.andThen(
-              runLakeCommand(root, args).pipe(
-                Effect.provideService(
-                  ChildProcessSpawner.ChildProcessSpawner,
-                  spawner,
-                ),
-              ),
-            ),
+        runLakeCommand(root, args).pipe(
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            spawner,
           ),
         ),
       { concurrency: 'unbounded' },
@@ -307,11 +311,11 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
 
   const executeProjectCommand = Effect.fn(
     'LeanServerPool.executeProjectCommand',
-  )(function* (command: LeanProjectCommand) {
-    const owner = yield* Scope.Scope;
-    // Project commands aren't tied to a file: they apply to every root a run
-    // or a call holds.
-    const held = yield* heldSlots;
+  )(function* (command: LeanProjectCommand, run: LeanRun) {
+    const held = yield* inProject(run.project);
+    if (command !== 'stop_server') {
+      for (const { root, slot } of held) yield* holdForRun(run, root, slot);
+    }
     switch (command) {
       case 'restart_server': {
         if (held.length === 0) {
@@ -322,7 +326,9 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
         // Every root gets its restart attempt: a failing respawn must not
         // interrupt a sibling's. The first failure is reported once all finish.
         const restarts = yield* Effect.all(
-          held.map(({ root }) => Effect.scoped(lease(root, owner, true))),
+          held.map(({ root, slot }) =>
+            serveWithRetry(run.project, root, slot, true),
+          ),
           { concurrency: 'unbounded', mode: 'result' },
         );
         yield* Effect.fromResult(Result.all(restarts));
@@ -340,21 +346,20 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       case 'fetch_cache':
         yield* runLake(
           held.map(({ root }) => root),
-          owner,
           LAKE_PROJECT_ARGS[command],
         );
         return;
     }
-  });
+  }, Effect.scoped);
 
-  const fetchDiagnosticsForFile = (file: string) =>
-    withServer(file, (server, absolute) => server.diagnostics(absolute)).pipe(
-      Effect.withSpan('LeanServerPool.fetchDiagnosticsForFile'),
-    );
+  const fetchDiagnosticsForFile = (file: string, run: LeanRun) =>
+    withServer(file, run, (server, absolute) =>
+      server.diagnostics(absolute),
+    ).pipe(Effect.withSpan('LeanServerPool.fetchDiagnosticsForFile'));
 
   // Drop the cached open state and re-open with fresh contents.
-  const restartFile = (filePath: string) =>
-    withServer(filePath, (server, absolute) =>
+  const restartFile = (filePath: string, run: LeanRun) =>
+    withServer(filePath, run, (server, absolute) =>
       server.restartFile(absolute),
     ).pipe(Effect.withSpan('LeanServerPool.restartFile'));
 
@@ -363,9 +368,10 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     filePath: string,
     line: number,
     column: number,
+    run: LeanRun,
   ) => {
     const { method, reply } = LEAN_INSPECTIONS[kind];
-    return withServer(filePath, (server, absolute) =>
+    return withServer(filePath, run, (server, absolute) =>
       server.requestElaborated(absolute, line, column, method),
     ).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(Schema.NullOr(reply))),
@@ -392,14 +398,22 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     );
   };
 
-  const listServers = Effect.flatMap(heldSlots, (held) =>
-    Effect.forEach(held, ({ root, slot }): Effect.Effect<LeanServerInfo> => {
-      const current = ScopedRef.getUnsafe(slot.current);
-      return current.status === 'started'
-        ? current.server.info
-        : Effect.succeed({ workspaceRoot: root, ...current });
-    }),
-  );
+  /** Only the read-only dashboard lists servers across all projects. */
+  const listServers = Effect.suspend(() => {
+    const { state } = slots;
+    if (state._tag === 'Closed') return Effect.succeed([]);
+    return Effect.forEach([...state.map], ([root, entry]) =>
+      Effect.flatMap(
+        Deferred.await(entry.deferred),
+        (slot): Effect.Effect<LeanServerInfo> => {
+          const current = ScopedRef.getUnsafe(slot.current);
+          return current.status === 'started'
+            ? current.server.info
+            : Effect.succeed({ workspaceRoot: root, ...current });
+        },
+      ),
+    );
+  });
 
   return LeanLanguageServices.of({
     listServers,

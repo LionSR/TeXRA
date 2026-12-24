@@ -69,7 +69,7 @@ export const selectedSections = signal<{
 /** Show a page, on `section` when one is named, else where it was left. */
 export function selectSettingsPage(
   page: SettingsTabPanelName,
-  section?: SettingsSectionName,
+  section: SettingsSectionName | undefined,
 ): void {
   selectedPanel.set(page);
   if (section)

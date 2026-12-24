@@ -34,7 +34,7 @@ import { deletionCollector } from './deletionCleanup';
 
 /** Open the log and its one presenter at the same commit. */
 export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
-  function* (storage: string) {
+  function* (storage: string, persistent: boolean) {
     const events = yield* SessionEvents;
     const database = yield* Database;
     const view = yield* SessionViewAccess;
@@ -87,6 +87,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
     });
     const log: SessionLogShape = {
       ...database.reads,
+      persistent,
       transact: <A, E>(
         work:
           | readonly NonStateDraft[]

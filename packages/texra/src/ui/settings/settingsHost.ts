@@ -81,15 +81,9 @@ export function connectSettings(
     void runtime.runFork(program, { onFiberStart: Fiber.runIn(scope) });
   const id = crypto.randomUUID();
   const { client, receive } = runtime.runSync(
-    Effect.gen(function* () {
-      const { protocol, receive } = yield* callOverMessages((message) =>
-        Effect.sync(() => post({ client: id, message })),
-      );
-      const client = yield* RpcClient.make(SettingsRpcs).pipe(
-        Effect.provideService(RpcClient.Protocol, protocol),
-      );
-      return { client, receive };
-    }).pipe(Scope.provide(scope)),
+    callOverMessages(SettingsRpcs, (message) =>
+      Effect.sync(() => post({ client: id, message })),
+    ).pipe(Scope.provide(scope)),
   );
   const connected: typeof ask = (command) => run(command(client));
   ask = connected;

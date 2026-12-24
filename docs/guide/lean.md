@@ -59,11 +59,13 @@ If the check fails, the answer says the work is not finished and includes the me
 | `lean_file`        | Reloads a file after one it imports has changed                         |
 | `lean_project`     | Builds, cleans, fetches the Mathlib cache, restarts or stops the server |
 
+`lean_project` acts on every Lake root that active tasks in this TeXRA project use. A root stays available for builds and restarts even if its server stopped or failed to start. If two projects use the same Lake root, they share its server. Stopping or restarting it affects both.
+
 ## Troubleshooting
 
 - **"Needs setup", or no Lean tools:** TeXRA reads your login shell's `PATH` when its background service starts. After installing elan, run `texra service restart`, then choose **Re-check** in **Settings → Plugins**.
 - **"No Lean project found":** neither the file's folder nor any folder above it has a `lakefile.lean` or `lakefile.toml`.
-- **"No Lean project session active":** `lean_project` needs a running server. Ask the assistant to check a file first.
+- **"No Lean project session active":** Ask the assistant to check a Lean file in this project first.
 - **"Lean has not finished elaborating":** the result is partial. Ask again; if it stays slow, fetch the Mathlib cache and run `lake build`.
 - **Errors look out of date:** if a file it imports has changed, ask the assistant to reload it and check again.
 

@@ -194,7 +194,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
         },
       ] as const);
     });
-  const reply = (text: string, buttons?: Parameters<SlackRelay['reply']>[2]) =>
+  const reply = (text: string, buttons: Parameters<SlackRelay['reply']>[2]) =>
     relay.reply(event, text, buttons).pipe(
       Effect.retry({
         schedule: retry,
@@ -366,97 +366,120 @@ const receive = Effect.fn('slack.receive')(function* (
     release: () => Effect.void,
     show: () => Effect.void,
   });
-  const deliver = Effect.fn('slack.deliver')(function* (
-    event: typeof Incoming.Type,
-    bot: string,
-  ) {
-    const { channel, thread, body, id } = event;
-    const text =
-      'text' in body
-        ? body.text
-            .replaceAll(new RegExp(`<@${bot}(?:\\|[^>]+)?>`, 'g'), '')
-            .trim()
-            .replaceAll('&lt;', '<')
-            .replaceAll('&gt;', '>')
-            .replaceAll('&amp;', '&')
-        : undefined;
-    const files = 'text' in body ? (body.files ?? []) : [];
-    if (text === '' && !files.length)
-      return yield* relay.reply(
-        id,
-        'You’re connected to Bot. Ask a question here or mention @texra in a channel.',
-      );
-    const direct = isDirectChannel(channel);
+  /** The conversation an event belongs to, or nothing when an earlier
+   *  connection already took the event in. */
+  const conversationOf = Effect.fnUntraced(function* ({
+    id,
+    channel,
+    thread,
+  }: typeof Incoming.Type) {
     const session = yield* open;
     const { historyId } = session.view.current();
     if (!historyId) return yield* new SlackFailed({ message: expired });
     // In a DM, the thread tells Slack where to reply. Its messages and
     // buttons must reach the same Bot, even in an older thread.
-    const home = direct ? yield* botHome(session) : undefined;
+    const home = isDirectChannel(channel) ? yield* botHome(session) : undefined;
     const key = home?.binding?.key ?? `${prefix}${channel}:${thread}`;
-    const prior = direct
-      ? home?.binding?.value
-      : yield* values.get(THREADS, key);
-    if (prior?.event === id || prior?.replies?.[id]) return;
-    if (!prior && 'action' in body) return yield* relay.reply(id, expired);
-    const view = session.view.current();
-    const run = prior ? selectedRunOf(view, prior.run) : home?.run;
+    const prior = home ? home.binding?.value : yield* values.get(THREADS, key);
+    if (prior?.event === id || prior?.replies?.[id]) return undefined;
+    const run = prior
+      ? selectedRunOf(session.view.current(), prior.run)
+      : home?.run;
     if (prior && !run) return yield* new SlackFailed({ message: expired });
-    if (prior && run) {
-      if ('action' in body && body.action.startsWith('open:')) {
-        const [, linked] = body.action.split(':');
-        const task = linkedTask(projects, prior.run, linked);
-        if (task?.value !== body.action)
-          return yield* relay.reply(
-            id,
-            'This task is no longer available. Check the project in TeXRA.',
-          );
-        return windows.revealRun(task.key, task.id);
-      }
-      if ('action' in body && (yield* projects.slack.answer(key, body.action)))
-        return;
-      const requests = requestsFor(view.listing, run.id);
-      if (
-        requests.length &&
-        !files.length &&
-        slackTurn(view, prior) &&
-        (yield* answerRequest(
-          session,
-          requests,
-          text === undefined ? body : { text },
-        ))
-      )
-        return;
-      if ('action' in body) {
-        const [kind, delivery] = body.action.split(':');
-        if (kind !== 'file' || delivery === undefined)
-          return yield* relay.reply(id, 'That request has already closed.');
-        const loaded = yield* Stream.runHead(threadViews(session, prior));
-        if (Option.isNone(loaded) || !selectedRunOf(loaded.value, prior.run))
-          return yield* relay.reply(id, expired);
-        const turn = slackTurn(loaded.value, prior, delivery);
-        const { read } = yield* outputFiles(session, prior.run, turn);
-        const file = yield* read(body.action);
-        if (!file)
-          return yield* relay.reply(
-            id,
-            'That request has already closed or the file changed. Check TeXRA for the latest version.',
-          );
-        // A DM can span many Slack threads. Use the original receipt for
-        // both the upload destination and the time limit on the offer.
-        return yield* relay.file(delivery, file.name, file.bytes).pipe(
-          Effect.catchIf(
-            (error) => error.status === 410,
-            () =>
-              relay.reply(
-                id,
-                'This file offer expired. Ask Bot for a new copy.',
-              ),
-          ),
+    return { session, historyId, key, prior, run };
+  });
+  /** A pressed button opens a task, sends a file, or answers a review or a
+   *  pending request. */
+  const press = Effect.fn('slack.press')(function* (
+    id: string,
+    button: { readonly action: string },
+    {
+      session,
+      key,
+      prior,
+      run,
+    }: NonNullable<Effect.Success<ReturnType<typeof conversationOf>>>,
+  ) {
+    if (!prior || !run) return yield* relay.reply(id, expired);
+    const [kind, target] = button.action.split(':');
+    if (kind === 'open') {
+      const task = linkedTask(projects, prior.run, target);
+      if (task?.value !== button.action)
+        return yield* relay.reply(
+          id,
+          'This task is no longer available. Check the project in TeXRA.',
         );
-      }
+      return windows.revealRun(task.key, task.id);
     }
-    if (!('text' in body)) return;
+    if (kind === 'file' && target !== undefined) {
+      const loaded = yield* Stream.runHead(threadViews(session, prior));
+      if (Option.isNone(loaded) || !selectedRunOf(loaded.value, prior.run))
+        return yield* relay.reply(id, expired);
+      const turn = slackTurn(loaded.value, prior, target);
+      const { read } = yield* outputFiles(session, prior.run, turn);
+      const file = yield* read(button.action);
+      if (!file)
+        return yield* relay.reply(
+          id,
+          'That request has already closed or the file changed. Check TeXRA for the latest version.',
+        );
+      // A DM can span many Slack threads. Use the original receipt for
+      // both the upload destination and the time limit on the offer.
+      return yield* relay.file(target, file.name, file.bytes).pipe(
+        Effect.catchIf(
+          (error) => error.status === 410,
+          () =>
+            relay.reply(id, 'This file offer expired. Ask Bot for a new copy.'),
+        ),
+      );
+    }
+    if (yield* projects.slack.answer(key, button.action)) return;
+    const view = session.view.current();
+    if (
+      slackTurn(view, prior) &&
+      (yield* answerRequest(session, requestsFor(view.listing, run.id), button))
+    )
+      return;
+    yield* relay.reply(id, 'That request has already closed.');
+  });
+  const deliver = Effect.fn('slack.deliver')(function* (
+    event: typeof Incoming.Type,
+    bot: string,
+  ) {
+    const { channel, thread, body, id } = event;
+    if ('action' in body) {
+      const pressed = yield* conversationOf(event);
+      if (pressed) yield* press(id, body, pressed);
+      return;
+    }
+    const text = body.text
+      .replaceAll(new RegExp(`<@${bot}(?:\\|[^>]+)?>`, 'g'), '')
+      .trim()
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&amp;', '&');
+    const files = body.files ?? [];
+    if (!text && !files.length)
+      return yield* relay.reply(
+        id,
+        'You’re connected to Bot. Ask a question here or mention @texra in a channel.',
+      );
+    const conversation = yield* conversationOf(event);
+    if (!conversation) return;
+    const { session, historyId, key, prior, run } = conversation;
+    const direct = isDirectChannel(channel);
+    const view = session.view.current();
+    // While a question waits, a message without attachments is its answer.
+    if (
+      prior &&
+      run &&
+      !files.length &&
+      slackTurn(view, prior) &&
+      (yield* answerRequest(session, requestsFor(view.listing, run.id), {
+        text,
+      }))
+    )
+      return;
     const bind = Effect.fnUntraced(function* (
       selection: typeof SelectedRunSchema.Type,
     ) {

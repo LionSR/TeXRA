@@ -22,7 +22,6 @@ import {
   commitProviderKey,
   providerKeyRows,
 } from '@texra/controllers/settingsView/providerKeyActions';
-import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { applyStateSettingUpdate } from '@texra/controllers/settingsView/stateSettingWrite';
 import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
@@ -36,22 +35,16 @@ import type {
   CliConfigGroup,
   TexraSettingRow,
 } from '@texra/shared/settings/settingSurfaces';
-import type { ProcessServices } from '@texra-ai/worldline/host';
 
 import {
   buildConfigCategoryItems,
   configCategoryLabel,
   isConfigGroup,
 } from './configCategories';
-import { renderAsyncListFormTransient } from './_shared/FormFrame';
 import { EnabledModelsForm, MODEL_LIST_LABEL } from './EnabledModelsForm';
 import { ListForm } from './_shared/ListForm';
 import { TextEntryForm } from './_shared/TextEntryForm';
-import {
-  runFormWrite,
-  useAsyncListForm,
-  useAsyncResource,
-} from './_shared/useAsyncListForm';
+import { runFormWrite, useAsyncResource } from './_shared/useAsyncListForm';
 import {
   formatProviderApiKeySummary,
   ProviderApiKeyForm,
@@ -123,23 +116,6 @@ function buildEnumItems(entry: TexraSettingRow): Array<SelectItem<string>> {
   return [...(settingEnumChoices(entry) ?? [])];
 }
 
-interface SettingsBrowserProps {
-  readonly readValue: (entry: TexraSettingRow) => unknown;
-  /** Write a setting, or reset it to its default with `null` (delete the
-   *  key), and read the stored values again before ending: this form shows
-   *  the value it wrote until the run ends, then `readValue`'s. */
-  readonly apply: (
-    entry: TexraSettingRow,
-    value: StateSettingValue,
-  ) => Effect.Effect<void, Error, ProcessServices>;
-  /** The API keys row's status line, and the form it opens. */
-  readonly apiKeysSummary: string;
-  readonly renderApiKeys: (onBack: () => void) => React.JSX.Element;
-  readonly availableRows: number;
-  readonly onClose: () => void;
-  readonly onError?: (error: unknown) => void;
-}
-
 /** The value of the action row that leads the category list. */
 const API_KEYS_ROW = 'api-keys';
 /** The value of the row that opens the model list. */
@@ -154,12 +130,26 @@ type ConfigFormMode =
       readonly editing?: TexraSettingRow;
     };
 
-function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
-  const { chat } = useChatProcess();
+export interface CliConfigFormProps {
+  readonly availableRows: number;
+  readonly onClose: () => void;
+  readonly onError?: (error: unknown) => void;
+}
+
+/**
+ * Canonical CLI configuration form. Both `texra config` and `/config` mount
+ * it, so persistence and runtime side effects cannot diverge between them.
+ */
+export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
+  const { chat, roots } = useChatProcess();
+  const apiKeys = useAsyncResource({
+    load: () => providerKeyRows(roots.config),
+    onError: props.onError,
+  });
   const [mode, setMode] = useState<ConfigFormMode>({ kind: 'categories' });
   // What each setting shows while a write of it is on its way: a write is
   // async, so without this a rapid second toggle would recompute from a
-  // `readValue` the first has not reached yet. Set synchronously (so the
+  // store the first has not reached yet. Set synchronously (so the
   // next keypress sees it) and dropped when its own write ends, whichever
   // way, so the row reads the store again; a newer write's value stays.
   const [overrides, setOverrides] = useState<
@@ -168,17 +158,20 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
 
   const effective = (entry: TexraSettingRow): unknown => {
     const shown = overrides[entry.key];
-    return shown === undefined ? props.readValue(entry) : shown.value;
+    return shown === undefined
+      ? Settings.get(roots.config, entry)
+      : shown.value;
   };
 
-  // Show `optimisticValue`, run `action`, and read the store again once it
-  // ends; a failure reaches the surface's error hook.
-  const runWrite = (
-    entry: TexraSettingRow,
-    optimisticValue: unknown,
-    action: () => Effect.Effect<void, Error, ProcessServices>,
-  ): void => {
-    const shown = { value: optimisticValue };
+  // The one CLI write path for a `/config` row: the same
+  // `applyStateSettingUpdate` the extension and desktop settings views call.
+  // The write announces what it changed to the process, which is how the
+  // chat repaints its policy line. `null` is the shared reset convention
+  // (delete the key so the schema default reappears).
+  const commit = (entry: TexraSettingRow, value: StateSettingValue): void => {
+    const shown = {
+      value: value ?? TEXRA_SETTINGS.catalog.defaultOf(entry.key),
+    };
     setOverrides((current) => ({ ...current, [entry.key]: shown }));
     const ended = () =>
       setOverrides((current) => {
@@ -186,7 +179,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
         const { [entry.key]: _ended, ...rest } = current;
         return rest;
       });
-    runFormWrite(chat, action, {
+    runFormWrite(chat, () => applyStateSettingUpdate(entry, value, roots), {
       onSuccess: ended,
       onError: (cause) => {
         ended();
@@ -195,18 +188,11 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
     });
   };
 
-  const commit = (entry: TexraSettingRow, value: StateSettingValue): void =>
-    runWrite(entry, value, () => props.apply(entry, value));
-
   // Clearing a text field resets the setting (deletes the key) so its default
   // reappears — otherwise a stored empty string can read back as "(empty)" while
   // a consumer that coalesces empty→default (e.g. the git-author reader) quietly
   // uses the default, leaving the panel and the effect out of sync.
-  const resetEntry = (entry: TexraSettingRow): void => {
-    runWrite(entry, TEXRA_SETTINGS.catalog.defaultOf(entry.key), () =>
-      props.apply(entry, null),
-    );
-  };
+  const resetEntry = (entry: TexraSettingRow): void => commit(entry, null);
 
   // Ctrl-R resets the setting open in the enum picker or the text editor.
   useInput((input, key) => {
@@ -218,7 +204,35 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
   });
 
   const backToCategories = (): void => setMode({ kind: 'categories' });
-  if (mode.kind === 'api-keys') return props.renderApiKeys(backToCategories);
+  if (mode.kind === 'api-keys') {
+    return (
+      <ProviderApiKeyForm
+        availableRows={props.availableRows}
+        status={apiKeys}
+        // The save and the refresh that follows it are one program.
+        onSave={(provider, key) =>
+          Effect.gen(function* () {
+            yield* commitProviderKey(
+              tuiUi,
+              provider,
+              key,
+              CLI_PLAN_SWITCH_PLACE,
+            );
+            apiKeys.setData((current) =>
+              current?.map((row) =>
+                row.provider === provider
+                  ? { ...row, status: 'secret' as const }
+                  : row,
+              ),
+            );
+            yield* apiKeys.refresh();
+          })
+        }
+        onDone={backToCategories}
+        onCancel={backToCategories}
+      />
+    );
+  }
   if (mode.kind === 'model-list') {
     return (
       <EnabledModelsForm
@@ -241,7 +255,7 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
       {
         value: API_KEYS_ROW,
         label: 'API keys',
-        description: props.apiKeysSummary,
+        description: formatProviderApiKeySummary(apiKeys),
       },
       {
         value: MODEL_LIST_ROW,
@@ -364,102 +378,6 @@ function SettingsBrowser(props: SettingsBrowserProps): React.JSX.Element {
       escape={BACK_HINT}
       onSelect={handleSelect}
       onCancel={backToCategories}
-    />
-  );
-}
-
-export interface CliConfigFormProps {
-  readonly availableRows: number;
-  readonly onClose: () => void;
-  readonly onError?: (error: unknown) => void;
-}
-
-/**
- * Canonical CLI configuration form. Both `texra config` and `/config` mount
- * it, so persistence and runtime side effects cannot diverge between them.
- */
-export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
-  const { roots } = useChatProcess();
-  const apiKeys = useAsyncResource({
-    load: () => providerKeyRows(roots.config),
-    onError: props.onError,
-  });
-
-  const settings = useAsyncListForm<Record<string, unknown>>({
-    load: () =>
-      Effect.sync(() =>
-        Object.fromEntries(
-          TEXRA_SETTINGS.cliRows.map((entry) => [
-            entry.key,
-            Settings.get(roots.config, entry),
-          ]),
-        ),
-      ),
-    onClose: props.onClose,
-    onError: props.onError,
-  });
-
-  // The one CLI write path for a `/config` row: the same
-  // `applyStateSettingUpdate` the extension and desktop settings views call.
-  // The write announces what it changed to the process, which is how the
-  // chat repaints its policy line. `null` is the shared reset convention
-  // (delete the key so the schema default reappears).
-  const applyUpdate = Effect.fn('applyUpdate')(function* (
-    entry: TexraSettingRow,
-    value: StateSettingValue,
-  ): Effect.fn.Return<void, SettingsRequestFailed, ProcessServices> {
-    const result = yield* applyStateSettingUpdate(entry, value, roots);
-    // The browser reports a failure, so a refused write must fail rather
-    // than read as applied.
-    if (result.kind === 'failed') return yield* result.error;
-    // Read before the write's run ends: the browser shows the stored values
-    // again from that moment.
-    yield* settings.refresh();
-  });
-
-  const transient = renderAsyncListFormTransient({
-    loading: settings.data === undefined && settings.loading,
-    error: settings.error,
-    title: '/config',
-    loadingLabel: 'Loading settings…',
-  });
-  if (transient) return transient;
-
-  return (
-    <SettingsBrowser
-      availableRows={props.availableRows}
-      readValue={(entry) => settings.data?.[entry.key]}
-      apply={applyUpdate}
-      apiKeysSummary={formatProviderApiKeySummary(apiKeys)}
-      renderApiKeys={(onBack) => (
-        <ProviderApiKeyForm
-          availableRows={props.availableRows}
-          status={apiKeys}
-          // The save and the refresh that follows it are one program.
-          onSave={(provider, key) =>
-            Effect.gen(function* () {
-              yield* commitProviderKey(
-                tuiUi,
-                provider,
-                key,
-                CLI_PLAN_SWITCH_PLACE,
-              );
-              apiKeys.setData((current) =>
-                current?.map((row) =>
-                  row.provider === provider
-                    ? { ...row, status: 'secret' as const }
-                    : row,
-                ),
-              );
-              yield* apiKeys.refresh();
-            })
-          }
-          onDone={onBack}
-          onCancel={onBack}
-        />
-      )}
-      onClose={props.onClose}
-      onError={props.onError}
     />
   );
 }

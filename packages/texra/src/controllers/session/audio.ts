@@ -5,7 +5,6 @@ import {
   Effect,
   FileSystem,
   PlatformError,
-  Schema,
   Scope,
   Stream,
 } from 'effect';
@@ -18,7 +17,7 @@ import {
   statIfPresent,
   pathExists,
 } from '@texra-ai/worldline/node';
-import { runEndErrorMessage } from '@texra-ai/worldline/schemas';
+import { Rejected, runEndErrorMessage } from '@texra-ai/worldline/schemas';
 import { SOX_PATH_SETTING } from '@texra/shared/settings/texraSettings';
 import {
   findCommand,
@@ -44,45 +43,24 @@ export function recordingsDir(roots: WorkspaceRoots): string {
   return path.join(roots.storage, RECORDINGS_DIR);
 }
 
-/**
- * Why a recorder operation could not answer. `message` is the wording the
- * caller shows the person — "Sox is required…", "Recording file is empty" —
- * so a failure reaches the draft request already worded and the caller never
- * re-mints one.
- */
-class AudioRecorderError extends Schema.TaggedError<AudioRecorderError>()(
-  'AudioRecorderError',
-  {
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
-
-/** The failure a foreign call carries back. A filesystem failure is worded
- *  by its errno text: the message drops a filesystem wrapper. */
-const recorderError = (cause: unknown): AudioRecorderError =>
-  new AudioRecorderError({
-    message: runEndErrorMessage(classifyAgentError(cause)),
-    cause,
-  });
-
-/** Log a recorder failure once, where its operation is named. */
-const logRecorderError =
-  (operation: string) =>
-  ({ message }: AudioRecorderError) =>
-    Effect.logError(`Error in ${operation}: ${message}`).pipe(
-      withLogChannel(CHANNEL),
-    );
-
-/** The failure a foreign call of `operation` carries back, logged. */
+/** The rejection a foreign call of `operation` carries back, logged. A
+ *  filesystem failure is worded by its errno text: the message drops a
+ *  filesystem wrapper. */
 const recorderFailure =
   (operation: string) =>
-  <A, E, R>(
-    self: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, AudioRecorderError, R> =>
+  <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, Rejected, R> =>
     self.pipe(
-      Effect.mapError(recorderError),
-      Effect.tapError(logRecorderError(operation)),
+      Effect.mapError(
+        (cause) =>
+          new Rejected({
+            reason: runEndErrorMessage(classifyAgentError(cause)),
+          }),
+      ),
+      Effect.tapError(({ reason }) =>
+        Effect.logError(`Error in ${operation}: ${reason}`).pipe(
+          withLogChannel(CHANNEL),
+        ),
+      ),
     );
 
 /**
@@ -96,7 +74,7 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
   roots: WorkspaceRoots,
 ): Effect.fn.Return<
   FoundCommand | null,
-  AudioRecorderError,
+  Rejected,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
   const configuredPath = Settings.get(roots.config, SOX_PATH_SETTING);
@@ -107,8 +85,8 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
     // `sox` is on PATH. A relative path still resolves against the process
     // cwd, never the workspace, so it cannot be the configured binary.
     if (!path.isAbsolute(configuredPath)) {
-      return yield* new AudioRecorderError({
-        message: `Path must be absolute: ${configuredPath}`,
+      return yield* new Rejected({
+        reason: `Path must be absolute: ${configuredPath}`,
       });
     }
     // A configured binary that is missing fails loudly too: silently
@@ -118,8 +96,8 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
       recorderFailure('startRecording'),
     );
     if (!exists) {
-      return yield* new AudioRecorderError({
-        message: `Configured sox path does not exist: ${configuredPath}`,
+      return yield* new Rejected({
+        reason: `Configured sox path does not exist: ${configuredPath}`,
       });
     }
     // sox is a binary, never a Perl script: the path is launched as it is.
@@ -140,13 +118,13 @@ export const startRecording = Effect.fn('startRecording')(function* (
   roots: WorkspaceRoots,
 ): Effect.fn.Return<
   { readonly path: string; readonly handle: ChildProcessHandle },
-  AudioRecorderError,
+  Rejected,
   FileSystem.FileSystem | ChildProcessSpawner | Scope.Scope
 > {
   const soxCommand = yield* resolveSoxCommand(roots);
   if (!soxCommand) {
-    return yield* new AudioRecorderError({
-      message: 'Sox is required for audio recording. Please install it first.',
+    return yield* new Rejected({
+      reason: 'Sox is required for audio recording. Please install it first.',
     });
   }
   const directory = recordingsDir(roots);
@@ -212,19 +190,19 @@ export const startRecording = Effect.fn('startRecording')(function* (
 export const validateRecordingFile = Effect.fn('validateRecordingFile')(
   function* (
     recordingPath: string,
-  ): Effect.fn.Return<void, AudioRecorderError, FileSystem.FileSystem> {
+  ): Effect.fn.Return<void, Rejected, FileSystem.FileSystem> {
     const fs = yield* FileSystem.FileSystem;
     const info = yield* statIfPresent(fs, recordingPath).pipe(
       recorderFailure('validateRecordingFile'),
     );
     if (info === undefined) {
-      return yield* new AudioRecorderError({
-        message: 'Recording file not found',
+      return yield* new Rejected({
+        reason: 'Recording file not found',
       });
     }
     if (Number(info.size) === 0) {
-      return yield* new AudioRecorderError({
-        message: 'Recording file is empty',
+      return yield* new Rejected({
+        reason: 'Recording file is empty',
       });
     }
   },

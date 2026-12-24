@@ -187,10 +187,10 @@ const openPool = Effect.gen(function* () {
 });
 
 /** A run's scope, closed by the test scope unless ended first. */
-const openRun = Effect.gen(function* () {
-  const run = yield* Scope.make();
-  yield* Effect.addFinalizer(() => Scope.close(run, Exit.void));
-  return { run, end: Scope.close(run, Exit.void) };
+const openRun = Effect.fnUntraced(function* (project = 'A') {
+  const scope = yield* Scope.make();
+  yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
+  return { run: { project, scope }, end: Scope.close(scope, Exit.void) };
 });
 
 /**
@@ -243,8 +243,9 @@ describe('direct Lean pool', () => {
       Effect.gen(function* () {
         writeFileSync(path.join(tempRoot, 'suppress-diagnostics'), '');
         const { pool, dispose } = yield* openPool;
+        const { run } = yield* openRun();
         const pending = yield* Effect.forkChild(
-          Effect.scoped(pool.fetchDiagnosticsForFile(filePath)),
+          pool.fetchDiagnosticsForFile(filePath, run),
         );
         yield* untilRoots(pool, 'running', [projectRoot]);
 
@@ -267,10 +268,8 @@ describe('direct Lean pool', () => {
       const crash = path.join(tempRoot, 'crash');
       writeFileSync(crash, '');
       const { pool } = yield* openPool;
-      const { run } = yield* openRun;
-      const read = pool
-        .fetchDiagnosticsForFile(filePath)
-        .pipe(Scope.provide(run));
+      const { run } = yield* openRun();
+      const read = pool.fetchDiagnosticsForFile(filePath, run);
       expect((yield* Effect.flip(read)).message).toMatch(
         /^The Lean server stopped/,
       );
@@ -285,10 +284,8 @@ describe('direct Lean pool', () => {
   fakeLakeIt('reopens a file whose contents changed on disk', () =>
     Effect.gen(function* () {
       const { pool } = yield* openPool;
-      const { run } = yield* openRun;
-      const read = settle(
-        pool.fetchDiagnosticsForFile(filePath).pipe(Scope.provide(run)),
-      );
+      const { run } = yield* openRun();
+      const read = settle(pool.fetchDiagnosticsForFile(filePath, run));
       yield* read;
       yield* read;
       expect(yield* logged('diagnostics')).toBe(1);
@@ -298,25 +295,43 @@ describe('direct Lean pool', () => {
     }),
   );
 
+  fakeLakeIt('keeps project commands in the project that used the file', () =>
+    Effect.gen(function* () {
+      const { pool } = yield* openPool;
+      const { run: a, end: endFirst } = yield* openRun('A');
+      const { run: b } = yield* openRun('B');
+      const { run: sameProject, end: endPeer } = yield* openRun('A');
+      yield* settle(pool.fetchDiagnosticsForFile(filePath, a));
+      yield* pool.executeProjectCommand('stop_server', b);
+      expect(yield* activeServerRoots(pool)).toEqual([projectRoot]);
+
+      yield* pool.executeProjectCommand('stop_server', a);
+      yield* Effect.flip(pool.executeProjectCommand('clean', b));
+      expect(yield* logged('command')).toBe(0);
+      yield* pool.executeProjectCommand('build', sameProject);
+      yield* endFirst;
+      yield* pool.executeProjectCommand('restart_server', sameProject);
+      expect(yield* activeServerRoots(pool)).toEqual([projectRoot]);
+      yield* endPeer;
+      expect(yield* pool.listServers).toEqual([]);
+    }),
+  );
+
   fakeLakeIt('stops a shared server after its last run and lease end', () =>
     Effect.gen(function* () {
       const { pool } = yield* openPool;
-      const first = yield* openRun;
-      const second = yield* openRun;
-      yield* settle(
-        pool.fetchDiagnosticsForFile(filePath).pipe(Scope.provide(first.run)),
-      );
+      const first = yield* openRun();
+      const second = yield* openRun();
+      yield* settle(pool.fetchDiagnosticsForFile(filePath, first.run));
       expect(yield* activeServerRoots(pool)).toEqual([projectRoot]);
       const hold = path.join(tempRoot, 'hold-commands');
       writeFileSync(hold, '');
       const build = yield* Effect.forkChild(
-        pool.executeProjectCommand('build').pipe(Scope.provide(first.run)),
+        pool.executeProjectCommand('build', first.run),
       );
       // Running, so its lease is held.
       yield* until(Effect.map(logged('command'), (count) => count === 1));
-      yield* settle(
-        pool.fetchDiagnosticsForFile(filePath).pipe(Scope.provide(second.run)),
-      );
+      yield* settle(pool.fetchDiagnosticsForFile(filePath, second.run));
 
       // Ending one run keeps the shared server for the other; ending the
       // last leaves it to the build already running, until its lease ends.

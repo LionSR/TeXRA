@@ -50,9 +50,9 @@ const UrlSchema = Schema.String.check(
 );
 
 /**
- * Every catalog row the view shows from this page, by its canonical `texra.*`
- * key and checked by the row's own schema: placing a row on `settings` puts
- * it on the wire.
+ * Every catalog row the view shows, by its canonical `texra.*` key and
+ * checked by the row's own schema: placing a row in the settings view puts it
+ * on the wire.
  */
 const SettingsValuesPageSchema = Schema.Struct({
   /** Grows with each send, also one that repeats the values after a rejected

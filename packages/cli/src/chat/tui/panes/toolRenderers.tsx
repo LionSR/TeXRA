@@ -408,7 +408,7 @@ const styledLinesCache = new WeakMap<ToolRow, ToolLayout>();
 
 export function toolUseStyledLines(
   toolRow: ToolRow,
-  width?: number,
+  width: number | undefined,
 ): readonly ToolDisplayLine[] {
   let layout = styledLinesCache.get(toolRow);
   if (!layout) {

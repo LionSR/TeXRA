@@ -1,10 +1,9 @@
-import { Cause, Effect, Option } from 'effect';
+import { Effect, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { CliInvocation, failUsage } from '@cli/runtime/platform/cliContext';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { cliPlatform } from '@cli/runtime/platform/initPlatform';
-import { writeErrorStderr } from '@cli/runtime/platform/logSinks';
 import { cliProgressWriter, emitCliResult } from '@cli/runtime/platform/output';
 import {
   signInCliSubscription,
@@ -19,7 +18,8 @@ import {
   signOutReport,
   switchReport,
   subscriptionAuthStatus,
-  subscriptionProvider,
+  subscriptionCoordinator,
+  switchSubscriptionAccount,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import {
@@ -33,23 +33,6 @@ import {
 } from '@ui/copy/accountAuth';
 
 import { boolFlag, cliCommand } from './cliCommand';
-
-/**
- * Turn one network/auth call into a result the caller narrows with one
- * `if (!result.ok) return CliExitCode.ModelOrNetworkError;` line; a failure
- * (typed or defect) is already written to stderr. Scoped to just the call, so
- * success-path code such as payload emission still runs.
- */
-const withCliAuthError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.matchCause({
-      onFailure: (cause) => {
-        writeErrorStderr(Cause.squash(cause));
-        return { ok: false as const };
-      },
-      onSuccess: (value) => ({ ok: true as const, value }),
-    }),
-  );
 
 /** The account a command names: its key, or its email when only one stored
  *  account has that email (accounts of several workspaces share one). */
@@ -122,16 +105,14 @@ export function defineSubscriptionAuthCommand(
   /** Registered ndjson discriminator. */
   const ndjsonKind = `${providerId}-auth` as const;
 
-  /** The stored account `name` names, or the exit code after saying why
-   *  it names none. */
+  /** The stored account `name` names; one that names none is a usage error. */
   const resolveAccount = Effect.fn('subscriptionAuthCommand.resolveAccount')(
     function* (name: string) {
       const services = yield* cliPlatform;
-      const status = yield* withCliAuthError(
-        subscriptionAuthStatus(providerId, services.roots.config),
+      const found = findAccount(
+        yield* subscriptionAuthStatus(providerId, services.roots.config),
+        name,
       );
-      if (!status.ok) return CliExitCode.ModelOrNetworkError;
-      const found = findAccount(status.value, name);
       if (typeof found === 'string') return yield* failUsage(found);
       return found;
     },
@@ -144,20 +125,14 @@ export function defineSubscriptionAuthCommand(
       const services = yield* cliPlatform;
       const target =
         name === undefined ? undefined : yield* resolveAccount(name);
-      if (typeof target === 'number') return target;
-      const signInResult = yield* withCliAuthError(
-        signInCliSubscription(
-          services.roots.config,
-          providerId,
-          requested,
-          context,
-          writeProgress,
-          target?.key,
-        ),
+      const account = yield* signInCliSubscription(
+        services.roots.config,
+        providerId,
+        requested,
+        context,
+        writeProgress,
+        target?.key,
       );
-      if (!signInResult.ok) return CliExitCode.ModelOrNetworkError;
-
-      const account = signInResult.value;
       const payload = {
         authenticated: true,
         account: account.key,
@@ -170,7 +145,6 @@ export function defineSubscriptionAuthCommand(
         ndjson: [{ kind: ndjsonKind, ...payload }],
         text: copy.signedInEnabled(account.label),
       });
-      return undefined;
     });
   }
 
@@ -192,6 +166,7 @@ export function defineSubscriptionAuthCommand(
         Flag.optional,
       ),
     },
+    catchExitCode: CliExitCode.ModelOrNetworkError,
     run: (_, flags) => {
       const transport = loginTransportOf(flags);
       return transport === 'conflict'
@@ -203,16 +178,12 @@ export function defineSubscriptionAuthCommand(
   const logoutCommand = cliCommand('logout', {
     description: `${copy.signOutLabel}: the account in use, or the one named`,
     config: { account: accountArgument.pipe(Argument.optional) },
+    catchExitCode: CliExitCode.ModelOrNetworkError,
     run: Effect.fn('subscriptionAuthCommand.run')(function* (_, input) {
       const name = Option.getOrUndefined(input.account);
       const target =
         name === undefined ? undefined : yield* resolveAccount(name);
-      if (typeof target === 'number') return target;
-      const signOutResult = yield* withCliAuthError(
-        signOutCliSubscription(providerId, target?.key),
-      );
-      if (!signOutResult.ok) return CliExitCode.ModelOrNetworkError;
-      const update = signOutResult.value;
+      const update = yield* signOutCliSubscription(providerId, target?.key);
       if (update === undefined) {
         const payload = { authenticated: false };
         yield* emitCliResult({
@@ -220,7 +191,7 @@ export function defineSubscriptionAuthCommand(
           ndjson: [{ kind: ndjsonKind, ...payload }],
           text: ACCOUNT_OUTCOME.notSignedIn(copy.label),
         });
-        return undefined;
+        return;
       }
       const payload = {
         authenticated: update.nowUsing !== undefined,
@@ -232,40 +203,33 @@ export function defineSubscriptionAuthCommand(
         ndjson: [{ kind: ndjsonKind, ...payload }],
         text: `${report.signedOut}\n${report.preference}`,
       });
-      return undefined;
     }),
   });
 
   const useCommand = cliCommand('use', {
     description: `Bill new runs of ${copy.modelFamily} to another signed-in ${copy.label} account`,
     config: { account: accountArgument },
+    catchExitCode: CliExitCode.ModelOrNetworkError,
     run: Effect.fn('subscriptionAuthCommand.run')(function* (_, input) {
       const target = yield* resolveAccount(input.account);
-      if (typeof target === 'number') return target;
-      const result = yield* withCliAuthError(
-        subscriptionProvider(providerId).switchTo(target.key),
-      );
-      if (!result.ok) return CliExitCode.ModelOrNetworkError;
-      const payload = { account: target.key, label: result.value.label };
+      const account = yield* switchSubscriptionAccount(providerId, target.key);
+      const payload = { account: target.key, label: account.label };
       yield* emitCliResult({
         json: payload,
         ndjson: [{ kind: ndjsonKind, ...payload }],
-        text: switchReport(providerId, result.value),
+        text: switchReport(providerId, account),
       });
-      return undefined;
     }),
   });
 
   const removeCommand = cliCommand('remove', {
     description: `Forget a signed-out ${copy.label} account`,
     config: { account: accountArgument },
+    catchExitCode: CliExitCode.ModelOrNetworkError,
     run: Effect.fn('subscriptionAuthCommand.run')(function* (_, input) {
       const target = yield* resolveAccount(input.account);
-      if (typeof target === 'number') return target;
-      const result = yield* withCliAuthError(
-        subscriptionProvider(providerId).remove(target.key),
-      );
-      if (!result.ok) return CliExitCode.ModelOrNetworkError;
+      const coordinator = yield* subscriptionCoordinator(providerId);
+      yield* coordinator.remove(target.key);
       const name = subscriptionAccountLabel(providerId, target);
       const payload = { removed: target.key };
       yield* emitCliResult({
@@ -273,7 +237,6 @@ export function defineSubscriptionAuthCommand(
         ndjson: [{ kind: ndjsonKind, ...payload }],
         text: ACCOUNT_OUTCOME.removed(copy.label, name),
       });
-      return undefined;
     }),
   });
 

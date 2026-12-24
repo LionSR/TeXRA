@@ -4,6 +4,7 @@ import { HashMap, Predicate } from 'effect';
 // Local imports - session
 import {
   ancestorRuns,
+  isScratchFile,
   normalizeFilePath,
   type RunView,
   type SessionListing,
@@ -19,7 +20,8 @@ export interface ActivityResource {
 }
 
 /** List attachments and web activity before workspace sources, preserving
- * first use within each group. Only successful calls count as outputs. */
+ * first use within each group. Only successful calls count as outputs, and
+ * an agent's scratch files are neither outputs nor sources. */
 export function activityResources(run: RunView, transcript?: TranscriptView) {
   const outputs = new Set<string>();
   const inputs = new Set(run.inputFiles.map(normalizeFilePath));
@@ -63,10 +65,13 @@ export function activityResources(run: RunView, transcript?: TranscriptView) {
       if (section.kind === 'file' && section.namespace === 'workspace')
         inputs.add(normalizeFilePath(section.path));
   }
-  const file = (name: string): ActivityResource => ({ kind: 'file', name });
+  const files = (paths: ReadonlySet<string>): ActivityResource[] =>
+    Array.from(paths)
+      .filter((path) => !isScratchFile(path))
+      .map((name) => ({ kind: 'file', name }));
   return {
-    outputs: Array.from(outputs, file),
-    sources: [...sources.values(), ...Array.from(inputs, file)],
+    outputs: files(outputs),
+    sources: [...sources.values(), ...files(inputs)],
   };
 }
 

@@ -8,14 +8,12 @@
 import { Effect } from 'effect';
 
 // Local imports - harness and llm
-import {
-  type ConfigProvider,
-  emitAppSignal,
-  Secrets,
-  Settings,
-} from '@texra-ai/worldline/plugins';
+import { type ConfigProvider, Secrets } from '@texra-ai/worldline/plugins';
 import { keyPlanOn } from '@texra-ai/worldline/host';
-import { isSubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
+import {
+  isSubscriptionAuthProvider,
+  SUBSCRIPTION_ROUTES,
+} from '@texra-ai/worldline/schemas';
 import { hasUsableApiKey, type KeyPlanRoute } from '@texra-ai/llm';
 
 // Local imports - app
@@ -27,8 +25,9 @@ import {
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
 import {
   subscriptionAuthStatuses,
-  subscriptionProvider,
+  subscriptionCoordinator,
   type SubscriptionProviderId,
+  writePlanPreference,
 } from './subscriptionProviders';
 
 /** What a model-access preference belongs to: a sign-in subscription or the
@@ -112,10 +111,7 @@ export const setCodingPlanPreference = Effect.fn('setCodingPlanPreference')(
     if (enabled && !(yield* planKeySet(plan))) {
       return 'needs-key' satisfies ModelAccessPreferenceOutcome;
     }
-    yield* Settings.set(config, plan.preference, enabled).pipe(
-      Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
-      Effect.uninterruptible,
-    );
+    yield* writePlanPreference(config, plan.usageRoute, enabled);
     return written(enabled);
   },
 );
@@ -133,14 +129,18 @@ export const setModelAccessPreference = Effect.fn('setModelAccessPreference')(
     enabled: boolean,
   ) {
     if (isSubscriptionAuthProvider(provider)) {
-      const subscription = subscriptionProvider(provider);
+      const coordinator = yield* subscriptionCoordinator(provider);
       if (
         enabled &&
-        (yield* subscription.getStatus()).active?.signedIn !== true
+        (yield* coordinator.getStatus()).active?.signedIn !== true
       ) {
         return 'needs-sign-in' satisfies ModelAccessPreferenceOutcome;
       }
-      yield* subscription.setPreferSubscription(config, enabled);
+      yield* writePlanPreference(
+        config,
+        SUBSCRIPTION_ROUTES[provider],
+        enabled,
+      );
       return written(enabled);
     }
     return yield* setCodingPlanPreference(

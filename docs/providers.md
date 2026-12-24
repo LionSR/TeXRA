@@ -21,7 +21,7 @@ Requests go straight from your computer to the provider you choose, and that pro
 
 - **Personal API keys**: When you use your own API keys, requests go directly from the TeXRA app on your computer to the provider.
 - **Provider subscriptions**: When you connect a provider subscription (ChatGPT or Grok via OAuth sign-in, or a Kimi Code / GLM Coding Plan via its plan-specific key), requests also go directly from your computer to that provider.
-- **Coding agents**: Codex, Claude Code and Antigravity are their makers' own programs. They use your sign-in there and contact their provider themselves.
+- **Coding agents**: Codex, Claude Code and Antigravity are their makers' own programs. They use your sign-in there and contact their provider themselves. With [Codex Cloud](./guide/agents.md#codex-cloud), the agent works on OpenAI's computers, and its conversation and files are kept there.
 
 Your prompts, documents and answers do not pass through TeXRA servers, with one exception: if you connect [Slack](./guide/desktop.md#slack-privacy), Bot's Slack messages go through a TeXRA relay. TeXRA also receives anonymous usage metadata, unless you [turn it off](./guide/configuration.md#usage-logging).
 

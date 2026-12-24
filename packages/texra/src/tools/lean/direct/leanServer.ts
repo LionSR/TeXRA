@@ -164,7 +164,7 @@ function endMessage(end: ServerEnd): string {
 }
 
 /** A call the server's end cut short or found already ended. */
-function stopped(reason: string, cause?: unknown): LeanFailed {
+function stopped(reason: string, cause: unknown): LeanFailed {
   return new LeanFailed({
     message: `The Lean server stopped: ${reason}`,
     cause,

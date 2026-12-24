@@ -9,15 +9,12 @@ import { Schema } from 'effect';
  *   network): keep the session, retry later.
  * - `config`    — misconfiguration (e.g. missing refresh token).
  */
-export const SubscriptionOAuthErrorKindSchema = Schema.Literals([
+const SubscriptionOAuthErrorKindSchema = Schema.Literals([
   'fatal',
   'expired',
   'transient',
   'config',
 ]);
-/** {@link SubscriptionOAuthErrorKindSchema}'s value. */
-export type SubscriptionOAuthErrorKind =
-  typeof SubscriptionOAuthErrorKindSchema.Type;
 
 /** A subscription sign-in or refresh failed; `kind` says what to do next. */
 export class SubscriptionOAuthError extends Schema.TaggedError<SubscriptionOAuthError>()(

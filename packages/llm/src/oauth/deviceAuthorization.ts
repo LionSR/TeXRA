@@ -4,8 +4,8 @@
  *
  * The poll is `Effect.retry` while the endpoint reports "pending", spaced by
  * the server's interval with RFC 8628 `slow_down` growth applied to the
- * schedule. A failure that may pass (`isTransientOAuthError`) is retried too, but
- * only a few times in a row: it is logged at warn each time, and when the
+ * schedule. A failure the poll calls transient is retried too, but only a few
+ * times in a row: it is logged at warn each time, and when the
  * budget runs out, or the deadline passes, the poll fails with the transient's
  * own error. The schedule caps waits at the code's deadline, and each poll
  * checks the clock before starting. A request already in flight can still
@@ -13,7 +13,6 @@
  */
 import { Cause, Clock, Duration, Effect, Schedule, Schema } from 'effect';
 
-import { OAuthHttpError, OAuthNetworkError } from './oauthRequest.js';
 import { SubscriptionOAuthError } from './subscriptionOAuthError.js';
 
 /** The device-code prompt a host renders while polling for approval. */
@@ -46,12 +45,7 @@ export class DeviceAuthorizationPending extends Schema.TaggedError<DeviceAuthori
  */
 export class DeviceAuthorizationTransient extends Schema.TaggedError<DeviceAuthorizationTransient>()(
   'DeviceAuthorizationTransient',
-  {
-    error: Schema.Union([
-      Schema.instanceOf(OAuthNetworkError),
-      Schema.instanceOf(OAuthHttpError),
-    ]),
-  },
+  { error: Schema.instanceOf(SubscriptionOAuthError) },
 ) {}
 
 const MAX_CONSECUTIVE_TRANSIENTS = 3;

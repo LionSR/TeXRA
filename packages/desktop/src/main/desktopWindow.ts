@@ -63,16 +63,12 @@ import {
   type ProjectBindings,
 } from './desktopProjectBindings.js';
 import { createProjectNavigation } from './desktopProjectNavigation.js';
-import {
-  openProjectSurface,
-  type ProjectSurface,
-} from './desktopProjectSurface.js';
 import { desktopSlackSettings } from './slack/settings.js';
 import type { DesktopLayout } from './platform/paths.js';
 import { checkForDesktopUpdate } from './desktopUpdateChecker.js';
 import { createDesktopWindowHost } from './desktopWindowHost.js';
 import { bootstrapDesktopWindowLifecycle } from './desktopWindowLifecycle.js';
-import { getDesktopWindowTitle } from './desktopWindowTitle.js';
+import { openDesktopWindowTitle } from './desktopWindowTitle.js';
 import { NATIVE_WINDOW_TITLE } from '@ui/copy/sessionTitle';
 import {
   desktopSpawner,
@@ -86,7 +82,10 @@ import {
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import type { TexraProcessRuntime } from '@texra/controllers/texraProcessLayer';
-import type { DesktopProjectRegistry } from './desktopProjects.js';
+import type {
+  DesktopProject,
+  DesktopProjectRegistry,
+} from './desktopProjects.js';
 
 interface DesktopWindowOptions {
   /** The open projects, once they are: the launch's window loads its page
@@ -207,7 +206,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const projects = yield* options.projects;
   // Closed while the projects opened: nothing is left to wire.
   if (window.isDestroyed()) return { window, reveal: () => {} };
-  window.setTitle(getDesktopWindowTitle(projects.state.active));
+  const followTitle = yield* openDesktopWindowTitle(window);
+  yield* followTitle(projects.state.active);
   // Lightweight update check: at most once/day, notifies at most once per
   // release via a native dialog linking to the GitHub release page. Not a full
   // updater: no download, no install, no feed files. Disable with
@@ -232,14 +232,14 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     host,
     projects,
     draftRequests: options.draftRequests,
-    // `surface` is declared below and read only when a card asks.
-    settings: Effect.suspend(() => surface.settingsReady),
   });
-  const surface: ProjectSurface = yield* openProjectSurface({
-    host,
-    runtime,
-    bindings,
-  });
+  /** What the project the window shows runs beside its binding: the title,
+   *  and its settings from the first time it is shown. */
+  const showProject = (project: DesktopProject) =>
+    Effect.andThen(
+      followTitle(project),
+      bindings.get(project.key)?.settings ?? Effect.void,
+    );
   const navigation = createProjectNavigation({
     host,
     spawn,
@@ -289,7 +289,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
         pageAskedForProjects = false;
         yield* bindings.releaseAll;
         yield* projects.replay(bindings.bind);
-        yield* surface.attach(projects.state.active);
+        yield* showProject(projects.state.active);
       }),
     ),
   );
@@ -340,14 +340,17 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: () =>
       navigation.openFolder(),
     // On the lane, so a reloaded page's view reaches the server its reset
-    // makes. A view of the project shown before has nobody to answer it.
+    // makes.
     [DESKTOP_SETTINGS_COMMAND]: ({ session, client, message }) =>
       routing(
-        Effect.suspend(
-          () =>
-            surface.settings(session)?.receive(client, message) ??
-            dropped(`a settings message for ${session}: not shown`),
-        ),
+        Effect.suspend(() => {
+          const binding = bindings.get(session);
+          return binding
+            ? Effect.flatMap(binding.settings, (settings) =>
+                settings.receive(client, message),
+              )
+            : dropped(`a settings message for session ${session}: not open`);
+        }),
       ),
     [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START]: terminals,
     [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT]: terminals,
@@ -393,7 +396,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           if (current.active !== previous?.active) {
             if (previous && window.isFocused())
               bindings.get(current.active.key)?.focus();
-            yield* surface.attach(current.active);
+            yield* showProject(current.active);
           }
           if (pageAskedForProjects) postProjects();
         }),

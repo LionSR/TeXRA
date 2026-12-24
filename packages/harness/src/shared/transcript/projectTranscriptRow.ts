@@ -176,8 +176,8 @@ export function logPayloadRow(
   base: TranscriptRowBase,
   text: string,
   payload: LogRowPayload,
-  forkAt?: number,
-  lookupRun?: RunLookup,
+  forkAt: number | undefined,
+  lookupRun: RunLookup | undefined,
 ): TranscriptRow | undefined {
   switch (payload.messageType) {
     case MESSAGE_TYPES.USER_MESSAGE: {

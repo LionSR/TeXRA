@@ -1,5 +1,5 @@
 /** Run history derived from committed session events. */
-import { Effect, Schema } from 'effect';
+import { Effect, Schema, Struct } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { type RunId } from '@shared/schemas';
@@ -9,7 +9,6 @@ import {
   type AgentRunListingEntry,
   AgentRunQuerySchema,
   type AgentRunQuery,
-  runFields,
   takeAgentRuns,
 } from '@shared/session/sessionView';
 import { continuationOf } from './continuation';
@@ -52,7 +51,7 @@ export const listRuns = Effect.fn('listRuns')(function* (
       const run = view.run(id);
       if (!run) throw new Error(`Listed record ${id} has no summary`);
       return {
-        ...runFields(run, LISTED_RUN_FIELDS),
+        ...Struct.pick(run, LISTED_RUN_FIELDS),
         identity,
         agentLabel: config.label,
         model: config.model,

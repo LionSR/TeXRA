@@ -50,26 +50,19 @@ if (DESKTOP_HEADLESS && process.platform === 'darwin')
 // (codicons/KaTeX). Keep script run locked to app files while allowing
 // those renderer primitives. A live view's sandboxed frame inherits the policy:
 // the nonce is for the scripts written into it, and `blob:` for its workers.
-const PRODUCTION_CSP = [
-  "default-src 'self'",
-  `script-src 'self' 'nonce-${SCRIPT_NONCE}'`,
-  "worker-src 'self' blob:",
-  "style-src 'self' 'unsafe-inline'",
-  "font-src 'self' data:",
-  "img-src 'self' data: blob:",
-  `frame-src 'self' ${PDF_ORIGIN}`,
-  "connect-src 'self' data: blob:",
-].join('; ');
-const DEVELOPMENT_CSP = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-eval' 'nonce-${SCRIPT_NONCE}'`,
-  "worker-src 'self' blob:",
-  "style-src 'self' 'unsafe-inline'",
-  "font-src 'self' data:",
-  "img-src 'self' data: blob:",
-  `frame-src 'self' ${PDF_ORIGIN}`,
-  "connect-src 'self' data: blob: ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
-].join('; ');
+// The development server's page also evaluates its modules and connects back
+// to the server.
+const contentPolicy = (development: boolean) =>
+  [
+    "default-src 'self'",
+    `script-src 'self'${development ? " 'unsafe-eval'" : ''} 'nonce-${SCRIPT_NONCE}'`,
+    "worker-src 'self' blob:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
+    "img-src 'self' data: blob:",
+    `frame-src 'self' ${PDF_ORIGIN}`,
+    `connect-src 'self' data: blob:${development ? ' ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*' : ''}`,
+  ].join('; ');
 
 // The page and the live views in it, which inherit this too, connect to
 // nothing but the page's own origin and the PDFs, which only the page may open
@@ -102,7 +95,7 @@ function serveAppScheme(rendererPage: string): void {
  * their scripts are blocked and the tab stays blank.
  */
 function installContentSecurityPolicy(): void {
-  const policy = app.isPackaged ? PRODUCTION_CSP : DEVELOPMENT_CSP;
+  const policy = contentPolicy(!app.isPackaged);
   const devServer = process.env.ELECTRON_RENDERER_URL;
   session.defaultSession.webRequest.onHeadersReceived(
     {

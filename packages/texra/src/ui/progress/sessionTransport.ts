@@ -12,7 +12,7 @@ import {
   Scope,
   Stream,
 } from 'effect';
-import { RpcClient, type RpcClientError } from 'effect/rpc';
+import type { RpcClientError } from 'effect/rpc';
 
 // Local imports - session channel
 import {
@@ -84,13 +84,12 @@ export function connectSession(
           ? { client: source.client, wire: undefined }
           : yield* Effect.gen(function* () {
               const id = crypto.randomUUID();
-              const { protocol, receive } = yield* callOverMessages((message) =>
-                Effect.sync(() =>
-                  source.post({ session, client: id, message }),
-                ),
-              );
-              const client = yield* RpcClient.make(SessionRpcs).pipe(
-                Effect.provideService(RpcClient.Protocol, protocol),
+              const { client, receive } = yield* callOverMessages(
+                SessionRpcs,
+                (message) =>
+                  Effect.sync(() =>
+                    source.post({ session, client: id, message }),
+                  ),
               );
               return { client, wire: { id, receive } };
             });

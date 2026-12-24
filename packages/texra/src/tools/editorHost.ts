@@ -9,7 +9,8 @@
  * declares a member is offered exactly while a window offers it: one owner
  * for the capability and its code.
  */
-import { Context, type Effect, Schema } from 'effect';
+import { Context, type Effect, Layer, Schema } from 'effect';
+import { HostCapabilities } from '@texra-ai/worldline/plugins';
 import type {
   CoordinateRequestSchema,
   CoordinateResultSchema,
@@ -153,3 +154,11 @@ export const editorRegistry = (
       ),
     ),
 });
+
+/** `editors` for a plugin of editor tools: what its tools call, and the
+ *  capabilities that decide whether each is offered. */
+export const editorLayer = (editors: EditorRegistry) =>
+  Layer.merge(
+    Layer.succeed(EditorHost)(editors),
+    Layer.succeed(HostCapabilities)(editors),
+  );

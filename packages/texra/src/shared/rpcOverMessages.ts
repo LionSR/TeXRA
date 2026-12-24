@@ -3,8 +3,8 @@
  * messages: a webview's or a renderer's `postMessage`, an Electron IPC
  * channel, or a stream and a call of the service's own protocol. Each side
  * wraps `rpc`'s messages in its channel's own envelope; this module turns a
- * way to send one message, and the messages that arrive, into the
- * `Protocol` an `RpcServer` or `RpcClient` runs over.
+ * way to send one message, and the messages that arrive, into an
+ * `RpcClient`, or into the `Protocol` an `RpcServer` runs over.
  *
  * Both ends speak JSON (`Schema.toCodecJson`), so a message survives a
  * structured clone and a socket alike. Acks are on: a stream's server runs
@@ -13,7 +13,13 @@
  * Browser-safe: the webview bundles and the trace viewer import it.
  */
 import { Effect, Queue, Schema } from 'effect';
-import { RpcClient, RpcServer, type RpcMessage } from 'effect/rpc';
+import {
+  type Rpc,
+  RpcClient,
+  type RpcGroup,
+  type RpcMessage,
+  RpcServer,
+} from 'effect/rpc';
 
 /** Whether a value has `rpc`'s message shape: an object with a string
  *  `_tag`. `rpc` reads the rest itself, and answers a message it cannot
@@ -106,10 +112,14 @@ export const serveOverMessages = Effect.fnUntraced(function* (
 });
 
 /**
- * A client's end. `send` posts one message to the server; `receive` hands
- * the client one message the server sent.
+ * A client's end: the `client` of `group`, for the caller's scope. `send`
+ * posts one message to the server; `receive` hands the client one message
+ * the server sent.
  */
-export const callOverMessages = Effect.fnUntraced(function* (
+export const callOverMessages = Effect.fnUntraced(function* <
+  Rpcs extends Rpc.Any,
+>(
+  group: RpcGroup.RpcGroup<Rpcs>,
   send: (message: RpcMessage.FromClientEncoded) => Effect.Effect<void>,
 ) {
   let receive = (_message: RpcMessage.FromServerEncoded): Effect.Effect<void> =>
@@ -128,8 +138,11 @@ export const callOverMessages = Effect.fnUntraced(function* (
       };
     }),
   );
+  const client = yield* RpcClient.make(group).pipe(
+    Effect.provideService(RpcClient.Protocol, protocol),
+  );
   return {
-    protocol,
+    client,
     receive: (message: RpcMessage.FromServerEncoded) => receive(message),
   };
 });
