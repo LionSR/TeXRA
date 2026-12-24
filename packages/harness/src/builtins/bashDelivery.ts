@@ -12,7 +12,7 @@ import type {
 } from '@shared/schemas';
 import { escapeText } from '@shared/utils/xmlEscape';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { elidedNote, type headTail } from '@utils/text/appendTail';
+import { elidedNote, type headTail } from '@utils/text/excerpt';
 
 /**
  * Max chars a background `bash` run records as `process.output` rows as

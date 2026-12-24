@@ -46,7 +46,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 import { withLogChannel } from '@logger/effectLog';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { keepStderrTail } from '@utils/system/execUtils';
-import { headExcerpt } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/excerpt';
 
 const CHANNEL = 'JsonRpcConnection';
 

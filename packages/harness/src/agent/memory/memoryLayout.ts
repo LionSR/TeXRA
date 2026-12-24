@@ -21,7 +21,7 @@ import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
 import { meansAbsent } from '@utils/files/fsEntryExists';
-import { appendHead } from '@utils/text/appendTail';
+import { headOf } from '@utils/text/excerpt';
 
 /** The file of a memory folder a step shows its model. */
 const MEMORY_INDEX = 'MEMORY.md';
@@ -85,7 +85,7 @@ const bounded = (text: string): string => {
   const cut = text.lastIndexOf('\n', MEMORY_INDEX_MAX_CHARS);
   // An index of one long line is cut at the bound, never inside a character.
   const shown =
-    cut > 0 ? text.slice(0, cut) : appendHead('', text, MEMORY_INDEX_MAX_CHARS);
+    cut > 0 ? text.slice(0, cut) : headOf(text, MEMORY_INDEX_MAX_CHARS);
   return `${shown}\n(the rest of this index is not shown: shorten it)`;
 };
 

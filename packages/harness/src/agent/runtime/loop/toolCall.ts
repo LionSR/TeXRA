@@ -39,7 +39,7 @@ import { factRows, checkOwnFacts } from '@tools/plugins';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import { appendHead } from '@utils/text/appendTail';
+import { headTail } from '@utils/text/excerpt';
 
 import type { AgentRunShape } from '../run/AgentRun';
 import { captureAttachments } from '../run/mediaInput';
@@ -201,15 +201,11 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   // What the tool prints once its body starts is transient text on its
   // card, capped, never a row, refused once the call returned.
   let accepting = false;
-  let streamed = 0;
+  const streamed = headTail({ head: STREAMED_OUTPUT_MAX, tail: 0 });
   const onToolOutput = Effect.fnUntraced(function* (chunk: string) {
     if (!accepting) return;
-    const text = appendHead('', chunk, STREAMED_OUTPUT_MAX - streamed);
-    // A chunk cut short is the last one: a cut moved off a surrogate pair
-    // stops one short of the cap, and the next chunk must not fill it.
-    streamed =
-      text.length < chunk.length ? STREAMED_OUTPUT_MAX : streamed + text.length;
-    yield* log.streamText(runId, { id: fact.logId, text });
+    const text = streamed.append(chunk);
+    if (text !== '') yield* log.streamText(runId, { id: fact.logId, text });
   });
   // Its step's PreToolUse hooks, run before the chain decides.
   const pre =

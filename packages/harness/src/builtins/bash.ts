@@ -37,7 +37,7 @@ import {
   stripControlCharacters,
 } from '@utils/text/stringUtils';
 import { executeCommand } from '@utils/system/execUtils';
-import { elidedNote, headTail } from '@utils/text/appendTail';
+import { elidedNote, headTail } from '@utils/text/excerpt';
 
 // Local file imports
 import { defineTool } from '@tools/core/definition';

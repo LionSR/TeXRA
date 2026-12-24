@@ -20,7 +20,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { inheritedEnv, inheritedProjectEnv } from '@utils/system/envFlags';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
-import { appendTail } from '@utils/text/appendTail';
+import { tailOf } from '@utils/text/excerpt';
 import type {
   ChildProcessHandle,
   ChildProcessSpawner,
@@ -586,7 +586,7 @@ export const keepStderrTail = <E>(
       stream: stderr.pipe(
         Stream.decodeText(),
         Stream.tap((text) =>
-          Ref.update(tail, (current) => appendTail(current, text, limit)),
+          Ref.update(tail, (current) => tailOf(current + text, limit)),
         ),
         Stream.ensuring(Deferred.succeed(ended, undefined)),
       ),

@@ -16,7 +16,7 @@ import { absurd, Struct } from 'effect';
 import type { AgentConfig, ExportNode, MessageSender } from '@shared/schemas';
 import type { ConversationPage } from '@shared/session/database';
 import { escapeText } from '@shared/utils/xmlEscape';
-import { headExcerpt } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/excerpt';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 const HIDDEN_PROVIDER_REASONING_MARKER = '[provider reasoning hidden]';

@@ -11,7 +11,7 @@ import {
   type StreamKind,
   type TraceRowFields,
 } from '@shared/schemas';
-import { elidedNote } from '@utils/text/appendTail';
+import { elidedNote } from '@utils/text/excerpt';
 import {
   compactionActivityRow,
   type StreamingTextRow,

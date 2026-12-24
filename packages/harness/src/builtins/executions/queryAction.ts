@@ -15,7 +15,7 @@ import type {
   HistoryCell,
   HistoryPage,
 } from '@agent/runtime/historyQuery/childSource';
-import { headExcerpt } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/excerpt';
 import { formatResultCount } from '@utils/text/stringUtils';
 
 const CELL_CHARACTER_LIMIT = 2000;
