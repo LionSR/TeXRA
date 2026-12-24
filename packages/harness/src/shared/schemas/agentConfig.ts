@@ -88,10 +88,10 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
           /** The script's wall-clock limit, when it set one. */
           timeoutMs: Schema.optional(PositiveIntSchema),
         }),
-        /** A plugin's program, by the name its plugin registers it under
-         *  (`Plugin.programs`): the run's script imports that module and
+        /** A plugin's program, by the name of the module that declares it
+         *  (`Plugin.scriptModules`): the run's script imports that module and
          *  calls its default export with `args` and the run's instruction
-         *  and files. The registration lists
+         *  and files. The module's header lists
          *  its tools, and its `subagent` calls were approved with its launch. */
         Schema.Struct({
           kind: Schema.Literal('program'),

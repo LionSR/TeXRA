@@ -24,10 +24,6 @@ import {
 // Local imports
 import type { SettingRow } from '@shared/state/stateSettings';
 
-/** The schema of a boolean setting: `value` when the key is absent. */
-export const booleanWithDefault = (value: boolean) =>
-  decodingDefault(Schema.Boolean, value);
-
 /**
  * A custom endpoint as the base URL requests go to: the protocol written (a
  * local OpenAI-compatible server speaks plain `http:`), `https:` for a bare
@@ -91,7 +87,7 @@ type RegionSettingRow = SettingRow<boolean> & { readonly provider: string };
 export const MOONSHOT_REGION_SETTING = {
   provider: 'moonshot',
   key: 'moonshot.useChina',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   title: 'Kimi/Moonshot China region',
   description: 'Keys work only in the region that issued them. On by default.',
   configTarget: 'global',
@@ -100,7 +96,7 @@ export const MOONSHOT_REGION_SETTING = {
 export const DASHSCOPE_REGION_SETTING = {
   provider: 'dashscope',
   key: 'dashscope.useChina',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   title: 'Qwen China region (Bailian)',
   description: 'Use the China endpoint instead of the international one.',
   configTarget: 'global',
@@ -109,7 +105,7 @@ export const DASHSCOPE_REGION_SETTING = {
 export const MINIMAX_REGION_SETTING = {
   provider: 'minimax',
   key: 'minimax.useChina',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   title: 'MiniMax China region',
   description:
     'Keys, Coding Plan keys included, work only in the region that issued them.',
@@ -121,7 +117,7 @@ export const MINIMAX_REGION_SETTING = {
 export const GLM_REGION_SETTING = {
   provider: 'glm',
   key: 'glm.useChina',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   title: 'GLM China region',
   description: 'Keys work in either region. On by default.',
   configTarget: 'global',

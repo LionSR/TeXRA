@@ -15,8 +15,8 @@
  * Rules: an id is persisted (the disabled-tools key, and the plugin a run's
  * offered tool records), so it never changes and is never reused; every
  * tool belongs to exactly one plugin (checked when the table is built). No
- * hooks or second event channels. A program
- * (`programs`) is one of its script modules, started by name. A plugin
+ * hooks or second event channels. A program is one of its script modules,
+ * started by name, that begins with a program file's header. A plugin
  * holds state only in its process or session layer and writes rows only of
  * its own kinds (`factKinds`), through the one publisher.
  */
@@ -33,13 +33,13 @@ import type { PlatformServices } from '@platform/processRuntime';
 import {
   type RunId,
   type SessionRowDraft,
+  type StatedFact,
   type ToolFact,
   type FactName,
 } from '@shared/schemas';
 import type {
   PluginHold,
   ProcessPluginLayer,
-  Program,
   PromptSection,
   SessionPluginLayer,
 } from '@tools/toolTable';
@@ -53,8 +53,8 @@ import type {
  * Fact kinds live beside their readers, in modules webviews can import.
  */
 export interface FactKind {
-  /** The plugin's id: a fact kind is its own plugin's, never another's. */
-  readonly plugin: string;
+  /** The kind's name within the plugin that lists it, whose id its rows
+   *  carry: a fact kind is its own plugin's, never another's. */
   readonly kind: string;
   readonly version: number;
   readonly schema: Schema.Codec<unknown, unknown>;
@@ -118,11 +118,11 @@ export interface Plugin {
   readonly sessionLayer?: SessionPluginLayer;
   /** The row kinds it owns (`plugin.fact`), on or off: rows outlive it. */
   readonly factKinds?: readonly FactKind[];
-  /** Script module sources by name, imported as `builtIn:<name>`. */
+  /** Script module sources by name, imported as `builtIn:<name>`. One that
+   *  begins as a program file does, with `export const description = '...';`
+   *  and `export const uses = ['...'];`, is also a program (`Program`) a
+   *  person or a model starts by its name. */
   readonly scriptModules?: Readonly<Record<string, string>>;
-  /** Those of its `scriptModules` a person or a model starts by name
-   *  (`Program`), each under its module's name. */
-  readonly programs?: Readonly<Record<string, Program>>;
   /** The external agents a listed plugin runs while on, keyed by the name
    *  a task starts on (`StartOptionsSchema.externalAgent`). Names are
    *  unique, nonempty and contain no colon. A task records `<plugin id>:<name>`. */
@@ -181,7 +181,7 @@ export const frozenLiterals = <T>(
 /** A plugin value from its definition, its own services erased: the
  *  harness's built-ins and an app's plugins are written the same way. The
  *  value is `plugin` itself, frozen with the arrays and records it is
- *  written with (its tools, its probe, its programs): every session of the
+ *  written with (its tools, its probe, its modules): every session of the
  *  process shares the one definition, and none can change it for the
  *  others. */
 export const definePlugin = <RProcess = never, RSession = never>(
@@ -197,31 +197,30 @@ export const definePlugin = <RProcess = never, RSession = never>(
 export type FactKinds = Readonly<Record<FactName, FactKind>>;
 
 /**
- * Throw unless every fact a call of `plugin`'s tool states is a row of one of
- * that plugin's own fact kinds, at the kind's version, with a value its
- * schema accepts: the dispatch turns the throw into the call's error result, so a
- * fact the store could not read back, or one that would mark the store as
- * written by a newer build, never commits.
+ * The facts a call of `plugin`'s tool states, as its plugin's: throws unless
+ * each is of one of that plugin's own fact kinds, at the kind's version,
+ * with a value its schema accepts. The dispatch turns the throw into the
+ * call's error result, so a fact the store could not read back, or one that
+ * would mark the store as written by a newer build, never commits.
  */
 export function checkOwnFacts(
   toolName: string,
   plugin: Plugin | undefined,
-  facts: readonly ToolFact[],
-): void {
-  for (const { kind, version, value, ...fact } of facts) {
+  facts: readonly StatedFact[],
+): readonly ToolFact[] {
+  return facts.map(({ kind, version, value }) => {
     if (plugin === undefined)
       throw new Error(
-        `the tool ${toolName} states the fact ${fact.plugin}/${kind}, but no loaded plugin offers it`,
+        `the tool ${toolName} states a ${kind} fact, but no loaded plugin offers it`,
       );
     const factKind = plugin.factKinds?.find((own) => own.kind === kind);
-    if (factKind === undefined || fact.plugin !== plugin.id)
-      throw new Error(`the fact ${fact.plugin}/${kind} is not its plugin's`);
+    if (factKind === undefined)
+      throw new Error(`${plugin.id} has no fact kind ${kind}`);
     if (version !== factKind.version)
-      throw new Error(
-        `${factKind.plugin}/${kind} is at version ${factKind.version}`,
-      );
+      throw new Error(`${plugin.id}/${kind} is at version ${factKind.version}`);
     Schema.decodeUnknownSync(factKind.schema)(value);
-  }
+    return { plugin: plugin.id, kind, version, value };
+  });
 }
 
 /**

@@ -324,10 +324,9 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
           ),
         ),
       ],
-      programs: listed.flatMap((plugin) =>
-        Object.entries(plugin.programs ?? {}).map(
-          ([name, { description }]) => ({ name, description }),
-        ),
+      programs: [...plugins.programs].flatMap(
+        ([name, { plugin, description }]) =>
+          listed.some(({ id }) => id === plugin) ? [{ name, description }] : [],
       ),
     };
   });

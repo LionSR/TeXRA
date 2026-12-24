@@ -1,3 +1,7 @@
+export const description =
+  'Complete proofs in the `.lean` files from `inputFiles`, narrowed by the instruction if given. Reports whether Lean finds any error, `sorry`, or newly declared `axiom`.';
+export const uses = ['subagent', 'lean_file', 'lean_diagnostics'];
+
 import { checked, leanCheck, statedAxioms } from 'builtIn:checked';
 
 const PROVER = [

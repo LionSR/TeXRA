@@ -602,7 +602,9 @@ describe('the session event table and its one publisher', () => {
           toolTable([
             {
               id: 'notes',
-              factKinds: [{ ...kind, version: 2, schema: Schema.String }],
+              factKinds: [
+                { kind: kind.kind, version: 2, schema: Schema.String },
+              ],
             },
           ]),
         );

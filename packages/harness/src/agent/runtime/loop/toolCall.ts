@@ -35,7 +35,7 @@ import {
   type CallStatus,
 } from '@shared/session/inFlight';
 import { errorResult, failedCall, logCrash } from '@tools/core/result';
-import { checkOwnFacts, factRows } from '@tools/plugins';
+import { factRows, checkOwnFacts } from '@tools/plugins';
 import type { Alongside } from '@shared/session/sessionEvents';
 import { ToolRegistry } from '@tools/toolTable';
 import { toErrorMessage } from '@utils/errors/errorMessage';
@@ -302,14 +302,18 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
   const checked = Result.try({
     try: () => {
       const decoded = Schema.decodeUnknownSync(ToolResultSchema)(result);
-      if (decoded.status === 'executed')
-        checkOwnFacts(fact.toolName, plugin, decoded.facts ?? []);
-      return decoded;
+      return {
+        decoded,
+        facts:
+          decoded.status === 'executed'
+            ? checkOwnFacts(fact.toolName, plugin, decoded.facts ?? [])
+            : [],
+      };
     },
     catch: toErrorMessage,
   });
   const valid = Result.isSuccess(checked)
-    ? checked.success
+    ? checked.success.decoded
     : errorResult(
         `${fact.toolName}: Tool returned an invalid result (${checked.failure})`,
       );
@@ -329,7 +333,9 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
       resultRow(call, { result: stored, attachments }, blobs),
       ...answered.map((id) => consumedRow(runId, id, 'answered')),
     ],
-    Effect.succeed(factRows(executedResult?.facts ?? [], runId)),
+    Effect.succeed(
+      factRows(Result.isSuccess(checked) ? checked.success.facts : [], runId),
+    ),
   );
   // An executed call's PostToolUse hooks run once its result is stored: a
   // stop that cuts a slow one keeps what the call did.

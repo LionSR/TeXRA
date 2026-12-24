@@ -4,6 +4,9 @@
  * question, and says what it found and what is missing. The launch's
  * instruction and files are the child's prompt.
  */
+export const description =
+  'Search Mathlib and the project for existing lemmas, APIs, or formalizations matching the instruction. Returns names, types, imports, and what is missing. Leaves files unchanged unless asked.';
+export const uses = ['subagent'];
 
 import { launchPrompt } from 'builtIn:checked';
 
