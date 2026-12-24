@@ -56,7 +56,7 @@ import {
   agentCliTool,
   type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  namedThread,
+  threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
 import type { AgentMcp } from './agentMcp';
@@ -96,8 +96,7 @@ const CodexInputSchema = Schema.Struct({
     AgentCliEffortSchema,
     "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
   ),
-  thread_id: optionalInput(
-    Schema.String,
+  thread_id: threadIdInput(
     'Continue an existing Codex thread with a follow-up instruction. Wait for the previous call on that thread to finish first. Reported token counts can include earlier calls on the thread.',
   ),
 });
@@ -525,7 +524,7 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
   const onEvent = Effect.fnUntraced(function* (event: ThreadEvent) {
     switch (event.type) {
       case 'thread.started':
-        thread = namedThread(event.thread_id);
+        thread = event.thread_id || undefined;
         if (kept === 'when-named') yield* keepThread;
         yield* logger.openToolCard(buildCodexThreadToolLog(event));
         return false;
@@ -602,7 +601,7 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   mcp: AgentMcp | undefined,
 ) {
   const codex = yield* openCodexClient(mcp);
-  const threadId = namedThread(input.thread_id);
+  const threadId = input.thread_id;
   // Resumed threads keep their stored workspace unless the run names its
   // own working directory.
   const workspace =
@@ -707,7 +706,6 @@ export const codexCli = agentCliTool(
     threadLabel: 'Codex thread',
     idField: 'thread_id',
     store: CodexThreads,
-    resumeId: (input: CodexInput) => namedThread(input.thread_id),
     input: ({ prompt, model, thread }) => ({
       prompt,
       model,

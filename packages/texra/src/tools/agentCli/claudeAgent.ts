@@ -73,6 +73,7 @@ import {
   agentCliTool,
   type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
+  threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
 import {
@@ -181,8 +182,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
     AgentCliEffortSchema,
     "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
   ),
-  session_id: optionalInput(
-    Schema.NonEmptyString,
+  session_id: threadIdInput(
     'Continue an existing Claude Code session with a follow-up instruction, as its next turn. A session whose turn is still running refuses another until that turn is delivered.',
   ),
   fork_session: optionalInput(
@@ -191,7 +191,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
   ),
 }).check(
   Schema.makeFilter((input) =>
-    input.fork_session !== true || input.session_id != null
+    input.fork_session !== true || input.session_id !== undefined
       ? undefined
       : { path: ['fork_session'], issue: 'fork_session requires session_id' },
   ),
@@ -955,9 +955,7 @@ export const claudeCodeCli = agentCliTool(
     threadLabel: 'Claude Code session',
     idField: 'session_id',
     store: ClaudeAgentSessions,
-    // A fork only reads its source session: it claims nothing.
-    resumeId: (input: ClaudeAgentInput) =>
-      input.fork_session === true ? undefined : (input.session_id ?? undefined),
+    forks: (input: ClaudeAgentInput) => input.fork_session === true,
     input: ({ prompt, model, thread }) => ({
       prompt,
       model,

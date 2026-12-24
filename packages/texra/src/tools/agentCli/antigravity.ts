@@ -67,7 +67,7 @@ import {
   agentCliTool,
   type AgentCliTurnRecord,
   buildAgentWorkspaceOptions,
-  namedThread,
+  threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
 import { runAgy } from './cliAccounts';
@@ -86,8 +86,7 @@ const AntigravityInputSchema = Schema.Struct({
     Schema.String,
     "One of the Antigravity CLI's own model ids, which carry the thinking level (e.g. 'gemini-4-neon-high'). An id the signed-in plan does not serve is refused with the ids it does. Defaults to the model the CLI is set to.",
   ),
-  session_id: optionalInput(
-    Schema.String,
+  session_id: threadIdInput(
     'Continue an existing Antigravity session with a follow-up instruction, as its next turn. A session whose turn is still running refuses another until that turn is delivered.',
   ),
 });
@@ -642,7 +641,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
     binary,
     cwd: workspace.workingDirectory,
     additionalDirectories: workspace.additionalDirectories ?? [],
-    sessionId: namedThread(input.session_id),
+    sessionId: input.session_id,
     model,
     prompt: input.prompt,
     autoApproved,
@@ -800,7 +799,6 @@ export const antigravityCli = agentCliTool(
     threadLabel: 'Antigravity session',
     idField: 'session_id',
     store: AntigravitySessions,
-    resumeId: (input: AntigravityInput) => namedThread(input.session_id),
     // A task's model is the CLI's own id, with or without the launch
     // reference's prefix. Any other name reaches the CLI, which refuses one
     // it lacks.

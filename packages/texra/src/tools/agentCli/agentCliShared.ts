@@ -11,8 +11,10 @@ import {
   Clock,
   Effect,
   Exit,
+  Option,
   Ref,
   Schema,
+  SchemaGetter,
   Scope,
   type Context,
   type Layer,
@@ -204,11 +206,24 @@ export function buildAgentWorkspaceOptions(
     : { workingDirectory: cwd };
 }
 
-/** The thread a call's id field names: none when the id is absent or
- *  empty, as the tools' schemas take an empty string. */
-export const namedThread = (
-  id: string | null | undefined,
-): string | undefined => (id === '' ? undefined : (id ?? undefined));
+/**
+ * The input field a call continues a thread with. The model may send it
+ * empty or null, and either names no thread: it decodes to a thread id or
+ * to nothing, so the claim, the launch and the call's card read one value.
+ */
+export const threadIdInput = (description: string) =>
+  Schema.optional(Schema.NullOr(Schema.String))
+    .annotate({ description })
+    .pipe(
+      Schema.decodeTo(Schema.optional(Schema.String), {
+        decode: SchemaGetter.transformOptional(
+          Option.filter(
+            (id): id is string => typeof id === 'string' && id !== '',
+          ),
+        ),
+        encode: SchemaGetter.passthroughSupertype(),
+      }),
+    );
 
 /** A launch the provider prepared from the call's input. */
 interface AgentCliLaunch {
@@ -242,12 +257,14 @@ interface AgentCliProvider<I, S, R> {
   readonly label: string;
   /** What one of its threads is called ("Codex thread"). */
   readonly threadLabel: string;
-  /** The input field a later call continues a thread with. */
+  /** The input field a later call continues a thread with, a
+   *  {@link threadIdInput}. */
   readonly idField: keyof I & string;
   /** The plugin's thread claims, served by the step that pinned it. */
   readonly store: Context.Key<S, ClaimThread>;
-  /** The thread the call continues, if any. */
-  resumeId(input: I): string | undefined;
+  /** Whether the call branches a new thread off the one it names, which it
+   *  only reads and so does not continue or claim. */
+  forks?(input: I): boolean;
   /** The tool input of one turn of a task the agent answers itself
    *  ({@link agentCliAgent}): the task's model as the CLI names
    *  it, and the thread the turn continues. */
@@ -268,6 +285,18 @@ interface AgentCliProvider<I, S, R> {
     access: AgentCliAccess,
   ): Effect.Effect<AgentCliLaunch, ToolError, R>;
 }
+
+/** The thread a call continues: the one its id field names, unless it
+ *  forks. */
+const continuedThread = <I>(
+  provider: Pick<AgentCliProvider<I, unknown, unknown>, 'idField' | 'forks'>,
+  input: I,
+): string | undefined => {
+  const id: unknown = input[provider.idField];
+  return typeof id === 'string' && provider.forks?.(input) !== true
+    ? id
+    : undefined;
+};
 
 /** A provider's envelope family and the attribute that holds its thread in
  *  a delivery: its `name` and `idField` with `-` for `_`. */
@@ -405,7 +434,7 @@ export function agentCliTool<
         ...(input.prompt
           ? [{ kind: 'text' as const, label: 'Prompt:', text: input.prompt }]
           : []),
-        ...(provider.resumeId(input) !== undefined
+        ...(continuedThread(provider, input) !== undefined
           ? [{ kind: 'badges' as const, label: 'Mode:', badges: ['follow-up'] }]
           : []),
       ],
@@ -443,7 +472,7 @@ function agentCliExecute<I extends { readonly prompt: string }, S, R>(
         `${provider.name} is unavailable in one-shot runs: it delivers its result as a follow-up message, and this run ends after the current cycle so no follow-up can be collected. Delegate with \`subagent\`, which returns the child's result directly.`,
       );
     }
-    const resumeId = provider.resumeId(input);
+    const resumeId = continuedThread(provider, input);
     if (resumeId === undefined)
       return yield* launchTurn(provider, input, undefined);
     const claimThread = yield* provider.store;

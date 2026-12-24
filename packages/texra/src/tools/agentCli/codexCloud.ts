@@ -50,7 +50,7 @@ import { CodexCloudThreads } from './agentCliSessionStores';
 import { agentCliModelOptions, agentCliRun } from './agentCliModel';
 import {
   agentCliTool,
-  namedThread,
+  threadIdInput,
   type AgentCliTurnRecord,
 } from './agentCliShared';
 import { runStreamedTurn } from './codex';
@@ -77,14 +77,12 @@ const CodexCloudInputSchema = Schema.Struct({
     Schema.String,
     "ID of an environment the user saved in Codex Cloud, for a new thread only. Defaults to this project's GitHub repository.",
   ),
-  thread_id: optionalInput(
-    Schema.String,
+  thread_id: threadIdInput(
     'Continue an existing Codex Cloud thread with a follow-up instruction, in its own environment and with its own model. Wait for the previous call on that thread to finish first.',
   ),
 }).check(
   Schema.makeFilter((input) =>
-    namedThread(input.thread_id) === undefined ||
-    (!input.model && !input.environment)
+    input.thread_id === undefined || (!input.model && !input.environment)
       ? undefined
       : {
           path: ['thread_id'],
@@ -238,7 +236,7 @@ const cloudFiles = Effect.fn('codexCloud.files')(function* (
   input: CodexCloudInput,
   cwd: string,
 ) {
-  if (namedThread(input.thread_id) !== undefined)
+  if (input.thread_id !== undefined)
     return { line: 'The agent continues in the environment of its thread.' };
   if (input.environment)
     return {
@@ -261,7 +259,7 @@ const prepareLaunch = Effect.fn('codexCloud.prepareLaunch')(function* (
 ) {
   const cli = yield* findCodexCloudCli.pipe(Effect.mapError(asToolError));
   if (cli.problem !== undefined) return yield* new ToolError(cli.problem);
-  const thread = namedThread(input.thread_id);
+  const thread = input.thread_id;
   const run = input.model
     ? yield* agentCliRun({ model: input.model }, CODEX_MODEL_RULE)
     : undefined;
@@ -319,7 +317,6 @@ export const codexCloudCli = agentCliTool({
   threadLabel: 'Codex Cloud thread',
   idField: 'thread_id',
   store: CodexCloudThreads,
-  resumeId: (input: CodexCloudInput) => namedThread(input.thread_id),
   input: ({ prompt, model, thread }) => ({
     prompt,
     model:
