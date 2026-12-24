@@ -35,8 +35,7 @@ export interface NodePlatformOptions {
    *  too, so the app chooses it. */
   readonly settings: SettingsCatalog;
   /** Where the stores are kept, when not in files through `node:sqlite`:
-   *  `bunStore` from `./bun`, `durableObjectStore` from `./cloudflare`, or a
-   *  driver of the embedder's own. */
+   *  `bunStore` from `./bun`, or a driver of the embedder's own. */
   readonly store?: Layer.Layer<StoreDriver>;
 }
 

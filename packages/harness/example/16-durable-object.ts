@@ -1,7 +1,7 @@
 /**
  * Example 16 — a project in a Cloudflare Durable Object.
  *
- * The object's own SQLite holds the run history (`durableObjectStore`), so a
+ * The object's own SQLite holds the run history (`durableObjectPlatform`), so a
  * run outlives the instance it began in. Cloudflare restarts an object with
  * every deployment and whenever it moves one, without waiting for a run.
  *
@@ -9,11 +9,11 @@
  * 2. `/runs` reads the same session: the object builds one `Sessions.layer`
  *    and runs every request on it. A second one would be refused, because a
  *    store has one holder.
- * 3. The alarm asks what is left to do (`pendingWork`). On a new instance it
- *    resumes the run the last one left: a tool that finished is not called
- *    again. While a run works it looks again every half minute, which keeps
- *    the object in memory. Once none does, it sets itself to the time the
- *    agent asked to go on (`wake`), and the object can leave memory until then.
+ * 3. The alarm has the session go on (`session.resumePending`). On a new
+ *    instance that resumes the run the last one left: a tool that finished is
+ *    not called again. While a run works the alarm rings every half minute,
+ *    which keeps the object in memory. Once none does, it rings when the agent
+ *    asked to go on (`wake`), and the object can leave memory until then.
  *
  * Give each project an object of its own, open its session with
  * `persistent: true`, and list the plugins that work there. `codemode` comes
@@ -29,17 +29,16 @@ import { Effect, ManagedRuntime, Schema } from 'effect';
 import { Sessions } from '@texra-ai/worldline';
 import {
   codemode,
-  durableObjectStore,
-  type DurableObjectStorage,
+  durableObjectPlatform,
+  type DurableObjectContext,
 } from '@texra-ai/worldline/cloudflare';
 import { memoryWorkflow } from '@texra-ai/worldline/builtins';
-import { nodePlatform } from '@texra-ai/worldline/node';
 import {
   definePlugin,
   defineTool,
   executed,
 } from '@texra-ai/worldline/plugins';
-import { pendingWork, settingsCatalog } from '@texra-ai/worldline/schemas';
+import { settingsCatalog } from '@texra-ai/worldline/schemas';
 import { checkStoreDriver } from '@texra-ai/worldline/testing';
 
 const countWords = defineTool({
@@ -65,9 +64,8 @@ interface Env {
 }
 
 /** The part of the platform's `DurableObjectState` this example uses. */
-interface ObjectState {
-  readonly id: { readonly toString: () => string };
-  readonly storage: DurableObjectStorage & {
+interface ObjectState extends DurableObjectContext {
+  readonly storage: DurableObjectContext['storage'] & {
     readonly setAlarm: (time: number) => Promise<void>;
   };
   readonly abort: (reason: string) => void;
@@ -76,20 +74,17 @@ interface ObjectState {
 export class ProjectObject {
   readonly #ctx: ObjectState;
   readonly #env: Env;
+  readonly #platform;
   readonly #openSession;
   readonly #runtime;
 
   constructor(ctx: ObjectState, env: Env) {
     this.#ctx = ctx;
     this.#env = env;
-    // A path of its own: objects can share one JavaScript process.
-    const home = `/tmp/${ctx.id}`;
-    const platform = nodePlatform({
-      storageDir: `${home}/.agents`,
-      workspaceDir: home,
+    const platform = durableObjectPlatform(ctx, {
       settings: settingsCatalog({ namespace: 'example-app', rows: [] }),
-      store: durableObjectStore(ctx.storage),
     });
+    this.#platform = platform;
     this.#runtime = ManagedRuntime.make(
       Sessions.layer({
         platform,
@@ -154,7 +149,7 @@ export class ProjectObject {
       case '/check':
         await Effect.runPromise(
           checkStoreDriver('/check').pipe(
-            Effect.provide(durableObjectStore(this.#ctx.storage)),
+            Effect.provide(this.#platform.services),
           ),
         );
         return Response.json('the driver holds what Worldline relies on');
@@ -169,21 +164,9 @@ export class ProjectObject {
   /** The platform calls this at the time `setAlarm` gave, on a new instance
    *  if the last one is gone. */
   async alarm(): Promise<void> {
-    const openSession = this.#openSession;
-    const look = Effect.gen(function* () {
-      const session = yield* openSession;
-      const read = () =>
-        pendingWork(session.view.current().listing, Date.now());
-      for (const id of read().resumable)
-        yield* (
-          session
-            .resume(id, { interactive: true })
-            // One that cannot go on must not keep the others waiting.
-            .pipe(Effect.ignore({ log: 'Warn' }))
-        );
-      return read();
-    });
-    const { working, nextAt } = await this.#runtime.runPromise(look);
+    const { working, nextAt } = await this.#runtime.runPromise(
+      Effect.flatMap(this.#openSession, (session) => session.resumePending()),
+    );
     const next = working ? this.#heartbeat() : nextAt;
     if (next !== undefined) await this.#ctx.storage.setAlarm(next);
   }

@@ -2,9 +2,9 @@
  * Example 15 — where the stores are kept (`StoreDriver`).
  *
  * `nodePlatform` keeps them in SQLite files. Its `store` option takes another
- * driver: `bunStore` for a program run by Bun, `durableObjectStore` for a
- * Durable Object (example 16), or your own over any SQLite that answers in
- * the calling turn.
+ * driver: `bunStore` for a program run by Bun, or your own over any SQLite
+ * that answers in the calling turn. Example 16 runs the same check on the one
+ * a Durable Object has.
  *
  * 1. Runs `checkStoreDriver` on this runtime's driver: what Worldline relies
  *    on from every driver. Point it at yours.

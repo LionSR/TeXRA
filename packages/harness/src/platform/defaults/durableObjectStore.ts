@@ -181,9 +181,9 @@ const STORES = `CREATE TABLE IF NOT EXISTS store (
   ) STRICT, WITHOUT ROWID`;
 
 /**
- * The driver over one object's `ctx.storage`, which `nodePlatform` takes as
- * its `store`. Give the harness an object of its own: its tables have plain
- * names (`event`, `store`), and the platform refuses a value over 8 MB.
+ * The driver over one object's `ctx.storage`. The object is the harness's
+ * alone: its tables have plain names (`event`, `store`), and the platform
+ * refuses a value over 8 MB.
  */
 export const durableObjectStore = (
   storage: DurableObjectStorage,

@@ -32,18 +32,12 @@ Give each project an object. Its runs are saved in the object's own database.
 <!-- prettier-ignore -->
 ```ts
 import { DurableObject } from 'cloudflare:workers';
-import { codemode, durableObjectStore } from '@texra-ai/worldline/cloudflare';
+import { codemode, durableObjectPlatform } from '@texra-ai/worldline/cloudflare';
 
 export class ProjectObject extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    const home = `/tmp/${ctx.id}`;
-    const platform = nodePlatform({
-      store: durableObjectStore(ctx.storage),
-      storageDir: `${home}/.agents`,
-      workspaceDir: home,
-      settings,
-    });
+    const platform = durableObjectPlatform(ctx, { settings });
     // One for the object: every request runs on it.
     this.runtime = ManagedRuntime.make(
       Sessions.layer({ platform, plugins: [myPlugin, codemode], client }),
@@ -56,23 +50,14 @@ Open each session with `persistent: true`. API keys come from the Worker's secre
 
 ### Continue a run after a restart
 
-Cloudflare restarts an object at every deployment, and at other times. It does not wait for a run to finish. An alarm continues it. `pendingWork` tells you which runs to resume, and when to look again:
+Cloudflare restarts an object at every deployment, and at other times. It does not wait for a run to finish. An alarm continues it. `resumePending` resumes what was cut, and tells you when to look again:
 
 <!-- prettier-ignore -->
 ```ts
 // Also call `setAlarm` before you start a run.
 async alarm() {
   const { working, nextAt } = await this.runtime.runPromise(
-    Effect.gen(function* () {
-      const session = yield* openSession;
-      const read = () =>
-        pendingWork(session.view.current().listing, Date.now());
-      for (const id of read().resumable)
-        yield* session
-          .resume(id, { interactive: true })
-          .pipe(Effect.ignore({ log: 'Warn' }));
-      return read();
-    }),
+    Effect.flatMap(openSession, (session) => session.resumePending()),
   );
   const next = working ? Date.now() + 30_000 : nextAt;
   if (next !== undefined) await this.ctx.storage.setAlarm(next);
@@ -81,7 +66,7 @@ async alarm() {
 
 While a run works, the alarm rings every half minute, which keeps the object in memory. Once none does, it rings at `nextAt`: the time an agent asked to go on with `wake`, or the time a failed turn is sent again. The object can leave memory until then.
 
-This works for any host that starts its own process: a scheduled job can read `pendingWork` too.
+This works for any host that starts its own process: a scheduled job can call `resumePending` too.
 
 [The complete program](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/16-durable-object.ts) runs on your machine in Cloudflare's runtime, without an API key. Before you deploy one like it, check who is calling.
 
@@ -126,7 +111,6 @@ await Effect.runPromise(
 );
 ```
 
-const session = yield* sessions.open(roots, { persistent: true });
 ## Files and commands on another machine
 
 A project can be in a container or a virtual machine, away from the process that runs Worldline. Name that machine with the project's folder, and say how to reach it:
@@ -142,6 +126,7 @@ const roots = nodeWorkspaceRoots({
   storageRoot: platform.roots.storageRoot,
   config: platform.roots.config,
 });
+const session = yield* sessions.open(roots, { persistent: true });
 ```
 
 `services` holds two services of Effect: a `FileSystem` and a `ChildProcessSpawner`. The file tools and `bash` use them as they are. The `id` and the folder together say which project it is, so give the machine the same `id` each time. Two machines can both call their folder `/workspace`.
