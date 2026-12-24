@@ -305,12 +305,9 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
       ({ id, held }) =>
         [id, new Map(held.flatMap(({ entries }) => [...entries]))] as const,
     ),
-    ...[
-      ...Map.groupBy(
-        held?.entries ?? new Map<string, ToolEntry>(),
-        ([, entry]) => entry.plugin,
-      ),
-    ].map(([owner, own]) => [owner, new Map(own)] as const),
+    ...[...(held?.loaded ?? [])].map(
+      ([id, { entries }]) => [id, entries] as const,
+    ),
   ]);
   const failures = loads.flatMap(({ held }) =>
     held.flatMap(({ failure }) => failure ?? []),
