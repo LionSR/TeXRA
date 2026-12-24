@@ -9,8 +9,8 @@
 import { Effect, Schedule } from 'effect';
 
 // Local imports
+import { isRetryableStatus } from '../errors.js';
 import {
-  isTransientOAuthError,
   oauthHttpError,
   parseOAuthJson,
   postOAuthForm,
@@ -46,7 +46,7 @@ const tokenGrant = Effect.fn('formTokenClient.tokenGrant')(function* (
   );
 });
 
-/** Exchange an authorization code for tokens (PKCE loopback / device). */
+/** Exchange an authorization code for tokens (PKCE loopback). */
 export const exchangeAuthorizationCode = Effect.fn(
   'formTokenClient.exchangeAuthorizationCode',
 )(function* (
@@ -92,8 +92,8 @@ export const refreshOAuthTokens = Effect.fn(
   );
 });
 
-/** Revoke a refresh token (RFC 7009), repeating a transient failure within
- *  one deadline, which a sign-out waits for. */
+/** Revoke a refresh token (RFC 7009), repeating a request that got no answer
+ *  or a retryable status within one deadline, which a sign-out waits for. */
 export const revokeRefreshToken = Effect.fn(
   'formTokenClient.revokeRefreshToken',
 )(function* (
@@ -117,7 +117,7 @@ export const revokeRefreshToken = Effect.fn(
     Effect.retry({
       times: 2,
       schedule: Schedule.exponential('1 second'),
-      while: isTransientOAuthError,
+      while: ({ status }) => status === undefined || isRetryableStatus(status),
     }),
     Effect.timeout('30 seconds'),
   );
