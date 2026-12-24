@@ -37,11 +37,15 @@ import {
   stripControlCharacters,
 } from '@utils/text/stringUtils';
 import { executeCommand } from '@utils/system/execUtils';
-import { elidedNote, headTail } from '@utils/text/appendTail';
+import { elidedNote, headTail } from '@utils/text/excerpt';
 
 // Local file imports
 import { defineTool } from '@tools/core/definition';
-import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
+import {
+  nullishWithDefault,
+  optionalInput,
+  TimeoutMsSchema,
+} from '@tools/core/inputSchema';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /**
@@ -87,13 +91,6 @@ function boundedOutput(streamName: ProcessOutputStream) {
   };
 }
 
-/** The longest `timeout` a call may ask for (ms). */
-const BASH_TOOL_MAX_TIMEOUT_MS = 600_000;
-
-/** `ms` as the timeout description words it: `600,000 ms / 10 min`. */
-const timeoutWords = (ms: number) =>
-  `${formatCount(ms)} ms / ${ms / 60_000} min`;
-
 const BashInputSchema = Schema.Struct({
   command: Schema.String,
   description: optionalInput(
@@ -101,11 +98,9 @@ const BashInputSchema = Schema.Struct({
     'A short description of what the command does, in 5-10 words (e.g. "Run the unit tests"). It names the call in the transcript and the background task list. Execution ignores it.',
   ),
   timeout: nullishWithDefault(
-    Schema.Int.check(
-      Schema.isBetween({ minimum: 1000, maximum: BASH_TOOL_MAX_TIMEOUT_MS }),
-    ),
+    TimeoutMsSchema,
     BASH_TOOL_DEFAULT_TIMEOUT_MS,
-    `Timeout in milliseconds (max ${timeoutWords(BASH_TOOL_MAX_TIMEOUT_MS)}, default ${timeoutWords(BASH_TOOL_DEFAULT_TIMEOUT_MS)}).`,
+    `Timeout in milliseconds, up to a day (default ${formatCount(BASH_TOOL_DEFAULT_TIMEOUT_MS)} ms / ${BASH_TOOL_DEFAULT_TIMEOUT_MS / 60_000} min).`,
   ),
   run_in_background: nullishWithDefault(
     Schema.Boolean,

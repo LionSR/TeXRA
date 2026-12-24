@@ -23,7 +23,7 @@ import { cappedBackoff } from '@utils/core/backoffSchedule';
 import type { CurrentValues } from '@shared/session/database';
 import type { ValueFamily, ValuesChange } from '@shared/session/valueFamily';
 import type { SqlRow } from './rowCodec';
-import { StoreCheckFailed } from './storeAside';
+import { StoreCheckFailed } from '@shared/session/storeDriver';
 import type { StoreConnection } from './storeConnection';
 
 /** Replace one current value in place. */

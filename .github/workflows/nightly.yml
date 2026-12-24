@@ -207,7 +207,7 @@ jobs:
         uses: ./.github/actions/setup-workspace
 
       - name: Install the packed tarballs and run the example
-        run: pnpm --filter @texra-ai/worldline run example:packed
+        run: pnpm --filter @texra-ai/worldline run example:packed --runtimes
 
   # The Effect language service over every source project: the editor
   # plugin's diagnostics, which `tsc` does not report. It takes most of a

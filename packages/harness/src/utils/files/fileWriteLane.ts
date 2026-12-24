@@ -6,6 +6,7 @@ import { Effect, FileSystem } from 'effect';
 
 // Local imports - utils
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
+import { canonicalPathIn } from '@utils/files/canonicalPath';
 
 /**
  * One process-wide lane per file, for every writer that reads a file,
@@ -18,23 +19,6 @@ import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
  */
 const fileWriteLanes = new Map<string, PerKeyLane>();
 
-function realPathOf(
-  fs: FileSystem.FileSystem,
-  file: string,
-): Effect.Effect<string> {
-  const parent = nodePath.dirname(file);
-  return fs.realPath(file).pipe(
-    // Only the lane key: whatever the I/O fails on, the write reports.
-    Effect.catch(() =>
-      parent === file
-        ? Effect.succeed(file)
-        : realPathOf(fs, parent).pipe(
-            Effect.map((dir) => nodePath.join(dir, nodePath.basename(file))),
-          ),
-    ),
-  );
-}
-
 /** Run `self`, a read, decision and write of `file`, as the file's one
  *  writer in this process. `file` is absolute. */
 export const withFileWriteLane =
@@ -42,9 +26,11 @@ export const withFileWriteLane =
   <A, E, R>(
     self: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R | FileSystem.FileSystem> =>
-    Effect.flatMap(
-      Effect.flatMap(FileSystem.FileSystem, (fs) =>
-        realPathOf(fs, nodePath.resolve(file)),
-      ),
-      (key) => self.pipe(withPerKeyLane(fileWriteLanes, key)),
-    );
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const key = yield* canonicalPathIn(fs, file).pipe(
+        // Only the lane's key: whatever this fails on, the write reports.
+        Effect.orElseSucceed(() => nodePath.resolve(file)),
+      );
+      return yield* self.pipe(withPerKeyLane(fileWriteLanes, key));
+    });

@@ -3,9 +3,9 @@ Copyright 2024-2026 TeXRA Team
 
 This product is licensed under the Apache License, Version 2.0 (see
 LICENSE.txt). Its dist/ bundle embeds the code sandbox: the QuickJS
-JavaScript engine compiled to WebAssembly (inlined as base64), the
-quickjs-emscripten bindings that drive it, and a worker script bundled with
-the third-party code it imports. Those components are listed below with their
+JavaScript engine compiled to WebAssembly (inlined as base64, and as
+quickjs.wasm), the quickjs-emscripten bindings that drive it, and a worker
+script bundled with the third-party code it imports. Those components are listed below with their
 licenses. Every other dependency is installed from npm, not bundled.
 
 --------------------------------------------------------------------------------

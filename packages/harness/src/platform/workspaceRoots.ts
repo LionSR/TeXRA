@@ -10,15 +10,43 @@
  * holder: `SessionHandleInit.roots` is required, so every session is opened over roots its composition root named, and this
  * module declares the record without holding one.
  */
-import { Context } from 'effect';
+import { Context, type FileSystem, type Layer } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import type { ConfigProvider } from '@shared/config/settings';
+
+/**
+ * A machine a project is on when that is not this one: a container, a virtual
+ * machine, a file system in a database. Each project can have its own.
+ *
+ * The project's files, commands, hooks, instructions, `.env` and skills are
+ * there, and the plugins' probes look for their programs there. What the host
+ * keeps stays here, whatever folder holds it: run history, the agents' notes,
+ * saved outputs and its skills. The file tools reach those; a command there
+ * does not. MCP servers and agents outside the harness run here too.
+ */
+export interface ProjectMachine {
+  /** Names the machine, the same at every open: with the folder, it says
+   *  which project this is, and so which history is its own. */
+  readonly id: string;
+  /**
+   * How its files are read and its commands started, built with the project's
+   * session and released when that closes: an open of a session already there
+   * keeps what that one has. It cannot fail to build: a machine out of reach
+   * fails the call that needs it. A command names the working directory and
+   * variables it would have here, and the shell of a POSIX machine
+   * (`/bin/sh`).
+   */
+  readonly services: Layer.Layer<FileSystem.FileSystem | ChildProcessSpawner>;
+}
 
 /** One workspace's host services: its folder, storage and configuration, as
  *  the session opened over it holds them. */
 export interface WorkspaceRoots {
   /** Canonical physical workspace root, or undefined when no folder is open. */
   readonly workspace: string | undefined;
+  /** The machine `workspace` is on; absent, this one. */
+  readonly machine?: ProjectMachine;
   /**
    * The storage root this process opened (a host's per-user directory, an
    * SDK embedder's `storageDir`): every storage path below derives from it, and
@@ -40,6 +68,15 @@ export interface WorkspaceRoots {
    *  user's private file for it, and the user's global file. */
   readonly config: ConfigProvider;
 }
+
+/** What a project is called beside others that are open: its folder, after
+ *  its machine's id when it is on another (`machine:/folder`). Undefined
+ *  with no folder open. */
+export const projectName = ({
+  workspace,
+  machine,
+}: Pick<WorkspaceRoots, 'workspace' | 'machine'>): string | undefined =>
+  workspace !== undefined && machine ? `${machine.id}:${workspace}` : workspace;
 
 /** The roots of the session the caller runs in: provided once by the session
  *  layer, read by its runs, requests and host commands. */

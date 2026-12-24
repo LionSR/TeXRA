@@ -22,7 +22,7 @@ import {
 } from '@builtins/bashDelivery';
 import { executed } from '@tools/core/result';
 import type { LineRange } from '@builtins/formatting';
-import { elidedNote } from '@utils/text/appendTail';
+import { elidedNote } from '@utils/text/excerpt';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 import {
   describeRunNotice,

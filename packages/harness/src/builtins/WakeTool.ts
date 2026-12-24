@@ -13,7 +13,7 @@ import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 
 // Local imports
 import { wakeNoteOf, wakeNotes } from '@agent/followUp/followUpMessages';
-import { Inbox, MAX_PENDING_WAKES } from '@agent/followUp/Inbox';
+import { Inbox } from '@agent/followUp/Inbox';
 import { callApproval } from '@agent/runtime/loop/toolGuard';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import {
@@ -33,12 +33,6 @@ import {
   previewLabel,
 } from '@utils/text/stringUtils';
 
-/** The soonest a wake may be: every wake is a model turn nobody asked for
- *  at that moment, so a run that arranges its next wake each time it wakes
- *  (by mistake, or as a repeating job) takes at most one such turn a minute
- *  for each wake it holds. */
-const MIN_DELAY_SECONDS = 60;
-
 const WakeInputSchema = Schema.Union([
   Schema.Struct({
     // The common call names no command, and a structured-output provider
@@ -54,7 +48,7 @@ const WakeInputSchema = Schema.Union([
     }),
     afterSeconds: optionalInput(
       PositiveIntSchema,
-      `Delay in seconds from now (at least ${MIN_DELAY_SECONDS}). Provide either \`afterSeconds\` or \`at\`, not both.`,
+      'Delay in seconds from now. Provide either `afterSeconds` or `at`, not both.',
     ),
     at: optionalInput(
       Schema.String.check(
@@ -132,7 +126,7 @@ const answer = Effect.fn('wake.answer')(function* (
     pending.length === 0
       ? ['No wake is pending.']
       : [
-          `Pending wakes (${pending.length} of at most ${MAX_PENDING_WAKES}):`,
+          `Pending wakes (${pending.length}):`,
           ...pending.map(
             ({ id, due, note }) =>
               `- ${id}, due ${formatLocalTime(due)}: ${note}`,
@@ -169,7 +163,7 @@ const runWake = Effect.fn('wake.call')(function* (
       return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
     const rejected = yield* callApproval(call.runId, call.hook, {
       kind: 'toolCall',
-      data: { tool: WAKE_TOOL_NAME, input: toJsonValue(input) },
+      data: { tool: call.toolName, input: toJsonValue(input) },
     });
     if (rejected !== undefined) return rejected;
   }
@@ -202,9 +196,9 @@ const runWake = Effect.fn('wake.call')(function* (
   if (Option.isNone(asked))
     return yield* new ToolError('The time asked for is not a valid date.');
   const due = DateTime.toEpochMillis(asked.value);
-  if (due - now < MIN_DELAY_SECONDS * 1000)
+  if (due <= now)
     return yield* new ToolError(
-      `A wake is at least ${MIN_DELAY_SECONDS} seconds from now. Now is ${formatLocalTime(now)}, and it was asked for ${formatLocalTime(due)}.`,
+      `The time asked for, ${formatLocalTime(due)}, has passed: it is now ${formatLocalTime(now)}.`,
     );
   const id = crypto.randomUUID();
   const sent = yield* inbox.submit(runId, {
@@ -238,13 +232,13 @@ export const WakeTool = defineTool({
   description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
 
 Commands:
-- \`set\` (default) requires \`note\` and either \`afterSeconds\` or \`at\` (not both), at least ${MIN_DELAY_SECONDS} seconds from now. It returns the wake's \`id\` and \`due\` time. A run can hold at most ${MAX_PENDING_WAKES} pending wakes.
+- \`set\` (default) requires \`note\` and either \`afterSeconds\` or \`at\` (not both). It returns the wake's \`id\` and \`due\` time.
 - \`list\` returns all pending wakes.
 - \`cancel\` requires \`id\` and removes that pending wake.
 
 Every command also returns the updated pending list in \`pending\`.
 
-A wake fires only while this conversation stays open in a running process. A note that comes due while it is not open is delivered once, late, when the conversation is next continued; opening the project alone does not start a turn. Stopping this run cancels its pending wakes. When called from a background script, the note goes to the script's parent conversation. Subagents, one-shot runs and programs end after their turn, so the call fails there.`,
+A note that comes due while no process has this conversation open is not lost: it is delivered once, late, when the conversation is next continued. Stopping this run cancels its pending wakes. When called from a background script, the note goes to the script's parent conversation. Subagents, one-shot runs and programs end after their turn, so the call fails there.`,
   schema: WakeInputSchema,
   execute: (input: WakeInput) => inRunSession((call) => runWake(call, input)),
 });

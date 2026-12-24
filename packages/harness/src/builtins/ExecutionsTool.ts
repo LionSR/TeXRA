@@ -62,6 +62,7 @@ import {
   ToolOutputSchema,
   type ToolAnswer,
 } from '@tools/core/result';
+import type { ToolContext } from '@tools/core/ToolTypes';
 import { getPathSegments } from '@utils/core/pathCore';
 import {
   formatBytes,
@@ -128,7 +129,7 @@ type RouteHandler<A extends ExecutionsAction, Target> = (
 ) => Effect.Effect<
   ToolAnswer<typeof ExecutionsReturnsSchema.Encoded>,
   Error,
-  FileSystem.FileSystem | SessionServices
+  FileSystem.FileSystem | SessionServices | ToolContext
 >;
 type RouteActions<Target> = {
   readonly [A in ExecutionsAction]?: RouteHandler<A, Target>;
@@ -195,7 +196,7 @@ const RUN_ROUTES: readonly RunRoute[] = [
       }),
       kill: ({ caller, run }) => handleKill(caller, run),
       send: ({ caller, input, run }) =>
-        sendToRun(EXECUTIONS_TOOL_NAME, caller, run.id, input.message),
+        sendToRun(caller, run.id, input.message),
     },
   },
   {
@@ -467,8 +468,8 @@ export const readRun = Effect.fn('ExecutionsTool.readRun')(function* (
 });
 
 /** Wait for a change to any requested run, a new message to the caller
- *  or the end of all local launches. An empty selection means all runs
- *  held here at the start of the wait. */
+ *  or the end of all local launches. An empty selection means all other
+ *  runs held here at the start of the wait. */
 export const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   caller: RunId,
   timeout: number,
@@ -479,6 +480,8 @@ export const waitForRuns = Effect.fn('ExecutionsTool.waitForRuns')(function* (
   const initial = yield* views.latest;
   const pending = new Map<RunId, RunView | undefined>();
   for (const id of ids?.length ? ids : runs.heldIds()) {
+    // The caller is in this call until the wait ends.
+    if (id === caller) continue;
     const run = runViewOf(initial, id);
     if (runs.get(id) === undefined) {
       if (!run) return yield* runNotFound(id);

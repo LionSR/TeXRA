@@ -76,17 +76,19 @@ it.live(
       // The connection over the held commit above.
       const store = storeConnection(
         {
-          unsafe: (statement, params) => sql.unsafe(statement, params),
-          withTransaction: transaction,
-          afterCommit: (notify) =>
-            sql.afterCommit(
-              Effect.map(notify, () => {
-                commits++;
-              }),
-            ),
+          sql: {
+            unsafe: (statement, params) => sql.unsafe(statement, params),
+            withTransaction: transaction,
+            afterCommit: (notify) =>
+              sql.afterCommit(
+                Effect.map(notify, () => {
+                  commits++;
+                }),
+              ),
+          },
+          foreignWrites: null,
         },
         ':memory:',
-        { shared: false },
       );
       const values = yield* currentValues(store);
       const family = { name: 'settings', schema: Schema.Boolean };
@@ -142,7 +144,7 @@ it.effect('reports a change when it cannot read whether one happened', () =>
     });
     // No `current_value` table: every snapshot read fails.
     const values = yield* currentValues(
-      storeConnection(sql, ':memory:', { shared: false }),
+      storeConnection({ sql, foreignWrites: null }, ':memory:'),
     );
     const woken = yield* Deferred.make<void>();
     yield* values.changes({ name: 'settings' }, ['enabled']).pipe(

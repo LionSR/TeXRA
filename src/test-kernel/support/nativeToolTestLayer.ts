@@ -61,7 +61,10 @@ export const testRunTools = (
 export const callTool = <R>(tool: ITool<Error, R>, raw: unknown) => {
   const { decoded } = readCallInput(tool.definition, raw);
   return Exit.isSuccess(decoded)
-    ? tool.call(decoded.value)
+    ? Effect.updateService(tool.call(decoded.value), ToolContext, (call) => ({
+        ...call,
+        toolName: tool.definition.name,
+      }))
     : Effect.failCause(decoded.cause);
 };
 
@@ -147,6 +150,8 @@ export function nativeToolTestLayer(
         Layer.succeedContext(session),
         Layer.succeed(ToolContext)({
           callId,
+          // A tool called through `callTool` is under its own.
+          toolName: 'test_tool',
           runId: toolRun.runId,
           runScope: toolRun.scope,
           // A test call belongs to a root.

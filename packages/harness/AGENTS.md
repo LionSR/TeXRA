@@ -45,7 +45,9 @@ layer. Lint also refuses runtime import cycles.
 - **A write a settings UI can reach** goes through `applyStateSettingUpdate`
   (`packages/texra/src/controllers/settingsView/stateSettingWrite.ts`), which guards
   the open workspace and announces the consequences.
-- **Files.** Read and write through the process `FileSystem` with absolute paths. A
+- **Files.** Read and write through the `FileSystem` in context, never `node:fs`,
+  with absolute paths: a session's project can be on another machine
+  (`WorkspaceRoots.machine`), and the host's own folders are not. A
   path a model names is resolved by `resolveToolPath`, and a run's own files by
   `@common/storage/storageLayout`, which takes the storage root as an argument. The
   app discovers files with `workspaceFiles`
@@ -170,6 +172,23 @@ store's (`GLOBAL_SCHEMA`).
   only gains optional fields: raising its version makes every earlier
   conversation that holds such a row unreadable.
 - A file SQLite reports damaged is renamed aside and a fresh store opened.
+- Where a store is kept is the process's `StoreDriver`
+  (`packages/harness/src/shared/session/storeDriver.ts`): files, or a Durable
+  Object, which refuses `BEGIN`, `SAVEPOINT` and most `PRAGMA`s. A setting of the
+  file belongs in `packages/harness/src/platform/defaults/fileStore.ts`, never in
+  a statement a layer above it runs. Declare no constraint `DEFERRABLE`: one that
+  fails at the commit resets a Durable Object.
+- Where a script runs is the `ScriptThread` its `codemode` is given
+  (`packages/harness/src/agent/codeSandbox/scriptThread.ts`): a worker thread, or
+  the current one in a Durable Object. What holds for every script (its calls,
+  deadline and errors) belongs in `codeSandbox.ts` there, not in a thread. In a
+  Worker the clock stands still while code runs, so no limit there can read it.
+- After changing the DDL, a driver, the code sandbox or the HTTP transport, run
+  `corepack pnpm --filter @texra-ai/worldline run example:packed --runtimes`.
+- Many Durable Objects share one JavaScript process, and the platform fails a
+  fiber that one object's code resumes for another. State that fibers wait on
+  belongs to a service, not to a module, unless its key is a path: each object
+  has paths of its own.
 
 ## Tool input schemas
 
@@ -188,3 +207,7 @@ The nullable-optional rule is in root `AGENTS.md` "Effect Schema Patterns".
   optional, with the default applied at dispatch; a required parameter models
   routinely omit is a tool bug. Keep a description that enumerates dispatch
   behavior in step with the dispatch table.
+- **A limit protects the person or the process**, and says which. How long a
+  command may run, how many results come back and when to wake are the model's
+  to judge: bound them only where something breaks past the bound. Reject what
+  is past it; never change the value the model gave.

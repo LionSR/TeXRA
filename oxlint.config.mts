@@ -265,10 +265,13 @@ const CORE = [
   'packages/llm/src',
   'packages/harness/src/index.ts',
   'packages/harness/src/builtins.ts',
+  'packages/harness/src/bun.ts',
+  'packages/harness/src/cloudflare.ts',
   'packages/harness/src/host.ts',
   'packages/harness/src/node.ts',
   'packages/harness/src/plugins.ts',
   'packages/harness/src/schemas.ts',
+  'packages/harness/src/testing.ts',
   'packages/harness/src/transcriptEntry.ts',
 ];
 
@@ -298,6 +301,8 @@ const HARNESS_CONSUMERS = [
 const RUNTIME_ENTRIES = [
   'packages/harness/src/platform/processRuntime.ts',
   'packages/harness/src/agent/codeSandbox/worker.ts',
+  // Checks that a store answers in the call that asks it.
+  'packages/harness/src/testing.ts',
   'packages/texra/src/ui/progress/sessionTransport.ts',
   'packages/texra/src/ui/settings/settingsHost.ts',
   'packages/trace-viewer/src/main.ts',
@@ -377,6 +382,9 @@ export default defineConfig({
   },
   rules: {
     'promise/valid-params': 'off',
+    // It misses every use inside an Effect generator bound with
+    // `{ self: this }`, so it reports members that are read there.
+    'no-unused-private-class-members': 'off',
     'unicorn/no-useless-spread': 'off',
   },
   overrides: [

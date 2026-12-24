@@ -110,6 +110,11 @@ export type FollowUpBatch =
     }
   | { readonly kind: 'synthetic'; readonly text: string };
 
+/** Whether the person wrote any of `batch`. */
+export const isFromPerson = (batch: FollowUpBatch): boolean =>
+  batch.kind === 'followUps' &&
+  batch.followUps.some(({ content }) => content.from.kind === 'user');
+
 /**
  * A run's input as one read of its rows found it, with whether a `/compact`
  * waited then: what a step of the loop decides from, so a step reads the

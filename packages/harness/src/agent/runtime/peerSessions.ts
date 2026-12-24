@@ -6,7 +6,7 @@ import { Context, Effect } from 'effect';
 
 // Local imports
 import type { Inbox } from '@agent/followUp/Inbox';
-import { SessionRoots } from '@platform/workspaceRoots';
+import { projectName, SessionRoots } from '@platform/workspaceRoots';
 import { ToolError, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { runViewOf } from '@shared/session/sessionView';
@@ -24,18 +24,18 @@ export class PeerSessions extends Context.Service<
   Effect.Effect<readonly PeerSession[]>
 >()('@texra-ai/worldline/agent/PeerSessions') {}
 
-/** Each other open project with a folder, by its absolute path. */
+/** Each other open project with a folder, by its name (`projectName`). */
 export const openProjects = Effect.gen(function* () {
   const peers = yield* yield* PeerSessions;
   return new Map(
     peers.flatMap((peer) => {
-      const { workspace } = Context.get(peer, SessionRoots);
-      return workspace === undefined ? [] : [[workspace, peer] as const];
+      const name = projectName(Context.get(peer, SessionRoots));
+      return name === undefined ? [] : [[name, peer] as const];
     }),
   );
 });
 
-/** The session of the other open project at `project`. */
+/** The session of the other open project named `project`. */
 export const openProject = Effect.fn('openProject')(function* (
   project: string,
 ) {
@@ -44,11 +44,11 @@ export const openProject = Effect.fn('openProject')(function* (
   if (peer) return peer;
   const open = [...projects.keys()].join(', ') || 'none';
   return yield* new ToolError(
-    `No other open project at ${project}. Open projects: ${open}.`,
+    `No other open project is ${project}. Open projects: ${open}.`,
   );
 });
 
-/** The other open project that has run `runId`, by its path; undefined for
+/** The other open project that has run `runId`, by its name; undefined for
  *  one of this project's, which comes first, or of none. */
 export const projectOfRun = Effect.fn('projectOfRun')(function* (runId: RunId) {
   if (runViewOf(yield* (yield* SessionViewAccess).latest, runId))

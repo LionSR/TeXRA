@@ -37,7 +37,7 @@ export const isModelBackend = Schema.is(ModelBackendSchema);
  */
 export const RunInputSchema = Schema.Struct({
   /** The address of the run's system text, before what each step adds
-   *  (`stepInstructions`): a `context.blob` of the run. */
+   *  (`OpenStep.sections`): a `context.blob` of the run. */
   system: Schema.optional(Sha256Schema),
   /** The names of the skills the run's user activated: each step resolves
    *  them against its own catalog, and grants one while its plugin, if any,

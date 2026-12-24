@@ -29,13 +29,12 @@ import { fencedBlock } from '@utils/text/stringUtils';
  * the diff a host shows (hunks, the first changed line), computed once, and
  * the permission every surface lists.
  */
-export interface ToolEditProposal {
+interface ToolEditProposal {
   /** The file's absolute path. */
   readonly path: string;
   /** Null when the file did not exist when this edit was proposed. */
   readonly originalContent: string | null;
   readonly proposedContent: string;
-  readonly sourceTool: string;
 }
 
 /**
@@ -43,7 +42,7 @@ export interface ToolEditProposal {
  * left it (the decision's `content`), else the proposal itself, so this is a
  * type-level guarantee rather than a convention callers must null-check.
  */
-export type ToolEditApprovalResult =
+type ToolEditApprovalResult =
   | {
       readonly action: 'apply';
       readonly appliedContent: string;
@@ -122,7 +121,7 @@ export const requestToolEditApproval = (
   inRunSession(
     Effect.fn('requestToolEditApproval')(function* (call: RunToolCall) {
       const { runId, hook } = call;
-      const { originalContent, path, sourceTool } = request;
+      const { originalContent, path } = request;
       const answer =
         hook !== 'ask' && (yield* writesScratch(call, path))
           ? 'allow'
@@ -139,7 +138,7 @@ export const requestToolEditApproval = (
         const permission: ToolEditRequest = {
           path,
           relativePath: workspaceRelativePath(call.env.roots.workspace, path),
-          sourceTool,
+          sourceTool: call.toolName,
           lineChanges: countLineChanges(reviewed.hunks),
         };
         const decision = yield* requestApproval(call, {

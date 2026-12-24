@@ -5,7 +5,7 @@ import { assert, expect } from 'vitest';
 
 // Local imports
 import type { RunId } from '@texra-ai/worldline/schemas';
-import { requestToolEditApproval } from '@texra-ai/worldline/plugins';
+import { requestToolEditApproval } from '@builtins/approval/toolEditApproval';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { guardedToolCall, readCallInput } from '@agent/runtime/loop/toolGuard';
@@ -133,7 +133,6 @@ layer(
               path: 'draft.tex',
               originalContent: 'old',
               proposedContent: 'new',
-              sourceTool: 'test',
             }),
         );
 

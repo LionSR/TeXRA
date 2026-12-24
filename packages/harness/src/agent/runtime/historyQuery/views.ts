@@ -10,7 +10,7 @@
 // Local imports
 import { runIdentityName, type FollowUpKind } from '@shared/schemas';
 import { outcomeOf, type RunView } from '@shared/session/sessionView';
-import { headExcerpt } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/excerpt';
 
 /**
  * The tables a history query reads and their columns, in order: the public

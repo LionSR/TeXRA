@@ -24,7 +24,7 @@ import {
   joinFacts,
   stripControlCharacters,
 } from '@utils/text/stringUtils';
-import { appendHead } from '@utils/text/appendTail';
+import { headOf } from '@utils/text/excerpt';
 
 const RESULT_RESPONSE_PREVIEW_LINES = 12;
 const RESULT_RESPONSE_PREVIEW_CHARS = 1400;
@@ -39,7 +39,7 @@ function truncatedResultResponsePreview(response: string): string {
   let preview = lines.slice(0, RESULT_RESPONSE_PREVIEW_LINES).join('\n');
   const charLimited = preview.length > RESULT_RESPONSE_PREVIEW_CHARS;
   if (charLimited) {
-    preview = appendHead('', preview, RESULT_RESPONSE_PREVIEW_CHARS).trimEnd();
+    preview = headOf(preview, RESULT_RESPONSE_PREVIEW_CHARS).trimEnd();
   }
 
   if (!lineLimited && !charLimited) return trimmed;

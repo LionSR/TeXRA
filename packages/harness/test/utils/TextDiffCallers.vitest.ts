@@ -7,7 +7,6 @@ import { Context, Effect, Layer } from 'effect';
 import { expect } from 'vitest';
 
 // Local imports
-import { approvedWriteConflict } from '@texra-ai/worldline/plugins';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
 import { writeApprovedContent } from '@builtins/approval/approvedWrite';
@@ -62,12 +61,12 @@ layer(SessionGraph.hosted)('approved write', (it) => {
         const second = yield* fakeHostWith({
           '/workspace/paper.tex': 'rewritten\nby another\nwriter\n',
         });
-        const conflict = yield* approvedWriteConflict(
+        const conflict = yield* writeApprovedContent(
           yield* paper(second.host),
           original,
           final,
-        ).pipe(Effect.provide(second.tools));
-        expect(conflict?.message).toContain('changed on disk');
+        ).pipe(Effect.flip, Effect.provide(second.tools));
+        expect(conflict.message).toContain('changed on disk');
         expect(
           yield* Effect.tryPromise(() =>
             readFile(second.host.path('workspace/paper.tex'), 'utf-8'),
@@ -84,12 +83,12 @@ layer(SessionGraph.hosted)('approved write', (it) => {
           await rm(target.absolute);
           await symlink(third.host.path('outside.tex'), target.absolute);
         });
-        const redirected = yield* approvedWriteConflict(
+        const redirected = yield* writeApprovedContent(
           target,
           original,
           final,
-        ).pipe(Effect.provide(third.tools));
-        expect(redirected?.message).toContain('changed on disk');
+        ).pipe(Effect.flip, Effect.provide(third.tools));
+        expect(redirected.message).toContain('changed on disk');
         expect(
           yield* Effect.tryPromise(() =>
             readFile(third.host.path('outside.tex'), 'utf-8'),

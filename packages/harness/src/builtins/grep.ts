@@ -16,7 +16,7 @@ import { getGitignoreMatcher } from '@builtins/gitignore';
 import { executed } from '@tools/core/result';
 import { type Command, executeCommand } from '@utils/system/execUtils';
 import { withLogChannel } from '@logger/effectLog';
-import { headExcerpt } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/excerpt';
 import { formatCount, formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports

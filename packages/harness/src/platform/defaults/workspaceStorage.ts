@@ -43,12 +43,19 @@ function storageIdentity(workspaceRoot: string): string {
  * The storage directory name of a workspace. `workspaceRoot` is the host's
  * canonical workspace root (`canonicalizeWorkspaceRoot`, decided once where
  * the host reads it); its storage identity keys one folder to one
- * directory whichever case or host spelled it.
+ * directory whichever case or host spelled it. A folder on another machine
+ * is keyed by that machine too, and as it is spelled: what this one has at
+ * the same path says nothing of it.
  */
-function workspaceStorageId(workspaceRoot: string | undefined): string {
-  const trimmed = workspaceRoot?.trim();
-  const source = trimmed ? storageIdentity(trimmed) : 'no-workspace';
-  return `${sanitizeWorkspaceBasename(source)}-${truncatedHexId(source, 8)}`;
+function workspaceStorageId(
+  workspaceRoot: string | undefined,
+  machine: string | undefined,
+): string {
+  const folder = workspaceRoot?.trim();
+  let source = 'no-workspace';
+  if (folder) source = machine === undefined ? storageIdentity(folder) : folder;
+  const key = machine === undefined ? source : `${machine}:${source}`;
+  return `${sanitizeWorkspaceBasename(source)}-${truncatedHexId(key, 8)}`;
 }
 
 /*
@@ -61,16 +68,21 @@ export function resolveGlobalStoragePath(storageRoot: string): string {
   return join(storageRoot, 'v1', STORAGE_LAYOUT.global);
 }
 
+/** The directory of every workspace's storage under a storage root. */
+export function resolveWorkspaceStoresPath(storageRoot: string): string {
+  return join(storageRoot, 'v1', STORAGE_LAYOUT.workspace);
+}
+
 /** One workspace's storage directory under a storage root, keyed by the
- *  workspace's identity (`no-workspace` for none). */
+ *  workspace's identity (`no-workspace` for none) and, for one on another
+ *  machine, by that `machine`'s id. */
 export function resolveWorkspaceStoragePath(
   storageRoot: string,
   workspaceRoot: string | undefined,
+  machine?: string,
 ): string {
   return join(
-    storageRoot,
-    'v1',
-    STORAGE_LAYOUT.workspace,
-    workspaceStorageId(workspaceRoot),
+    resolveWorkspaceStoresPath(storageRoot),
+    workspaceStorageId(workspaceRoot, machine),
   );
 }

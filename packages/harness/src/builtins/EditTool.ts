@@ -3,12 +3,8 @@ import { Effect, FileSystem, Schema } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports - tools
-import type { AppSignals } from '@shared/appSignals';
 import { ToolError, type ToolResult } from '@shared/schemas';
-import {
-  applyApprovedFileEdit,
-  resolveWritableTarget,
-} from '@builtins/fileEditFlow';
+import { proposeFileEdit, resolveWritableTarget } from '@builtins/fileEditFlow';
 import { pluralize } from '@utils/text/stringUtils';
 
 // Local file imports
@@ -34,11 +30,7 @@ type EditInput = typeof EditInputSchema.Type;
 
 const edit = Effect.fn('EditFileTool.execute')(function* (
   input: EditInput,
-): Effect.fn.Return<
-  ToolResult,
-  Error,
-  ToolContext | FileSystem.FileSystem | AppSignals
-> {
+): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
   const { old_str, new_str, replace_all } = input;
   const prepared = yield* resolveWritableTarget(input.path);
   const { original } = prepared;
@@ -76,11 +68,10 @@ const edit = Effect.fn('EditFileTool.execute')(function* (
     );
   parts.push(original.slice(start));
   const occurrenceWord = pluralize(count, 'occurrence');
-  return yield* applyApprovedFileEdit({
+  return yield* proposeFileEdit({
     target: prepared,
     // join inserts dollar signs in LaTeX and code verbatim.
     proposedContent: parts.join(new_str),
-    sourceTool: 'edit_file',
     present: () => ({
       summary: `Edited ${displayPath}: replaced ${count} ${occurrenceWord}`,
       output: `Replaced ${count} ${occurrenceWord}.`,

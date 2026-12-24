@@ -17,6 +17,7 @@ const apiSidebar = [
       { text: 'Live views', link: '/api/views-and-transcripts' },
       { text: 'Tools and scripts', link: '/api/plugins-and-codemode' },
       { text: 'Models', link: '/api/model-layer' },
+      { text: 'Bun and Cloudflare', link: '/api/runtimes' },
     ],
   },
   {
@@ -28,7 +29,10 @@ const apiSidebar = [
       { text: 'worldline/plugins', link: '/api/harness/plugins' },
       { text: 'worldline/builtins', link: '/api/harness/builtins' },
       { text: 'worldline/node', link: '/api/harness/node' },
+      { text: 'worldline/bun', link: '/api/harness/bun' },
+      { text: 'worldline/cloudflare', link: '/api/harness/cloudflare' },
       { text: 'worldline/host', link: '/api/harness/host' },
+      { text: 'worldline/testing', link: '/api/harness/testing' },
     ],
   },
   {

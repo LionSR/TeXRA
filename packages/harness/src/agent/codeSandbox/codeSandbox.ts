@@ -1,10 +1,7 @@
-// The code sandbox: runs one guest script in a fresh QuickJS runtime on its
-// own worker thread, and resolves every `await tools.<name>(args)` the script
-// makes through a handler the caller supplies.
+// The code sandbox: runs one guest script in a fresh QuickJS runtime, and
+// resolves every `await tools.<name>(args)` the script makes through a handler
+// the caller supplies.
 
-import { Worker as WorkerThread } from 'node:worker_threads';
-
-import * as NodeWorker from '@effect/platform-node/NodeWorker';
 import {
   Cause,
   Context,
@@ -13,26 +10,14 @@ import {
   FiberSet,
   Layer,
   Queue,
-  Result,
   Schema,
 } from 'effect';
-import * as Worker from 'effect/workers/Worker';
 
-import { cachedOnSuccess } from '@utils/core/cachedOnSuccess';
-import { ensureError } from '@utils/errors/errorMessage';
 import { formatBytes } from '@utils/text/stringUtils';
 
-import {
-  GUEST_CPU_BUDGET_MS,
-  MAX_FANOUT,
-  QUICKJS_MEMORY_LIMIT_BYTES,
-} from './limits';
-import {
-  type ScriptEnd,
-  type ResultMessage,
-  StepReportSchema,
-  type WorkerInput,
-} from './protocol';
+import { GUEST_CPU_BUDGET_MS, MAX_FANOUT } from './limits';
+import type { ResultMessage, ScriptEnd, StepReport } from './protocol';
+import { type SandboxUnavailable, ScriptThread } from './scriptThread';
 
 /**
  * The script ended without its value: it does not parse, it threw, it
@@ -43,23 +28,11 @@ class ScriptFailed extends Schema.TaggedError<ScriptFailed>()('ScriptFailed', {
   message: Schema.String,
 }) {}
 
-/** The worker could not start, died, or sent a message that fails its decode. */
-class SandboxUnavailable extends Schema.TaggedError<SandboxUnavailable>()(
-  'SandboxUnavailable',
-  {
-    cause: Schema.Defect(),
-  },
-) {
-  override get message(): string {
-    return `The code sandbox is unavailable: ${ensureError(this.cause).message}`;
-  }
-}
-
 type ScriptError = ScriptFailed | SandboxUnavailable;
 
 /** One call the guest issued, numbered in issue order from 0, as its step
  *  report decodes it. */
-export type ScriptOp = (typeof StepReportSchema.Type)['ops'][number];
+export type ScriptOp = StepReport['ops'][number];
 
 /** How a call finishes: a JSON value, or an error the guest's `await` throws. */
 export type ScriptOpResult =
@@ -98,7 +71,7 @@ interface ScriptRequest<E, R> {
   readonly call: (op: ScriptOp) => Effect.Effect<ScriptOpResult, E, R>;
   /**
    * Each step's newly logged lines, each collapsed to one line of at most
-   * 500 characters, and how many lines past the worker's per-step bound the
+   * 500 characters, and how many lines past the realm's per-step bound the
    * step dropped before them.
    */
   readonly onLog?: (
@@ -115,7 +88,7 @@ interface ScriptRequest<E, R> {
 const FAULT_FRAMES = 3;
 
 /** A throw out of the script, with the guest's own frames: those in the
- *  script (the worker evaluates it as `script.js`) or in a module it
+ *  script (the realm evaluates it as `script.js`) or in a module it
  *  imported, by its specifier; the realm's bridge and natives locate
  *  nothing. */
 const thrown = (
@@ -141,7 +114,7 @@ const thrown = (
 
 const endToResult = (
   end: ScriptEnd,
-  cpuBudgetMs: number,
+  heapBytes: number,
   modules: readonly string[],
 ): Effect.Effect<unknown, ScriptError> => {
   switch (end._tag) {
@@ -158,13 +131,14 @@ const endToResult = (
     case 'CpuExhausted':
       return Effect.fail(
         new ScriptFailed({
-          message: `The script used its ${Duration.format(Duration.millis(cpuBudgetMs))} CPU budget; look for a loop that never awaits.`,
+          message:
+            'The script used its CPU budget; look for a loop that never awaits.',
         }),
       );
     case 'MemoryExhausted':
       return Effect.fail(
         new ScriptFailed({
-          message: `The script exceeded its ${formatBytes(QUICKJS_MEMORY_LIMIT_BYTES)} heap.`,
+          message: `The script exceeded its ${formatBytes(heapBytes)} heap.`,
         }),
       );
   }
@@ -187,103 +161,29 @@ const toResultMessage = (seq: number, result: ScriptOpResult): ResultMessage =>
       };
 
 const make = Effect.gen(function* () {
-  const platform = yield* Worker.WorkerPlatform;
-  // Loaded and compiled on the first script and shared: a compiled module
-  // crosses to each worker without a copy, so a worker never compiles
-  // QuickJS itself. A process that runs no script never reads the megabyte
-  // the two take. A failure is kept for no time, so the next script tries
-  // again.
-  const engine = yield* Effect.tryPromise({
-    try: async () => {
-      const [quickJs, worker] = await Promise.all([
-        import('@jitl/quickjs-wasmfile-release-sync/wasm'),
-        import('virtual:code-sandbox-worker'),
-      ]);
-      return {
-        wasm: await WebAssembly.compile(Uint8Array.from(quickJs.default)),
-        workerSource: worker.default,
-      };
-    },
-    catch: (cause) => new SandboxUnavailable({ cause: ensureError(cause) }),
-  }).pipe(cachedOnSuccess);
+  const thread = yield* ScriptThread;
 
   const run = <E, R>(
     request: ScriptRequest<E, R>,
   ): Effect.Effect<unknown, ScriptError | E, R> => {
-    const cpuBudgetMs = request.cpuBudgetMs ?? GUEST_CPU_BUDGET_MS;
     const timeout = Duration.fromInputUnsafe(request.timeout);
     return Effect.gen(function* () {
-      const { wasm, workerSource } = yield* engine;
-      const interrupt = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
-      const workerData: WorkerInput = {
+      const modules = { ...request.modules };
+      const script = yield* thread.open({
         source: request.source,
         tools: [...request.tools],
         globals: [...(request.globals ?? [])],
         inputs: { ...request.inputs },
-        modules: { ...request.modules },
-        cpuBudgetMs,
-        wasm,
-        interrupt,
-      };
-      // The worker reports once at the start and once per result it is
-      // sent, and the loop takes each report before it sends the next, so
-      // one report at most is ever waiting.
-      const reports = yield* Queue.bounded<
-        typeof StepReportSchema.Type,
-        SandboxUnavailable
-      >(1);
-      const worker = yield* platform.spawn<unknown, ResultMessage>(0).pipe(
-        Effect.provideService(
-          Worker.Spawner,
-          () =>
-            new WorkerThread(workerSource, {
-              eval: true,
-              // Unasked, Node parses the source twice more to tell whether
-              // it is TypeScript or a module.
-              execArgv: ['--input-type=commonjs'],
-              workerData,
-            }),
-        ),
-        Effect.mapError((cause) => new SandboxUnavailable({ cause })),
-      );
-      // The worker lives as long as this fiber: closing the scope asks it to
-      // close and terminates it if it does not.
-      yield* worker
-        .run((raw) => {
-          const report = Schema.decodeUnknownResult(StepReportSchema)(raw);
-          return Result.isSuccess(report)
-            ? Queue.offer(reports, report.success)
-            : Effect.fail(
-                new SandboxUnavailable({
-                  cause: new Error(
-                    `Code sandbox worker sent a malformed message: ${report.failure.message}`,
-                  ),
-                }),
-              );
-        })
-        .pipe(
-          Effect.catch((error) =>
-            Queue.fail(
-              reports,
-              error._tag === 'SandboxUnavailable'
-                ? error
-                : new SandboxUnavailable({ cause: error }),
-            ),
-          ),
-          Effect.forkScoped,
-        );
-      // Runs before the worker closes: preempt guest code that is mid-step,
-      // which would otherwise hold the worker past its close request.
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => Atomics.store(new Int32Array(interrupt), 0, 1)),
-      );
+        modules,
+        cpuBudgetMs: request.cpuBudgetMs ?? GUEST_CPU_BUDGET_MS,
+      });
       const calls = yield* FiberSet.make<void, never>();
-      // Each call finishes once and the worker caps the calls outstanding at
+      // Each call finishes once and the realm caps the calls outstanding at
       // `MAX_FANOUT`, so no offer here ever waits.
       const results = yield* Queue.bounded<ResultMessage, E>(MAX_FANOUT);
 
       let open = 0;
-      let report = yield* Queue.take(reports);
+      let report = yield* script.begin;
       for (;;) {
         if (
           request.onLog !== undefined &&
@@ -313,8 +213,8 @@ const make = Effect.gen(function* () {
         if (report.end)
           return yield* endToResult(
             report.end,
-            cpuBudgetMs,
-            Object.keys(workerData.modules),
+            thread.heapBytes,
+            Object.keys(modules),
           );
         if (open === 0)
           return yield* thrown(
@@ -325,10 +225,7 @@ const make = Effect.gen(function* () {
           );
         const next = yield* Queue.take(results);
         open -= 1;
-        yield* worker
-          .send(next)
-          .pipe(Effect.mapError((cause) => new SandboxUnavailable({ cause })));
-        report = yield* Queue.take(reports);
+        report = yield* script.deliver(next);
       }
     }).pipe(
       Effect.scoped,
@@ -361,9 +258,6 @@ export class CodeSandbox extends Context.Service<
     ) => Effect.Effect<unknown, ScriptError | E, R>;
   }
 >()('@texra-ai/worldline/agent/CodeSandbox') {
-  /** A worker per script, on Node's worker platform: the spawner above
-   *  starts a Node worker thread, so no other platform could serve it. */
-  static readonly layer: Layer.Layer<CodeSandbox> = Layer.effect(CodeSandbox)(
-    make,
-  ).pipe(Layer.provide(NodeWorker.layerPlatform));
+  static readonly layer: Layer.Layer<CodeSandbox, never, ScriptThread> =
+    Layer.effect(CodeSandbox)(make);
 }

@@ -124,7 +124,6 @@ const review = Effect.gen(function* () {
           path: '/workspace/notes.txt',
           originalContent: 'alpha\n',
           proposedContent,
-          sourceTool: 'write_file',
         }).pipe(
           Effect.provide(
             nativeToolTestLayer({

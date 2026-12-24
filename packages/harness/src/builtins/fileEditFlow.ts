@@ -5,7 +5,6 @@ import { Effect, FileSystem } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local imports - shared schemas
-import type { AppSignals } from '@shared/appSignals';
 import type { ToolResult } from '@shared/schemas';
 import {
   resolveToolPath,
@@ -23,13 +22,13 @@ import { entryExists } from '@utils/files/fsEntryExists';
 import { readEditorText } from '@utils/files/fsDurability';
 
 /** A file an edit tool may rewrite, with the content it holds now. */
-interface WritableFileTarget {
-  file: ToolPathResolution;
-  /** The file's content; null when there is no file yet. */
-  original: string | null;
+export interface WritableFileTarget {
+  readonly file: ToolPathResolution;
+  /** The file's text, its line ends as `\n`; null when there is no file yet. */
+  readonly original: string | null;
 }
 
-/** Resolve and load a file for editing. */
+/** The file a tool's input names, resolved and read for an edit. */
 export const resolveWritableTarget = Effect.fn('resolveWritableTarget')(
   function* (
     inputPath: string,
@@ -49,75 +48,80 @@ export const resolveWritableTarget = Effect.fn('resolveWritableTarget')(
   },
 );
 
-interface FileEditPresentation {
-  summary: string;
-  output: string;
-}
-
-interface ApprovedFileEditRequest {
-  target: WritableFileTarget;
-  proposedContent: string;
-  sourceTool: string;
-  /** Words the result from the text that was written. */
-  present: (appliedContent: string) => FileEditPresentation;
+/** An edit a tool proposes to a file it read with
+ *  {@link resolveWritableTarget}. */
+export interface FileEdit {
+  readonly target: WritableFileTarget;
+  /** The whole file as the tool would leave it. */
+  readonly proposedContent: string;
+  /** Words the result, from the text that was written. */
+  readonly present: (appliedContent: string) => {
+    readonly summary: string;
+    readonly output: string;
+  };
 }
 
 /**
- * Request approval for an edit, write the approved content (the user's
- * adjustments if any, else the proposal), and shape the canonical tool
- * result. Callers declare only the presentation; approval, writing,
- * rejection, diff notes, and edit metadata remain one invariant pipeline.
+ * Make an edit and answer the call with it. The person is asked first when
+ * the run's policy says so, and may change the text. What is written keeps
+ * the file's line ends and any change made to other parts of it while the
+ * person decided. The result tells the model what they changed, and records
+ * the edit on the run, which a later edit of the file relies on.
+ *
+ * An edit they decline is an error result that says so. One that no longer
+ * applies fails with a `ToolError`, and nothing is written.
+ *
+ * The question is this function's, so the tool declares
+ * `requiresApproval: 'inBody'`: without it, a hook that wants the call asked
+ * about has the person asked twice.
  */
-export const applyApprovedFileEdit = Effect.fn('applyApprovedFileEdit')(
-  function* ({
-    target: { file, original },
+export const proposeFileEdit = Effect.fn('proposeFileEdit')(function* ({
+  target: { file, original },
+  proposedContent,
+  present,
+}: FileEdit): Effect.fn.Return<
+  ToolResult,
+  Error,
+  ToolContext | FileSystem.FileSystem
+> {
+  const { toolName } = yield* ToolContext;
+  const displayPath = file.display;
+  const approval = yield* requestToolEditApproval({
+    path: file.absolute,
+    originalContent: original,
     proposedContent,
-    sourceTool,
-    present,
-  }: ApprovedFileEditRequest): Effect.fn.Return<
-    ToolResult,
-    Error,
-    ToolContext | FileSystem.FileSystem | AppSignals
-  > {
-    const displayPath = file.display;
-    const approval = yield* requestToolEditApproval({
-      path: file.absolute,
-      originalContent: original,
-      proposedContent,
-      sourceTool,
+  });
+  if (approval.action !== 'apply') {
+    return declineResult('Tool edit', approval, {
+      rejected: `User rejected ${toolName} for ${displayPath}.`,
+      target: `${toolName} for ${displayPath}.`,
     });
-    if (approval.action !== 'apply') {
-      return declineResult('Tool edit', approval, {
-        rejected: `User rejected ${sourceTool} for ${displayPath}.`,
-        target: `${sourceTool} for ${displayPath}.`,
-      });
-    }
+  }
 
-    const appliedContent = yield* writeApprovedContent(
-      file,
-      approval.originalContent,
-      approval.appliedContent,
-    );
-    const presentation = present(appliedContent);
-    const output = yield* appendApprovalDiffNote(
-      presentation.output,
-      displayPath,
-      approval.proposedContent,
-      appliedContent,
-    );
+  const appliedContent = yield* writeApprovedContent(
+    file,
+    approval.originalContent,
+    approval.appliedContent,
+  );
+  const presentation = present(appliedContent);
+  const output = yield* appendApprovalDiffNote(
+    presentation.output,
+    displayPath,
+    approval.proposedContent,
+    appliedContent,
+  );
 
-    return {
-      status: 'executed',
-      summary: presentation.summary,
-      output,
-      edits: [
-        {
-          path: displayPath,
-          lineChanges: approval.lineChanges,
-          startLine: approval.startLine,
-          hunks: approval.hunks,
-        },
-      ],
-    };
-  },
-);
+  return {
+    status: 'executed',
+    summary: presentation.summary,
+    output,
+    edits: [
+      {
+        path: displayPath,
+        lineChanges: approval.lineChanges,
+        startLine: approval.startLine,
+        hunks: approval.hunks,
+      },
+    ],
+  };
+});

@@ -1,7 +1,7 @@
-// The wire between the code sandbox host and its worker. Both sides decode
-// what they receive with these schemas, once, at the message boundary; every
+// What passes between the code sandbox and the thread a script runs on. Every
 // guest value crosses as JSON text, so neither side ever holds the other's
-// objects.
+// objects. Between two threads, each side decodes what it receives with these
+// schemas, once, at the message boundary.
 
 import { Schema } from 'effect';
 // Not the schema index: each script's worker evaluates all this file imports.
@@ -10,8 +10,8 @@ import {
   PositiveFiniteSchema,
 } from '@shared/schemas/nonNegativeInt';
 
-/** What the worker is started with: one script and the limits it runs under. */
-export const WorkerInputSchema = Schema.Struct({
+/** One script, and all its realm is made of. */
+const ScriptInputSchema = Schema.Struct({
   source: Schema.String,
   /** Names the realm installs as `tools.<name>(args)`. */
   tools: Schema.Array(Schema.String),
@@ -23,6 +23,13 @@ export const WorkerInputSchema = Schema.Struct({
   /** The modules the script may import, source by specifier. */
   modules: Schema.Record(Schema.String, Schema.String),
   cpuBudgetMs: PositiveFiniteSchema,
+});
+export type ScriptInput = typeof ScriptInputSchema.Type;
+
+/** What a worker is started with. */
+export const WorkerInputSchema = Schema.Struct({
+  script: ScriptInputSchema,
+  heapBytes: PositiveFiniteSchema,
   /** The QuickJS module the host compiled once, shared with every worker. */
   wasm: Schema.instanceOf(WebAssembly.Module),
   /** One Int32 the host sets to preempt guest code that never yields. */
@@ -60,8 +67,8 @@ const IssuedOpSchema = Schema.Struct({
   section: Schema.NullOr(Schema.String),
 });
 
-/** What a script's throw carries, as the worker reads it off the realm and
- *  the host reports it. */
+/** What a script's throw carries, as it is read off the realm and the host
+ *  reports it. */
 export const ThrownFields = Object.freeze({
   name: Schema.String,
   message: Schema.String,
@@ -92,5 +99,6 @@ export const StepReportSchema = Schema.Struct({
   logsDropped: NonNegativeIntSchema,
   end: Schema.optional(ScriptEndSchema),
 });
-/** A report as the worker writes it, with guest values still JSON text. */
+export type StepReport = typeof StepReportSchema.Type;
+/** A report as the realm writes it, with guest values still JSON text. */
 export type StepReportWire = typeof StepReportSchema.Encoded;

@@ -4,12 +4,7 @@
 // (`ToolCallLog`) off a transcript row: this module derives the texts a card
 // states and its output, once, so hosts don't drift.
 
-import {
-  Array as Arr,
-  Number as Num,
-  Predicate,
-  Record as EffectRecord,
-} from 'effect';
+import { Array as Arr, Predicate, Record as EffectRecord } from 'effect';
 
 import type { ToolCallLog } from '@shared/schemas';
 import { stringifyPayload } from '@shared/transcript/transcriptText';
@@ -152,24 +147,10 @@ export const EXECUTIONS_CURRENT_RUN = 'current';
 /** Default `executions wait` timeout (seconds) when the model omits `timeout`. */
 export const EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS = 300;
 
-/** Minimum `executions wait` timeout (seconds). */
-export const EXECUTIONS_WAIT_MIN_TIMEOUT_SECONDS = 60;
-
-/** Maximum `executions wait` timeout (seconds). */
-export const EXECUTIONS_WAIT_MAX_TIMEOUT_SECONDS = 1800;
-
-/**
- * The `executions wait` timeout the tool honours, in seconds: `timeout`
- * clamped to [{@link EXECUTIONS_WAIT_MIN_TIMEOUT_SECONDS},
- * {@link EXECUTIONS_WAIT_MAX_TIMEOUT_SECONDS}], or
- * {@link EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS} when it is not a finite
- * number.
- */
+/** The timeout of an `executions wait` call as a transcript shows it, in
+ *  seconds, from the call's input as the model wrote it. */
 export function executionsWaitTimeoutSeconds(timeout: unknown): number {
-  return typeof timeout === 'number' && Number.isFinite(timeout)
-    ? Num.clamp(timeout, {
-        minimum: EXECUTIONS_WAIT_MIN_TIMEOUT_SECONDS,
-        maximum: EXECUTIONS_WAIT_MAX_TIMEOUT_SECONDS,
-      })
+  return typeof timeout === 'number'
+    ? timeout
     : EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS;
 }

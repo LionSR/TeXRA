@@ -56,15 +56,15 @@ import {
   readOwnPrograms,
 } from '@agent/memory/ownPrograms';
 import { subscriptionDeadline } from '@agent/runtime/modelAccess/ModelAccess';
-import { stepInstructions } from '@agent/prompt/PromptBuilder';
+import { pluginSections } from '@agent/prompt/PromptBuilder';
 import { readDelegationTargets } from '@agent/runtime/delegation/delegationAvailability';
 import { moduleRevision, programModule } from '@agent/runtime/programRun';
 import type { ITool } from '@tools/core/ToolTypes';
 import { LaunchRefused } from '@common/errors/agentErrors';
+import type { PluginError } from '@common/plugins/pluginManifest';
 import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { scratchDirUnder } from '@common/storage/storageLayout';
-import type { Plugin } from '@tools/plugins';
 import { withLogChannel } from '@logger/effectLog';
 import type { PluginContext } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/workspaceRoots';
@@ -85,10 +85,7 @@ import {
 import { SessionLog } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
-import {
-  loadRuntimeSkillCatalog,
-  type SkillCatalogEntry,
-} from '@skills/runtimeSkills';
+import { loadRuntimeSkillCatalog, skillsSection } from '@skills/runtimeSkills';
 import type { SessionTools, ToolStep } from '@tools/sessionTools';
 import { switchedOff, ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
@@ -156,18 +153,16 @@ export interface OpenStep {
   readonly warnings: readonly string[];
   /** The modules and programs its tool descriptions list. */
   readonly script: PromptSections['script'];
-  /** The skills its system text lists. */
-  readonly listed: readonly SkillCatalogEntry[];
-  /** The section of its system text that names its memory folders and
-   *  shows their indexes, or null for a step with no memory: memory is off,
-   *  or the step has no tool to read a note with. */
-  readonly memory: string | null;
-  /** The run's scratch directory, or null for a step that names none: it
-   *  renders no prompt, offers no tool that makes a file, its session is
-   *  kept in memory, or the directory could not be made. */
-  readonly scratch: string | null;
-  /** The plugins whose sections its system text renders, by id. */
-  readonly contributing: readonly Plugin[];
+  /** The skills its system text lists, by name. */
+  readonly listed: readonly string[];
+  /** What its system text adds to the run's own, by name and in the order the
+   *  model reads it. Rendered when a request needs the text: a step opened
+   *  only to dispatch calls renders none of it. */
+  readonly sections: Effect.Effect<
+    PromptSections['sections'],
+    PluginError,
+    FileSystem.FileSystem
+  >;
 }
 
 // Compare the whole offer, including the displayed declaration. A change
@@ -471,21 +466,23 @@ const openStep = Effect.fn('Step.open')(function* (
     const hooks = stepHooks(run, pinned.installed);
     // Memory: its file tools read and write the folders, and their indexes
     // are in its system text as they read now, so a note one step writes is
-    // listed to the next. A run that takes no injected
-    // tool (a program, a text-only run) has none, as it had no memory
-    // tool, and neither has a step with nothing to read a note with.
-    const memory =
+    // listed to the next. A run that takes no injected tool (a program, a
+    // text-only run) has none, and neither has a step with nothing to read a
+    // note with.
+    const remembers =
       run.toolInputs.injectTools &&
       MEMORY_FILE_TOOLS.some((name) => registry.has(name)) &&
-      Settings.get(roots.config, MEMORY_ENABLED_SETTING)
-        ? yield* memorySection(memoryFolders(roots))
-        : null;
+      Settings.get(roots.config, MEMORY_ENABLED_SETTING);
     // Made here, so the directory the system text names is there for every
-    // tool, a command's `cd` included. One that cannot be made is not named.
+    // tool, a command's `cd` included. There is none for a run that renders
+    // no prompt, a step that offers no tool that makes a file, a session kept
+    // in memory, or commands that run on another machine, which has no such
+    // directory. One that cannot be made is not named.
     const scratchDir = scratchDirUnder(roots.storage, run.runId);
     const scratch =
       run.script === null &&
       (registry.has('bash') || registry.has('write_file')) &&
+      roots.machine === undefined &&
       (yield* SessionLog).persistent
         ? yield* (yield* FileSystem.FileSystem)
             .makeDirectory(scratchDir, { recursive: true })
@@ -517,14 +514,27 @@ const openStep = Effect.fn('Step.open')(function* (
       withheld: resolved.withheldForApproval,
       skills,
       script: scripts || programs ? script : undefined,
-      listed,
-      memory,
-      scratch: Result.getOrNull(scratch),
+      listed: listed.map(({ name }) => name),
+      sections: Effect.gen(function* () {
+        const directory = Result.getOrNull(scratch);
+        return {
+          ...(listed.length > 0 && { skills: skillsSection(listed) }),
+          ...(remembers && {
+            memory: yield* memorySection(memoryFolders(roots)),
+          }),
+          ...(directory !== null && {
+            scratch: `<scratch_directory path="${directory}">
+A directory of your own, outside the project, for files that are steps toward a result: one-off scripts, intermediate data, logs, test builds, a copy of the project to try something in. Put them there by absolute path, not in the project or the system's temporary directory. Give each piece of work a subdirectory with a short descriptive name. The directory is deleted with this conversation, so put what the user asked for or should keep in the project. Every agent has its own: give another agent the absolute path of a file it needs.
+</scratch_directory>`,
+          }),
+          ...(yield* pluginSections(
+            contributing.toSorted(Order.mapInput(Order.String, ({ id }) => id)),
+            { offered: [...registry.keys()], config: roots.config },
+          )),
+        };
+      }),
       notOffered: [...notOffered],
       holding,
-      contributing: contributing.toSorted(
-        Order.mapInput(Order.String, ({ id }) => id),
-      ),
     } satisfies OpenStep;
   });
   yield* ScopedRef.set(run.steps, Effect.interruptible(acquire));
@@ -532,11 +542,10 @@ const openStep = Effect.fn('Step.open')(function* (
   // the one just opened.
   const step = yield* ScopedRef.get(run.steps);
   if (step === null) return yield* Effect.die('the step just opened is gone');
-  const { listed, tools } = step;
+  const { listed: skills, tools } = step;
   const toolsChanged =
     state.offeredTools === null ||
     !equalTools(state.offeredTools, tools.offered);
-  const skills = listed.map(({ name }) => name);
   const skillsChanged = !equalNames(skills, state.offeredSkills);
   // What is withheld can change while the offered set does not (a plugin
   // switched on whose tools all need approval): reported on its own.
@@ -569,11 +578,7 @@ const openStep = Effect.fn('Step.open')(function* (
     yield* Effect.logWarning(message).pipe(withLogChannel('Step'));
     yield* run.logger.warn(message);
   }
-  return {
-    step,
-    skills,
-    changed: toolsChanged || skillsChanged,
-  };
+  return { step, changed: toolsChanged || skillsChanged };
 });
 
 /**
@@ -616,7 +621,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
 ) {
   const open = yield* ScopedRef.get(run.steps);
   const held = open === null || open.holding;
-  const { step, skills, ...opened } = yield* openStep(
+  const { step, ...opened } = yield* openStep(
     run,
     state,
     held ? state.offeredTools : null,
@@ -630,16 +635,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
     roots.config,
   );
   const offered = [...tools.registry.keys()];
-  const sections = yield* stepInstructions(
-    step.contributing,
-    step.listed,
-    step.memory,
-    step.scratch,
-    {
-      offered,
-      config: roots.config,
-    },
-  );
+  const sections = yield* step.sections;
   const deadline = subscriptionDeadline(
     yield* ScopedRef.get(run.model),
     state.turnStartedAt,
@@ -680,7 +676,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
       aggregateId: run.runId,
       payload: {
         tools: tools.offered,
-        skills,
+        skills: step.listed,
         system: systemDigest,
         context: contextDigest,
       },

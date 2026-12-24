@@ -59,6 +59,7 @@ import { PlanQuotas } from '@model/planQuotas';
 import { globalAppStateLayer } from '@controllers/session/appStateStore';
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
 import { listSessions, SessionMap } from '@controllers/session/sessionLayer';
+import { nodeStore } from '@platform/defaults/nodeStore';
 import { withForkFailureReporting } from '@platform/processRuntime';
 import type { CredentialStore } from '@texra-ai/llm';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -240,7 +241,7 @@ const composedProcess = ({
         // The suite's captured entries are the assertion surface: emit every
         // level the programs run and let each test filter what it reads.
         minimumLogLevel: 'Trace',
-      }).pipe(Layer.provide(platform));
+      }).pipe(Layer.provide(Layer.merge(platform, nodeStore)));
     }),
   ) as Layer.Layer<KernelProcess, never, FakeHost | CurrentHost>;
 

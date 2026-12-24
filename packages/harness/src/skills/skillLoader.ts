@@ -11,7 +11,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
 import { collapseWhitespace, headingText } from '@utils/text/stringUtils';
 
-import { headExcerpt } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/excerpt';
 
 const SKILL_DESCRIPTION_MAX_LENGTH = 1024;
 

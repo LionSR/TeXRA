@@ -20,7 +20,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { inheritedEnv, inheritedProjectEnv } from '@utils/system/envFlags';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
-import { appendTail } from '@utils/text/appendTail';
+import { tailOf } from '@utils/text/excerpt';
 import type {
   ChildProcessHandle,
   ChildProcessSpawner,
@@ -76,11 +76,13 @@ const MAX_OUTPUT_CHARS = 100_000_000;
  * shell reaps the sentinel itself: an orphaned one would stay in the
  * process group as a zombie until init reaps it, and the spawner's teardown
  * waits for the group to empty (seconds per command under a slow-reaping
- * init). The command starts on line 2, so the shell's error messages number
- * its lines as before.
+ * init). A project's own machine (`WorkspaceRoots.machine`) may pass no fd 3:
+ * the command then runs without a sentinel, which would read the missing
+ * descriptor as this process's end. The command starts on line 2, so the
+ * shell's error messages number its lines as before.
  */
 const withLifeline = (command: string): string =>
-  '(read x <&3 || kill -s KILL 0) >/dev/null 2>&1 & _lifeline_pid=$!; exec 3<&-; (\n' +
+  '{ true <&3; } 2>/dev/null && { (read x <&3 || kill -s KILL 0) >/dev/null 2>&1 & _lifeline_pid=$!; exec 3<&-; }; (\n' +
   `${command}\n)\n` +
   '_command_status=$?; exec >/dev/null 2>&1; wait $_lifeline_pid; exit $_command_status\n';
 
@@ -584,7 +586,7 @@ export const keepStderrTail = <E>(
       stream: stderr.pipe(
         Stream.decodeText(),
         Stream.tap((text) =>
-          Ref.update(tail, (current) => appendTail(current, text, limit)),
+          Ref.update(tail, (current) => tailOf(current + text, limit)),
         ),
         Stream.ensuring(Deferred.succeed(ended, undefined)),
       ),

@@ -10,6 +10,13 @@ declare module '@jitl/quickjs-wasmfile-release-sync/wasm' {
   export default bytes;
 }
 
+/** The same module, compiled by the Worker's deployment: the file the package
+ *  ships beside its bundles, which `scripts/bundle.mjs` puts there. */
+declare module 'virtual:quickjs-module' {
+  const module: WebAssembly.Module;
+  export default module;
+}
+
 /**
  * The bundled code sandbox worker (`packages/harness/src/agent/codeSandbox/worker.ts`) as
  * CommonJS source text, embedded by every host build through

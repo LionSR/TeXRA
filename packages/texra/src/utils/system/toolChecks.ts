@@ -11,7 +11,7 @@ import { Duration, Effect, Schema } from 'effect';
 // Local imports
 import { redactSecrets } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { appendTail, toErrorMessage } from '@texra-ai/worldline/schemas';
+import { tailOf, toErrorMessage } from '@texra-ai/worldline/schemas';
 import {
   executeCommand,
   probeVersion,
@@ -75,7 +75,7 @@ export class ToolRunFailed extends Schema.TaggedError<ToolRunFailed>()(
         ? 'did not finish'
         : `exited with code ${this.exitCode}`;
     return this.stderr
-      ? `${this.tool} ${ended}: ${appendTail('', this.stderr, STDERR_TAIL_CHARS)}`
+      ? `${this.tool} ${ended}: ${tailOf(this.stderr, STDERR_TAIL_CHARS)}`
       : `${this.tool} ${ended}`;
   }
 }

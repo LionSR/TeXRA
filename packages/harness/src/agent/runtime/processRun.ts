@@ -25,7 +25,7 @@ import { Clock, Context, Deferred, Effect, Exit, Option, Schema } from 'effect';
 import type { PluginContext } from '@platform/processRuntime';
 import { turnInput } from '@agent/followUp/FollowUpReader';
 import { Inbox } from '@agent/followUp/Inbox';
-import { stepInstructions } from '@agent/prompt/PromptBuilder';
+import { pluginSections } from '@agent/prompt/PromptBuilder';
 import { nameChild } from '@agent/runtime/agentNames';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
 import {
@@ -498,6 +498,7 @@ const externalTools = Effect.fn('externalTools')(function* (
               runScope,
               env,
               callId: crypto.randomUUID(),
+              toolName: name,
               canReceiveReplies: true,
               emit: (text) => logger.output('stdout', text),
             }),
@@ -532,11 +533,8 @@ const externalTools = Effect.fn('externalTools')(function* (
             !off.has(plugin.id) && !missing.has(plugin.id) && available(),
         );
     const definitions = active.map(({ exposed }) => exposed);
-    const sections = yield* stepInstructions(
+    const sections = yield* pluginSections(
       [...new Set(active.map(({ plugin }) => plugin))],
-      [],
-      null,
-      null,
       { offered: definitions.map(({ name }) => name), config: roots.config },
     );
     return { definitions, instructions: Object.values(sections).join('\n') };

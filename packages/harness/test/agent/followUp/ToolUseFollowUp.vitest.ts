@@ -210,37 +210,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
-    it.effect(
-      'limits concurrent sends to twenty pending wakes and accepts retries',
-      () =>
-        Effect.gen(function* () {
-          const session = yield* isolatedTestSession();
-          const runId = yield* startedRun(session);
-          yield* holdTestRun(session, runId);
-          const inbox = Context.get(session, Inbox);
-          const send = (id: string) =>
-            inbox
-              .submit(runId, {
-                text: id,
-                from: { kind: 'self', due: 2_000_000_000_000 },
-                deliveryId: id,
-              })
-              .pipe(Effect.provide(session));
-          for (let i = 0; i < 19; i++) yield* send(String(i));
-          const results = yield* Effect.all([send('a'), send('b')], {
-            concurrency: 'unbounded',
-          });
-          expect(results.map(({ status }) => status).toSorted()).toEqual([
-            'failed',
-            'sent',
-          ]);
-          expect((yield* send('0')).status).toBe('sent');
-          expect(yield* queuedTexts(session, runId)).toHaveLength(20);
-          yield* inbox.remove(runId, '0', () => true);
-          expect((yield* send('c')).status).toBe('sent');
-        }),
-    );
-
     // A person took a message back after the reader selected it with a
     // correction. The next request still included both.
     it.effect('delivers only the messages still pending at commit', () =>

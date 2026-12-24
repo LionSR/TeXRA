@@ -6,7 +6,7 @@
 
 // Local imports
 import type { ScriptCallCard } from '@shared/session/database';
-import { headExcerpt } from '@utils/text/appendTail';
+import { headExcerpt } from '@utils/text/excerpt';
 
 const MAX_ENTRIES = 8;
 const TEXT_LENGTH = 160;

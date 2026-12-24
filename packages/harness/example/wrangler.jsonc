@@ -1,0 +1,14 @@
+// The configuration `16-durable-object.ts` deploys with. Give it the key of
+// your provider first: `npx wrangler secret put ANTHROPIC_API_KEY`.
+{
+  "name": "worldline-example",
+  "main": "16-durable-object.ts",
+  // From 2026-08-04 on, `nodejs_compat` is on by default; an earlier date
+  // names it in `compatibility_flags`.
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "PROJECTS", "class_name": "ProjectObject" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ProjectObject"] }],
+  "vars": { "HEARTBEAT_MS": 30000 },
+}

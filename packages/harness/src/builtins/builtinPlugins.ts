@@ -6,16 +6,14 @@
  */
 
 // Local imports
-import { CodeSandbox } from '@agent/codeSandbox/codeSandbox';
+import { workerThreads } from '@agent/codeSandbox/workerThreads';
 import type { MEMORY_FILE_TOOLS } from '@agent/memory/memoryLayout';
 import { AgentTool } from '@builtins/delegation/AgentTool';
 import { ProgramTool } from '@builtins/delegation/ProgramTool';
 import { TaskTool } from '@builtins/delegation/TaskTool';
 import type { CanonicalToolDisplayName } from '@shared/tools/toolKind';
 import { BashTool } from '@builtins/bash';
-import { ContextTool } from '@builtins/codemode/ContextTool';
-import { ScriptTool } from '@builtins/codemode/ScriptTool';
-import { SelfTool } from '@builtins/codemode/SelfTool';
+import { codemodeOn, type SCRIPT_TOOLS } from '@builtins/codemode/codemode';
 import { EditFileTool } from '@builtins/EditTool';
 import { ExecutionsTool } from '@builtins/ExecutionsTool';
 import { GlobTool } from '@builtins/glob';
@@ -38,8 +36,6 @@ const FILE_TOOLS = [
   GlobTool,
   GrepTool,
 ] as const;
-
-const SCRIPT_TOOLS = [ScriptTool, SelfTool] as const;
 
 /**
  * Compile-time guard: every canonical tool with specialized display
@@ -98,23 +94,8 @@ export const multiAgent: Plugin = definePlugin({
   toggle: 'on',
 });
 
-/**
- * Code mode: the `script` tool, a program that calls the run's other tools,
- * `self()`, the function a script runs this agent again with, and
- * `context`, which reads and edits the run's own model view. An agent gets
- * `script` and `context` if its configuration names them, or as every run
- * that takes injected tools does (not a script's run or a text-only
- * run). A step that offers `script`
- * sends it and the run's own tools alone, so `context` is called from a
- * script there and directly elsewhere; its session layer is the code
- * sandbox the scripts run in.
- */
-export const codemode = definePlugin({
-  id: 'codemode',
-  tools: [...SCRIPT_TOOLS, ContextTool],
-  injected: ['script', 'context'],
-  sessionLayer: CodeSandbox.layer,
-});
+/** Code mode (`codemodeOn`), each script on a worker thread of its own. */
+export const codemode = codemodeOn(workerThreads);
 
 /** Every built-in, with no app options. */
 export const harnessBuiltins: readonly Plugin[] = [

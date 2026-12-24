@@ -10,7 +10,7 @@ export ANTHROPIC_API_KEY=...
 export OPENAI_API_KEY=...
 ```
 
-You need Node.js 22.22.2 or later in 22.x, or 24.15 or later, and `"type": "module"` in your `package.json`.
+You need Node.js 22.22.2 or later in 22.x, or 24.15 or later, and `"type": "module"` in your `package.json`. It also runs on [Bun and Cloudflare](./runtimes).
 
 ## 2. Save this as `start.ts`
 
@@ -86,6 +86,6 @@ Agents run commands and edit files without asking, if you give them those tools.
 - [Ask before they act](./durable-protocol#approvals-commands-and-resume-in-code)
 - [Continue a run, or fork it](./durable-protocol)
 - [Show them live](./views-and-transcripts)
-- [Copy one of thirteen programs](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example), no key needed
+- [Copy one of fifteen programs](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example), no key needed
 
 This is version 0.x, so the API can still change. Questions? Open an issue on [GitHub](https://github.com/LionSR/TeXRA/issues) or write to [contact@texra.ai](mailto:contact@texra.ai).

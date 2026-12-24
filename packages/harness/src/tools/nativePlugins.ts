@@ -25,7 +25,7 @@
  * is its installed plugin's enable) and injected tools (its tools reach the
  * runs that take installed plugins' tools). A failure during import or
  * validation withholds the module with its reason. A prompt runs later.
- * `stepInstructions` checks the text it returns before recording the offer.
+ * `pluginSections` checks the text it returns before recording the offer.
  *
  * The host, not the module, decides how its tools run ({@link hostRun}):
  * every call asks under the session's approval policy, as an MCP server's

@@ -54,17 +54,28 @@ export type {
   ProjectRunQuery,
 } from './shared/session/sessionView.js';
 export type { AgentPlatform } from '@platform/agentPlatform';
+// Where a process keeps its stores: the port a driver of an embedder's own
+// implements, over any SQLite that answers in the calling turn.
+export {
+  StoreCheckFailed,
+  StoreDriver,
+  type OpenedStore,
+  type StoreClient,
+  type StoreLocation,
+  type StoreSql,
+} from './shared/session/storeDriver.js';
 export type { Composition } from './effect/sessions.js';
 export type { OpenOptions } from '@controllers/session/sessionOwners';
 // Where a composition's skills come from.
 export type { HostSkillOptions } from '@skills/skillSources';
-export type { WorkspaceRoots } from '@platform/workspaceRoots';
+export type { ProjectMachine, WorkspaceRoots } from '@platform/workspaceRoots';
 // The fetch model requests go through, merged beneath `Sessions.layer`:
 // a fake model for a test, or the harness's own transport when absent.
 export { ModelFetch } from '@platform/defaults/longRunningModelTransport';
 export type {
   ApprovalHandler,
   LocalSession,
+  PendingWork,
   ResumeInput,
   Run,
   RunHandle,

@@ -133,6 +133,8 @@ export interface ToolEnv {
 export interface ToolContextShape {
   /** The call's id within the response or script that issued it. */
   readonly callId: string;
+  /** The name the call gave its tool: what a person is asked under. */
+  readonly toolName: string;
   /** The run that issued this call. */
   readonly runId: RunId;
   /** Resources shared by this run's calls end with the run. */

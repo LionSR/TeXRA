@@ -3,21 +3,25 @@
  * the layer that opened the file and handed whole to everything that runs on
  * it (the current values, the row reader, the projections).
  *
- * The two kinds of store differ in one fact, `shared`. A project store is
- * held exclusively by this process: it never meets another's lock. The
- * global store is opened by every TeXRA process on the machine: a read or a
- * transaction that meets another process's lock is run again.
+ * Stores differ here in one fact, which their driver states: whether another
+ * process can write (`foreignWrites`). Where one can, as to a global store in
+ * a file, a read or a transaction that meets its lock is run again. A
+ * project's store has one holder and meets none.
  */
 import { Effect, Schedule, Scheduler } from 'effect';
-import type { SqlError } from 'effect/sql/SqlError';
+import { isSqlError, type SqlError } from 'effect/sql/SqlError';
 import { cappedBackoff } from '@utils/core/backoffSchedule';
 import {
   DatabaseAggregateClosed,
   DatabaseReadFailed,
   DatabaseWriteFailed,
 } from '@shared/session/database';
+import {
+  isBusy,
+  type OpenedStore,
+  type StoreSql,
+} from '@shared/session/storeDriver';
 import type { SqlRow } from './rowCodec';
-import { isBusy, mapDatabaseFailure, type Sql } from './storeAside';
 
 /** A busy read's or transaction's retry: from 5 ms, doubling and jittered,
  *  each sleep at most 250 ms, for at most 5 s. The fiber yields between
@@ -26,6 +30,22 @@ const BUSY_RETRY = cappedBackoff(
   Schedule.exponential('5 millis').pipe(Schedule.jittered),
   '250 millis',
 ).pipe(Schedule.upTo({ duration: '5 seconds' }));
+
+/** Interruption stays; a failure, or SQLite's error raised as a defect (a
+ *  ROLLBACK or RELEASE that failed in a transaction's cleanup), becomes
+ *  `failed`'s. Any other defect dies: a store's own protocol rejections are
+ *  a caller's defect, never a disk failure. */
+export function mapDatabaseFailure<E>(failed: (cause: unknown) => E) {
+  return <A, EOp, R>(
+    operation: Effect.Effect<A, EOp, R>,
+  ): Effect.Effect<A, E, R> =>
+    operation.pipe(
+      Effect.catchDefect((defect) =>
+        isSqlError(defect) ? Effect.fail(defect) : Effect.die(defect),
+      ),
+      Effect.mapError(failed),
+    );
+}
 
 export interface StoreConnection {
   /** The store's path, as its failures name it. */
@@ -41,18 +61,17 @@ export interface StoreConnection {
     params?: readonly unknown[],
   ) => Effect.Effect<SqlRow | undefined, SqlError>;
   /**
-   * One transaction, its failures as they are. It runs in the client's own
-   * transaction, which on a writable connection begins `BEGIN IMMEDIATE`
-   * (holding the write lock from its first statement), skips a ROLLBACK
-   * SQLite already made and gives a failed COMMIT back typed; inside
-   * another it is a savepoint.
+   * One transaction, its failures as they are. It runs in the driver's own
+   * transaction, which holds the write lock from its first statement and
+   * gives a failed commit back typed; inside another it is a nested one,
+   * which a failure undoes alone.
    *
    * The driver is synchronous and a body awaits nothing, so the only way
    * another fiber could run between BEGIN and COMMIT is the scheduler
    * taking the fiber off after its step budget. With that off, a
    * transaction is one uninterrupted turn: transactions on this connection
-   * run in the order they are called, and none waits for another. On a
-   * shared store, one that meets another process's lock runs again whole.
+   * run in the order they are called, and none waits for another. One that
+   * meets another process's lock runs again whole.
    */
   readonly own: <A, E>(
     body: Effect.Effect<A, E>,
@@ -79,14 +98,13 @@ export interface StoreConnection {
     read: Effect.Effect<A, E>,
   ) => Effect.Effect<A, DatabaseReadFailed>;
   readonly writeFailed: (cause: unknown) => DatabaseWriteFailed;
-  readonly afterCommit: Sql['afterCommit'];
+  readonly afterCommit: StoreSql['afterCommit'];
 }
 
-/** The connection over an opened store's client. */
+/** The connection over an opened store, which its failures name `path`. */
 export function storeConnection(
-  sql: Pick<Sql, 'unsafe' | 'withTransaction' | 'afterCommit'>,
+  { sql, foreignWrites }: Pick<OpenedStore, 'sql' | 'foreignWrites'>,
   path: string,
-  { shared }: { shared: boolean },
 ): StoreConnection {
   const readFailed = (cause: unknown) =>
     new DatabaseReadFailed({ path, cause });
@@ -95,7 +113,7 @@ export function storeConnection(
   const exec: StoreConnection['exec'] = (statement, params) =>
     sql.unsafe<Record<string, unknown>>(statement, params);
   const retryBusy = <A, E>(effect: Effect.Effect<A, E>) =>
-    shared
+    foreignWrites !== null
       ? Effect.retry(effect, { schedule: BUSY_RETRY, while: isBusy })
       : effect;
   const own: StoreConnection['own'] = (body) =>

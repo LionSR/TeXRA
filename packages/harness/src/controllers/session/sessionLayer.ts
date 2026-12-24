@@ -37,6 +37,7 @@ import {
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { databaseLayer } from './databaseLayer';
 import { recordProjectStore } from './projectDatabase';
+import { onProjectMachine } from './projectMachine';
 import {
   type SessionHandleInit,
   sessionOwnersLayer,
@@ -47,10 +48,10 @@ import { sessionViewLayer } from './sessionViewLayer';
 const CHANNEL = 'sessionLayer';
 
 /**
- * Which session an entry is: its storage root, with what
- * the opener supplied for building it. Equal and hashed by the root alone:
- * two opens of one root resolve one session, over what the first supplied,
- * and nothing store-bound is injected past that.
+ * Which session an entry is: its storage root, with what the opener supplied
+ * for building it. Equal and hashed by the root alone: two opens of one root
+ * resolve one session, over what the first supplied, and nothing store-bound
+ * is injected past that.
  */
 class SessionKey implements Equal.Equal {
   readonly open: SessionHandleInit;
@@ -113,28 +114,38 @@ const sessionDatabase = (
  */
 export class SessionMap extends Context.Service<
   SessionMap,
-  ScopedCache.ScopedCache<
-    SessionKey,
-    {
-      readonly context: Context.Context<SessionServices | SessionRequests>;
-      readonly persistent: boolean;
-    },
-    DatabaseOpenFailed | DatabaseReadFailed
-  >
+  {
+    readonly sessions: ScopedCache.ScopedCache<
+      SessionKey,
+      {
+        readonly context: Context.Context<SessionServices | SessionRequests>;
+        readonly persistent: boolean;
+      },
+      DatabaseOpenFailed | DatabaseReadFailed
+    >;
+    /** One lane per root for {@link openSession} and {@link closeSession}: a
+     *  close holds the map entry for its one close budget, and an open landing
+     *  meanwhile took that entry, then held a session the close shut under it.
+     *  The map's own, not the module's: Durable Objects that share a JavaScript
+     *  process may name their roots alike, and one must wait neither on
+     *  another's lane nor on one its own last instance never freed. */
+    readonly lanes: Map<string, PerKeyLane>;
+  }
 >()('@texra-ai/worldline/session/SessionMap') {
   static readonly layer = Layer.effect(
     SessionMap,
     Effect.gen(function* () {
-      const map: Effect.Success<ReturnType<typeof make>> = yield* make((key) =>
-        Effect.suspend(() => ScopedCache.entries(map)).pipe(
-          Effect.map((entries) =>
-            Array.from(entries).flatMap(([other, { context }]) =>
-              other.storage === key.storage ? [] : [context],
+      const sessions: Effect.Success<ReturnType<typeof make>> = yield* make(
+        (key) =>
+          Effect.suspend(() => ScopedCache.entries(sessions)).pipe(
+            Effect.map((entries) =>
+              Array.from(entries).flatMap(([other, { context }]) =>
+                other.storage === key.storage ? [] : [context],
+              ),
             ),
           ),
-        ),
       );
-      return map;
+      return { sessions, lanes: new Map() };
     }),
   );
 }
@@ -147,6 +158,8 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
     lookup: (key: SessionKey) =>
       Layer.build(
         sessionOwnersLayer(key.open).pipe(
+          // The session's runs alone: its store stays on this machine.
+          onProjectMachine(key.open.roots),
           Layer.provide(sessionGraphLayer(sessionDatabase(key))),
           Layer.provide(Layer.succeed(PeerSessions)(others(key))),
           Layer.fresh,
@@ -159,16 +172,18 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
       ),
   });
 
-/** One lane per root for {@link openSession} and {@link closeSession}: a
- *  close holds the map entry for its one close budget, and an open landing
- *  meanwhile took that entry, then held a session the close shut under it. */
-const rootLanes = new Map<string, PerKeyLane>();
+const inRootLane =
+  (storage: string) =>
+  <A, E, R>(self: Effect.Effect<A, E, R>) =>
+    Effect.flatMap(SessionMap, ({ lanes }) =>
+      withPerKeyLane(lanes, storage)(self),
+    );
 
 /** The first open supplies the session's options. A later one requesting
  *  the other store is refused. No failure stays in the cache. */
 export const openSession = (open: SessionHandleInit) =>
   Effect.gen(function* () {
-    const sessions = yield* SessionMap;
+    const { sessions } = yield* SessionMap;
     const key = new SessionKey(open);
     const held = yield* ScopedCache.get(sessions, key).pipe(
       Effect.onError(() => ScopedCache.invalidate(sessions, key)),
@@ -178,13 +193,13 @@ export const openSession = (open: SessionHandleInit) =>
         message: `The session of ${key.storage} is already open over the other store; close it before opening it differently.`,
       });
     return held.context;
-  }).pipe(withPerKeyLane(rootLanes, open.roots.storage));
+  }).pipe(inRootLane(open.roots.storage));
 
 /** History and shutdown include sessions still opening, up to the close
  *  budget. Wait on the opener's lock so an interrupted opener can release
  *  its own lookup and no reader keeps it running. */
 export const listSessions = Effect.gen(function* () {
-  const sessions = yield* SessionMap;
+  const { sessions } = yield* SessionMap;
   const built = yield* ScopedCache.entries(sessions);
   const contexts = built.map(([, entry]) => entry.context);
   if (built.length === (yield* ScopedCache.size(sessions))) return contexts;
@@ -195,7 +210,7 @@ export const listSessions = Effect.gen(function* () {
     ),
     (key) =>
       ScopedCache.getSuccess(sessions, key).pipe(
-        withPerKeyLane(rootLanes, key.storage),
+        inRootLane(key.storage),
         Effect.timeoutOrElse({
           duration: SESSION_CLOSE_DEADLINE_MS,
           orElse: () =>
@@ -223,7 +238,7 @@ export const listSessions = Effect.gen(function* () {
  * budget is its one cancellation, and every step after it still runs. */
 export const closeSession = (roots: WorkspaceRoots) =>
   Effect.gen(function* () {
-    const sessions = yield* SessionMap;
+    const { sessions } = yield* SessionMap;
     const key = new SessionKey({ roots });
     const held = yield* ScopedCache.getSuccess(sessions, key);
     // A root with nothing open: nothing to finish.
@@ -234,7 +249,7 @@ export const closeSession = (roots: WorkspaceRoots) =>
         `Session ${key.storage} closed with runs still live past its budget; they read as interrupted at the next open: ${live.join(', ')}`,
       ).pipe(withLogChannel(CHANNEL));
     yield* ScopedCache.invalidate(sessions, key);
-  }).pipe(Effect.uninterruptible, withPerKeyLane(rootLanes, roots.storage));
+  }).pipe(Effect.uninterruptible, inRootLane(roots.storage));
 
 /** A process shutdown's close: every held session at once, each under its
  *  close budget. */

@@ -3,20 +3,21 @@
  */
 
 // Third-party imports
-import { Option, Schema, SchemaGetter } from 'effect';
+import { Schema } from 'effect';
 
 // Local imports
 import { RunIdSchema, NonNegativeIntSchema } from '@shared/schemas';
 import {
   EXECUTIONS_DEFAULT_ACTION,
   EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS,
-  EXECUTIONS_WAIT_MAX_TIMEOUT_SECONDS,
-  EXECUTIONS_WAIT_MIN_TIMEOUT_SECONDS,
-  executionsWaitTimeoutSeconds,
 } from '@shared/toolUse';
 
 // Local file imports
-import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
+import {
+  MAX_TIMEOUT_MS,
+  nullishWithDefault,
+  optionalInput,
+} from '@tools/core/inputSchema';
 import { LineRangeSchema } from '@builtins/formatting';
 
 /** Listing entries or conversation messages a call returns when it names no `limit`. */
@@ -39,7 +40,7 @@ const PathFieldSchema = Schema.String.annotate({
 /** Which project's runs a listing shows. */
 export const projectField = optionalInput(
   Schema.NonEmptyString,
-  'Another open project, by absolute path. Omit for this project.',
+  'Another open project, by its path as the listing names it. Omit for this project.',
 );
 
 const ViewActionSchema = Schema.Struct({
@@ -83,25 +84,18 @@ const WaitActionSchema = Schema.Struct({
 
   /** Run IDs to wait on (with /executions only; ignored on /executions/{id}). */
   ids: optionalInput(
-    Schema.Array(RunIdSchema)
-      .check(Schema.isMinLength(1))
-      .check(Schema.isMaxLength(50)),
+    Schema.Array(RunIdSchema).check(Schema.isMinLength(1)),
     'List of run IDs to wait on (with /executions only). ' +
       'Waits for any of the listed executions to change status. ' +
-      'If omitted, waits for any active run.',
+      'If omitted, waits for any other active run.',
   ),
 
-  /** Max seconds to wait. Default: 300. */
-  timeout: optionalInput(
-    Schema.Finite,
-    `Max seconds to wait for a status change. Default: ${EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS}; finite values are clamped to the ${EXECUTIONS_WAIT_MIN_TIMEOUT_SECONDS}-${EXECUTIONS_WAIT_MAX_TIMEOUT_SECONDS} range.`,
-  ).pipe(
-    Schema.decodeTo(Schema.Finite, {
-      decode: SchemaGetter.transformOptional((value) =>
-        Option.some(executionsWaitTimeoutSeconds(Option.getOrUndefined(value))),
-      ),
-      encode: SchemaGetter.passthrough(),
-    }),
+  timeout: nullishWithDefault(
+    Schema.Finite.check(
+      Schema.isBetween({ minimum: 0, maximum: MAX_TIMEOUT_MS / 1000 }),
+    ),
+    EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS,
+    `Max seconds to wait for a status change, up to a day. A new message to you also ends the wait. Default: ${EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS}.`,
   ),
 
   /** Zero-based offset for the /executions listing returned once the wait resolves. */

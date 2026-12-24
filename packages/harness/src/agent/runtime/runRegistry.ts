@@ -29,6 +29,7 @@ import {
   Effect,
   Exit,
   type Fiber,
+  Layer,
   Option,
   Schema,
   Scope,
@@ -594,12 +595,12 @@ const makeRuns = Effect.fnUntraced(function* ({
 
   /**
    * The run's fiber: the opening, once this process has the person's
-   * environment, interruptible, in the fiber's own scope; then the answer to
-   * its launcher and the run, interruptible, whose every exit reaches the
-   * run's end. A stop interrupts either: one that cuts the opening, or meets
-   * one that failed, ends the run on the rows the opening committed. An
-   * opening that did not succeed is this program's value, for {@link leave}
-   * to report once its resources close.
+   * environment and the project's `.env` is read, interruptible, in the
+   * fiber's own scope; then the answer to its launcher and the run,
+   * interruptible, whose every exit reaches the run's end. A stop interrupts
+   * either: one that cuts the opening, or meets one that failed, ends the run
+   * on the rows the opening committed. An opening that did not succeed is this
+   * program's value, for {@link leave} to report once its resources close.
    */
   const drive = <A, O, E>(
     live: Live,
@@ -607,9 +608,17 @@ const makeRuns = Effect.fnUntraced(function* ({
     answer: Deferred.Deferred<A, O | LaunchRejection>,
   ) =>
     Effect.gen(function* () {
+      const { workspace } = yield* SessionRoots;
       const opened = yield* Effect.exit(
         Effect.interruptible(
-          Effect.andThen(Effect.flatten(MachineEnvironmentReady), launch),
+          Effect.gen(function* () {
+            yield* Effect.flatten(MachineEnvironmentReady);
+            const environment = yield* Layer.build(
+              workspaceEnvironmentLayer(workspace),
+            );
+            const launched = yield* Effect.provide(launch, environment);
+            return { ...launched, environment };
+          }),
         ),
       );
       if (Exit.isFailure(opened)) {
@@ -625,18 +634,15 @@ const makeRuns = Effect.fnUntraced(function* ({
         if (stop !== null) yield* endUnopened(live.runId, stop);
         return opened;
       }
-      const { controls, run, answer: value } = opened.value;
+      const { controls, run, answer: value, environment } = opened.value;
       yield* Effect.tx(change(live, { phase: 'running', controls }));
       // A caller can issue a command as soon as the answer wakes it.
       yield* Deferred.succeed(answer, value);
-      yield* run(change(live, { phase: 'ending', controls: undefined }));
+      yield* run(change(live, { phase: 'ending', controls: undefined })).pipe(
+        Effect.provide(environment),
+      );
       return Exit.void;
-    }).pipe(Effect.scoped, (program) =>
-      // The environment a launch reads is its session's workspace's.
-      Effect.flatMap(SessionRoots, ({ workspace }) =>
-        Effect.provide(program, workspaceEnvironmentLayer(workspace)),
-      ),
-    );
+    }).pipe(Effect.scoped);
 
   /**
    * The end of a run whose opening a stop cut, or which failed with a stop

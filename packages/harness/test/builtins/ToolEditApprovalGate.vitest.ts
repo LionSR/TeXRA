@@ -13,10 +13,10 @@ import { Context, Effect, Exit, Fiber, Layer, Queue } from 'effect';
 
 import { type RequestDecision } from '@texra-ai/worldline/schemas';
 import {
-  requestToolEditApproval,
   type PluginToolServices,
   undoHunks,
 } from '@texra-ai/worldline/plugins';
+import { requestToolEditApproval } from '@builtins/approval/toolEditApproval';
 import { seedEditedFiles } from '@test/support/runRecordSeeds';
 import {
   setTestApprovalPolicy,
@@ -138,7 +138,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 path: 'draft.txt',
                 originalContent: 'alpha\n',
                 proposedContent,
-                sourceTool: 'write_file',
               }),
             ),
           );

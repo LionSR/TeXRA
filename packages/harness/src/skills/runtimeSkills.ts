@@ -282,6 +282,10 @@ const catalogEntry = ({ skill, source }: SourcedSkill): SkillCatalogEntry => ({
   text: `- ${skill.name}: ${skill.description}\n  Source: ${source.label}\n  Path: ${skill.path}`,
 });
 
+/** The section of a step's system text that lists `skills`. */
+export const skillsSection = (skills: readonly SkillCatalogEntry[]): string =>
+  `<available_skills>\nEach entry gives a skill's name, description, and the path to its SKILL.md instructions. Relative links in a skill resolve against its own directory.\n${skills.map(({ text }) => text).join('\n')}\n</available_skills>`;
+
 /**
  * The block a message carries to activate one skill: the instruction to
  * use it, and its body with the app's `${<NAMESPACE>_SKILL_DIR}` resolved.
