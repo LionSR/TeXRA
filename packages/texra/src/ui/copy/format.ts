@@ -27,15 +27,16 @@ export function enabledLabel(enabled: boolean): string {
 }
 
 /** A relative time in a sentence or a tooltip (`3 hours ago`), and in a row
- *  with no room for words (`3h ago`). */
+ *  with no room for words (`3h ago`). These and the month headings are words
+ *  inside English text, so they do not follow the system locale. */
 const RELATIVE_TIME_FORMATS = Object.freeze({
-  long: new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }),
-  narrow: new Intl.RelativeTimeFormat(undefined, {
+  long: new Intl.RelativeTimeFormat('en', { numeric: 'auto' }),
+  narrow: new Intl.RelativeTimeFormat('en', {
     numeric: 'auto',
     style: 'narrow',
   }),
 });
-const MONTH_HEADING = new Intl.DateTimeFormat(undefined, {
+const MONTH_HEADING = new Intl.DateTimeFormat('en', {
   month: 'long',
   year: 'numeric',
 });
@@ -67,7 +68,7 @@ export function formatRelativeTime(
     return RELATIVE_TIME_FORMATS.narrow.format(0, 'second');
   if (style !== 'compact')
     return RELATIVE_TIME_FORMATS[style].format(value, unit);
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat('en', {
     style: 'unit',
     unit,
     // A narrow month reads as minutes do: `5m`.
