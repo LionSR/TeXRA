@@ -24,8 +24,9 @@ import {
 import {
   announceSignIn,
   signOutReport,
-  subscriptionProvider,
+  subscriptionCoordinator,
   switchReport,
+  switchSubscriptionAccount,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
@@ -110,17 +111,16 @@ const logoutLines = Effect.fn('loginCommands.logoutLines')(function* (
   const legs =
     target === 'all'
       ? (yield* Effect.forEach(SUBSCRIPTION_AUTH_PROVIDERS, (providerId) =>
-          subscriptionProvider(providerId)
-            .getStatus()
-            .pipe(
-              Effect.match({
-                onFailure: () => [{ providerId, account: undefined }],
-                onSuccess: (status) =>
-                  status.accounts
-                    .filter((account) => account.signedIn)
-                    .map((account) => ({ providerId, account: account.key })),
-              }),
-            ),
+          subscriptionCoordinator(providerId).pipe(
+            Effect.flatMap((coordinator) => coordinator.getStatus()),
+            Effect.match({
+              onFailure: () => [{ providerId, account: undefined }],
+              onSuccess: (status) =>
+                status.accounts
+                  .filter((account) => account.signedIn)
+                  .map((account) => ({ providerId, account: account.key })),
+            }),
+          ),
         )).flat()
       : [{ providerId: target, account: undefined }];
   const lines = yield* Effect.forEach(legs, ({ providerId, account }) => {
@@ -154,7 +154,7 @@ export const useAccountFromChat = Effect.fn('useAccountFromChat')(function* (
   account: string,
   output: SlashCommandOutput,
 ) {
-  const used = yield* subscriptionProvider(providerId).switchTo(account);
+  const used = yield* switchSubscriptionAccount(providerId, account);
   output.appendOutcome(switchReport(providerId, used));
 });
 

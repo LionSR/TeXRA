@@ -38,8 +38,10 @@ import { appSignalStream } from '@texra-ai/worldline/host';
 import {
   announceSignIn,
   signOutReport,
+  signOutSubscription,
   subscriptionAuthStatuses,
-  subscriptionProvider,
+  subscriptionCoordinator,
+  switchSubscriptionAccount,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
@@ -184,15 +186,11 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           notice,
         ),
       );
-    const signOutSubscription = (
-      providerId: SubscriptionProviderId,
-      account: string,
-    ) => {
-      const provider = subscriptionProvider(providerId);
-      return subscriptionChange(
+    const signOut = (providerId: SubscriptionProviderId, account: string) =>
+      subscriptionChange(
         ACCOUNT_OUTCOME.signOutFailed(SUBSCRIPTION_AUTH_COPY[providerId].label),
         // The page shows the account in use; one that took over is said.
-        Effect.flatMap(provider.signOut(account), (result) => {
+        Effect.flatMap(signOutSubscription(providerId, account), (result) => {
           const report = signOutReport(providerId, result);
           return notice(
             result.nowUsing === undefined
@@ -201,7 +199,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           );
         }),
       );
-    };
     const useSubscriptionAccount = (
       providerId: SubscriptionProviderId,
       account: string,
@@ -209,7 +206,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
       return subscriptionChange(
         `Could not switch the ${label} account`,
-        Effect.asVoid(subscriptionProvider(providerId).switchTo(account)),
+        Effect.asVoid(switchSubscriptionAccount(providerId, account)),
       );
     };
     const removeSubscriptionAccount = (
@@ -218,7 +215,9 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
     ) =>
       subscriptionChange(
         `Could not remove the ${SUBSCRIPTION_AUTH_COPY[providerId].label} account`,
-        subscriptionProvider(providerId).remove(account),
+        Effect.flatMap(subscriptionCoordinator(providerId), (coordinator) =>
+          coordinator.remove(account),
+        ),
       );
     /** A subscription switched on while signed out is not written: the
      *  window's sign-in follows, which turns it on when it succeeds. */
@@ -322,7 +321,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       signInSubscription: ({ provider, account }) =>
         run(signInSubscription(provider, account)),
       signOutSubscription: ({ provider, account }) =>
-        run(signOutSubscription(provider, account)),
+        run(signOut(provider, account)),
       useSubscriptionAccount: ({ provider, account }) =>
         run(useSubscriptionAccount(provider, account)),
       removeSubscriptionAccount: ({ provider, account }) =>

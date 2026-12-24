@@ -4,7 +4,7 @@ import type { SettingsServerEnvelope } from '@texra/shared/settingsView/settings
 import { makeSettingsViewBody } from '@texra/controllers/settingsView/settingsViewBody';
 import type { SettingsHostBindings } from '@texra/controllers/settingsView/settingsHostBindings';
 import {
-  subscriptionProvider,
+  signInSubscription,
   type SubscriptionProviderId,
   type SubscriptionSignInPresenter,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
@@ -57,7 +57,7 @@ export function createDesktopSettingsIpc(
       bindings: {
         ...options.bindings,
         signInSubscription: (providerId, account) =>
-          subscriptionProvider(providerId).signIn({
+          signInSubscription(providerId, {
             config: options.roots.config,
             account,
             present: options.signInPresenter(providerId),

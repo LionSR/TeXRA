@@ -26,8 +26,9 @@ import {
 } from '@texra/shared/model/codingPlans';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
 import {
+  setPreferSubscription,
   subscriptionAuthStatuses,
-  subscriptionProvider,
+  subscriptionCoordinator,
   type SubscriptionProviderId,
 } from './subscriptionProviders';
 
@@ -133,14 +134,14 @@ export const setModelAccessPreference = Effect.fn('setModelAccessPreference')(
     enabled: boolean,
   ) {
     if (isSubscriptionAuthProvider(provider)) {
-      const subscription = subscriptionProvider(provider);
+      const coordinator = yield* subscriptionCoordinator(provider);
       if (
         enabled &&
-        (yield* subscription.getStatus()).active?.signedIn !== true
+        (yield* coordinator.getStatus()).active?.signedIn !== true
       ) {
         return 'needs-sign-in' satisfies ModelAccessPreferenceOutcome;
       }
-      yield* subscription.setPreferSubscription(config, enabled);
+      yield* setPreferSubscription(provider, config, enabled);
       return written(enabled);
     }
     return yield* setCodingPlanPreference(
