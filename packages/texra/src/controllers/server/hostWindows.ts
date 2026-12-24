@@ -360,13 +360,12 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     Stream.unwrap(
       Effect.gen(function* () {
         const frames = yield* Queue.bounded<HostAttachFrame>(CALLS_AHEAD);
-        const { protocol, receive } = yield* callOverMessages((message) =>
-          Queue.offer(frames, { kind: 'call', message }).pipe(Effect.asVoid),
-        );
         // Closed after the window is unlisted (finalizers run last-in
         // first-out): a call still waiting then ends as detached.
-        const calls = yield* RpcClient.make(WindowRpcs).pipe(
-          Effect.provideService(RpcClient.Protocol, protocol),
+        const { client: calls, receive } = yield* callOverMessages(
+          WindowRpcs,
+          (message) =>
+            Queue.offer(frames, { kind: 'call', message }).pipe(Effect.asVoid),
         );
         const id = yield* list(session, capabilities, calls, controls, receive);
         return Stream.concat(

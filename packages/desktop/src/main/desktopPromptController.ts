@@ -1,5 +1,4 @@
 import { Cause, Effect, Fiber, FiberSet, type Scope } from 'effect';
-import { RpcClient } from 'effect/rpc';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { Rejected } from '@texra-ai/worldline/schemas';
@@ -38,11 +37,12 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
   never,
   Scope.Scope
 > {
-  const { protocol, receive } = yield* callOverMessages((message) =>
-    Effect.sync(() => post({ command: DESKTOP_PROMPT_COMMANDS.SHOW, message })),
-  );
-  const client = yield* RpcClient.make(DesktopPromptRpcs).pipe(
-    Effect.provideService(RpcClient.Protocol, protocol),
+  const { client, receive } = yield* callOverMessages(
+    DesktopPromptRpcs,
+    (message) =>
+      Effect.sync(() =>
+        post({ command: DESKTOP_PROMPT_COMMANDS.SHOW, message }),
+      ),
   );
   const asking = yield* FiberSet.make();
   const ask = <A, E>(request: Effect.Effect<A, E>) =>
