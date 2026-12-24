@@ -84,6 +84,9 @@ export const changeRead = <E>(
 };
 
 const decodeString = Schema.decodeUnknownSync(Schema.String);
+const decodeJson = Schema.decodeUnknownResult(
+  Schema.fromJsonString(Schema.Unknown),
+);
 
 /** One current value, decoded by its family's schema; one that no longer
  *  decodes fails the read naming itself, as a failure the read's caller
@@ -92,9 +95,12 @@ function decodeValue<T>(
   family: ValueFamily<T>,
   row: SqlRow,
 ): Effect.Effect<T, StoreCheckFailed> {
-  const parsed = Schema.decodeUnknownResult(
-    Schema.fromJsonString(family.schema),
-  )(decodeString(row.value));
+  // Effect keeps a schema's compiled parser with the schema. Wrapping the
+  // family's in a new `fromJsonString` here would compile it on every read.
+  const parsed = Result.flatMap(
+    decodeJson(row.value),
+    Schema.decodeUnknownResult(family.schema),
+  );
   return Result.isSuccess(parsed)
     ? Effect.succeed(parsed.success)
     : Effect.fail(

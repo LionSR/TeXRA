@@ -503,13 +503,18 @@ export const openStore = Effect.fnUntraced(function* <E, R>(
   if (!create || filename === IN_MEMORY_STORE || !isDamaged(first.cause))
     return yield* Effect.failCause(first.cause);
   const aside = `${filename}.corrupt-${yield* Clock.currentTimeMillis}`;
-  for (const suffix of STORE_FILE_SUFFIXES) {
-    if (yield* pathExists(fs, `${filename}${suffix}`))
-      yield* fs.rename(`${filename}${suffix}`, `${aside}${suffix}`);
-  }
-  yield* Effect.logWarning(
-    `Session store ${path} is damaged; it was moved to ${aside} and a fresh store opened.`,
-  ).pipe(withLogChannel(CHANNEL));
+  // One step, so an interrupt neither splits the files between two copies nor
+  // leaves the move unsaid. The closed open took its WAL into the database,
+  // unless another process has the store open too.
+  yield* Effect.gen(function* () {
+    for (const suffix of STORE_FILE_SUFFIXES) {
+      if (yield* pathExists(fs, `${filename}${suffix}`))
+        yield* fs.rename(`${filename}${suffix}`, `${aside}${suffix}`);
+    }
+    yield* Effect.logWarning(
+      `Session store ${path} is damaged; it was moved to ${aside} and a fresh store opens in its place.`,
+    ).pipe(withLogChannel(CHANNEL));
+  }).pipe(Effect.uninterruptible);
   const sql = yield* connect;
   yield* prepareStore(sql, path, filename, schema);
   return { sql, movedAside: { path, aside } };

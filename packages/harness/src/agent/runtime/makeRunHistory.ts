@@ -205,7 +205,7 @@ const commit = Effect.fn('RunCell.commit')(function* (
   const ready = Effect.isEffect(input)
     ? Effect.flatMap(input, (rows) => prepare(run, rows))
     : Effect.succeed(yield* prepare(run, input));
-  const job = Effect.fn('job')(function* (append: Append) {
+  const job = Effect.fnUntraced(function* (append: Append) {
     const rows = yield* ready;
     const beside = yield* alongside;
     const written = yield* runStateAppend(append)(
