@@ -547,6 +547,14 @@ export function pruneSurface(
 }
 
 /**
+ * Whether the form is launching the Bot's next task, whose model is the Bot's
+ * own: a model picked there is saved for the Bot, and the saved one fills the
+ * form. A chat, a named agent and a proposal keep their own model.
+ */
+export const launchesBot = ({ launch, shown }: Surface): boolean =>
+  !launch.chat && !launch.agent && shown._tag !== 'Proposal';
+
+/**
  * The launcher's selections against the host's catalogs: a model the
  * catalog no longer enables moves to the first available one (the first
  * enabled one when none is), and a working directory that is no longer an
@@ -567,7 +575,7 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
     (option) => option.value === launch.model || option.value === ref,
   );
   if (surface.shown._tag !== 'Proposal') {
-    if (host.botModel && !launch.chat && !launch.agent) {
+    if (host.botModel && launchesBot(surface)) {
       if (launch.model !== host.botModel) patch.model = host.botModel;
     } else if (current === undefined) {
       const next =
