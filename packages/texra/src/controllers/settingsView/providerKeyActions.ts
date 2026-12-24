@@ -14,17 +14,10 @@ import {
   isApiProvider,
   providerDisplayName,
 } from '@texra-ai/llm';
-import {
-  Secrets,
-  Settings,
-  type ConfigProvider,
-} from '@texra-ai/worldline/plugins';
-import { providerEndpointSetting } from '@texra-ai/worldline/schemas';
+import { Secrets, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import type { Dialogs, HostFailed } from '@texra/hosts/uiHosts';
 import { getProviderKeyUrl } from '@texra/model/providerPresentation';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
-import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
-import type { SettingsHostState } from '@texra/shared/settingsView/settingsViewMessages';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import { planFallbackName } from '@ui/copy/modelAccess';
 
@@ -44,31 +37,6 @@ export const providerKeyRows = Effect.fn('providerKeyRows')(function* (
     keyUrl: getProviderKeyUrl(config, provider),
     status: origins[provider],
   }));
-});
-
-/**
- * The settings view's profile page: each key row with its native controls.
- */
-export const buildProfilePage = Effect.fn('buildProfilePage')(function* (
-  config: ConfigProvider,
-): Effect.fn.Return<NonNullable<SettingsHostState['profile']>, Error, Secrets> {
-  return (yield* providerKeyRows(config)).map((row) => {
-    const { provider } = row;
-    const endpoint = providerEndpointSetting(provider);
-    return {
-      ...row,
-      customEndpoint: endpoint ? Settings.get(config, endpoint) : null,
-      providerSettings: TEXRA_SETTINGS.modelsTab(provider).map(
-        ({ entry, control: { label, description, link } }) => ({
-          key: entry.key,
-          label: label ?? entry.title,
-          description: description ?? entry.description,
-          ...(link !== undefined && { link }),
-          value: Settings.get(config, entry) === true,
-        }),
-      ),
-    };
-  });
 });
 
 /**

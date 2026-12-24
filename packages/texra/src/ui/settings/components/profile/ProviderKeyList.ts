@@ -8,11 +8,9 @@ import WaInput from '@awesome.me/webawesome/dist/components/input/input.js';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
-import { hostState } from '@ui/settings/settingsState';
-import type {
-  ProviderKeyStatus,
-  ProviderSetting,
-} from '@texra/shared/settingsView/profileViewMessages';
+import { hostState, settingValue } from '@ui/settings/settingsState';
+import type { ProviderKeyStatus } from '@texra/shared/settingsView/profileViewMessages';
+import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import {
@@ -113,8 +111,9 @@ export class ProviderKeyList extends TexraSignalElement {
   }
 
   private renderDetails(entry: ProviderKeyStatus): TemplateResult {
+    const endpoint = providerEndpointSetting(entry.provider);
     const endpointInput =
-      entry.customEndpoint !== null
+      endpoint !== undefined
         ? renderSettingsRow({
             label: 'Custom endpoint',
             labelFor: `endpoint-${entry.provider}`,
@@ -127,12 +126,11 @@ export class ProviderKeyList extends TexraSignalElement {
               autocomplete="url"
               spellcheck="false"
               dir="ltr"
-              .value=${entry.customEndpoint}
+              .value=${settingValue(endpoint)}
               placeholder="Leave blank for default"
               @change=${(e: Event) => {
-                if (!(e.target instanceof WaInput)) return;
-                const endpoint = providerEndpointSetting(entry.provider);
-                if (endpoint) postSettingText(endpoint, e.target.value ?? '');
+                if (e.target instanceof WaInput)
+                  postSettingText(endpoint, e.target.value ?? '');
               }}
             ></wa-input>`,
           })
@@ -141,22 +139,9 @@ export class ProviderKeyList extends TexraSignalElement {
     return html`
       <div class="settings-disclosure-content">
         ${endpointInput}
-        ${entry.providerSettings.map((setting) => this.renderProviderSetting(setting))}
+        ${TEXRA_SETTINGS.modelsTab(entry.provider).map(renderProviderSetting)}
       </div>
     `;
-  }
-
-  private renderProviderSetting(setting: ProviderSetting): TemplateResult {
-    const { link } = setting;
-
-    return renderSettingsToggleRow({
-      label: setting.label,
-      description: html`${setting.description}${
-        link ? html` ${renderProviderLink(link.label, link.url)}` : nothing
-      }`,
-      checked: setting.value,
-      onChange: (checked) => postStateSetting(setting.key, checked),
-    });
   }
 
   private renderRow(entry: ProviderKeyStatus): TemplateResult | typeof nothing {
@@ -238,6 +223,21 @@ export class ProviderKeyList extends TexraSignalElement {
       </div>
     `;
   }
+}
+
+/** One of the provider's switches: its Models tab copy, else the row's own. */
+function renderProviderSetting({
+  entry,
+  control: { label, description, link },
+}: ReturnType<typeof TEXRA_SETTINGS.modelsTab>[number]): TemplateResult {
+  return renderSettingsToggleRow({
+    label: label ?? entry.title,
+    description: html`${description ?? entry.description}${
+      link ? html` ${renderProviderLink(link.label, link.url)}` : nothing
+    }`,
+    checked: settingValue(entry) === true,
+    onChange: (checked) => postStateSetting(entry.key, checked),
+  });
 }
 
 /** A text link out of the provider list, opened by the host. */

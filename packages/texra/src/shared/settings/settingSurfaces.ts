@@ -69,18 +69,13 @@ export const CliConfigGroupSchema = Schema.Literals([
 ]);
 export type CliConfigGroup = typeof CliConfigGroupSchema.Type;
 
-/** The page of the settings view's host state that carries a row's value:
- *  `models` for a row in the Models page's own data, else `settings`. */
-type SettingsViewPlacement = 'settings' | 'models';
-
 /** The TeXRA UIs that render a row. */
 interface SettingSurfaces {
   /**
    * Rendered by the extension/desktop settings view, which may write the row
-   * through the generic `updateStateSetting` procedure. It names the page that
-   * carries the row's value.
+   * through the generic `updateStateSetting` procedure.
    */
-  readonly settingsView?: SettingsViewPlacement;
+  readonly settingsView?: true;
   /** Listed as an editable row in the CLI `/config` panel, under this group. */
   readonly cliConfig?: CliConfigGroup;
   /** Shown as a per-provider toggle in the Models tab. */
@@ -100,24 +95,21 @@ export type TexraSettingRow<A = unknown> = SettingRow<A> & Placement;
 /** A row the extension/desktop settings view owns the write path for. */
 export type SettingsViewRow = TexraSettingRow & {
   readonly surfaces: SettingSurfaces & {
-    readonly settingsView: SettingsViewPlacement;
+    readonly settingsView: true;
   };
 };
 
 /** A row in the settings view and in one `/config` group. */
-const shown = (
-  settingsView: SettingsViewPlacement,
-  cliConfig: CliConfigGroup,
-): Placement =>
-  Object.freeze({ surfaces: Object.freeze({ settingsView, cliConfig }) });
+const shown = (cliConfig: CliConfigGroup): Placement =>
+  Object.freeze({ surfaces: Object.freeze({ settingsView: true, cliConfig }) });
 /** One of the rows the `/config` skills form edits as a list. */
 const SKILLS_FORM: Placement = Object.freeze({
-  ...shown('settings', 'tools'),
+  ...shown('tools'),
   skillsForm: true,
 });
 /** Every backend's custom-endpoint row: on the profile page and in `/config`. */
 const ENDPOINT_PLACEMENTS = Object.fromEntries(
-  PROVIDER_ENDPOINT_SETTINGS.map((row) => [row.key, shown('models', 'model')]),
+  PROVIDER_ENDPOINT_SETTINGS.map((row) => [row.key, shown('model')]),
   // cast: one entry per endpoint row, under that row's key.
 ) as Record<(typeof PROVIDER_ENDPOINT_SETTINGS)[number]['key'], Placement>;
 
@@ -125,7 +117,7 @@ const ENDPOINT_PLACEMENTS = Object.fromEntries(
 function providerToggle(model: ModelsTabSurface): Placement {
   return Object.freeze({
     surfaces: Object.freeze({
-      settingsView: 'models',
+      settingsView: true,
       cliConfig: 'model',
       model: Object.freeze({
         ...model,
@@ -144,18 +136,18 @@ export const HARNESS_ROW_SURFACES: Readonly<
   Record<HarnessRowKey, Placement | null>
 > = Object.freeze({
   // --- Config-file-backed rows ---------------------------------------------
-  [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: shown('settings', 'agents'),
+  [CHILD_RUN_CONCURRENCY_BUDGET_SETTING.key]: shown('agents'),
   [GOOGLE_INTERACTIONS_SERVER_STATE_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({
-      settingsView: 'models',
+      settingsView: true,
       model: Object.freeze({ provider: 'google' }),
     }),
   }),
   [OPENAI_FAST_TIER_SETTING.key]: providerToggle({ provider: 'openai' }),
-  [MODEL_COMPACTION_THRESHOLD_SETTING.key]: shown('settings', 'model'),
-  [MODEL_RETRY_MAX_ATTEMPTS_SETTING.key]: shown('settings', 'model'),
-  [MODEL_RETRY_AT_RESET_SETTING.key]: shown('settings', 'model'),
-  [SUGGEST_FOLLOW_UPS_SETTING.key]: shown('settings', 'agents'),
+  [MODEL_COMPACTION_THRESHOLD_SETTING.key]: shown('model'),
+  [MODEL_RETRY_MAX_ATTEMPTS_SETTING.key]: shown('model'),
+  [MODEL_RETRY_AT_RESET_SETTING.key]: shown('model'),
+  [SUGGEST_FOLLOW_UPS_SETTING.key]: shown('agents'),
   // The subscription switches have their own controls on the Models page.
   [PLAN_SETTINGS['chatgpt-subscription'].key]: null,
   [PLAN_SETTINGS['xai-subscription'].key]: null,
@@ -163,18 +155,18 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [MAX_IMAGE_DIMENSION_SETTING.key]: null,
   // Debugging switches, set in `config.json`.
   [SAVE_MODEL_IO_SETTING.key]: null,
-  [AGENT_SKILLS_ENABLED_SETTING.key]: shown('settings', 'tools'),
-  [APPROVAL_POLICY_SETTING.key]: shown('settings', 'tools'),
+  [AGENT_SKILLS_ENABLED_SETTING.key]: shown('tools'),
+  [APPROVAL_POLICY_SETTING.key]: shown('tools'),
 
   // --- Git ------------------------------------------------------------------
-  [GIT_MARK_COMMITS_SETTING.key]: shown('settings', 'git'),
-  [GIT_AUTHOR_NAME_SETTING.key]: shown('settings', 'git'),
-  [GIT_AUTHOR_EMAIL_SETTING.key]: shown('settings', 'git'),
+  [GIT_MARK_COMMITS_SETTING.key]: shown('git'),
+  [GIT_AUTHOR_NAME_SETTING.key]: shown('git'),
+  [GIT_AUTHOR_EMAIL_SETTING.key]: shown('git'),
 
   // --- Memory ----------------------------------------------------------------
   // Memory has no `/config` row.
   [MEMORY_ENABLED_SETTING.key]: Object.freeze({
-    surfaces: Object.freeze({ settingsView: 'settings' }),
+    surfaces: Object.freeze({ settingsView: true }),
   }),
 
   // --- Providers --------------------------------------------------------------
@@ -186,7 +178,7 @@ export const HARNESS_ROW_SURFACES: Readonly<
   }),
   ...ENDPOINT_PLACEMENTS,
   [HELPER_MODEL_SETTING.key]: Object.freeze({
-    surfaces: Object.freeze({ settingsView: 'models' }),
+    surfaces: Object.freeze({ settingsView: true }),
   }),
   [PLAN_SETTINGS['kimi-code-subscription'].key]: providerToggle({
     provider: 'kimiCode',

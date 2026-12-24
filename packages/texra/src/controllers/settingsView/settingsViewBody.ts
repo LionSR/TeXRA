@@ -58,7 +58,7 @@ import { buildModelSelectionPage } from '@texra/controllers/settingsView/modelSe
 import { settingsPluginCommands } from '@texra/controllers/settingsView/settingsPluginCommands';
 import { buildSubscriptionUsagePage } from '@texra/controllers/settingsView/subscriptionUsagePage';
 import {
-  buildProfilePage,
+  providerKeyRows,
   removeProviderKey,
   setProviderKey,
 } from '@texra/controllers/settingsView/providerKeyActions';
@@ -111,9 +111,10 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
 
     let revision = 0;
     const pages: readonly SettingsPage[] = [
-      // Each row read with its own default and validation.
+      // Each row read with its own default and validation. A plan's switch is
+      // also written outside the view, which announces it as a credential.
       {
-        follows: ['settings'],
+        follows: ['settings', 'credentials'],
         build: Effect.sync(() => ({
           settings: {
             revision: ++revision,
@@ -129,7 +130,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       },
       {
         follows: ['settings', 'credentials'],
-        build: Effect.map(buildProfilePage(roots.config), (profile) => ({
+        build: Effect.map(providerKeyRows(roots.config), (profile) => ({
           profile,
         })),
       },
