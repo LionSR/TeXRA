@@ -38,7 +38,6 @@ import type { LocalSession } from './sessions.js';
 /** What this process holds of one run ({@link LocalSession.held}): a launch
  *  of it in flight here; a run with none has no record. */
 export interface HeldRun {
-  readonly runId: RunId;
   /** Resolves once every owner of it here has left. */
   readonly drained: Effect.Effect<void>;
   /** Why its running loop would refuse to switch to `model`; undefined
@@ -204,7 +203,6 @@ export function sessionReads(
       const run = runs.get(runId);
       if (!run) return undefined;
       return {
-        runId,
         drained: Effect.asVoid(run.drained),
         modelSwitchDisabledReason: (model) =>
           Effect.flatMap(
