@@ -276,10 +276,12 @@ const confirmsWrites = {
 /** Each declaration supplies the input to both dispatchers and the
  * host RPC. Bind before combining tools to preserve each input/result pair. */
 function declareTool<const N extends string, I, A extends Schema.Json>({
-  audience,
+  native,
   ...definition
 }: {
-  readonly audience: 'native' | 'external' | 'both';
+  /** Whether TeXRA's own agent gets the tool too; every coding agent that
+   *  runs a Bot chat does. */
+  readonly native: boolean;
   readonly name: N;
   readonly description: string;
   readonly schema: Schema.Codec<I, unknown>;
@@ -290,7 +292,7 @@ function declareTool<const N extends string, I, A extends Schema.Json>({
 }) {
   const { name, schema, returns } = definition;
   return {
-    audience,
+    native,
     input: Schema.Struct({ tool: Schema.Literal(name), request: schema }),
     returns,
     bind: (
@@ -319,7 +321,7 @@ function declareTool<const N extends string, I, A extends Schema.Json>({
 
 const declarations = [
   {
-    audience: 'both' as const,
+    native: true,
     input: Schema.Struct({
       tool: Schema.Literal('slack'),
       request: SlackInput,
@@ -370,7 +372,7 @@ const declarations = [
   },
   declareTool({
     name: 'session',
-    audience: 'external',
+    native: false,
     description:
       'Manage this TeXRA project. current returns your project, task ID, agent, model and enabled agents. models lists a coding agent’s model choices (value is the model ID) and default. list shows tasks. result reads the latest reply by ID. start creates a task. send continues one. Both writes require confirmation. Other projects use coordinate.',
     schema: SessionInput,
@@ -379,7 +381,7 @@ const declarations = [
   }),
   declareTool({
     name: 'projects',
-    audience: 'both',
+    native: true,
     description:
       'List live open, active, remembered (next launch) and recent project paths. Use an absolute folder path to open without switching, show to open and switch, or close to remove an idle project from the sidebar without deleting files or history. Changes require confirmation.',
     schema: ProjectsInput,
@@ -388,7 +390,7 @@ const declarations = [
   }),
   declareTool({
     name: capability,
-    audience: 'both',
+    native: true,
     description:
       'Coordinate tasks in open TeXRA projects. List recent tasks and active subtasks (all tasks for a specified project). Use the exact project path and task ID for result (latest reply) or send (follow-up on the same thread if acceptsMessages). Start creates a new task. Both writes ask for confirmation. A queued message is not a reply. A task with continuesAt continues by itself at that time (epoch milliseconds, as updated).',
     schema: TaskInput,
@@ -397,7 +399,7 @@ const declarations = [
   }),
   declareTool({
     name: 'project_executions',
-    audience: 'both',
+    native: true,
     description:
       'Read TeXRA runs including finished children. Omit project for this one or supply an open project path. List runs, get status, wait for a reply or request (default 20 seconds, max 45), or read a conversation, workspace file metadata or report by task ID. Pages use zero-based offset and limit (default 20, max 50). Continue at next until null. Read only.',
     schema: ProjectExecutionsInput,
@@ -405,7 +407,7 @@ const declarations = [
   }),
   declareTool({
     name: 'program',
-    audience: 'external',
+    native: false,
     description:
       'List enabled built-in TeXRA programs or ask to start one in the current or another open project. Use a native model ID from resources and project-relative inputFiles, contextFiles or mediaFiles. A program may edit files and run commands. It uses TeXRA model access.',
     schema: ProgramInput,
@@ -434,17 +436,13 @@ const call = Effect.fn('coordinate.call')(function* (
     Effect.mapError((error) => new ToolError(error.message)),
   );
 });
-const tools = declarations.map(({ audience, bind }) => ({
-  audience,
+const tools = declarations.map(({ native, bind }) => ({
+  native,
   tool: bind(call),
 }));
-const nativeTools = tools.flatMap(({ audience, tool }) =>
-  audience === 'external' ? [] : [tool],
-);
+const nativeTools = tools.flatMap(({ native, tool }) => (native ? [tool] : []));
 const externalTools = [
-  ...tools.flatMap(({ audience, tool }) =>
-    audience === 'native' ? [] : [tool],
-  ),
+  ...tools.map(({ tool }) => tool),
   { ...ResourcesTool, hostCapability: capability },
   { ...AskUserQuestionTool, hostCapability: capability },
 ];
