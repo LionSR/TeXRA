@@ -348,15 +348,17 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         reason:
           'No TeXRA view is open to draw the page. It is drawn when the user opens the message that shows it.',
       });
-      // A view that closes before it answers is not asked any longer.
+      // A view that closes before it answers is not asked any longer. The
+      // wait runs in the view's scope, so its entry lives as long as it does:
+      // a view that loses a race still ends it with its late answer.
       const lookIn = Effect.fnUntraced(function* (port: AttachedPort) {
         const id = crypto.randomUUID();
         const drawn = yield* Deferred.make<PageReport>();
         looks.set(id, drawn);
         port.surfaceAction({ kind: 'drawPage', id, look });
         return yield* Deferred.await(drawn).pipe(
-          whileAttached(port.scope),
           Effect.ensuring(Effect.sync(() => looks.delete(id))),
+          whileAttached(port.scope),
         );
       });
       const views = bridge.attached();
