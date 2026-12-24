@@ -31,15 +31,9 @@ const workspaceLanes = new Map<string, PerKeyLane>();
  * The output is returned whole: only a failed command's is read, as the
  * tool's error, and the tool result's own cut bounds what the model sees.
  *
- * The child is owned across interruption rather than abandoned. An
- * interrupt (a sibling root's `lease` failing under the unbounded
- * `Effect.forEach` in `leanServerPool.runLake`, or runtime disposal) must
- * not release this workspace's permit while `lake` is still writing
- * `.lake/build`: the next `build`/`clean` would then run concurrently with
- * an orphan, which is exactly what this module's lock exists to prevent.
- * `executeCommand` scopes the child inside this call, and that scope's
- * release terminates it and awaits its exit, so the lane is handed to the
- * next waiter only after the process is gone.
+ * On interruption, `executeCommand` terminates the child and awaits its
+ * exit before releasing the lane. Otherwise the next build or clean could
+ * run while the old process still writes to `.lake/build`.
  */
 export const runLakeCommand = (
   workspaceRoot: string,
