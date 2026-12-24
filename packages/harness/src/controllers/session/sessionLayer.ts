@@ -10,7 +10,6 @@ import {
   Effect,
   Equal,
   Hash,
-  identity,
   Layer,
   Option,
   RcMap,
@@ -38,7 +37,7 @@ import {
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { databaseLayer } from './databaseLayer';
 import { recordProjectStore } from './projectDatabase';
-import { projectMachineLayer } from './projectMachine';
+import { onProjectMachine } from './projectMachine';
 import {
   type SessionHandleInit,
   sessionOwnersLayer,
@@ -49,10 +48,10 @@ import { sessionViewLayer } from './sessionViewLayer';
 const CHANNEL = 'sessionLayer';
 
 /**
- * Which session an entry is: its storage root, with what
- * the opener supplied for building it. Equal and hashed by the root alone:
- * two opens of one root resolve one session, over what the first supplied,
- * and nothing store-bound is injected past that.
+ * Which session an entry is: its storage root, with what the opener supplied
+ * for building it. Equal and hashed by the root alone: two opens of one root
+ * resolve one session, over what the first supplied, and nothing store-bound
+ * is injected past that.
  */
 class SessionKey implements Equal.Equal {
   readonly open: SessionHandleInit;
@@ -102,7 +101,10 @@ const sessionDatabase = (
             yield* ProjectDatabases,
             key.storage,
           );
-          yield* recordProjectStore(key.open.roots);
+          yield* recordProjectStore(
+            key.open.roots,
+            key.open.machine !== undefined,
+          );
           return database;
         }),
       )
@@ -160,11 +162,7 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
       Layer.build(
         sessionOwnersLayer(key.open).pipe(
           // The session's runs alone: its store stays on this machine.
-          key.open.machine === undefined
-            ? identity
-            : Layer.provide(
-                projectMachineLayer(key.open.machine, key.open.roots),
-              ),
+          onProjectMachine(key.open.machine, key.open.roots),
           Layer.provide(sessionGraphLayer(sessionDatabase(key))),
           Layer.provide(Layer.succeed(PeerSessions)(others(key))),
           Layer.fresh,

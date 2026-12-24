@@ -20,7 +20,8 @@ import { storeFileName } from './storeSchema';
  * What storage maintenance found under a storage root: the workspace stores
  * whose `workspace-store` record names a root that is gone, and the copies
  * a store open moved aside (a damaged file's, `.corrupt-`) beside the stores
- * that remain. The store of no workspace has no root and is never an orphan.
+ * that remain. The store of no workspace has no root and is never an orphan,
+ * nor is one whose root is on another machine, where nobody looked.
  * Nothing goes without the caller's word: an unmounted drive looks exactly
  * like a deleted root.
  */
@@ -44,10 +45,12 @@ export const readStorageInventory = Effect.fn('readStorageInventory')(
     const fs = yield* FileSystem.FileSystem;
     const namespace = yield* AppNamespace;
     const roots = new Map(
-      (yield* projectStores(storageRoot)).map(
-        ({ workspace, storage }) =>
-          [path.basename(storage), workspace] as const,
-      ),
+      (yield* projectStores(storageRoot))
+        .filter(({ elsewhere }) => !elsewhere)
+        .map(
+          ({ workspace, storage }) =>
+            [path.basename(storage), workspace] as const,
+        ),
     );
     const none = resolveWorkspaceStoragePath(storageRoot, undefined);
     const global = resolveGlobalStoragePath(storageRoot);

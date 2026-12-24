@@ -84,8 +84,9 @@ export interface OpenOptions {
    * Where the project's files are and its commands run, when not on this
    * machine: a container, a virtual machine, a file system in a database.
    * Each session can have its own. The runs' file tools, commands, hooks,
-   * instructions and project skills all go there. Absent, the project is on
-   * this machine.
+   * instructions, `.env` and project skills all go there, and the plugins'
+   * probes look for their programs there. Absent, the project is on this
+   * machine.
    *
    * What the host keeps stays here, whatever folder holds it: run history,
    * the agents' notes, saved outputs and its skills. The file tools reach
@@ -96,7 +97,8 @@ export interface OpenOptions {
    * fail to build: one that is out of reach fails the call that needs it.
    * A command names the working directory and variables it would have here,
    * and the shell of a POSIX machine (`/bin/sh`). Only the open that builds
-   * the session reads this.
+   * the session reads this, and `roots.storage` says which session that is:
+   * two machines whose folders have one path need a `storage` each.
    */
   readonly machine?: ProjectMachine;
 }

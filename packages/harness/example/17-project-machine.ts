@@ -8,7 +8,8 @@
  * 1. Opens two projects at once, each on its own machine. Their folders,
  *    `/projects/thesis` and `/projects/paper`, do not exist here.
  * 2. In each, an agent follows the project's `AGENTS.md`, writes a file, runs
- *    a command on it, and reads what the command wrote.
+ *    a command on it with a variable from the project's `.env`, and reads what
+ *    the command wrote.
  * 3. Checks that each machine holds its own files, and that the run history
  *    stayed here.
  *
@@ -97,7 +98,9 @@ const turnsOf = (project: string): ScriptedTurn[] => [
     toolCalls: [
       {
         name: 'bash',
-        input: { command: 'wc -w < abstract.md > words.txt; cat abstract.md' },
+        input: {
+          command: 'wc -w < abstract.md > "$WORDS_FILE"; cat abstract.md',
+        },
       },
     ],
   },
@@ -123,6 +126,7 @@ const work = Effect.fn(function* (project: (typeof PROJECTS)[number]) {
     join(disk, folder, 'AGENTS.md'),
     `Write in the voice of the ${project}.`,
   );
+  writeFileSync(join(disk, folder, '.env'), 'WORDS_FILE=words.txt\n');
   const session = yield* (yield* Sessions).open(
     nodeWorkspaceRoots({
       workspaceRoot: folder,

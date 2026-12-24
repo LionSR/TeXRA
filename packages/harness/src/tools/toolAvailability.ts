@@ -19,9 +19,7 @@ import {
   Deferred,
   Duration,
   Effect,
-  Equal,
   FileSystem,
-  Hash,
   Layer,
   Option,
   Queue,
@@ -91,35 +89,16 @@ export type AvailabilityResults = ReadonlyMap<
   readonly ExternalToolCheckResult[]
 >;
 
-/** One held workspace, with the machine of whoever held it first. */
-class Probed implements Equal.Equal {
-  readonly workspace: string | undefined;
-  readonly machine: Context.Context<
-    FileSystem.FileSystem | ChildProcessSpawner
-  >;
-  constructor(
-    workspace: string | undefined,
-    machine: Context.Context<FileSystem.FileSystem | ChildProcessSpawner>,
-  ) {
-    this.workspace = workspace;
-    this.machine = machine;
-  }
-
-  [Equal.symbol](that: Equal.Equal): boolean {
-    return that instanceof Probed && that.workspace === this.workspace;
-  }
-
-  [Hash.symbol](): number {
-    return Hash.string(this.workspace ?? '');
-  }
-}
-
 /** Someone waiting for a round that starts after they asked. */
 type Asked = Deferred.Deferred<readonly ExternalToolCheckResult[]>;
 
 const make = Effect.gen(function* () {
   const catalog = yield* ToolCatalog;
   const plugins = [...(yield* ToolRegistry).entries.values()];
+  const services = Context.pick(
+    FileSystem.FileSystem,
+    ChildProcessSpawner,
+  )(yield* Effect.context<FileSystem.FileSystem | ChildProcessSpawner>());
   const results = yield* SubscriptionRef.make<AvailabilityResults>(new Map());
 
   /**
@@ -128,10 +107,10 @@ const make = Effect.gen(function* () {
    * layer up, which could act. A failure or a defect (a probe that throws,
    * or a layer that failed to start) is this plugin's alone.
    */
-  const probe = (
-    { id, availability }: Plugin,
-    machine: Context.Context<FileSystem.FileSystem | ChildProcessSpawner>,
-  ): Effect.Effect<readonly ExternalToolCheckResult[]> => {
+  const probe = ({
+    id,
+    availability,
+  }: Plugin): Effect.Effect<readonly ExternalToolCheckResult[]> => {
     if (availability === undefined) return Effect.succeed([]);
     const unknown = (error: unknown) =>
       logFailure(
@@ -150,7 +129,7 @@ const make = Effect.gen(function* () {
       Effect.flatMap((own) =>
         availability.pipe(
           Effect.provideContext(
-            Context.merge(machine, Option.getOrElse(own, Context.empty)),
+            Context.merge(services, Option.getOrElse(own, Context.empty)),
           ),
         ),
       ),
@@ -170,12 +149,10 @@ const make = Effect.gen(function* () {
 
   /** One round of `workspace`: every plugin's probe, once this process has
    *  the person's environment, published. */
-  const round = ({ workspace, machine }: Probed) =>
+  const round = (workspace: string | undefined) =>
     Effect.flatten(MachineEnvironmentReady).pipe(
       Effect.andThen(
-        Effect.forEach(plugins, (plugin) => probe(plugin, machine), {
-          concurrency: 'unbounded',
-        }),
+        Effect.forEach(plugins, probe, { concurrency: 'unbounded' }),
       ),
       Effect.map((found) => found.flat()),
       Effect.tap((found) =>
@@ -190,7 +167,7 @@ const make = Effect.gen(function* () {
   // question, and all who ask while a round runs share the one after it. The
   // last holder's release ends the round in flight and drops the results.
   const workspaces = yield* RcMap.make({
-    lookup: Effect.fnUntraced(function* (probed: Probed) {
+    lookup: Effect.fnUntraced(function* (workspace: string | undefined) {
       const asked = yield* Queue.unbounded<Asked>();
       yield* Effect.addFinalizer(() =>
         Effect.andThen(
@@ -200,14 +177,14 @@ const make = Effect.gen(function* () {
           ),
           SubscriptionRef.update(results, (held) => {
             const kept = new Map(held);
-            kept.delete(probed.workspace);
+            kept.delete(workspace);
             return kept;
           }),
         ),
       );
       yield* Queue.takeAll(asked).pipe(
         Effect.flatMap((waiting) =>
-          Effect.onExit(round(probed), (exit) =>
+          Effect.onExit(round(workspace), (exit) =>
             Effect.forEach(waiting, (answer) => Deferred.done(answer, exit), {
               discard: true,
             }),
@@ -220,11 +197,7 @@ const make = Effect.gen(function* () {
     }),
   });
   const ask = Effect.fnUntraced(function* (workspace: string | undefined) {
-    const machine = Context.pick(
-      FileSystem.FileSystem,
-      ChildProcessSpawner,
-    )(yield* Effect.context<FileSystem.FileSystem | ChildProcessSpawner>());
-    const asked = yield* RcMap.get(workspaces, new Probed(workspace, machine));
+    const asked = yield* RcMap.get(workspaces, workspace);
     const answer = yield* Deferred.make<readonly ExternalToolCheckResult[]>();
     yield* Queue.offer(asked, answer);
     return answer;
@@ -236,9 +209,7 @@ const make = Effect.gen(function* () {
     /**
      * Probe every plugin for `workspace` and publish the results. A round
      * already running is not the answer: the one after it is. Each probe
-     * reports its own failure as `unknown`, so this never fails. The probes
-     * run on the machine of the session that holds the workspace, else on
-     * the caller's.
+     * reports its own failure as `unknown`, so this never fails.
      */
     refresh: (workspace: string | undefined) =>
       Effect.scoped(Effect.flatMap(ask(workspace), Deferred.await)),
@@ -250,16 +221,11 @@ const make = Effect.gen(function* () {
      */
     hold: (
       workspace: string | undefined,
-    ): Effect.Effect<
-      void,
-      never,
-      Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner
-    > => Effect.asVoid(ask(workspace)),
+    ): Effect.Effect<void, never, Scope.Scope> => Effect.asVoid(ask(workspace)),
   };
 });
 
 /** The process's probes of the programs its plugins depend on. */
-// @effect-diagnostics-next-line leakingRequirements:off -- a probe runs on its caller's machine, which can be another than this service's
 export class ToolAvailability extends Context.Service<
   ToolAvailability,
   Effect.Success<typeof make>

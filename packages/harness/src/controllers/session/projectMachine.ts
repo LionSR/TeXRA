@@ -10,6 +10,8 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { HostSkillSources } from '@skills/runtimeSkills';
+import { ToolAvailability } from '@tools/toolAvailability';
+import type { ToolCatalog, ToolRegistry } from '@tools/toolTable';
 import { isPathWithin } from '@utils/core/pathCore';
 import { canonicalizeWorkspaceRoot } from '@utils/system/nodeWorkspace';
 
@@ -92,29 +94,41 @@ function split(
   });
 }
 
-/** `machine` for the session over `roots`. What the host keeps, its storage
- *  and its skills, stays with this process's file system. */
-export const projectMachineLayer = (
-  machine: ProjectMachine,
-  roots: WorkspaceRoots,
-): Layer.Layer<
-  FileSystem.FileSystem | ChildProcessSpawner,
-  never,
-  FileSystem.FileSystem
-> =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const host = yield* FileSystem.FileSystem;
-      const folders = yield* hostFolders(roots);
-      return Layer.effect(
-        FileSystem.FileSystem,
-        Effect.map(FileSystem.FileSystem, (there) =>
-          split(there, (file) =>
-            folders.some((folder) => isPathWithin(folder, path.resolve(file)))
-              ? host
-              : there,
+/**
+ * `session` over the machine its project is on, or as it is for a project on
+ * this one. What the host keeps, its storage and its skills, stays with this
+ * process's file system. The plugins' programs are the machine's own, so they
+ * are looked for there, and what is found is the session's alone: the
+ * process's `ToolAvailability` tells projects apart by folder, and two
+ * machines can each have a `/workspace`.
+ */
+export const onProjectMachine =
+  (machine: ProjectMachine | undefined, roots: WorkspaceRoots) =>
+  <A, E, R>(
+    session: Layer.Layer<A, E, R>,
+  ): Layer.Layer<
+    A,
+    E,
+    R | FileSystem.FileSystem | ToolCatalog | ToolRegistry
+  > => {
+    if (machine === undefined) return session;
+    const project = Layer.unwrap(
+      Effect.gen(function* () {
+        const host = yield* FileSystem.FileSystem;
+        const folders = yield* hostFolders(roots);
+        return Layer.effect(
+          FileSystem.FileSystem,
+          Effect.map(FileSystem.FileSystem, (there) =>
+            split(there, (file) =>
+              folders.some((folder) => isPathWithin(folder, path.resolve(file)))
+                ? host
+                : there,
+            ),
           ),
-        ),
-      ).pipe(Layer.provideMerge(machine));
-    }),
-  );
+        ).pipe(Layer.provideMerge(machine));
+      }),
+    );
+    return session.pipe(
+      Layer.provide(ToolAvailability.layer.pipe(Layer.provideMerge(project))),
+    );
+  };

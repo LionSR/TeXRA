@@ -27,15 +27,20 @@ export const projectDatabaseLayer = Layer.effect(
   }),
 );
 
+const WorkspaceStoreSchema = Schema.Struct({
+  root: Schema.NonEmptyString,
+  /** The root is on another machine (`OpenOptions.machine`), so its absence
+   *  here says nothing. */
+  elsewhere: Schema.optional(Schema.Literal(true)),
+});
+
 /**
  * The global root's record of a workspace store, keyed by its storage
  * directory id: the root it serves, so a storage prune can tell a store
  * whose root is gone, and a listing finds every project.
  */
-const WORKSPACE_STORES: ValueFamily<{ readonly root: string }> = Object.freeze({
-  name: 'workspace-store',
-  schema: Schema.Struct({ root: Schema.NonEmptyString }),
-});
+const WORKSPACE_STORES: ValueFamily<typeof WorkspaceStoreSchema.Type> =
+  Object.freeze({ name: 'workspace-store', schema: WorkspaceStoreSchema });
 
 /**
  * Record in the global root which workspace the store a session opened
@@ -44,15 +49,18 @@ const WORKSPACE_STORES: ValueFamily<{ readonly root: string }> = Object.freeze({
  * lists only a store whose recorded root is gone, so it never offers a store
  * that has no record.
  */
-export const recordProjectStore = Effect.fn('recordProjectStore')(function* ({
-  storage,
-  workspace,
-}: Pick<WorkspaceRoots, 'storage' | 'workspace'>) {
+export const recordProjectStore = Effect.fn('recordProjectStore')(function* (
+  { storage, workspace }: Pick<WorkspaceRoots, 'storage' | 'workspace'>,
+  elsewhere: boolean,
+) {
   if (workspace === undefined) return;
   const id = path.basename(storage);
   yield* (yield* GlobalValues)
     .modify(WORKSPACE_STORES, [id], () =>
-      Result.succeed([undefined, { [id]: { root: workspace } }] as const),
+      Result.succeed([
+        undefined,
+        { [id]: { root: workspace, ...(elsewhere && { elsewhere }) } },
+      ] as const),
     )
     .pipe(
       Effect.catch(
@@ -77,6 +85,7 @@ export const projectStores = Effect.fn('projectStores')(function* (
   return (yield* (yield* GlobalValues).list(WORKSPACE_STORES)).map(
     ({ key, value }) => ({
       workspace: value.root,
+      elsewhere: value.elsewhere === true,
       storage: path.join(stores, key),
     }),
   );

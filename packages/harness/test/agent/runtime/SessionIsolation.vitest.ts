@@ -38,7 +38,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const host = yield* FakeHost;
           const workspace = host.path('launch-environment');
           const file = `${workspace}/.env`;
-          // The production environment reader uses Node's synchronous I/O.
           yield* Effect.sync(() => {
             mkdirSync(workspace, { recursive: true });
             writeFileSync(file, 'TEXRA_TEST_LAUNCH_VALUE=opening\n');
@@ -130,11 +129,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               },
             ]);
             // A live run whose stop ends it, as its lifecycle's terminal does.
+            const running = yield* Deferred.make<void>();
             yield* Effect.forkDetach(
               startAwaited(
                 Context.get(session, RunRegistry),
                 runId,
-                Effect.never.pipe(
+                Deferred.succeed(running, undefined).pipe(
+                  Effect.andThen(Effect.never),
                   Effect.onInterrupt(() =>
                     endRunRows(runId, () => ({
                       outcome: RUN_OUTCOME.CANCELLED,
@@ -142,8 +143,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   ),
                 ),
               ),
-              { startImmediately: true },
             );
+            yield* Deferred.await(running);
           }
           yield* Effect.all([sessions.close(rootsA), sessions.close(rootsB)], {
             concurrency: 'unbounded',

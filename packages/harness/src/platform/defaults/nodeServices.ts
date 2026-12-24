@@ -4,9 +4,9 @@
  * in this file, the environment a project's work reads
  * (`workspaceEnvironmentLayer`). A composition root provides this layer to
  * `processLayer`, which serves it to every root's runtime, so a program that
- * reads a file or starts a child process takes the service from context instead
- * of building a Node layer of its own. Module paths, never the `@effect/platform-node`
- * barrel, so loading this pulls in only these services.
+ * reads a file or starts a child process takes the service from context
+ * instead of building a Node layer of its own. Module paths, never the
+ * `@effect/platform-node` barrel, so loading this pulls in only these services.
  *
  * The spawner is the pinned `@effect/platform-node` one under a supervisor
  * that adds two things it lacks:
@@ -66,7 +66,7 @@
  * spawner, on a `ChildProcess` the handle never exposes, so no wrapper here
  * can remove it; that fix belongs to the upstream module.
  */
-import { readFileSync, writeSync } from 'node:fs';
+import { writeSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import * as NodeChildProcessSpawner from '@effect/platform-node/NodeChildProcessSpawner';
 import {
@@ -76,7 +76,7 @@ import {
   Effect,
   Exit,
   Fiber,
-  type FileSystem,
+  FileSystem,
   Layer,
   Option,
   type Path,
@@ -96,7 +96,7 @@ import type { StoreDriver } from '@shared/session/storeDriver';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 import { IS_WINDOWS } from '@utils/system/platformPaths';
 import { nodeFileServices } from '@utils/files/fsDurability';
-import { meansAbsent } from '@utils/files/fsEntryExists';
+import { statIfPresent } from '@utils/files/fsEntryExists';
 import { ensureError } from '@utils/errors/errorMessage';
 import type * as ChildProcess from 'effect/process/ChildProcess';
 import type { PlatformError } from 'effect/PlatformError';
@@ -341,7 +341,7 @@ export const nodePlatformServices: Layer.Layer<
   Layer.provideMerge(nodeFileServices),
 );
 
-/** A project's `.env` exists but could not be read or parsed. */
+/** A project's `.env` exists but could not be read. */
 class ProjectEnvUnreadable extends Schema.TaggedError<ProjectEnvUnreadable>()(
   'ProjectEnvUnreadable',
   {
@@ -357,29 +357,26 @@ class ProjectEnvUnreadable extends Schema.TaggedError<ProjectEnvUnreadable>()(
 /**
  * A project's environment, read from `workspace`'s `.env` each time the
  * layer builds (as each run launches, so an edited or rotated key reaches
- * the next run) with Node's own reader, and served over this process's:
- * as Effect's `ConfigProvider` (credentials, flags) and as
+ * the next run) through the file system the project is on, and served over
+ * this process's: as Effect's `ConfigProvider` (credentials, flags) and as
  * `ProjectEnvironment` (what children start from). The project's file wins,
  * as the more specific scope. No `.env` reads as none; one that cannot be
  * read is a defect, so no work starts without the keys it would lack.
  */
 export const workspaceEnvironmentLayer = (
   workspace: string | undefined,
-): Layer.Layer<never> => {
+): Layer.Layer<never, never, FileSystem.FileSystem> => {
   const file = `${workspace}/.env`;
-  const read = Effect.try({
-    // Synchronous: a few lines, and some hosts build their layer so.
-    try: () => (workspace === undefined ? '' : readFileSync(file, 'utf8')),
-    catch: (cause) => new ProjectEnvUnreadable({ file, cause }),
+  const read = Effect.gen(function* () {
+    if (workspace === undefined) return '';
+    const fs = yield* FileSystem.FileSystem;
+    const found = yield* statIfPresent(fs, file);
+    // A directory of that name (a virtualenv made with `python -m venv .env`)
+    // holds no variables either.
+    if (found === undefined || found.type === 'Directory') return '';
+    return yield* fs.readFileString(file);
   }).pipe(
-    // No file is none, and so, beyond absence, is a directory of that name
-    // (a virtualenv made with `python -m venv .env`): neither holds variables.
-    Effect.catchIf(
-      ({ cause }) =>
-        meansAbsent(cause) ||
-        (Predicate.hasProperty(cause, 'code') && cause.code === 'EISDIR'),
-      () => Effect.succeed(''),
-    ),
+    Effect.mapError((cause) => new ProjectEnvUnreadable({ file, cause })),
     Effect.map((text): Record<string, string> =>
       // `FOO=` stays an empty value, which overrides the process's.
       EffectRecord.filter(parseEnv(text), Predicate.isNotUndefined),
