@@ -303,6 +303,16 @@ export interface LocalSession extends Session<Run> {
   readonly resumePending: (
     input?: Omit<ResumeInput, 'interactive'>,
   ) => Effect.Effect<PendingWork>;
+  /**
+   * For a host whose process stays up: resume each conversation that goes on
+   * by itself at a time still to come (a note it wrote itself for later, a
+   * turn to send again once its plan's limit resets) and that no process
+   * drives, so its loop here waits for that time. Opening a project starts
+   * no turn: a time already past, a message or a cut turn waits for a person.
+   * Not waited for: each resume runs in the caller's scope, and one that
+   * cannot go on is logged at warn and keeps its note or its failed turn.
+   */
+  readonly continueWaiting: Effect.Effect<void, never, Scope.Scope>;
   /** The run `runId` if this process is running it. */
   readonly held: (runId: RunId) => HeldRun | undefined;
   /** The ids of all runs opening or running in this process, in registration

@@ -3,7 +3,7 @@
  * workspace. The attached host answers requests. Starting or resuming a
  * run hands it to the registry and returns a view of that activation.
  */
-import { Clock, Context, Effect, Schema } from 'effect';
+import { Clock, Context, Effect, Schema, type Scope } from 'effect';
 
 // Each runtime value comes from the module that defines it.
 import { resumeRun } from '@controllers/session/resumeRun';
@@ -192,6 +192,29 @@ const resumePending = Effect.fn('resumePending')(function* (
   return { working, nextAt };
 });
 
+/** Resume, each in the caller's scope and none waited for, the
+ *  conversations that go on by themselves later (`pendingWork`'s
+ *  `waiting`), so their loops here wait for that time. */
+const continueWaiting = Effect.fn('continueWaiting')(
+  function* (): Effect.fn.Return<void, never, SessionServices | Scope.Scope> {
+    const { latest } = yield* SessionViewAccess;
+    const now = yield* Clock.currentTimeMillis;
+    for (const runId of pendingWork(yield* latest, now).waiting)
+      // One model's setup must not delay another conversation's reader.
+      yield* resume(runId, { interactive: true }).pipe(
+        Effect.catch((error: ResumeError) =>
+          logFailure(
+            'ResumeRun',
+            `Run ${runId} was not continued to wait until it is due. A person can still continue it.`,
+          )(error),
+        ),
+        Effect.forkScoped,
+      );
+  },
+  Effect.forkScoped(),
+  Effect.asVoid,
+);
+
 /** The session as this package works on it: a pure function of the
  *  session's services the session map built, holding nothing the map
  *  already holds. The programs read those services from their context;
@@ -207,6 +230,7 @@ export function sessionOf(
     start: (input) => own(start(input)),
     resume: (runId, input) => own(resume(runId, input)),
     resumePending: (input) => own(resumePending(input)),
+    continueWaiting: own(continueWaiting()),
     runResult: (runId, activation) => own(runResult(runId, activation)),
     deleteRuns: (target) => own(deleteRuns(target)),
     // The command switch returns the outcome specific to each command.
