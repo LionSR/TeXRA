@@ -151,14 +151,12 @@ const foreignProtocol = (
   });
 };
 
-/** What a run program returns. */
-type RunExit = {
-  readonly state: RunState;
-  readonly outcome: RunOutcome;
-};
-
 /** What a turn returns: `failure` is the model call that failed it. */
-type TurnExit = RunExit & { readonly failure?: ModelFailure };
+type TurnExit = {
+  readonly state: RunState;
+  readonly outcome: Exclude<RunOutcome, 'cancelled'>;
+  readonly failure?: ModelFailure;
+};
 
 /** What a turn of the loop reads from its run's context. */
 type TurnServices = AgentRun | AgentRunServices | ModelAccess;
@@ -430,7 +428,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
 
   /** A turn's exit, and a handed-down call's run's when it waits: a failed
    *  call's error fails it and is the reply (`turnResponse`). */
-  const completeTurn = (at: RunState): RunExit => ({
+  const completeTurn = (at: RunState): TurnExit => ({
     state: at,
     outcome:
       at.handedDown?.status === 'error'
@@ -731,9 +729,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
       state = turn.state;
       // A retry asked while this turn ran was asked of the one before it.
       yield* followUps.reader.takeRetry;
-      if (turn.outcome === RUN_OUTCOME.CANCELLED) {
-        return { state, outcome: RUN_OUTCOME.CANCELLED };
-      }
       // The turn boundary, in one batch: the steps, and a Stop hook's
       // block or input already queued.
       const reply = turnResponse(turn.state);

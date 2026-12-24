@@ -101,7 +101,7 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
   return yield* Effect.forEach(
     matched,
     Effect.fnUntraced(function* (step) {
-      const { run: ended } = yield* runHook(step.hook, stdin, {
+      const ended = yield* runHook(step.hook, stdin, {
         pluginRoot: step.root,
         projectDir: workspace,
         pluginData: pluginDataDir(globalStorage, step.name),
