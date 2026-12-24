@@ -358,8 +358,8 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       server.restartFile(absolute),
     ).pipe(Effect.withSpan('LeanServerPool.restartFile'));
 
-  const inspect = (
-    kind: LeanInspection,
+  const inspect = <K extends LeanInspection>(
+    kind: K,
     filePath: string,
     line: number,
     column: number,
