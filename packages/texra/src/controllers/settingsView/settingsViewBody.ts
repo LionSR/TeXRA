@@ -65,7 +65,7 @@ import { settingsToolCommands } from '@texra/controllers/settingsView/settingsTo
 import {
   applyStateSettingUpdate,
   setSkillEnabled,
-  type StateSettingUpdateResult,
+  type SettingWriteFailed,
   type WritableRow,
 } from '@texra/controllers/settingsView/stateSettingWrite';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
@@ -239,30 +239,28 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
     // ── Catalog-backed settings rows ──
 
     // Every outcome is sent back, so a rejected edit shows the stored value.
-    const settingWritten = Effect.fn('settingWritten')(function* (
+    const reportWrite = <R>(
       entry: WritableRow,
-      result: StateSettingUpdateResult,
-    ) {
-      if (result.kind === 'failed')
-        yield* result.shownAs === 'notice'
-          ? notice(result.error.message)
-          : alert(result.error.message);
-      yield* changed('settings');
-      if (result.kind !== 'applied') return;
-      if (codingPlanForUsageSetting(entry.key) !== undefined) {
-        yield* changed('usage');
-      }
-    });
+      write: Effect.Effect<void, SettingWriteFailed, R>,
+    ) =>
+      write.pipe(
+        Effect.andThen(
+          codingPlanForUsageSetting(entry.key) === undefined
+            ? Effect.void
+            : changed('usage'),
+        ),
+        Effect.catch((error: SettingWriteFailed) =>
+          (error.shownAs === 'notice' ? notice : alert)(error.message),
+        ),
+        Effect.andThen(changed('settings')),
+      );
 
     const updateStateSetting = (key: string, value: StateSettingValue) => {
       // The webview names the key: only a row this view renders is written.
       const entry = TEXRA_SETTINGS.settingsViewByKey(key);
       return entry === undefined
         ? Effect.void
-        : Effect.flatMap(
-            applyStateSettingUpdate(entry, value, roots),
-            (result) => settingWritten(entry, result),
-          );
+        : reportWrite(entry, applyStateSettingUpdate(entry, value, roots));
     };
 
     const toggleSkill = (
@@ -277,9 +275,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         key === DISABLED_SKILLS_SETTING.key
           ? DISABLED_SKILLS_SETTING
           : DISABLED_SKILL_SOURCES_SETTING;
-      return setSkillEnabled(row, item, enabled, roots).pipe(
-        Effect.flatMap((result) => settingWritten(row, result)),
-      );
+      return reportWrite(row, setSkillEnabled(row, item, enabled, roots));
     };
 
     // A failed key write is reported, and the profile and the Models page

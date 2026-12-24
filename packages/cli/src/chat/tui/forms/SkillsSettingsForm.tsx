@@ -103,11 +103,7 @@ export function SkillsSettingsForm(
                 !toggle.enabled,
                 roots,
               );
-        update(
-          Effect.flatMap(write, (result) =>
-            result.kind === 'failed' ? Effect.fail(result.error) : Effect.void,
-          ),
-        );
+        update(write);
       }}
       onCancel={props.onClose}
     />

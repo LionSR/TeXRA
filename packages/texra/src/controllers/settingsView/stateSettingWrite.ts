@@ -32,13 +32,12 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { providerDisplayName } from '@texra-ai/llm';
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import { setCodingPlanPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
 
-import { SettingsRequestFailed } from '@texra/controllers/settingsView/settingsHostBindings';
 import type { TexraSettingRow } from '@texra/shared/settings/settingSurfaces';
 import { isProjectSetting } from '@texra/shared/settingsView/settingRows';
 import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
@@ -49,109 +48,89 @@ export type WritableRow = SettingRow &
   Pick<TexraSettingRow, 'invalidatesModelOptions'>;
 
 /**
- * Outcome of {@link applyStateSettingUpdate}, for host-specific UI feedback.
- * A write that did not land carries the one sentence every surface shows,
- * and whether it is a `notice` (the person can fix it: open a folder, add a
- * key) or an `alert` (the value was invalid or the write failed).
+ * A setting write that did not land. `message` is the one sentence every
+ * surface shows; `shownAs` is `notice` when the person can fix it (open a
+ * folder, add a key) and `alert` when the value was invalid or the write
+ * failed.
  */
-export type StateSettingUpdateResult =
-  | { readonly kind: 'applied' }
-  | {
-      readonly kind: 'failed';
-      readonly shownAs: 'notice' | 'alert';
-      readonly error: SettingsRequestFailed;
-    };
+export class SettingWriteFailed extends Schema.TaggedError<SettingWriteFailed>()(
+  'SettingWriteFailed',
+  {
+    message: Schema.String,
+    shownAs: Schema.Literals(['notice', 'alert']),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
 
-const invalidValue = (entry: WritableRow, error: unknown) =>
-  ({
-    kind: 'failed',
+const writeAlert = (sentence: string) => (cause: unknown) =>
+  new SettingWriteFailed({
+    message: formatError(sentence, cause),
     shownAs: 'alert',
-    error: new SettingsRequestFailed({
-      message: formatError(`Invalid value for "${entry.title}"`, error),
-      cause: error,
-    }),
-  }) as const;
-
-const writeFailed = (entry: WritableRow, error: unknown) =>
-  ({
-    kind: 'failed',
-    shownAs: 'alert',
-    error: new SettingsRequestFailed({
-      message: formatError(`Failed to update “${entry.title}”`, error),
-      cause: error,
-    }),
-  }) as const;
+    cause,
+  });
 
 /**
  * Host-neutral write path for a catalog-backed setting: guard, persist, and
  * announce `modelAccessChanged` for a row whose change re-routes models. The
  * extension and desktop `updateStateSetting` procedure and the
  * CLI `/config` panel call it, and each caller adds its UI feedback and its
- * repaint. A write that did not land returns as the `failed`
- * result.
+ * repaint.
  * A coding plan's switch goes through `setCodingPlanPreference`, the one
  * writer of that preference.
  */
-export function applyStateSettingUpdate(
-  entry: WritableRow,
-  value: StateSettingValue,
-  roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
-): Effect.Effect<StateSettingUpdateResult, never, AppSignals | Secrets> {
-  const parsed =
-    value === null ? null : Schema.decodeUnknownResult(entry.schema)(value);
-  if (parsed && !Result.isSuccess(parsed)) {
-    return Effect.succeed(invalidValue(entry, parsed.failure));
-  }
-  if (isProjectSetting(entry) && roots.workspace === undefined) {
-    return Effect.succeed({
-      kind: 'failed',
-      shownAs: 'notice',
-      error: new SettingsRequestFailed({
+export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
+  function* (
+    entry: WritableRow,
+    value: StateSettingValue,
+    roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
+  ): Effect.fn.Return<void, SettingWriteFailed, AppSignals | Secrets> {
+    const decoded =
+      value === null
+        ? null
+        : yield* Schema.decodeUnknownEffect(entry.schema)(value).pipe(
+            Effect.mapError(writeAlert(`Invalid value for "${entry.title}"`)),
+          );
+    if (isProjectSetting(entry) && roots.workspace === undefined)
+      return yield* new SettingWriteFailed({
         message: `Open a project folder before changing "${entry.title}".`,
-      }),
-    });
-  }
-  const plan = CODING_PLAN_SUBSCRIPTIONS.find(
-    ({ preference }) => preference.key === entry.key,
-  );
-  if (plan !== undefined && typeof parsed?.success === 'boolean') {
-    return setCodingPlanPreference(roots.config, plan, parsed.success).pipe(
-      Effect.match({
-        onSuccess: (outcome) =>
-          outcome === 'needs-key'
-            ? ({
-                kind: 'failed',
-                shownAs: 'notice',
-                error: new SettingsRequestFailed({
-                  message: ACCOUNT_OUTCOME.planNeedsKey(
-                    entry.title,
-                    providerDisplayName(plan.apiProvider),
-                  ),
-                }),
-              } as const)
-            : ({ kind: 'applied' } as const),
-        onFailure: (error) => writeFailed(entry, error),
-      }),
+        shownAs: 'notice',
+      });
+    const failed = writeAlert(`Failed to update “${entry.title}”`);
+    const plan = CODING_PLAN_SUBSCRIPTIONS.find(
+      ({ preference }) => preference.key === entry.key,
     );
-  }
-  const persist =
-    parsed === null
-      ? Settings.reset(roots.config, entry)
-      : Settings.set(roots.config, entry, parsed.success);
-  return persist.pipe(
-    Effect.andThen(
-      entry.invalidatesModelOptions
-        ? emitAppSignal('modelAccessChanged', undefined)
-        : Effect.void,
-    ),
-    // A settings view closed during the write still announces what it wrote.
-    Effect.uninterruptible,
-    Effect.match({
-      onSuccess: () => ({ kind: 'applied' }) as const,
-      onFailure: (error) => writeFailed(entry, error),
-    }),
-  );
-}
+    if (plan !== undefined && typeof decoded === 'boolean') {
+      const outcome = yield* setCodingPlanPreference(
+        roots.config,
+        plan,
+        decoded,
+      ).pipe(Effect.mapError(failed));
+      if (outcome === 'needs-key')
+        return yield* new SettingWriteFailed({
+          message: ACCOUNT_OUTCOME.planNeedsKey(
+            entry.title,
+            providerDisplayName(plan.apiProvider),
+          ),
+          shownAs: 'notice',
+        });
+      return;
+    }
+    yield* (
+      decoded === null
+        ? Settings.reset(roots.config, entry)
+        : Settings.set(roots.config, entry, decoded)
+    ).pipe(
+      Effect.andThen(
+        entry.invalidatesModelOptions
+          ? emitAppSignal('modelAccessChanged', undefined)
+          : Effect.void,
+      ),
+      // A settings view closed during the write still announces what it wrote.
+      Effect.uninterruptible,
+      Effect.mapError(failed),
+    );
+  },
+);
 
 /** A disabled-skills list: of skill names, or of skill source scopes. */
 type SkillListRow =
@@ -173,7 +152,7 @@ export function setSkillEnabled(
   item: string,
   enabled: boolean,
   roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
-): Effect.Effect<StateSettingUpdateResult, never, AppSignals | Secrets> {
+): Effect.Effect<void, SettingWriteFailed, AppSignals | Secrets> {
   return Effect.suspend(() => {
     const disabled: readonly string[] = Settings.get(roots.config, row);
     return applyStateSettingUpdate(
