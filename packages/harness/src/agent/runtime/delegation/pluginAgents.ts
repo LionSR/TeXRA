@@ -29,6 +29,7 @@ import {
   ToolError,
 } from '@shared/schemas';
 import { MCP_TOOL_PREFIX } from '@shared/tools/toolDisplayName';
+import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
 
@@ -36,6 +37,7 @@ import { readNormalizedFile } from '@utils/files/fsDurability';
 interface PluginAgent {
   /** `<plugin>:<name>`. */
   readonly name: string;
+  readonly revision: string;
   readonly description?: string;
   readonly system: string;
   /** The tools it names; absent when it names none and takes the
@@ -54,11 +56,11 @@ const SubagentFrontmatterSchema = Schema.Struct({
   ),
 });
 
-/** Read the subagent file `file` of plugin `plugin`: the agent,
- *  and the tools it names that the harness has no counterpart for. */
+/** Read the agent and the names of any tools it declares that the
+ *  harness has no counterpart for. */
 const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
   file: string,
-  plugin: string,
+  { record, trust }: LoadablePlugin,
 ) {
   const content = yield* readNormalizedFile(
     yield* FileSystem.FileSystem,
@@ -108,8 +110,8 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
     return yield* new ToolError(
       `${file}: an agent's name is letters, digits, "_" and "-", starting with a letter or digit; give it one as \`name\` in the frontmatter.`,
     );
-  const entry: PluginAgent = {
-    name: qualifiedName(plugin, name),
+  const entry = {
+    name: qualifiedName(record.name, name),
     description: parsed.success.description,
     system: systemPrompt,
     ...(declared === undefined || declared.length === 0
@@ -117,7 +119,9 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
       : { tools: [...new Set(mapped.filter(Predicate.isNotUndefined))] }),
   };
   return {
-    entry,
+    // The file is read separately from the trust check. Bind the offer to
+    // both the trusted plugin and the definition this read actually gave us.
+    entry: { ...entry, revision: sha256({ trust, entry }) },
     dropped: (declared ?? []).filter((_, index) => mapped[index] === undefined),
   };
 });
@@ -135,14 +139,14 @@ export const pluginAgentsOf = Effect.fn('pluginAgents.of')(function* (
   const issues: { readonly path: string; readonly message: string }[] = [];
   // The files are read concurrently, then recorded in their listed order.
   const reads = yield* Effect.forEach(
-    loadable.flatMap(({ record, plugin }) =>
-      plugin.agents.map((relative) => ({
-        file: path.join(record.path, relative),
-        pluginName: record.name,
+    loadable.flatMap((source) =>
+      source.plugin.agents.map((relative) => ({
+        file: path.join(source.record.path, relative),
+        source,
       })),
     ),
-    ({ file, pluginName }) =>
-      Effect.map(Effect.result(readPluginAgent(file, pluginName)), (read) => ({
+    ({ file, source }) =>
+      Effect.map(Effect.result(readPluginAgent(file, source)), (read) => ({
         file,
         read,
       })),
@@ -219,8 +223,13 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
       `Agent '${name}' is no longer available.${issue ? ` ${issue.message}` : ''}`,
     );
   }
+  if (entry.revision !== target.revision)
+    return yield* new ToolError(
+      `Agent '${name}' does not match the revision offered in this step. Try again on the next step.`,
+    );
   return {
     name: entry.name,
+    revision: entry.revision,
     system: entry.system,
     tools: entry.tools ?? CLAUDE_COUNTERPART_TOOLS,
     toolScope:

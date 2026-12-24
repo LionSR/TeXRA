@@ -196,6 +196,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   let child: {
     readonly agent: {
       readonly name: string;
+      readonly revision?: string;
       readonly system: string;
       readonly tools: readonly string[];
       readonly toolScope?: AgentConfig['toolScope'];
@@ -325,10 +326,11 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
           ),
         )
       : undefined;
-  // Read only on a reuse hit or after approval, never across the wait.
+  // A named agent's system and tools are already resolved. A program
+  // reads its code only on a reuse hit or after approval.
   const revision =
     agent.script === undefined
-      ? Effect.undefined
+      ? Effect.succeed(agent.revision)
       : programRevision(agent.script, offered).pipe(
           Effect.mapError(asToolError),
         );
@@ -399,7 +401,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     return yield* awaitChild(call, runId, config, registration, {
       timeoutMs: launch.timeoutMs,
       ...(key !== undefined && {
-        reuse: { key, revision: programOf(config)?.revision },
+        reuse: { key, revision: programOf(config)?.revision ?? agent.revision },
       }),
     });
   // Its report arrives later as a follow-up, and a follow-up to it is a
@@ -439,7 +441,7 @@ export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
 
 In a script, \`await subagent("Check notes.md", { system: "Review the argument.", tools: ["read_file"] })\` waits for the result. ${CHILD_TIMING}
 
-Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS} Completed results are reused for the same prompt, options and file contents. Give identical calls in one script distinct \`id\`s.`,
+Use \`schema\` for structured output. \`cost\` includes descendants and \`spent\` covers the calling run so far. ${CHILD_REJECTIONS} Completed results are reused for the same prompt, options and file contents. Reusing a result from a different revision of a plugin agent fails with \`StaleResult\`. Use a new \`id\` to run it again. Give identical calls in one script distinct \`id\`s.`,
     schema: AgentInputSchema,
     execute: (input: AgentInput) =>
       launchChildAgent({ ...input, program: null }),

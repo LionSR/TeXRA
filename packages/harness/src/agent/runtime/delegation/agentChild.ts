@@ -11,8 +11,8 @@
  * (`leftoverChildren.ts`).
  *
  * A script's awaited call may also be answered by a completed call before
- * it with the same prompt, options and file bytes, and for a program the
- * same code (`reusable`).
+ * it with the same prompt, options and file bytes, and for a program or
+ * plugin agent the same revision (`reusable`).
  */
 
 // Node imports
@@ -161,11 +161,9 @@ const AgentKeys = Context.Service<
  * A completed call in the reuse scope whose key is `key`, or a rejection when
  * one of this same script holds it: two calls of one script that would
  * answer the same must say how they differ (`id`). Read from the runs'
- * `tool.result` rows; only an executed result carries a key. A program's
- * result is also a rejection when the revision its child ran is not the
- * one a new child would run (`revision`, read only once a result is found):
- * returning it would answer with other code, and running the program again
- * unasked could repeat its writes.
+ * `tool.result` rows; only an executed result carries a key. Reject a
+ * program or plugin agent result from a different revision. Running the
+ * child again unasked could repeat its writes.
  */
 export const reusable = Effect.fn('agent.reusable')(function* <E, R>(
   call: RunToolCall,
@@ -207,7 +205,7 @@ export const reusable = Effect.fn('agent.reusable')(function* <E, R>(
   const from = result.reusedFrom ?? origin.callId;
   if (result.revision !== (yield* revision))
     return errorResult(
-      `Call ${from} ran this program with other code than it has now, so its result is stale. Give this call a new \`id\` to run the program again.`,
+      `Call ${from} used a different revision, so its result is stale. Give this call a new \`id\` to run it again.`,
       { name: 'StaleResult' },
     );
   const { value } = result;

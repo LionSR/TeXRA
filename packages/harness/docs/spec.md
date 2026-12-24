@@ -404,7 +404,11 @@ The private rows themselves are never sent to a renderer
   own programs have a display limit that does not restrict calls.
   A named plugin agent must appear in this step's delegation list before
   the call can launch it or reuse a result. Its plugin must still load
-  when the call resolves the name.
+  when the call resolves the name. The recorded revision covers the
+  plugin's trust decision and the agent definition read for the offer.
+  A missing or different revision blocks the call, including on resume.
+  A completed call with the same reuse key at another revision returns
+  `StaleResult`. A new `id` requests a new run.
 - `context.blob` (folded: yes): Model-facing content stored by sha256 address
   (`shared/schemas/offeredTools.ts#ContextBlobSchema`).
 

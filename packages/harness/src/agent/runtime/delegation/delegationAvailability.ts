@@ -1,7 +1,7 @@
 /**
  * Which agents and models a step can offer for delegation. The step
- * records these with its other prompt sections. A launch checks the live
- * lists again (a plugin or credential may have changed since that step).
+ * records these with its other prompt sections. A launch checks that the
+ * offered agent still loads at that revision and the model is available.
  */
 
 // Third-party imports
@@ -53,6 +53,7 @@ export const readDelegationTargets = Effect.fn('readDelegationTargets')(
     if (registry.get(AGENT_TOOL_NAME) === undefined) return undefined;
     const agents = (yield* pluginAgentsOf(installed)).entries.map((entry) => ({
       name: entry.name,
+      revision: entry.revision,
       // One line per agent: a blank line in a description would otherwise
       // read as the end of the list.
       description: collapseWhitespace(entry.description || 'No description'),
