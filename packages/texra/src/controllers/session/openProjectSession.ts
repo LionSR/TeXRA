@@ -26,7 +26,7 @@ import {
   logFailure,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { continuesAt } from '@texra-ai/worldline/schemas';
+import { continuesAt, type RunView } from '@texra-ai/worldline/schemas';
 import { recordFirstCompletedRun } from '@texra/controllers/onboarding/onboardingFunnel';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import { attachWindowHost } from '@texra/controllers/server/windowHost';
@@ -180,6 +180,16 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
     writeFile: writeFileIfUnchanged,
   };
 });
+
+/**
+ * Whether closing its project would cost `run` nothing: it waits between
+ * turns, with no input queued and no time set to continue by itself, both of
+ * which only its loop in this process acts on. A stop leaves it resumable.
+ */
+export const isIdle = (run: RunView): boolean =>
+  run.standing.kind === 'waiting' &&
+  run.queuedFollowUps.length === 0 &&
+  continuesAt(run) === undefined;
 
 /**
  * Continue each conversation of `session` that is due to go on by itself
