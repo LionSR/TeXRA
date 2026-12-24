@@ -200,6 +200,9 @@ test('names the agents of a task and shows their messages at both ends', async (
     await page.locator('.shell-project-row').click();
     await expect(past).toBeVisible();
     await page.getByRole('button', { name: 'Search', exact: true }).click();
+    // The palette focuses its field once its dialog opens; typing earlier
+    // loses the query.
+    await expect(page.locator('.desktop-command-palette-input')).toBeFocused();
     await page.keyboard.type('proof check');
     await expect(page.locator('.desktop-command-palette-item')).toHaveText(
       /^\s*Check the proof/,
