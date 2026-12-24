@@ -737,10 +737,6 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     }
     yield* turn.finish({
       usage,
-      lines:
-        usage !== null && usage.cost > 0
-          ? [`<cost-usd>${usage.cost.toFixed(4)}</cost-usd>`]
-          : undefined,
       failure: errors.length ? errors.join('\n') : undefined,
     });
     if (spend !== null && thread !== undefined) {

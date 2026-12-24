@@ -63,7 +63,7 @@ const DELIVERY_PROMPT_MAX = 200;
 interface FinishedTurn {
   /** What the agent said since the turn before it. */
   readonly response: string;
-  /** Body lines the delivery carries, failed or not (Claude's cost). */
+  /** Body lines the delivery carries, failed or not. */
   readonly lines?: readonly string[];
   /** Set when the provider reported the turn failed without throwing. */
   readonly failure?: string;
@@ -96,13 +96,11 @@ const agentCliTurnRecord = Effect.fnUntraced(function* (
   yield* Effect.addFinalizer(() => closeCards);
   const respond = (text: string) =>
     Ref.update(responses, (earlier) => [...earlier, text]);
-  const reported = Effect.gen(function* () {
-    return {
-      turn: yield* Ref.get(last),
-      thread: yield* Ref.get(thread),
-      usage: yield* Ref.get(spent),
-      suggestedFollowUp: yield* Ref.get(suggestion),
-    };
+  const reported = Effect.all({
+    turn: Ref.get(last),
+    thread: Ref.get(thread),
+    usage: Ref.get(spent),
+    suggestedFollowUp: Ref.get(suggestion),
   });
 
   const record = {
@@ -639,24 +637,27 @@ function childTurn<R = never>(params: {
     );
     const { thread, usage, suggestedFollowUp } = yield* reported;
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
-    if (ended.failure !== undefined) {
-      yield* logger.error(ended.failure);
-      return {
-        report: {
-          ...delivery(thread.id),
-          lines: ended.lines,
-          message: ended.failure,
-        },
-      };
-    }
+    // What the turns cost beyond a subscription, failed or not.
+    const lines = [
+      ...(usage !== null && usage.cost > 0
+        ? [`<cost-usd>${usage.cost.toFixed(4)}</cost-usd>`]
+        : []),
+      ...(ended.lines ?? []),
+    ];
+    if (ended.failure !== undefined) yield* logger.error(ended.failure);
     return {
       report: {
         ...delivery(thread.id),
-        wallTimeMs,
-        response: ended.response,
-        ...(usage !== null && { usage }),
-        lines: ended.lines,
+        ...(ended.failure === undefined
+          ? {
+              wallTimeMs,
+              response: ended.response,
+              ...(usage !== null && { usage }),
+            }
+          : { message: ended.failure }),
+        lines,
       },
+      // The run's end keeps it only after an answer.
       suggestedFollowUp,
     };
   }).pipe(
