@@ -61,7 +61,6 @@ import {
   previewLabel,
   SUGGEST_FOLLOW_UPS_SETTING,
   type TokenUsageStats,
-  type ToolCallStatus,
   type ToolUseLog,
   type UsageRoute,
 } from '@texra-ai/worldline/schemas';
@@ -317,7 +316,7 @@ export function claudeTurnUsage(
 }
 
 /**
- * Build a tool-use log entry for a Claude `tool_use` content block.
+ * Build the running tool-use log entry for a Claude `tool_use` content block.
  * Mirrors the rendering of Codex's command/file-change events while retaining
  * Claude's concrete built-in tool name. The entry stores the input only as
  * a record: every call, including a no-argument one, carries a JSON object
@@ -325,19 +324,17 @@ export function claudeTurnUsage(
  * contract, which `violation` says for the caller to report rather than a
  * cast that silently misrepresents the value as a record.
  */
-function buildClaudeToolUseLog(params: {
-  toolName: string;
-  input: unknown;
-  status: ToolCallStatus;
-}): { readonly log: ToolUseLog; readonly violation?: string } {
-  const { toolName, input } = params;
+function buildClaudeToolUseLog(
+  toolName: string,
+  input: unknown,
+): { readonly log: ToolUseLog; readonly violation?: string } {
   const log: ToolUseLog = {
     toolName: `claude:${toolName}`,
     summary: previewLabel(
       collapseWhitespace(describeToolInput(toolName, input)),
     ),
     input: Predicate.isObject(input) ? input : undefined,
-    status: params.status,
+    status: 'in_progress',
   };
   return input === undefined || Predicate.isObject(input)
     ? { log }
@@ -825,11 +822,10 @@ const handleAssistantBlocks = Effect.fnUntraced(function* (
       case 'tool_use': {
         if (typeof block.name !== 'string') break;
         if (typeof block.id !== 'string' || block.id.length === 0) break;
-        const { log, violation } = buildClaudeToolUseLog({
-          toolName: block.name,
-          input: block.input,
-          status: 'in_progress',
-        });
+        const { log, violation } = buildClaudeToolUseLog(
+          block.name,
+          block.input,
+        );
         if (violation !== undefined) yield* logger.warn(violation);
         yield* turn.show(block.id, log);
         break;

@@ -48,10 +48,6 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
     this.writeDraft({ ...this.draft, answers });
   }
 
-  protected override submitPrimary(): void {
-    this.submitAnswers();
-  }
-
   protected override renderAsk(): string {
     return REQUEST_ASK.questions(this.permission.data.questions.length);
   }
@@ -221,7 +217,7 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
     );
   }
 
-  private submitAnswers(): void {
+  protected override submitPrimary(): void {
     const decision = this.decision();
     if (decision.action !== 'submit') {
       this.renderRoot
