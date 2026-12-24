@@ -38,10 +38,10 @@ import {
 } from 'effect';
 
 // Local imports
-import type { PlanUsageWindow } from '@texra-ai/llm/node';
 import {
   isClaudeCodeModel,
   type ModelRef,
+  type PlanUsageWindow,
   ReasoningEffort,
 } from '@texra-ai/llm';
 import {

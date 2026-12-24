@@ -3,40 +3,27 @@
  * every reader of it takes (a run's `resources` tool, a host's usage
  * meters), across a process boundary too.
  */
-import { Schema } from 'effect';
-import { PlanRouteSchema } from '@texra-ai/llm';
+import { Schema, Struct } from 'effect';
+import {
+  PlanRouteSchema,
+  PlanUsageSchema as ReportedPlanUsageSchema,
+} from '@texra-ai/llm';
 
 import { NonNegativeIntSchema } from '@shared/schemas/nonNegativeInt';
 
-const PlanUsageWindowSchema = Schema.Struct({
-  /** The provider's own name for the window (`five_hour`, `weekly`). */
-  name: Schema.NonEmptyString,
-  /** The model the window limits; absent for a window of the whole plan. */
-  model: Schema.optional(Schema.NonEmptyString),
-  percentUsed: Schema.Number.check(
-    Schema.isBetween({ minimum: 0, maximum: 100 }),
-  ),
-  /** When the window resets, in epoch milliseconds. */
-  resetAt: Schema.optional(NonNegativeIntSchema),
-  /** How long the window is, in minutes, when the provider or llm says. */
-  windowMinutes: Schema.optional(Schema.Finite),
-});
-
-/** A plan whose windows are known ({@link PlanUsageSchema}). */
-export const KnownPlanUsageSchema = Schema.Struct({
-  plan: PlanRouteSchema,
-  /** The plan's tier as its provider names it, when it says: plans of one
-   *  route differ in their windows and limits, so the name is the
-   *  provider's and no window is assumed. */
-  planName: Schema.optional(Schema.NonEmptyString),
-  windows: Schema.Array(PlanUsageWindowSchema),
-  /** When the windows were learned, in epoch milliseconds: an endpoint's
-   *  answer when it came, a reply's when it arrived, which may be long ago
-   *  when no request was made since. */
-  at: NonNegativeIntSchema,
-});
+/** A plan whose windows are known ({@link PlanUsageSchema}): what its
+ *  provider reported (llm's `PlanUsage`), and `at`, when the windows were learned, in epoch milliseconds:
+ *  an endpoint's answer when it came, a reply's when it arrived, which may
+ *  be long ago when no request was made since. */
+export const KnownPlanUsageSchema = ReportedPlanUsageSchema.mapFields(
+  Struct.assign({ plan: PlanRouteSchema, at: NonNegativeIntSchema }),
+);
 /** {@link KnownPlanUsageSchema}'s value. */
 export type KnownPlanUsage = typeof KnownPlanUsageSchema.Type;
+
+/** What is known of an account's quota: its windows and when they were
+ *  learned, whichever source said so. */
+export type PlanReading = Pick<KnownPlanUsage, 'at' | 'windows'>;
 
 /** One plan's quota as the process knows it: its windows as last learned
  *  and when, or why none is known. */
