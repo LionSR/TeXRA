@@ -144,6 +144,8 @@ export function applyStateSettingUpdate(
         ? emitAppSignal('modelAccessChanged', undefined)
         : Effect.void,
     ),
+    // A settings view closed during the write still announces what it wrote.
+    Effect.uninterruptible,
     Effect.match({
       onSuccess: () => ({ kind: 'applied' }) as const,
       onFailure: (error) => writeFailed(entry, error),

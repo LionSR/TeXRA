@@ -4,15 +4,16 @@
 
 import { Clock, Effect, Result, Schema } from 'effect';
 
-import { wakeNotes } from '@agent/followUp/followUpMessages';
 import { needsWake } from '@agent/followUp/FollowUpReader';
-import { cancelWakeRows, queueMessage } from '@agent/followUp/Inbox';
+import { queueMessage } from '@agent/followUp/Inbox';
 import { formatDelivery } from '@agent/runtime/deliveryEnvelope';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import {
+  droppedByStop,
   emptyRunEndOutput,
+  followUpKind,
   runEndErrorMessage,
   RUN_OUTCOME,
   RunRecordFieldsSchema,
@@ -37,11 +38,13 @@ import {
 } from '@shared/session/runHistory';
 import {
   configRow,
+  consumedRow,
   descriptionRow,
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
 import { reportRecipients } from '@shared/session/runRowReads';
-import type { RunRows } from '@shared/session/runRowsShape';
+import { takesMessages, type RunRows } from '@shared/session/runRowsShape';
+import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { RunInputDraft } from '@shared/session/runState';
 import type { Append, NonStateDraft } from '@shared/session/sessionEvents';
 import type { LogWriteError } from '@shared/session/sessionLog';
@@ -337,6 +340,15 @@ export const endRunRows = Effect.fn('endRunRows')(function* (
   );
 });
 
+/** What a stop of `runId`, whatever its reason, commits for its pending
+ *  `followUps`: those of a kind a stop drops (its own notes), unread. */
+const dropOnStop = (runId: RunId, followUps: readonly QueuedFollowUp[]) =>
+  followUps.flatMap(({ content, followUpId }) =>
+    droppedByStop(followUpKind(content))
+      ? [consumedRow(runId, followUpId, 'dropped')]
+      : [],
+  );
+
 /**
  * A stop interrupts a live run or ends one without a reader here. If
  * the previous activation already ended, a user's Stop applies only to
@@ -370,14 +382,14 @@ export const stopRun = Effect.fn('stopRun')(function* (
       } else if (
         action !== 'finishOpening' &&
         reason === 'user' &&
-        facts.start?.takesFollowUps &&
+        facts.start !== null &&
+        takesMessages(facts.start) &&
         ((action === 'interrupt' && input.pausedAt === null) ||
           needsWake(input, now))
       ) {
         stop.push({ type: 'followup.paused', aggregateId: runId });
       }
-      // Discard the run's own scheduled notes. Keep ordinary messages.
-      stop.push(...cancelWakeRows(runId, wakeNotes(input.followUps)));
+      stop.push(...dropOnStop(runId, input.followUps));
       // These children have work but no fiber to interrupt yet. Their
       // requests must see the same Stop when they finally claim the id.
       const children = waiting.length
@@ -387,7 +399,7 @@ export const stopRun = Effect.fn('stopRun')(function* (
         const child = yield* log.inbox(id);
         if (needsWake(child, now))
           stop.push({ type: 'followup.paused', aggregateId: id });
-        stop.push(...cancelWakeRows(id, wakeNotes(child.followUps)));
+        stop.push(...dropOnStop(id, child.followUps));
       }
       if (action === 'interrupt' || facts.end !== null) {
         if (stop.length > 0) yield* append(stop);

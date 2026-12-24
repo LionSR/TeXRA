@@ -13,7 +13,6 @@ import {
   ApprovalPolicySchema,
 } from '@shared/approvalPolicy';
 import {
-  booleanWithDefault,
   PROVIDER_ENDPOINT_SETTINGS,
   PROVIDER_REGION_SETTINGS,
 } from '@shared/state/providerSettings';
@@ -129,7 +128,7 @@ export const CHILD_RUN_CONCURRENCY_BUDGET_SETTING = {
 
 export const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING = {
   key: 'model.useGoogleInteractionsServerState',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   configTarget: 'global',
   title: 'Server-side conversation state',
   description:
@@ -138,7 +137,7 @@ export const GOOGLE_INTERACTIONS_SERVER_STATE_SETTING = {
 
 export const OPENAI_FAST_TIER_SETTING = {
   key: 'model.openaiFastTier',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   configTarget: 'global',
   title: 'Fast mode',
   description:
@@ -178,7 +177,7 @@ export const MODEL_RETRY_MAX_ATTEMPTS_SETTING = {
  *  limit resets. The same plan pays, so it is on. */
 export const MODEL_RETRY_AT_RESET_SETTING = {
   key: 'model.retry.atReset',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   title: 'Continue when a usage limit resets',
   description:
     'A task that stops at a subscription limit continues by itself after the limit resets.',
@@ -191,7 +190,7 @@ export const MODEL_RETRY_AT_RESET_SETTING = {
  */
 export const SUGGEST_FOLLOW_UPS_SETTING = {
   key: 'suggestFollowUps',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   configTarget: 'global',
   title: 'Offer next steps',
   description:
@@ -200,7 +199,7 @@ export const SUGGEST_FOLLOW_UPS_SETTING = {
 
 const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
   key: 'chatgptCodex.preferSubscription',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   configTarget: 'global',
   title: 'ChatGPT subscription',
   description:
@@ -209,7 +208,7 @@ const CHATGPT_PREFER_SUBSCRIPTION_SETTING = {
 
 const XAI_PREFER_SUBSCRIPTION_SETTING = {
   key: 'xaiGrok.preferSubscription',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   configTarget: 'global',
   title: 'Grok subscription',
   description: 'Run xAI models on your plan. Off bills your API key.',
@@ -227,7 +226,7 @@ export const MAX_IMAGE_DIMENSION_SETTING = {
 
 export const SAVE_MODEL_IO_SETTING = {
   key: 'debug.saveModelIO',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   title: 'Save model requests and responses',
   description: 'Keep raw requests, responses and final prompts for debugging.',
 } as const satisfies SettingRow<boolean>;
@@ -235,7 +234,7 @@ export const SAVE_MODEL_IO_SETTING = {
 /** Whether agents receive the skills discovered from every source. */
 export const AGENT_SKILLS_ENABLED_SETTING = {
   key: 'skills.enabled',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   title: 'Enable skills for agents',
   description: 'Include enabled skills in agent prompts.',
 } as const satisfies SettingRow<boolean>;
@@ -289,7 +288,7 @@ export const DISABLED_SKILL_SOURCES_SETTING = {
 export const GIT_MARK_COMMITS_SETTING = {
   key: 'git.markCommits',
   configTarget: 'local',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   title: 'Mark agent commits',
   description: 'Commits agents make carry their own author, not you.',
 } as const satisfies SettingRow<boolean>;
@@ -323,7 +322,7 @@ export const GIT_AUTHOR_EMAIL_SETTING = {
 export const MEMORY_ENABLED_SETTING = {
   key: 'memory.enabled',
   configTarget: 'global',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   title: 'Enable memory',
   description: 'Remember useful details across tasks.',
 } as const satisfies SettingRow<boolean>;
@@ -332,7 +331,7 @@ export const MEMORY_ENABLED_SETTING = {
 export const WEBSOCKET_OPENAI_SETTING = {
   key: 'websocket.openai',
   configTarget: 'global',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   title: 'OpenAI WebSocket',
   description: 'Experimental. Lower latency for OpenAI API-key requests.',
 } as const satisfies SettingRow<boolean>;
@@ -353,7 +352,7 @@ export const HELPER_MODEL_SETTING = {
 const KIMI_CODE_PREFER_SETTING = {
   key: 'kimiCode.prefer',
   configTarget: 'global',
-  schema: booleanWithDefault(true),
+  schema: decodingDefault(Schema.Boolean, true),
   title: 'Kimi Code subscription',
   description:
     'Run Kimi K3 on your plan once its API key is set. Off bills your Moonshot API key.',
@@ -362,7 +361,7 @@ const KIMI_CODE_PREFER_SETTING = {
 const GLM_CODING_PLAN_SETTING = {
   key: 'glm.codingPlan',
   configTarget: 'global',
-  schema: booleanWithDefault(false),
+  schema: decodingDefault(Schema.Boolean, false),
   title: 'GLM Coding Plan subscription',
   description:
     'Track usage against your Coding Plan. Ignored with a custom endpoint.',

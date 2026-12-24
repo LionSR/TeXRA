@@ -30,8 +30,11 @@ import {
   SemVer,
   Struct,
 } from 'effect';
-import { EFFORT_SCALE, type ReasoningEffort } from '@texra-ai/llm';
-import type { PlanUsageWindow } from '@texra-ai/llm/node';
+import {
+  EFFORT_SCALE,
+  type PlanUsageWindow,
+  type ReasoningEffort,
+} from '@texra-ai/llm';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 

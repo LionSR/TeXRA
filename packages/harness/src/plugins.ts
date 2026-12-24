@@ -21,7 +21,9 @@
  * - **Native plugins**: an installed plugin folder's `harness.mjs` is a
  *   module whose default export ([`NativeEntryModule`](#nativeentrymodule))
  *   receives this surface and the host's `effect` modules
- *   ([`NativePluginHost`](#nativepluginhost)) and returns a [`Plugin`](#plugin).
+ *   ([`NativePluginHost`](#nativepluginhost)) and returns a [`Plugin`](#plugin)'s
+ *   fields without its `id`: the plugin is the installed one, named by its
+ *   manifest.
  *   The process loads enabled, trusted modules once, when a launch or step
  *   first reads the plugin table. Cancelling that read leaves the load
  *   running. Restart the process to apply later changes, even when you

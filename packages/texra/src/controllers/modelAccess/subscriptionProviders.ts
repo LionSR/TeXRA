@@ -260,10 +260,12 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
     (accounts) => accounts[SUBSCRIPTION_ROUTES[id]],
   );
   /** Write the preference and say model access changed, so every launcher
-   *  and status bar that shows a route reads it again. */
+   *  and status bar that shows a route reads it again, even when the
+   *  settings view that asked closes during the write. */
   const setPreference = (config: ConfigProvider, enabled: boolean) =>
     Settings.set(config, preference, enabled).pipe(
       Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
+      Effect.uninterruptible,
     );
 
   /** `status` with its label. */

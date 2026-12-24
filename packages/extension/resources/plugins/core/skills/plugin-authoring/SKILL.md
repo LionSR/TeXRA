@@ -28,12 +28,12 @@ export const provides = ['tool:word_count'];
 
 `provides` names everything the plugin contributes:
 
-- `tool:<name>`, `program:<name>`, `module:<name>`: one entry per tool, program and script module.
+- `tool:<name>`, `program:<name>`, `module:<name>`: one entry per tool, program and script module. A program is a script module, so it is named both ways.
 - `processLayer`, `sessionLayer`, `prompt`: the plugin's field of that name, when it has one.
 
 A plugin that contributes something `provides` does not name is refused.
 
-The default export takes `{ plugins, effect }` and returns a plugin:
+The default export takes `{ plugins, effect }` and returns the plugin's fields:
 
 ```js
 export default ({ plugins, effect }) => {
@@ -45,13 +45,14 @@ export default ({ plugins, effect }) => {
     execute: ({ text }) =>
       Effect.succeed(String(text.trim().split(/\s+/).length)),
   });
-  return plugins.definePlugin({ id: 'my-plugin', tools: [word_count] });
+  return { tools: [word_count] };
 };
 ```
 
-- `plugins` is the plugin authoring surface: `definePlugin`, `defineTool` and what a tool's body reads from its call.
+- `plugins` is the plugin authoring surface: `defineTool` and what a tool's body reads from its call.
 - `effect` is the Effect library this process runs: `Effect`, `Context`, `Layer`, `Schema`, `Stream`, `Scope` and the rest. Use it instead of importing `effect`, so the plugin and the process share one copy.
-- The plugin's `id` is the name in `plugin.json`.
+- The plugin has no `id` field: it is the plugin `plugin.json` names.
+- `scriptModules` maps a module's name to its source, which scripts import as `builtIn:<name>`. A module that begins as a file in `programs/` does, with `export const description = '...';` and `export const uses = ['...'];` (the tools its run is offered), is also a program started by its name.
 - An optional tool input field is `Schema.optional(Schema.NullOr(S))`.
 
 ## How its tools run

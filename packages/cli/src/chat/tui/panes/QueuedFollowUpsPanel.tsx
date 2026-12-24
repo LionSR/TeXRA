@@ -2,6 +2,7 @@ import { Box, Text } from 'ink';
 
 import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import { hiddenRowsText } from '@cli/tui/overflowText';
+import { keyHintSpans } from '@cli/tui/ui/KeyHints';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import {
   FACT_SEPARATOR,
@@ -49,7 +50,10 @@ export function QueuedFollowUpsPanel({
       <Text color={TONE_PAINT.warning.color} wrap="truncate-end">
         {queuedMessagesTitle(followUps.length)}
         {canTakeBack && (
-          <Text dimColor>{`${FACT_SEPARATOR}↑ to edit the last`}</Text>
+          <Text dimColor>
+            {FACT_SEPARATOR}
+            {keyHintSpans([{ key: '↑', action: 'edit the last' }])}
+          </Text>
         )}
       </Text>
       {followUps.slice(0, shown).map((message, index) => (

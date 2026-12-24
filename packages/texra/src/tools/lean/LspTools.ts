@@ -1,4 +1,4 @@
-import { Effect, Result, Schema, Scope, Struct } from 'effect';
+import { Effect, Schema, Scope, Struct } from 'effect';
 
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
@@ -257,14 +257,16 @@ const inspectAt = Effect.fn('LeanInspectTool.execute')(
       const location = `${display}:${line}:${column}`;
       const answer = yield* forCallerRun(
         services.inspect(kind, absolute, line0, col0),
+      ).pipe(
+        Effect.mapError(
+          (error) =>
+            new ToolError(
+              `${empty.message} at ${location}\nError: ${error.message}`,
+              { cause: error, summary: empty.summary },
+            ),
+        ),
       );
-      if (Result.isFailure(answer)) {
-        return yield* new ToolError(
-          `${empty.message} at ${location}\nError: ${answer.failure}`,
-          { summary: empty.summary },
-        );
-      }
-      return yield* render(answer.success, location);
+      return yield* render(answer, location);
     });
 
     switch (type) {

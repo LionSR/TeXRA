@@ -222,6 +222,38 @@ describe('session view update', () => {
     ).toEqual(['Check the bound.']);
   });
 
+  // The run never wakes for a report after its person's Stop, but the view
+  // listed it as read at the next step, so the run never came to rest.
+  it('lists a report queued after a Stop as waiting for its person', () => {
+    const log = new Log();
+    const updater = makeSessionViewUpdater();
+    log.emit(ROOT, 0, { ...runStart(ROOT), parent: null });
+    log.emit(ROOT, 1, { type: 'run.stop', reason: 'user' });
+    log.emit(ROOT, 2, {
+      type: 'followup.queued',
+      followUpId: 'report',
+      content: {
+        delivery: { family: 'agent', runId: CHILD },
+        from: { kind: 'run', runId: CHILD },
+      },
+    });
+    log.emit(ROOT, 3, {
+      type: 'followup.queued',
+      followUpId: 'typed',
+      content: { text: 'Go on.', from: { kind: 'user' } },
+    });
+    const queued = runView(updater.apply(log.events.map(tail)).view, ROOT);
+    expect(
+      queued.queuedFollowUps.map(({ followUpId, interrupted }) => ({
+        followUpId,
+        interrupted,
+      })),
+    ).toEqual([
+      { followUpId: 'report', interrupted: true },
+      { followUpId: 'typed', interrupted: undefined },
+    ]);
+  });
+
   it('ends the turn of a run whose owner died mid-compaction', () => {
     const log = new Log();
     log.emit(ROOT, T.root, {

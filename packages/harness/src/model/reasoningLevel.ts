@@ -92,8 +92,6 @@ export type SentReasoning =
   | {
       /** The effort sent: `none` with thinking off, absent when the model thinks without levels. */
       readonly effort: ReasoningEffort | undefined;
-      /** Why it is not the level asked for, when the policy substituted one. */
-      readonly note?: string;
     }
   | { readonly refused: string };
 
@@ -129,9 +127,7 @@ export function routeReasoningOf(input: {
     decided: Result.Result<ReasoningChoice, ReasoningChoiceError>,
   ): SentReasoning => {
     if (Result.isFailure(decided)) return { refused: decided.failure.message };
-    const { note } = decided.success;
-    const sent = wireEffort(decided.success) ?? undefined;
-    return note === undefined ? { effort: sent } : { effort: sent, note };
+    return { effort: wireEffort(decided.success) ?? undefined };
   };
   const chosen = chooseReasoning(config, request, { userEffort: saved, route });
   const sent = sentOf(chosen);

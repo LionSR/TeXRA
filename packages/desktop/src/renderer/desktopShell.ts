@@ -21,6 +21,7 @@ import {
 import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import type { IconName } from '@ui/wa/iconNames';
+import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { WAITING_ON_USER } from '@ui/copy/runStatus';
 import {
   renderIconActionButton,
@@ -287,7 +288,7 @@ export function shellSidebarTemplate(
                     class="shell-project-mark"
                     aria-hidden="true"
                     style="--project-hue: 12"
-                    >🤖</span
+                    >${waIcon('robot')}</span
                   ></span
                 >
                 ${renderLabeledActionButton({

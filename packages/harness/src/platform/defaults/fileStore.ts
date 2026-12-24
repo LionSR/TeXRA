@@ -51,8 +51,10 @@ type Connect = (options: {
  *  journals in memory, is never vacuumed and is never moved aside. */
 const IN_MEMORY = ':memory:';
 
-/** A store's file and the two SQLite keeps beside it in WAL mode. */
-const FILE_SUFFIXES = Object.freeze(['', '-wal', '-shm'] as const);
+/** The two files SQLite keeps beside a store's in WAL mode, then the store's
+ *  own: the order they move aside in, as SQLite discards a WAL it finds
+ *  without its database. */
+const FILE_SUFFIXES = Object.freeze(['-wal', '-shm', ''] as const);
 
 /** The suffix of a damaged store an open moved aside, and of its WAL or
  *  shared-memory file. */
@@ -247,13 +249,18 @@ const openFile = Effect.fnUntraced(function* <E, R>(
   if (!create || !isDamaged(first.cause))
     return yield* Effect.failCause(first.cause);
   const aside = `${filename}.corrupt-${yield* Clock.currentTimeMillis}`;
-  for (const suffix of FILE_SUFFIXES) {
-    if (yield* pathExists(fs, `${filename}${suffix}`))
-      yield* fs.rename(`${filename}${suffix}`, `${aside}${suffix}`);
-  }
-  yield* Effect.logWarning(
-    `Session store ${path} is damaged; it was moved to ${aside} and a fresh store opened.`,
-  ).pipe(withLogChannel('sessionDatabase'));
+  // One step, so an interrupt neither splits the files between two copies nor
+  // leaves the move unsaid. The closed open took its WAL into the database,
+  // unless another process has the store open too.
+  yield* Effect.gen(function* () {
+    for (const suffix of FILE_SUFFIXES) {
+      if (yield* pathExists(fs, `${filename}${suffix}`))
+        yield* fs.rename(`${filename}${suffix}`, `${aside}${suffix}`);
+    }
+    yield* Effect.logWarning(
+      `Session store ${path} is damaged; it was moved to ${aside} and a fresh store opens in its place.`,
+    ).pipe(withLogChannel('sessionDatabase'));
+  }).pipe(Effect.uninterruptible);
   const sql = yield* connect;
   yield* configure(sql, true, prepare);
   return { sql, movedAside: { path, aside } };

@@ -49,6 +49,7 @@ export {
   KnownPlanUsageSchema,
   PlanUsageSchema,
   type KnownPlanUsage,
+  type PlanReading,
   type PlanUsage,
 } from '@shared/model/planUsage';
 // Reads of a `SessionView` for a renderer: what needs a person, how busy

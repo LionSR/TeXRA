@@ -29,16 +29,12 @@ export function priceTurnUsage(
   usage: TurnResult['usage'],
 ): TokenUsageStats | null {
   if (usage === null) return null;
-  const usageRoute = bound.billing;
   const { cachedInputTokens, cacheWriteTokens, reasoningTokens } = usage;
   return {
     inputTokens: usage.inputTokens ?? 0,
     outputTokens: usage.outputTokens ?? 0,
-    cost: turnCost(bound.config, usage, {
-      route: usageRoute,
-      tier: bound.serviceTier ?? undefined,
-    }),
-    usageRoute,
+    cost: turnCost(bound, usage),
+    usageRoute: bound.billing,
     ...(bound.plan !== undefined ? { usagePlan: bound.plan } : {}),
     ...(cachedInputTokens !== null ? { cachedInputTokens } : {}),
     ...(cacheWriteTokens !== null ? { cacheWriteTokens } : {}),
@@ -100,11 +96,7 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
       inputTokens: Math.max(0, (usage.inputTokens ?? 0) - cachedInputTokens),
       outputTokens: usage.outputTokens ?? 0,
       listCost: Number(
-        listCost(
-          bound.catalogEntry,
-          usage,
-          bound.serviceTier ?? undefined,
-        ).toFixed(6),
+        listCost(bound.catalogEntry, usage, bound.serviceTier).toFixed(6),
       ),
       responseTimeMs: Math.round(responseTimeMs),
       cachedInputTokens,

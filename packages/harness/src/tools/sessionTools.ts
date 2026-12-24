@@ -29,6 +29,7 @@ import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
 import { withLogChannel } from '@logger/effectLog';
 import { scriptModuleSpecifier } from '@shared/schemas';
+import { sha256 } from '@utils/core/idHash';
 import type { PluginContext } from '@platform/processRuntime';
 import {
   entriesOf,
@@ -57,9 +58,15 @@ export interface ToolStep {
    *  on built-in and loaded native plugins' `scriptModules` as
    *  `builtIn:<name>`, and each program of the installed plugins it loaded
    *  as `<plugin>:<name>`. The programs its scripts may start are those
-   *  plugins' `programs`. The step adds the programs its project's agent
-   *  wrote for itself. */
-  readonly modules: { readonly [specifier: string]: string };
+   *  modules that declare themselves programs. The step adds the programs
+   *  its project's agent wrote for itself. */
+  readonly modules: {
+    readonly [specifier: string]: {
+      readonly source: string;
+      /** The supplying plugin's module and program revision. */
+      readonly revision: string;
+    };
+  };
   /** The installed plugins the step loaded, by id, as read (those that ship
    *  only skills included): its installed skills' source. */
   readonly installed: ReadonlyMap<string, LoadablePlugin>;
@@ -267,10 +274,8 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     session.layers,
   );
   const natives = up.map(({ native }) => native);
-  const plugins = [
-    ...builtIn.map(({ plugin }) => plugin),
-    ...natives.map(({ plugin }) => plugin),
-  ];
+  const sources = [...builtIn, ...natives];
+  const plugins = sources.map(({ plugin }) => plugin);
   // Each installed plugin's servers, started with this project's
   // variables, for the step's scope.
   const loads = yield* Effect.forEach(
@@ -300,12 +305,9 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
       ({ id, held }) =>
         [id, new Map(held.flatMap(({ entries }) => [...entries]))] as const,
     ),
-    ...[
-      ...Map.groupBy(
-        held?.entries ?? new Map<string, ToolEntry>(),
-        ([, entry]) => entry.plugin,
-      ),
-    ].map(([owner, own]) => [owner, new Map(own)] as const),
+    ...[...(held?.loaded ?? [])].map(
+      ([id, { entries }]) => [id, entries] as const,
+    ),
   ]);
   const failures = loads.flatMap(({ held }) =>
     held.flatMap(({ failure }) => failure ?? []),
@@ -314,14 +316,26 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
     entries: merged.entries,
     plugins,
     modules: Object.fromEntries([
-      ...plugins.flatMap(({ scriptModules = {} }) =>
-        Object.entries(scriptModules).map(
-          ([name, source]) => [scriptModuleSpecifier(name), source] as const,
-        ),
-      ),
-      ...read.installed.plugins.flatMap(({ source }) =>
-        source.plugin.programs.loaded.map(
-          ({ name, source: text }) => [name, text] as const,
+      ...sources.flatMap((entry) => {
+        const { id, scriptModules } = entry.plugin;
+        if (scriptModules === undefined) return [];
+        // A native entry can return different code on the next start even
+        // at the same trust digest. Include the modules, whose headers
+        // hold their programs' grants.
+        const revision = sha256({
+          id,
+          scriptModules,
+          trust: 'digest' in entry ? entry.digest : undefined,
+        });
+        return Object.entries(scriptModules).map(
+          ([name, source]) =>
+            [scriptModuleSpecifier(name), { source, revision }] as const,
+        );
+      }),
+      ...read.installed.plugins.flatMap(({ source: { plugin, trust } }) =>
+        plugin.programs.loaded.map(
+          ({ name, source }) =>
+            [name, { source, revision: trust.digest }] as const,
         ),
       ),
     ]),

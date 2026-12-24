@@ -23,6 +23,7 @@
 import { Clock, Context, Deferred, Effect, Exit, Option, Schema } from 'effect';
 
 import type { PluginContext } from '@platform/processRuntime';
+import { turnInput } from '@agent/followUp/FollowUpReader';
 import { Inbox } from '@agent/followUp/Inbox';
 import { stepInstructions } from '@agent/prompt/PromptBuilder';
 import { nameChild } from '@agent/runtime/agentNames';
@@ -381,16 +382,22 @@ export const externalAgentRun = (
       );
     }
     const autoApproved = yield* workAutoApproved(runId);
-    const now = yield* Clock.currentTimeMillis;
     const turn = yield* Deferred.make<ProcessTurn>();
     let queued: readonly QueuedFollowUp[] = [];
     // The messages leave the queue with the activation, once the turn that
     // answers them is built and before it starts: a crash mid-turn does not
-    // send them twice, and an activation that fails leaves them queued.
+    // send them twice, and an activation that fails leaves them queued. The
+    // turn reads what any reader takes at a turn's end, when it commits.
     const cell = yield* (yield* RunHistory).open(runId, {
       activation: () => Effect.void,
       claim: Effect.gen(function* () {
-        ({ followUps: queued } = yield* log.inbox(runId));
+        const now = yield* Clock.currentTimeMillis;
+        queued = turnInput((yield* log.inbox(runId)).followUps, now);
+        // Only notes not yet due, or nothing left: no turn to start.
+        if (queued.length === 0)
+          return yield* new LaunchRefused({
+            message: `The agent "${name}" has no message due to answer.`,
+          });
         const prompt = queued
           .flatMap((row) => [
             followUpText(row, now),

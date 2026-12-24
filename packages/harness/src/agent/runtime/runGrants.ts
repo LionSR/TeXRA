@@ -153,8 +153,11 @@ export const sessionApprovals = (
                       })
                     : Effect.void,
                 { discard: true },
-              ).pipe(Effect.uninterruptible),
+              ),
             ),
+            // No interrupt between the commit and its approvals: a covered
+            // request would go on waiting beside a grant already recorded.
+            Effect.uninterruptible,
           ),
       ask: (request, preview) =>
         Effect.acquireUseRelease(

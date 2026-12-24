@@ -40,7 +40,8 @@ export const FollowUpSenderSchema = Schema.Union([
   }),
   /** The run itself, earlier: a note it arranged to read at a later time
    *  (the `wake` tool). The row is queued when the run asks and is not read
-   *  before `due`, in epoch milliseconds (`readableMessages`). */
+   *  before `due`, in epoch milliseconds (the input rules in
+   *  `FollowUpReader.ts`). */
   Schema.Struct({ kind: Schema.Literal('self'), due: Schema.Int }),
 ]);
 /** Who sent a run a follow-up message. */
@@ -145,11 +146,48 @@ export const followUpKind = (followUp: {
 }): FollowUpKind =>
   'delivery' in followUp ? 'report' : KIND_OF_SENDER[followUp.from.kind];
 
+/**
+ * What a person's Stop does to each kind of follow-up until the run's next
+ * activation. `continues`: one sent after the Stop wakes the run. `waits`:
+ * it is accepted and read once the person continues the run. `refused`: a
+ * new one is rejected, and one already queued waits. `dropped`: a new one is
+ * rejected, and a stop of the run, whatever its reason, drops those queued
+ * unread.
+ */
+const AFTER_STOP = {
+  user: 'continues',
+  report: 'waits',
+  message: 'refused',
+  note: 'dropped',
+} as const satisfies Record<
+  FollowUpKind,
+  'continues' | 'waits' | 'refused' | 'dropped'
+>;
+
+/** Whether a person's Stop rejects a new follow-up of `kind` until the
+ *  run's next activation. */
+export const refusedAfterStop = (kind: FollowUpKind): boolean =>
+  AFTER_STOP[kind] === 'refused' || AFTER_STOP[kind] === 'dropped';
+
+/** Whether a stop of its run drops a pending follow-up of `kind` unread. */
+export const droppedByStop = (kind: FollowUpKind): boolean =>
+  AFTER_STOP[kind] === 'dropped';
+
+/** Whether a follow-up of `kind` queued at `commit` waits for the person
+ *  after their Stop at `pausedAt` (null when none since the run's
+ *  activation): it wakes nothing, and is read once they continue the run. */
+export const heldByStop = (
+  kind: FollowUpKind,
+  commit: number,
+  pausedAt: number | null,
+): boolean =>
+  pausedAt !== null && (commit <= pausedAt || AFTER_STOP[kind] !== 'continues');
+
 /** What a follow-up asks of its run, as its `followup.queued` row stores
  *  it. */
 export const FollowUpRequestSchema = Schema.Struct({
   content: FollowUpContentSchema,
-  /** When the row may be read; the rules are `readableMessages`. */
+  /** When the row may be read; the rules are in `FollowUpReader.ts`. */
   holdUntil: Schema.optional(Schema.Literal('turn')),
 });
 

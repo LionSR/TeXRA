@@ -3,11 +3,11 @@
  *  what a turn reports. `@agent/runtime/processRun` runs them. */
 import type { Effect } from 'effect';
 import type { PlanRoute } from '@texra-ai/llm';
-import type { PlanUsageWindow } from '@texra-ai/llm/node';
 
 import type { PluginError } from '@common/plugins/pluginManifest';
 import type { PlanQuotas } from '@model/planQuotas';
 import type { PlatformServices } from '@platform/processRuntime';
+import type { PlanReading } from '@shared/model/planUsage';
 import type { StateReadFailed } from '@shared/config/settings';
 import type { ChildRunDelivery, ProcessExit, RunId } from '@shared/schemas';
 import type { AgentTrace } from '@shared/session/agentTrace';
@@ -99,9 +99,5 @@ export interface ExternalAgent<R = never> {
  *  when there is one (the two then draw on one quota); or why nothing is
  *  known. */
 export type AgentQuota =
-  | {
-      readonly at: number;
-      readonly windows: readonly PlanUsageWindow[];
-      readonly plan?: PlanRoute;
-    }
+  | (PlanReading & { readonly plan?: PlanRoute })
   | { readonly unknown: string };

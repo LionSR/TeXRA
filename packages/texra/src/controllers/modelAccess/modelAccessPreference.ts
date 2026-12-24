@@ -112,8 +112,10 @@ export const setCodingPlanPreference = Effect.fn('setCodingPlanPreference')(
     if (enabled && !(yield* planKeySet(plan))) {
       return 'needs-key' satisfies ModelAccessPreferenceOutcome;
     }
-    yield* Settings.set(config, plan.preference, enabled);
-    yield* emitAppSignal('modelAccessChanged', undefined);
+    yield* Settings.set(config, plan.preference, enabled).pipe(
+      Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
+      Effect.uninterruptible,
+    );
     return written(enabled);
   },
 );

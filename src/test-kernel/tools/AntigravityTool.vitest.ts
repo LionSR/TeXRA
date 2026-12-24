@@ -347,6 +347,50 @@ layer(switchedOn, { excludeTestServices: true })(
         }),
     );
 
+    // A service matches one reply to each delivery. The resumed turn read
+    // both deliveries, so the second had no reply of its own.
+    it.effect.skipIf(process.platform === 'win32')(
+      'answers each delivered message in a turn of its own',
+      () =>
+        Effect.gen(function* () {
+          installFakeAgy();
+          const session = yield* TestSession.open(undefined, {
+            persistent: true,
+            answeredFromView: true,
+          });
+          const handle = yield* sessionHandleOf(session);
+          const run = yield* session.start({
+            externalAgent: 'antigravity',
+            system: '',
+            model: 'google/antigravity',
+            instruction: 'First question',
+          });
+          // Sent while the first turn runs: they wait for the turns after it.
+          for (const deliveryId of ['d-1', 'd-2'])
+            yield* session.request({
+              kind: 'followUp.send',
+              runId: run.runId,
+              text: `Delivery ${deliveryId}`,
+              messageSource: {
+                service: 'chat',
+                deliveryId,
+                place: 'DM',
+                workspace: 'team',
+              },
+            });
+          yield* session.view.listingsFor([run.runId]).pipe(
+            Stream.filter((listing) => {
+              const view = runViewOf(listing, run.runId);
+              return view !== undefined && atRest(view);
+            }),
+            Stream.runHead,
+            Effect.timeout('10 seconds'),
+          );
+          const log = Context.get(handle, SessionLog);
+          expect(yield* log.rows(run.runId, ['run.activate'])).toHaveLength(3);
+        }),
+    );
+
     it.effect.skipIf(process.platform === 'win32')(
       'leaves its last end standing when a resume fails as it takes its input',
       () =>

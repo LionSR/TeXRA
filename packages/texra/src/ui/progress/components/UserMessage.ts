@@ -19,6 +19,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@ui/progress/components/ProjectImage';
 import '@ui/wa/CopyButton';
 import { designTokens } from '@ui/styles';
+import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 import {
   buttonStyles,
   focusRingStyles,
@@ -97,8 +98,7 @@ export class UserMessage extends LitElement {
         align-items: center;
         gap: var(--wa-space-2xs);
         margin-block-end: var(--wa-space-3xs);
-        font-size: var(--font-size);
-        color: var(--color-text-secondary);
+        ${detailTextDeclarations}
       }
 
       .message-source wa-button::part(base) {

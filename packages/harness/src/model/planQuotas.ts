@@ -39,7 +39,6 @@ import {
   type EndpointPlanRoute,
   fetchPlanUsage,
   PLAN_QUOTA_SOURCES,
-  type PlanUsageWindow,
   type ProviderRegion,
   replyPlanUsage,
   type ReplyPlanRoute,
@@ -53,7 +52,11 @@ import {
 import { logFailure } from '@logger/effectLog';
 import { readSubscriptionStatus, Secrets } from '@platform/secrets';
 import { Settings, type ConfigProvider } from '@shared/config/settings';
-import type { KnownPlanUsage, PlanUsage } from '@shared/model/planUsage';
+import type {
+  KnownPlanUsage,
+  PlanReading,
+  PlanUsage,
+} from '@shared/model/planUsage';
 import { providerRegionSetting } from '@shared/state/providerSettings';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { CommandDirs, whichOnExtendedPath } from '@utils/system/platformPaths';
@@ -62,13 +65,6 @@ const CHANNEL = 'PlanQuotas';
 
 /** How long an endpoint's answer serves before the next read asks again. */
 const ENDPOINT_TTL = Duration.seconds(30);
-
-/** A reading of an account's quota: its windows, and when they were
- *  learned. */
-interface Reading {
-  readonly at: number;
-  readonly windows: readonly PlanUsageWindow[];
-}
 
 /** The plan a Codex CLI's account is on. */
 const CODEX_PLAN = 'chatgpt-subscription' satisfies ReplyPlanRoute;
@@ -126,13 +122,10 @@ export interface PlanQuotasShape {
    *  reply's included: the two draw on one quota. Undefined when the CLI is
    *  signed out, names no window, cannot start or does not answer in
    *  time. */
-  readonly codexCli: (binary: string) => Effect.Effect<
-    | {
-        readonly at: number;
-        readonly windows: readonly PlanUsageWindow[];
-        readonly plan?: ReplyPlanRoute;
-      }
-    | undefined,
+  readonly codexCli: (
+    binary: string,
+  ) => Effect.Effect<
+    (PlanReading & { readonly plan?: ReplyPlanRoute }) | undefined,
     never,
     SubscriptionAccounts
   >;
@@ -190,7 +183,7 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
           [...answers].filter((answer) => answer !== undefined),
         );
         // By plan, then account.
-        const observed = new Map<string, Reading>();
+        const observed = new Map<string, PlanReading>();
         const observedKey = (plan: ReplyPlanRoute, account: string) =>
           `${plan}\0${account}`;
         const cache = yield* Cache.makeWith(
@@ -208,11 +201,11 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
           status: SubscriptionSessionStatus,
           account: SubscriptionAccountStatus,
           answers: readonly CodexAnswer[],
-        ): Reading | undefined =>
+        ): PlanReading | undefined =>
           [
             observed.get(observedKey(plan, account.key)),
             ...answers.filter((answer) => signedInTo(status, account, answer)),
-          ].reduce<Reading | undefined>(
+          ].reduce<PlanReading | undefined>(
             (found, reading) =>
               reading && (!found || reading.at > found.at)
                 ? { at: reading.at, windows: reading.windows }

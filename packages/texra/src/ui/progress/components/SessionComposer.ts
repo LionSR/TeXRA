@@ -36,6 +36,7 @@ import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import {
+  launchesBot,
   appendDraft,
   canSend,
   EMPTY_DRAFT,
@@ -642,7 +643,7 @@ export class SessionComposer extends TexraSignalElement {
           !agent &&
           (run
             ? run.launch === null && run.identity.kind === 'agent'
-            : !launch.chat && this.surface.shown._tag !== 'Proposal')
+            : launchesBot(this.surface))
         ) {
           this.dispatchEvent(
             SessionUiEvents.host({

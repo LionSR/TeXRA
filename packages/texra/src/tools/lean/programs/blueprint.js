@@ -1,3 +1,7 @@
+export const description =
+  'Write or update a LeanBlueprint document using its `.tex` files in `inputFiles`, then report whether `leanblueprint web` and `leanblueprint checkdecls` pass. Requires the leanblueprint CLI.';
+export const uses = ['subagent', 'bash'];
+
 import { checked } from 'builtIn:checked';
 
 const WRITER = [
