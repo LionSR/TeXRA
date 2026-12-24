@@ -116,6 +116,7 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
 
       let finished = false;
       let early = true;
+      // @effect-diagnostics-next-line runEffectInsideEffect:off -- the check is that it finishes in this call
       Effect.runSync(
         sql.withTransaction(
           Effect.gen(function* () {
@@ -157,6 +158,7 @@ export const checkStoreDriver = Effect.fn('checkStoreDriver')(function* (
 
       yield* holds(
         'a statement finishes in the call that ran it',
+        // @effect-diagnostics-next-line runEffectInsideEffect:off -- the check is that it finishes in this call
         Effect.runSync(names) === 'kept,nested',
       );
 

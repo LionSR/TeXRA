@@ -259,6 +259,7 @@ const make = Effect.gen(function* () {
 });
 
 /** The process's probes of the programs its plugins depend on. */
+// @effect-diagnostics-next-line leakingRequirements:off -- a probe runs on its caller's machine, which can be another than this service's
 export class ToolAvailability extends Context.Service<
   ToolAvailability,
   Effect.Success<typeof make>
