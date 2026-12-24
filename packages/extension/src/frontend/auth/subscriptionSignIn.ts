@@ -9,9 +9,8 @@ import { showLoggedInfoMessage } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
 import {
   showDeviceCode,
-  subscriptionProvider,
+  signInSubscription,
   type SubscriptionAccount,
-  type SubscriptionProvider,
   type SubscriptionProviderId,
   type SubscriptionSignInPresenter,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
@@ -24,10 +23,10 @@ const OPEN_DEFAULT_BROWSER = 'Open in Default Browser';
 
 /** How VS Code shows a subscription sign-in prompt. */
 function vscodePresenter(
-  provider: SubscriptionProvider,
+  providerId: SubscriptionProviderId,
 ): SubscriptionSignInPresenter {
   const { label, signInLabel, sessionName, copyTarget } =
-    SUBSCRIPTION_AUTH_COPY[provider.id];
+    SUBSCRIPTION_AUTH_COPY[providerId];
   return {
     presentDeviceCode: (prompt) =>
       showDeviceCode(label, prompt, {
@@ -89,7 +88,6 @@ export function signInWithSubscription(
   Error,
   HttpClient.HttpClient | SubscriptionAccounts | AppSignals
 > {
-  const provider = subscriptionProvider(providerId);
   return withVSCodeProgress(
     {
       title: SIGN_IN_PROMPT.inProgress(
@@ -97,8 +95,8 @@ export function signInWithSubscription(
       ),
     },
     () =>
-      provider.signIn({
-        present: vscodePresenter(provider),
+      signInSubscription(providerId, {
+        present: vscodePresenter(providerId),
         config,
         account,
       }),

@@ -25,12 +25,6 @@ import {
 // caller gets the same last-N-lines excerpt an LLM or a human can read as-is.
 const LOG_TAIL_LINES = 200;
 
-/** Options for {@link compileLatex2Pdf}; every caller is TypeScript, so the
- *  type is the check. */
-interface LaTeXCompileOptions {
-  readonly outputDirectory?: string;
-}
-
 /**
  * Read the tail of the `.log` file a LaTeX engine drops next to its output.
  * Shared by every {@link compileLatex2Pdf} caller so a failed compile always
@@ -90,14 +84,12 @@ const readCompileLogTail = Effect.fn('texTools.readCompileLogTail')(
 function buildKpathseaSearchPath(
   prependPaths: readonly string[],
   existingValue: string | undefined,
-): string | undefined {
+): string {
   const D = path.delimiter;
   const prefix = prependPaths
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
     .join(D);
-  if (!prefix) return undefined;
-
   const value = existingValue ? `${prefix}${D}${existingValue}` : prefix;
   return value.endsWith(D) ? value : `${value}${D}`;
 }
@@ -137,13 +129,10 @@ const latexInputEnv = Effect.fn('texTools.latexInputEnv')(function* (
     tikzInputDirectory,
   ];
   const bibSearchParts = [documentDir, ...workspaceParts];
-  const texInputs = buildKpathseaSearchPath(texInputParts, tex);
-  const bibInputs = buildKpathseaSearchPath(bibSearchParts, bib);
-  const bstInputs = buildKpathseaSearchPath(bibSearchParts, bst);
   return {
-    ...(texInputs && { TEXINPUTS: texInputs }),
-    ...(bibInputs && { BIBINPUTS: bibInputs }),
-    ...(bstInputs && { BSTINPUTS: bstInputs }),
+    TEXINPUTS: buildKpathseaSearchPath(texInputParts, tex),
+    BIBINPUTS: buildKpathseaSearchPath(bibSearchParts, bib),
+    BSTINPUTS: buildKpathseaSearchPath(bibSearchParts, bst),
   };
 });
 
@@ -161,7 +150,7 @@ type CompileLatex2PdfResult =
   | { ok: false; logTail: string };
 
 /**
- * Compile a LaTeX file to PDF.
+ * Compile a LaTeX file to PDF. Its log lines take the caller's channel.
  *
  * The compiler runs in the session's workspace root and, when
  * `texra.latex.includeWorkspaceInTexinputs` is on, searches it. The build
@@ -170,7 +159,7 @@ type CompileLatex2PdfResult =
  *
  * @param latexLocation FileLocation for the LaTeX file
  * @param roots The session's workspace root and settings
- * @param options Compilation options; its lines take the caller's log channel
+ * @param outputDirectory Where the engine writes; made when absent
  * @returns `{ ok: true, pdfPath } | { ok: false, logTail }` -- `pdfPath` is the
  * absolute path of a non-empty PDF where the engine writes (an earlier
  * build's in a reused output directory counts); `logTail` is always
@@ -181,22 +170,20 @@ type CompileLatex2PdfResult =
 export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   latexLocation: FileLocation,
   roots: Pick<WorkspaceRoots, 'workspace' | 'config'>,
-  options: LaTeXCompileOptions = {},
+  outputDirectory: string,
 ): Effect.fn.Return<
   CompileLatex2PdfResult,
   ToolMissing,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
-  const { outputDirectory } = options;
   const fs = yield* FileSystem.FileSystem;
   const workspaceRoot = roots.workspace;
   const latexFile = latexLocation.absolutePath;
-  const outDir = outputDirectory ?? path.dirname(latexFile);
   // Both engine outputs are named after the source with the source's own
   // extension removed (.tex/.ltx/.latex are all compilable, per isLatexFile),
   // so one stem owns both the `.log` we read back and the `.pdf` we report.
   const outputStem = path.join(
-    outDir,
+    outputDirectory,
     path.basename(latexFile, path.extname(latexFile)),
   );
 
@@ -210,7 +197,7 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   });
 
   const compile = Effect.gen(function* () {
-    yield* fs.makeDirectory(outDir, { recursive: true });
+    yield* fs.makeDirectory(outputDirectory, { recursive: true });
 
     // TeX resolves relative `\input{…}` / `\bibliography{…}` against the
     // compiler's cwd and TEXINPUTS, not the main file's location, so the
@@ -244,7 +231,7 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
 
     const pdflatexArgs = [
       '-interaction=nonstopmode',
-      `-output-directory=${outDir}`,
+      `-output-directory=${outputDirectory}`,
       latexFile,
     ];
 

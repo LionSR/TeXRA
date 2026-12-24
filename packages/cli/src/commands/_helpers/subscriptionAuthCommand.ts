@@ -18,7 +18,8 @@ import {
   signOutReport,
   switchReport,
   subscriptionAuthStatus,
-  subscriptionProvider,
+  subscriptionCoordinator,
+  switchSubscriptionAccount,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import {
@@ -211,9 +212,7 @@ export function defineSubscriptionAuthCommand(
     catchExitCode: CliExitCode.ModelOrNetworkError,
     run: Effect.fn('subscriptionAuthCommand.run')(function* (_, input) {
       const target = yield* resolveAccount(input.account);
-      const account = yield* subscriptionProvider(providerId).switchTo(
-        target.key,
-      );
+      const account = yield* switchSubscriptionAccount(providerId, target.key);
       const payload = { account: target.key, label: account.label };
       yield* emitCliResult({
         json: payload,
@@ -229,7 +228,8 @@ export function defineSubscriptionAuthCommand(
     catchExitCode: CliExitCode.ModelOrNetworkError,
     run: Effect.fn('subscriptionAuthCommand.run')(function* (_, input) {
       const target = yield* resolveAccount(input.account);
-      yield* subscriptionProvider(providerId).remove(target.key);
+      const coordinator = yield* subscriptionCoordinator(providerId);
+      yield* coordinator.remove(target.key);
       const name = subscriptionAccountLabel(providerId, target);
       const payload = { removed: target.key };
       yield* emitCliResult({

@@ -9,7 +9,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
-import { subscriptionProvider } from '@texra/controllers/modelAccess/subscriptionProviders';
+import { subscriptionCoordinator } from '@texra/controllers/modelAccess/subscriptionProviders';
 
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { OWN_API_KEYS } from '@ui/copy/modelAccess';
@@ -57,7 +57,8 @@ export const updateCliModelAccess = Effect.fn(
       );
       return SUBSCRIPTION_AUTH_COPY[provider].signedInEnabled(account.label);
     }
-    const { active } = yield* subscriptionProvider(provider).getStatus();
+    const coordinator = yield* subscriptionCoordinator(provider);
+    const { active } = yield* coordinator.getStatus();
     return `${ACCOUNT_OUTCOME.planEnabled(subscriptionLabel, modelFamily)} (${subscriptionAccountLabel(provider, active ?? {})}).`;
   }
   const plan = codingPlanForUsageRoute(provider);

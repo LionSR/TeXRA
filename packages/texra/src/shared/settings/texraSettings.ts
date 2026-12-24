@@ -152,7 +152,7 @@ export const TELEMETRY_ENABLED_SETTING = Object.freeze({
   description: `${USAGE_LOGGING_SENDS} Turning this off stops all reporting.`,
   configTarget: 'global',
   projectMayOptOut: true,
-  surfaces: Object.freeze({ settingsView: 'settings' }),
+  surfaces: Object.freeze({ settingsView: true }),
 } as const satisfies TexraSettingRow<boolean>);
 
 /**
@@ -166,7 +166,7 @@ export const INLINE_CRITICISM_SETTING = Object.freeze({
   title: 'Show criticism as editor diagnostics',
   description: 'Mark \\criticize annotations in the editor.',
   configTarget: 'global',
-  surfaces: Object.freeze({ settingsView: 'settings' }),
+  surfaces: Object.freeze({ settingsView: true }),
 } as const satisfies TexraSettingRow<boolean>);
 
 /** The audio tools' SoX binary, when automatic detection should not decide. */
@@ -260,11 +260,9 @@ export const TEXRA_SETTINGS = Object.freeze({
       throw new Error(`No settings-view catalog row for setting "${key}"`);
     return row;
   },
-  /** The rows whose values the settings view's `settings` page carries, in
-   *  catalog order: the host's read and the wire schema both list these. */
-  settingsPageRows: Object.freeze(
-    placedRows.filter((row) => row.surfaces.settingsView === 'settings'),
-  ),
+  /** The rows the settings view renders, in catalog order: the host's read
+   *  and the wire schema of the `settings` page both list these. */
+  settingsPageRows: Object.freeze(placedRows.filter(isSettingsViewRow)),
   /** The `/config` panel's rows: the ones `surfaces.cliConfig` groups. */
   cliRows: Object.freeze(
     placedRows.filter((row) => row.surfaces.cliConfig !== undefined),

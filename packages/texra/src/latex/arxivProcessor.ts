@@ -454,7 +454,7 @@ const downloadAndPlaceSource = Effect.fn(
   yield* permanentFs(fs.makeDirectory(sourceDir));
   yield* unpackSource(downloadedPath, sourceDir);
 
-  progress('Placing source files...', 80);
+  progress('Placing source files...', 20);
   yield* placeSource(sourceDir, paperDirFull, isRoot);
 });
 
@@ -487,7 +487,7 @@ const unpackSource = Effect.fn('arxivProcessor.unpackSource')(function* (
       .subarray(TAR_MAGIC.offset, end)
       .toString('latin1') === TAR_MAGIC.text;
 
-  progress('Extracting source files...', 60);
+  progress('Extracting source files...', 40);
   if (isArchive) return yield* extractTarFile(source, sourceDir);
   // Chunk by chunk; interruption closes gunzip and both handles.
   yield* source.pipe(

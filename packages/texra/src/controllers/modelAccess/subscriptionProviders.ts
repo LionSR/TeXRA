@@ -1,18 +1,18 @@
 /**
- * Canonical catalog of the OAuth subscription providers: "Sign in with
- * ChatGPT" (OpenAI's token sharing) and "Sign in with Grok" (xAI). A row
- * holds everything but the presentation, which the host supplies as a
- * {@link SubscriptionSignInPresenter}; a third provider is one row here.
+ * Accounts of the OAuth subscriptions: "Sign in with ChatGPT" (OpenAI's token
+ * sharing) and "Sign in with Grok" (xAI). Each operation takes the provider's
+ * id; its words are `SUBSCRIPTION_AUTH_COPY[id]`, and the host supplies how a
+ * sign-in is shown as a {@link SubscriptionSignInPresenter}.
  *
- * Lives in the app rather than in `@texra-ai/llm` because a row binds a
- * sign-in flow to its model-layer routing preference, a setting the llm
- * package never reads; {@link subscriptionAuthStatus} joins the same two
- * facts for the settings views.
+ * Lives in the app rather than in `@texra-ai/llm` because a sign-in turns on
+ * the provider's routing preference, a setting the llm package never reads;
+ * {@link subscriptionAuthStatus} joins the same two facts for the settings
+ * views.
  */
 import { Deferred, Effect, Schema } from 'effect';
 
+import type { PlanRoute } from '@texra-ai/llm';
 import {
-  type LoopbackSignInFailed,
   LoopbackTransportUnavailableError,
   SubscriptionAccounts,
   type SubscriptionAccountStatus,
@@ -20,7 +20,6 @@ import {
   type SubscriptionDeviceCodePrompt,
   type SubscriptionFailure,
   type SubscriptionSession,
-  type SubscriptionSessionStatus,
 } from '@texra-ai/llm/node';
 import {
   Cancelled,
@@ -52,10 +51,7 @@ import {
 
 const CHANNEL = 'subscriptionProviders';
 
-/**
- * A provider's id, spelled once: the wire vocabulary in
- * `SUBSCRIPTION_AUTH_PROVIDERS` is the same set the catalog keys on.
- */
+/** A subscription provider's id. */
 export type SubscriptionProviderId =
   (typeof SUBSCRIPTION_AUTH_PROVIDERS)[number];
 
@@ -148,90 +144,12 @@ interface SubscriptionSignInOptions {
   readonly account?: string | undefined;
 }
 
-/** One OAuth subscription provider, as every host consumes it. */
-export interface SubscriptionProvider {
-  /** Its words (name, session, models) are `SUBSCRIPTION_AUTH_COPY[id]`. */
-  readonly id: SubscriptionProviderId;
-  /**
-   * The sign-in program: the OAuth flow, which makes the account it signs in
-   * to the active one, then the provider's subscription preference turned
-   * on, so its models route to that account. A host runs it at its own edge (command, IPC or message
-   * handler), where its cancellation signal, if any, becomes fiber
-   * interruption. Failures are the transports' own, or the preference
-   * write's after a sign-in that succeeded; their `message` is the
-   * user-facing text.
-   */
-  signIn(
-    options: SubscriptionSignInOptions,
-  ): Effect.Effect<
-    SubscriptionAccount,
-    | SubscriptionFailure
-    | LoopbackTransportUnavailableError
-    | LoopbackSignInFailed
-    | Cancelled
-    | SubscriptionSignInFailed,
-    HttpClient.HttpClient | SubscriptionAccounts | AppSignals
-  >;
-  /**
-   * The sign-out program, the mirror of `signIn`: `account` signed out (it
-   * stays listed, to sign in to again), and when no other account of the
-   * provider is signed in to take over, no account in use, so its models
-   * stop routing to the plan. A host runs it at its own edge; a failure is
-   * the provider's own auth error or the secret store's rejection. The
-   * account records announce their own change (`Secrets.announcing`), here
-   * and below.
-   */
-  signOut(
-    account: string,
-  ): Effect.Effect<
-    SubscriptionSignOutResult,
-    SubscriptionFailure,
-    SubscriptionAccounts | HttpClient.HttpClient
-  >;
-  /** Make `account` the active one, which the next run of the provider's
-   *  models bills. A run already going keeps the account it started with. */
-  switchTo(
-    account: string,
-  ): Effect.Effect<
-    SubscriptionAccount,
-    SubscriptionFailure,
-    SubscriptionAccounts
-  >;
-  /** Forget a signed-out `account`. */
-  remove(
-    account: string,
-  ): Effect.Effect<void, SubscriptionFailure, SubscriptionAccounts>;
-  /**
-   * The accounts and the active one. A store that cannot be read fails
-   * rather than reading as signed out.
-   */
-  getStatus(): Effect.Effect<
-    SubscriptionSessionStatus,
-    SubscriptionFailure,
-    SubscriptionAccounts
-  >;
-  /**
-   * Persist the preference and announce `modelAccessChanged`, as a sign-in
-   * does for the preference it writes. An `Effect`, like
-   * every other write of a catalog-backed setting, so a host runs it at its own
-   * edge and owns the failure.
-   */
-  setPreferSubscription(
-    config: ConfigProvider,
-    enabled: boolean,
-  ): Effect.Effect<void, ConfigWriteFailed, AppSignals>;
-}
-
 /** What a sign-out reports: the account signed out and the one that took
  *  over, when one did. */
 interface SubscriptionSignOutResult {
   readonly account: string;
   readonly nowUsing?: string;
 }
-
-/** The account a provider's session is held in, named by its route. */
-type AccountOf<Id extends SubscriptionProviderId> =
-  SubscriptionAccounts['Service'][(typeof SUBSCRIPTION_ROUTES)[Id]];
 
 /** A sign-in that could not finish: no transport this machine can use, a
  *  code that could not be shown, or
@@ -242,49 +160,59 @@ class SubscriptionSignInFailed extends Schema.TaggedError<SubscriptionSignInFail
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
-/**
- * Bind one provider's account to the shared sign-in flow. Two callers (the
- * catalog rows below); the flow it closes over is the whole point.
- */
-function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
-  id: Id,
-): SubscriptionProvider {
-  const { label } = SUBSCRIPTION_AUTH_COPY[id];
-  const preference = PLAN_SETTINGS[SUBSCRIPTION_ROUTES[id]];
-  const account: Effect.Effect<
-    AccountOf<Id>,
-    never,
-    SubscriptionAccounts
-  > = Effect.map(
+/** The stored accounts of `id`, which sign-ins and sign-outs change. */
+export const subscriptionCoordinator = (
+  id: SubscriptionProviderId,
+): Effect.Effect<
+  SubscriptionCoordinator<SubscriptionSession>,
+  never,
+  SubscriptionAccounts
+> =>
+  Effect.map(
     SubscriptionAccounts,
     (accounts) => accounts[SUBSCRIPTION_ROUTES[id]],
   );
-  /** Write the preference and say model access changed, so every launcher
-   *  and status bar that shows a route reads it again, even when the
-   *  settings view that asked closes during the write. */
-  const setPreference = (config: ConfigProvider, enabled: boolean) =>
-    Settings.set(config, preference, enabled).pipe(
-      Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
-      Effect.uninterruptible,
-    );
 
-  /** `status` with its label. */
-  const labelled = (
-    status: SubscriptionAccountStatus,
-  ): SubscriptionAccount => ({
-    ...status,
-    label: subscriptionAccountLabel(id, status),
-  });
+/** Write whether `plan` pays for its provider's models, or its default for
+ *  `null`, and say model access changed, so every launcher and status bar
+ *  that shows a route reads it again, even when the settings view that asked
+ *  closes during the write. */
+export const writePlanPreference = (
+  config: ConfigProvider,
+  plan: PlanRoute,
+  enabled: boolean | null,
+): Effect.Effect<void, ConfigWriteFailed, AppSignals> =>
+  (enabled === null
+    ? Settings.reset(config, PLAN_SETTINGS[plan])
+    : Settings.set(config, PLAN_SETTINGS[plan], enabled)
+  ).pipe(
+    Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
+    Effect.uninterruptible,
+  );
 
-  const signIn = Effect.fn(`subscriptionProviders.${id}.signIn`)(function* (
-    options: SubscriptionSignInOptions,
-  ) {
-    // Read as any provider's session: only the names are reported.
-    const subscription: SubscriptionCoordinator<SubscriptionSession> =
-      yield* account;
+/** `status` with its label. */
+const labelled = (
+  id: SubscriptionProviderId,
+  status: SubscriptionAccountStatus,
+): SubscriptionAccount => ({
+  ...status,
+  label: subscriptionAccountLabel(id, status),
+});
+
+/**
+ * Sign in to `id`: the OAuth flow, which makes the account it signs in to the
+ * active one, then the provider's subscription preference turned on, so its
+ * models route to that account. Failures are the transports' own, or the
+ * preference write's after a sign-in that succeeded; their `message` is the
+ * user-facing text.
+ */
+export const signInSubscription = Effect.fn('subscriptionProviders.signIn')(
+  function* (id: SubscriptionProviderId, options: SubscriptionSignInOptions) {
+    const { label } = SUBSCRIPTION_AUTH_COPY[id];
     const { present } = options;
+    const coordinator = yield* subscriptionCoordinator(id);
     const notShown = yield* Deferred.make<never, SubscriptionSignInFailed>();
-    const session = yield* subscription
+    const session = yield* coordinator
       .signIn(
         {
           // Show the code alongside the poll. Cancelling the flow closes it.
@@ -319,7 +247,11 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
         options.account,
       )
       .pipe(Effect.raceFirst(Deferred.await(notShown)));
-    yield* setPreference(options.config, true).pipe(
+    yield* writePlanPreference(
+      options.config,
+      SUBSCRIPTION_ROUTES[id],
+      true,
+    ).pipe(
       Effect.mapError(
         (cause) =>
           new SubscriptionSignInFailed({
@@ -328,75 +260,58 @@ function defineSubscriptionProvider<Id extends SubscriptionProviderId>(
           }),
       ),
     );
-    return labelled({
+    return labelled(id, {
       key: session.account,
       email: session.email,
       accountId: session.accountId,
       signedIn: true,
     });
-  });
+  },
+);
 
-  const signOut = Effect.fn(`subscriptionProviders.${id}.signOut`)(function* (
-    key: string,
-  ) {
-    const coordinator = yield* account;
+/**
+ * Sign `account` of `id` out: it stays listed, to sign in to again, and when
+ * no other account of the provider is signed in to take over, no account is
+ * in use, so its models stop routing to the plan.
+ */
+export const signOutSubscription = Effect.fn('subscriptionProviders.signOut')(
+  function* (
+    id: SubscriptionProviderId,
+    account: string,
+  ): Effect.fn.Return<
+    SubscriptionSignOutResult,
+    SubscriptionFailure,
+    SubscriptionAccounts | HttpClient.HttpClient
+  > {
+    const coordinator = yield* subscriptionCoordinator(id);
     const signedOut = (yield* coordinator.getStatus()).accounts.find(
-      (stored) => stored.key === key,
+      (stored) => stored.key === account,
     );
-    yield* coordinator.signOut(key);
+    yield* coordinator.signOut(account);
     const { active } = yield* coordinator.getStatus();
-    const result: SubscriptionSignOutResult = {
-      account: signedOut ? subscriptionAccountLabel(id, signedOut) : label,
-    };
-    // Another account took over: the plan keeps paying for the models.
-    // With none, no account is in use and the plan is off.
-    return active?.signedIn
-      ? { ...result, nowUsing: subscriptionAccountLabel(id, active) }
-      : result;
-  });
-
-  return Object.freeze({
-    id,
-    setPreferSubscription: setPreference,
-    signIn,
-    signOut,
-    switchTo: (key: string) =>
-      Effect.gen(function* () {
-        const coordinator = yield* account;
-        yield* coordinator.switchTo(key);
-        const { active } = yield* coordinator.getStatus();
-        return labelled(active ?? { key, signedIn: true });
+    return {
+      account: signedOut
+        ? subscriptionAccountLabel(id, signedOut)
+        : SUBSCRIPTION_AUTH_COPY[id].label,
+      // Another account took over: the plan keeps paying for the models.
+      // With none, no account is in use and the plan is off.
+      ...(active?.signedIn && {
+        nowUsing: subscriptionAccountLabel(id, active),
       }),
-    remove: (key: string) =>
-      Effect.flatMap(account, (coordinator) => coordinator.remove(key)),
-    getStatus: () =>
-      Effect.flatMap(account, (coordinator) => coordinator.getStatus()),
-  });
-}
+    };
+  },
+);
 
-/** Canonical catalog of OAuth subscription providers, shared by every host. */
-const SUBSCRIPTION_PROVIDERS: Readonly<
-  Record<SubscriptionProviderId, SubscriptionProvider>
-> = Object.freeze({
-  /**
-   * "Sign in with ChatGPT": Codex-eligible models then run on the user's
-   * ChatGPT plan instead of an OpenAI API key, through OpenAI's token sharing.
-   * The sign-in is browser-only: OpenAI's flow has no device code.
-   */
-  chatgpt: defineSubscriptionProvider('chatgpt'),
-  /**
-   * Experimental "Sign in with Grok": xAI models then run on the user's
-   * SuperGrok / xAI account OAuth token instead of an xAI API key.
-   */
-  grok: defineSubscriptionProvider('grok'),
+/** Make `account` the active one, which the next run of `id`'s models bills.
+ *  A run already going keeps the account it started with. */
+export const switchSubscriptionAccount = Effect.fn(
+  'subscriptionProviders.switchAccount',
+)(function* (id: SubscriptionProviderId, account: string) {
+  const coordinator = yield* subscriptionCoordinator(id);
+  yield* coordinator.switchTo(account);
+  const { active } = yield* coordinator.getStatus();
+  return labelled(id, active ?? { key: account, signedIn: true });
 });
-
-/** Resolve a provider row by id. */
-export function subscriptionProvider(
-  id: SubscriptionProviderId,
-): SubscriptionProvider {
-  return SUBSCRIPTION_PROVIDERS[id];
-}
 
 /**
  * What a finished sign-out reports, in the words every surface uses: that
@@ -469,15 +384,18 @@ export function subscriptionAuthStatus(
   SubscriptionFailure,
   SubscriptionAccounts
 > {
-  const provider = subscriptionProvider(providerId);
-  return Effect.map(provider.getStatus(), (status) => ({
-    accounts: status.accounts,
-    ...(status.active && { active: status.active }),
-    preferSubscription: Settings.get(
-      config,
-      PLAN_SETTINGS[SUBSCRIPTION_ROUTES[providerId]],
-    ),
-  }));
+  return Effect.gen(function* () {
+    const coordinator = yield* subscriptionCoordinator(providerId);
+    const { accounts, active } = yield* coordinator.getStatus();
+    return {
+      accounts,
+      ...(active && { active }),
+      preferSubscription: Settings.get(
+        config,
+        PLAN_SETTINGS[SUBSCRIPTION_ROUTES[providerId]],
+      ),
+    };
+  });
 }
 
 /**

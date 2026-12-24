@@ -316,9 +316,14 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
       return uses.flat();
     });
 
-    // Both tools group sessions by folder. Read the actual path from
-    // metadata because the directory name may be hashed or truncated.
-    const grouped = (source: 'kimi-code' | 'grok', root: string) =>
+    // Kimi Code and Grok group sessions by folder. Read the actual path from
+    // each session's `metadata` file because the directory name may be hashed
+    // or truncated.
+    const grouped = (
+      root: string,
+      metadata: string,
+      folderIn: (content: string) => string | undefined,
+    ) =>
       Effect.gen(function* () {
         const groups = path.join(root, 'sessions');
         const files = yield* Effect.forEach(
@@ -326,11 +331,7 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           Effect.fnUntraced(function* (group) {
             const directory = path.join(groups, group);
             return (yield* list(directory)).map((id) =>
-              path.join(
-                directory,
-                id,
-                source === 'grok' ? 'summary.json' : 'state.json',
-              ),
+              path.join(directory, id, metadata),
             );
           }),
           { concurrency: READ_CONCURRENCY },
@@ -341,15 +342,8 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
           ({ file, modifiedMs }) =>
             fs.readFileString(file).pipe(
               Effect.map((content): FolderUse[] => {
-                const summary =
-                  source === 'grok'
-                    ? Option.getOrUndefined(grokSummary(content))
-                    : undefined;
-                const folder =
-                  source === 'grok'
-                    ? summary?.info.cwd
-                    : Option.getOrUndefined(kimiState(content))?.workDir;
-                return folder && summary?.session_kind !== 'subagent'
+                const folder = folderIn(content);
+                return folder
                   ? [{ folder, sessions: 1, lastActiveMs: modifiedMs }]
                   : [];
               }),
@@ -459,8 +453,17 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
     > = {
       'claude-code': claudeUses,
       codex: codexUses,
-      'kimi-code': grouped('kimi-code', kimiHome),
-      grok: grouped('grok', grokHome),
+      'kimi-code': grouped(
+        kimiHome,
+        'state.json',
+        (content) => Option.getOrUndefined(kimiState(content))?.workDir,
+      ),
+      grok: grouped(grokHome, 'summary.json', (content) => {
+        const summary = Option.getOrUndefined(grokSummary(content));
+        return summary?.session_kind === 'subagent'
+          ? undefined
+          : summary?.info.cwd;
+      }),
       antigravity,
       opencode,
       orca,

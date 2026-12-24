@@ -1,15 +1,16 @@
 /**
  * CLI half of a subscription OAuth login (ChatGPT, Grok, …): which transport
  * this terminal can use, and how a terminal renders each prompt. The flow
- * itself and every provider binding come from the shared
- * `SUBSCRIPTION_PROVIDERS` catalog.
+ * itself is the app's `signInSubscription`.
  */
 import { Effect } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 import {
-  subscriptionProvider,
+  signInSubscription,
+  signOutSubscription,
+  subscriptionCoordinator,
   verificationTarget,
   type SubscriptionProviderId,
   type SubscriptionSignInPresenter,
@@ -80,7 +81,7 @@ function resolveLoginTransport(
  * One subscription sign-in program for every OAuth provider, on the
  * transport `requested` resolves to in this terminal, announced with its
  * start line: a sign-in again to the stored `account` when given, else an
- * added account. Everything provider-specific is a catalog row; this file owns
+ * added account. This file owns
  * only the terminal rendering of the start line and the two prompts. The command action or slash handler runs it,
  * where its cancellation signal (if any) becomes fiber interruption.
  */
@@ -96,7 +97,6 @@ export const signInCliSubscription = Effect.fn(
 ) {
   const transport = resolveLoginTransport(context, requested);
   writeProgress(loginStartMessage(providerId, transport));
-  const provider = subscriptionProvider(providerId);
   const { label, sessionName } = SUBSCRIPTION_AUTH_COPY[providerId];
   // The presenter port runs with nothing in context, so the spawner this
   // program holds is handed to the browser launch.
@@ -127,7 +127,7 @@ export const signInCliSubscription = Effect.fn(
       }).pipe(Effect.provideService(ChildProcessSpawner, spawner)),
   };
 
-  return yield* provider.signIn({
+  return yield* signInSubscription(providerId, {
     present,
     config,
     account,
@@ -143,8 +143,8 @@ export const signInCliSubscription = Effect.fn(
 export const signOutCliSubscription = Effect.fn(
   'subscriptionLogin.signOutCliSubscription',
 )(function* (providerId: SubscriptionProviderId, account?: string) {
-  const provider = subscriptionProvider(providerId);
-  const key = account ?? (yield* provider.getStatus()).active?.key;
+  const coordinator = yield* subscriptionCoordinator(providerId);
+  const key = account ?? (yield* coordinator.getStatus()).active?.key;
   if (key === undefined) return undefined;
-  return yield* provider.signOut(key);
+  return yield* signOutSubscription(providerId, key);
 });

@@ -90,24 +90,12 @@ const PROFILE: ProviderKeyStatus[] = [
     displayName: 'Anthropic',
     keyUrl: 'https://example.com/keys',
     status: 'secret',
-    customEndpoint: '',
-    providerSettings: [
-      {
-        key: 'texra.example.fastMode',
-        label: 'Fast mode',
-        description: 'Answer sooner at a higher price per token.',
-        link: { url: 'https://example.com/pricing', label: 'Pricing' },
-        value: true,
-      },
-    ],
   },
   {
     provider: 'openai',
     displayName: 'OpenAI',
     keyUrl: 'https://example.com/keys',
     status: 'none',
-    customEndpoint: null,
-    providerSettings: [],
   },
 ];
 

@@ -71,9 +71,11 @@ export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
     outputDirectory: string,
   ): Effect.fn.Return<string, DisplayCompileFailed, PreviewServices> {
     const sourcePath = location.absolutePath;
-    const built = yield* compileLatex2Pdf(location, roots, {
+    const built = yield* compileLatex2Pdf(
+      location,
+      roots,
       outputDirectory,
-    }).pipe(
+    ).pipe(
       // No compiler to drive: the message names it and how to install one.
       Effect.catchTag('ToolMissing', (missing) =>
         Effect.fail(

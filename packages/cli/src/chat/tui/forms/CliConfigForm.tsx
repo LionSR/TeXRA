@@ -179,21 +179,13 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
         const { [entry.key]: _ended, ...rest } = current;
         return rest;
       });
-    runFormWrite(
-      chat,
-      () =>
-        Effect.flatMap(applyStateSettingUpdate(entry, value, roots), (result) =>
-          // A refused write must fail rather than read as applied.
-          result.kind === 'failed' ? result.error : Effect.void,
-        ),
-      {
-        onSuccess: ended,
-        onError: (cause) => {
-          ended();
-          props.onError?.(cause);
-        },
+    runFormWrite(chat, () => applyStateSettingUpdate(entry, value, roots), {
+      onSuccess: ended,
+      onError: (cause) => {
+        ended();
+        props.onError?.(cause);
       },
-    );
+    });
   };
 
   // Clearing a text field resets the setting (deletes the key) so its default

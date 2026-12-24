@@ -1,6 +1,5 @@
 import { layer } from '@effect/vitest';
 import { Effect, FiberSet } from 'effect';
-import { RpcClient } from 'effect/rpc';
 import { expect, vi } from 'vitest';
 import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
 import type { DesktopSettingsIpcOptions } from '@desktop/main/desktopSettingsIpc';
@@ -52,8 +51,9 @@ const createSettingsFixture = (config: ConfigProvider) =>
     const { createDesktopSettingsIpc } = yield* Effect.promise(
       () => import('@desktop/main/desktopSettingsIpc'),
     );
-    const { protocol, receive } = yield* callOverMessages((message) =>
-      ipc.receive('view', message),
+    const { client, receive } = yield* callOverMessages(
+      SettingsRpcs,
+      (message) => ipc.receive('view', message),
     );
     const ipc = yield* createDesktopSettingsIpc({
       fork: yield* scopedFork<ProcessServices>().pipe(
@@ -70,9 +70,7 @@ const createSettingsFixture = (config: ConfigProvider) =>
       }),
       roots: session.roots,
     });
-    return yield* RpcClient.make(SettingsRpcs).pipe(
-      Effect.provideService(RpcClient.Protocol, protocol),
-    );
+    return client;
   });
 
 // Live clock: the IPC's programs finish on real event-loop turns.

@@ -159,8 +159,7 @@ export const SIGN_IN_PROMPT = Object.freeze({
  * Sign-in / sign-out outcome sentences that read the same for any account,
  * parameterized by the provider's display name.
  *
- * All three hosts drive these from the one `subscriptionProvider(id)`
- * descriptor: the CLI auth command and launcher, and the settings body the
+ * All three hosts show these: the CLI auth command and launcher, and the settings body the
  * extension and the desktop share. One outcome of one operation on one
  * account gets one sentence.
  */
