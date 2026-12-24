@@ -133,18 +133,17 @@ const noLongerOpen = (runId: RunId) =>
   );
 
 /** The controls of the loop that runs `runId` here, while one is attached. */
-const controlsOf = (runId: RunId, runs: RunRegistry['Service']) =>
-  Effect.suspend(() => runs.get(runId)?.controls ?? Effect.undefined);
+const controlsOf = (runId: RunId) =>
+  RunRegistry.use((runs) => runs.get(runId)?.controls ?? Effect.undefined);
 
 /** Ask the loop that runs `runId` here, and answer whether one was attached:
  *  a loop that has left is never asked. */
 const askLoop = (
   runId: RunId,
-  runs: RunRegistry['Service'],
   ask: (controls: RunControls) => Effect.Effect<void>,
 ) =>
   Effect.tx(
-    Effect.flatMap(controlsOf(runId, runs), (controls) =>
+    Effect.flatMap(controlsOf(runId), (controls) =>
       controls === undefined
         ? Effect.succeed(false)
         : Effect.as(ask(controls), true),
@@ -155,9 +154,8 @@ const askLoop = (
  *  run nobody runs here is resumed first, to wait where its rows left it. */
 const retry = Effect.fn('SessionRequests.retry')(function* (
   runId: RunId,
-  runs: RunRegistry['Service'],
 ): Effect.fn.Return<Outcome, RequestError, RunRegistry | SessionViewAccess> {
-  const ask = askLoop(runId, runs, ({ retry }) => retry);
+  const ask = askLoop(runId, ({ retry }) => retry);
   if (yield* ask) return done;
   const resumed = yield* resumeRun(runId, {}).pipe(
     Effect.mapError(
@@ -192,12 +190,15 @@ const rename = (
  */
 const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
-  runs: RunRegistry['Service'],
-): Effect.fn.Return<Outcome, RequestError, Approvals | SessionViewAccess> {
+): Effect.fn.Return<
+  Outcome,
+  RequestError,
+  Approvals | RunRegistry | SessionViewAccess
+> {
   const { runId, requestId, decision, grant } = req;
   const approvals = yield* Approvals;
   const waiting = yield* approvals.waiting(runId, requestId);
-  if (waiting === undefined) return yield* notWaiting(runId, runs);
+  if (waiting === undefined) return yield* notWaiting(runId);
   const reason = answerMismatch(waiting.request, decision, grant);
   if (reason) return yield* new Rejected({ reason });
   const answer = approvals.answer(runId, requestId, decision);
@@ -210,7 +211,7 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
           { field: 'bypass', runId, bypass: grant, enabled: true },
           requestId,
         ).pipe(Effect.andThen(answer), Effect.uninterruptible);
-  if (!(yield* answered)) return yield* notWaiting(runId, runs);
+  if (!(yield* answered)) return yield* notWaiting(runId);
   return done;
 });
 
@@ -227,22 +228,21 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
 const control = Effect.fn('SessionRequests.control')(function* (
   req: Extract<RuntimeCommand, { kind: `run.${'compact' | 'model'}` }>,
   accepted: RunView,
-  runs: RunRegistry['Service'],
 ): Effect.fn.Return<
   Outcome,
   RequestError,
-  AppState | SessionLog | SessionViewAccess | ToolRegistry
+  AppState | RunRegistry | SessionLog | SessionViewAccess | ToolRegistry
 > {
   const { runId } = req;
   const noun = runNoun(accepted);
   const unavailable = (reason: string) => new Unavailable({ reason });
   const failed = Effect.mapError((error: Error) => unavailable(error.message));
   if (req.kind === 'run.compact')
-    return (yield* askLoop(runId, runs, ({ compact }) => compact))
+    return (yield* askLoop(runId, ({ compact }) => compact))
       ? done
       : yield* unavailable(`This ${noun} has no conversation to compact.`);
   const { model } = req;
-  const refused = yield* controlsOf(runId, runs).pipe(
+  const refused = yield* controlsOf(runId).pipe(
     Effect.flatMap(
       (controls) =>
         controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
@@ -252,7 +252,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
   if (refused !== undefined) return yield* unavailable(refused);
   // The loop can have left while its settings were read. It takes the switch
   // only while it is attached, so its run's end commits one it never reaches.
-  if (yield* askLoop(runId, runs, ({ switchModel }) => switchModel(model)))
+  if (yield* askLoop(runId, ({ switchModel }) => switchModel(model)))
     return done;
   // No loop owns the run until the switch commits. Its next resume reads
   // the new configuration and applies the switch to its conversation.
@@ -288,7 +288,7 @@ const control = Effect.fn('SessionRequests.control')(function* (
       .transact((append) => runStateAppend(append)([row]))
       .pipe(Effect.uninterruptible);
   });
-  return yield* runs.withInactiveRun(runId, switched).pipe(
+  return yield* (yield* RunRegistry).withInactiveRun(runId, switched).pipe(
     Effect.mapError((error) =>
       error instanceof Unavailable
         ? error
@@ -459,9 +459,9 @@ const request = Effect.fn('SessionRequests.request')(function* (
       return done;
     case 'run.compact':
     case 'run.model':
-      return yield* control(req, run, runs);
+      return yield* control(req, run);
     case 'run.retry':
-      return yield* retry(runId, runs);
+      return yield* retry(runId);
     case 'run.rename':
       return yield* rename(req);
     case 'run.fork':
@@ -469,7 +469,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
         Effect.mapError(requestErrorOf('The conversation could not be forked')),
       );
     case 'request.decide':
-      return yield* decideSurfaceRequest(req, runs);
+      return yield* decideSurfaceRequest(req);
     case 'request.preview':
       return yield* Approvals.use((approvals) =>
         Effect.map(
@@ -511,15 +511,17 @@ export class SessionRequests extends Context.Service<
 /** A decision for a request that does not wait here: answered already,
  *  never asked, or of a run not running here, which has nothing to
  *  answer. */
-const notWaiting = (runId: RunId, runs: RunRegistry['Service']) =>
-  runs.get(runId) === undefined
-    ? Effect.flatMap(nounOf(runId), (noun) =>
-        Effect.fail(
-          new Unavailable({
-            reason: `The ${noun} is not running, so no request of it waits for an answer; a call that was waiting asks again if it runs again.`,
-          }),
+const notWaiting = (runId: RunId) =>
+  RunRegistry.use((runs) =>
+    runs.get(runId) === undefined
+      ? Effect.flatMap(nounOf(runId), (noun) =>
+          Effect.fail(
+            new Unavailable({
+              reason: `The ${noun} is not running, so no request of it waits for an answer; a call that was waiting asks again if it runs again.`,
+            }),
+          ),
+        )
+      : Effect.fail(
+          new Unavailable({ reason: 'No pending request under that id.' }),
         ),
-      )
-    : Effect.fail(
-        new Unavailable({ reason: 'No pending request under that id.' }),
-      );
+  );
