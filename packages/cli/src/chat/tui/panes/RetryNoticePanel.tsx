@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
-import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
+import { ToneLine } from '@cli/tui/ui/ToneLine';
 import { type RunView } from '@texra-ai/worldline/schemas';
 import { retryNotice } from '@ui/copy/modelRetry';
 
@@ -31,9 +31,7 @@ export function RetryNoticePanel({
   if (notice === undefined) return null;
   return (
     <Box flexDirection="column" paddingX={1}>
-      <Text color={TONE_PAINT[notice.tone].color} wrap="truncate-end">
-        {notice.text}
-      </Text>
+      <ToneLine tone={notice.tone} text={notice.text} wrap="truncate-end" />
       {isFailed(run) && maxRows > 1 ? (
         <Text dimColor wrap="truncate-end">
           /retry to try again
