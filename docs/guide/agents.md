@@ -88,6 +88,12 @@ They look like `\criticize{comment}{severity}{confidence}`. Severity runs from 0
 
 :::
 
+## Scratch files
+
+Each agent has a folder of its own for scripts, intermediate results and test builds, so they do not end up in your project. **Open task folder** in the task's menu shows them, under `scratch`. Under **Ask**, TeXRA still asks before each command, but not before an edit there.
+
+The folder is deleted with the task. To keep a file from it, ask the assistant to move it into the project.
+
 ## Spending limits
 
 Say it in your message: "spend at most $2 on each agent". The cap covers everything that agent starts, and can be passed by one reply.

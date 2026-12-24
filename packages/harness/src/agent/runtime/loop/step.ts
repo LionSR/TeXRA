@@ -36,9 +36,10 @@ import {
   Context,
   Effect,
   Equivalence,
-  type FileSystem,
+  FileSystem,
   Order,
   Record,
+  Result,
   Schema,
   ScopedRef,
   Struct,
@@ -62,6 +63,7 @@ import type { ITool } from '@tools/core/ToolTypes';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import { scratchDirUnder } from '@common/storage/storageLayout';
 import type { Plugin } from '@tools/plugins';
 import { withLogChannel } from '@logger/effectLog';
 import type { PluginContext } from '@platform/processRuntime';
@@ -80,6 +82,7 @@ import {
   SCRIPT_TOOL_NAME,
   ToolsOfferedPayloadSchema,
 } from '@shared/schemas';
+import { SessionLog } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import {
@@ -89,6 +92,7 @@ import {
 import type { SessionTools, ToolStep } from '@tools/sessionTools';
 import { switchedOff, ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
+import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import { resolveStepTools, type StepTool } from '../agentToolResolution';
 import { approvalPromptsUnavailable, hostCapabilitiesOf } from '../requests';
@@ -158,6 +162,10 @@ export interface OpenStep {
    *  shows their indexes, or null for a step with no memory: memory is off,
    *  or the step has no tool to read a note with. */
   readonly memory: string | null;
+  /** The run's scratch directory, or null for a step that names none: it
+   *  renders no prompt, offers no tool that makes a file, its session is
+   *  kept in memory, or the directory could not be made. */
+  readonly scratch: string | null;
   /** The plugins whose sections its system text renders, by id. */
   readonly contributing: readonly Plugin[];
 }
@@ -472,6 +480,17 @@ const openStep = Effect.fn('Step.open')(function* (
       Settings.get(roots.config, MEMORY_ENABLED_SETTING)
         ? yield* memorySection(memoryFolders(roots))
         : null;
+    // Made here, so the directory the system text names is there for every
+    // tool, a command's `cd` included. One that cannot be made is not named.
+    const scratchDir = scratchDirUnder(roots.storage, run.runId);
+    const scratch =
+      run.script === null &&
+      (registry.has('bash') || registry.has('write_file')) &&
+      (yield* SessionLog).persistent
+        ? yield* (yield* FileSystem.FileSystem)
+            .makeDirectory(scratchDir, { recursive: true })
+            .pipe(Effect.as(scratchDir), Effect.result)
+        : Result.succeed(null);
     return {
       tools: {
         registry,
@@ -485,6 +504,11 @@ const openStep = Effect.fn('Step.open')(function* (
         ...pinned.warnings,
         ...own.refused,
         ...resolved.warnings,
+        ...(Result.isFailure(scratch)
+          ? [
+              `This run has no scratch directory: ${toErrorMessage(scratch.failure)}`,
+            ]
+          : []),
         ...catalog.issues.map(
           ({ severity, message, path }) =>
             `Skill import ${severity}: ${message}${path ? ` (${path})` : ''}`,
@@ -495,6 +519,7 @@ const openStep = Effect.fn('Step.open')(function* (
       script: scripts || programs ? script : undefined,
       listed,
       memory,
+      scratch: Result.getOrNull(scratch),
       notOffered: [...notOffered],
       holding,
       contributing: contributing.toSorted(
@@ -609,6 +634,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
     step.contributing,
     step.listed,
     step.memory,
+    step.scratch,
     {
       offered,
       config: roots.config,

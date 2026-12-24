@@ -139,7 +139,7 @@ export const sessionOwnersLayer = (
       // The session's one publisher, and the store: its doors past the log.
       const events = yield* SessionEvents;
       const { log, present, removeRun, collectPending } =
-        yield* makeSessionStore(roots.storage);
+        yield* makeSessionStore(roots.storage, open.persistent === true);
       const view = yield* SessionViewAccess;
       // The publisher closes after the runs' fibers published their last
       // rows.

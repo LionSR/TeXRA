@@ -18,6 +18,8 @@ By default, the assistant runs shell commands and edits files without asking (**
 - **For every project:** add `"texra.approvalPolicy": "ask"` to your user file. A choice made for one project wins.
 - **For one terminal chat:** start it with `texra chat --approval-policy ask`, or type `/approval ask`.
 
+Under **Ask**, agents still edit their own [scratch files](./agents.md#scratch-files) without asking.
+
 When you allow all further requests from an approval card, that lasts for that task only. Trusting a plugin's native code always needs your answer.
 
 `texra run` never asks: it approves every command and edit, whatever your policy. Run it only where that is acceptable.
