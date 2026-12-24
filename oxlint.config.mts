@@ -379,6 +379,9 @@ export default defineConfig({
   },
   rules: {
     'promise/valid-params': 'off',
+    // It misses every use inside an Effect generator bound with
+    // `{ self: this }`, so it reports members that are read there.
+    'no-unused-private-class-members': 'off',
     'unicorn/no-useless-spread': 'off',
   },
   overrides: [

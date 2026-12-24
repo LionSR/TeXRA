@@ -9,14 +9,14 @@
     "start:workerd": "node _workerd.mjs"
   },
   "dependencies": {
-    "@effect/platform-node": "^4.2.1",
-    "@effect/sql-sqlite-bun": "^4.2.1",
-    "@effect/sql-sqlite-do": "^4.2.1",
-    "@effect/sql-sqlite-node": "^4.2.1",
+    "@effect/platform-node": "^4.2.2",
+    "@effect/sql-sqlite-bun": "^4.2.2",
+    "@effect/sql-sqlite-do": "^4.2.2",
+    "@effect/sql-sqlite-node": "^4.2.2",
     "@texra-ai/worldline": "file:harness.tgz",
     "@texra-ai/llm": "file:llm.tgz",
     "acme-notes": "file:acme-notes.tgz",
-    "effect": "^4.2.1"
+    "effect": "^4.2.2"
   },
   "devDependencies": {
     "@types/node": "^22.19.0"
