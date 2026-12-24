@@ -27,6 +27,7 @@ This runs `01` to `15`; add `--runtimes` to run them again under Bun, and `16` i
 | Let an agent edit its own context          | [`14-context-edit.ts`](./14-context-edit.ts)                           |
 | Keep the stores somewhere else             | [`15-store-drivers.ts`](./15-store-drivers.ts)                         |
 | Run it in a Cloudflare Durable Object      | [`16-durable-object.ts`](./16-durable-object.ts)                       |
+| Keep a project in a container              | [`17-project-machine.ts`](./17-project-machine.ts)                     |
 
 To run `02` to `14` against a real model, set `TEXRA_EXAMPLE_MODEL`, for example to `anthropic/claude-sonnet-5-6`, and that provider's key. This costs money, and the checks on exact replies then fail.
 

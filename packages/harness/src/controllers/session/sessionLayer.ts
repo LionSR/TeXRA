@@ -10,6 +10,7 @@ import {
   Effect,
   Equal,
   Hash,
+  identity,
   Layer,
   Option,
   RcMap,
@@ -37,6 +38,7 @@ import {
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
 import { databaseLayer } from './databaseLayer';
 import { recordProjectStore } from './projectDatabase';
+import { projectMachineLayer } from './projectMachine';
 import {
   type SessionHandleInit,
   sessionOwnersLayer,
@@ -157,6 +159,12 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
     lookup: (key: SessionKey) =>
       Layer.build(
         sessionOwnersLayer(key.open).pipe(
+          // The session's runs alone: its store stays on this machine.
+          key.open.machine === undefined
+            ? identity
+            : Layer.provide(
+                projectMachineLayer(key.open.machine, key.open.roots),
+              ),
           Layer.provide(sessionGraphLayer(sessionDatabase(key))),
           Layer.provide(Layer.succeed(PeerSessions)(others(key))),
           Layer.fresh,

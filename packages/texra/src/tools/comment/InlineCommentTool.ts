@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Effect, type FileSystem, Schema } from 'effect';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 
 // Internal imports
@@ -212,7 +212,11 @@ const listThreads = Effect.fn('InlineCommentTool.list')(function* (
 
 function inlineComment(
   input: InlineCommentInput,
-): Effect.Effect<ToolResult, ToolError, ToolContext | EditorHost> {
+): Effect.Effect<
+  ToolResult,
+  ToolError,
+  ToolContext | EditorHost | FileSystem.FileSystem
+> {
   switch (input.command) {
     case 'add':
       return addThread(input);

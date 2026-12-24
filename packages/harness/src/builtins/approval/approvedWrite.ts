@@ -10,7 +10,7 @@ import { Effect, FileSystem, type PlatformError } from 'effect';
 import { asToolError, ToolError } from '@shared/schemas';
 import type { ToolPathResolution } from '@tools/pathResolution';
 import { mergeEditOnto } from '@builtins/unifiedDiff';
-import { canonicalizePath } from '@utils/files/canonicalPath';
+import { canonicalPathIn } from '@utils/files/canonicalPath';
 import { withFileWriteLane } from '@utils/files/fileWriteLane';
 import { entryExists } from '@utils/files/fsEntryExists';
 import { readEditorText, writeEditorText } from '@utils/files/fsDurability';
@@ -58,10 +58,9 @@ export const writeApprovedContent = Effect.fn('writeApprovedContent')(
   > {
     const fs = yield* FileSystem.FileSystem;
     return yield* Effect.gen(function* () {
-      const now = yield* Effect.try({
-        try: () => canonicalizePath(absolute),
-        catch: asToolError,
-      });
+      const now = yield* canonicalPathIn(fs, absolute).pipe(
+        Effect.mapError(asToolError),
+      );
       if (now !== real) return yield* new ApprovedEditConflictError(display);
       const exists = yield* entryExists(fs, absolute);
       // The proposal read the file as an editor does too, so a file nobody

@@ -2,13 +2,13 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import { Effect, type FileSystem, type PlatformError } from 'effect';
+import { Effect, FileSystem, type PlatformError } from 'effect';
 
 // Local imports
 import { asToolError, ToolError } from '@shared/schemas';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { pathToLocationIn } from '@common/storage/fileLocation';
-import { canonicalizePath } from '@utils/files/canonicalPath';
+import { canonicalPathIn } from '@utils/files/canonicalPath';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { listedEntryGone, meansAbsent } from '@utils/files/fsEntryExists';
 import {
@@ -79,7 +79,7 @@ function inRoot(
 export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
   call: ToolPathCall,
   targetPath?: string,
-): Effect.fn.Return<ToolPathResolution, ToolError> {
+): Effect.fn.Return<ToolPathResolution, ToolError, FileSystem.FileSystem> {
   // A path a model typed: the space around it is not part of the name.
   const trimmed = targetPath?.trim();
   return yield* resolveExactPath(
@@ -89,44 +89,41 @@ export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
 });
 
 /** Resolve `input` as it is spelled; `''` is the root itself. */
-const resolveExactPath = (
+const resolveExactPath = Effect.fnUntraced(function* (
   call: ToolPathCall,
   input: string,
-): Effect.Effect<ToolPathResolution, ToolError> =>
-  Effect.try({
-    try: (): ToolPathResolution => {
-      const root = call.cwd;
-      // An outside path displays as the full absolute path, so it never
-      // reads as a workspace one, even when basenames collide. Already
-      // forward-slashed; `toPosixPath` would drop the leading `/`.
-      const outside = (absolute: string, real: string): ToolPathResolution => ({
-        absolute,
-        real,
-        named: absolute,
-        display: normalizeFilePath(absolute),
-      });
-      // With no root an absolute path is an outside one and a relative one
-      // throws.
-      const resolved = pathToLocationIn(root, input);
-      const physical = canonicalizePath(resolved.absolutePath);
-      if (!root || resolved.kind === 'external')
-        return outside(resolved.absolutePath, physical);
-      // A symlink inside the root (`ln -s .. up`) makes `up/x` name a file
-      // outside it: such a path is an outside one at its real location.
-      if (
-        resolved.absolutePath !== root &&
-        !isPathWithin(canonicalizePath(root), physical)
-      )
-        return outside(physical, physical);
-      return inRoot(
-        call,
-        resolved.absolutePath,
-        physical,
-        resolved.relativePath,
-      );
-    },
+): Effect.fn.Return<ToolPathResolution, ToolError, FileSystem.FileSystem> {
+  const fs = yield* FileSystem.FileSystem;
+  const realOf = (target: string) =>
+    Effect.mapError(canonicalPathIn(fs, target), asToolError);
+  const root = call.cwd;
+  // An outside path displays as the full absolute path, so it never
+  // reads as a workspace one, even when basenames collide. Already
+  // forward-slashed; `toPosixPath` would drop the leading `/`.
+  const outside = (absolute: string, real: string): ToolPathResolution => ({
+    absolute,
+    real,
+    named: absolute,
+    display: normalizeFilePath(absolute),
+  });
+  // With no root an absolute path is an outside one and a relative one
+  // throws.
+  const resolved = yield* Effect.try({
+    try: () => pathToLocationIn(root, input),
     catch: asToolError,
   });
+  const physical = yield* realOf(resolved.absolutePath);
+  if (!root || resolved.kind === 'external')
+    return outside(resolved.absolutePath, physical);
+  // A symlink inside the root (`ln -s .. up`) makes `up/x` name a file
+  // outside it: such a path is an outside one at its real location.
+  if (
+    resolved.absolutePath !== root &&
+    !isPathWithin(yield* realOf(root), physical)
+  )
+    return outside(physical, physical);
+  return inRoot(call, resolved.absolutePath, physical, resolved.relativePath);
+});
 
 /**
  * Resolve the absolute entries of one walk. Check each entry's physical
@@ -151,10 +148,10 @@ export function listedToolPaths(call: ToolPathCall, fs: FileSystem.FileSystem) {
         Effect.catchIf(listedEntryGone, () => Effect.undefined),
         Effect.mapError(asToolError),
       );
-      physicalRoot ??= yield* Effect.try({
-        try: () => canonicalizePath(root),
-        catch: asToolError,
-      });
+      physicalRoot ??= yield* Effect.mapError(
+        canonicalPathIn(fs, root),
+        asToolError,
+      );
       if (physical === path.join(physicalRoot, relative))
         return inRoot(call, absolute, physical, relative);
     }

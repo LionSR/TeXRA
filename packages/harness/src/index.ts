@@ -66,6 +66,7 @@ export {
 } from './shared/session/storeDriver.js';
 export type { Composition } from './effect/sessions.js';
 export type { OpenOptions } from '@controllers/session/sessionOwners';
+export type { ProjectMachine } from '@controllers/session/projectMachine';
 // Where a composition's skills come from.
 export type { HostSkillOptions } from '@skills/skillSources';
 export type { WorkspaceRoots } from '@platform/workspaceRoots';

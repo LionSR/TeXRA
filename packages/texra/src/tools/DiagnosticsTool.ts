@@ -1,7 +1,7 @@
 // Node imports
 
 // Third-party imports
-import { Effect, Schema } from 'effect';
+import { Effect, type FileSystem, Schema } from 'effect';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   CriticismConfidenceSchema,
@@ -79,7 +79,7 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
   call: ToolPathCall,
   linter: EditorCapabilities['readDiagnostics'],
   input: Extract<DiagnosticsInput, { command: 'list' | 'count' }>,
-): Effect.fn.Return<ToolResult, ToolError> {
+): Effect.fn.Return<ToolResult, ToolError, FileSystem.FileSystem> {
   const { command, path } = input;
   const { absolute: diagnosticsPath, display } = yield* resolveToolPath(
     call,
@@ -109,7 +109,7 @@ const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
   call: ToolPathCall,
   addCriticismSink: EditorCapabilities['addCriticism'],
   input: Extract<DiagnosticsInput, { command: 'add' }>,
-): Effect.fn.Return<ToolResult, ToolError> {
+): Effect.fn.Return<ToolResult, ToolError, FileSystem.FileSystem> {
   const { path, line, message, severity, confidence } = input;
   if (!addCriticismSink) {
     return yield* new ToolError(
