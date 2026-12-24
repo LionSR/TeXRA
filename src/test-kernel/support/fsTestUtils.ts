@@ -22,10 +22,10 @@ import { nodeSpawnerLayer } from './childProcessTestLayer';
 
 /**
  * The `FileSystem`, `Path`, `ChildProcessSpawner`, `StoreDriver` and
- * `AppNamespace` services
- * `processLayer` provides once per process, for a suite that runs a
- * real-filesystem or child-process program on `it.effect`'s own runtime
- * rather than the installed one. The spawner is the harness's lazy one.
+ * `AppNamespace` services `processLayer` provides once per process, for a
+ * suite that runs a real-filesystem or child-process program on `it.effect`'s
+ * own runtime rather than the installed one. The spawner is the harness's
+ * lazy one.
  */
 export const nodePlatformLayer = Layer.mergeAll(
   NodeFileSystem.layer,

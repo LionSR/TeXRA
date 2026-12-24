@@ -26,12 +26,11 @@ export const withFileWriteLane =
   <A, E, R>(
     self: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, E, R | FileSystem.FileSystem> =>
-    Effect.flatMap(
-      Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const key = yield* canonicalPathIn(fs, file).pipe(
         // Only the lane's key: whatever this fails on, the write reports.
-        Effect.orElseSucceed(canonicalPathIn(fs, file), () =>
-          nodePath.resolve(file),
-        ),
-      ),
-      (key) => self.pipe(withPerKeyLane(fileWriteLanes, key)),
-    );
+        Effect.orElseSucceed(() => nodePath.resolve(file)),
+      );
+      return yield* self.pipe(withPerKeyLane(fileWriteLanes, key));
+    });

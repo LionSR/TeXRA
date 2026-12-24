@@ -16,11 +16,10 @@ export const SCRIPT_TOOLS = [ScriptTool, SelfTool] as const;
  * `self()`, the function a script runs this agent again with, and
  * `context`, which reads and edits the run's own model view. An agent gets
  * `script` and `context` if its configuration names them, or as every run
- * that takes injected tools does (not a script's run or a text-only
- * run). A step that offers `script`
- * sends it and the run's own tools alone, so `context` is called from a
- * script there and directly elsewhere; its session layer is the code
- * sandbox the scripts run in, on `thread`.
+ * that takes injected tools does (not a script's run or a text-only run). A
+ * step that offers `script` sends it and the run's own tools alone, so
+ * `context` is called from a script there and directly elsewhere. The
+ * plugin's session layer is the code sandbox the scripts run in, on `thread`.
  */
 export const codemodeOn = (thread: Layer.Layer<ScriptThread>): Plugin =>
   definePlugin({

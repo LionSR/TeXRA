@@ -1,11 +1,10 @@
 /**
- * Stores kept as SQLite files: {@link fileStore} makes the
- * {@link StoreDriver} of a runtime from its SQLite client, and this module
- * owns everything true of the file: the settings a connection applies, the
- * lock a project's store is held under and the question whether one is held
- * ({@link probeFile}), the pages given back after a deletion, and the damaged
- * file an open moves aside (`.corrupt-<stamp>`), kept until a storage prune
- * deletes it.
+ * Stores kept as SQLite files: {@link fileStore} makes the {@link StoreDriver}
+ * of a runtime from its SQLite client, and this module owns everything true of
+ * the file: the settings a connection applies, the lock a project's store is
+ * held under and the question whether one is held ({@link probeFile}), the
+ * pages given back after a deletion, and the damaged file an open moves aside
+ * (`.corrupt-<stamp>`), kept until a storage prune deletes it.
  */
 import { basename, dirname, join } from 'node:path';
 import {
@@ -229,11 +228,15 @@ const READER_WAIT = Schedule.spaced('50 millis').pipe(
  */
 const openFile = Effect.fnUntraced(function* <E, R>(
   connect: Effect.Effect<SqlClient, SqlError, R | Scope.Scope>,
-  path: string,
-  filename: string,
-  create: boolean,
   prepare: (client: StoreClient) => Effect.Effect<void, E>,
+  /** `path` as the caller names the store, `filename` as SQLite opens it. */
+  store: {
+    readonly path: string;
+    readonly filename: string;
+    readonly create: boolean;
+  },
 ) {
+  const { path, filename, create } = store;
   const fs = yield* FileSystem.FileSystem;
   const outer = yield* Effect.scope;
   // The first open in a scope of its own, which a failed open closes: the
@@ -304,10 +307,10 @@ export const fileStore = (
         // No store there is this failure, not SQLite's `SQLITE_CANTOPEN`,
         // which also names a file it may not open.
         if (!create) yield* fs.stat(filename);
-        const waitForReader = <A, EOpen, R>(open: Effect.Effect<A, EOpen, R>) =>
+        const waitForReader = <A, E2, R>(step: Effect.Effect<A, E2, R>) =>
           kind === 'project' && create
-            ? Effect.retry(open, { schedule: READER_WAIT, while: isBusy })
-            : open;
+            ? Effect.retry(step, { schedule: READER_WAIT, while: isBusy })
+            : step;
         const { sql, movedAside } = yield* openFile(
           connect({
             filename: create
@@ -319,10 +322,8 @@ export const fileStore = (
             // global store waits while its file is prepared.
             busyTimeout: kind === 'project' ? 0 : '5 seconds',
           }),
-          join(directory, name),
-          filename,
-          create,
           prepare,
+          { path: join(directory, name), filename, create },
         ).pipe(waitForReader);
         if (kind === 'project')
           // Taken once and kept for the connection's life: in exclusive mode

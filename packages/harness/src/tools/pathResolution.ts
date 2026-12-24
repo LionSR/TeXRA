@@ -97,9 +97,9 @@ const resolveExactPath = Effect.fnUntraced(function* (
   const realOf = (target: string) =>
     Effect.mapError(canonicalPathIn(fs, target), asToolError);
   const root = call.cwd;
-  // An outside path displays as the full absolute path, so it never
-  // reads as a workspace one, even when basenames collide. Already
-  // forward-slashed; `toPosixPath` would drop the leading `/`.
+  // An outside path displays as the full absolute path, so it never reads as
+  // a workspace one, even when basenames collide. Already forward-slashed;
+  // `toPosixPath` would drop the leading `/`.
   const outside = (absolute: string, real: string): ToolPathResolution => ({
     absolute,
     real,

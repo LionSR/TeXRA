@@ -7,12 +7,12 @@
  * history alone.
  *
  * The physical stamp identifies incompatible DDL. Row kinds carry their own
- * versions (`rowVersions.ts`), and `rowCodec.ts` skips a row at a version it does
- * not read. An unstamped store gets the schema. A store stamped with another
- * schema fails the open unchanged: an earlier one has no step to this one
- * (there is no migration), a later one is a newer build's.
- * The activation index selects two row kinds by name. Only the codec
- * interprets their versions and payloads.
+ * versions (`rowVersions.ts`), and `rowCodec.ts` skips a row at a version it
+ * does not read. An unstamped store gets the schema. A store stamped with
+ * another schema fails the open unchanged: an earlier one has no step to this
+ * one (there is no migration), a later one is a newer build's. The activation
+ * index selects two row kinds by name. Only the codec interprets their
+ * versions and payloads.
  */
 import { Effect } from 'effect';
 import {
