@@ -480,7 +480,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
             if (yield* pathExists(fs, checkout))
               yield* checkoutDetached(checkout, commit);
             else yield* fs.rename(staging, checkout);
-            yield* updateInstalled(name, (found) => ({
+            yield* updateInstalled(plugin, (found) => ({
               ...found,
               path: at(checkout),
               origin: { ...origin, commit },
