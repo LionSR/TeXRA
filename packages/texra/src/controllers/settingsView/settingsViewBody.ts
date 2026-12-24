@@ -33,6 +33,7 @@ import {
 import {
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
+  type SettingRow,
 } from '@texra-ai/worldline/schemas';
 import { appSignalStream } from '@texra-ai/worldline/host';
 import {
@@ -66,7 +67,6 @@ import {
   applyStateSettingUpdate,
   setSkillEnabled,
   type SettingWriteFailed,
-  type WritableRow,
 } from '@texra/controllers/settingsView/stateSettingWrite';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
@@ -240,7 +240,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
 
     // Every outcome is sent back, so a rejected edit shows the stored value.
     const reportWrite = <R>(
-      entry: WritableRow,
+      entry: SettingRow,
       write: Effect.Effect<void, SettingWriteFailed, R>,
     ) =>
       write.pipe(

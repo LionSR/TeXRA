@@ -87,14 +87,9 @@ interface SettingSurfaces {
   readonly model?: ModelsTabSurface;
 }
 
-/** Where and how TeXRA shows a row: the UIs that render it, and what a
- *  write entails. */
+/** Where and how TeXRA shows a row. */
 interface Placement {
   readonly surfaces: SettingSurfaces;
-  /** Writing the row changes which models are available or how they route,
-   *  so the settings write handlers have hosts recompute their cached model
-   *  options. */
-  readonly invalidatesModelOptions?: true;
   /** The CLI's `/config` edits the row in its skills form. */
   readonly skillsForm?: true;
 }
@@ -127,12 +122,8 @@ const ENDPOINT_PLACEMENTS = Object.fromEntries(
 ) as Record<(typeof PROVIDER_ENDPOINT_SETTINGS)[number]['key'], Placement>;
 
 /** A provider toggle on the profile page, in `/config` and in the Models tab. */
-function providerToggle(
-  model: ModelsTabSurface,
-  invalidatesModelOptions?: true,
-): Placement {
+function providerToggle(model: ModelsTabSurface): Placement {
   return Object.freeze({
-    ...(invalidatesModelOptions && { invalidatesModelOptions }),
     surfaces: Object.freeze({
       settingsView: 'models',
       cliConfig: 'model',
@@ -197,10 +188,10 @@ export const HARNESS_ROW_SURFACES: Readonly<
   [HELPER_MODEL_SETTING.key]: Object.freeze({
     surfaces: Object.freeze({ settingsView: 'models' }),
   }),
-  [PLAN_SETTINGS['kimi-code-subscription'].key]: providerToggle(
-    { provider: 'kimiCode', label: 'Use Kimi Code' },
-    true,
-  ),
+  [PLAN_SETTINGS['kimi-code-subscription'].key]: providerToggle({
+    provider: 'kimiCode',
+    label: 'Use Kimi Code',
+  }),
   [MOONSHOT_REGION_SETTING.key]: providerToggle({
     provider: MOONSHOT_REGION_SETTING.provider,
     link: {
@@ -219,14 +210,11 @@ export const HARNESS_ROW_SURFACES: Readonly<
     provider: GLM_REGION_SETTING.provider,
     link: { url: KEY_PAGES.glm.china, label: 'BigModel console' },
   }),
-  [PLAN_SETTINGS['glm-coding-plan-subscription'].key]: providerToggle(
-    {
-      provider: 'glm',
-      label: 'Use GLM Coding Plan',
-      link: { url: 'https://z.ai/subscribe', label: 'Subscribe' },
-    },
-    true,
-  ),
+  [PLAN_SETTINGS['glm-coding-plan-subscription'].key]: providerToggle({
+    provider: 'glm',
+    label: 'Use GLM Coding Plan',
+    link: { url: 'https://z.ai/subscribe', label: 'Subscribe' },
+  }),
 
   // --- Skills and tool paths ---------------------------------------------------
   [DISABLED_SKILLS_SETTING.key]: SKILLS_FORM,

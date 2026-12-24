@@ -1,9 +1,9 @@
 // The one write path every settings surface goes through: the extension and
 // desktop settings views and the CLI `/config` panel.
 //
-// The write announces a row that re-routes models to the rest of the
-// process, as `Settings` announces every write (`settingChanged`); a host
-// owns only its own feedback. `applyStateSettingUpdate` owns the subtle
+// `Settings` announces every write (`settingChanged`), and a coding plan's
+// switch announces `modelAccessChanged` too; a host owns only its own
+// feedback. `applyStateSettingUpdate` owns the subtle
 // boundary rules once:
 //   - null explicitly resets a setting; every other value is decoded by
 //     its row's schema, and the type has no absent value, which a row's
@@ -17,7 +17,6 @@
 // `/config` panel lists.
 
 import {
-  emitAppSignal,
   Settings,
   type AppSignals,
   type Secrets,
@@ -35,17 +34,12 @@ import { providerDisplayName } from '@texra-ai/llm';
 import { Effect, Schema } from 'effect';
 
 import { setCodingPlanPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
+import { writePlanPreference } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import { ACCOUNT_OUTCOME } from '@ui/copy/accountAuth';
 
-import type { TexraSettingRow } from '@texra/shared/settings/settingSurfaces';
 import { isProjectSetting } from '@texra/shared/settingsView/settingRows';
 import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
-
-/** A row the write path accepts: any catalog row, with TeXRA's write
- *  effect when it has one. */
-export type WritableRow = SettingRow &
-  Pick<TexraSettingRow, 'invalidatesModelOptions'>;
 
 /**
  * A setting write that did not land. `message` is the one sentence every
@@ -70,17 +64,14 @@ const writeAlert = (sentence: string) => (cause: unknown) =>
   });
 
 /**
- * Host-neutral write path for a catalog-backed setting: guard, persist, and
- * announce `modelAccessChanged` for a row whose change re-routes models. The
- * extension and desktop `updateStateSetting` procedure and the
- * CLI `/config` panel call it, and each caller adds its UI feedback and its
+ * Host-neutral write path for a catalog-backed setting: guard, then persist.
+ * The extension and desktop `updateStateSetting` procedure and the CLI
+ * `/config` panel call it, and each caller adds its UI feedback and its
  * repaint.
- * A coding plan's switch goes through `setCodingPlanPreference`, the one
- * writer of that preference.
  */
 export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
   function* (
-    entry: WritableRow,
+    entry: SettingRow,
     value: StateSettingValue,
     roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
   ): Effect.fn.Return<void, SettingWriteFailed, AppSignals | Secrets> {
@@ -99,36 +90,31 @@ export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
     const plan = CODING_PLAN_SUBSCRIPTIONS.find(
       ({ preference }) => preference.key === entry.key,
     );
-    if (plan !== undefined && typeof decoded === 'boolean') {
-      const outcome = yield* setCodingPlanPreference(
-        roots.config,
-        plan,
-        decoded,
+    if (plan === undefined)
+      return yield* (
+        decoded === null
+          ? Settings.reset(roots.config, entry)
+          : Settings.set(roots.config, entry, decoded)
       ).pipe(Effect.mapError(failed));
-      if (outcome === 'needs-key')
-        return yield* new SettingWriteFailed({
-          message: ACCOUNT_OUTCOME.planNeedsKey(
-            entry.title,
-            providerDisplayName(plan.apiProvider),
-          ),
-          shownAs: 'notice',
-        });
-      return;
-    }
-    yield* (
-      decoded === null
-        ? Settings.reset(roots.config, entry)
-        : Settings.set(roots.config, entry, decoded)
-    ).pipe(
-      Effect.andThen(
-        entry.invalidatesModelOptions
-          ? emitAppSignal('modelAccessChanged', undefined)
-          : Effect.void,
-      ),
-      // A settings view closed during the write still announces what it wrote.
-      Effect.uninterruptible,
-      Effect.mapError(failed),
-    );
+    if (typeof decoded !== 'boolean')
+      return yield* writePlanPreference(
+        roots.config,
+        plan.usageRoute,
+        null,
+      ).pipe(Effect.mapError(failed));
+    const outcome = yield* setCodingPlanPreference(
+      roots.config,
+      plan,
+      decoded,
+    ).pipe(Effect.mapError(failed));
+    if (outcome === 'needs-key')
+      return yield* new SettingWriteFailed({
+        message: ACCOUNT_OUTCOME.planNeedsKey(
+          entry.title,
+          providerDisplayName(plan.apiProvider),
+        ),
+        shownAs: 'notice',
+      });
   },
 );
 

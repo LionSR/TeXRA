@@ -11,6 +11,7 @@
  */
 import { Deferred, Effect, Schema } from 'effect';
 
+import type { PlanRoute } from '@texra-ai/llm';
 import {
   LoopbackTransportUnavailableError,
   SubscriptionAccounts,
@@ -172,15 +173,19 @@ export const subscriptionCoordinator = (
     (accounts) => accounts[SUBSCRIPTION_ROUTES[id]],
   );
 
-/** Write whether `id`'s models use its plan and say model access changed, so
- *  every launcher and status bar that shows a route reads it again, even when
- *  the settings view that asked closes during the write. */
-export const setPreferSubscription = (
-  id: SubscriptionProviderId,
+/** Write whether `plan` pays for its provider's models, or its default for
+ *  `null`, and say model access changed, so every launcher and status bar
+ *  that shows a route reads it again, even when the settings view that asked
+ *  closes during the write. */
+export const writePlanPreference = (
   config: ConfigProvider,
-  enabled: boolean,
+  plan: PlanRoute,
+  enabled: boolean | null,
 ): Effect.Effect<void, ConfigWriteFailed, AppSignals> =>
-  Settings.set(config, PLAN_SETTINGS[SUBSCRIPTION_ROUTES[id]], enabled).pipe(
+  (enabled === null
+    ? Settings.reset(config, PLAN_SETTINGS[plan])
+    : Settings.set(config, PLAN_SETTINGS[plan], enabled)
+  ).pipe(
     Effect.andThen(emitAppSignal('modelAccessChanged', undefined)),
     Effect.uninterruptible,
   );
@@ -242,7 +247,11 @@ export const signInSubscription = Effect.fn('subscriptionProviders.signIn')(
         options.account,
       )
       .pipe(Effect.raceFirst(Deferred.await(notShown)));
-    yield* setPreferSubscription(id, options.config, true).pipe(
+    yield* writePlanPreference(
+      options.config,
+      SUBSCRIPTION_ROUTES[id],
+      true,
+    ).pipe(
       Effect.mapError(
         (cause) =>
           new SubscriptionSignInFailed({
