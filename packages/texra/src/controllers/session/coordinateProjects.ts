@@ -1,5 +1,6 @@
 // Third-party imports
 import {
+  Clock,
   Effect,
   Equal,
   FileSystem,
@@ -35,6 +36,7 @@ import {
   headExcerpt,
   Rejected,
   topRuns,
+  unattendedWork,
   type RunId,
   type RunView,
   type SessionListing,
@@ -56,7 +58,6 @@ import {
   runCodingAgent,
 } from '@texra/tools/agentCli/externalAgents';
 import { entryAgent } from '@texra/agent/entryAgent';
-import { isIdle } from '@texra/controllers/session/openProjectSession';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import type { BotReview } from '@texra/shared/session/botReview';
 import { projectName } from '@texra/shared/session/hostSnapshot';
@@ -362,7 +363,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       const { project } = request;
       const session = find(project);
       if (!session) return yield* notOpen();
-      const safe = () => {
+      const safe = Effect.map(Clock.currentTimeMillis, (now) => {
         if (!stillHere() || find(project) !== session) return false;
         const view = session.view.current().listing;
         if (view.requests.length) return false;
@@ -370,14 +371,14 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         // idle with no outstanding question are safe to close.
         for (const [id, asking] of view.local) {
           const run = runViewOf(view, id);
-          if (asking || !run || !isIdle(run)) return false;
+          if (asking || !run || unattendedWork(run, now) !== null) return false;
         }
         return !Iterable.some(
           HashMap.values(view.runs),
           (run) => run.queuedFollowUps.length > 0,
         );
-      };
-      if (!safe())
+      });
+      if (!(yield* safe))
         return yield* new Rejected({
           reason:
             'Wait for running tasks, queued messages and pending requests before closing this project.',
@@ -393,8 +394,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       yield* host.close(
         project,
         session,
-        Effect.suspend(() =>
-          safe()
+        Effect.flatMap(safe, (still) =>
+          still
             ? Effect.void
             : Effect.fail(
                 new Rejected({

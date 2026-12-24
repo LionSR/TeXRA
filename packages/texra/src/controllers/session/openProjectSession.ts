@@ -6,7 +6,7 @@
  * scope. The window's state carries the answer (`GuiSession.where`), so its
  * banner says when a folder's tasks run here.
  */
-import { Clock, type Context, Effect, Result, type Scope } from 'effect';
+import { type Context, Effect, Result, type Scope } from 'effect';
 
 import {
   type LocalSession,
@@ -26,7 +26,6 @@ import {
   logFailure,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { continuesAt, type RunView } from '@texra-ai/worldline/schemas';
 import { recordFirstCompletedRun } from '@texra/controllers/onboarding/onboardingFunnel';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
 import { attachWindowHost } from '@texra/controllers/server/windowHost';
@@ -170,7 +169,7 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
   if (local !== null)
     yield* Effect.logWarning(local).pipe(withLogChannel(CHANNEL));
   const session = yield* openLocalSession(yield* Sessions, roots);
-  yield* continueWaiting(session);
+  yield* session.continueWaiting;
   const hosts = yield* HostWindows;
   return {
     where: { local },
@@ -180,59 +179,6 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
     writeFile: writeFileIfUnchanged,
   };
 });
-
-/**
- * Whether closing its project would cost `run` nothing: it waits between
- * turns, with no input queued and no time set to continue by itself, both of
- * which only its loop in this process acts on. A stop leaves it resumable.
- */
-export const isIdle = (run: RunView): boolean =>
-  run.standing.kind === 'waiting' &&
-  run.queuedFollowUps.length === 0 &&
-  continuesAt(run) === undefined;
-
-/**
- * Continue each conversation of `session` that is due to go on by itself
- * later (`continuesAt`: a note it wrote for a later time, or a turn to send
- * again when its plan's limit resets) and that no process drives, so its own
- * loop here waits for that time: without this one arranged before a restart
- * would wait until a person continued the conversation. Only a conversation
- * between turns with nothing readable yet and its time still in the future
- * is continued, so opening a project starts no turn: a time already past, a
- * message or an interrupted turn waits for a person. One that cannot
- * continue keeps its note or its failed turn.
- */
-export const continueWaiting = Effect.fn('continueWaiting')(
-  function* (session: LocalSession) {
-    const { listing } = session.view.current();
-    const now = yield* Clock.currentTimeMillis;
-    for (const [runId, run] of listing.runs) {
-      const next = continuesAt(run);
-      if (
-        run.standing.kind === 'waiting' &&
-        !run.standing.held &&
-        next !== undefined &&
-        next > now &&
-        run.queuedFollowUps.every(({ due }) => due !== undefined)
-      ) {
-        // One model's setup must not delay another conversation's reader.
-        yield* session
-          .resume(runId, { interactive: true })
-          .pipe(
-            Effect.catch(
-              logFailure(
-                CHANNEL,
-                `The task ${runId} was not continued to wait until it is due. A person can still continue it.`,
-              ),
-            ),
-            Effect.forkScoped,
-          );
-      }
-    }
-  },
-  Effect.forkScoped(),
-  Effect.asVoid,
-);
 
 /** What a host says at startup when its open of the global store moved a
  *  damaged one aside, or null. */
