@@ -20,12 +20,12 @@ import { texraPlugin } from '@texra/tools/texraPlugin';
  *  Windows gets OpenAI's own installer: it puts a native `codex.exe` under
  *  `%LOCALAPPDATA%\\Programs\\OpenAI\\Codex\\bin`, a directory `commandDirs`
  *  searches, so the lookup finds it in the window that ran the install. */
-const CODEX_INSTALL: InstallCommands = {
+export const CODEX_INSTALL: InstallCommands = Object.freeze({
   brew: 'brew install --cask codex',
   win32:
     'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
   default: 'npm install -g @openai/codex',
-};
+});
 
 export const codex = texraPlugin({
   defaultModel: CODEX_DEFAULT_MODEL,

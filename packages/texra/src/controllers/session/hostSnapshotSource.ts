@@ -254,7 +254,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
             const current = s.agents.find((item) => item.name === name);
             if (current) return [current];
             const agent = codingAgent(name);
-            return agent
+            return agent && !(project.bot && agent.remote)
               ? [
                   {
                     offerId: crypto.randomUUID(),

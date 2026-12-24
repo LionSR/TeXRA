@@ -491,9 +491,13 @@ const threadEvents = (thread: Thread, prompt: string) =>
     }).pipe(Queue.into(queue)),
   );
 
-const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
-  thread: Thread,
-  prompt: string,
+/** Show one turn of a thread and answer its result. `events` is what Codex
+ *  says while it answers: the SDK's, whose agent works on this computer, or a
+ *  Codex Cloud one (codexCloud.ts). */
+export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
+  /** Its `id` is null until Codex names a new thread. */
+  thread: { readonly id: string | null },
+  events: Stream.Stream<ThreadEvent, ToolError>,
   logger: AgentTrace,
 ) {
   const turn = yield* agentCliTurnRecord(logger);
@@ -585,7 +589,7 @@ const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
     }
   });
 
-  return yield* threadEvents(thread, prompt).pipe(
+  return yield* events.pipe(
     Stream.mapEffect(onEvent),
     Stream.filter(Predicate.isNotUndefined),
     Stream.runHead,
@@ -673,7 +677,8 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   return {
     modelRef: run.config.ref,
     launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.choice.note ? ` ${run.choice.note}` : ''}`,
-    turn: (logger: AgentTrace) => runStreamedTurn(thread, input.prompt, logger),
+    turn: (logger: AgentTrace) =>
+      runStreamedTurn(thread, threadEvents(thread, input.prompt), logger),
   };
 });
 
