@@ -78,6 +78,7 @@ import type { WindowHost } from '@texra/controllers/server/windowHost';
 import { texraGuideUrl } from '@ui/copy/guide';
 import { pickLauncherFiles, type OpenFilesDialog } from './launcherFilePicker';
 import { createHostRunActions, type HostRunActions } from './hostRunActions';
+import { forkRun } from './runActionPolicy';
 import {
   openHostSnapshotSource,
   type ProjectOpener,
@@ -725,7 +726,8 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         }
         case 'fork': {
           const { from } = request;
-          const { runId, cursor } = yield* runActions.fork(
+          const { runId, cursor } = yield* forkRun(
+            session,
             request.runId,
             from?.at,
           );
