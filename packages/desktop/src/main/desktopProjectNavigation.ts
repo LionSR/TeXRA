@@ -14,6 +14,7 @@ import {
 import type { ProjectBindings } from './desktopProjectBindings.js';
 import {
   openBotProject,
+  type DesktopProject,
   type DesktopProjectRegistry,
 } from './desktopProjects.js';
 import { botHome } from './slack/profile.js';
@@ -32,16 +33,23 @@ export function createProjectNavigation(options: {
     const project = yield* projects.open(path);
     yield* projects.activate(project.roots.workspace);
   });
+  /** Show a project with `runId` selected in it, or no run. */
+  const showRun = (project: DesktopProject, runId: RunId | null) =>
+    Effect.andThen(
+      projects.activate(project.roots.workspace),
+      Effect.sync(() =>
+        bindings
+          .get(project.key)
+          ?.bridge.surfaceAction({ kind: 'select', runId }),
+      ),
+    );
 
   return {
     open,
     openBot: Effect.gen(function* () {
       const project = yield* openBotProject(projects);
       const { run } = yield* botHome(project.session);
-      yield* projects.activate(project.roots.workspace);
-      bindings
-        .get(project.key)
-        ?.bridge.surfaceAction({ kind: 'select', runId: run?.id ?? null });
+      yield* showRun(project, run?.id ?? null);
     }),
     select: (key: string) =>
       Effect.suspend(() => {
@@ -54,22 +62,7 @@ export function createProjectNavigation(options: {
     reveal(key: string, runId: RunId) {
       const project =
         key === projects.fallback.key ? projects.fallback : projectByKey(key);
-      if (!project) return;
-      host.fork(
-        host.reported(
-          projects
-            .activate(project.roots.workspace)
-            .pipe(
-              Effect.andThen(
-                Effect.sync(() =>
-                  bindings
-                    .get(key)
-                    ?.bridge.surfaceAction({ kind: 'select', runId }),
-                ),
-              ),
-            ),
-        ),
-      );
+      if (project) host.fork(host.reported(showRun(project, runId)));
     },
     /** Only explicit closure releases a project's resources. */
     close: (key: string) =>
