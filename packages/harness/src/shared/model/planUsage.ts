@@ -21,6 +21,13 @@ export const KnownPlanUsageSchema = ReportedPlanUsageSchema.mapFields(
 /** {@link KnownPlanUsageSchema}'s value. */
 export type KnownPlanUsage = typeof KnownPlanUsageSchema.Type;
 
+/** Whether `window` still runs at `now`: a figure learned before its window
+ *  reset says nothing about the window that followed. */
+export const isCurrentWindow = (
+  window: KnownPlanUsage['windows'][number],
+  now: number,
+): boolean => window.resetAt === undefined || window.resetAt > now;
+
 /** What is known of an account's quota: its windows and when they were
  *  learned, whichever source said so. */
 export type PlanReading = Pick<KnownPlanUsage, 'at' | 'windows'>;
