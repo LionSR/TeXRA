@@ -203,10 +203,11 @@ const answers = (host: SessionHost): host is AnsweringHost =>
  * state), and, for a host that answers, `approvalPromptsUnavailable: false`.
  */
 function overlay(host: SessionHost): HostInteractions {
+  const unavailable = answers(host) ? false : host.approvalPromptsUnavailable;
   return {
     ...(host.emit && { emit: host.emit.bind(host) }),
-    approvalPromptsUnavailable: answers(host)
-      ? false
-      : host.approvalPromptsUnavailable === true,
+    ...(unavailable !== undefined && {
+      approvalPromptsUnavailable: unavailable,
+    }),
   };
 }

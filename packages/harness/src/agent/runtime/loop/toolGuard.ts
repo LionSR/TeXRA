@@ -28,7 +28,6 @@ import type { Approvals, CellError } from '@shared/session/runHistory';
 import type { HookAnswer } from '@shared/session/sessionApprovals';
 import { previewLabel } from '@utils/text/stringUtils';
 
-import { Interactions } from '../HostInteractions';
 import { requestApproval } from '../requests';
 import { RunCall } from '../RunCall';
 import type { SessionServices } from '../rootLaunch';
@@ -44,7 +43,7 @@ export const callApproval = Effect.fn('callApproval')(function* (
 ): Effect.fn.Return<
   Extract<ToolResult, { status: 'error' }> | undefined,
   never,
-  Approvals | Interactions
+  Approvals
 > {
   const decision = yield* requestApproval({ runId, hook }, request);
   if (decision.action === 'approve') return undefined;

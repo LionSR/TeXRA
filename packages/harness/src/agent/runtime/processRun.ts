@@ -453,7 +453,7 @@ const externalTools = Effect.fn('externalTools')(function* (
   const project = yield* ProjectTools;
   const runScope = yield* Effect.scope;
   const requests = yield* callRequests(runId);
-  const interactions = yield* Interactions;
+  const approvals = yield* Approvals;
   const shared = Context.pick(
     ToolRegistry,
     ToolAvailability,
@@ -516,7 +516,7 @@ const externalTools = Effect.fn('externalTools')(function* (
         return {
           plugin,
           available: () =>
-            !(asksApproval(tool) && interactions.approvalPromptsUnavailable) &&
+            !(asksApproval(tool) && !approvals.answerable) &&
             (tool.hostCapability === undefined ||
               host?.of(roots.storage).has(tool.hostCapability) === true),
           exposed: { name, description, inputSchema, call },

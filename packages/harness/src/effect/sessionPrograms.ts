@@ -7,7 +7,6 @@ import { Clock, Context, Effect, Schema, type Scope } from 'effect';
 
 // Each runtime value comes from the module that defines it.
 import { resumeRun } from '@controllers/session/resumeRun';
-import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@controllers/session/SessionRequests';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import {
@@ -30,7 +29,7 @@ import {
   type RunId,
   generateRunId,
 } from '@shared/schemas';
-import { SessionViewAccess } from '@shared/session/runHistory';
+import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
@@ -84,10 +83,7 @@ const acceptTools = Effect.fnUntraced(function* (
   const needApproval = tools
     .filter(asksApproval)
     .map((tool) => tool.definition.name);
-  if (
-    needApproval.length > 0 &&
-    (yield* Interactions).approvalPromptsUnavailable
-  )
+  if (needApproval.length > 0 && !(yield* Approvals).answerable)
     return yield* new ToolsRefused({
       message: `A session no host can answer cannot run approval-requiring tools: ${needApproval.join(', ')}`,
     });
@@ -99,7 +95,7 @@ const acceptTools = Effect.fnUntraced(function* (
  *  its schema validates. */
 const acceptInput = Effect.fn('acceptInput')(function* (
   input: StartInput,
-): Effect.fn.Return<typeof AgentConfigSchema.Type, LaunchError, Interactions> {
+): Effect.fn.Return<typeof AgentConfigSchema.Type, LaunchError, Approvals> {
   yield* acceptTools(input.runTools ?? []);
   if ('config' in input) return input.config;
   // The schema is the launch's last check, and what it rejects is a

@@ -56,10 +56,12 @@ export interface HostInteractions {
     payload: RuntimePresentationEventPayloads[K],
   ): HostPresentation;
   /**
-   * This host has no channel that can answer an approval prompt (a headless
-   * run, an embedder with no surface): a fact about the host alone. The
-   * session applies its approval policy to it, both when it decides a request
-   * and when it withholds approval-gated tools from a run.
+   * Whether this host can answer an approval prompt, a fact about the host
+   * alone that the session's approvals read while it is attached
+   * (`Approvals`' `answerable`): true when it has no channel that can (a
+   * headless run), false when it answers them (an approval handler).
+   * Absent, it says nothing, and the session's open decides: a host that
+   * only presents answers nothing.
    */
   readonly approvalPromptsUnavailable?: boolean;
 }
@@ -180,7 +182,6 @@ interface SessionInteractions extends Notices {
   readonly host: SubscriptionRef.SubscriptionRef<
     Option.Option<HostInteractions>
   >;
-  readonly approvalPromptsUnavailable: boolean;
   /**
    * Attach `host` as the session's host for the caller's scope, once the
    * notices that waited for one are replayed to it. A session has one host
@@ -201,12 +202,13 @@ export class Interactions extends Context.Service<
 >()('@texra-ai/worldline/session/Interactions') {
   /**
    * A session's interactions, for the session's scope, whose close detaches
-   * the attached host. `unanswered` says whether, while no host is attached,
-   * nobody can answer an approval prompt.
+   * the attached host.
    */
-  static readonly make = Effect.fnUntraced(function* (
-    unanswered: boolean,
-  ): Effect.fn.Return<SessionInteractions, never, Scope.Scope> {
+  static readonly make = Effect.fnUntraced(function* (): Effect.fn.Return<
+    SessionInteractions,
+    never,
+    Scope.Scope
+  > {
     const host = yield* SubscriptionRef.make(Option.none<HostInteractions>());
     const notices = yield* Queue.sliding<PresentationProgram>(
       MAX_PENDING_PRESENTATION_REPLAYS,
@@ -226,12 +228,6 @@ export class Interactions extends Context.Service<
       Option.getOrUndefined(SubscriptionRef.getUnsafe(host));
     return {
       host,
-      get approvalPromptsUnavailable() {
-        const attached = attachedNow();
-        return attached === undefined
-          ? unanswered
-          : attached.approvalPromptsUnavailable === true;
-      },
       emit: (event, payload, options) =>
         Effect.gen(function* () {
           const notice = noticeOf(event, payload, options);
