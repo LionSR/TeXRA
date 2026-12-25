@@ -12,7 +12,7 @@ import {
   slackThreads,
   changeSlack,
   findSlackThread,
-  isDirectChannel,
+  slackPlace,
   slackSecretKey,
 } from './profile.js';
 import { SlackFailed, SLACK_RELAY, slackRelay } from './relay.js';
@@ -44,8 +44,7 @@ export const desktopSlackSettings = Effect.fn('desktop.slackSettings')(
         threads: profile
           ? (yield* slackThreads(values, profile)).map(({ value }) => ({
               run: value.run,
-              direct: isDirectChannel(value.channel),
-              channelName: value.channelName,
+              place: slackPlace(value.channel, value.channelName),
             }))
           : [],
       });
