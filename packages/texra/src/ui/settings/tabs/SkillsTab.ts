@@ -23,6 +23,7 @@ import {
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
 import { renderSettingsToggleRow } from '@ui/wa/settingsSection';
+import { renderToneLine, statusMarkStyles } from '@ui/wa/statusIcons';
 import { renderStateSettingToggleRow } from '../components/shared/stateSettingRows';
 import { catalogDetailStyles } from '../components/shared/catalogDetailStyles';
 import { hostState, settingValue, unavailableReason } from '../settingsState';
@@ -34,6 +35,7 @@ export class SkillsTab extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
     catalogDetailStyles,
+    statusMarkStyles,
     css`
       :host {
         display: block;
@@ -193,8 +195,10 @@ export class SkillsTab extends TexraSignalElement {
           ? html`<wa-details
               appearance="plain"
               class="collapsible-quiet skill-issues"
-              summary=${skillLoadIssuesLabel(issues.length)}
-              ><ul>
+              ><span slot="summary"
+                >${renderToneLine('warning', skillLoadIssuesLabel(issues.length))}</span
+              >
+              <ul>
                 ${issues.map((issue) => html`<li>${issue.message}</li>`)}
               </ul></wa-details
             >`
