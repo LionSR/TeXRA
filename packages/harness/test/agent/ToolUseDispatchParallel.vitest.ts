@@ -278,6 +278,67 @@ return { columns: page.columns, count: page.rows.length,
         }),
       );
 
+      // Failure mode: a script relays a file its call withheld by rewriting
+      // the row's record as a new attachment, and the file's own description
+      // is replaced by the reason it was withheld.
+      it.effect('relays a withheld file as its call recorded it', () =>
+        Effect.gen(function* () {
+          // A PNG header wider than any model takes, so its bytes are withheld.
+          const ihdr = Buffer.alloc(13);
+          ihdr.writeUInt32BE(4000, 0);
+          ihdr.writeUInt32BE(10, 4);
+          const bytes = Buffer.concat([
+            Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+            Buffer.from([0, 0, 0, 13]),
+            Buffer.from('IHDR'),
+            ihdr,
+          ]);
+          const { session, runId } = yield* openRun;
+          yield* runLoop(
+            session,
+            runId,
+            {
+              // cast: the built-ins' services are the dispatch's.
+              script: ScriptTool as unknown as StepTool,
+              plot: {
+                definition: { name: 'plot', description: '', parameters: {} },
+                call: () =>
+                  Effect.succeed({
+                    status: 'executed',
+                    output: 'plotted',
+                    files: [
+                      {
+                        path: 'plot.png',
+                        mimeType: 'image/png',
+                        description: 'The energy plot',
+                        bytes,
+                      },
+                    ],
+                  }),
+              },
+            },
+            [
+              {
+                id: 'relay',
+                name: 'script',
+                input: { code: 'await tools.plot({})' },
+              },
+            ],
+          );
+          const results = yield* committedResults(session, runId);
+          const call = results.find(({ callId }) => callId === 'relay/0');
+          expect(
+            results.find(({ callId }) => callId === 'relay')?.attachments,
+          ).toEqual(call?.attachments);
+          expect(call?.attachments).toMatchObject([
+            {
+              description: 'The energy plot',
+              content: { kind: 'metadata-only' },
+            },
+          ]);
+        }),
+      );
+
       // Failure mode: the guest ends (here it throws) while a call it issued is
       // still running. The sandbox interrupts that call, and nothing wrote its
       // result, so its intent and card stayed open forever and a resumed parent

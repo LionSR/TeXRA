@@ -16,17 +16,26 @@ const FileReferenceFieldsSchema = Schema.Struct({
 });
 /** Whatever else a tool attached rides along as unknown keys. */
 const anyExtraKeys = [Schema.Record(Schema.String, Schema.Unknown)] as const;
-/** A file a tool attaches: the reference fields, and its bytes or the
- *  address of bytes the store holds. */
+/** What a `tool.result` row holds of a file: the address of its captured
+ *  base64 text, or the reason none was captured. */
+const CapturedContentSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal('stored'), digest: Sha256Schema }),
+  Schema.Struct({
+    kind: Schema.Literal('metadata-only'),
+    reason: Schema.NonEmptyString,
+  }),
+]);
+/** A file a tool attaches: the reference fields, and its bytes or what a
+ *  row already captured of it. */
 const ToolFileAttachmentFieldsSchema = FileReferenceFieldsSchema.mapFields(
   Struct.assign({
     /** The file's bytes. A tool that withholds them says why in
      *  `description`. An image too large for a model has none stored,
      *  whichever tool attached it (`captureAttachments`). */
     bytes: Schema.optional(Schema.Uint8Array),
-    /** Bytes the session store already holds under this address: a file a
-     *  script relays from one of its calls' finished attachments. */
-    digest: Schema.optional(Sha256Schema),
+    /** The file as one of a script's calls' rows captured it, which the
+     *  script relays unchanged (`FinishedAttachmentSchema`). */
+    content: Schema.optional(CapturedContentSchema),
   }),
 );
 const ToolFileAttachmentSchema = Schema.StructWithRest(
@@ -253,15 +262,7 @@ export const asToolError = (cause: unknown): ToolError =>
  *  the reason capture failed. Reading the history leaves the bytes in the
  *  session store. */
 export const FinishedAttachmentSchema = FileReferenceFieldsSchema.mapFields(
-  Struct.assign({
-    content: Schema.Union([
-      Schema.Struct({ kind: Schema.Literal('stored'), digest: Sha256Schema }),
-      Schema.Struct({
-        kind: Schema.Literal('metadata-only'),
-        reason: Schema.NonEmptyString,
-      }),
-    ]),
-  }),
+  Struct.assign({ content: CapturedContentSchema }),
 );
 
 /** A call's result as its `tool.result` row stores it, decoded from the

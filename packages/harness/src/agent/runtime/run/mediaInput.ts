@@ -428,10 +428,10 @@ function isOversizedImage(mimeType: string, bytes: Uint8Array): boolean {
 /**
  * A result's attachments as its row stores them: the bytes a tool attached,
  * each stored under its address with the result's row, and one a script
- * relays by address, linked. An image with a side over
- * {@link TOOL_IMAGE_MAX_SIDE} is withheld here, whichever tool attached it,
- * and so is an attachment that carries neither: each is recorded with the
- * reason and nothing is read in its place.
+ * relays as its call's row captured it, kept (its stored bytes linked). An
+ * image with a side over {@link TOOL_IMAGE_MAX_SIDE} is withheld here,
+ * whichever tool attached it, and so is an attachment that carries neither:
+ * each is recorded with the reason and nothing is read in its place.
  */
 export function captureAttachments(
   attachments: readonly ToolFileAttachment[],
@@ -449,12 +449,10 @@ export function captureAttachments(
           ? { description: attachment.description }
           : {}),
       };
-      if (attachment.digest !== undefined) {
-        blobs.link(attachment.digest);
-        return {
-          ...base,
-          content: { kind: 'stored', digest: attachment.digest },
-        };
+      const { content } = attachment;
+      if (content !== undefined) {
+        if (content.kind === 'stored') blobs.link(content.digest);
+        return { ...base, content };
       }
       if (
         attachment.bytes !== undefined &&

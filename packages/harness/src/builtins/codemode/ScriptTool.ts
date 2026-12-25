@@ -238,27 +238,12 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           ...tail,
         ];
   // The files its calls attached, in the order their results committed:
-  // they reach the model on the script's own result, stored bytes by their
-  // address and a withheld file with the reason its call recorded.
+  // they reach the model on the script's own result as their rows recorded
+  // them.
   const files: ToolFileAttachment[] = [];
   const issue = (op: ScriptOp, answer?: () => ToolResultPayload['result']) =>
     Effect.flatMap(scriptCalls.call(op, answer), (finished) => {
-      for (const {
-        path,
-        mimeType,
-        description,
-        content,
-      } of finished.attachments)
-        files.push(
-          content.kind === 'stored'
-            ? {
-                path,
-                mimeType,
-                ...(description !== undefined && { description }),
-                digest: content.digest,
-              }
-            : { path, mimeType, description: content.reason },
-        );
+      files.push(...finished.attachments);
       return guestAnswerOf(finished.result);
     });
   // The tools that are also globals, by the op name a global issues.
@@ -322,7 +307,10 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
         Effect.fail(new ToolError([error.message, ...logTail()].join('\n'))),
       ),
     );
-  if (outcome._tag === 'EndedTurn') return outcome.result;
+  // A call that ended the turn answers for the script, with what its
+  // calls attached until then.
+  if (outcome._tag === 'EndedTurn')
+    return { ...outcome.result, ...(files.length > 0 && { files }) };
   const { value } = outcome;
   const returned = Schema.decodeUnknownResult(Schema.Json)(value);
   const log = logTail();
