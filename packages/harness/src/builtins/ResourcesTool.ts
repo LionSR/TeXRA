@@ -24,7 +24,11 @@ import { inToolSession } from '@agent/runtime/RunCall';
 import type { ToolContextShape } from '@tools/core/ToolTypes';
 import { capsOver, formatSpendUsd } from '@agent/runtime/spendCap';
 import { modelOptionsFor } from '@model/computeModelOptions';
-import type { PlanUsage } from '@shared/model/planUsage';
+import {
+  isCurrentWindow,
+  type PlanReading,
+  type PlanUsage,
+} from '@shared/model/planUsage';
 import { isModelOptionAvailable } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { defineTool } from '@tools/core/definition';
@@ -169,6 +173,22 @@ const windowOf = (window: PlanUsageWindow) => ({
   }),
 });
 
+/** The windows of a reading that still run at `now`, as the tool states
+ *  them, or why it states none. */
+const currentWindows = (
+  { at, windows }: PlanReading,
+  now: number,
+):
+  | { readonly windows: ReturnType<typeof windowOf>[] }
+  | { readonly why: string } => {
+  const current = windows.filter((window) => isCurrentWindow(window, now));
+  return current.length > 0
+    ? { windows: current.map(windowOf) }
+    : {
+        why: `Every quota window known has reset since it was read, at ${formatLocalTime(at)}.`,
+      };
+};
+
 /** A plan's windows as one line. */
 const windowsText = (windows: readonly ReturnType<typeof windowOf>[]) =>
   windows
@@ -179,7 +199,7 @@ const windowsText = (windows: readonly ReturnType<typeof windowOf>[]) =>
     .join('; ');
 
 /** A plan's quota as the tool states it, and as its line says it. */
-const quotaOf = (usage: PlanUsage | undefined) => {
+const quotaOf = (usage: PlanUsage | undefined, now: number) => {
   if (usage === undefined)
     return unknown(
       'none',
@@ -189,8 +209,10 @@ const quotaOf = (usage: PlanUsage | undefined) => {
     ? 'quota endpoint'
     : 'reply headers';
   if ('windows' in usage) {
+    const current = currentWindows(usage, now);
+    if ('why' in current) return unknown(source, current.why);
     const asOf = formatLocalTime(usage.at);
-    const windows = usage.windows.map(windowOf);
+    const { windows } = current;
     const { planName } = usage;
     return {
       quota: {
@@ -224,6 +246,7 @@ const unknown = (source: string, why: string) => ({
 const plansNow = Effect.fn('resources.plans')(function* (
   call: ToolContextShape,
   read: ReturnType<typeof modelOptionsFor>,
+  now: number,
 ) {
   const { plans } = yield* read;
   const quotas = yield* PlanQuotas;
@@ -234,7 +257,7 @@ const plansNow = Effect.fn('resources.plans')(function* (
       const { quota, text } =
         isEndpointPlan(plan) && !on
           ? unknown('quota endpoint', 'Not asked while the plan is off.')
-          : quotaOf(yield* quotas.read(plan, call.env.roots.config));
+          : quotaOf(yield* quotas.read(plan, call.env.roots.config), now);
       return { plan: { plan, on, quota }, text };
     }),
     { concurrency: 'unbounded' },
@@ -244,7 +267,7 @@ const plansNow = Effect.fn('resources.plans')(function* (
 /** Each external agent that is on and can tell its own account's quota,
  *  with what it knows now. The agent is asked inside its plugin's services,
  *  held for the read. */
-const agentsNow = Effect.fn('resources.agents')(function* () {
+const agentsNow = Effect.fn('resources.agents')(function* (now: number) {
   const tools = yield* ProjectTools;
   const reporting = [...(yield* ToolRegistry).entries.values()].flatMap(
     ({ id: plugin, externalAgents }) =>
@@ -261,15 +284,14 @@ const agentsNow = Effect.fn('resources.agents')(function* () {
         Effect.flatMap((services) => Effect.provide(quota, services)),
         Effect.scoped,
       );
-      if ('unknown' in known)
-        return [
-          {
-            agent: { agent: name, quota: { unknown: known.unknown } },
-            text: known.unknown,
-          },
-        ];
+      const none = (why: string) => [
+        { agent: { agent: name, quota: { unknown: why } }, text: why },
+      ];
+      if ('unknown' in known) return none(known.unknown);
+      const current = currentWindows(known, now);
+      if ('why' in current) return none(current.why);
       const asOf = formatLocalTime(known.at);
-      const windows = known.windows.map(windowOf);
+      const { windows } = current;
       const { plan } = known;
       return [
         {
@@ -375,8 +397,8 @@ const runResources = Effect.fn('resources.call')(function* (
   const parts: Parts = yield* Effect.all(
     {
       models: Effect.result(modelsNow(read)),
-      plans: Effect.result(plansNow(call, read)),
-      agents: Effect.result(agentsNow()),
+      plans: Effect.result(plansNow(call, read, now)),
+      agents: Effect.result(agentsNow(now)),
       spend: spendNow(call),
     },
     { concurrency: 'unbounded' },

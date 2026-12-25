@@ -56,6 +56,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import {
   collapseWhitespace,
+  isCurrentWindow,
   NonNegativeIntSchema,
   previewLabel,
   SUGGEST_FOLLOW_UPS_SETTING,
@@ -550,8 +551,8 @@ const limitWindow = ({
 const accountQuota = Effect.gen(function* () {
   const windows = (yield* ClaudeAccountLimits).latest();
   const now = yield* Clock.currentTimeMillis;
-  const current = [...(windows?.values() ?? [])].filter(
-    ({ window }) => window.resetAt === undefined || window.resetAt > now,
+  const current = [...(windows?.values() ?? [])].filter(({ window }) =>
+    isCurrentWindow(window, now),
   );
   return current.length === 0
     ? {

@@ -16,6 +16,7 @@ import { bashCompletion } from './completion/completionBash';
 import {
   CLI_COMPLETION_SHELLS,
   collectCommands,
+  completionFlagTokens,
   type CliCompletionShell,
   type CompletionCommand,
 } from './completion/completionCommandTree';
@@ -122,10 +123,7 @@ const ROOT_VALUE_FLAGS: ReadonlySet<string> = new Set(
     ...Completions.fromCommand(rootCommand).flags,
   ]
     .filter((flag) => flag.type._tag !== 'Boolean')
-    .flatMap((flag) => [
-      `--${flag.name}`,
-      ...flag.aliases.map((alias) => `-${alias}`),
-    ]),
+    .flatMap(completionFlagTokens),
 );
 
 /** `-v` and `--version` ahead of any command name are `texra version`. */

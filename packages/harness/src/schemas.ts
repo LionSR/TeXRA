@@ -46,6 +46,7 @@ export {
 } from '@shared/model/subscriptionAuth';
 // What a process knows of a subscription plan's quota.
 export {
+  isCurrentWindow,
   KnownPlanUsageSchema,
   PlanUsageSchema,
   type KnownPlanUsage,

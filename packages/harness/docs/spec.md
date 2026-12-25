@@ -642,7 +642,7 @@ The response carries one dispatch fact per local call
 (`agent/runtime/run/tools.ts#dispatchFact`):
 its lane and card id, the call's id and tool being its part's
 (`agent/runtime/ModelInvoker.ts#'ModelInvoker.consume'`,
-`shared/schemas/runHistoryEvent.ts#responseCalls`). The loop MUST dispatch
+`shared/schemas/runHistoryEvent.ts#issuedCalls`). The loop MUST dispatch
 only the pending response its fold holds
 (`agent/runtime/loop/runLoop.ts#dispatchPendingResponse`). W2 does not cover a
 compaction summary, whose answer its caller lands as a `context.edit`, or a

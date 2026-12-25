@@ -96,7 +96,10 @@ function completionFlags(flag: Completions.FlagDescriptor): CompletionFlag[] {
   ];
 }
 
-export function completionFlagTokens(flag: CompletionFlag): string[] {
+/** Every spelling of a flag on the command line. */
+export function completionFlagTokens(
+  flag: Pick<CompletionFlag, 'name' | 'aliases'>,
+): string[] {
   return [`--${flag.name}`, ...flag.aliases.map((alias) => `-${alias}`)];
 }
 

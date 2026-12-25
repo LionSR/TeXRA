@@ -5,6 +5,7 @@
 import {
   formatCompactDuration,
   FACT_SEPARATOR,
+  isCurrentWindow,
   joinFacts,
   type KnownPlanUsage,
   type PlanUsage,
@@ -36,15 +37,12 @@ export const planUsageName = (usage: PlanUsage): string =>
     usageRoute: usage.plan,
   });
 
-/** A plan's windows still running at `now`: a figure learned before its
- *  window reset says nothing about the window that followed. */
+/** A plan's windows still running at `now`. */
 export const currentUsageWindows = (
   usage: KnownPlanUsage,
   now: number,
 ): readonly UsageWindow[] =>
-  usage.windows.filter(
-    (window) => window.resetAt === undefined || window.resetAt > now,
-  );
+  usage.windows.filter((window) => isCurrentWindow(window, now));
 
 /** The window a one-figure meter stands for: the one the plan runs out of
  *  first, the most used, whichever windows the plan has. */

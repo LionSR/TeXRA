@@ -94,7 +94,7 @@ export const RunPositionPayloadSchema = Schema.Struct({
 /** What a response row stamps for each of its local calls at append time,
  *  so the run state and the resume rule stay data-only and need no tool
  *  registry. One entry per local-call part of the response, in content
- *  order; the call's id and tool are that part's ({@link responseCalls}). */
+ *  order; the call's id and tool are that part's ({@link issuedCalls}). */
 const CallDispatchSchema = Schema.Struct({
   lane: Schema.Literals(['parallel', 'barrier', 'own']),
   /** The call's card id, minted with the response: the response opens the
@@ -196,25 +196,27 @@ export const ModelMessagePayloadSchema = Schema.Union([
 /** A `model.message` row's payload ({@link ModelMessagePayloadSchema}). */
 export type ModelMessagePayload = typeof ModelMessagePayloadSchema.Type;
 
-/** The dispatch facts of a response's calls, in content order: each
- *  local-call part's id and tool with what the row stamped for it, which
- *  the payload's schema pairs one to one. */
-export const responseCalls = ({
-  turn,
-  calls,
-}: Pick<
-  Extract<ModelMessagePayload, { kind: 'response' }>,
-  'turn' | 'calls'
->): readonly DispatchFacts[] =>
-  Arr.zipWith(
-    turn.content.filter((part) => part.kind === 'local-call'),
-    calls,
-    (part, stamped) => ({
-      callId: part.providerCallId,
-      toolName: part.name,
-      ...stamped,
-    }),
-  );
+/** One call a row issues: its dispatch facts and its argument bytes. */
+export type IssuedCall = DispatchFacts & { readonly argumentsText: string };
+
+/** The calls a row issues, in order: each local-call part of a response
+ *  with what the row stamped for it, which the payload's schema pairs one
+ *  to one, or the one call handed down. */
+export const issuedCalls = (
+  p: Extract<ModelMessagePayload, { kind: 'response' | 'handed-down' }>,
+): readonly IssuedCall[] =>
+  p.kind === 'handed-down'
+    ? [{ ...p.call, argumentsText: p.argumentsText }]
+    : Arr.zipWith(
+        p.turn.content.filter((part) => part.kind === 'local-call'),
+        p.calls,
+        (part, stamped) => ({
+          callId: part.providerCallId,
+          toolName: part.name,
+          argumentsText: part.argumentsText,
+          ...stamped,
+        }),
+      );
 
 /* ----------------------------------------------------------- context.edit */
 
