@@ -29,10 +29,12 @@ import {
 } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import {
+  answerMismatch,
   grantAnswering,
   type RequestDecision,
   type RunId,
 } from '@shared/schemas';
+import { Rejected } from '@shared/session/runtimeRequest';
 import type {
   ApprovalAsk,
   ApprovalDecision,
@@ -201,17 +203,61 @@ export const sessionApprovals = (
         rest.delete(requestId);
         return [held, rest];
       }).pipe(Effect.tap((held) => (held ? publish : Effect.void)));
+    const waitingNow = (runId: RunId, requestId: string) =>
+      Effect.map(Ref.get(waiting), (all) => {
+        const held = all.get(requestId);
+        return held?.request.runId === runId ? held : undefined;
+      });
     // An answered request stops waiting before its asker wakes: nothing
     // lists or answers it twice.
-    const answer: SessionApprovals['answer'] = Effect.fnUntraced(function* (
-      runId,
-      requestId,
-      decision,
+    const give = Effect.fnUntraced(function* (
+      runId: RunId,
+      requestId: string,
+      decision: RequestDecision,
     ) {
       const held = yield* take(runId, requestId);
       if (held === undefined) return false;
       return yield* Deferred.succeed(held.answer, decision);
     }, Effect.uninterruptible);
+    /** Record `edit` of a run's grants, and approve every request waiting
+     *  that a grant turned on answers, but `except`: a request a person's
+     *  decision answers beside the grant. */
+    const change = (
+      runId: RunId,
+      edit: (grants: ApprovalGrants) => ApprovalGrants,
+      except?: string,
+    ) =>
+      log
+        .transact((append) =>
+          Effect.gen(function* () {
+            const recorded =
+              (yield* log.facts(runId))?.grants ?? NO_APPROVAL_GRANTS;
+            const next = edit(recorded);
+            if (!sameGrants(recorded, next))
+              yield* append([policyRow(runId, next)]);
+          }),
+        )
+        .pipe(
+          // The view holds the grant now: every request it answers as it
+          // would answer one opening, down the run's tree, is approved.
+          Effect.andThen(Ref.get(waiting)),
+          Effect.flatMap((all) =>
+            Effect.forEach(
+              all.values(),
+              ({ request }) =>
+                request.requestId !== except &&
+                grantedOn(lineOf(request.runId), request.answeredBy)
+                  ? give(request.runId, request.requestId, {
+                      action: 'approve',
+                    })
+                  : Effect.void,
+              { discard: true },
+            ),
+          ),
+          // No interrupt between the commit and its approvals: a covered
+          // request would go on waiting beside a grant already recorded.
+          Effect.uninterruptible,
+        );
     /** Decide `request` and list it where a person must answer it: the
      *  request waiting, or the decision it was given at once. */
     const open = (
@@ -254,38 +300,7 @@ export const sessionApprovals = (
       },
       decide,
       policy: (runId) => policyOn(lineOf(runId)),
-      change: (runId, edit, except) =>
-        log
-          .transact((append) =>
-            Effect.gen(function* () {
-              const recorded =
-                (yield* log.facts(runId))?.grants ?? NO_APPROVAL_GRANTS;
-              const next = edit(recorded);
-              if (!sameGrants(recorded, next))
-                yield* append([policyRow(runId, next)]);
-            }),
-          )
-          .pipe(
-            // The view holds the grant now: every request it answers as it
-            // would answer one opening, down the run's tree, is approved.
-            Effect.andThen(Ref.get(waiting)),
-            Effect.flatMap((all) =>
-              Effect.forEach(
-                all.values(),
-                ({ request }) =>
-                  request.requestId !== except &&
-                  grantedOn(lineOf(request.runId), request.answeredBy)
-                    ? answer(request.runId, request.requestId, {
-                        action: 'approve',
-                      })
-                    : Effect.void,
-                { discard: true },
-              ),
-            ),
-            // No interrupt between the commit and its approvals: a covered
-            // request would go on waiting beside a grant already recorded.
-            Effect.uninterruptible,
-          ),
+      change: (runId, edit) => change(runId, edit),
       ask: (request, preview) =>
         Effect.acquireUseRelease(
           open(request, preview),
@@ -301,12 +316,27 @@ export const sessionApprovals = (
               ? take(request.runId, opened.request.requestId)
               : Effect.void,
         ),
-      waiting: (runId, requestId) =>
-        Effect.map(Ref.get(waiting), (all) => {
-          const held = all.get(requestId);
-          return held?.request.runId === runId ? held : undefined;
+      waiting: waitingNow,
+      answer: (runId, requestId, decision, grant) =>
+        Effect.gen(function* () {
+          const held = yield* waitingNow(runId, requestId);
+          if (held === undefined) return false;
+          const reason = answerMismatch(held.request, decision, grant);
+          if (reason) return yield* new Rejected({ reason });
+          if (grant === undefined)
+            return yield* give(runId, requestId, decision);
+          // A window that disconnects interrupts its request. None between
+          // the two: the grant would be recorded and this request left
+          // waiting.
+          return yield* change(
+            runId,
+            humanGrant([grant], true),
+            requestId,
+          ).pipe(
+            Effect.andThen(give(runId, requestId, decision)),
+            Effect.uninterruptible,
+          );
         }),
-      answer,
     };
   });
 

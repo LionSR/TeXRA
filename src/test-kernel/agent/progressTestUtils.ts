@@ -97,11 +97,9 @@ export const decideRequest = (
   decision: RequestDecision,
 ): Effect.Effect<void> =>
   Effect.flatMap(
-    Context.get(session, Approvals).answer(
-      request.runId,
-      request.requestId,
-      decision,
-    ),
+    Context.get(session, Approvals)
+      .answer(request.runId, request.requestId, decision)
+      .pipe(Effect.orDie),
     (answered) =>
       answered
         ? Effect.void

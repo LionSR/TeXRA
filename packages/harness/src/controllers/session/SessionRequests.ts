@@ -27,7 +27,6 @@ import {
   type ApprovalGrants,
 } from '@shared/approvalBypassKind';
 import {
-  answerMismatch,
   describeRejection,
   externalAgentOf,
   isLoopDriven,
@@ -91,22 +90,6 @@ const policyEdit = (
         change.bypass === 'all' ? APPROVAL_BYPASS_KINDS : [change.bypass],
         change.enabled,
       );
-
-/**
- * Apply a grant change (a bypass, or a lower limit) once its `approval.policy`
- * row is durable. Turning a bypass on then approves what else waits behind
- * it (`SessionApprovals.change`).
- */
-const setPolicy = (
-  change: PolicyChange,
-  /** A request of the run the grant leaves to its own decision. */
-  except?: string,
-): Effect.Effect<void, RequestError, Approvals> =>
-  Approvals.use((approvals) =>
-    approvals.change(change.runId, policyEdit(change), except),
-  ).pipe(
-    Effect.mapError(requestErrorOf('The approval change could not be saved')),
-  );
 
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
@@ -181,12 +164,10 @@ const rename = (
   );
 
 /**
- * Answer a request waiting here, refused before its grant when the request
- * does not take the answer. A decision that comes with a grant records the
- * grant first, which answers the run's other waiting requests it covers,
- * then gives this one its own decision. A request lives only while the
- * call that asked waits in this process: one of a run not running here
- * has nothing to answer, and its call asks again if the run runs again.
+ * Answer a request waiting here (`SessionApprovals.answer`). A request
+ * lives only while the call that asked waits in this process: one of a run
+ * not running here has nothing to answer, and its call asks again if the
+ * run runs again.
  */
 const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   req: Extract<RuntimeCommand, { kind: 'request.decide' }>,
@@ -196,22 +177,12 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   Approvals | RunRegistry | SessionViewAccess
 > {
   const { runId, requestId, decision, grant } = req;
-  const approvals = yield* Approvals;
-  const waiting = yield* approvals.waiting(runId, requestId);
-  if (waiting === undefined) return yield* notWaiting(runId);
-  const reason = answerMismatch(waiting.request, decision, grant);
-  if (reason) return yield* new Rejected({ reason });
-  const answer = approvals.answer(runId, requestId, decision);
-  // A window that disconnects interrupts its request. None between the two:
-  // the grant would be recorded and this request left waiting.
-  const answered =
-    grant == null
-      ? answer
-      : setPolicy(
-          { field: 'bypass', runId, bypass: grant, enabled: true },
-          requestId,
-        ).pipe(Effect.andThen(answer), Effect.uninterruptible);
-  if (!(yield* answered)) return yield* notWaiting(runId);
+  const answered = yield* (yield* Approvals)
+    .answer(runId, requestId, decision, grant)
+    .pipe(
+      Effect.mapError(requestErrorOf('The approval change could not be saved')),
+    );
+  if (!answered) return yield* notWaiting(runId);
   return done;
 });
 
@@ -481,7 +452,16 @@ const request = Effect.fn('SessionRequests.request')(function* (
         ),
       );
     case 'policy.set':
-      return yield* Effect.as(setPolicy(req.change), done);
+      // Applied once its `approval.policy` row is durable. Turning a bypass
+      // on then approves what else waits behind it.
+      return yield* Approvals.use((approvals) =>
+        approvals.change(runId, policyEdit(req.change)),
+      ).pipe(
+        Effect.mapError(
+          requestErrorOf('The approval change could not be saved'),
+        ),
+        Effect.as(done),
+      );
   }
 });
 

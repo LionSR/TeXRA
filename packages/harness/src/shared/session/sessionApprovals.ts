@@ -25,6 +25,7 @@ import type {
   DatabaseReadFailed,
   DatabaseWriteFailed,
 } from './database';
+import type { Rejected } from './runtimeRequest';
 import type { PendingRequest } from './sessionView';
 
 /** What a call's `PreToolUse` hooks answered, if anything: a denial ends
@@ -91,12 +92,10 @@ export interface SessionApprovals {
   /** Update grants in one transaction, returning once durable and applied.
    *  An unchanged grant writes nothing. A grant turned on then answers
    *  every request waiting here it covers, unless the request says only a
-   *  person answers it, or it is `except`: a request of `runId` a person's
-   *  decision answers beside the grant. */
+   *  person answers it. */
   change(
     runId: RunId,
     edit: (grants: ApprovalGrants) => ApprovalGrants,
-    except?: string,
   ): Effect.Effect<
     void,
     DatabaseAggregateClosed | DatabaseReadFailed | DatabaseWriteFailed
@@ -119,13 +118,26 @@ export interface SessionApprovals {
     runId: RunId,
     requestId: string,
   ): Effect.Effect<WaitingRequest | undefined>;
-  /** Give the request waiting under `requestId` of `runId` its answer:
-   *  false when none waits under that id, or one was given already. */
+  /**
+   * Give the request waiting under `requestId` of `runId` its answer: false
+   * when none waits under that id, or one was given already, and
+   * `Rejected` when the request does not take the decision or the grant.
+   * A decision that comes with a grant (`grant`, "approve all in this
+   * task") records the grant first, which answers the run's other waiting
+   * requests it covers, and then gives this one its own decision.
+   */
   answer(
     runId: RunId,
     requestId: string,
     decision: RequestDecision,
-  ): Effect.Effect<boolean>;
+    grant?: ApprovalBypassKind,
+  ): Effect.Effect<
+    boolean,
+    | Rejected
+    | DatabaseAggregateClosed
+    | DatabaseReadFailed
+    | DatabaseWriteFailed
+  >;
   /**
    * The approval policy `runId`'s requests are decided under: the
    * project's persisted `approvalPolicy`, read at each call, narrowed
