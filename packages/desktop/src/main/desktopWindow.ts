@@ -296,6 +296,14 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       recent: recentFolders(recent),
     });
   };
+  // The menu's commands are this window's: on macOS, where the app outlives
+  // its window, the window's close leaves only the app menu.
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      if (process.platform === 'darwin')
+        Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }]));
+    }),
+  );
   const setMenu = (recent: readonly string[]) =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(

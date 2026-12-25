@@ -6,7 +6,7 @@ import {
   Semaphore,
   type ManagedRuntime,
 } from 'effect';
-import { Menu, type BrowserWindow, type Event } from 'electron';
+import type { BrowserWindow, Event } from 'electron';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
@@ -133,9 +133,6 @@ export function createDesktopWindows(options: {
     const isOpen = state._tag === 'open' && state.window === closed;
     const resume =
       state._tag === 'open' && isOpen ? state.continueQuit : undefined;
-    if (isOpen && process.platform === 'darwin') {
-      Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }]));
-    }
     // Set before the close starts, so a reopen asked for meanwhile waits for
     // it even when every finalizer runs synchronously. The window is the
     // only one: an open waits for the last one's release.
