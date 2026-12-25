@@ -310,6 +310,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 ),
               switchRejection: () => Effect.succeed(null),
               planResetAt: () => Effect.undefined,
+              planRestored: () => Effect.never,
             }),
             Effect.provide(
               toolUseLoopLayer({ runId, session, model, stopAfterCycle: true }),

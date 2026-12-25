@@ -10,11 +10,11 @@ import {
   joinFacts,
   toErrorMessage,
   turnStartedAt,
+  usageWindowsAt,
 } from '@texra-ai/worldline/schemas';
 import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
-import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
@@ -191,7 +191,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const subscriptionQuota =
     quota === undefined || 'unknown' in quota
       ? quota
-      : { ...quota, windows: currentUsageWindows(quota, now) };
+      : { ...quota, windows: usageWindowsAt(quota, now) };
 
   // Every request awaiting the user: the session view's pending approvals, the
   // same list the modal and the title read.

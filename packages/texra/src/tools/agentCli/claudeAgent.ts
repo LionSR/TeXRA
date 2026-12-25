@@ -544,25 +544,21 @@ const limitWindow = ({
 };
 
 /** The windows Claude Code has named for the account its latest turn was
- *  signed in to that have not reset since, as of the least recent of
- *  them. The CLI is not asked: an account it was switched to since that
- *  turn shows at its next one. */
+ *  signed in to, as of the least recent of them. The CLI is not asked: an
+ *  account it was switched to since that turn shows at its next one. */
 const accountQuota = Effect.gen(function* () {
   const windows = (yield* ClaudeAccountLimits).latest();
-  const now = yield* Clock.currentTimeMillis;
-  const current = [...(windows?.values() ?? [])].filter(
-    ({ window }) => window.resetAt === undefined || window.resetAt > now,
-  );
-  return current.length === 0
+  const named = [...(windows?.values() ?? [])];
+  return named.length === 0
     ? {
         unknown:
           windows === undefined
             ? 'Claude Code names a plan window during a turn billed to a claude.ai plan, and no turn has run since TeXRA started.'
-            : 'Claude Code names a plan window during a turn billed to a claude.ai plan, and has named none that still holds for the account its latest turn was signed in to.',
+            : 'Claude Code names a plan window during a turn billed to a claude.ai plan, and has named none for the account its latest turn was signed in to.',
       }
     : {
-        at: Math.min(...current.map(({ at }) => at)),
-        windows: current.map(({ window }) => window),
+        at: Math.min(...named.map(({ at }) => at)),
+        windows: named.map(({ window }) => window),
       };
 });
 

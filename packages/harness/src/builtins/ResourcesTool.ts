@@ -24,7 +24,7 @@ import { inToolSession } from '@agent/runtime/RunCall';
 import type { ToolContextShape } from '@tools/core/ToolTypes';
 import { capsOver, formatSpendUsd } from '@agent/runtime/spendCap';
 import { modelOptionsFor } from '@model/computeModelOptions';
-import type { PlanUsage } from '@shared/model/planUsage';
+import { type PlanUsage, usageWindowsAt } from '@shared/model/planUsage';
 import { isModelOptionAvailable } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { defineTool } from '@tools/core/definition';
@@ -179,7 +179,7 @@ const windowsText = (windows: readonly ReturnType<typeof windowOf>[]) =>
     .join('; ');
 
 /** A plan's quota as the tool states it, and as its line says it. */
-const quotaOf = (usage: PlanUsage | undefined) => {
+const quotaOf = (usage: PlanUsage | undefined, now: number) => {
   if (usage === undefined)
     return unknown(
       'none',
@@ -190,7 +190,7 @@ const quotaOf = (usage: PlanUsage | undefined) => {
     : 'reply headers';
   if ('windows' in usage) {
     const asOf = formatLocalTime(usage.at);
-    const windows = usage.windows.map(windowOf);
+    const windows = usageWindowsAt(usage, now).map(windowOf);
     const { planName } = usage;
     return {
       quota: {
@@ -234,7 +234,10 @@ const plansNow = Effect.fn('resources.plans')(function* (
       const { quota, text } =
         isEndpointPlan(plan) && !on
           ? unknown('quota endpoint', 'Not asked while the plan is off.')
-          : quotaOf(yield* quotas.read(plan, call.env.roots.config));
+          : quotaOf(
+              yield* quotas.read(plan, call.env.roots.config),
+              yield* Clock.currentTimeMillis,
+            );
       return { plan: { plan, on, quota }, text };
     }),
     { concurrency: 'unbounded' },
@@ -269,7 +272,8 @@ const agentsNow = Effect.fn('resources.agents')(function* () {
           },
         ];
       const asOf = formatLocalTime(known.at);
-      const windows = known.windows.map(windowOf);
+      const now = yield* Clock.currentTimeMillis;
+      const windows = usageWindowsAt(known, now).map(windowOf);
       const { plan } = known;
       return [
         {
@@ -414,7 +418,7 @@ export const ResourcesTool = defineTool({
 It answers:
 - \`now\`: the current time in this machine's zone: ISO 8601 with its UTC offset, then the zone's name in brackets. Every time in the answer is written the same way.
 - \`models\`: the models a run can use now, each with \`billing\` (the subscription plan its next request is paid by, or \`api-key:<provider>\`) and its listed prices in US dollars per million tokens (input, cached input, output; \`aboveInputTokens\` when a longer prompt is billed at other rates). A request paid by a plan costs nothing per token; the listed prices are what the provider's API key is billed.
-- \`plans\`: each subscription plan, whether it carries requests now (\`on\`), and what is known of its quota: each window's share remaining and when it resets, with \`asOf\`, when that was learned and from which \`source\`. A plan's quota endpoint is asked at most every 30 seconds; a plan whose replies state its quota is known only as of its last reply, which may be long ago. \`failed\` names why a quota read gave nothing; \`unknown\` says why nothing is known.
+- \`plans\`: each subscription plan, whether it carries requests now (\`on\`), and what is known of its quota: each window's share remaining and when it resets, with \`asOf\`, when that was learned and from which \`source\`. A plan's quota endpoint is asked at most every 30 seconds; a plan whose replies state its quota is known only as of its last reply, which may be long ago. A window that has reset since \`asOf\` is given as unused, without a next reset. \`failed\` names why a quota read gave nothing; \`unknown\` says why nothing is known.
 - \`agents\`: each coding agent that is on and reports the quota of the account it signs in with: each window's share remaining and when it resets, as of \`asOf\`, or \`unknown\` with why nothing is known. \`sameAccountAs\` names the plan above that bills the same account: the agent and the plan draw on one quota, not two. An agent's CLI is asked at most once a minute. An agent that reports none is not listed.
 - \`spend\`: what this run has spent in US dollars (\`runUsd\`), and with every run it started (\`treeUsd\`), and \`caps\`: each spend cap this run or a run it belongs to was started with; that run and the runs it started are stopped once their spend reaches \`maxCostUsd\`.
 

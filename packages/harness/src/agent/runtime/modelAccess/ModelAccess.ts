@@ -127,6 +127,12 @@ export class ModelAccess extends Context.Service<
       plan: PlanRoute,
       account: string | undefined,
     ) => Effect.Effect<number | undefined>;
+    /** Ends when the used-up quota of `plan` for `account` is back before
+     *  its reset (`PlanQuotas.restored`). */
+    readonly planRestored: (
+      plan: PlanRoute,
+      account: string | undefined,
+    ) => Effect.Effect<void>;
   }
 >()('@texra-ai/worldline/ModelAccess') {
   /**
@@ -193,6 +199,8 @@ export class ModelAccess extends Context.Service<
             );
             return resets.length > 0 ? Math.max(...resets) : undefined;
           }, inProject),
+          planRestored: (plan, account) =>
+            inProject(quotas.restored(plan, config, account)),
         };
       }),
     );

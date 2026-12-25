@@ -7,10 +7,12 @@ import { css, html, nothing, type CSSResult, type TemplateResult } from 'lit';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import '@awesome.me/webawesome/dist/components/progress-bar/progress-bar.js';
 
-import type { KnownPlanUsage } from '@texra-ai/worldline/schemas';
+import {
+  type KnownPlanUsage,
+  usageWindowsAt,
+} from '@texra-ai/worldline/schemas';
 import type { RunTone } from '@ui/copy/runStatus';
 import {
-  currentUsageWindows,
   formatSubscriptionUsageReset,
   PLAN_USAGE,
   planUsageName,
@@ -90,13 +92,13 @@ export const usageWindowStyles: CSSResult = css`
   }
 `;
 
-/** Each window of a plan's quota still running at `now`: what it is, how
+/** Each window of a plan's quota as it stands at `now`: what it is, how
  *  much of it is used, and when it resets. */
 export function renderUsageWindows(
   usage: KnownPlanUsage,
   now: number,
 ): TemplateResult[] {
-  return currentUsageWindows(usage, now).map((window) => {
+  return usageWindowsAt(usage, now).map((window) => {
     const label = subscriptionUsageWindowLabel(window);
     const tone = subscriptionQuotaTone(window);
     return html`<div

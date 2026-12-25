@@ -858,7 +858,9 @@ A failed turn is sent again in two ways, each a `turn.ready` after that
 - **The plan that ran out resets.** A root that waits for its person records when
   (`agent/runtime/run/resendAtReset.ts#failedTurn`), unless
   `model.retry.atReset` is off or nothing states the reset. It keeps the account
-  it is bound to. When the run is on another model or account by then, the loop
+  it is bound to. When a later reading of that account shows the used-up windows
+  at most half used, the turn is sent then (`model/planQuotas.ts`, `restored`);
+  the wait MUST NOT poll for one. When the run is on another model or account by then, the loop
   MUST NOT send the turn by itself. An app that opens the project resumes the run
   to wait for a time still ahead; a time already past waits for the person.
 

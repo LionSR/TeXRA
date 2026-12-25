@@ -1,12 +1,14 @@
 /**
  * A failed turn that is sent again without its person. When the plan that
  * paid for the turn ran out and says when it resets, the run waits for that
- * time and sends the turn again: the same plan pays, so nothing is decided for
- * the person. The time and what it holds for are on the turn's `waiting` row,
+ * time, or for the same account's quota to be back sooner, and sends the turn
+ * again: the same plan pays, so nothing is decided for the person. The time and what it holds for are on the turn's `waiting` row,
  * so a run resumed meanwhile still sends it.
  */
 import { Clock, Effect, ScopedRef } from 'effect';
 
+import { sleepUntil } from '@agent/followUp/FollowUpReader';
+import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import { SessionRoots } from '@platform/workspaceRoots';
 import { Settings } from '@shared/config/settings';
 import {
@@ -55,6 +57,22 @@ export const failedTurn = Effect.fn('resendAtReset.failedTurn')(function* (
     resendAt: resetAt + RESET_MARGIN_MS,
     resendOn: yield* sentOn,
   };
+});
+
+/** Ends when the turn is to be sent again: at `resendAt`, or once the quota
+ *  of the plan and account the run is bound to is back before that. */
+export const resendDue = Effect.fn('resendAtReset.due')(function* (
+  resendAt: number,
+) {
+  const { model } = yield* AgentRun;
+  const { route, account } = yield* ScopedRef.get(model);
+  const access = yield* ModelAccess;
+  yield* Effect.raceFirst(
+    sleepUntil(resendAt),
+    route.plan === null
+      ? Effect.never
+      : access.planRestored(route.plan, account),
+  );
 });
 
 /** Whether the time on `failed` still holds. On another model or account

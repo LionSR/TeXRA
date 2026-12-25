@@ -198,6 +198,7 @@ export const scriptedInvokerLayer = ModelInvoker.layer().pipe(
             switchRejection: () =>
               Effect.die(new Error('A scripted run switches no model.')),
             planResetAt: () => Effect.undefined,
+            planRestored: () => Effect.never,
           };
         }),
       ),

@@ -73,14 +73,13 @@ import {
 } from '../run/compaction';
 import { followUpSuggestions } from '../run/followUpSuggestions';
 import { type MediaReadError, mediaInputParts } from '../run/mediaInput';
-import { failedTurn, resendStands } from '../run/resendAtReset';
+import { failedTurn, resendDue, resendStands } from '../run/resendAtReset';
 import { sameModelOrigin, type InputPart } from '@texra-ai/llm';
 import type { AcceptedOperation } from '@shared/session/inFlight';
 import type { InvokeRequest } from '../run/requestContext';
 import {
   type FollowUpBatch,
   isFromPerson,
-  sleepUntil,
 } from '@agent/followUp/FollowUpReader';
 import { claimFollowUps } from '../FollowUps';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
@@ -604,7 +603,7 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
               ]),
           ...(resendAt === undefined
             ? []
-            : [Effect.as(sleepUntil(resendAt), { kind: 'reset' } as const)]),
+            : [Effect.as(resendDue(resendAt), { kind: 'reset' } as const)]),
         ]);
         if (batch === null) {
           // The input ended under the waiting loop: a cancellation.

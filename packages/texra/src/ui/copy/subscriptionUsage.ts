@@ -8,6 +8,7 @@ import {
   joinFacts,
   type KnownPlanUsage,
   type PlanUsage,
+  usageWindowsAt,
 } from '@texra-ai/worldline/schemas';
 import { formatRelativeTime, ageOf } from '@ui/copy/format';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
@@ -35,16 +36,6 @@ export const planUsageName = (usage: PlanUsage): string =>
     availability: 'subscription-access',
     usageRoute: usage.plan,
   });
-
-/** A plan's windows still running at `now`: a figure learned before its
- *  window reset says nothing about the window that followed. */
-export const currentUsageWindows = (
-  usage: KnownPlanUsage,
-  now: number,
-): readonly UsageWindow[] =>
-  usage.windows.filter(
-    (window) => window.resetAt === undefined || window.resetAt > now,
-  );
 
 /** The window a one-figure meter stands for: the one the plan runs out of
  *  first, the most used, whichever windows the plan has. */
@@ -115,7 +106,7 @@ export function formatResetDuration(durationMs: number): string {
   return formatCompactDuration(flooredMinutes * 60_000);
 }
 
-/** When a window still running at `now` (`currentUsageWindows`) resets. */
+/** When a window as it stands at `now` (`usageWindowsAt`) resets. */
 export function formatSubscriptionUsageReset(
   resetAt: number | undefined,
   now: number,
@@ -160,7 +151,7 @@ export function formatSubscriptionUsageSummary(
 ): string | undefined {
   if ('unknown' in usage) return 'usage unavailable';
   return (
-    currentUsageWindows(usage, now)
+    usageWindowsAt(usage, now)
       .map((window) => {
         const reset = formatSubscriptionUsageReset(window.resetAt, now);
         return joinFacts([

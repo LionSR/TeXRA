@@ -23,6 +23,7 @@ import {
   Duration,
   Effect,
   Layer,
+  PubSub,
   type Redacted,
   Struct,
 } from 'effect';
@@ -34,6 +35,7 @@ import {
   isAuthFailureStatus,
   PLAN_ROUTES,
   type PlanRoute,
+  type PlanUsageWindow,
 } from '@texra-ai/llm';
 import {
   type EndpointPlanRoute,
@@ -129,6 +131,21 @@ export interface PlanQuotasShape {
     never,
     SubscriptionAccounts
   >;
+  /** Ends once a quota this process has seen used up is back before its
+   *  stated reset: each window that was used up is at most
+   *  {@link RECOVERED_PERCENT} used in a later reading of the same account.
+   *  It asks once when it starts and then again only when something else has
+   *  learned of the plan, so it never polls; it does not end for a quota it
+   *  never saw used up. */
+  readonly restored: (
+    route: PlanRoute,
+    config: ConfigProvider,
+    account?: string,
+  ) => Effect.Effect<
+    void,
+    never,
+    HttpClient.HttpClient | Secrets | SubscriptionAccounts
+  >;
   /** Drop every cached and in-flight answer, so the next read asks: a
    *  person's refresh. A reader already waiting still gets its answer,
    *  which is not cached. */
@@ -155,12 +172,20 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         const clock = yield* Clock.Clock;
         const spawner = yield* ChildProcessSpawner;
         const dirs = yield* CommandDirs;
+        const learned = yield* PubSub.unbounded<Learned>();
         // By binary. Codex is told the app the accounts sign in as.
         const codex = yield* Cache.makeWith(
           (binary: string) =>
             SubscriptionAccounts.use(({ client }) =>
               askCodex(binary, client),
-            ).pipe(Effect.provideService(ChildProcessSpawner, spawner)),
+            ).pipe(
+              Effect.provideService(ChildProcessSpawner, spawner),
+              Effect.tap((answer) =>
+                answer === undefined
+                  ? Effect.void
+                  : PubSub.publish(learned, { plan: CODEX_PLAN }),
+              ),
+            ),
           {
             capacity: 4,
             timeToLive: () => CODEX_TTL,
@@ -187,7 +212,12 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         const observedKey = (plan: ReplyPlanRoute, account: string) =>
           `${plan}\0${account}`;
         const cache = yield* Cache.makeWith(
-          (key: EndpointKey) => askEndpoint(key),
+          (key: EndpointKey) =>
+            Effect.tap(askEndpoint(key), (usage) =>
+              'unknown' in usage
+                ? Effect.void
+                : PubSub.publish(learned, { plan: key.route }),
+            ),
           {
             capacity: 16,
             timeToLive: () => ENDPOINT_TTL,
@@ -262,8 +292,44 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
               known?.usage ?? { plan: route, unknown: 'unobserved' },
           );
         };
+        const restored: PlanQuotasShape['restored'] = Effect.fnUntraced(
+          function* (route, config, account) {
+            const news = yield* PubSub.subscribe(learned);
+            let usedUp: readonly PlanUsageWindow[] = [];
+            for (;;) {
+              const usage = yield* read(route, config, account);
+              if (usage !== undefined && 'windows' in usage) {
+                const { windows } = usage;
+                const full = windows.filter((w) => w.percentUsed >= 100);
+                if (full.length > 0) usedUp = full;
+                else if (
+                  usedUp.length > 0 &&
+                  usedUp.every(({ name, model }) =>
+                    windows.some(
+                      (w) =>
+                        w.name === name &&
+                        w.model === model &&
+                        w.percentUsed <= RECOVERED_PERCENT,
+                    ),
+                  )
+                )
+                  return;
+              }
+              for (;;) {
+                const about = yield* PubSub.take(news);
+                if (
+                  about.plan === route &&
+                  (about.account === undefined || about.account === account)
+                )
+                  break;
+              }
+            }
+          },
+          Effect.scoped,
+        );
         return PlanQuotas.of({
           read,
+          restored,
           codexCli: Effect.fnUntraced(function* (binary) {
             const answer = yield* Cache.get(codex, binary);
             if (!answer) return undefined;
@@ -298,14 +364,27 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
               const response = await fetch(input, init);
               const at = clock.currentTimeMillisUnsafe();
               const usage = replyPlanUsage(plan, response.headers, at);
-              if (usage !== null)
+              if (usage !== null) {
                 observed.set(key, { at, windows: usage.windows });
+                PubSub.publishUnsafe(learned, { plan, account });
+              }
               return response;
             };
           },
         });
       }),
     );
+}
+
+/** How much of a window may be used for it to count as back. A reading taken
+ *  right after a limit can still be a little under 100%; a reset by the
+ *  provider or a larger plan leaves far more room than that. */
+const RECOVERED_PERCENT = 50;
+
+/** A plan something was just learned of, and the account when known. */
+interface Learned {
+  readonly plan: PlanRoute;
+  readonly account?: string;
 }
 
 /** How long the Codex CLI's answer serves before it is asked again. */

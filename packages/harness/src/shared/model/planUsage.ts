@@ -25,6 +25,19 @@ export type KnownPlanUsage = typeof KnownPlanUsageSchema.Type;
  *  learned, whichever source said so. */
 export type PlanReading = Pick<KnownPlanUsage, 'at' | 'windows'>;
 
+/** A reading's windows as they stand at `now`: one whose reset has passed
+ *  since has started again, unused as far as is known, and its next reset is
+ *  not stated yet. */
+export const usageWindowsAt = (
+  { windows }: Pick<PlanReading, 'windows'>,
+  now: number,
+): PlanReading['windows'] =>
+  windows.map((window) =>
+    window.resetAt === undefined || window.resetAt > now
+      ? window
+      : { ...Struct.omit(window, ['resetAt']), percentUsed: 0 },
+  );
+
 /** One plan's quota as the process knows it: its windows as last learned
  *  and when, or why none is known. */
 export const PlanUsageSchema = Schema.Union([

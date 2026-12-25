@@ -316,7 +316,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
 
             signedIn('c');
             expect(yield* afterTurn()).toBe(
-              '- claude_code: Claude Code names a plan window during a turn billed to a claude.ai plan, and has named none that still holds for the account its latest turn was signed in to.',
+              '- claude_code: Claude Code names a plan window during a turn billed to a claude.ai plan, and has named none for the account its latest turn was signed in to.',
             );
           }).pipe(
             Effect.scoped,

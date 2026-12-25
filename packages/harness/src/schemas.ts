@@ -48,6 +48,7 @@ export {
 export {
   KnownPlanUsageSchema,
   PlanUsageSchema,
+  usageWindowsAt,
   type KnownPlanUsage,
   type PlanReading,
   type PlanUsage,

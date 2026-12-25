@@ -104,8 +104,8 @@ interface StatusBarChrome {
   /** How the model is paid for; `probeFailed` when no usage named a route
    *  and the prospective subscription route could not be resolved. */
   readonly modelAccess: UsageRoute | 'probeFailed' | undefined;
-  /** The usage of the plan serving this model, with the windows still
-   *  running (`currentUsageWindows`). */
+  /** The usage of the plan serving this model, with its windows as
+   *  they stand now (`usageWindowsAt`). */
   readonly subscriptionQuota: PlanUsage | undefined;
   /** Terminal width in columns. */
   readonly width: number;

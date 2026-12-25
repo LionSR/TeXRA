@@ -16,13 +16,12 @@ import '@awesome.me/webawesome/dist/components/popover/popover.js';
 
 // Local imports
 import { PLAN_ROUTES } from '@texra-ai/llm';
-import type { PlanUsage } from '@texra-ai/worldline/schemas';
+import { type PlanUsage, usageWindowsAt } from '@texra-ai/worldline/schemas';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
 import { planCompactName } from '@ui/copy/modelAccess';
 import {
   PLAN_USAGE,
-  currentUsageWindows,
   formatSubscriptionUsageUpdated,
   limitingUsageWindow,
   planUsageName,
@@ -127,7 +126,7 @@ export class PlanUsageMeters extends TexraElement {
     const window =
       'unknown' in usage
         ? undefined
-        : limitingUsageWindow(currentUsageWindows(usage, now));
+        : limitingUsageWindow(usageWindowsAt(usage, now));
     const mark = makerIcon(PLAN_ROUTES[usage.plan].provider);
     const name = html`${mark ? waIcon(mark) : nothing}${planCompactName(usage.plan)}`;
     if (window === undefined) return html`<span class="chip">${name}</span>`;

@@ -115,6 +115,36 @@ layer(Layer.merge(FetchHttpClient.layer, nodePlatformServices), {
     }).pipe(Effect.provide(PlanQuotas.layer)),
   );
 
+  // It sends a stopped turn again unasked, so a reading that lags just under
+  // the limit must not end it: the turn would only fail and wait once more.
+  it.effect('ends a used-up quota’s wait once the plan has clear room', () =>
+    Effect.gen(function* () {
+      const remaining = [0, 1, 60];
+      const http = vi.fn<UsageFetch>(async () =>
+        Response.json({
+          usage: { limit: 100, remaining: remaining.shift() },
+        }),
+      );
+      const quotas = yield* PlanQuotas;
+      const plan = 'kimi-code-subscription';
+      const read = quotas.read(plan, config);
+      const wait = yield* Effect.forkChild(
+        usage(quotas.restored(plan, config), http),
+        { startImmediately: true },
+      );
+      yield* usage(read, http);
+      yield* quotas.invalidate;
+      yield* usage(read, http);
+      yield* Effect.sleep('20 millis');
+      expect(wait.pollUnsafe()).toBeUndefined();
+
+      yield* quotas.invalidate;
+      yield* usage(read, http);
+      yield* Fiber.join(wait);
+      expect(http).toHaveBeenCalledTimes(3);
+    }).pipe(Effect.provide(PlanQuotas.layer)),
+  );
+
   // A run stays on the account it was bound to after a person switches to
   // another one, and the reset it waits for is that account's.
   it.effect(
