@@ -31,16 +31,12 @@ import {
   settingTextValue,
   settingValueKind,
 } from '@texra/shared/settingsView/settingRows';
-import type {
-  CliConfigGroup,
-  TexraSettingRow,
+import {
+  CliConfigGroupSchema,
+  type CliConfigGroup,
+  type TexraSettingRow,
 } from '@texra/shared/settings/settingSurfaces';
 
-import {
-  buildConfigCategoryItems,
-  configCategoryLabel,
-  isConfigGroup,
-} from './configCategories';
 import { EnabledModelsForm, MODEL_LIST_LABEL } from './EnabledModelsForm';
 import { ListForm } from './_shared/ListForm';
 import { TextEntryForm } from './_shared/TextEntryForm';
@@ -120,6 +116,31 @@ function buildEnumItems(entry: TexraSettingRow): Array<SelectItem<string>> {
 const API_KEYS_ROW = 'api-keys';
 /** The value of the row that opens the model list. */
 const MODEL_LIST_ROW = 'model-list';
+
+/** Whether a picked value names a `/config` group, not a linked form. */
+const isConfigGroup = Schema.is(CliConfigGroupSchema);
+
+const CONFIG_CATEGORY_LABELS: Readonly<Record<CliConfigGroup, string>> = {
+  git: 'Git',
+  // What a task's agents may do, and the external coding agents' options.
+  agents: 'Tasks and agents',
+  model: 'Models and providers',
+  latexdiff: 'latexdiff',
+  tools: 'Tools',
+};
+
+/** One row per group some catalog entry is listed under. */
+function buildConfigCategoryItems(
+  entries: readonly TexraSettingRow[],
+): Array<SelectItem<string>> {
+  const groups = new Set(
+    entries.flatMap(({ surfaces }) => surfaces.cliConfig ?? []),
+  );
+  return Array.from(groups, (category) => ({
+    value: category,
+    label: CONFIG_CATEGORY_LABELS[category],
+  }));
+}
 
 type ConfigFormMode =
   | { readonly kind: 'categories' | 'api-keys' | 'model-list' | 'skills' }
@@ -371,7 +392,7 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
 
   return (
     <ListForm
-      title={joinFacts(['/config', configCategoryLabel(category)])}
+      title={joinFacts(['/config', CONFIG_CATEGORY_LABELS[category]])}
       availableRows={props.availableRows}
       items={items}
       action="toggle / edit / open"
