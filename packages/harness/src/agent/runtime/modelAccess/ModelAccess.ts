@@ -93,8 +93,8 @@ export interface BindRequest {
   /** The run's model string; it also carries the effort, thinking and mode. */
   readonly modelId: string;
   /** A resumed run's backend, as its rows name it, wins over today's
-   *  default route. */
-  readonly backend?: string;
+   *  default route. Undefined for a call no row binds yet. */
+  readonly backend: string | undefined;
   readonly textOnly: boolean;
   /** The temperature of a call that must not be sampled (a helper's
    *  one-shot text). A run names none: its model samples at its own. */

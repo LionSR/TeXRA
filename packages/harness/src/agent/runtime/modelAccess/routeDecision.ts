@@ -32,9 +32,9 @@ interface RouteAsk {
   /** A resumed run's backend, as its rows name it: the decision fails when
    *  this build has no such backend, or when today's route would serve the
    *  model from another one. */
-  readonly backend?: string;
+  readonly backend: string | undefined;
   /** The reasoning mode the request asks for, if any. */
-  readonly mode?: ReasoningMode;
+  readonly mode: ReasoningMode | undefined;
 }
 
 const unavailable = (message: string) => new RouteUnavailable({ message });
