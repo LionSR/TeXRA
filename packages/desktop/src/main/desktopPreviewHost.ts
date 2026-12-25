@@ -105,8 +105,8 @@ export function createDesktopPreviewHost(
       const { compileForDisplay } = yield* Effect.promise(
         () => import('@texra/controllers/approval/latexPreview'),
       );
-      // The PDF lands beside its source; a failure's sentence is presented in
-      // a native dialog (desktopWindowHost.ts's `presented`).
+      // The PDF lands beside its source; a failure fails the preview, which
+      // its caller reports (`ToolEditApprovalController`).
       const folder = path.dirname(fileLocation.absolutePath);
       const pdfPath = yield* compileForDisplay(roots, fileLocation, folder);
 
