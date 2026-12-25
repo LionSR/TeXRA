@@ -218,12 +218,7 @@ const singlePagePdf2Png = Effect.fn('mediaConversion.singlePagePdf2Png')(
       `${PDF_RASTER_MAX_SIZE[0]}x${PDF_RASTER_MAX_SIZE[1]}>`,
       outputPath,
     ];
-    // ImageMagick and GraphicsMagick hand the rasterization to a Ghostscript
-    // delegate, so signal the tree: an interrupted conversion must not leave the
-    // delegate running over the page it is still writing.
-    const result = yield* executeOutsideProject(convertArgs, {
-      killProcessTree: true,
-    });
+    const result = yield* executeOutsideProject(convertArgs, {});
     if (!result.success) {
       return yield* new MediaConversionFailed({
         message:
@@ -273,7 +268,7 @@ export const rasterizePdfPages = Effect.fn('mediaConversion.rasterizePdfPages')(
     // counting lines needs no agreement between the two tools on `%n`.
     const identified = yield* executeOutsideProject(
       [tool, 'identify', '-ping', '-format', '%p\\n', pdfPath],
-      { killProcessTree: true },
+      {},
     );
     if (!identified.success) {
       return yield* new MediaConversionFailed({

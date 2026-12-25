@@ -87,9 +87,14 @@ describe('executeCommand', () => {
       }).pipe(Effect.provide(nodeSpawnerLayer)),
   );
 
-  it.live(
-    'tears down shell process groups when the running fiber is interrupted',
-    () =>
+  // A program run by its argv (`lake build`, latexmk) hands its work to
+  // children of its own; a stop must reach them too.
+  it.live.each([
+    ['a shell command', SLEEPER_SCRIPT],
+    ['a program run by its argv', ['/bin/sh', '-c', SLEEPER_SCRIPT]],
+  ] as const)(
+    'tears down the process group of %s when the running fiber is interrupted',
+    ([, command]) =>
       Effect.gen(function* () {
         if (process.platform === 'win32') return;
 
@@ -98,7 +103,7 @@ describe('executeCommand', () => {
         );
         const pidFile = join(dir, 'sleep.pid');
         const fiber = yield* Effect.forkChild(
-          executeCommand(SLEEPER_SCRIPT, {
+          executeCommand(command, {
             cwd: dir,
             timeout: 60_000,
             env: { PID_FILE: pidFile },
@@ -110,7 +115,7 @@ describe('executeCommand', () => {
 
         // The interrupt is the only teardown here: no abort signal is threaded
         // through, so the backgrounded sleep dies because `executeCommand`'s own
-        // finalizer signalled the detached shell's process group.
+        // finalizer signalled the command's process group.
         yield* processExited(childPid);
       }).pipe(Effect.provide(nodeSpawnerLayer)),
     PROCESS_EXIT_TEST_TIMEOUT_MS,

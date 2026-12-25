@@ -160,15 +160,6 @@ export interface ExecuteCommandBaseOptions {
   readonly output?: CommandOutput;
   /** Skip wrapper logging (pre-platform CLI callers whose sink is the console). */
   readonly quiet?: boolean;
-  /**
-   * Terminate the whole process tree on interruption or timeout instead of only the
-   * tracked process. Array form only: the shell form already signals its whole
-   * group. Opt in for tools that hand the work to a delegate (ImageMagick and
-   * GraphicsMagick rasterize PDF pages through Ghostscript) so the delegate is
-   * signalled as part of the same teardown: a new process group on POSIX; on
-   * Windows the spawner's `taskkill /T` already reaches the tree.
-   */
-  readonly killProcessTree?: boolean;
 }
 
 /** One output stream passed its ceiling of decoded characters. */
@@ -252,13 +243,20 @@ interface Captured {
   stderr: string;
 }
 
+/**
+ * Every command leads its own process group on POSIX, the spawner's default,
+ * so a stop reaches the children it handed work to (latexmk's engine passes,
+ * `lake build`'s Lean processes, Ghostscript under ImageMagick, a shell's
+ * piped and backgrounded jobs); on Windows the spawner's `taskkill /T`
+ * reaches the tree.
+ */
 function buildCommand(
   command: Command,
-  options: ExecuteCommandBaseOptions,
+  cwd: string,
   env: Record<string, string | undefined>,
 ): ChildProcess.StandardCommand {
   const common = {
-    cwd: options.cwd,
+    cwd,
     env,
     // `env` is already complete; extending would merge `process.env` back in,
     // restoring the withheld credential variables and the Windows
@@ -267,27 +265,20 @@ function buildCommand(
   };
   if (typeof command !== 'string') {
     const [argv0, ...args] = command;
-    // A process group only when asked: without one, a descendant that
-    // inherited stdio is left alone by an interruption or timeout.
-    const detached = options.killProcessTree === true && !IS_WINDOWS;
-    return argvCommand(argv0, args, { ...common, detached });
+    return argvCommand(argv0, args, common);
   }
-  // cmd.exe has neither the sentinel's syntax nor POSIX process groups; the
-  // spawner's `taskkill /T` reaches the tree on a stop.
+  // cmd.exe has neither the sentinel's syntax nor POSIX process groups.
   if (IS_WINDOWS) return ChildProcess.make(command, { ...common, shell: true });
-  // A POSIX shell runs as its own process group, so a stop reaches piped
-  // children and backgrounded jobs, and carries a lifeline: fd 3 is a pipe
-  // only this process holds the write end of. The sentinel (`withLifeline`)
-  // blocks reading it; when this process dies by any means, a SIGKILL or a
-  // crash included, the kernel closes the write end and the sentinel kills
-  // the whole group. The shell closes its own copy before the command runs,
-  // so nothing the command starts inherits it. A stop is still the scope's
-  // release (SIGTERM to the group, SIGKILL after five seconds), which ends
-  // the sentinel with the rest of the group.
+  // A POSIX shell also carries a lifeline: fd 3 is a pipe only this process
+  // holds the write end of. The sentinel (`withLifeline`) blocks reading it;
+  // when this process dies by any means, a SIGKILL or a crash included, the
+  // kernel closes the write end and the sentinel kills the whole group. The
+  // shell closes its own copy before the command runs, so nothing the
+  // command starts inherits it. A stop is still the scope's release, which
+  // ends the sentinel with the rest of the group.
   return ChildProcess.make(withLifeline(command), {
     ...common,
     shell: true,
-    detached: true,
     additionalFds: { fd3: { type: 'input' } },
   });
 }
@@ -514,7 +505,7 @@ const runCommand = Effect.fn('executeCommand')(function* (
   }
 
   const timeout = options.timeout ?? 0;
-  const run = yield* runProcess(buildCommand(command, options, env), {
+  const run = yield* runProcess(buildCommand(command, options.cwd, env), {
     ...(timeout > 0 && { timeout: timeout }),
     ...options.output,
   });
@@ -538,13 +529,11 @@ const runCommand = Effect.fn('executeCommand')(function* (
  *
  * The process lives exactly as long as this call's scope. A deadline, an
  * output-limit trip or an interrupted fiber closes that scope, and
- * that is the whole teardown: SIGTERM to the process (its group when it has
- * one), SIGKILL after five seconds, and a join on its exit. A command that
- * ends by itself gets the same release, so jobs its shell backgrounded end
- * with it. The array form runs in our process group unless
- * `killProcessTree` asks for its own; on POSIX the string form runs its shell
- * in its own group, on a lifeline that ends the group if this process dies
- * without running the release.
+ * that is the whole teardown: SIGTERM to the command's process group (its
+ * tree on Windows), SIGKILL after five seconds, and a join on its exit. A
+ * command that ends by itself gets the same release, so what it left running
+ * ends with it. On POSIX the string form's shell also runs on a lifeline
+ * that ends the group if this process dies without running the release.
  */
 export const executeCommand = (
   command: Command,

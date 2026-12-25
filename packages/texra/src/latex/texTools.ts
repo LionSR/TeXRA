@@ -237,20 +237,11 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
 
     const latexmkArgs = ['-pdf', '-f', ...pdflatexArgs];
 
-    // Interrupting the compile stops the engine: the fiber's interruption is
-    // what aborts the spawn, so nothing threads a signal through. latexmk
-    // hands each pass to a pdflatex/bibtex/biber child, so its stop
-    // signals the whole tree: a tracked-pid kill would stop latexmk
-    // and leave its engine writing into the build directory. A lone pdflatex
-    // has no children to reach, and the tree kill's detached spawn would move
-    // it out of our process group, where a hard host kill no longer reaches
-    // it, so it keeps the single-process form.
+    // Interrupting the compile stops the engine and the passes latexmk
+    // handed to its pdflatex/bibtex/biber children: the fiber's interruption
+    // is what aborts the spawn, so nothing threads a signal through.
     const runEngine = (tool: 'latexmk' | 'pdflatex', args: string[]) =>
-      runTool(tool, args, {
-        cwd: workspaceRoot,
-        env,
-        killProcessTree: tool === 'latexmk',
-      });
+      runTool(tool, args, { cwd: workspaceRoot, env });
     const pdflatex = runEngine('pdflatex', pdflatexArgs);
 
     // A missing latexmk falls back to pdflatex; a missing pdflatex is the

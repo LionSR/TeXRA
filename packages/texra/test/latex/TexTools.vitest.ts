@@ -69,9 +69,6 @@ layer(FakeHost.layer({ app: TEXRA_APP }), {
           command: 'latexmk',
           options: {
             cwd: workspaceRoot,
-            // latexmk's engine passes are its children: a stop signals them,
-            // through its own process group (Windows kills the tree instead).
-            detached: process.platform !== 'win32',
             env: expect.objectContaining({
               TEXINPUTS: expect.stringContaining(
                 `${workspaceRoot}${D}.${D}${workspaceRoot}${D}`,
