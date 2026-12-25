@@ -110,7 +110,8 @@ export async function callSlack(
       error: result.isError === true,
       text:
         output.length > 35000
-          ? output.slice(0, 35000) +
+          ? // Never half a character: a model API can refuse the request.
+            output.slice(0, 35000).replace(/[\uD800-\uDBFF]$/, '') +
             '\n[Result truncated. Narrow your request.]'
           : output,
     };

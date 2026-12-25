@@ -44,6 +44,7 @@ import {
   ToolError,
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
+import { headExcerpt, tailOf } from '@texra-ai/worldline/schemas';
 
 // Local file imports
 import { CodexCloudThreads } from './agentCliSessionStores';
@@ -155,7 +156,7 @@ const decodeEvent = (line: string) =>
     try: (): unknown => JSON.parse(line),
     catch: (cause) =>
       new ToolError(
-        `The Codex CLI printed a line that is not an event: ${line.slice(0, 200)}`,
+        `The Codex CLI printed a line that is not an event: ${headExcerpt(line, 200)}`,
         { cause },
       ),
   }).pipe(
@@ -165,7 +166,7 @@ const decodeEvent = (line: string) =>
         Predicate.isObject(event) && Predicate.isString(event.type),
       () =>
         new ToolError(
-          `The Codex CLI printed a line that is not an event: ${line.slice(0, 200)}`,
+          `The Codex CLI printed a line that is not an event: ${headExcerpt(line, 200)}`,
         ),
     ),
   );
@@ -197,7 +198,7 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
     Stream.decodeText(),
     Stream.runFold(
       () => '',
-      (tail, text) => (tail + text).slice(-STDERR_TAIL_LIMIT),
+      (tail, text) => tailOf(tail + text, STDERR_TAIL_LIMIT),
     ),
     Effect.forkScoped,
   );
