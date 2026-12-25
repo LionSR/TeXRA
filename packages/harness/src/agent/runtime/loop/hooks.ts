@@ -219,16 +219,14 @@ export function stepHooks(
     /**
      * A completed turn's `Stop` (a root) or `SubagentStop` (a child), if
      * any: the turn a block opens with its reason, even in a one-shot run.
-     * `stop_hook_active` (`blockedBefore`: the turn before was a block's, in
-     * this activation; or in a script's run) is not blocked, which bounds
-     * the loop.
+     * A failed turn runs none. `stop_hook_active` (`blockedBefore`: the
+     * turn before was a block's, in this activation; or in a script's run)
+     * is not blocked, which bounds the loop.
      */
     stop: Effect.fn('Hooks.stop')(function* (
-      outcome: string,
       lastMessage: string,
       blockedBefore: boolean,
     ) {
-      if (outcome !== 'completed') return null;
       const common = {
         stop_hook_active: runsScript(run.config) || blockedBefore,
         last_assistant_message: lastMessage,
