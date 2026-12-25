@@ -124,7 +124,11 @@ Five sizes (`styles/litStyles.ts`), fractions of the host's `--wa-font-size-m`:
 
 Tell two texts of one size apart by weight or color, not a sixth size. Code follows
 `--wa-editor-font-size`. Conversations, launchers and request cards share
-`--conversation-width`; running text in them stops at 40em, code and tables do not.
+`--conversation-width`; running text, there and in Settings, stops at `--text-measure`,
+code and tables do not.
+
+A heading is never smaller than its text, and stands closer to it than to what comes
+before. `designTokens` balances headings and keeps a paragraph from ending on one word.
 
 | Role                             | Token                                                                                |
 | -------------------------------- | ------------------------------------------------------------------------------------ |

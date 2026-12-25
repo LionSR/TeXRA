@@ -86,7 +86,6 @@ export const pageTitleDeclarations: CSSResult = css`
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--letter-spacing-tight);
   line-height: var(--line-height-heading);
-  text-wrap: balance;
 `;
 
 /** {@link pageTitleDeclarations} as a class, for the desktop's light DOM. */
@@ -473,7 +472,7 @@ export const commonViewStyles: CSSResult = css`
   }
 
   .settings-section-heading-description {
-    max-width: 72ch;
+    max-width: var(--text-measure);
     margin: 0;
     ${detailTextDeclarations}
     line-height: var(--line-height-normal);

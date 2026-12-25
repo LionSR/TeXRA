@@ -667,6 +667,83 @@ function conversationView({ waiting = false } = {}): SessionView {
   ]);
 }
 
+/** A long answer with every block a report uses: the four heading levels,
+ *  prose, nested lists, a quote, code, a table and display math. */
+const REPORT = [
+  '# Referee report on Appendix B',
+  '',
+  'The main theorem holds, but two steps of the proof lean on a bound that the paper states only for even $n$. Neither gap changes the result; both need a sentence.',
+  '',
+  '## What I checked',
+  '',
+  'I read the induction in Lemma B.3 against the definition of $a_n$ in Section 2, then rebuilt the paper and followed each of the three places that cite the lemma to see which form of the bound they use.',
+  '',
+  '- The induction uses the hypothesis at $n-1$ **and** $n-2$, so it needs both base cases; the text checks only the first, and a reader who starts at the appendix has no way to see why the second is needed.',
+  '- `appendixB.tex` and `main.tex` number the lemma differently.',
+  '  - The label `lem:bound` is defined twice, and LaTeX keeps the later one without an error.',
+  '',
+  '### The missing base case',
+  '',
+  'For $n = 2$ the claim is $a_2 \\le 4$, which follows from the recursion:',
+  '',
+  '$$a_{n} = a_{n-1} + a_{n-2} \\le 2^{n-1} + 2^{n-2} < 2^{n}.$$',
+  '',
+  '#### A note on constants',
+  '',
+  'The constant 2 is not sharp. The golden ratio gives the best one, and the proof is the same word for word.',
+  '',
+  '> We only need exponential growth, so we do not optimize the base.',
+  '',
+  '## How the bound compares with the values the script computed for small cases',
+  '',
+  '| $n$ | $a_n$ | $2^n$ | Ratio |',
+  '| --- | ---: | ---: | ---: |',
+  '| 2 | 2 | 4 | 0.500 |',
+  '| 8 | 34 | 256 | 0.133 |',
+  '| 16 | 1597 | 65536 | 0.024 |',
+  '',
+  '```latex',
+  '\\begin{lemma}\\label{lem:bound}',
+  '  For all $n \\ge 1$ we have $a_n \\le 2^{n}$.',
+  '\\end{lemma}',
+  '```',
+].join('\n');
+const REPORT_RUN = runId('e2e2e2e2e2e2');
+function reportView(): SessionView {
+  const log = new Log();
+  log.emit(REPORT_RUN, T.root, {
+    type: 'run.start',
+    maxCostUsd: null,
+    identity: { kind: 'agent', agent: 'assistant' },
+    parent: null,
+    provenance: null,
+    takesFollowUps: true,
+    grants: NO_GRANTS,
+  });
+  log.emit(REPORT_RUN, T.root, { type: 'run.activate' });
+  log.emit(REPORT_RUN, T.root, {
+    type: 'run.description',
+    description: 'Referee Appendix B',
+    by: 'user',
+  });
+  log.emit(REPORT_RUN, T.root, {
+    type: 'log',
+    level: 'info',
+    messageType: MESSAGE_TYPES.MODEL_RESPONSE,
+    message: REPORT,
+  });
+  log.emit(REPORT_RUN, T.root + 1_000, {
+    type: 'run.position',
+    payload: { at: 'waiting', turn: 1 },
+  });
+  return viewOf([
+    subscribe(REPORT_RUN),
+    ...log.events.map(tail),
+    log.drained(),
+    local([REPORT_RUN]),
+  ]);
+}
+
 // ── scenes ──────────────────────────────────────────────────────────────
 
 export const extensionScenes: Record<string, () => TemplateResult> = {
@@ -711,6 +788,26 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   'desktop-conversation': () => {
     const view = conversationView();
     return desktopColumn(view, surface(view, { kind: 'select', runId: TALK }));
+  },
+  // A long answer, in the desktop's column and in a sidebar: the scene to
+  // judge a change of type or spacing by.
+  'desktop-report': () => {
+    const view = reportView();
+    return html`<style>
+        .h-ext {
+          height: 1500px;
+        }
+      </style>
+      ${desktopColumn(view, surface(view, { kind: 'select', runId: REPORT_RUN }))}`;
+  },
+  'ext-report': () => {
+    const view = reportView();
+    return html`<style>
+        .h-ext {
+          height: 1500px;
+        }
+      </style>
+      ${sidebar(view, surface(view, { kind: 'select', runId: REPORT_RUN }))}`;
   },
   // The same conversation before the second message: what to send next.
   'desktop-suggestions': () => {

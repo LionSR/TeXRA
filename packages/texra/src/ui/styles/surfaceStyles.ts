@@ -97,6 +97,7 @@ export const noticeStyles = css`
   .notice-text {
     flex: 1 1 16rem;
     min-width: 0;
+    text-wrap-style: pretty;
   }
 
   .notice-actions {

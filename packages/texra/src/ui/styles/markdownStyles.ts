@@ -37,43 +37,50 @@ export const markdownStyles: CSSResult = css`
     }
   }
 
-  /* Running text keeps to about 75 characters a line; code, tables and
-     figures may use the whole column. */
-  .markdown-content :is(p, ul, ol, blockquote) {
-    max-width: 40em;
+  /* Headings and running text keep to the measure; code, tables and figures
+     may use the whole column. */
+  .markdown-content :is(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote) {
+    max-width: var(--text-measure);
 
     &:has(> live-view) {
       max-width: none;
     }
   }
 
-  /* Blocks stand half a line apart. A heading stands a full line from the
-     text above it and close to the text it names. */
+  /* Blocks stand half a line apart. */
   .markdown-content :is(p, ul, ol, pre, blockquote, table) {
     margin: var(--wa-space-s) 0;
   }
 
-  /* Heading sizes descend with level (agent markdown leans on ##/### heavily,
-     so a flat scale flattens transcript structure). Headings take the normal
-     text color: link hue is reserved for actual links, which underline. */
-  .markdown-content :is(h1, h2, h3, h4) {
+  /* A heading stands a full line from the text above it and close to the text
+     it names. Its own bottom margin cannot say the second: margins collapse
+     to the larger one, which is the next block's. */
+  .markdown-content :is(h1, h2, h3, h4, h5, h6) {
     color: var(--wa-color-text-normal);
-    font-size: var(--font-size);
+    font-size: inherit;
     font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-heading);
-    margin: var(--wa-space-l) 0 var(--wa-space-xs);
+    margin: var(--wa-space-l) 0 0;
+
+    & + :not(h1, h2, h3, h4, h5, h6) {
+      margin-block-start: var(--wa-space-xs);
+    }
   }
 
+  /* Agents lean on ## and ###, so the first three levels look different. No
+     heading is smaller than the text under it: from the third level down,
+     weight and color mark it. */
   .markdown-content h1 {
     font-size: var(--font-size-title);
+    letter-spacing: var(--letter-spacing-tight);
   }
 
   .markdown-content h2 {
     font-size: var(--font-size-heading);
   }
 
-  .markdown-content h3 {
-    font-size: var(--font-size-reading);
+  .markdown-content :is(h4, h5, h6) {
+    color: var(--color-text-secondary);
   }
 
   .markdown-content :is(ul, ol) {
@@ -81,9 +88,6 @@ export const markdownStyles: CSSResult = css`
   }
 
   .markdown-content li {
-    /* Items wrap, so they get the prose line-height, not the heading one. */
-    line-height: var(--line-height-normal);
-
     & + li,
     > :is(p, ul, ol) {
       margin-block: var(--wa-space-2xs) 0;
@@ -115,6 +119,7 @@ export const markdownStyles: CSSResult = css`
     background-color: transparent;
     padding: 0;
     display: block;
+    font-size: var(--wa-editor-font-size);
     line-height: var(--line-height-normal);
   }
 

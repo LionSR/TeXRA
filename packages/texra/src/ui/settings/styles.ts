@@ -99,7 +99,6 @@ export const settingsViewStyles: CSSResult[] = [
       background: transparent;
       ${detailTextDeclarations}
       font-weight: var(--font-weight-normal);
-      letter-spacing: var(--letter-spacing-tight);
       box-shadow: inset 0 -2px transparent;
       transition:
         background-color var(--transition-fast),

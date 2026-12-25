@@ -21,7 +21,7 @@ export const catalogDetailStyles: CSSResult = css`
     margin: 0 0 var(--wa-space-2xs);
     font-size: var(--font-size-heading);
     font-weight: var(--font-weight-semibold);
-    line-height: var(--line-height-tight);
+    line-height: var(--line-height-heading);
   }
   .catalog-detail-description {
     line-height: var(--line-height-normal);
