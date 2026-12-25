@@ -87,7 +87,6 @@ export const launchBrowser = Effect.fn('launchBrowser')(function* (
         stdout: 'ignore',
         stderr: 'ignore',
         detached: false,
-        forceKillAfter: '5 seconds',
       }),
     )
     .pipe(

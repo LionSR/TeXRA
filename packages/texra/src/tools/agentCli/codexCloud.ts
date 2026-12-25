@@ -190,7 +190,6 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
         // On SIGINT the CLI stops the turn in the cloud before it exits.
         // SIGTERM ends only the CLI, and the cloud agent works on.
         killSignal: 'SIGINT',
-        forceKillAfter: '5 seconds',
       }),
     )
     .pipe(Effect.mapError(asToolError));

@@ -57,9 +57,6 @@ export interface ExecResult {
 
 const CHANNEL = 'execUtils';
 
-/** SIGTERM to SIGKILL escalation for every teardown the scope runs, one
- *  grace for every child process. */
-const FORCE_KILL_AFTER = Duration.seconds(5);
 /** Decoded characters a command's output stream may carry before the
  *  command is stopped, unless the call sets its own (`CommandOutput`). */
 const MAX_OUTPUT_CHARS = 100_000_000;
@@ -451,9 +448,9 @@ const awaitEnd = Effect.fnUntraced(function* (
  * The child lives exactly as long as this call's scope. A deadline, an
  * output-limit trip or an interrupted fiber closes that scope, and that is
  * the whole teardown: SIGTERM to the process (its group when it has one),
- * SIGKILL after {@link FORCE_KILL_AFTER}, and a join on its exit. A child
- * that ends by itself gets the same release. Its stdin and the SIGKILL grace
- * are this runner's, whatever the command says.
+ * SIGKILL after the spawner's grace, and a join on its exit. A child that
+ * ends by itself gets the same release. Its stdin is this runner's, whatever
+ * the command says.
  */
 export const runProcess = Effect.fn('runProcess')(function* (
   command: ChildProcess.StandardCommand,
@@ -469,7 +466,6 @@ export const runProcess = Effect.fn('runProcess')(function* (
         options.input === undefined
           ? 'ignore'
           : Stream.make(new TextEncoder().encode(options.input)),
-      forceKillAfter: FORCE_KILL_AFTER,
     },
   ).pipe(
     Effect.matchEffect({

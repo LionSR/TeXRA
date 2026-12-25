@@ -54,7 +54,6 @@ export const runForegroundCommand = Effect.fn('runForegroundCommand')(
       stdout: 'inherit',
       stderr: 'inherit',
       detached: false,
-      forceKillAfter: '5 seconds',
     };
     const built = ChildProcess.make(command, { ...common, shell: true });
     // Present exactly while the child runs: the Ctrl-C is recorded, never

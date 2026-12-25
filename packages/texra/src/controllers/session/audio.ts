@@ -63,12 +63,6 @@ const recorderFailure =
       ),
     );
 
-/**
- * How long a SIGTERM'd sox may take to flush and exit before the scope's
- * release escalates to SIGKILL.
- */
-const SOX_SHUTDOWN_TIMEOUT_MS = 5000;
-
 /** Resolve the sox executable command from config or auto-detection. */
 const resolveSoxCommand = Effect.fnUntraced(function* (
   roots: WorkspaceRoots,
@@ -109,9 +103,8 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
 /**
  * Start recording audio from the microphone under `roots`' storage: sox lives
  * exactly as long as the caller's scope, whose close is the whole stop:
- * SIGTERM so sox flushes the file, SIGKILL after SOX_SHUTDOWN_TIMEOUT_MS for
- * a wedged sox, and a join on its exit, so the file is complete once the
- * scope has closed. Answers with the file the take is captured into and the
+ * SIGTERM so sox flushes the file, the spawner's SIGKILL for a wedged sox,
+ * and a join on its exit, so the file is complete once the scope has closed. Answers with the file the take is captured into and the
  * process handle, whose exit the caller watches.
  */
 export const startRecording = Effect.fn('startRecording')(function* (
@@ -164,7 +157,6 @@ export const startRecording = Effect.fn('startRecording')(function* (
       stdin: 'ignore',
       stdout: 'ignore',
       detached: false,
-      forceKillAfter: SOX_SHUTDOWN_TIMEOUT_MS,
     },
   ).pipe(recorderFailure('startRecording'));
   // sox's stderr, line by line, for as long as it runs; the caller's scope
