@@ -21,6 +21,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   formatResumeCommand,
+  formatResumeHint,
   type ResumeInvocation,
 } from '@cli/runtime/resumeCommand';
 import { CliExitCode, SIGNAL_EXIT_CODE } from '@cli/runtime/platform/exitCodes';
@@ -42,7 +43,6 @@ import {
 } from './state/cliState';
 import { listing } from './state/sessionView';
 
-import { formatResumeHint } from './state/resumeHint';
 import {
   canStopRootRun,
   type ChatExit,

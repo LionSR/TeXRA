@@ -59,7 +59,7 @@ interface ModelsTabSurface {
 }
 
 /** The groups the CLI `/config` panel lists its rows under; it labels each
- *  (`configCategories.ts`). */
+ *  (`CliConfigForm.tsx`). */
 export const CliConfigGroupSchema = Schema.Literals([
   'git',
   'agents',

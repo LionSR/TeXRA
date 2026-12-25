@@ -221,7 +221,11 @@ export function formatCliHistoryText(
         entry.id,
         entry.timestamp,
         collapseWhitespace(safeTerminalText(entry.agent)),
-        historyStanding(entry),
+        historyStanding(
+          entry.statusKey,
+          entry.outcome,
+          entry.continuation.kind === 'continues',
+        ),
         safeTerminalText(entry.title),
       ].join('\t'),
     )
@@ -268,22 +272,19 @@ export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
   return { id, ...setup };
 });
 
-/** What a run that continues can take: a finished conversation another
- *  message, anything else (interrupted, failed, cancelled) a resume. */
-function continueNote(outcome: RunOutcome | null): string {
-  return outcome === RUN_OUTCOME.COMPLETED ? 'can continue' : 'can resume';
-}
-
-/** How a listed run stands in `texra history`'s text and the `/resume`
- *  form: its status in the word every host gives it, and whether
- *  `texra resume` continues it. */
+/** How a stored run stands in `texra history`'s list and details and the
+ *  `/resume` form: its status in the word every host gives it, and, when
+ *  `texra resume` continues it, what it can take: a finished conversation
+ *  another message, anything else (interrupted, failed, cancelled) a
+ *  resume. */
 export function historyStanding(
-  entry: Pick<CliHistoryEntry, 'outcome' | 'statusKey' | 'continuation'>,
+  statusKey: RunStatusKey,
+  outcome: RunOutcome | null,
+  continues: boolean,
 ): string {
-  const status = runStatusLabel(entry.statusKey);
-  return entry.continuation.kind === 'continues'
-    ? `${status} (${continueNote(entry.outcome)})`
-    : status;
+  const status = runStatusLabel(statusKey);
+  if (!continues) return status;
+  return `${status} (${outcome === RUN_OUTCOME.COMPLETED ? 'can continue' : 'can resume'})`;
 }
 
 export function formatCliHistoryDetailsText(
@@ -292,10 +293,11 @@ export function formatCliHistoryDetailsText(
 ): string {
   const { config, run } = details;
   const model = details.currentModel ?? config?.model;
-  // Worded as every host words it.
-  const status = `${runStatusLabel(run.statusKey)}${
-    details.continues ? ` (${continueNote(details.outcome)})` : ''
-  }`;
+  const status = historyStanding(
+    run.statusKey,
+    details.outcome,
+    details.continues,
+  );
   const lines = [
     `Run: ${details.id}`,
     `Status: ${status}`,

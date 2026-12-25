@@ -7,12 +7,18 @@ import * as CommandLine from 'effect/process/CommandLine';
 
 import {
   APPROVAL_POLICY_DEFAULT,
+  formatCount,
+  isEmptyUsage,
   programOf,
   type ApprovalPolicy,
   type RunId,
   type RunSetup,
+  type TokenUsageStats,
 } from '@texra-ai/worldline/schemas';
 import { IS_WINDOWS } from '@texra-ai/worldline/node';
+import { usageCostLabel } from '@ui/copy/modelAccess';
+import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
+import { visibleTokenStats } from '@ui/copy/tokenUsage';
 
 import { readCliCwd, type CliContext } from './platform/cliContext';
 
@@ -79,6 +85,28 @@ export function formatResumeCommand(
     .map((source) => ` --source ${shellArgument(source)}`)
     .join('');
   return `${taskCommand(invocation, `resume ${runId}${forkFlag}`)}${policyFlag}${sourceFlags}`;
+}
+
+/** The task's usage, as the progress view's usage strip counts it. */
+function resumeUsageLines(usage: TokenUsageStats): readonly string[] {
+  const tokens = visibleTokenStats(usage)
+    .map(({ label, value }) => `${formatCount(value)} ${label.toLowerCase()}`)
+    .join(', ');
+  return [`Token usage: ${tokens}`, `Task cost: ${usageCostLabel(usage)}`];
+}
+
+/** What a terminal prints as it leaves a task that can go on: the task's
+ *  usage when it has any (the chat's exit counts the root run's and every
+ *  descendant's), then the one command that resumes it. */
+export function formatResumeHint(
+  usage: TokenUsageStats | undefined,
+  resumeCommand: string,
+): string {
+  return [
+    ...(usage && !isEmptyUsage(usage) ? resumeUsageLines(usage) : []),
+    TASK_ACTIONS.resumeHint,
+    `  ${resumeCommand}`,
+  ].join('\n');
 }
 
 /** Why `run` is not reopened as a chat. A program's run cannot continue.
