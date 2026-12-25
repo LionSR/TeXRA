@@ -99,7 +99,6 @@ export class RunHeader extends TexraElement {
         font-size: var(--font-size);
         font-weight: var(--font-weight-semibold);
         line-height: var(--line-height-heading);
-        letter-spacing: var(--letter-spacing-tight);
       }
 
       /* The agent's name leads what it was asked. */

@@ -748,9 +748,11 @@ export const settingsRowStyles: CSSResult = css`
   }
 
   .settings-row-help {
+    max-width: var(--text-measure);
     font-size: var(--font-size);
     color: var(--color-text-secondary);
     line-height: var(--line-height-normal);
+    text-wrap-style: pretty;
   }
 
   /* Centred against the whole text block, not against its first line. */

@@ -34,6 +34,15 @@
     border-color: var(--muted);
   }
 
+  :is(h1, h2, h3, h4, h5, h6) {
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  :is(p, li) {
+    text-wrap: pretty;
+  }
+
   a {
     color: var(--accent);
   }

@@ -141,6 +141,7 @@ export class UserMessage extends LitElement {
       }
 
       .user-message-content {
+        max-width: var(--text-measure);
         color: var(--wa-color-text-normal);
         ${preservedTextDeclarations}
         unicode-bidi: plaintext;
@@ -162,6 +163,7 @@ export class UserMessage extends LitElement {
       }
 
       .user-message--structured-delivery .user-message-content {
+        max-width: none;
         max-height: min(45vh, 520px);
         overflow: auto;
         font-size: var(--font-size);

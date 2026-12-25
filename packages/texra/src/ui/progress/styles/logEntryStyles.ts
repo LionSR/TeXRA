@@ -210,6 +210,10 @@ export const logEntryStyles = css`
   .live-thought > div {
     flex: none;
   }
+  /* Each new word would move the ones above it to even out the last lines. */
+  .live-thought :is(p, li) {
+    text-wrap-style: auto;
+  }
 
   /* Raw streamed text has no <p>/<br> tags to carry line breaks (unlike the
      markdown-rendered content this class normally wraps), so preserve them.

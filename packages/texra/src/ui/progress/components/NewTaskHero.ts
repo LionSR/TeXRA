@@ -45,7 +45,6 @@ export const heroStyles = css`
     max-width: 52ch;
     ${detailTextDeclarations}
     line-height: var(--line-height-normal);
-    text-wrap: pretty;
   }
 
   .hero-actions {

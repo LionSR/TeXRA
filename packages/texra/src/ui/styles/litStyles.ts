@@ -67,6 +67,9 @@ export const designTokens: CSSResult = css`
     /* Text read at --font-size-reading: a person's message and a model's
        answer. */
     --line-height-reading: 1.6;
+    /* The longest line of running text: about 75 characters, whatever the
+       size of the text that uses it. */
+    --text-measure: 36em;
 
     /* Corners, by role: what sits inside a control or a line of text (a chip,
        inline code, a menu row), a control, a row or a menu, and what holds
@@ -204,10 +207,10 @@ export const designTokens: CSSResult = css`
     --transition-normal: var(--wa-transition-normal, 180ms)
       var(--transition-ease);
 
-    /* Letter spacing. Caps for uppercase labels/badges, tight for display type
-       (em scales with font-size). */
+    /* Letter spacing. Caps for uppercase labels/badges, tight for text at
+       --font-size-title and no smaller: small text needs its air. */
     --letter-spacing-caps: 0.06em;
-    --letter-spacing-tight: -0.005em;
+    --letter-spacing-tight: -0.015em;
   }
 
   /* Match text selection to the host editor theme instead of the browser
@@ -215,6 +218,17 @@ export const designTokens: CSSResult = css`
      token sheet every component adopts. */
   ::selection {
     background-color: var(--wa-color-editor-selection);
+  }
+
+  /* Where text breaks: the lines of a heading come out alike in length, and
+     a paragraph does not end on one stray word. The longhand, because
+     text-wrap would also undo the nowrap of a truncated heading. */
+  :is(h1, h2, h3, h4, h5, h6) {
+    text-wrap-style: balance;
+  }
+
+  :is(p, li) {
+    text-wrap-style: pretty;
   }
 
   /* The desktop window has no title bar, so its header rows are drag
