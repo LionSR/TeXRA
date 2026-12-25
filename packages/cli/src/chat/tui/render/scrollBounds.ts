@@ -107,14 +107,14 @@ export function boundedScrollableLines<
   hiddenNoun,
   lines,
   maxDisplayLines,
-  scrollOffset = 0,
+  scrollOffset,
   width,
 }: {
   /** Qualifies what is hidden in single-row markers (e.g. `prompt rows`). */
   readonly hiddenNoun?: string;
   readonly lines: Chunk.Chunk<T>;
   readonly maxDisplayLines: number;
-  readonly scrollOffset?: number;
+  readonly scrollOffset: number;
   readonly width: number;
 }): readonly (T | OverflowLine)[] {
   if (maxDisplayLines <= 0 || lines.length <= maxDisplayLines) {

@@ -1,7 +1,7 @@
 // Configurable markdown-it factory shared by the webview (HTML output) and
 // the CLI TUI (ANSI output).
 //
-// The factory takes a highlight hook and an optional `configure` hook. Math
+// The factory takes a highlight hook and a `configure` hook. Math
 // is wired by the caller there (see `katexHtmlProcessor`), so non-math hosts,
 // the CLI TUI in particular, don't pull `markdown-it-texmath` into their
 // bundle.
@@ -21,7 +21,7 @@ interface MarkdownRendererConfig {
    * Change the constructed `MarkdownIt` instance: add a plugin, or swap
    * `md.renderer.rules.*` to emit ANSI instead of HTML.
    */
-  readonly configure?: (md: MarkdownItInstance) => void;
+  readonly configure: (md: MarkdownItInstance) => void;
 }
 
 /**
@@ -73,6 +73,6 @@ export function createMarkdownRenderer(
   });
   md.linkify.set({ fuzzyLink: true, urlAuth: true });
   breakBeforeBoldHeading(md);
-  config.configure?.(md);
+  config.configure(md);
   return md;
 }
