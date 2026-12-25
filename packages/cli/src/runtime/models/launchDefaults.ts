@@ -118,8 +118,8 @@ interface ResolveChatDefaultsInit {
   readonly config: ConfigProvider;
   /** `--model` (checked by the chat command), the resumed run's model or a
    *  setup conversation's. */
-  readonly modelOverride?: string;
-  readonly envModel?: string;
+  readonly modelOverride: string | undefined;
+  readonly envModel: string | undefined;
 }
 
 /**

@@ -106,7 +106,10 @@ export const awaitChild = Effect.fn('awaitChild')(function* (
     readonly timeoutMs: number | null | undefined;
     /** What a later call may take the result under (`reusable`): its key
      *  and, for a program or plugin agent, the revision the child ran. */
-    readonly reuse?: { readonly key: string; readonly revision?: string };
+    readonly reuse?: {
+      readonly key: string;
+      readonly revision: string | undefined;
+    };
   },
 ) {
   const { name } = registration;

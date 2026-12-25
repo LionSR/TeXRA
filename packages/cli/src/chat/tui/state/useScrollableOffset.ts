@@ -9,7 +9,7 @@ import { useInput } from 'ink';
  * and PgUp/PgDn while there is anything to scroll.
  */
 export function useScrollableOffset({
-  active = true,
+  active,
   initialOffset = 0,
   maxScrollOffset,
   pageRows,
@@ -17,7 +17,7 @@ export function useScrollableOffset({
 }: {
   /** Release the key bindings while another surface owns ↑/↓ (e.g. a
    *  feedback text input); the offset itself is retained. */
-  readonly active?: boolean;
+  readonly active: boolean;
   /** Row shown initially and restored whenever `resetKey` changes.
    *  `Infinity` is the end, which the region then follows as rows arrive
    *  until the user scrolls up. */

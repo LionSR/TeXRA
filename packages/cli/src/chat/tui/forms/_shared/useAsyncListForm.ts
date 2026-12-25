@@ -67,11 +67,6 @@ interface UseAsyncListFormOptions<T> {
   readonly load: () => Effect.Effect<T, Error, ProcessServices>;
   /** Close handler invoked when `Esc` is pressed in a non-actionable state. */
   readonly onClose: () => void;
-  /**
-   * Invoked alongside {@link AsyncListFormState.error} whenever a load
-   * fails, so the host can log/notify outside the form frame.
-   */
-  readonly onError?: (error: unknown) => void;
 }
 
 /**
@@ -166,7 +161,7 @@ export function runFormWrite<A>(
   chat: ScopeRunner,
   write: () => Effect.Effect<A, Error, ProcessServices>,
   handlers: {
-    readonly onSuccess?: (value: A) => void;
+    readonly onSuccess: (value: A) => void;
     /** Receives the squashed cause, the value a rejection would carry. */
     readonly onError: (error: unknown) => void;
   },
@@ -174,7 +169,7 @@ export function runFormWrite<A>(
   chat.fork(
     Effect.suspend(write).pipe(
       Effect.matchCause({
-        onSuccess: (value) => handlers.onSuccess?.(value),
+        onSuccess: handlers.onSuccess,
         onFailure: (cause) => handlers.onError(Cause.squash(cause)),
       }),
     ),

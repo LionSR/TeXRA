@@ -54,7 +54,7 @@ interface FileViewOptions {
   path: string;
   /** A text file, or the already decoded body of a multipart email. */
   content: { fs: FileSystem.FileSystem; file: string } | string;
-  range?: LineRange | null;
+  range: LineRange | null | undefined;
 }
 
 /**

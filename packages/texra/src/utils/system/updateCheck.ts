@@ -172,7 +172,7 @@ interface FetchUpdateSourceOptions<A> {
   /** The response body. */
   schema: Schema.Codec<A, unknown>;
   timeoutMs: number;
-  headers?: Readonly<Record<string, string>>;
+  headers: Readonly<Record<string, string>>;
 }
 
 /**

@@ -84,6 +84,7 @@ export const helperCall = Effect.fn('helperCall')(
     // Its bind decides whether it can serve now, as a run's does.
     const bound = yield* access.bind({
       modelId,
+      backend: undefined,
       textOnly: true,
       temperature: 0,
     });
