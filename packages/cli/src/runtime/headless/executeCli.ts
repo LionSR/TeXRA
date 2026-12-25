@@ -24,11 +24,14 @@ import { SESSION_CLOSE_DEADLINE_MS } from '@texra-ai/worldline/plugins';
 import type { CliRunResult } from '@cli/schemas/cliOutput';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 
-import { formatInterruptedResumeHint } from './interruptedResumeHint';
 import { attachCliSessionProgressProjection } from './sessionProgressSubscription';
 import { createCliRuntimeHost } from './cliPresentationHost';
 import { CliExitCode } from '../platform/exitCodes';
-import { taskCommand } from '../resumeCommand';
+import {
+  formatResumeCommand,
+  formatResumeHint,
+  taskCommand,
+} from '../resumeCommand';
 import { writeTextStderr, writeTextStderrAndWait } from '../platform/logSinks';
 import { readCliPluginPins, runOutcomeExitCode } from './terminalStatus';
 import {
@@ -255,14 +258,21 @@ export const executeCliConfig: (
     const finalization = yield* Effect.result(
       Effect.gen(function* () {
         // A run the shutdown left: its committed rows say whether it can be
-        // resumed, and the resume command is said on stderr.
+        // resumed, and the resume command is said on stderr, the
+        // human-facing stream. It names no approval policy: a headless run
+        // takes none, and a resume keeps the one the run was launched with.
         if (
           interrupted &&
           options.recoveryInputIsDurable &&
           (yield* session.records.readSetup(runId))?.continues
         )
           yield* writeTextStderrAndWait(
-            formatInterruptedResumeHint(runContext, runId),
+            formatResumeHint(
+              undefined,
+              formatResumeCommand(runContext, runId, {
+                approvalPolicy: undefined,
+              }),
+            ),
           );
         // A failed run's end reaches the host through the session's
         // presenter, which `drained` waits for: the presentation host stays
