@@ -26,7 +26,7 @@ import {
   scriptCallOutcome,
   type ScriptCallPayload,
   type ToolResultPayload,
-  responseCalls,
+  issuedCalls,
   isDisplayRow,
   type DisplayRow,
   type SessionRow,
@@ -523,7 +523,7 @@ export function rowReader(
           (nested && nested.type !== 'script.call')
         )
           return null;
-        const issuer = responseCalls(response.payload).find(
+        const issuer = issuedCalls(response.payload).find(
           ({ logId }) => logId === (nested?.stageId ?? card),
         );
         if (
@@ -616,7 +616,7 @@ export function displayParts(row: SessionRow, input: CardInput): DisplayRow[] {
 /** The calls a row issues, each as its card opens: a response's local
  *  calls with their dispatch facts (the schema binds them one to one, in
  *  order), a script run's handed-down call, or a script's call. */
-function issuedCalls(row: SessionRow): readonly {
+function cardCalls(row: SessionRow): readonly {
   readonly logId: string | null;
   readonly toolName: string;
   readonly read: () => unknown;
@@ -626,18 +626,12 @@ function issuedCalls(row: SessionRow): readonly {
     return [{ ...row.payload, read: () => row.payload.input }];
   if (row.type !== 'model.message') return [];
   const p = row.payload;
-  if (p.kind === 'handed-down')
-    return [{ ...p.call, read: () => parseCallArguments(p.argumentsText) }];
-  if (p.kind !== 'response') return [];
-  return Arr.zipWith(
-    p.calls,
-    p.turn.content.filter((part) => part.kind === 'local-call'),
-    ({ logId }, { name, argumentsText }) => ({
-      logId,
-      toolName: name,
-      read: () => parseCallArguments(argumentsText),
-    }),
-  );
+  if (p.kind !== 'response' && p.kind !== 'handed-down') return [];
+  return issuedCalls(p).map(({ logId, toolName, argumentsText }) => ({
+    logId,
+    toolName,
+    read: () => parseCallArguments(argumentsText),
+  }));
 }
 
 /**
@@ -679,7 +673,7 @@ function callCard(row: SessionRow, input: CardInput): readonly DisplayRow[] {
       },
     ];
   }
-  return issuedCalls(row).flatMap(({ logId, toolName, read, section }) => {
+  return cardCalls(row).flatMap(({ logId, toolName, read, section }) => {
     if (logId === null) return [];
     const shown = input(logId, toolName, read);
     if (!shown) return [];

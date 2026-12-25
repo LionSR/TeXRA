@@ -79,7 +79,7 @@ import {
   type InvokeRequest,
 } from './run/requestContext';
 import { providerMessages } from './providerMessages';
-import { dispatchFact, localCallsOf } from './run/tools';
+import { dispatchFact } from './run/tools';
 import type { SessionServices } from './rootLaunch';
 
 const EMPTY_RESPONSE_ERROR_MESSAGE =
@@ -292,9 +292,9 @@ export class ModelInvoker extends Context.Service<
           yield* saveDebug(turn, 'response', invocation, bound);
           const usage = priceTurnUsage(bound, turn.usage);
           const registry = (yield* ScopedRef.get(run.steps))?.tools.registry;
-          const calls = localCallsOf(turn.content).map((call) =>
-            dispatchFact(call.name, registry),
-          );
+          const calls = turn.content
+            .filter((part) => part.kind === 'local-call')
+            .map((part) => dispatchFact(part.name, registry));
           const next = yield* cell.append([
             {
               type: 'model.message',

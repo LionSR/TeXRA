@@ -4,8 +4,8 @@
  * that no model made, so its assistant message has a null origin.
  */
 import type {
-  DispatchFacts,
   HistoryMessage,
+  IssuedCall,
   ModelMessagePayload,
   ToolResultPayload,
 } from '@shared/schemas';
@@ -55,7 +55,7 @@ export type PendingResponse = {
   readonly assistant: Extract<HistoryMessage, { readonly role: 'assistant' }>;
   /** The response's own calls, in order. Only their results enter history:
    *  the delivering append carries one per call. */
-  readonly calls: readonly DispatchFacts[];
+  readonly calls: readonly IssuedCall[];
   /** Every call by id, the response's and its scripts' alike. */
   readonly records: HashMap.HashMap<string, PendingCall>;
 };

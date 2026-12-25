@@ -13,7 +13,7 @@
 import { Effect, ScopedRef } from 'effect';
 
 import { callRequests } from '@agent/runtime/requests';
-import type { DispatchFacts, StoredMediaPart } from '@shared/schemas';
+import type { IssuedCall, StoredMediaPart } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
 import { type RunState } from '@shared/session/runState';
@@ -34,7 +34,6 @@ import {
   takesToolResultAudio,
 } from '@texra-ai/llm';
 import {
-  localCallsOf,
   parseCallArguments,
   SKIPPED_AFTER_END_TURN,
   SKIPPED_NOT_STARTED,
@@ -253,22 +252,16 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const recovered =
     cell.opened.pendingResponse?.responseId === responseId &&
     pending.assistant.origin !== null;
-  const inputOf = new Map(
-    localCallsOf(pending.assistant.content).map((call) => [
-      call.callId,
-      parseCallArguments(call.argumentsText),
-    ]),
-  );
   /** Finish one call from where its rows left it, after the `follows`
    *  calls before it: a finished call keeps its result; one after a group
    *  that ended the turn, and one unstarted in a recovered response (an
    *  approval it waited on lives in memory, so the model asks again), are
    *  skipped, closing their cards; any other runs. */
   const finishCall = Effect.fn('toolUse.finishCall')(function* (
-    fact: DispatchFacts,
+    fact: IssuedCall,
     follows: number,
   ) {
-    const input = inputOf.get(fact.callId);
+    const input = parseCallArguments(fact.argumentsText);
     const call = { ...response, fact, input, stage: null };
     const state = yield* cell.current;
     const status = statusOf(call, state);

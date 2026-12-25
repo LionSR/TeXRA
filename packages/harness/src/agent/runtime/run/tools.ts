@@ -8,27 +8,7 @@
 import { Result } from 'effect';
 import type { StepTool } from '@agent/runtime/agentToolResolution';
 import { safeParseJson } from '@common/parsing/safeParseJson';
-import type { CallDispatch, HistoryMessage } from '@shared/schemas';
-
-/** One local call of a pending response. */
-interface LocalCall {
-  readonly callId: string;
-  readonly name: string;
-  readonly argumentsText: string;
-}
-
-/** The local-call parts of `content`, in order. */
-export function localCallsOf(
-  content: Extract<HistoryMessage, { readonly role: 'assistant' }>['content'],
-): readonly LocalCall[] {
-  return content
-    .filter((part) => part.kind === 'local-call')
-    .map((part) => ({
-      callId: part.providerCallId,
-      name: part.name,
-      argumentsText: part.argumentsText,
-    }));
-}
+import type { CallDispatch } from '@shared/schemas';
 
 /**
  * Parse a call's argument bytes on demand. Empty bytes are the empty

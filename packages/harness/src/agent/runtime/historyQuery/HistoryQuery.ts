@@ -16,7 +16,6 @@
  */
 import {
   HashMap,
-  Array as Arr,
   Context,
   Effect,
   Schema,
@@ -31,11 +30,11 @@ import { withLogChannel } from '@logger/effectLog';
 import {
   followUpKind,
   readsSkipped,
-  type DispatchFacts,
+  type IssuedCall,
   type InvocationRef,
   type TokenUsageStats,
   type RunId,
-  responseCalls,
+  issuedCalls,
   type SessionRow,
 } from '@shared/schemas';
 import type { DatabaseReadFailed } from '@shared/session/database';
@@ -125,13 +124,13 @@ function modelWrites(
   { payload: p }: ModelMessage,
   at: string,
 ): HistoryWrite[] {
-  const issue = ({ logId, callId, toolName }: DispatchFacts, input: string) =>
+  const issue = ({ logId, callId, toolName, argumentsText }: IssuedCall) =>
     toolCall(store, logId, {
       run_id: runId,
       call_id: callId,
       script_call_id: null,
       tool: toolName,
-      input: cutText(input),
+      input: cutText(argumentsText),
       issued_at: at,
     });
   switch (p.kind) {
@@ -159,15 +158,11 @@ function modelWrites(
           output: cutText(turnText(p.turn)),
           usage: p.usage,
         }),
-        ...Arr.zipWith(
-          responseCalls(p),
-          p.turn.content.filter((part) => part.kind === 'local-call'),
-          (call, part) => issue(call, part.argumentsText),
-        ),
+        ...issuedCalls(p).map(issue),
       ];
     }
     case 'handed-down':
-      return [issue(p.call, p.argumentsText)];
+      return issuedCalls(p).map(issue);
     // The messages a run appends end no request and issue no call.
     case 'append':
       return [];

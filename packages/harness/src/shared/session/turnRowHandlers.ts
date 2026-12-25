@@ -20,7 +20,7 @@ import { assistantMessageFromResult } from '@texra-ai/llm';
 import {
   type HistoryMessage,
   type ModelMessagePayload,
-  responseCalls,
+  issuedCalls,
 } from '@shared/schemas';
 import { formatResultCount } from '@utils/text/stringUtils';
 import { ownCopy, type BatchCopies } from './runRows';
@@ -45,7 +45,7 @@ import type {
 function pendingResponseOf(
   p: Extract<ModelMessagePayload, { kind: 'response' | 'handed-down' }>,
 ): PendingResponse {
-  const calls = p.kind === 'response' ? responseCalls(p) : [p.call];
+  const calls = issuedCalls(p);
   const opened = {
     responseId: p.responseId,
     calls,
