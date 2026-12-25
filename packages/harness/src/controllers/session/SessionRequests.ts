@@ -22,10 +22,7 @@ import { unknownModelSentence } from '@model/computeModelOptions';
 import { AppState } from '@shared/config/settings';
 import { GlobalValues } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/workspaceRoots';
-import {
-  APPROVAL_BYPASS_KINDS,
-  type ApprovalGrants,
-} from '@shared/approvalBypassKind';
+import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   describeRejection,
   externalAgentOf,
@@ -86,10 +83,7 @@ const policyEdit = (
 ): ((grants: ApprovalGrants) => ApprovalGrants) =>
   change.field === 'limit'
     ? (grants) => ({ ...grants, limit: change.limit })
-    : humanGrant(
-        change.bypass === 'all' ? APPROVAL_BYPASS_KINDS : [change.bypass],
-        change.enabled,
-      );
+    : humanGrant([change.bypass], change.enabled);
 
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {

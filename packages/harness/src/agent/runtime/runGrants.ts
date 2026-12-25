@@ -359,7 +359,8 @@ export function inheritedGrants(
   return { own, ...(limit !== undefined && { limit }) };
 }
 
-/** A person's value for some kinds of one run. */
+/** A person's value for some kinds of one run. `all` sets every kind, as
+ *  the grant's own wording promises. */
 export const humanGrant =
   (kinds: readonly ApprovalBypassKind[], enabled: boolean) =>
   (grants: ApprovalGrants): ApprovalGrants => ({
@@ -367,7 +368,10 @@ export const humanGrant =
     own: {
       ...grants.own,
       ...Object.fromEntries(
-        kinds.map((kind) => [kind, enabled ? 'on' : 'off']),
+        (kinds.includes('all') ? APPROVAL_BYPASS_KINDS : kinds).map((kind) => [
+          kind,
+          enabled ? 'on' : 'off',
+        ]),
       ),
     },
   });
