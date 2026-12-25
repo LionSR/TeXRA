@@ -153,8 +153,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     onCommand: (message) =>
       whenWired(() => {
         // The one run site for every request's program, and its one
-        // report: a failure or defect reaches the window's async-error
-        // reporter.
+        // report: a failure or defect reaches the window's error notice.
         spawn(host.reported(routeRequest(routes, message)));
       }),
     // A session message names its project: that project's port answers
