@@ -1,4 +1,4 @@
-import { Cause, Effect, Fiber, FiberSet, type Scope } from 'effect';
+import { Cause, Effect, Fiber, FiberSet, Latch, type Scope } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { Rejected } from '@texra-ai/worldline/schemas';
@@ -32,6 +32,9 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
      *  project's included, asked of the current document; null while the
      *  document has not loaded the project. */
     hasUnsavedChanges(key: string): Effect.Effect<boolean | null, Rejected>;
+    /** The window's document listens now. A prompt asked while it loads, as
+     *  a Bot told of a task at startup asks, waits for this. */
+    readonly listening: Effect.Effect<void>;
     readonly reset: Effect.Effect<void>;
   },
   never,
@@ -45,9 +48,11 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
       ),
   );
   const asking = yield* FiberSet.make();
+  // Closed while a document loads: a message posted then reaches nobody.
+  const listening = yield* Latch.make();
   const ask = <A, E>(request: Effect.Effect<A, E>) =>
     Effect.acquireUseRelease(
-      FiberSet.run(asking, request),
+      FiberSet.run(asking, listening.whenOpen(request)),
       Fiber.join,
       Fiber.interrupt,
     );
@@ -98,6 +103,7 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
             }),
         ),
       ),
-    reset: FiberSet.clear(asking),
+    listening: Effect.asVoid(listening.open),
+    reset: Effect.andThen(listening.close, FiberSet.clear(asking)),
   };
 });

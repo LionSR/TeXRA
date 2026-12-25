@@ -8,7 +8,8 @@ import {
   HashMap,
   Iterable,
   Option,
-  type Scope,
+  Result,
+  Schema,
   Stream,
   Struct,
   Path,
@@ -35,20 +36,22 @@ import {
   runEndErrorMessage,
   headExcerpt,
   Rejected,
+  SelectedRunSchema,
   topRuns,
   unattendedWork,
-  type RunId,
   type RunView,
   type SessionListing,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
 import {
+  GlobalValues,
   logFailure,
   ToolCatalog,
   ToolRegistry,
   formatRunStatus,
   runDisplayCategory,
+  type ValueFamily,
 } from '@texra-ai/worldline/plugins';
 
 // Local imports
@@ -149,6 +152,169 @@ const taskResult = Effect.fn('coordinate.taskResult')(function* (
   };
 });
 
+/** The disabled plugins, or a rejection while Bot's own plugin or the one that
+ *  runs its coding agent is among them. */
+const botPlugins = Effect.fn('coordinate.botPlugins')(function* (
+  agent: string | undefined,
+) {
+  const off = yield* (yield* ToolCatalog).disabled;
+  const owner = agent && codingAgent(agent)?.id;
+  if (off.has(Bot.id) || (owner && off.has(owner)))
+    return yield* new Rejected({
+      reason: 'The Bot or agent plugin was turned off.',
+    });
+  return off;
+});
+
+/** The result that the chat `bot` waits for, of `task` in the project folder
+ *  `project`. Two messages to one task are two entries. */
+const PendingReport = Schema.Struct({
+  id: Schema.NonEmptyString,
+  bot: SelectedRunSchema,
+  project: Schema.NonEmptyString,
+  task: SelectedRunSchema,
+});
+type PendingReport = typeof PendingReport.Type;
+/** One row per Bot project, by its history's id. A task goes on in the
+ *  service after the window that started it closes, so what its Bot still
+ *  waits for is stored until it is delivered. */
+const PENDING_REPORTS: ValueFamily<readonly PendingReport[]> = Object.freeze({
+  name: 'bot-reports',
+  schema: Schema.Array(PendingReport),
+});
+const changePending = Effect.fn('coordinate.changePending')(function* (
+  historyId: string,
+  change: (pending: readonly PendingReport[]) => readonly PendingReport[],
+) {
+  yield* (yield* GlobalValues).modify(
+    PENDING_REPORTS,
+    [historyId],
+    ({ [historyId]: pending = [] }) => {
+      const next = change(pending);
+      return Result.succeed([
+        undefined,
+        { [historyId]: next.length ? next : undefined },
+      ] as const);
+    },
+  );
+});
+
+/**
+ * Tell the Bot chats of `source` what became of the tasks they started or
+ * wrote to, for as long as the window serves them. A report is delivered once
+ * its task rests with the message read: a running task can read a message in
+ * the turn it is on, so no turn number says which reply answers it. One whose
+ * project is closed waits for the project to open. Delivering the same turn
+ * twice, from two windows or after a restart, tells the chat once.
+ */
+export const followTaskReports = Effect.fn('coordinate.followTaskReports')(
+  function* (
+    source: Session,
+    host: {
+      sessions(): readonly Session[];
+      /** Emits when a project opens. */
+      readonly opened: Stream.Stream<unknown>;
+    },
+  ) {
+    const values = yield* GlobalValues;
+    // A service project may still be receiving its first listing.
+    const loaded = yield* Stream.runHead(source.view.changes);
+    const historyId = Option.getOrUndefined(loaded)?.historyId;
+    if (!historyId) return;
+    const deliver = Effect.fn('coordinate.deliverReport')(function* ({
+      id,
+      bot,
+      project,
+      task,
+    }: PendingReport) {
+      const recipient = () => selectedRunOf(source.view.current(), bot);
+      const done = changePending(historyId, (pending) =>
+        pending.filter((report) => report.id !== id),
+      );
+      if (!recipient()) return yield* done;
+      const session = host
+        .sessions()
+        .find(({ roots }) => roots.workspace === project);
+      if (!session) return;
+      // The stream also ends when the project closes, which leaves the
+      // report for its next open.
+      yield* session.view.listingsFor([task.runId]).pipe(
+        Stream.runForEachWhile(
+          Effect.fnUntraced(function* () {
+            const worker = selectedRunOf(session.view.current(), task);
+            if (worker && !atRest(worker)) return true;
+            if (worker) {
+              const result = yield* taskResult(
+                session,
+                project,
+                worker,
+                task.historyId,
+              ).pipe(Effect.catchTag('Rejected', () => Effect.undefined));
+              // A task that goes on while its reply is read answers when it
+              // next rests.
+              if (!result) return true;
+              const chat = recipient();
+              // Another client serves the chat now: the report stays stored.
+              if (chat?.controlledElsewhere) return false;
+              if (chat && outcomeOf(chat) !== 'cancelled') {
+                yield* botPlugins(runCodingAgent(chat.identity));
+                yield* source.request({
+                  kind: 'followUp.report',
+                  runId: bot.runId,
+                  target: Struct.pick(bot, ['historyId', 'createdAt']),
+                  sender: {
+                    ...task,
+                    workspace: project,
+                    ...Struct.pick(worker, [
+                      'label',
+                      'activation',
+                      'turn',
+                      'standing',
+                    ]),
+                  },
+                  output: { response: result.reply ?? '', files: result.files },
+                });
+              }
+            }
+            yield* done;
+            return false;
+          }),
+        ),
+      );
+    });
+    yield* Stream.merge(
+      values.changes(PENDING_REPORTS, [historyId]),
+      host.opened,
+    ).pipe(
+      Stream.switchMap(() =>
+        Stream.fromEffectDrain(
+          values.get(PENDING_REPORTS, historyId).pipe(
+            Effect.flatMap((pending = []) =>
+              Effect.forEach(
+                pending,
+                (report) =>
+                  deliver(report).pipe(
+                    Effect.catchCause(
+                      logFailure(
+                        'Bot',
+                        'Could not deliver a task result to the Bot',
+                      ),
+                    ),
+                  ),
+                { concurrency: 'unbounded', discard: true },
+              ),
+            ),
+            Effect.catch(
+              logFailure('Bot', 'Could not read the task results Bot expects'),
+            ),
+          ),
+        ),
+      ),
+      Stream.runDrain,
+    );
+  },
+);
+
 /** Use only the target session's public records. No database or file contents are opened here. */
 const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
   session: Session,
@@ -218,7 +384,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
 >(
   source: Session,
   host: {
-    readonly scope: Scope.Scope;
     sessions(): readonly Session[];
     active(): string | undefined;
     readonly recent: Effect.Effect<readonly string[], Error>;
@@ -294,16 +459,10 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   if (!local) return yield* changed();
   const agent = runCodingAgent(caller.identity);
   const acting = agent ?? 'texra';
-  const owner = agent && codingAgent(agent)?.id;
   const plugins = yield* ToolRegistry;
-  const catalog = yield* ToolCatalog;
   const enabled = Effect.fnUntraced(function* (project: string) {
-    const off = yield* catalog.disabled;
+    const off = yield* botPlugins(agent);
     const missing = yield* ToolAvailability.missing(project);
-    if (off.has(Bot.id) || (owner && off.has(owner)))
-      return yield* new Rejected({
-        reason: 'The Bot or agent plugin was turned off.',
-      });
     if (off.has(multiAgent.id)) {
       if (input.request.action === 'start' || input.request.action === 'send')
         return yield* new Rejected({
@@ -573,80 +732,26 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
 
   const { instruction } = action;
   const destination = { project, name: projectName(project), instruction };
-  // The host watches the task it started or wrote to, even after the caller
-  // has finished, and answers once the task rests with the message read. A
-  // running task can read a message in the turn it is on, so no turn number
-  // says which reply answers it. A later message must resume the original
-  // CLI thread. A worker result is data from another run, never a user's
-  // instruction.
-  const report = (task: RunId, asked: (worker: RunView) => boolean) => {
-    if (!agent) return Effect.void;
-    return session.view.listingsFor([task]).pipe(
-      Stream.map((listing) => runViewOf(listing, task)),
-      Stream.takeWhile(
-        (worker): worker is RunView => worker !== undefined && asked(worker),
-      ),
-      Stream.filter(atRest),
-      // A task that goes on while its reply is read answers when it next rests.
-      Stream.mapEffect((worker) =>
-        taskResult(session, project, worker, historyId).pipe(
-          Effect.map((result) => [{ worker, result }]),
-          Effect.catchTag('Rejected', () => Effect.succeed([])),
-        ),
-      ),
-      Stream.flattenIterable,
-      Stream.runHead,
-      Effect.flatMap(
-        Effect.fnUntraced(function* (found) {
-          if (
-            Option.isNone(found) ||
-            session.view.current().historyId !== historyId ||
-            !sessions().includes(session)
-          )
-            return;
-          const { worker, result } = found.value;
-          yield* enabled(local);
-          const view = source.view.current();
-          const recipient = selectedRunOf(view, {
-            runId,
-            historyId: sourceId,
-            createdAt: caller.createdAt,
-          });
-          if (
-            !recipient ||
-            recipient.controlledElsewhere ||
-            outcomeOf(recipient) === 'cancelled' ||
-            !sessions().includes(session) ||
-            !sessions().includes(source)
-          )
-            return;
-          yield* source.request({
-            kind: 'followUp.report',
-            runId,
-            target: { historyId: sourceId, createdAt: caller.createdAt },
-            sender: {
-              workspace: project,
-              historyId,
-              runId: task,
-              ...Struct.pick(worker, [
-                'createdAt',
-                'label',
-                'activation',
-                'turn',
-                'standing',
-              ]),
-            },
-            output: { response: result.reply ?? '', files: result.files },
-          });
-        }),
-      ),
-      Effect.catchCause(
-        logFailure('Bot', 'Could not deliver a task result to the Bot'),
-      ),
-      Effect.forkIn(host.scope),
-      Effect.asVoid,
-    );
-  };
+  // A coding agent hears of the task's result in a later message, which
+  // resumes its CLI thread. The result is data from another run, never a
+  // user's instruction. The task is already on its way: failing the call here
+  // would have the agent send it again.
+  const expectReport = (task: RunView | undefined) =>
+    agent && task
+      ? changePending(sourceId, (pending) => [
+          ...pending,
+          {
+            id: crypto.randomUUID(),
+            bot: { runId, historyId: sourceId, createdAt: caller.createdAt },
+            project,
+            task: { runId: task.id, historyId, createdAt: task.createdAt },
+          },
+        ]).pipe(
+          Effect.catch(
+            logFailure('Bot', 'Bot will not be told the result of a task'),
+          ),
+        )
+      : Effect.void;
   if (action.action === 'send') {
     if (
       !run ||
@@ -676,7 +781,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       target: { historyId, createdAt: target.createdAt },
       text: instruction,
     });
-    yield* report(target.id, ({ createdAt }) => createdAt === target.createdAt);
+    yield* expectReport(target);
     return { project, task: target.id, status };
   }
 
@@ -766,9 +871,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     interactive: true,
     externalAgent,
   });
-  yield* report(
-    started.runId,
-    ({ activation }) => activation === started.activation,
-  );
+  yield* expectReport(runViewOf(session.view.current().listing, started.runId));
   return { project, task: started.runId, status: 'started' as const };
 });

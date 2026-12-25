@@ -5,9 +5,11 @@ import {
   Exit,
   FileSystem,
   Path,
+  PubSub,
   Result,
   Scope,
   Semaphore,
+  Stream,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -16,6 +18,7 @@ import { Sessions, type Session } from '@texra-ai/worldline';
 import { ToolAvailability } from '@texra-ai/worldline/host';
 import {
   AppState,
+  GlobalValues,
   ToolCatalog,
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
@@ -32,7 +35,10 @@ import {
   openProjectSession,
 } from '@texra/controllers/session/openProjectSession';
 import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer';
-import { coordinateProjects } from '@texra/controllers/session/coordinateProjects';
+import {
+  coordinateProjects,
+  followTaskReports,
+} from '@texra/controllers/session/coordinateProjects';
 import type { CliContext } from '@cli/runtime/platform/cliContext';
 import type { CliPlatformServices } from '@cli/runtime/platform/initPlatform';
 import { reviewBot } from './tui/hosts/tuiUiHost';
@@ -56,6 +62,7 @@ export const cliBot = Effect.fn('cliBot')(function* (
     Path.Path,
     ChildProcessSpawner,
     AppState,
+    GlobalValues,
     ToolCatalog,
     ToolRegistry,
     ToolAvailability,
@@ -67,6 +74,14 @@ export const cliBot = Effect.fn('cliBot')(function* (
     { session: Session; scope: Scope.Closeable }
   >();
   const changes = yield* Semaphore.make(1);
+  const sessions = () => [
+    source,
+    ...[...projects.values()].map(({ session }) => session),
+  ];
+  const opened = yield* PubSub.sliding<void>({ capacity: 1, replay: 1 });
+  yield* Effect.forkScoped(
+    followTaskReports(source, { sessions, opened: Stream.fromPubSub(opened) }),
+  );
   const warn = (message: string) =>
     Effect.sync(() => appendLocalNotice(message));
   const global = yield* Effect.cached(
@@ -84,11 +99,7 @@ export const cliBot = Effect.fn('cliBot')(function* (
     coordinateProjects(
       source,
       {
-        scope,
-        sessions: () => [
-          source,
-          ...[...projects.values()].map(({ session }) => session),
-        ],
+        sessions,
         active: () => cwd,
         recent,
         remembered: Effect.succeed([]),
@@ -117,6 +128,7 @@ export const cliBot = Effect.fn('cliBot')(function* (
                 Effect.onError(() => Scope.close(child, Exit.void)),
               );
               projects.set(root, { session, scope: child });
+              yield* PubSub.publish(opened, undefined);
             }),
           ),
         close: (root, session, stillSafe) =>

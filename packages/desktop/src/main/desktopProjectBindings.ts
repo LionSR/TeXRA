@@ -11,6 +11,7 @@ import {
   Exit,
   FileSystem,
   Path,
+  PubSub,
   Scope,
   Stream,
   SubscriptionRef,
@@ -29,6 +30,7 @@ import {
   GlobalValues,
   Secrets,
 } from '@texra-ai/worldline/plugins';
+import { followTaskReports } from '@texra/controllers/session/coordinateProjects';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
 import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer';
 import { openGuiWindow } from '@texra/controllers/session/openGuiWindow';
@@ -97,6 +99,8 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     // binding: it runs on the window's fork.
     const { fork } = host;
     const bindings = new Map<string, ProjectBinding>();
+    // Replayed, so a project bound while Bot starts listening is not missed.
+    const opened = yield* PubSub.sliding<void>({ capacity: 1, replay: 1 });
 
     const bindProject = Effect.fn('desktop.bindProject')(function* (
       project: DesktopProject,
@@ -176,9 +180,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
-          // Bot callbacks outlive an individual settings view; worker replies
-          // outlive a turn but never their window binding.
-          scope: owner,
           services: Context.pick(
             GlobalValues,
             Secrets,
@@ -198,6 +199,15 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         }),
       });
       const { bridge, snapshot } = gui;
+      // Bot directs other projects through this window, so what it hears of
+      // their tasks waits for a window too.
+      if (project.display.bot)
+        yield* Effect.forkScoped(
+          followTaskReports(project.session, {
+            sessions: () => projects.state.open.map(({ session }) => session),
+            opened: Stream.fromPubSub(opened),
+          }),
+        );
       yield* Effect.forkScoped(
         // A tool's edits and a service task's files go straight to disk, past
         // the editor's own write path, and the file tree caches its listing
@@ -233,6 +243,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         Effect.onError(() => Scope.close(scope, Exit.void)),
       );
       bindings.set(project.key, { ...binding, scope });
+      yield* PubSub.publish(opened, undefined);
     });
     const release = Effect.fnUntraced(function* (project: DesktopProject) {
       const binding = bindings.get(project.key);

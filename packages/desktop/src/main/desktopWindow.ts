@@ -407,11 +407,16 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     // The project list the renderer asks for once it boots.
     [DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS]: () =>
       routing(
-        projects.withSelection(
-          Effect.sync(() => {
-            pageAskedForProjects = true;
-            postProjects();
-          }),
+        // Before the selection, which a project closing holds while it asks
+        // the page about unsaved changes.
+        Effect.andThen(
+          prompts.listening,
+          projects.withSelection(
+            Effect.sync(() => {
+              pageAskedForProjects = true;
+              postProjects();
+            }),
+          ),
         ),
       ),
     [DESKTOP_PROJECT_COMMANDS.OPEN_BOT]: () => navigation.openBot,

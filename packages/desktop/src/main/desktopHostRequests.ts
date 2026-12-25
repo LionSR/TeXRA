@@ -10,7 +10,7 @@
 
 import path from 'node:path';
 
-import { type Context, Effect, type Scope } from 'effect';
+import { type Context, Effect } from 'effect';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import { Rejected } from '@texra-ai/worldline/schemas';
 
@@ -36,7 +36,6 @@ interface DesktopHostRequestsOptions {
     | Effect.Services<ReturnType<DesktopProjectRegistry['slack']['call']>>
     | Effect.Services<ReturnType<typeof coordinateProjects<never, never>>>
   >;
-  readonly scope: Scope.Scope;
   window: DesktopWindowHost;
   project: DesktopProject;
   projects: DesktopProjectRegistry;
@@ -62,7 +61,6 @@ export const createDesktopHostRequests = (
     coordinateProjects(
       project.session,
       {
-        scope: options.scope,
         sessions: () =>
           options.projects.state.open.map(({ session }) => session),
         active: () => options.projects.state.active.roots.workspace,

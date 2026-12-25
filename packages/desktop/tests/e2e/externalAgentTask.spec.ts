@@ -1,7 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 
 import {
+  closeTexraApp,
   dismissOnboarding,
   expect,
   setSettingsTab,
@@ -136,10 +137,10 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', as
     const text = await reply(m.params.prompt[0].text).catch((error) => 'Agent check failed: ' + error.message);
     send({ method: 'session/update', params: { sessionId: 's-1', update: { sessionUpdate: 'agent_message_chunk', messageId: 'm-1', content: { type: 'text', text } } } });
     const finish = () => send({ id: m.id, result: { stopReason: 'end_turn' } });
-    // Hold the first turn until the test has inspected the running task.
+    // Hold a worker's turn while the test inspects or closes the app over it.
     const fs = require('node:fs');
     const release = require('node:path').join(__dirname, 'finish');
-    if (fs.existsSync(release)) finish();
+    if (!text.startsWith('agy heard: ') || fs.existsSync(release)) finish();
     else fs.watchFile(release, { interval: 50 }, () => {
       if (!fs.existsSync(release)) return;
       fs.unwatchFile(release);
@@ -158,9 +159,8 @@ test('starts a task on a coding agent from the form, and a message continues its
   const bin = join(profile.home, 'bin');
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'agy'), FAKE_AGY, { mode: 0o755 });
-  const launched = await launch({
-    PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
-  });
+  const env = { PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` };
+  const launched = await launch(env);
   const { page } = launched;
   await dismissOnboarding(page);
 
@@ -309,6 +309,7 @@ test('starts a task on a coding agent from the form, and a message continues its
   // A normal chat and the worker above get only `sessions`. A new
   // Bot conversation can direct only an approved task and gets
   // its result on the original ACP thread.
+  rmSync(join(bin, 'finish'));
   await page.locator('#shellBot').click();
   await expect(page.locator('.shell-workspace-project')).toHaveText('Bot');
   const bot = page.locator('progress-app:visible');
@@ -326,17 +327,28 @@ test('starts a task on a coding agent from the form, and a message continues its
   await expect(review).toContainText(profile.workspaceRoot);
   await expect(review).toContainText('antigravity');
   await review.getByRole('button', { name: 'Start task' }).click();
-  await expect(review).toContainText('Continue the worker', {
+  await expect(bot).toContainText('Worker started with approval');
+
+  // The worker finishes in the service while the app is closed. Bot hears of
+  // it once the app is open again, and of the next turn as it finishes.
+  await closeTexraApp(launched);
+  writeFileSync(join(bin, 'finish'), '');
+  const { page: reopened } = await launch(env);
+  const send = reopened.locator('wa-dialog.desktop-review');
+  await expect(send).toContainText('Continue the worker', {
     timeout: 15_000,
   });
-  await expect(review).toContainText('Run the worker');
-  await review.getByRole('button', { name: 'Send message' }).click();
-  await expect(bot).toContainText('Worker reported to bot on resumed s-1', {
+  await expect(send).toContainText('Run the worker');
+  await send.getByRole('button', { name: 'Send message' }).click();
+  await reopened.getByRole('button', { name: 'Bot history' }).click();
+  await reopened.getByRole('button', { name: 'Coordinate here' }).click();
+  const resumed = reopened.locator('progress-app:visible');
+  await expect(resumed).toContainText('Worker reported to bot on resumed s-1', {
     timeout: 15_000,
   });
-  await expect(bot).toContainText('antigravity completed');
-  await expect(bot).not.toContainText('<task-result');
-  await page.screenshot({
+  await expect(resumed).toContainText('antigravity completed');
+  await expect(resumed).not.toContainText('<task-result');
+  await reopened.screenshot({
     path: test.info().outputPath('bot-worker-result.png'),
     animations: 'disabled',
   });

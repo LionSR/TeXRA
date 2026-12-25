@@ -46,6 +46,7 @@ describe('desktop prompts', () => {
             Effect.provideService(RpcServer.Protocol, served.protocol),
           ),
         );
+        yield* prompts.listening;
         const exit = yield* Effect.exit(
           prompts.request({ prompt: 'API key', secret: true }),
         );
