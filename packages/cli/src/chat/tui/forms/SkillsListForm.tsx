@@ -9,6 +9,7 @@ import { Skills, type SkillLoadIssue } from '@texra-ai/worldline/host';
 import { joinFacts, type SkillDisplayItem } from '@texra-ai/worldline/schemas';
 import { skillLoadIssuesLabel } from '@ui/copy/skills';
 import { readCliSkillsOffNotice } from '@cli/runtime/skills';
+import { ToneLine } from '@cli/tui/ui/ToneLine';
 
 import { AsyncListForm } from './_shared/ListForm';
 import { useChatProcess } from '../chatProcess';
@@ -40,7 +41,10 @@ function skillIssueSummaryDetail(
         </Text>
       )}
       {result.issues.length === 0 ? null : (
-        <Text dimColor>{skillLoadIssuesLabel(result.issues.length)}</Text>
+        <ToneLine
+          tone="warning"
+          text={skillLoadIssuesLabel(result.issues.length)}
+        />
       )}
     </>
   );

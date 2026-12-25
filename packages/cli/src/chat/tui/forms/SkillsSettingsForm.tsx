@@ -1,4 +1,3 @@
-import { Text } from 'ink';
 import { Effect } from 'effect';
 
 import {
@@ -11,6 +10,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { Skills } from '@texra-ai/worldline/host';
 import { Settings } from '@texra-ai/worldline/plugins';
+import { ToneLine } from '@cli/tui/ui/ToneLine';
 import { setSkillEnabled } from '@texra/controllers/settingsView/stateSettingWrite';
 import { enabledLabel } from '@ui/copy/format';
 import { skillLoadIssuesLabel, skillSourceToggleLabel } from '@ui/copy/skills';
@@ -82,7 +82,10 @@ export function SkillsSettingsForm(
         ],
         detail:
           data.issueCount > 0 ? (
-            <Text dimColor>{skillLoadIssuesLabel(data.issueCount)}</Text>
+            <ToneLine
+              tone="warning"
+              text={skillLoadIssuesLabel(data.issueCount)}
+            />
           ) : undefined,
       })}
       availableRows={props.availableRows}
