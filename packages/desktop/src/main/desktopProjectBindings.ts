@@ -11,23 +11,21 @@ import {
   Exit,
   FileSystem,
   Path,
-  PubSub,
   Scope,
   Stream,
+  SubscriptionRef,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { HttpClient } from 'effect/http';
 
 import {
   ToolAvailability,
-  scopedFork,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import {
   AppState,
   ToolCatalog,
   ToolRegistry,
-  withLogChannel,
   GlobalValues,
   Secrets,
 } from '@texra-ai/worldline/plugins';
@@ -42,7 +40,6 @@ import type {
 import { DESKTOP_SETTINGS_COMMAND } from '../shared/desktopSettingsMessages.js';
 import {
   DESKTOP_WORKSPACE_COMMANDS,
-  type DesktopWorkspaceInboundMessage,
   type DesktopWorkspaceReply,
 } from '../shared/desktopWorkspaceMessages.js';
 import { createDesktopHostRequests } from './desktopHostRequests.js';
@@ -58,7 +55,7 @@ import type {
 } from './desktopProjects.js';
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 
-interface ProjectBinding {
+export interface ProjectBinding {
   readonly bridge: SessionBridge;
   /** This window's port on the project's bridge. */
   readonly port: AttachedPort;
@@ -70,7 +67,6 @@ interface ProjectBinding {
   readonly terminals: ReturnType<typeof createDesktopPtyHost>;
   /** The binding's lifetime; closing it releases everything above. */
   readonly scope: Scope.Closeable;
-  readonly focus: () => void;
 }
 
 export interface ProjectBindings {
@@ -79,14 +75,6 @@ export interface ProjectBindings {
     project: DesktopProject,
   ): Effect.Effect<void, never, TexraProcessServices>;
   release(project: DesktopProject): Effect.Effect<void>;
-  /** Release every binding: a navigation destroys the document's request
-   *  correlations and recording ownership, new ports on the same sessions. */
-  readonly releaseAll: Effect.Effect<void>;
-  /** Answer a project's workspace message (its terminals).
-   *  A closed project's request is dropped, not routed to a stranger. */
-  workspaceRequest(
-    message: DesktopWorkspaceInboundMessage,
-  ): Effect.Effect<void, Error, ProcessServices>;
 }
 
 interface ProjectBindingsOptions {
@@ -94,6 +82,8 @@ interface ProjectBindingsOptions {
   readonly projects: DesktopProjectRegistry;
   /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
+  /** The project in front of the user, which the window writes. */
+  readonly inFront: SubscriptionRef.SubscriptionRef<DesktopProject | null>;
 }
 
 export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
@@ -103,17 +93,10 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     const { host, projects } = options;
     const { dialogs, previewHost } = host;
     const bindingsScope = yield* Scope.fork(yield* Scope.Scope);
-    // A settings command, a sign-in above all, outlives its project's binding.
-    const fork = yield* scopedFork<ProcessServices>();
+    // A settings command, a sign-in above all, outlives its project's
+    // binding: it runs on the window's fork.
+    const { fork } = host;
     const bindings = new Map<string, ProjectBinding>();
-    const focused = () => bindings.get(projects.state.active.key)?.focus();
-    yield* Effect.acquireRelease(
-      Effect.sync(() => host.window.on('focus', focused)),
-      () =>
-        Effect.sync(() => {
-          if (!host.window.isDestroyed()) host.window.off('focus', focused);
-        }),
-    );
 
     const bindProject = Effect.fn('desktop.bindProject')(function* (
       project: DesktopProject,
@@ -168,13 +151,15 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           },
         }).pipe(Scope.provide(owner)),
       );
-      const now = () =>
-        projects.state.active === project && host.window.isFocused();
-      // Each focus the window gains while this project is shown.
-      const gained = yield* PubSub.unbounded<void>();
-      const focus = () => {
-        PubSub.publishUnsafe(gained, undefined);
-      };
+      const { inFront } = options;
+      // Each time this project comes in front of the user, past the
+      // current value, which `now` answers.
+      const gained = SubscriptionRef.changes(inFront).pipe(
+        Stream.changesWith((a, b) => a === b),
+        Stream.drop(1),
+        Stream.filter((shown) => shown === project),
+        Stream.map(() => undefined),
+      );
       const gui = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
@@ -185,7 +170,10 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         workspaceRootsChanged: Stream.never,
         filesChanged: Stream.never,
         toolEdits: host.toolEditPreviewIn(project.roots),
-        focus: { now, gained: Stream.fromPubSub(gained) },
+        focus: {
+          now: () => SubscriptionRef.getUnsafe(inFront) === project,
+          gained,
+        },
         draftRequests: options.draftRequests,
         host: createDesktopHostRequests({
           // Bot callbacks outlive an individual settings view; worker replies
@@ -235,7 +223,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         port,
         settings,
         terminals,
-        focus,
       };
     });
 
@@ -253,27 +240,10 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       bindings.delete(project.key);
       yield* Scope.close(binding.scope, Exit.void);
     });
-    const releaseAll = Effect.suspend(() => {
-      const open = [...bindings.values()];
-      bindings.clear();
-      return Effect.forEach(
-        open,
-        (binding) => Scope.close(binding.scope, Exit.void),
-        { discard: true },
-      );
-    });
-    yield* Effect.addFinalizer(() => releaseAll);
-
     return {
       get: (key) => bindings.get(key),
       bind,
       release,
-      releaseAll,
-      workspaceRequest: (message) =>
-        bindings.get(message.session)?.terminals.handle(message) ??
-        Effect.logWarning(
-          `Dropped a workspace request for closed project ${message.session}`,
-        ).pipe(withLogChannel('desktop')),
     };
   },
 );

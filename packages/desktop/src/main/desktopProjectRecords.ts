@@ -86,8 +86,9 @@ export const openDesktopProjectRecords = (values: CurrentValues) => {
         recent,
       })),
     // A closed active project hands its place to the last shown project
-    // still open. Choose it from the profile read under the write lock.
-    forget: (root: string, alternatives: readonly string[]) =>
+    // still open. Choose it from the profile read under the write lock. A
+    // pinned folder is not offered again among the recent ones.
+    forget: (root: string, alternatives: readonly string[], pinned: boolean) =>
       update(({ remembered, recent }) => {
         const open = new Set(alternatives);
         const active = alternatives.length
@@ -99,10 +100,12 @@ export const openDesktopProjectRecords = (values: CurrentValues) => {
             remembered.filter((entry) => entry !== root),
             active,
           ),
-          recent: [root, ...withoutRecent(recent, root)].slice(
-            0,
-            RECENT_PROJECT_LIMIT,
-          ),
+          recent: pinned
+            ? withoutRecent(recent, root)
+            : [root, ...withoutRecent(recent, root)].slice(
+                0,
+                RECENT_PROJECT_LIMIT,
+              ),
         };
       }),
     clearRecent: update(({ remembered }) => ({ remembered, recent: [] })),

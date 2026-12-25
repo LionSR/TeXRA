@@ -1,12 +1,5 @@
-import {
-  Effect,
-  Exit,
-  FiberSet,
-  Scope,
-  Semaphore,
-  type ManagedRuntime,
-} from 'effect';
-import { Menu, type BrowserWindow, type Event } from 'electron';
+import { Effect, Exit, FiberSet, Scope, Semaphore } from 'effect';
+import type { BrowserWindow, Event } from 'electron';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
@@ -15,27 +8,14 @@ import type { ProcessRuntime, ProcessServices } from '@texra-ai/worldline/host';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
 /**
- * Run a program on the process runtime as a fiber of the window's scope: it
- * is interrupted, and awaited, when the window closes, and a callback that
- * fires after the close never starts one. Every Electron callback of a window
- * forks through this, never through a bare `runtime.runFork`.
+ * Start a program as a fiber of the window: the window's one `scopedFork`,
+ * whose close interrupts and awaits it, and after which a callback starts
+ * nothing. Every Electron callback of a window forks through it, never
+ * through a bare `runtime.runFork`. A program handles its own failures.
  */
-export type DesktopSpawn<R = ProcessServices> = (
-  program: Effect.Effect<void, never, R>,
-  /** `startImmediately` runs the program's first synchronous steps in the
-   *  caller's, so a lane it enters first is claimed in the order the
-   *  callbacks fired. */
-  options?: { readonly startImmediately?: boolean },
+export type DesktopSpawn = (
+  program: Effect.Effect<void, never, ProcessServices>,
 ) => void;
-
-export function desktopSpawner<R>(
-  runtime: ManagedRuntime.ManagedRuntime<R, never>,
-  scope: Scope.Scope,
-): DesktopSpawn<R> {
-  return (program, options) => {
-    runtime.runFork(Effect.forkIn(program, scope, options));
-  };
-}
 
 /** What an opened window hands the process. */
 export interface OpenedDesktopWindow {
@@ -133,9 +113,6 @@ export function createDesktopWindows(options: {
     const isOpen = state._tag === 'open' && state.window === closed;
     const resume =
       state._tag === 'open' && isOpen ? state.continueQuit : undefined;
-    if (isOpen && process.platform === 'darwin') {
-      Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }]));
-    }
     // Set before the close starts, so a reopen asked for meanwhile waits for
     // it even when every finalizer runs synchronously. The window is the
     // only one: an open waits for the last one's release.

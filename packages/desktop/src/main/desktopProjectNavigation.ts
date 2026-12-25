@@ -14,36 +14,36 @@ import {
 import type { ProjectBindings } from './desktopProjectBindings.js';
 import {
   openBotProject,
+  type DesktopProject,
   type DesktopProjectRegistry,
 } from './desktopProjects.js';
 import { botHome } from './slack/profile.js';
 import type { DesktopWindowHost } from './desktopWindowHost.js';
-import type { DesktopSpawn } from './desktopWindows.js';
 
 export function createProjectNavigation(options: {
   readonly host: DesktopWindowHost;
-  readonly spawn: DesktopSpawn;
   readonly projects: DesktopProjectRegistry;
   readonly bindings: ProjectBindings;
 }) {
-  const { host, spawn, projects, bindings } = options;
+  const { host, projects, bindings } = options;
   const projectByKey = (key: string) =>
     projects.state.open.find((project) => project.key === key);
-  /** Open a folder as a project and show it. */
-  const open = Effect.fn('desktop.openProjectAt')(function* (path: string) {
-    const project = yield* projects.open(path);
-    yield* projects.activate(project.roots.workspace);
-  });
+  /** Show a project with `runId` selected in it, or no run. */
+  const showRun = (project: DesktopProject, runId: RunId | null) =>
+    Effect.andThen(
+      projects.activate(project.roots.workspace),
+      Effect.sync(() =>
+        bindings
+          .get(project.key)
+          ?.bridge.surfaceAction({ kind: 'select', runId }),
+      ),
+    );
 
   return {
-    open,
     openBot: Effect.gen(function* () {
       const project = yield* openBotProject(projects);
       const { run } = yield* botHome(project.session);
-      yield* projects.activate(project.roots.workspace);
-      bindings
-        .get(project.key)
-        ?.bridge.surfaceAction({ kind: 'select', runId: run?.id ?? null });
+      yield* showRun(project, run?.id ?? null);
     }),
     select: (key: string) =>
       Effect.suspend(() => {
@@ -56,22 +56,7 @@ export function createProjectNavigation(options: {
     reveal(key: string, runId: RunId) {
       const project =
         key === projects.fallback.key ? projects.fallback : projectByKey(key);
-      if (!project) return;
-      spawn(
-        host.reported(
-          projects
-            .activate(project.roots.workspace)
-            .pipe(
-              Effect.andThen(
-                Effect.sync(() =>
-                  bindings
-                    .get(key)
-                    ?.bridge.surfaceAction({ kind: 'select', runId }),
-                ),
-              ),
-            ),
-        ),
-      );
+      if (project) host.fork(host.reported(showRun(project, runId)));
     },
     /** Only explicit closure releases a project's resources. */
     close: (key: string) =>
@@ -92,7 +77,7 @@ export function createProjectNavigation(options: {
         projects.state.active.roots.workspace ?? app.getPath('home'),
       );
       if (!selectedPath) return;
-      yield* open(selectedPath);
+      yield* projects.show(selectedPath);
     }),
   };
 }

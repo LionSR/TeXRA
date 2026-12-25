@@ -4,8 +4,8 @@
 // where the user cannot see it raises one OS notification that leads back to
 // its run.
 
-import { app, Notification, type BrowserWindow } from 'electron';
-import { Effect, FiberMap, Queue, Stream } from 'effect';
+import { app, Notification } from 'electron';
+import { Effect, FiberMap, Stream, SubscriptionRef } from 'effect';
 
 import {
   isChildRun,
@@ -24,8 +24,6 @@ import type { RunId } from '@texra-ai/worldline/schemas';
 
 /** The host's attention surfaces. */
 interface DesktopAttentionPort {
-  /** The window is on screen and focused: what it shows, the user sees. */
-  windowFocused(): boolean;
   /** The count on the app icon; 0 clears it. */
   setBadgeCount(count: number): void;
   /** Project `key`'s OS notification, replacing its last; clicking it shows
@@ -38,26 +36,19 @@ interface DesktopAttentionPort {
   }): void;
   /** Close project `key`'s notification: the user is looking at it. */
   dismiss(key: string): void;
-  /** Each time a window of the app gains focus. */
-  readonly focused: Stream.Stream<void>;
 }
 
 /** The port over Electron: the app icon's badge and the OS notification
  *  centre, clicks leading back through `reveal`. */
-export function electronAttentionPort(options: {
-  window(): BrowserWindow | null;
-  reveal(key: string, runId: RunId): void;
-}): DesktopAttentionPort {
+export function electronAttentionPort(
+  reveal: (key: string, runId: RunId) => void,
+): DesktopAttentionPort {
   // Each project's one live notification, held so its click can still be
   // delivered (one the collector reclaims cannot deliver it). A newer one for
   // the project replaces it, and looking at the project dismisses it: the OS
   // does not promise a `close`, so at most one per open project is ever held.
   const liveNotifications = new Map<string, Notification>();
   return {
-    windowFocused: () => {
-      const window = options.window();
-      return window !== null && !window.isDestroyed() && window.isFocused();
-    },
     setBadgeCount: (count) => {
       if (!DESKTOP_HEADLESS) app.setBadgeCount(count);
     },
@@ -70,7 +61,7 @@ export function electronAttentionPort(options: {
       };
       notification.on('click', () => {
         release();
-        options.reveal(key, runId);
+        reveal(key, runId);
       });
       notification.on('close', release);
       notification.on('failed', release);
@@ -84,15 +75,6 @@ export function electronAttentionPort(options: {
       liveNotifications.delete(key);
       shown?.close();
     },
-    focused: Stream.callback<void>((queue) => {
-      const onFocus = () => {
-        Queue.offerUnsafe(queue, undefined);
-      };
-      return Effect.acquireRelease(
-        Effect.sync(() => app.on('browser-window-focus', onFocus)),
-        () => Effect.sync(() => app.off('browser-window-focus', onFocus)),
-      );
-    }),
   };
 }
 
@@ -104,6 +86,8 @@ export function electronAttentionPort(options: {
 export const followDesktopAttention = Effect.fnUntraced(function* (
   projects: DesktopProjectRegistry,
   port: DesktopAttentionPort,
+  /** The project in front of the user, which the window writes. */
+  inFront: SubscriptionRef.SubscriptionRef<DesktopProject | null>,
 ) {
   // Each follower contributes its own request count for its lifetime.
   // Read the initial total once all the reopened projects have joined.
@@ -127,7 +111,7 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
             count = view.requests.length;
             updateBadge();
           }
-          if (projects.state.active === project && port.windowFocused()) return;
+          if (SubscriptionRef.getUnsafe(inFront) === project) return;
           const notices: { readonly runId: RunId; readonly line: string }[] =
             [];
           for (const { runId } of arrived) {
@@ -166,9 +150,6 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
     );
   });
   const announcers = yield* FiberMap.make<DesktopProject, void, never>();
-  const dismissShown = Effect.sync(() =>
-    port.dismiss(projects.state.active.key),
-  );
   // An OS badge or notification failure must not stop opening a project.
   const report = Effect.catchDefect(
     logFailure(
@@ -184,17 +165,17 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
         Effect.andThen(Effect.sync(() => port.dismiss(project.key))),
         report,
       ),
-    show: (current, previous) =>
-      Effect.sync(() => {
-        updateBadge();
-        if (current.active !== previous?.active && port.windowFocused())
-          port.dismiss(current.active.key);
-      }).pipe(report),
+    show: () => Effect.sync(updateBadge).pipe(report),
   });
   yield* Effect.all(
     [
       FiberMap.join(announcers),
-      Stream.runForEach(port.focused, () => dismissShown),
+      SubscriptionRef.changes(inFront).pipe(
+        Stream.changesWith((a, b) => a === b),
+        Stream.runForEach((shown) =>
+          shown ? Effect.sync(() => port.dismiss(shown.key)) : Effect.void,
+        ),
+      ),
     ],
     { concurrency: 'unbounded', discard: true },
   );

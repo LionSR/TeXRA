@@ -52,10 +52,8 @@ export const createDesktopHostRequests = (
   const { dialogs, previewHost, prompts } = window;
   const name = project.display.name;
   const open = (root: string, show: boolean) =>
-    options.projects.open(root).pipe(
-      Effect.flatMap((opened) =>
-        show ? options.projects.activate(opened.roots.workspace) : Effect.void,
-      ),
+    (show ? options.projects.show(root) : options.projects.open(root)).pipe(
+      Effect.asVoid,
       Effect.mapError((cause) =>
         hostFailure(show ? 'projects.show' : 'projects.open', cause),
       ),

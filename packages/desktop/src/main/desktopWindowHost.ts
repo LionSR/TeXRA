@@ -11,6 +11,7 @@ import { createDesktopPreviewHost } from './desktopPreviewHost.js';
 import { makeDesktopPrompts } from './desktopPromptController.js';
 import { DESKTOP_RELEASES_PAGE_URL } from './desktopUpdateChecker.js';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
+import type { ProcessServices, ScopedFork } from '@texra-ai/worldline/host';
 import type { DesktopHostBridge } from './hostBridge.js';
 import type { DesktopSpawn } from './desktopWindows.js';
 
@@ -21,10 +22,12 @@ export type DesktopWindowHost = Effect.Success<
 /** Projects and settings share one prompt client for the lifetime of the window. */
 export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
   window: BrowserWindow;
-  spawn: DesktopSpawn;
+  /** The window's one fork, which every program the window starts runs on. */
+  fork: ScopedFork<ProcessServices>;
   bridge: DesktopHostBridge;
 }) {
-  const { window, spawn, bridge } = options;
+  const { window, fork, bridge } = options;
+  const spawn: DesktopSpawn = fork;
   const post = bridge.postToRenderer;
   const prompts = yield* makeDesktopPrompts(post);
   const dialogs = createDesktopDialogs(window, spawn);
@@ -42,54 +45,35 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
    *  methods, which have no fiber to log on. */
   const reportTerminalError = (error: unknown) =>
     writeLogLine('desktop', `A terminal call failed: ${toErrorMessage(error)}`);
-  /** A failure the window shows in an error notice, without waiting for it
-   *  to be dismissed; logged too. */
-  const reportAsyncError = (error: unknown) =>
-    logError('Desktop asynchronous operation failed', error).pipe(
-      Effect.andThen(notify('error', toErrorMessage(error))),
-    );
-
-  /** A program whose failure or defect reaches the async-error report; an
-   *  interrupt is its window closing, and reports nothing. */
+  /** A program whose failure or defect the window shows in an error notice,
+   *  without waiting for it to be dismissed, and logs; an interrupt is its
+   *  window closing, and reports nothing. */
   const reported = <E, R>(
     program: Effect.Effect<void, E, R>,
   ): Effect.Effect<void, never, R> =>
-    Effect.catchCause(program, (cause) =>
-      Cause.hasInterruptsOnly(cause)
-        ? Effect.void
-        : reportAsyncError(Cause.squash(cause)),
-    );
+    Effect.catchCause(program, (cause) => {
+      if (Cause.hasInterruptsOnly(cause)) return Effect.void;
+      const error = Cause.squash(cause);
+      return logError('Desktop asynchronous operation failed', error).pipe(
+        Effect.andThen(notify('error', toErrorMessage(error))),
+      );
+    });
 
   // One preview host, which never presents: a caller that shows its own
   // failure (a session request, at its dispatcher) yields it as it is, and
-  // one that leaves it to the window (a menu, a run's tool) wraps it in
-  // `presented`.
+  // one that leaves it to the window (a menu, a link) runs it `reported`.
   const previewHost = createDesktopPreviewHost(post);
-
-  /** Run `program`, showing its failure in the window's error dialog first;
-   *  the failure still reaches the caller. */
-  const presented = <A, E extends { readonly message: string }, R>(
-    program: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, E, R> =>
-    program.pipe(Effect.tapError((error) => notify('error', error.message)));
 
   /**
    * Open a URL in the browser without keeping the caller waiting; the
    * browser never opening is shown in the window and logged, not swallowed.
    * The failure names the address by its origin (`externalOpenFailed`).
    */
-  const openExternalInBackground = (url: string): void => {
-    spawn(
-      presented(previewHost.openExternal(url)).pipe(
-        // The handler's parameter is the whole error type this expression can
-        // carry, so a second failure added here fails to compile instead of
-        // reading as a documentation URL that would not open.
-        Effect.catch((error: HostFailed) => reportBackgroundError(error)),
-      ),
-    );
-  };
+  const openExternalInBackground = (url: string): void =>
+    spawn(reported(previewHost.openExternal(url)));
   return {
     window,
+    fork,
     post,
     /** A session-protocol push: the session port's `send`. */
     postSession: bridge.postSession,
@@ -97,8 +81,6 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
     dialogs,
     previewHost,
     openExternalInBackground,
-    presented,
-    reportAsyncError,
     reported,
     reportBackgroundError,
     reportTerminalError,

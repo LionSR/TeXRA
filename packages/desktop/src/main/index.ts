@@ -29,6 +29,7 @@ import {
 } from './desktopAttention.js';
 import {
   openDesktopProjectRegistry,
+  type DesktopProject,
   type DesktopProjectRegistry,
 } from './desktopProjects.js';
 import { SCRIPT_NONCE } from './desktopBrowserWindow.js';
@@ -195,6 +196,9 @@ export const startDesktop = (mainDir: string): void => {
           const opened = yield* Deferred.make<DesktopProjectRegistry>();
           const draining =
             yield* SubscriptionRef.make<DesktopDrainProgress>(null);
+          const inFront = yield* SubscriptionRef.make<DesktopProject | null>(
+            null,
+          );
           const windows = createDesktopWindows({
             runtime,
             open: (hooks) =>
@@ -203,6 +207,7 @@ export const startDesktop = (mainDir: string): void => {
                   projects: Deferred.await(opened),
                   draining,
                   draftRequests,
+                  inFront,
                   preload: layout.preload,
                   runtime,
                 },
@@ -286,10 +291,8 @@ export const startDesktop = (mainDir: string): void => {
           // last the shutdown releases.
           yield* followDesktopAttention(
             registry,
-            electronAttentionPort({
-              window: windows.window,
-              reveal: windows.revealRun,
-            }),
+            electronAttentionPort(windows.revealRun),
+            inFront,
           ).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning(
