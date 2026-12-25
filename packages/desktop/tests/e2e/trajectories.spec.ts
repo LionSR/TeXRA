@@ -121,7 +121,6 @@ test('Review keeps other pending edits when one preview closes', async () => {
       proposedText: `\\documentclass{article}\n${body}\n`,
       additions: 1,
       deletions: 1,
-      language: 'latex',
     });
   const close = (previewId: string) =>
     pushToRenderer(launched, {

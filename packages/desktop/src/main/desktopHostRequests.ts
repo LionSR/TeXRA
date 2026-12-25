@@ -19,7 +19,6 @@ import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 import type { EditorCapabilities } from '@texra/tools/editorHost';
 import { finishedEditTitle } from '@ui/copy/toolEditPreview';
-import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 
 import { postDesktopSettingsView } from '../shared/desktopCommandSurface.js';
 import { DESKTOP_DIFF_COMMANDS } from '../shared/desktopDiffMessages.js';
@@ -125,7 +124,6 @@ export const createDesktopHostRequests = (
           proposedText: edit.now,
           additions: edit.lineChanges.added,
           deletions: edit.lineChanges.removed,
-          language: monacoLanguageForPath(edit.absolutePath),
         }),
       ),
     openFiles: dialogs.openFiles,

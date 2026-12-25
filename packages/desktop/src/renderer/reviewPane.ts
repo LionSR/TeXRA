@@ -6,6 +6,7 @@ import { html, type TemplateResult } from 'lit';
 import { formatResultCount } from '@texra-ai/worldline/schemas';
 
 import { DESKTOP_THEME_KIND, type Theme } from '@texra/shared/ipc';
+import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 import { buildLineChangeStats } from '@ui/progress/formatters/htmlBuilders';
 import { renderEmptyMessage, renderEmptyState } from '@ui/wa/emptyState';
 import { renderFilterField } from '@ui/wa/filterField';
@@ -105,7 +106,7 @@ export function createReviewPane(changed: () => void) {
             class="desktop-review-diff"
             .originalText=${selected.originalText}
             .proposedText=${selected.proposedText}
-            .language=${selected.language}
+            .language=${monacoLanguageForPath(selected.displayPath)}
             .hostTheme=${theme ?? DESKTOP_THEME_KIND.DARK}
           ></texra-diff-view>
         </main>
