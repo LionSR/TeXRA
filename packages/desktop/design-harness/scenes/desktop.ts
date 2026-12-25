@@ -419,7 +419,6 @@ function sceneDesktopReview(): TemplateResult {
     proposedText: proposed,
     additions: 1,
     deletions: 1,
-    language: 'latex',
   });
   pane.open(
     review(
