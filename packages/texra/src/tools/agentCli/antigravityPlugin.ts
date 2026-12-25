@@ -2,8 +2,8 @@
  *  availability check, its icons and its card. */
 
 // Local imports
-import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { AntigravitySessions } from './agentCliSessionStores';
+import type { CodingAgentFacts } from './agentCliShared';
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   ANTIGRAVITY_ICONS,
@@ -25,21 +25,23 @@ const INSTALL: InstallCommands = {
   win32: 'powershell -c "irm https://antigravity.google/cli/install.ps1 | iex"',
 };
 
-export const antigravity = texraPlugin({
+export const antigravity = texraPlugin<
+  AntigravityQuota,
+  AntigravitySessions,
+  CodingAgentFacts
+>({
   defaultModel: ANTIGRAVITY_DEFAULT_MODEL,
   listModels: antigravityModelOptions(),
-  ...definePlugin<AntigravityQuota, AntigravitySessions>({
-    ...antigravityCli.plugin,
-    id: 'antigravity',
-    // What the CLI last said of its account's quota, kept while the plugin
-    // is on.
-    processLayer: AntigravityQuota.layer,
-    availability: probeCliBinary({
-      findBinary: () => findAntigravityBinary,
-      binaryLabel: 'Antigravity CLI (`agy`)',
-      install: INSTALL,
-      accountLine: antigravityAccountLine,
-    }),
+  ...antigravityCli.plugin,
+  id: 'antigravity',
+  // What the CLI last said of its account's quota, kept while the plugin
+  // is on.
+  processLayer: AntigravityQuota.layer,
+  availability: probeCliBinary({
+    findBinary: () => findAntigravityBinary,
+    binaryLabel: 'Antigravity CLI (`agy`)',
+    install: INSTALL,
+    accountLine: antigravityAccountLine,
   }),
   icons: ANTIGRAVITY_ICONS,
   terminalOutput: [antigravityCli.tool.definition.name],

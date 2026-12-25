@@ -5,8 +5,8 @@
 import { Layer } from 'effect';
 
 // Local imports
-import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { ClaudeAgentSessions } from './agentCliSessionStores';
+import type { CodingAgentFacts } from './agentCliShared';
 import {
   installCommandLines,
   probeCliBinary,
@@ -31,21 +31,23 @@ const CLAUDE_CODE_INSTALL: InstallCommands = {
   default: 'npm install -g @anthropic-ai/claude-code',
 };
 
-export const claudeAgent = texraPlugin({
+export const claudeAgent = texraPlugin<
+  CliBinaries | ClaudeAccountLimits,
+  ClaudeAgentSessions,
+  CodingAgentFacts
+>({
   defaultModel: CLAUDE_AGENT_DEFAULT_MODEL,
   listModels: claudeAgentModelOptions,
-  ...definePlugin<CliBinaries | ClaudeAccountLimits, ClaudeAgentSessions>({
-    ...claudeCodeCli.plugin,
-    id: 'claude-code',
-    // The binary found and what the CLI said of its account's quota, kept
-    // while the plugin is on.
-    processLayer: Layer.merge(CliBinaries.layer, ClaudeAccountLimits.layer),
-    availability: probeCliBinary({
-      findBinary: findClaudeBinaryPath,
-      binaryLabel: "Claude Code's native `claude` binary",
-      install: CLAUDE_CODE_INSTALL,
-      accountLine: claudeAccountLine,
-    }),
+  ...claudeCodeCli.plugin,
+  id: 'claude-code',
+  // The binary found and what the CLI said of its account's quota, kept
+  // while the plugin is on.
+  processLayer: Layer.merge(CliBinaries.layer, ClaudeAccountLimits.layer),
+  availability: probeCliBinary({
+    findBinary: findClaudeBinaryPath,
+    binaryLabel: "Claude Code's native `claude` binary",
+    install: CLAUDE_CODE_INSTALL,
+    accountLine: claudeAccountLine,
   }),
   icons: { [claudeCodeCli.tool.definition.name]: 'robot' },
   dashboard: {

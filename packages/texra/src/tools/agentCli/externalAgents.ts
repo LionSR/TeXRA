@@ -29,9 +29,7 @@ const agents = Object.freeze(
               label: plugin.dashboard.name,
               defaultModel: plugin.defaultModel,
               listModels: plugin.listModels,
-              // An agent that works away from this computer. It can call no
-              // tool of TeXRA's, and so cannot be Bot, whose work is those.
-              remote: 'remote' in plugin,
+              remote: plugin.remote === true,
               // A coding agent brings its own prompt, tools and sign-in.
               // TeXRA adds only the way to talk to its other sessions.
               launch: (model?: string | null) => ({
@@ -40,7 +38,7 @@ const agents = Object.freeze(
                 chat: {
                   label: name,
                   system: '',
-                  tools: 'remote' in plugin ? [] : ['sessions'],
+                  tools: plugin.remote ? [] : ['sessions'],
                 },
               }),
             }),

@@ -27,7 +27,7 @@ import type {
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { preferredInstallCommand } from '@texra/tools/agentCli/availabilityProbes';
 import { codingAgent } from '@texra/tools/agentCli/externalAgents';
-import type { PluginCard, TexraPlugin } from '@texra/tools/registry';
+import type { PluginCard, TexraPlugin } from '@texra/tools/texraPlugin';
 
 import { SettingsRequestFailed } from './settingsHostBindings';
 
