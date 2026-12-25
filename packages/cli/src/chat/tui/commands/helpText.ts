@@ -5,10 +5,7 @@
 // markdown (bold section headers + list items) so each command stays on
 // its own row.
 
-import {
-  defaultShortcutModifierLabel,
-  focusChordLabel,
-} from '@cli/runtime/terminal/shortcutLabels';
+import { focusChordLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
 
 import { textInputEditingHelp } from '../input/textInputBindings';
@@ -43,8 +40,6 @@ function commandSections(commands: readonly SlashCommand[]): string[] {
 }
 
 function keyboardSection(shiftEnterNewline: boolean): string {
-  // `Alt` on most platforms, `Esc` on macOS.
-  const focusChord = focusChordLabel(defaultShortcutModifierLabel());
   const newline = shiftEnterNewline
     ? '`Shift-Enter` or `Ctrl-J` insert a newline'
     : '`Ctrl-J` inserts a newline';
@@ -61,7 +56,7 @@ function keyboardSection(shiftEnterNewline: boolean): string {
     '- `Ctrl-T` opens the full output in a scrollable reader (PgUp/PgDn)',
     '- `Ctrl-O` opens script calls to inspect or skip',
     `- \`Tab\` ${AGENT_LIST.openHelp}`,
-    `- \`${focusChord}\` focuses an agent by number`,
+    `- \`${focusChordLabel()}\` focuses an agent by number`,
   ].join('\n');
 }
 
