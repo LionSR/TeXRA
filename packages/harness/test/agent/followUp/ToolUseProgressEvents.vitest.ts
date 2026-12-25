@@ -257,8 +257,16 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   : message.role,
               ),
             ).toEqual([
-              ['[Previous conversation summary]\n\nFirst summary.'],
-              ['[Previous conversation summary]\n\nSecond summary.'],
+              [
+                expect.stringMatching(
+                  /^\[Previous conversation summary\]\n.*First summary\.$/s,
+                ),
+              ],
+              [
+                expect.stringMatching(
+                  /^\[Previous conversation summary\]\n.*Second summary\.$/s,
+                ),
+              ],
               'assistant',
               'tool',
               'assistant',

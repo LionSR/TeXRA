@@ -40,10 +40,15 @@ import { MODEL_COMPACTION_THRESHOLD_SETTING } from '@shared/state/stateSettings'
 
 const CHANNEL = 'compaction';
 
-/** Prepended to a summary applied back into the conversation as a user
- *  message, so the model tells it from what the user wrote: the same
- *  marker for every provider. The run reads the message's `kind`. */
-const COMPACTION_SUMMARY_PREFIX = '[Previous conversation summary]\n\n';
+/** Opens a summary applied back into the conversation as a user message, so
+ *  the model tells it from what the user wrote: the same marker for every
+ *  provider. The run reads the message's `kind`. */
+const COMPACTION_SUMMARY_MARKER = '[Previous conversation summary]';
+
+/** Under the marker: a summary drops details, and a model not told that it
+ *  can read them back guesses them or redoes the work. */
+const COMPACTION_SUMMARY_SOURCE =
+  'The messages it replaced remain in stored history. The executions tool (when available) pages through them at /executions/current/conversation, and its query action reads more of each.';
 
 /** Prepended to the text an agent replaced part of its context with, so
  *  the model tells it from what the user wrote. */
@@ -92,7 +97,7 @@ Write a structured summary with enough context to continue the task. Output only
 const compactionUserPrompt = (kept: number) =>
   kept === 0
     ? 'Summarize the conversation history above now. Follow the compaction instructions exactly and output only the summary.'
-    : `The conversation above opens with ${formatResultCount(kept, 'earlier summary')}, each marked "${COMPACTION_SUMMARY_PREFIX.trim()}". They remain in the conversation unchanged. Summarize only what follows them, and do not repeat what they already cover. Follow the compaction instructions exactly and output only the summary.`;
+    : `The conversation above opens with ${formatResultCount(kept, 'earlier summary')}, each marked "${COMPACTION_SUMMARY_MARKER}". They remain in the conversation unchanged. Summarize only what follows them, and do not repeat what they already cover. Follow the compaction instructions exactly and output only the summary.`;
 
 /** The share of the threshold a threshold summary leaves as written: the
  *  newest messages, which the model goes on reading whole. */
@@ -346,7 +351,10 @@ const compact = Effect.fn('compaction.compact')(function* (
             role: 'user',
             kind: 'summary',
             content: [
-              { kind: 'text', text: `${COMPACTION_SUMMARY_PREFIX}${summary}` },
+              {
+                kind: 'text',
+                text: `${COMPACTION_SUMMARY_MARKER}\n${COMPACTION_SUMMARY_SOURCE}\n\n${summary}`,
+              },
             ],
           },
           ...retainedDeadline(state.messages, from, to),
