@@ -578,7 +578,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
     catch: asToolError,
   });
 
-  const showBackgroundTasks = yield* claudeBackgroundTasks(logger);
+  const background = yield* claudeBackgroundTasks(logger);
   // A resumed or forked session's spend before the CLI adds to it.
   let baseline =
     options.resume === undefined
@@ -644,7 +644,10 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
               );
             break;
           case 'background_tasks_changed':
-            yield* showBackgroundTasks(raw.tasks);
+            yield* background.show(raw.tasks);
+            break;
+          case 'task_progress':
+            yield* background.progress(raw);
             break;
         }
         break;
