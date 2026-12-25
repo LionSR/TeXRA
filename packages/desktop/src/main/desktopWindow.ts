@@ -97,6 +97,9 @@ interface DesktopWindowOptions {
   readonly draining: SubscriptionRef.SubscriptionRef<DesktopDrainProgress>;
   /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
+  /** The project in front of the user: the one the window shows, while it
+   *  has focus, else null. The window is its one writer. */
+  readonly inFront: SubscriptionRef.SubscriptionRef<DesktopProject | null>;
   /** This build's preload script. */
   readonly preload: DesktopLayout['preload'];
   /** The process runtime the composition root built. Every Effect this window
@@ -230,10 +233,34 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     else host.post({ command: DESKTOP_SHELL_COMMANDS.RUN_COMMAND, id });
   };
 
+  // The one writer of the project in front of the user.
+  const { inFront } = options;
+  const putInFront = (focused: boolean) =>
+    SubscriptionRef.set(inFront, focused ? projects.state.active : null);
+  const focused = () => spawn(putInFront(true), { startImmediately: true });
+  const unfocused = () => spawn(putInFront(false), { startImmediately: true });
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      window.on('focus', focused);
+      window.on('blur', unfocused);
+      window.on('hide', unfocused);
+    }),
+    () =>
+      Effect.andThen(
+        Effect.sync(() => {
+          if (window.isDestroyed()) return;
+          window.off('focus', focused);
+          window.off('blur', unfocused);
+          window.off('hide', unfocused);
+        }),
+        putInFront(false),
+      ),
+  );
   const bindings: ProjectBindings = yield* openProjectBindings({
     host,
     projects,
     draftRequests: options.draftRequests,
+    inFront,
   });
   /** What the project the window shows runs beside its binding: the title,
    *  and its settings from the first time it is shown. */
@@ -396,8 +423,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           if (window.isDestroyed()) return;
           if (current.recent !== previous?.recent) setMenu(current.recent);
           if (current.active !== previous?.active) {
-            if (previous && window.isFocused())
-              bindings.get(current.active.key)?.focus();
+            yield* putInFront(window.isFocused());
             yield* showProject(current.active);
           }
           if (pageAskedForProjects) postProjects();
