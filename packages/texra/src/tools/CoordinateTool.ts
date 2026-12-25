@@ -14,7 +14,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import {
   defineTool,
-  definePlugin,
   optionalInput,
   ToolContext,
   ToolError,
@@ -41,7 +40,7 @@ import { AskUserQuestionTool } from './userQuestion/UserQuestionTool';
 import { CodingAgentName } from './agentCli/externalAgents';
 import type { ChatLaunch } from '@texra/shared/session/surface';
 import { AgentModelOptionSchema } from '@texra/shared/pickerOptions';
-import type { TexraPlugin } from './registry';
+import { texraPlugin, type TexraPlugin } from './texraPlugin';
 
 const folder = BotProject.fields;
 const destination = { ...folder, ...BotTask.fields };
@@ -466,8 +465,8 @@ export const Bot = Object.freeze({
 
 /** The Bot owns both its native declarations and the much narrower
  * set offered on another agent's turn. A delegated CLI gets no connection. */
-export const botPlugin = (editors: EditorRegistry): TexraPlugin => ({
-  ...definePlugin<EditorHost>({
+export const botPlugin = (editors: EditorRegistry): TexraPlugin =>
+  texraPlugin<EditorHost>({
     id: Bot.id,
     toggle: 'on',
     processLayer: editorLayer(editors),
@@ -495,10 +494,9 @@ export const botPlugin = (editors: EditorRegistry): TexraPlugin => ({
         : offered.includes('task') && offered.includes('bash')
           ? 'To use another project’s history and settings, run `texra tasks start --cwd <folder> --instruction <prompt>` with your shell.'
           : '',
-  }),
-  dashboard: {
-    name: 'Bot',
-    description:
-      'Manage projects and tasks in Bot. Coding agents connect through a temporary local MCP server. You review each change.',
-  },
-});
+    dashboard: {
+      name: 'Bot',
+      description:
+        'Manage projects and tasks in Bot. Coding agents connect through a temporary local MCP server. You review each change.',
+    },
+  });

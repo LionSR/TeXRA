@@ -61,7 +61,7 @@ import {
   type MissingTool,
 } from '@texra/shared/session/hostSnapshot';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
-import type { TexraPlugin } from '@texra/tools/registry';
+import type { TexraPlugin } from '@texra/tools/texraPlugin';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import {
   listedTargetType,
@@ -260,7 +260,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
                     offerId: crypto.randomUUID(),
                     plugin: plugin.id,
                     name,
-                    label: plugin.dashboard?.name ?? name,
+                    label: agent.label,
                     defaultModel: agent.defaultModel,
                   },
                 ]

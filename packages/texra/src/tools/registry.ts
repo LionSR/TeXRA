@@ -17,16 +17,13 @@ import {
   multiAgent,
   web,
 } from '@texra-ai/worldline/builtins';
-import { definePlugin, type Plugin } from '@texra-ai/worldline/plugins';
 
 // Local imports
 import { AskUserQuestionTool } from '@texra/tools/userQuestion/UserQuestionTool';
-import { texraPlugin } from '@texra/tools/texraPlugin';
-import type { ToolInstallAction } from '@texra/shared/settingsView/settingsViewMessages';
+import { texraPlugin, type TexraPlugin } from '@texra/tools/texraPlugin';
 import { THEORY_MODULES } from './theory/programs';
 
 // Local file imports
-import type { InstallCommands } from './agentCli/availabilityProbes';
 import { CODING_AGENT_PLUGINS } from './agentCli/externalAgents';
 import { InlineCommentTool } from './comment/InlineCommentTool';
 import { DiagnosticsTool } from './DiagnosticsTool';
@@ -52,60 +49,20 @@ import { wolfram } from './wolframPlugin';
 import { Settings } from '@texra-ai/worldline/plugins';
 import { BIB_DEFAULT_PATH_SETTING } from '@texra/shared/settings/texraSettings';
 
-/** How a user gets a probed plugin's dependency installed and signed in. */
-interface ToolPluginSetup {
-  /**
-   * The install and sign-in steps the card offers, in order: the guide, a
-   * command the dashboard runs in a terminal to install the tool or sign
-   * the user in, a VS Code extension (offered only where an editor is),
-   * the install page. An install step names its command for each platform;
-   * the page that shows the card picks this machine's.
-   */
-  readonly actions: readonly (
-    | Exclude<ToolInstallAction, { kind: 'install' }>
-    | { readonly kind: 'install'; readonly commands: InstallCommands }
-  )[];
-  readonly configNotes?: string;
-}
-
-/** How the settings view's Plugins page and the CLI's `/plugins` show a
- *  plugin. */
-export interface PluginCard {
-  readonly name: string;
-  readonly description: string;
-  /** Install and sign-in copy and actions; only a probed plugin's card
-   *  shows them. */
-  readonly setup?: ToolPluginSetup;
-}
-
-/** A plugin of TeXRA's list, with the card the Tools dashboard shows for
- *  it (a plugin without one is listed on no dashboard) and the icon the
- *  transcript paints each of its tool calls with, by normalized tool name,
- *  from the UI toolkit's set (`@ui/wa/iconNames`). A call with no icon, or
- *  with a name the toolkit does not draw, gets the generic one. */
-export type TexraPlugin = Plugin & {
-  readonly dashboard?: PluginCard;
-  readonly icons?: Readonly<Record<string, string>>;
-  /** The tools, by normalized tool name, whose output the transcript paints
-   *  as a terminal session, as it paints `bash`'s. */
-  readonly terminalOutput?: readonly string[];
-};
-
 /** The editor's diagnostics, offered while an editor attached for the
  *  session reads them. */
-const latexDiagnostics = (editors: EditorRegistry): TexraPlugin => ({
-  ...definePlugin<EditorHost>({
+const latexDiagnostics = (editors: EditorRegistry): TexraPlugin =>
+  texraPlugin<EditorHost>({
     id: 'latex-diagnostics',
     tools: [DiagnosticsTool],
     processLayer: editorLayer(editors),
-  }),
-  icons: { diagnostics: 'list-check' },
-  dashboard: {
-    name: 'LaTeX Diagnostics',
-    description:
-      'Report LaTeX compilation errors and warnings from the VS Code Problems panel.',
-  },
-});
+    icons: { diagnostics: 'list-check' },
+    dashboard: {
+      name: 'LaTeX Diagnostics',
+      description:
+        'Report LaTeX compilation errors and warnings from the VS Code Problems panel.',
+    },
+  });
 
 const MATH_IN_REPLIES = `For math in responses, use $...$ or \\(...\\) for inline and $$...$$ or \\[...\\] for display math. Wrap LaTeX environments like align or gather inside $$...$$ (e.g., $$\\begin{align}...\\end{align}$$) so they render correctly.`;
 
@@ -127,8 +84,8 @@ Say the finding in the text too: a terminal shows only the page's code.`;
  * math and, where a window draws them, shows pages of its own, and names the
  * configured default bibliography.
  */
-const core = (editors: EditorRegistry): TexraPlugin => ({
-  ...definePlugin<EditorHost>({
+const core = (editors: EditorRegistry): TexraPlugin =>
+  texraPlugin<EditorHost>({
     id: 'core',
     tools: [
       InlineCommentTool,
@@ -153,8 +110,7 @@ const core = (editors: EditorRegistry): TexraPlugin => ({
     // The editor's comment threads and PDF viewer: `inline_comment` and
     // `open_pdf` are offered while an attached window has them.
     processLayer: editorLayer(editors),
-  }),
-});
+  });
 
 /** The setup functions every script has, one concern each. Shell-rc
  *  writes go through the regular `bash` tool and its approval dialog: a
@@ -164,7 +120,7 @@ const setup = (
   host: SetupHost['Service'],
   editor: EditorIntegrationShape | undefined,
 ) =>
-  definePlugin<SetupHost>({
+  texraPlugin<SetupHost>({
     id: 'setup',
     prompt: ({ offered }) =>
       offered.includes('coordinate') && offered.includes('script')
@@ -178,7 +134,7 @@ const setup = (
   });
 
 /** The theorist's programs, which a person or a model starts by name. */
-const theory: TexraPlugin = texraPlugin({
+const theory = texraPlugin({
   id: 'theory',
   scriptModules: THEORY_MODULES,
 });
@@ -194,8 +150,8 @@ export const texraPlugins = (host: {
   readonly editors?: EditorRegistry;
 }): readonly TexraPlugin[] => {
   const editors = host.editors ?? editorRegistry(() => ({}));
-  const plugins: readonly TexraPlugin[] = [
-    {
+  return [
+    texraPlugin({
       ...fileOps,
       icons: {
         bash: 'terminal',
@@ -210,9 +166,9 @@ export const texraPlugins = (host: {
         description:
           'Read, write, edit files and run shell commands. Includes glob/grep search.',
       },
-    },
+    }),
     latexDiagnostics(editors),
-    {
+    texraPlugin({
       ...web,
       icons: { web_search: 'globe', web_fetch: 'globe' },
       dashboard: {
@@ -220,8 +176,8 @@ export const texraPlugins = (host: {
         description:
           'Search the web with DuckDuckGo Instant Answers and fetch or extract content from URLs.',
       },
-    },
-    {
+    }),
+    texraPlugin({
       ...memoryWorkflow,
       icons: { memory: 'database', executions: 'clock-rotate-left' },
       dashboard: {
@@ -229,10 +185,10 @@ export const texraPlugins = (host: {
         description:
           'Persistent memory across tasks and inspection of agents launched during a task.',
       },
-    },
+    }),
     wolfram,
     lean4,
-    {
+    texraPlugin({
       ...multiAgent,
       icons: { agent: 'circle-user' },
       dashboard: {
@@ -240,15 +196,12 @@ export const texraPlugins = (host: {
         description:
           'Let the assistant delegate work to helper agents and programs, sequentially or in parallel.',
       },
-    },
+    }),
     ...CODING_AGENT_PLUGINS,
     core(editors),
     botPlugin(editors),
-    { ...codemode, icons: { script: 'code' } },
+    texraPlugin({ ...codemode, icons: { script: 'code' } }),
     setup(host.name, host.editor),
     theory,
   ];
-  // The entries built here are held for the life of the process as the
-  // module-level ones are, so they are frozen the same way.
-  return plugins.map(texraPlugin);
 };

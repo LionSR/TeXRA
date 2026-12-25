@@ -7,8 +7,8 @@
 import { Effect } from 'effect';
 
 // Local imports
-import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { CodexCloudThreads } from './agentCliSessionStores';
+import type { CodingAgentFacts } from './agentCliShared';
 import {
   installCommandLines,
   preferredInstallCommand,
@@ -25,25 +25,26 @@ import { CODEX_INSTALL } from './codexPlugin';
 import { CliBinaries } from './vendorPackages';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 
-export const codexCloud = texraPlugin({
+export const codexCloud = texraPlugin<
+  CliBinaries,
+  CodexCloudThreads,
+  CodingAgentFacts
+>({
   defaultModel: CODEX_CLOUD_DEFAULT_MODEL,
   listModels: codexCloudModelOptions,
-  // Its agent cannot call a tool on this computer.
   remote: true,
-  ...definePlugin<CliBinaries, CodexCloudThreads>({
-    ...codexCloudCli.plugin,
-    id: 'codex-cloud',
-    // The binary found, kept while the plugin is on.
-    processLayer: CliBinaries.layer,
-    availability: Effect.gen(function* () {
-      const cli = yield* findCodexCloudCli;
-      return cli.problem === undefined
-        ? { available: true, statusDetail: yield* codexCloudAccountLine() }
-        : {
-            available: false,
-            statusDetail: `${cli.problem} Install or update with: ${yield* preferredInstallCommand(CODEX_INSTALL)}`,
-          };
-    }),
+  ...codexCloudCli.plugin,
+  id: 'codex-cloud',
+  // The binary found, kept while the plugin is on.
+  processLayer: CliBinaries.layer,
+  availability: Effect.gen(function* () {
+    const cli = yield* findCodexCloudCli;
+    return cli.problem === undefined
+      ? { available: true, statusDetail: yield* codexCloudAccountLine() }
+      : {
+          available: false,
+          statusDetail: `${cli.problem} Install or update with: ${yield* preferredInstallCommand(CODEX_INSTALL)}`,
+        };
   }),
   icons: CODEX_CLOUD_ICONS,
   terminalOutput: [codexCloudCli.tool.definition.name],

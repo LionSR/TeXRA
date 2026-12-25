@@ -5,11 +5,10 @@
 import { Effect } from 'effect';
 
 // Local imports
-import type { TexraPlugin } from '@texra/tools/registry';
 import { texraPlugin } from '@texra/tools/texraPlugin';
 import { probeCommand } from '@texra/utils/system/toolChecks';
 
-export const wolfram: TexraPlugin = texraPlugin({
+export const wolfram = texraPlugin({
   id: 'wolfram',
   toggle: 'on',
   prompt: ({ offered }) =>

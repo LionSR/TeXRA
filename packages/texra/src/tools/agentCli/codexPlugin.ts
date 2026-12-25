@@ -2,8 +2,8 @@
  *  availability check, its icons and its card. */
 
 // Local imports
-import { definePlugin } from '@texra-ai/worldline/plugins';
 import type { CodexThreads } from './agentCliSessionStores';
+import type { CodingAgentFacts } from './agentCliShared';
 import {
   installCommandLines,
   probeCliBinary,
@@ -27,23 +27,21 @@ export const CODEX_INSTALL: InstallCommands = Object.freeze({
   default: 'npm install -g @openai/codex',
 });
 
-export const codex = texraPlugin({
+export const codex = texraPlugin<CliBinaries, CodexThreads, CodingAgentFacts>({
   defaultModel: CODEX_DEFAULT_MODEL,
   listModels: codexModelOptions,
-  ...definePlugin<CliBinaries, CodexThreads>({
-    ...codexCli.plugin,
-    id: 'codex',
-    // The binary found, kept while the plugin is on.
-    processLayer: CliBinaries.layer,
-    // A binary lookup that errors (EACCES, EMFILE) stays on the error
-    // channel, so the dashboard reports the check as failed rather than the
-    // tool as not installed.
-    availability: probeCliBinary({
-      findBinary: findCodexBinaryPath,
-      binaryLabel: "Codex's native `codex` binary",
-      install: CODEX_INSTALL,
-      accountLine: () => codexAccountLine(),
-    }),
+  ...codexCli.plugin,
+  id: 'codex',
+  // The binary found, kept while the plugin is on.
+  processLayer: CliBinaries.layer,
+  // A binary lookup that errors (EACCES, EMFILE) stays on the error
+  // channel, so the dashboard reports the check as failed rather than the
+  // tool as not installed.
+  availability: probeCliBinary({
+    findBinary: findCodexBinaryPath,
+    binaryLabel: "Codex's native `codex` binary",
+    install: CODEX_INSTALL,
+    accountLine: () => codexAccountLine(),
   }),
   icons: CODEX_ICONS,
   terminalOutput: [codexCli.tool.definition.name],

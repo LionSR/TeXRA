@@ -17,8 +17,10 @@ import {
   SchemaGetter,
   Scope,
   type Context,
+  type FileSystem,
   type Layer,
 } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import type { PlanQuotas } from '@texra-ai/worldline/host';
@@ -53,6 +55,8 @@ import {
   type ToolUseLog,
 } from '@texra-ai/worldline/schemas';
 
+import type { AgentModelOption } from '@texra/shared/pickerOptions';
+import type { PluginCard } from '@texra/tools/texraPlugin';
 import { threadClaimsLayer, type ClaimThread } from './agentCliSessionStores';
 import type { AgentMcp } from './agentMcp';
 
@@ -389,6 +393,22 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       });
     },
   };
+}
+
+/** What an agent CLI's plugin states besides (`texraPlugin`): how a task
+ *  starts on its agent. */
+export interface CodingAgentFacts {
+  /** Its card names the agent. */
+  readonly dashboard: PluginCard;
+  readonly defaultModel: string;
+  readonly listModels: Effect.Effect<
+    readonly AgentModelOption[],
+    ToolError,
+    FileSystem.FileSystem | ChildProcessSpawner
+  >;
+  /** The agent works away from this computer. It can call no tool of
+   *  TeXRA's, and so cannot be Bot, whose work is those. */
+  readonly remote?: true;
 }
 
 /**
