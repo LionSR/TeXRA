@@ -155,6 +155,14 @@ export interface DesktopProjectRegistry {
   /** Make an open project the one the window shows, and remember it as such;
    *  the one shown already is left as it is. */
   activate(root: string | undefined): Effect.Effect<void, Error>;
+  /** {@link open} a folder and {@link activate} it. */
+  show(
+    root: string,
+  ): Effect.Effect<
+    void,
+    Error,
+    FileSystem.FileSystem | Path.Path | ChildProcessSpawner
+  >;
   /**
    * Close an open project: forget it for the next launch (it joins the
    * recent list, unless it is the Bot's), close its session in its own scope (its runs stopped and
@@ -403,6 +411,10 @@ export const openDesktopProjectRegistry = Effect.fn(
       ).pipe(withPerKeyLane(lanes, root));
     },
     activate,
+    show: (root) =>
+      Effect.flatMap(registry.open(root), (project) =>
+        activate(project.roots.workspace),
+      ),
     close(root, mayClose) {
       return Effect.gen(function* () {
         const project = byRoot(root);

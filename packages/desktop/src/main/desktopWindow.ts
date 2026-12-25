@@ -308,7 +308,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       Menu.buildFromTemplate(
         buildDesktopMenuTemplate(runMenuCommand, {
           roots: recent,
-          open: (root) => spawn(host.reported(navigation.open(root))),
+          open: (root) => spawn(host.reported(projects.show(root))),
           clear: () => spawn(host.reported(projects.clearRecent())),
         }),
       ),
@@ -423,7 +423,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     // a stale or forged root is dropped, never opened.
     [DESKTOP_PROJECT_COMMANDS.OPEN_RECENT]: ({ root }) =>
       projects.state.recent.includes(root)
-        ? navigation.open(root)
+        ? projects.show(root)
         : dropped(`a request to open ${root}: not a recent project`),
     [DESKTOP_SHELL_COMMANDS.OPEN_LINK]: ({ url }) =>
       opensInBrowser(url)

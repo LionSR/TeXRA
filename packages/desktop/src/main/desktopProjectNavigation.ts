@@ -28,11 +28,6 @@ export function createProjectNavigation(options: {
   const { host, projects, bindings } = options;
   const projectByKey = (key: string) =>
     projects.state.open.find((project) => project.key === key);
-  /** Open a folder as a project and show it. */
-  const open = Effect.fn('desktop.openProjectAt')(function* (path: string) {
-    const project = yield* projects.open(path);
-    yield* projects.activate(project.roots.workspace);
-  });
   /** Show a project with `runId` selected in it, or no run. */
   const showRun = (project: DesktopProject, runId: RunId | null) =>
     Effect.andThen(
@@ -45,7 +40,6 @@ export function createProjectNavigation(options: {
     );
 
   return {
-    open,
     openBot: Effect.gen(function* () {
       const project = yield* openBotProject(projects);
       const { run } = yield* botHome(project.session);
@@ -83,7 +77,7 @@ export function createProjectNavigation(options: {
         projects.state.active.roots.workspace ?? app.getPath('home'),
       );
       if (!selectedPath) return;
-      yield* open(selectedPath);
+      yield* projects.show(selectedPath);
     }),
   };
 }
