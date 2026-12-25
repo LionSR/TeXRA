@@ -207,9 +207,7 @@ export const endRun = Effect.fn('endRun')(function* <E>(
   const carried = Exit.isSuccess(exit) ? exit.value : undefined;
   const verdict = yield* endVerdict(
     runId,
-    Exit.map(exit, (result) =>
-      result.error ? RUN_OUTCOME.FAILED : result.outcome,
-    ),
+    Exit.map(exit, ({ outcome }) => outcome),
   );
   if (verdict === null) return;
   // The run's failure: the one its loop reported, as it stands, or the

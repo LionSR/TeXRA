@@ -23,7 +23,7 @@ import {
   type RunId,
 } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
-import { takesMessages } from '@shared/session/runRowsShape';
+import { endsAfterCycle } from '@shared/session/runRowsShape';
 import { conversationOf } from '@builtins/codemode/SelfTool';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
@@ -104,13 +104,13 @@ const wokenRun = Effect.fn('wake.run')(function* (call: RunToolCall) {
  *  (a child, a one-shot run): no reader of it waits for a note's time, so
  *  the note would be read only when something else resumes it. A script's
  *  conversation is read from its start, as its launch decided it. */
-const endsAfterCycle = Effect.fn('wake.endsAfterCycle')(function* (
+const targetEndsAfterCycle = Effect.fn('wake.endsAfterCycle')(function* (
   call: RunToolCall,
   runId: RunId,
 ) {
   if (runId === call.run.runId) return call.run.stopAfterCycle;
   const start = (yield* (yield* SessionLog).facts(runId))?.start;
-  return start != null && (start.parent !== null || !takesMessages(start));
+  return start != null && endsAfterCycle(start);
 });
 
 /** A command's answer: what it did, then every wake the run has pending. */
@@ -155,7 +155,7 @@ const runWake = Effect.fn('wake.call')(function* (
 ) {
   const runId = yield* wokenRun(call);
   if (input.command === 'set') {
-    if (yield* endsAfterCycle(call, runId))
+    if (yield* targetEndsAfterCycle(call, runId))
       return yield* new ToolError(
         'This run ends after its current turn (a subagent, a one-shot run, or a script one of them started), so no wake can fire in it. Say in your answer what should be checked later instead.',
       );

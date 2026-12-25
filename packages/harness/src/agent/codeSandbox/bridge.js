@@ -24,6 +24,7 @@
   const RealPromise = Promise;
   const RealError = Error;
   const RealTypeError = TypeError;
+  const isArray = Array.isArray;
   const define = (name, value) =>
     Object.defineProperty(globalThis, name, {
       value,
@@ -53,6 +54,18 @@
   for (const name of config.tools)
     tools[name] = (input) => call(name, input, 'tools.' + name);
   define('tools', freeze(tools));
+  for (const [name, field] of Object.entries(config.toolGlobals))
+    // The options are a plain object or absent; an array or a function is
+    // refused before any call is issued.
+    define(name, (first, options) =>
+      options != null && (typeof options !== 'object' || isArray(options))
+        ? RealPromise.reject(
+            new RealTypeError(
+              name + '() takes an options object as its second argument.',
+            ),
+          )
+        : call(name, { ...options, [field]: first }, name),
+    );
   for (const name of config.globals)
     define(name, (...args) => call(name + '()', args, name));
   define('inputs', freeze(config.inputs));
