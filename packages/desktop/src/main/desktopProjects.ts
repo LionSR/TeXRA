@@ -91,7 +91,7 @@ interface DesktopProjectsState {
   /** The open project or no-workspace session the window shows. */
   readonly active: DesktopProject;
   /** Closed projects File > Open Recent offers, the most recently closed
-   *  first. */
+   *  first. The Bot's folder, which has its own entry, is never one. */
   readonly recent: readonly string[];
 }
 
@@ -157,7 +157,7 @@ export interface DesktopProjectRegistry {
   activate(root: string | undefined): Effect.Effect<void, Error>;
   /**
    * Close an open project: forget it for the next launch (it joins the
-   * recent list), close its session in its own scope (its runs stopped and
+   * recent list, unless it is the Bot's), close its session in its own scope (its runs stopped and
    * finished under the shutdown deadline), and show the most recently shown remaining
    * project if it was the active one. The other projects' runs are untouched.
    * `mayClose` is asked once nothing else is left to wait for; false leaves
@@ -308,7 +308,7 @@ export const openDesktopProjectRegistry = Effect.fn(
     stored,
     {
       remembered: remembered.kept,
-      recent: Arr.difference(recent.kept, remembered.kept),
+      recent: Arr.difference(recent.kept, [...remembered.kept, botRoot]),
     },
     active.roots.workspace,
   );
@@ -424,6 +424,7 @@ export const openDesktopProjectRegistry = Effect.fn(
               wasActive
                 ? open.flatMap(({ roots }) => roots.workspace ?? [])
                 : [],
+              root === botRoot,
             );
             const active = wasActive
               ? (open.find((p) => p.roots.workspace === remembered.at(-1)) ??
