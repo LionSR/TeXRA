@@ -4,7 +4,13 @@ import { useEffect } from 'react';
 import { Select, SelectGroupHeading } from '@cli/tui/ui/Select';
 import { RowSegment } from '@cli/tui/ui/RowSegment';
 import { COLOR_HINT } from '@cli/tui/ui/colors';
-import { COLLAPSED, EXPANDED, TICK } from '@cli/tui/ui/glyphs';
+import {
+  COLLAPSED,
+  EXPANDED,
+  STATUS_DOT,
+  TICK,
+  TOKENS_GENERATED,
+} from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
@@ -14,11 +20,6 @@ import { runStatus } from '@ui/copy/runStatus';
 import { useSlashContext } from '../commands/slashRegistry';
 import { runLabelOf } from '../state/sessionRunState';
 import { canStopChild } from '../state/sessionView';
-import {
-  CHILD_ROW_METADATA_MIN_COLUMNS,
-  CHILD_STATUS_MARKER,
-  childRowMetadataText,
-} from './SubagentListDisplay';
 import {
   actOnSurface,
   childListHighlight,
@@ -32,6 +33,9 @@ import {
   isChildRun,
   FACT_SEPARATOR,
   formatCompactDuration,
+  formatCompactTokenCount,
+  formatResultCount,
+  joinFacts,
   type PendingRequest,
   type RunId,
   type RunView,
@@ -39,6 +43,35 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 const SUBAGENT_SUMMARY_MAX_COLUMNS = 100;
+
+/** A steady marker, so list updates never animate the whole live region. */
+const CHILD_STATUS_MARKER = `${STATUS_DOT} `;
+
+/** Terminal width below which the right-aligned metadata column is dropped
+ *  and rows keep their inline elapsed, so identity is not crowded out. */
+const CHILD_ROW_METADATA_MIN_COLUMNS = 60;
+
+/** Right-aligned metadata column for a child row: elapsed time, the number of
+ *  tool calls the child has made, and its generated tokens so far (e.g.
+ *  `2m 30s · 5 tool calls · ↓40k`); a subagent with no tool calls yet just
+ *  shows elapsed/tokens.
+ *  Output tokens are the "work produced" figure — deliberately not the
+ *  context-fill number the status bar reports for the focused stream. */
+function childRowMetadataText(
+  run: Pick<RunView, 'toolCalls' | 'usage'>,
+  elapsed: string | undefined,
+): string | undefined {
+  const toolCalls =
+    run.toolCalls > 0
+      ? formatResultCount(run.toolCalls, 'tool call')
+      : undefined;
+  const { outputTokens } = run.usage;
+  const tokens =
+    outputTokens > 0
+      ? `${TOKENS_GENERATED}${formatCompactTokenCount(outputTokens)}`
+      : undefined;
+  return joinFacts([elapsed, toolCalls, tokens]) || undefined;
+}
 
 interface SegmentStyle {
   readonly bold?: boolean;
