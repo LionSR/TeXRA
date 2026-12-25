@@ -15,6 +15,12 @@ export const takesMessages = (
   run: Pick<RowOf<'run.start'>, 'identity' | 'takesFollowUps'>,
 ): boolean => run.identity.kind === 'agent' && run.takesFollowUps;
 
+/** Whether each activation of the run ends after its cycle: a child, which a
+ *  message resumes, and a run that takes none. */
+export const endsAfterCycle = (
+  run: Pick<RowOf<'run.start'>, 'identity' | 'takesFollowUps' | 'parent'>,
+): boolean => run.parent !== null || !takesMessages(run);
+
 type InputStatus = Pick<RunRows, 'start' | 'pausedAt' | 'inputClosed'>;
 
 /** Pending input and the latest lifecycle rows that govern when it wakes the run. */

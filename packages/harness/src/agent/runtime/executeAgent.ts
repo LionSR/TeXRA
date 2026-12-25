@@ -23,7 +23,7 @@ import {
   type RunIdentity,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
-import type { RunRows } from '@shared/session/runRowsShape';
+import { endsAfterCycle, type RunRows } from '@shared/session/runRowsShape';
 import { SessionLog } from '@shared/session/runHistory';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
@@ -170,11 +170,10 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
             opening: { kind: 'register', rows, seed: entry.registration.seed },
           }),
         );
-  // Whether the run ends after one cycle, decided once: every child does
-  // (a message to it is a resume), a one-shot run, and a root launched to
-  // run once, which no message may reach, whoever resumes it.
+  // Whether the run ends after one cycle: as its start says
+  // (`endsAfterCycle`), and when its caller asks.
   const stopAfterCycle =
-    entered.start.parent !== null || oneShot || !entered.start.takesFollowUps;
+    options.stopAfterCycle === true || endsAfterCycle(entered.start);
   // What the run says before its opening commits, held for that batch; null
   // from then on.
   const held = yield* Ref.make<readonly StoredAgentEvent[] | null>([]);
