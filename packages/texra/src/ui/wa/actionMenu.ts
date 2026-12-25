@@ -74,6 +74,7 @@ interface ActionMenuOptions {
     readonly id: string;
     readonly icon: IconName;
     readonly label: string;
+    readonly tooltip?: string;
   };
   readonly items: readonly ActionMenuItem[];
   readonly className?: string;
