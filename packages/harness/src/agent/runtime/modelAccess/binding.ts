@@ -70,15 +70,6 @@ const reasoningOf = Effect.fn('binding.reasoning')(function* (plan: BindPlan) {
   return choice;
 });
 
-/** What every binding of `plan` shares. */
-const commonOf = ({ request, requested, decision, settings }: BindPlan) => ({
-  modelId: request.modelId,
-  catalogEntry: requested,
-  backend: decision.backend,
-  automaticRetries: settings.automaticRetries,
-  textOnly: request.textOnly,
-});
-
 /** Bind `request` into the caller's scope: decide its route over one read
  *  of `readSettings`, then make that route a model. */
 export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
@@ -153,7 +144,11 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     },
   });
   return {
-    ...commonOf(plan),
+    modelId: request.modelId,
+    catalogEntry: requested,
+    backend: decision.backend,
+    automaticRetries: settings.automaticRetries,
+    textOnly: request.textOnly,
     ...bound,
     route,
     ...(account !== undefined && { account }),
