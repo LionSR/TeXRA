@@ -25,7 +25,11 @@ interface ResumeListFormProps {
 function resumeEntryDescription(entry: CliHistoryEntry): string {
   return joinFacts([
     formatShortDateTime(new Date(entry.timestamp)),
-    historyStanding(entry),
+    historyStanding(
+      entry.statusKey,
+      entry.outcome,
+      entry.continuation.kind === 'continues',
+    ),
     // A chat's agent is always the assistant; a program's says which.
     entry.kind === 'task' && entry.agent,
     entry.continuation.kind === 'blocked' &&
