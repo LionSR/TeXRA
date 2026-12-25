@@ -51,6 +51,12 @@ interface ScriptRequest<E, R> {
    */
   readonly tools: ReadonlyArray<string>;
   /**
+   * The tools that are also global functions, each with the field its first
+   * argument fills: `name(first, opts)` issues the op of
+   * `tools.name({ ...opts, [field]: first })`.
+   */
+  readonly toolGlobals?: Readonly<Record<string, string>>;
+  /**
    * The host functions the realm installs as globals: `name(...args)` issues
    * an op named `name()`, which no tool name can be, with the argument list
    * as its input, and finishes as a tool call does.
@@ -172,6 +178,7 @@ const make = Effect.gen(function* () {
       const script = yield* thread.open({
         source: request.source,
         tools: [...request.tools],
+        toolGlobals: { ...request.toolGlobals },
         globals: [...(request.globals ?? [])],
         inputs: { ...request.inputs },
         modules,

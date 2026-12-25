@@ -278,6 +278,51 @@ return { columns: page.columns, count: page.rows.length,
         }),
       );
 
+      // Failure mode: a script global called with a bad second argument
+      // took its place in the script's call order and was never run, so
+      // every call the script issued after it waited for it forever.
+      it.effect('runs the calls after a global call it refused', () =>
+        Effect.gen(function* () {
+          const { session, runId } = yield* openRun;
+          const echo: StepTool = {
+            definition: { name: 'echo', description: '', parameters: {} },
+            call: () =>
+              Effect.succeed({ status: 'executed', output: 'echoed' }),
+          };
+          yield* runLoop(
+            session,
+            runId,
+            {
+              // cast: the built-ins' services are the dispatch's.
+              script: ScriptTool as unknown as StepTool,
+              ask: {
+                ...echo,
+                definition: { name: 'ask', description: '', parameters: {} },
+                scriptGlobal: { positional: 'question' },
+              },
+              echo,
+            },
+            [
+              {
+                id: 'after',
+                name: 'script',
+                input: {
+                  code: "const refused = await ask('why', 5).catch((e) => e.name);\nreturn [refused, (await tools.echo({})).output];",
+                  timeoutMs: 5000,
+                },
+              },
+            ],
+          );
+          const results = yield* committedResults(session, runId);
+          expect(
+            results.find(({ callId }) => callId === 'after')?.result,
+          ).toMatchObject({
+            status: 'executed',
+            value: ['TypeError', 'echoed'],
+          });
+        }),
+      );
+
       // Failure mode: a script relays a file its call withheld by rewriting
       // the row's record as a new attachment, and the file's own description
       // is replaced by the reason it was withheld.

@@ -269,6 +269,7 @@ function buildRealm(
   const config = context.newString(
     JSON.stringify({
       tools: script.tools,
+      toolGlobals: script.toolGlobals,
       globals: script.globals,
       inputs: script.inputs,
     }),

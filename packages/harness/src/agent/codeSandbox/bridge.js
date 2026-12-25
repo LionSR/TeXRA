@@ -53,6 +53,18 @@
   for (const name of config.tools)
     tools[name] = (input) => call(name, input, 'tools.' + name);
   define('tools', freeze(tools));
+  for (const [name, field] of Object.entries(config.toolGlobals))
+    define(name, (first, options) =>
+      options != null &&
+      typeof options !== 'object' &&
+      typeof options !== 'function'
+        ? RealPromise.reject(
+            new RealTypeError(
+              name + '() takes an options object as its second argument.',
+            ),
+          )
+        : call(name, { ...options, [field]: first }, name),
+    );
   for (const name of config.globals)
     define(name, (...args) => call(name + '()', args, name));
   define('inputs', freeze(config.inputs));

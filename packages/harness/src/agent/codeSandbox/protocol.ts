@@ -15,6 +15,10 @@ const ScriptInputSchema = Schema.Struct({
   source: Schema.String,
   /** Names the realm installs as `tools.<name>(args)`. */
   tools: Schema.Array(Schema.String),
+  /** The tools that are also global functions, each with the field its
+   *  first argument fills: `name(first, opts)` issues the tool's own op,
+   *  `{ ...opts, [field]: first }`. */
+  toolGlobals: Schema.Record(Schema.String, Schema.String),
   /** Names the realm installs as global functions: `name(...args)` issues
    *  an op named `name()` whose input is the argument list. */
   globals: Schema.Array(Schema.String),

@@ -7,7 +7,7 @@
  * that exited cut short settles as outcome unknown: it does not run again.
  * This tool names no other tool and writes no row.
  */
-import { Array as Arr, Effect, Predicate, Result, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 
 import {
   CodeSandbox,
@@ -246,43 +246,21 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       files.push(...finished.attachments);
       return guestAnswerOf(finished.result);
     });
-  // The tools that are also globals, by the op name a global issues.
-  const globals = new Map<string, { tool: string; positional: string }>(
-    scriptCalls.catalog.flatMap(({ definition: { name }, positional }) =>
-      positional === undefined
-        ? []
-        : [[`${name}()`, { tool: name, positional }]],
-    ),
-  );
   const outcome = yield* sandbox
     .run({
       source: input.code,
       tools: scriptCalls.catalog.map(({ definition }) => definition.name),
-      globals: [
-        ...Object.keys(HOST_FUNCTIONS),
-        ...[...globals.values()].map(({ tool }) => tool),
-      ],
+      // A tool's global issues the tool's own call, recorded as the tool's.
+      toolGlobals: Object.fromEntries(
+        scriptCalls.catalog.flatMap(({ definition: { name }, positional }) =>
+          positional === undefined ? [] : [[name, positional]],
+        ),
+      ),
+      globals: Object.keys(HOST_FUNCTIONS),
       inputs: input.inputs ?? {},
       modules: scriptCalls.modules,
       timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       call: (op: ScriptOp) => {
-        const global = globals.get(op.name);
-        if (global !== undefined) {
-          // `name(first, opts)` is `tools.name({ ...opts, [positional]: first })`:
-          // the call is the tool's, recorded as the tool's.
-          const [first, rest] = Arr.isArray(op.input) ? op.input : [];
-          if (rest != null && !Predicate.isObject(rest))
-            return Effect.succeed<ScriptOpResult>({
-              _tag: 'Failure',
-              name: 'TypeError',
-              message: `${global.tool}() takes an options object as its second argument.`,
-            });
-          return issue({
-            ...op,
-            name: global.tool,
-            input: { ...rest, [global.positional]: first },
-          });
-        }
         const host = hostFunctionOf.get(op.name);
         return issue(
           op,
