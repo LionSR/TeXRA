@@ -27,7 +27,6 @@ import {
   AppState,
   ToolCatalog,
   ToolRegistry,
-  withLogChannel,
   GlobalValues,
   Secrets,
 } from '@texra-ai/worldline/plugins';
@@ -42,7 +41,6 @@ import type {
 import { DESKTOP_SETTINGS_COMMAND } from '../shared/desktopSettingsMessages.js';
 import {
   DESKTOP_WORKSPACE_COMMANDS,
-  type DesktopWorkspaceInboundMessage,
   type DesktopWorkspaceReply,
 } from '../shared/desktopWorkspaceMessages.js';
 import { createDesktopHostRequests } from './desktopHostRequests.js';
@@ -58,7 +56,7 @@ import type {
 } from './desktopProjects.js';
 import type { DesktopWindowHost } from './desktopWindowHost.js';
 
-interface ProjectBinding {
+export interface ProjectBinding {
   readonly bridge: SessionBridge;
   /** This window's port on the project's bridge. */
   readonly port: AttachedPort;
@@ -78,11 +76,6 @@ export interface ProjectBindings {
     project: DesktopProject,
   ): Effect.Effect<void, never, TexraProcessServices>;
   release(project: DesktopProject): Effect.Effect<void>;
-  /** Answer a project's workspace message (its terminals).
-   *  A closed project's request is dropped, not routed to a stranger. */
-  workspaceRequest(
-    message: DesktopWorkspaceInboundMessage,
-  ): Effect.Effect<void, Error, ProcessServices>;
 }
 
 interface ProjectBindingsOptions {
@@ -251,11 +244,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       get: (key) => bindings.get(key),
       bind,
       release,
-      workspaceRequest: (message) =>
-        bindings.get(message.session)?.terminals.handle(message) ??
-        Effect.logWarning(
-          `Dropped a workspace request for closed project ${message.session}`,
-        ).pipe(withLogChannel('desktop')),
     };
   },
 );

@@ -61,6 +61,7 @@ import {
 } from './desktopNavigationPolicy.js';
 import {
   openProjectBindings,
+  type ProjectBinding,
   type ProjectBindings,
 } from './desktopProjectBindings.js';
 import { createProjectNavigation } from './desktopProjectNavigation.js';
@@ -160,14 +161,14 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           spawn(dropped('a session message with no session key'));
           return;
         }
-        const { session } = addressed.success;
-        const receive = Effect.suspend(() => {
-          const binding = bindings.get(session);
-          return binding
-            ? binding.port.receive(message)
-            : dropped(`a renderer message for session ${session}: not open`);
-        });
-        spawn(routing(receive), { startImmediately: true });
+        spawn(
+          toBinding(
+            addressed.success.session,
+            'a renderer message',
+            (binding) => binding.port.receive(message),
+          ),
+          { startImmediately: true },
+        );
       }),
   });
   const host = yield* createDesktopWindowHost({ window, spawn, bridge });
@@ -333,6 +334,21 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   // `subscribe` (or terminal) reaches the binding the reset makes, never the
   // one it is about to close.
   const routing = Semaphore.makeUnsafe(1).withPermit;
+  /** Run `use` with the binding of the project a renderer message names, on
+   *  the routing lane; a message for a project that is not open is dropped. */
+  const toBinding = <E, R>(
+    session: string,
+    what: string,
+    use: (binding: ProjectBinding) => Effect.Effect<void, E, R>,
+  ) =>
+    routing(
+      Effect.suspend(() => {
+        const binding = bindings.get(session);
+        return binding
+          ? use(binding)
+          : dropped(`${what} for session ${session}: not open`);
+      }),
+    );
 
   // A PDF tab is a frame of this window, and a frame that cannot load tells
   // only the main process. A failure of any other frame is left to it.
@@ -355,7 +371,9 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   );
 
   const terminals = (request: DesktopWorkspaceInboundMessage) =>
-    routing(Effect.suspend(() => bindings.workspaceRequest(request)));
+    toBinding(request.session, 'a workspace request', (binding) =>
+      binding.terminals.handle(request),
+    );
   const routes: DesktopRoutes = {
     ...prompts.routes,
     ...(yield* desktopSlackSettings(host, projects.slack.opened)),
@@ -376,15 +394,10 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     // On the lane, so a reloaded page's view reaches the server its reset
     // makes.
     [DESKTOP_SETTINGS_COMMAND]: ({ session, client, message }) =>
-      routing(
-        Effect.suspend(() => {
-          const binding = bindings.get(session);
-          return binding
-            ? Effect.flatMap(binding.settings, (settings) =>
-                settings.receive(client, message),
-              )
-            : dropped(`a settings message for session ${session}: not open`);
-        }),
+      toBinding(session, 'a settings message', (binding) =>
+        Effect.flatMap(binding.settings, (settings) =>
+          settings.receive(client, message),
+        ),
       ),
     [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START]: terminals,
     [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT]: terminals,
