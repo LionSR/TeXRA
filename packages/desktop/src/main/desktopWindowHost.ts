@@ -11,6 +11,7 @@ import { createDesktopPreviewHost } from './desktopPreviewHost.js';
 import { makeDesktopPrompts } from './desktopPromptController.js';
 import { DESKTOP_RELEASES_PAGE_URL } from './desktopUpdateChecker.js';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
+import type { ProcessServices, ScopedFork } from '@texra-ai/worldline/host';
 import type { DesktopHostBridge } from './hostBridge.js';
 import type { DesktopSpawn } from './desktopWindows.js';
 
@@ -21,10 +22,12 @@ export type DesktopWindowHost = Effect.Success<
 /** Projects and settings share one prompt client for the lifetime of the window. */
 export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
   window: BrowserWindow;
-  spawn: DesktopSpawn;
+  /** The window's one fork, which every program the window starts runs on. */
+  fork: ScopedFork<ProcessServices>;
   bridge: DesktopHostBridge;
 }) {
-  const { window, spawn, bridge } = options;
+  const { window, fork, bridge } = options;
+  const spawn: DesktopSpawn = fork;
   const post = bridge.postToRenderer;
   const prompts = yield* makeDesktopPrompts(post);
   const dialogs = createDesktopDialogs(window, spawn);
@@ -90,6 +93,7 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
   };
   return {
     window,
+    fork,
     post,
     /** A session-protocol push: the session port's `send`. */
     postSession: bridge.postSession,

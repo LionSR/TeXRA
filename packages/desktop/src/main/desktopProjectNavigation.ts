@@ -18,15 +18,13 @@ import {
 } from './desktopProjects.js';
 import { botHome } from './slack/profile.js';
 import type { DesktopWindowHost } from './desktopWindowHost.js';
-import type { DesktopSpawn } from './desktopWindows.js';
 
 export function createProjectNavigation(options: {
   readonly host: DesktopWindowHost;
-  readonly spawn: DesktopSpawn;
   readonly projects: DesktopProjectRegistry;
   readonly bindings: ProjectBindings;
 }) {
-  const { host, spawn, projects, bindings } = options;
+  const { host, projects, bindings } = options;
   const projectByKey = (key: string) =>
     projects.state.open.find((project) => project.key === key);
   /** Open a folder as a project and show it. */
@@ -57,7 +55,7 @@ export function createProjectNavigation(options: {
       const project =
         key === projects.fallback.key ? projects.fallback : projectByKey(key);
       if (!project) return;
-      spawn(
+      host.fork(
         host.reported(
           projects
             .activate(project.roots.workspace)

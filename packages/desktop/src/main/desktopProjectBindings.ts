@@ -20,7 +20,6 @@ import { HttpClient } from 'effect/http';
 
 import {
   ToolAvailability,
-  scopedFork,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import {
@@ -94,8 +93,9 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
     const { host, projects } = options;
     const { dialogs, previewHost } = host;
     const bindingsScope = yield* Scope.fork(yield* Scope.Scope);
-    // A settings command, a sign-in above all, outlives its project's binding.
-    const fork = yield* scopedFork<ProcessServices>();
+    // A settings command, a sign-in above all, outlives its project's
+    // binding: it runs on the window's fork.
+    const { fork } = host;
     const bindings = new Map<string, ProjectBinding>();
 
     const bindProject = Effect.fn('desktop.bindProject')(function* (

@@ -72,14 +72,15 @@ import { createDesktopWindowHost } from './desktopWindowHost.js';
 import { bootstrapDesktopWindowLifecycle } from './desktopWindowLifecycle.js';
 import { openDesktopWindowTitle } from './desktopWindowTitle.js';
 import { NATIVE_WINDOW_TITLE } from '@ui/copy/sessionTitle';
-import {
-  desktopSpawner,
-  type DesktopWindowHooks,
-  type OpenedDesktopWindow,
+import type {
+  DesktopSpawn,
+  DesktopWindowHooks,
+  OpenedDesktopWindow,
 } from './desktopWindows.js';
 import { isFatalDesktopShutdownRequested } from './fatalStartupError.js';
 import { installDesktopHostBridge } from './hostBridge.js';
 import {
+  scopedFork,
   withProcessServices,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
@@ -126,7 +127,13 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
 ): Effect.fn.Return<OpenedDesktopWindow, never, Scope.Scope | ProcessServices> {
   const { runtime } = options;
   const scope = yield* Scope.Scope;
-  const spawn = desktopSpawner(runtime, scope);
+  // The window's programs. Their scope closes first when the window closes
+  // (below), before anything they use.
+  const programs = yield* Scope.fork(scope);
+  const fork = yield* scopedFork<ProcessServices>().pipe(
+    Scope.provide(programs),
+  );
+  const spawn: DesktopSpawn = fork;
   const logFollowing = yield* FiberHandle.make<void>();
   const window = yield* openDesktopBrowserWindow({
     title: NATIVE_WINDOW_TITLE.brand,
@@ -167,11 +174,10 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
             'a renderer message',
             (binding) => binding.port.receive(message),
           ),
-          { startImmediately: true },
         );
       }),
   });
-  const host = yield* createDesktopWindowHost({ window, spawn, bridge });
+  const host = yield* createDesktopWindowHost({ window, fork, bridge });
   const { previewHost, prompts } = host;
   attachRendererConsoleLog(window.webContents);
   installDesktopNavigationPolicy(
@@ -188,7 +194,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       // A page that reloads before the surfaces exist holds nothing in them
       // yet, and what the replaced document posted has nobody to answer.
       if (heldUntilWired) heldUntilWired = [];
-      else spawn(routing(resetForNewDocument), { startImmediately: true });
+      else spawn(routing(resetForNewDocument));
     },
     confirmDiscard: host.dialogs.confirmDiscard,
     isFatalShutdownRequested: isFatalDesktopShutdownRequested,
@@ -238,8 +244,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const { inFront } = options;
   const putInFront = (focused: boolean) =>
     SubscriptionRef.set(inFront, focused ? projects.state.active : null);
-  const focused = () => spawn(putInFront(true), { startImmediately: true });
-  const unfocused = () => spawn(putInFront(false), { startImmediately: true });
+  const focused = () => spawn(putInFront(true));
+  const unfocused = () => spawn(putInFront(false));
   yield* Effect.acquireRelease(
     Effect.sync(() => {
       window.on('focus', focused);
@@ -270,12 +276,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       followTitle(project),
       bindings.get(project.key)?.settings ?? Effect.void,
     );
-  const navigation = createProjectNavigation({
-    host,
-    spawn,
-    projects,
-    bindings,
-  });
+  const navigation = createProjectNavigation({ host, projects, bindings });
 
   // The page gets the list when it asks and on every change after that. A
   // change before it has asked is in the answer.
@@ -324,7 +325,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     Effect.gen(function* () {
       pageAskedForProjects = false;
       yield* Scope.close(observing, Exit.void);
-      observing = yield* Scope.fork(scope);
+      observing = yield* Scope.fork(observations);
       yield* observeProjects(observing);
     }),
   );
@@ -452,8 +453,13 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
    *  it, on the routing lane. */
   const observeProjects = (into: Scope.Scope) =>
     projects.observe(observer).pipe(Scope.provide(into));
-  let observing = yield* Scope.fork(scope);
+  // Every document's observation is a child of one scope, registered
+  // before the programs' close below, which therefore runs first: the
+  // window's programs stop before any observation ends.
+  const observations = yield* Scope.fork(scope);
+  let observing = yield* Scope.fork(observations);
   yield* observeProjects(observing);
+  yield* Effect.addFinalizer(() => Scope.close(programs, Exit.void));
 
   const held = heldUntilWired;
   heldUntilWired = undefined;
