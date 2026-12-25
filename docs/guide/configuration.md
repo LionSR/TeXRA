@@ -50,22 +50,22 @@ Because a project file can arrive with a cloned repository, it cannot set anythi
 
 **Where** says which file can hold the key.
 
-| Setting                          | Key                                      | Default                 | Where                                |
-| -------------------------------- | ---------------------------------------- | ----------------------- | ------------------------------------ |
-| Approval policy                  | `texra.approvalPolicy`                   | `"yolo"` (Auto-approve) | User                                 |
-| Model for new terminal tasks     | `texra.model`                            | Chosen by TeXRA         | Either                               |
-| Helper model for small steps     | `texra.helperModel`                      | Chosen by TeXRA         | User                                 |
-| Automatic retries (0 to 5)       | `texra.model.retry.maxAttempts`          | `2`                     | Either                               |
-| Continue when a limit resets     | `texra.model.retry.atReset`              | `true`                  | Either                               |
-| Compaction threshold (%)         | `texra.model.compactionThresholdPercent` | `75` (`0` is off)       | Either                               |
-| Agents at once                   | `texra.childRunConcurrencyBudget`        | `0` (your CPU count)    | Either                               |
-| Offer next steps                 | `texra.suggestFollowUps`                 | `true`                  | User                                 |
-| Skills for agents                | `texra.skills.enabled`                   | `false`                 | Either                               |
-| Memory                           | `texra.memory.enabled`                   | `true`                  | User                                 |
-| Mark agent commits               | `texra.git.markCommits`                  | `true`                  | User                                 |
-| Bibliography for citation search | `texra.bib.defaultPath`                  | None                    | Either                               |
-| Largest image side sent (px)     | `texra.maxImageDimension`                | `2000`                  | Either                               |
-| Usage logging                    | `texra.telemetry.enabled`                | `true`                  | User; a project can only turn it off |
+| Setting                            | Key                                      | Default                 | Where                                |
+| ---------------------------------- | ---------------------------------------- | ----------------------- | ------------------------------------ |
+| Approval policy                    | `texra.approvalPolicy`                   | `"yolo"` (Auto-approve) | User                                 |
+| Default model                      | `texra.model`                            | Chosen by TeXRA         | Either                               |
+| Helper model                       | `texra.helperModel`                      | Chosen by TeXRA         | User                                 |
+| Automatic retries                  | `texra.model.retry.maxAttempts`          | `2` (`0` to `5`)        | Either                               |
+| Continue when a usage limit resets | `texra.model.retry.atReset`              | `true`                  | Either                               |
+| Compaction threshold               | `texra.model.compactionThresholdPercent` | `75`% (`0` is off)      | Either                               |
+| Agents at once                     | `texra.childRunConcurrencyBudget`        | `0` (your CPU count)    | Either                               |
+| Offer next steps                   | `texra.suggestFollowUps`                 | `true`                  | User                                 |
+| Enable skills for agents           | `texra.skills.enabled`                   | `false`                 | Either                               |
+| Enable memory                      | `texra.memory.enabled`                   | `true`                  | User                                 |
+| Mark agent commits                 | `texra.git.markCommits`                  | `true`                  | User                                 |
+| Default bibliography file          | `texra.bib.defaultPath`                  | None                    | Either                               |
+| Maximum image size (px)            | `texra.maxImageDimension`                | `2000`                  | Either                               |
+| Share usage telemetry              | `texra.telemetry.enabled`                | `true`                  | User; a project can only turn it off |
 
 Write `texra.model` as `provider/id`; see [Models](./models.md). API keys never go in these files; see [Connect a model](./installation.md#setting-up-api-keys). For rules the assistant should follow, use [`AGENTS.md`](./customizing.md).
 

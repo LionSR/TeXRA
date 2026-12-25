@@ -9,28 +9,31 @@
  * `@effect/platform-node` barrel, so loading this pulls in only these services.
  *
  * The spawner is the pinned `@effect/platform-node` one under a supervisor
- * that adds two things it lacks:
+ * that adds three things it lacks:
  *
- * - A bounded teardown. The upstream release signals the child, waits its
- *   grace (or `forceKillAfter` plus a SIGKILL grace), then awaits the exit
- *   event with no limit, so a child that ignores SIGTERM without a
- *   `forceKillAfter`, or sleeps uninterruptibly, would hold Stop, a shutdown
- *   phase and runtime disposal forever. Each spawn runs in a child scope the
- *   supervisor closes on a detached fiber and awaits under a budget. Only
+ * - One SIGKILL grace. Upstream sends no SIGKILL unless the command names a
+ *   `forceKillAfter`; this spawner gives every command and every
+ *   `handle.kill` that names none {@link FORCE_KILL_AFTER}, so a stop is
+ *   SIGTERM, then SIGKILL five seconds later. A command names its own only
+ *   where its protocol bounds the stop more tightly (an MCP or Lean server).
+ * - A bounded teardown. The upstream release signals the child, waits
+ *   `forceKillAfter`, sends SIGKILL and waits a grace, then awaits the exit
+ *   event with no limit, so a child that sleeps uninterruptibly would hold
+ *   Stop, a shutdown phase and runtime disposal forever. Each spawn runs in
+ *   a child scope the supervisor closes on a detached fiber and awaits under
+ *   a budget. Only
  *   the wait is bounded, never the close: a timeout straight on the close
  *   would interrupt the upstream finalizer mid-teardown (its wait for the
  *   exit event), abandoning the child instead of reaping it.
  *   Past the budget a still-running child gets one SIGKILL and a warning
  *   naming its pid; the detached close keeps running and reaps a late exit.
- *   `handle.kill` gets the same budget, so a kill with no `forceKillAfter`
- *   escalates to SIGKILL after about 2 s where upstream waited forever. The
- *   close runs on a detached fiber: a failure inside the budget is re-raised
- *   to the caller's scope, and one that lands later is logged at warn. The
- *   budget is upstream's own bounded
+ *   `handle.kill` gets the same budget. The close runs on a detached fiber: a
+ *   failure inside the budget is re-raised to the caller's scope, and one
+ *   that lands later is logged at warn. The budget is upstream's own bounded
  *   tail (`forceKillAfter` plus its grace) plus slack, so a shutdown phase
- *   now waits at most one bounded close per child. For a command with the
- *   5 s `forceKillAfter` most callers pass that is 7 s on POSIX and 9 s on
- *   Windows (wider slack), finite but past the 5 s lifecycle phase deadline.
+ *   now waits at most one bounded close per child. With the default grace
+ *   that is 7 s on POSIX and 9 s on Windows (wider slack), finite but past
+ *   the 5 s lifecycle phase deadline.
  * - Parent-exit cleanup. Every child still registered when the process emits
  *   `exit` gets SIGTERM from a synchronous listener, its process group when it
  *   leads one. Every child, detached or not: the POSIX default is detached,
@@ -98,12 +101,15 @@ import { IS_WINDOWS } from '@utils/system/platformPaths';
 import { nodeFileServices } from '@utils/files/fsDurability';
 import { statIfPresent } from '@utils/files/fsEntryExists';
 import { ensureError } from '@utils/errors/errorMessage';
-import type * as ChildProcess from 'effect/process/ChildProcess';
+import * as ChildProcess from 'effect/process/ChildProcess';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { nodeStore } from './nodeStore';
 
 const CHANNEL = 'ChildProcesses';
+
+/** SIGTERM to SIGKILL, for every child whose command names no grace. */
+const FORCE_KILL_AFTER = Duration.seconds(5);
 
 /** Upstream's wait after each signal (`processGroupGraceMillis` in
  *  `@effect/platform-node-shared`'s `NodeChildProcessSpawner`, 1 s at 4.2.2);
@@ -121,6 +127,24 @@ const stages = (
     ? [command]
     : [...stages(command.left), ...stages(command.right)];
 
+/** `command` with {@link FORCE_KILL_AFTER} on each stage that names no
+ *  grace of its own. */
+const withGrace = (command: ChildProcess.Command): ChildProcess.Command => {
+  if (command._tag === 'PipedCommand') {
+    return ChildProcess.pipeTo(
+      withGrace(command.left),
+      withGrace(command.right),
+      command.options,
+    );
+  }
+  return command.options.forceKillAfter === undefined
+    ? ChildProcess.make(command.command, command.args, {
+        ...command.options,
+        forceKillAfter: FORCE_KILL_AFTER,
+      })
+    : command;
+};
+
 /** The stage whose pid a piped handle carries. */
 const lastStage = (
   command: ChildProcess.Command,
@@ -128,17 +152,17 @@ const lastStage = (
   command._tag === 'StandardCommand' ? command : lastStage(command.right);
 
 /** Upstream's legitimate teardown, summed over stages: the signal, then
- *  `forceKillAfter` and a SIGKILL grace, or the grace alone, plus slack. */
+ *  `forceKillAfter` and a SIGKILL grace, plus slack. */
 const teardownBudgetMillis = (
   command: ChildProcess.Command,
   killOptions: (
     stage: ChildProcess.StandardCommand,
-  ) => ChildProcess.KillOptions | undefined,
+  ) => ChildProcess.KillOptions,
 ): number =>
   stages(command).reduce(
     (total, stage) =>
       total +
-      Duration.toMillis(killOptions(stage)?.forceKillAfter ?? Duration.zero) +
+      Duration.toMillis(killOptions(stage).forceKillAfter ?? Duration.zero) +
       UPSTREAM_GRACE_MILLIS +
       TEARDOWN_SLACK_MILLIS,
     0,
@@ -248,9 +272,10 @@ const supervisedSpawner = Layer.effect(
       () => Effect.sync(() => process.off('exit', killLive)),
     );
 
-    const spawn = (command: ChildProcess.Command) =>
+    const spawn = (asked: ChildProcess.Command) =>
       Effect.uninterruptibleMask(
         Effect.fnUntraced(function* (restore) {
+          const command = withGrace(asked);
           const child = yield* Scope.make();
           const entry = { group: leadsGroup(lastStage(command)) };
           const forget = (pid: number) => {
@@ -313,7 +338,16 @@ const supervisedSpawner = Layer.effect(
           );
           return makeHandle({
             ...handle,
-            kill: (options?: ChildProcess.KillOptions) => {
+            kill: (asked?: ChildProcess.KillOptions) => {
+              // A kill that names no grace keeps the command's own, which
+              // `withGrace` has set on every stage.
+              const options = {
+                ...asked,
+                forceKillAfter:
+                  asked?.forceKillAfter ??
+                  lastStage(command).options.forceKillAfter ??
+                  FORCE_KILL_AFTER,
+              };
               const budgetMs = teardownBudgetMillis(command, () => options);
               return handle.kill(options).pipe(
                 Effect.timeoutOrElse({

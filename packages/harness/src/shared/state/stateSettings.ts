@@ -146,10 +146,8 @@ export const OPENAI_FAST_TIER_SETTING = {
 
 /**
  * The share of the model's context window that triggers automatic
- * compaction; `0` disables it. No `configTarget`: both runtime readers
- * resolve the merged config value through `Settings.get`, so narrowing the
- * row to the global scope would hide (and block writes to) a workspace
- * override the runtime honors.
+ * compaction; `0` disables it. No `configTarget`: a project may set its own
+ * threshold, which the run's compaction check reads through `Settings.get`.
  */
 export const MODEL_COMPACTION_THRESHOLD_SETTING = {
   key: 'model.compactionThresholdPercent',
@@ -339,12 +337,12 @@ export const WEBSOCKET_OPENAI_SETTING = {
 /**
  * No default here: absent means none is configured, and a helper call uses
  * the run's own model. An app names its own (`settingsCatalog`'s
- * `defaults`).
+ * `defaults`). A stored value is read trimmed, and a blank one is invalid.
  */
 export const HELPER_MODEL_SETTING = {
   key: 'helperModel',
   configTarget: 'global',
-  schema: Schema.UndefinedOr(Schema.NonEmptyString),
+  schema: Schema.UndefinedOr(Schema.Trim.check(Schema.isMinLength(1))),
   title: 'Helper model',
   description: 'Model for quick helper steps like task titles and small fixes.',
 } as const satisfies SettingRow<string | undefined>;

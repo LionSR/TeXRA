@@ -24,7 +24,7 @@ const CHANNEL = 'helperModel';
 export const getHelperModelName = Effect.fn('getHelperModelName')(function* (
   config: ConfigProvider,
 ) {
-  const configured = Settings.get(config, HELPER_MODEL_SETTING)?.trim();
+  const configured = Settings.get(config, HELPER_MODEL_SETTING);
   const fallback = Settings.defaultOf(config.catalog, HELPER_MODEL_SETTING);
   if (configured === undefined || configured === fallback) return fallback;
   const enabled = yield* getEnabledModels(config);

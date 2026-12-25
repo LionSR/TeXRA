@@ -328,7 +328,6 @@ export const runHook = Effect.fn('pluginHooks.run')(function* (
             cwd: places.projectDir,
             env,
             extendEnv: false,
-            detached: true,
           }),
           { input, drainGrace: STDIO_GRACE, maxChars: HOOK_OUTPUT_MAX_CHARS },
         );
