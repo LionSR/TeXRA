@@ -339,9 +339,14 @@ const supervisedSpawner = Layer.effect(
           return makeHandle({
             ...handle,
             kill: (asked?: ChildProcess.KillOptions) => {
+              // A kill that names no grace keeps the command's own, which
+              // `withGrace` has set on every stage.
               const options = {
                 ...asked,
-                forceKillAfter: asked?.forceKillAfter ?? FORCE_KILL_AFTER,
+                forceKillAfter:
+                  asked?.forceKillAfter ??
+                  lastStage(command).options.forceKillAfter ??
+                  FORCE_KILL_AFTER,
               };
               const budgetMs = teardownBudgetMillis(command, () => options);
               return handle.kill(options).pipe(
