@@ -79,9 +79,6 @@ export interface ProjectBindings {
     project: DesktopProject,
   ): Effect.Effect<void, never, TexraProcessServices>;
   release(project: DesktopProject): Effect.Effect<void>;
-  /** Release every binding: a navigation destroys the document's request
-   *  correlations and recording ownership, new ports on the same sessions. */
-  readonly releaseAll: Effect.Effect<void>;
   /** Answer a project's workspace message (its terminals).
    *  A closed project's request is dropped, not routed to a stranger. */
   workspaceRequest(
@@ -253,22 +250,10 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       bindings.delete(project.key);
       yield* Scope.close(binding.scope, Exit.void);
     });
-    const releaseAll = Effect.suspend(() => {
-      const open = [...bindings.values()];
-      bindings.clear();
-      return Effect.forEach(
-        open,
-        (binding) => Scope.close(binding.scope, Exit.void),
-        { discard: true },
-      );
-    });
-    yield* Effect.addFinalizer(() => releaseAll);
-
     return {
       get: (key) => bindings.get(key),
       bind,
       release,
-      releaseAll,
       workspaceRequest: (message) =>
         bindings.get(message.session)?.terminals.handle(message) ??
         Effect.logWarning(

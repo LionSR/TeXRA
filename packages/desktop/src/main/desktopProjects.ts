@@ -113,8 +113,9 @@ interface DesktopProjectRegistryOptions {
 
 /** Each window binding and each process notification follows one project
  * from open to close. Both must release it before the next session can take
- * its storage key. Only the initial display binds all projects. */
-interface ProjectObserver {
+ * its storage key. An observer is handed every open project when it starts
+ * and releases every one when it ends. */
+export interface ProjectObserver {
   bind(project: DesktopProject): Effect.Effect<void>;
   release(project: DesktopProject): Effect.Effect<void>;
   show(
@@ -144,15 +145,12 @@ export interface DesktopProjectRegistry {
   readonly remembered: Effect.Effect<readonly string[], Error>;
   /** The no-workspace session, open for the process lifetime. */
   readonly fallback: DesktopProject;
-  /** Follow each open and close in order, for the caller's scope. */
+  /** Follow each open and close in order, for the caller's scope: the
+   *  fallback and each open project are bound first, in the order they
+   *  opened, and the scope's close releases each project still bound, the
+   *  most recently opened first. */
   observe(observer: ProjectObserver): Effect.Effect<void, never, Scope.Scope>;
-  /** Bind the fallback, then each open project, in the order a new observer
-   *  is handed them; a reloaded document is handed the same. The caller
-   *  holds {@link withSelection}. */
-  replay<R>(
-    bind: (project: DesktopProject) => Effect.Effect<void, never, R>,
-  ): Effect.Effect<void, never, R>;
-  /** A document reload replaces every binding at a fixed selection. */
+  /** Read the state with no change half handed to the observers. */
   readonly withSelection: Semaphore.Semaphore['withPermit'];
   /** Make an open project the one the window shows, and remember it as such;
    *  the one shown already is left as it is. */
@@ -347,11 +345,6 @@ export const openDesktopProjectRegistry = Effect.fn(
       yield* records.activate(active.roots.workspace);
     yield* publish({ ...state, active });
   }, selectionLane.withPermit);
-  const replay: DesktopProjectRegistry['replay'] = (bind) =>
-    Effect.gen(function* () {
-      yield* bind(fallback);
-      for (const project of state.open) yield* bind(project);
-    });
   const registry: DesktopProjectRegistry = {
     get state() {
       return state;
@@ -361,19 +354,26 @@ export const openDesktopProjectRegistry = Effect.fn(
     slack: createBotSlack(yield* PubSub.sliding<void>(1)),
     remembered: Effect.map(records.read, ({ remembered }) => remembered),
     withSelection: selectionLane.withPermit,
-    replay,
     observe: (observer) =>
       Effect.acquireRelease(
         selectionLane.withPermit(
           Effect.gen(function* () {
-            yield* replay(observer.bind);
+            for (const project of [fallback, ...state.open])
+              yield* observer.bind(project);
             yield* observer.show(state);
             observers.add(observer);
           }),
         ),
         () =>
           selectionLane.withPermit(
-            Effect.sync(() => observers.delete(observer)),
+            Effect.suspend(() => {
+              observers.delete(observer);
+              return Effect.forEach(
+                [fallback, ...state.open].toReversed(),
+                observer.release,
+                { discard: true },
+              );
+            }),
           ),
         { interruptible: true },
       ),

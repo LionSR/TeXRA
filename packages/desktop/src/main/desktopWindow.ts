@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 
 import {
   Effect,
+  Exit,
   FiberHandle,
   Result,
   Schema,
@@ -85,6 +86,7 @@ import type { TexraProcessRuntime } from '@texra/controllers/texraProcessLayer';
 import type {
   DesktopProject,
   DesktopProjectRegistry,
+  ProjectObserver,
 } from './desktopProjects.js';
 
 interface DesktopWindowOptions {
@@ -279,19 +281,19 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     );
 
   /** A document reload destroys its request correlations (an open prompt
-   *  answers undefined) and recording ownership: new ports, same sessions. */
+   *  answers undefined) and recording ownership: new ports, same sessions.
+   *  Its observation of the projects ends, releasing every binding, and a
+   *  new one binds them again. */
   const resetForNewDocument = Effect.andThen(
     // First: a project being closed holds the selection while it asks the
     // old document, which can no longer answer.
     prompts.reset,
-    projects.withSelection(
-      Effect.gen(function* () {
-        pageAskedForProjects = false;
-        yield* bindings.releaseAll;
-        yield* projects.replay(bindings.bind);
-        yield* showProject(projects.state.active);
-      }),
-    ),
+    Effect.gen(function* () {
+      pageAskedForProjects = false;
+      yield* Scope.close(observing, Exit.void);
+      observing = yield* Scope.fork(scope);
+      yield* observeProjects(observing);
+    }),
   );
 
   // Which binding answers a renderer message is read on this lane. A reload's
@@ -384,7 +386,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     [DESKTOP_SHELL_COMMANDS.SET_THEME]: ({ preference, dark }) =>
       Effect.sync(() => syncDesktopWindowTheme(window, preference, dark)),
   };
-  yield* projects.observe({
+  const observer: ProjectObserver = {
     bind: (project) => withProcessServices(runtime, bindings.bind(project)),
     release: bindings.release,
     show: (current, previous) =>
@@ -401,7 +403,13 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           if (pageAskedForProjects) postProjects();
         }),
       ),
-  });
+  };
+  /** The current document's observation of the projects; a reload replaces
+   *  it, on the routing lane. */
+  const observeProjects = (into: Scope.Scope) =>
+    projects.observe(observer).pipe(Scope.provide(into));
+  let observing = yield* Scope.fork(scope);
+  yield* observeProjects(observing);
 
   const held = heldUntilWired;
   heldUntilWired = undefined;
