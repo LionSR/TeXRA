@@ -81,12 +81,13 @@ export type ApprovalHandler = (
 ) => Effect.Effect<RequestDecision, Error>;
 
 /**
- * A host attached with {@link Session.attach} presents requests or answers
- * them through `approve`. Without either, requests that need a person are
- * denied, a launch with approval-gated `runTools` is refused, and a plugin's
- * approval-gated tool is not offered to a run whose policy would ask. The
- * default `yolo` policy allows commands and edits without asking. Set
- * `approval: 'ask'` to require review.
+ * A host attached with {@link Session.attach} presents notices and answers
+ * requests through `approve`. On a session nobody answers from its view
+ * (`answeredFromView`), a host without `approve` answers nothing: requests
+ * that need a person are denied, a launch with approval-gated `runTools` is
+ * refused, and a plugin's approval-gated tool is not offered to a run whose
+ * policy would ask. The default `yolo` policy allows commands and edits
+ * without asking. Set `approval: 'ask'` to require review.
  */
 export interface SessionHost extends HostInteractions {
   /** Answers each request a run of the session waits on. */

@@ -159,12 +159,13 @@ export const sessionApprovals = (
     ) => grantAnswering((kind) => resolveBypass(line, kind), answeredBy);
     const policyOn = (line: readonly ApprovalGrants[]) =>
       runPolicy(Settings.get(roots.config, APPROVAL_POLICY_SETTING), line);
-    const answerable = (): boolean => {
-      const attached = Option.getOrUndefined(SubscriptionRef.getUnsafe(host));
-      return attached === undefined
-        ? answeredFromView
-        : attached.approvalPromptsUnavailable !== true;
-    };
+    // An attached host says whether it answers; one that says nothing
+    // leaves it to the session's open.
+    const answerable = (): boolean =>
+      !(
+        Option.getOrUndefined(SubscriptionRef.getUnsafe(host))
+          ?.approvalPromptsUnavailable ?? !answeredFromView
+      );
     // One a person answers asks as one a hook asked about: no policy,
     // grant or hook's `allow` answers it, and where no person can be asked
     // it is denied.

@@ -143,12 +143,18 @@ const boundSessionView = Layer.effectDiscard(
   }),
 );
 
-// One persistent session for the file, its view bound for the file. Live
+// One persistent session for the file, opened as the chat opens its own
+// (a person answers from the view), its view bound for the file. Live
 // clock: the host's key work and the surface's decisions finish on real
 // event-loop turns.
 layer(
   boundSessionView.pipe(
-    Layer.provideMerge(TestSession.layer(undefined, { persistent: true })),
+    Layer.provideMerge(
+      TestSession.layer(undefined, {
+        persistent: true,
+        answeredFromView: true,
+      }),
+    ),
     Layer.provideMerge(SessionGraph.hosted),
   ),
   { excludeTestServices: true },

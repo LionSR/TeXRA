@@ -72,9 +72,9 @@ export interface SessionApprovals {
   /** Whether one kind's prompts are bypassed for a run, read from the view. */
   bypass(runId: RunId, kind: ApprovalBypassKind): boolean;
   /**
-   * Whether anyone here can answer a request: the attached host says so
-   * (one with an approval handler can, one that says it cannot prompt
-   * cannot), and with none attached, the session's open does.
+   * Whether anyone here can answer a request: an attached host with an
+   * approval handler can, one that says it cannot prompt cannot, and
+   * otherwise the session's open says (`answeredFromView`).
    */
   readonly answerable: boolean;
   /**

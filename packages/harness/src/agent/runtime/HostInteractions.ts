@@ -56,10 +56,12 @@ export interface HostInteractions {
     payload: RuntimePresentationEventPayloads[K],
   ): HostPresentation;
   /**
-   * This host has no channel that can answer an approval prompt (a headless
-   * run, an embedder with no surface): a fact about the host alone, which
-   * the session's approvals read while it is attached (`Approvals`'
-   * `answerable`).
+   * Whether this host can answer an approval prompt, a fact about the host
+   * alone that the session's approvals read while it is attached
+   * (`Approvals`' `answerable`): true when it has no channel that can (a
+   * headless run), false when it answers them (an approval handler).
+   * Absent, it says nothing, and the session's open decides: a host that
+   * only presents answers nothing.
    */
   readonly approvalPromptsUnavailable?: boolean;
 }
