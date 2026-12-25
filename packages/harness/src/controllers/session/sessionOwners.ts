@@ -160,15 +160,17 @@ export const sessionOwnersLayer = (
       );
 
       // The session's presentation host, disposed after the runs.
-      const interactions = yield* Interactions.make(
-        open.answeredFromView !== true,
-      );
+      const interactions = yield* Interactions.make();
       // What this process knows that the rows cannot say, which the view
       // reads: the requests waiting here (the approvals'), and the runs held
       // here with their pending retries (the registry's).
-      const approvals = yield* sessionApprovals((requests) =>
-        events.setLocal(() => ({ requests: requests() })),
-      ).pipe(Effect.provide(project));
+      const approvals = yield* sessionApprovals(
+        open.answeredFromView === true,
+        (requests) => events.setLocal(() => ({ requests: requests() })),
+      ).pipe(
+        Effect.provide(project),
+        Effect.provideService(Interactions, interactions),
+      );
       // The child-run budget, sized from the setting at open.
       const budget = yield* Semaphore.make(
         resolveChildRunConcurrencyBudget(roots.config),

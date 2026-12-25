@@ -1,18 +1,21 @@
 /**
  * The session's approvals: a run's grants, the policy its requests are
- * decided under, and the requests waiting on a person here.
+ * decided under, whether anyone here can answer one, and the requests
+ * waiting on a person here.
  *
  * A run's grants have one owner, its `approval.policy` rows: a change is an
  * awaited commit of the run's next grants, read back from the rows, never a
  * value held here and published after. What a run's prompts bypass is read
  * from the session view on every check (`resolveBypass`), its own grants
  * first and then its ancestry's while the parent edge stands, so a toggle on
- * a parent reaches every descendant without a row of theirs. A request
- * waiting on a person is held here alone, in memory, and published to the
- * session view's local snapshot. One value per session, served as its
- * `Approvals`.
+ * a parent reaches every descendant without a row of theirs. Every request
+ * and every approval-gated tool is decided here ({@link decideApproval}),
+ * and a request decided as it would be listed. A request waiting on a
+ * person is held here alone, in memory, and published to the session
+ * view's local snapshot. One value per session, served as its `Approvals`.
  */
-import { Deferred, Effect, Ref } from 'effect';
+import { Deferred, Effect, Option, Ref, SubscriptionRef } from 'effect';
+import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/workspaceRoots';
 import {
   ancestry,
@@ -31,6 +34,9 @@ import {
   type RunId,
 } from '@shared/schemas';
 import type {
+  ApprovalAsk,
+  ApprovalDecision,
+  HookAnswer,
   SessionApprovals,
   WaitingRequest,
 } from '@shared/session/sessionApprovals';
@@ -38,6 +44,49 @@ import type { PendingRequest } from '@shared/session/sessionView';
 import { Settings } from '@shared/config/settings';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { APPROVAL_POLICY_SETTING } from '@shared/state/stateSettings';
+
+import { Interactions } from './HostInteractions';
+
+const CHANNEL = 'requests';
+
+const deny = (reason: string): ApprovalDecision => ({
+  action: 'deny',
+  reason,
+});
+
+/**
+ * The one reading of the policy for a request, from what holds at request
+ * time. `yolo` or a grant allows an operation no hook routed to a person;
+ * `yolo` answers no question on a person's behalf. What is left
+ * needs a prompt, which a hook's `allow` answers in a person's place, on
+ * a host that cannot prompt too.
+ */
+export function decideApproval(input: {
+  readonly policy: ApprovalPolicy;
+  readonly canPresent: boolean;
+  readonly ask:
+    | {
+        readonly kind: 'operation';
+        readonly granted: boolean;
+        readonly hook: HookAnswer;
+      }
+    | { readonly kind: 'question' };
+}): ApprovalDecision {
+  const { policy, canPresent, ask } = input;
+  if (policy === 'yolo' || (ask.kind === 'operation' && ask.granted)) {
+    if (ask.kind === 'question')
+      return deny(
+        'User question requires human input; yolo mode cannot synthesize an answer.',
+      );
+    if (ask.hook !== 'ask') return 'allow';
+  }
+  if (ask.kind === 'operation' && ask.hook === 'allow') return 'allow';
+  if (!canPresent)
+    return deny(
+      'Interactive approval requires a prompt; this run cannot present one.',
+    );
+  return 'present';
+}
 
 /** Whether two grants decide every kind alike: the same own values and
  *  the same limit, whatever order their keys were written in. */
@@ -54,7 +103,7 @@ const policyRow = (runId: RunId, snapshot: ApprovalGrants) => ({
 
 /** A run's policy: the project's (`project`), narrowed by the strictest
  *  launch limit on its ancestry; without a run, the project's. */
-export function runPolicy(
+function runPolicy(
   project: ApprovalPolicy,
   line: Iterable<ApprovalGrants>,
 ): ApprovalPolicy {
@@ -63,38 +112,79 @@ export function runPolicy(
   return project;
 }
 
+/** What a request asks the policy: a question, or an operation
+ *  `answeredBy` answers. */
+const askOf = ({
+  payload,
+  answeredBy,
+  hook,
+}: Pick<PendingRequest, 'payload' | 'answeredBy'> & {
+  readonly hook: HookAnswer;
+}): ApprovalAsk =>
+  payload.kind === 'userQuestion'
+    ? { kind: 'question' }
+    : { kind: 'operation', answeredBy, hook };
+
 /** A waiting request with the answer its asker waits on. */
 interface Waiting extends WaitingRequest {
   readonly answer: Deferred.Deferred<RequestDecision>;
 }
 
-/** The session's approvals over its view, its record door and its
- *  config. `list` publishes the requests waiting here, whole, each time one
- *  starts or stops waiting: what the session's view lists. It reads them as
- *  it publishes, so the last to publish publishes the newest. */
+/** The session's approvals over its view, its record door, its config and
+ *  its host. `answeredFromView` says whether, with no host attached, a
+ *  person answers from the view. `list` publishes the requests waiting
+ *  here, whole, each time one starts or stops waiting: what the session's
+ *  view lists. It reads them as it publishes, so the last to publish
+ *  publishes the newest. */
 export const sessionApprovals = (
+  answeredFromView: boolean,
   list: (requests: () => readonly PendingRequest[]) => Effect.Effect<void>,
 ): Effect.Effect<
   SessionApprovals,
   never,
-  SessionViewAccess | SessionLog | SessionRoots
+  SessionViewAccess | SessionLog | SessionRoots | Interactions
 > =>
   Effect.gen(function* () {
     const { current } = (yield* SessionViewAccess).reader;
     const log = yield* SessionLog;
     const roots = yield* SessionRoots;
-    const bypass: SessionApprovals['bypass'] = (runId, kind) =>
-      resolveBypass(ancestry(current().listing, runId), kind);
-    /** Whether a grant the run holds now answers `request`. */
-    const granted = (
-      request: Pick<PendingRequest, 'runId' | 'answeredBy'>,
-    ): boolean => {
-      const line = [...ancestry(current().listing, request.runId)];
-      return grantAnswering(
-        (kind) => resolveBypass(line, kind),
-        request.answeredBy,
-      );
+    const { host } = yield* Interactions;
+    const lineOf = (runId: RunId | undefined) => [
+      ...ancestry(current().listing, runId),
+    ];
+    /** Whether a grant along `line` answers a request `answeredBy` names. */
+    const grantedOn = (
+      line: readonly ApprovalGrants[],
+      answeredBy: PendingRequest['answeredBy'],
+    ) => grantAnswering((kind) => resolveBypass(line, kind), answeredBy);
+    const policyOn = (line: readonly ApprovalGrants[]) =>
+      runPolicy(Settings.get(roots.config, APPROVAL_POLICY_SETTING), line);
+    const answerable = (): boolean => {
+      const attached = Option.getOrUndefined(SubscriptionRef.getUnsafe(host));
+      return attached === undefined
+        ? answeredFromView
+        : attached.approvalPromptsUnavailable !== true;
     };
+    // One a person answers asks as one a hook asked about: no policy,
+    // grant or hook's `allow` answers it, and where no person can be asked
+    // it is denied.
+    const decide: SessionApprovals['decide'] = (
+      runId,
+      ask,
+      line = lineOf(runId),
+    ) =>
+      decideApproval({
+        policy: policyOn(line),
+        canPresent: answerable(),
+        ask:
+          ask.kind === 'question'
+            ? ask
+            : {
+                kind: 'operation',
+                granted: grantedOn(line, ask.answeredBy),
+                hook: ask.answeredBy === 'person' ? 'ask' : ask.hook,
+              },
+      });
     // In the order they were asked; each one leaves as its asker stops
     // waiting.
     const waiting = yield* Ref.make<ReadonlyMap<string, Waiting>>(new Map());
@@ -121,13 +211,48 @@ export const sessionApprovals = (
       if (held === undefined) return false;
       return yield* Deferred.succeed(held.answer, decision);
     }, Effect.uninterruptible);
+    /** Decide `request` and list it where a person must answer it: the
+     *  request waiting, or the decision it was given at once. */
+    const open = (
+      { hook, ...request }: Parameters<SessionApprovals['ask']>[0],
+      preview: WaitingRequest['preview'],
+    ) =>
+      Effect.gen(function* () {
+        // A restarted call may ask again under the same call id.
+        // An answer from the previous window must reach only its own request.
+        const held: Waiting = {
+          request: { ...request, requestId: crypto.randomUUID() },
+          preview,
+          answer: yield* Deferred.make<RequestDecision>(),
+        };
+        // Decided in the step that lists it: a grant recorded since the
+        // asker last read the policy answers it, unlisted.
+        const decision = yield* Ref.modify(
+          waiting,
+          (all): readonly [ApprovalDecision, ReadonlyMap<string, Waiting>] => {
+            const decided = decide(request.runId, askOf({ ...request, hook }));
+            return decided === 'present'
+              ? [decided, new Map(all).set(held.request.requestId, held)]
+              : [decided, all];
+          },
+        );
+        if (decision === 'present') {
+          yield* publish;
+          return held;
+        }
+        if (decision === 'allow') return null;
+        yield* Effect.logWarning(
+          `Denied ${request.payload.kind} request on run ${request.runId}. ${decision.reason}`,
+        ).pipe(withLogChannel(CHANNEL));
+        return decision;
+      });
     return {
-      bypass,
-      policy: (runId) =>
-        runPolicy(
-          Settings.get(roots.config, APPROVAL_POLICY_SETTING),
-          ancestry(current().listing, runId),
-        ),
+      bypass: (runId, kind) => resolveBypass(lineOf(runId), kind),
+      get answerable() {
+        return answerable();
+      },
+      decide,
+      policy: (runId) => policyOn(lineOf(runId)),
       change: (runId, edit, except) =>
         log
           .transact((append) =>
@@ -147,7 +272,8 @@ export const sessionApprovals = (
               Effect.forEach(
                 all.values(),
                 ({ request }) =>
-                  request.requestId !== except && granted(request)
+                  request.requestId !== except &&
+                  grantedOn(lineOf(request.runId), request.answeredBy)
                     ? answer(request.runId, request.requestId, {
                         action: 'approve',
                       })
@@ -161,34 +287,18 @@ export const sessionApprovals = (
           ),
       ask: (request, preview) =>
         Effect.acquireUseRelease(
-          Effect.gen(function* () {
-            // A restarted call may ask again under the same call id.
-            // An answer from the previous window must reach only its own request.
-            const held: Waiting = {
-              request: { ...request, requestId: crypto.randomUUID() },
-              preview,
-              answer: yield* Deferred.make<RequestDecision>(),
-            };
-            // Waiting from the step that reads the grants: one recorded
-            // since the asker read the policy answers it, unlisted.
-            const waits = yield* Ref.modify(waiting, (all) =>
-              granted(request)
-                ? [false, all]
-                : [true, new Map(all).set(held.request.requestId, held)],
-            );
-            if (!waits) return null;
-            yield* publish;
-            return held;
-          }),
-          (held) =>
-            held === null
-              ? Effect.succeed<RequestDecision>({ action: 'approve' })
-              : Deferred.await(held.answer),
+          open(request, preview),
+          (opened): Effect.Effect<RequestDecision> =>
+            opened === null
+              ? Effect.succeed({ action: 'approve' })
+              : 'answer' in opened
+                ? Deferred.await(opened.answer)
+                : Effect.succeed(opened),
           // An asker that stops unanswered leaves here.
-          (held) =>
-            held === null
-              ? Effect.void
-              : take(request.runId, held.request.requestId),
+          (opened) =>
+            opened !== null && 'answer' in opened
+              ? take(request.runId, opened.request.requestId)
+              : Effect.void,
         ),
       waiting: (runId, requestId) =>
         Effect.map(Ref.get(waiting), (all) => {

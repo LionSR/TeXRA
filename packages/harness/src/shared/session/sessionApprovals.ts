@@ -1,10 +1,10 @@
 /**
  * The shape of a session's approvals: a run's grants, the policy its
- * requests are decided under, and the requests waiting on a person here.
- * Built by `sessionApprovals`
+ * requests are decided under, whether anyone here can answer one, and the
+ * requests waiting on a person here. Built by `sessionApprovals`
  * (`runGrants.ts`); its tag is `Approvals`
- * (`shared/session/runHistory.ts`). The runtime decides which grant can
- * answer each request (`agent/runtime/requests.ts`).
+ * (`shared/session/runHistory.ts`). The runtime says who answers each
+ * request (`agent/runtime/requests.ts`); this service decides it.
  */
 
 import type {
@@ -13,6 +13,7 @@ import type {
 } from '@shared/approvalBypassKind';
 import type { ApprovalPolicy } from '@shared/approvalPolicy';
 import type {
+  AnsweredBy,
   HookOutcome,
   RequestDecision,
   RunId,
@@ -32,6 +33,26 @@ export type HookAnswer =
   | Exclude<HookOutcome['decision'], 'deny' | null>
   | undefined;
 
+/**
+ * What a request asks, as the policy reads it: an operation (which the
+ * grant `answeredBy` names may answer, with what the call's `PreToolUse`
+ * hooks said), or a question only a person can answer.
+ */
+export type ApprovalAsk =
+  | {
+      readonly kind: 'operation';
+      readonly answeredBy: AnsweredBy;
+      readonly hook: HookAnswer;
+    }
+  | { readonly kind: 'question' };
+
+/** The policy's answer: run unasked, show a person the prompt, or deny with
+ *  the reason the request records. */
+export type ApprovalDecision =
+  | 'allow'
+  | 'present'
+  | { readonly action: 'deny'; readonly reason: string };
+
 /** A request waiting on a person here, and what `request.preview` shows of
  *  it (`SessionApprovals.waiting`). */
 export interface WaitingRequest {
@@ -50,6 +71,23 @@ export interface WaitingRequest {
 export interface SessionApprovals {
   /** Whether one kind's prompts are bypassed for a run, read from the view. */
   bypass(runId: RunId, kind: ApprovalBypassKind): boolean;
+  /**
+   * Whether anyone here can answer a request: the attached host says so
+   * (one with an approval handler can, one that says it cannot prompt
+   * cannot), and with none attached, the session's open does.
+   */
+  readonly answerable: boolean;
+  /**
+   * The policy's answer for `ask` of `runId`, read now: its policy and
+   * grants along `line`, the run's ancestry in the view unless given (a
+   * run that is opening reads its own uncommitted grants), and whether
+   * anyone here can answer.
+   */
+  decide(
+    runId: RunId,
+    ask: ApprovalAsk,
+    line?: readonly ApprovalGrants[],
+  ): ApprovalDecision;
   /** Update grants in one transaction, returning once durable and applied.
    *  An unchanged grant writes nothing. A grant turned on then answers
    *  every request waiting here it covers, unless the request says only a
@@ -64,14 +102,16 @@ export interface SessionApprovals {
     DatabaseAggregateClosed | DatabaseReadFailed | DatabaseWriteFailed
   >;
   /**
-   * Give the request a fresh id and wait for an answer. The session view
-   * lists it until it is answered or its asker is interrupted. A
-   * grant that answers it is read as it is listed, so one turned on since
-   * its asker read the policy approves it at once. `preview` is what
+   * Decide the request ({@link decide}) in the step that would list it, so
+   * a grant recorded since the asker last read the policy answers it, and
+   * deny it or approve it at once where the policy says so. A request a
+   * person must answer gets a fresh id and waits for that answer: the
+   * session view lists it until it is answered or its asker is
+   * interrupted. `hook` is what the call's hooks said; `preview` is what
    * `request.preview` shows of it.
    */
   ask(
-    request: Omit<PendingRequest, 'requestId'>,
+    request: Omit<PendingRequest, 'requestId'> & { readonly hook: HookAnswer },
     preview?: ToolEditContent,
   ): Effect.Effect<RequestDecision>;
   /** The request of `runId` waiting here under `requestId`, unanswered. */
