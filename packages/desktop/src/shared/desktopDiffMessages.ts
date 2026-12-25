@@ -24,9 +24,6 @@ export const DesktopShowDiffMessageSchema = Schema.Struct({
   proposedText: Schema.String,
   additions: NonNegativeIntSchema,
   deletions: NonNegativeIntSchema,
-  // Monaco language id (e.g. 'plaintext', 'typescript', 'latex'). The
-  // renderer falls back to 'plaintext' on unknown values.
-  language: Schema.String,
 });
 
 export type DesktopShowDiffMessage =

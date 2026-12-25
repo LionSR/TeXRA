@@ -40,6 +40,10 @@ export const slackSecretKey = (id: string) => `slack.${id}`;
 /** A Slack channel id beginning with `D` is a direct message. */
 export const isDirectChannel = (channel: string) => channel.startsWith('D');
 
+/** Where a Slack message or thread is, as a task names its source. */
+export const slackPlace = (channel: string, name: string | undefined) =>
+  isDirectChannel(channel) ? 'DM' : name ? `#${name}` : 'channel';
+
 const Thread = Schema.Struct({
   channel: Schema.NonEmptyString,
   channelName: Schema.optional(Schema.NonEmptyString),

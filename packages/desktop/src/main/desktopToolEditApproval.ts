@@ -15,7 +15,6 @@ import {
   toolEditDiffLabel,
   UNAPPLIED_TOOL_EDIT,
 } from '@ui/copy/toolEditPreview';
-import { monacoLanguageForPath } from '@ui/highlighting/languageForPath';
 import { DESKTOP_DIFF_COMMANDS } from '../shared/desktopDiffMessages.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 
@@ -59,7 +58,6 @@ export const desktopToolEditApprovalHost = ({
         proposedText,
         additions: lineChanges.added,
         deletions: lineChanges.removed,
-        language: monacoLanguageForPath(request.path),
       });
     }),
   readProposedContent: (proposedPath) =>

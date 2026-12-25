@@ -13,8 +13,8 @@ export const SlackPage = Schema.Struct({
   threads: Schema.Array(
     Schema.Struct({
       run: SelectedRunSchema,
-      direct: Schema.Boolean,
-      channelName: Schema.optional(Schema.NonEmptyString),
+      /** `DM`, or the channel. */
+      place: Schema.NonEmptyString,
     }),
   ),
 });

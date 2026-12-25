@@ -800,12 +800,7 @@ const routeMessage = createMessageRoutes({
     settingsDialog.showSlack(page);
     const { connection } = page;
     slackThreads = connection
-      ? page.threads.map(({ run, direct, channelName }) => {
-          const place = direct
-            ? 'DM'
-            : channelName
-              ? `#${channelName}`
-              : 'channel';
+      ? page.threads.map(({ run, place }) => {
           const label = `Slack ${place}`;
           return {
             run,

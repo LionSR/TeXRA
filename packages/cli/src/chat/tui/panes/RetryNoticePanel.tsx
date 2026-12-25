@@ -5,15 +5,11 @@ import { ToneLine } from '@cli/tui/ui/ToneLine';
 import { type RunView } from '@texra-ai/worldline/schemas';
 import { retryNotice } from '@ui/copy/modelRetry';
 
-const isFailed = (run: RunView): boolean =>
-  run.standing.kind === 'waiting' && run.standing.failed !== undefined;
-
 /** The line, and the command under it once a person can send the turn. */
 export const retryNoticeRowCount = (run: RunView | undefined): number => {
-  if (run === undefined) return 0;
-  if (run.retrying !== null) return 1;
-  if (!isFailed(run)) return 0;
-  return run.actions.includes('retry') ? 2 : 1;
+  // Whether there is a notice does not depend on the time it is read at.
+  if (run === undefined || retryNotice(run, 0) === undefined) return 0;
+  return run.retrying === null && run.actions.includes('retry') ? 2 : 1;
 };
 
 /** What happens next after a failed model call, above the input: the retry
@@ -32,7 +28,7 @@ export function RetryNoticePanel({
   return (
     <Box flexDirection="column" paddingX={1}>
       <ToneLine tone={notice.tone} text={notice.text} wrap="truncate-end" />
-      {isFailed(run) && maxRows > 1 ? (
+      {run.actions.includes('retry') && maxRows > 1 ? (
         <Text dimColor wrap="truncate-end">
           /retry to try again
         </Text>

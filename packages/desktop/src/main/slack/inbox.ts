@@ -58,6 +58,7 @@ import {
   botHome,
   SLACK_SERVICE,
   isDirectChannel,
+  slackPlace,
   slackProfiles,
   slackThreads,
   slackTurn,
@@ -575,11 +576,7 @@ const receive = Effect.fn('slack.receive')(function* (
     const messageSource = {
       service: SLACK_SERVICE,
       deliveryId: id,
-      place: direct
-        ? 'DM'
-        : body.channelName
-          ? `#${body.channelName}`
-          : 'channel',
+      place: slackPlace(channel, body.channelName),
       workspace: profile.name,
       url: body.url,
       context: [missing, context].filter(Boolean).join('\n') || undefined,
