@@ -35,14 +35,14 @@ import type { AgentConfigPayload } from '@texra-ai/worldline/schemas';
 
 interface HeadlessRunInit {
   /** A program's name; absent, the entry agent answers the instruction. */
-  readonly program?: string;
+  readonly program: string | undefined;
   readonly inputFiles: string[];
   readonly contextFiles: string[];
-  readonly model?: string;
+  readonly model: string | undefined;
   /** The agent CLI that answers the instruction in place of TeXRA's own agent. */
-  readonly agent?: string;
+  readonly agent: string | undefined;
   readonly instruction: string;
-  readonly instructionFile?: string;
+  readonly instructionFile: string | undefined;
 }
 
 /**
