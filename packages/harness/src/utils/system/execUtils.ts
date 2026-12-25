@@ -20,7 +20,7 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { inheritedEnv, inheritedProjectEnv } from '@utils/system/envFlags';
 import { IS_WINDOWS, withCommandDirs } from '@utils/system/platformPaths';
 import { argvCommand } from '@utils/system/windowsCommandLine';
-import { tailOf } from '@utils/text/excerpt';
+import { headOf, tailOf } from '@utils/text/excerpt';
 import type {
   ChildProcessHandle,
   ChildProcessSpawner,
@@ -316,7 +316,7 @@ function drain(
     Stream.runForEach(
       Effect.fnUntraced(function* (text) {
         if (text === '') return;
-        yield* consume(text.slice(0, Math.max(room, 0)));
+        yield* consume(headOf(text, Math.max(room, 0)));
         room -= text.length;
         if (room < 0)
           return yield* new OutputLimitExceeded({ stream: name, limit });
