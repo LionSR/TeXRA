@@ -12,6 +12,7 @@ import type { Scope } from 'effect';
 
 import { GlobalDatabase, INPUT_HISTORY_LIMIT } from '@texra-ai/worldline/node';
 import {
+  headOf,
   toErrorMessage,
   type InputHistoryRecord,
 } from '@texra-ai/worldline/schemas';
@@ -94,7 +95,7 @@ export const loadInputHistory: Effect.Effect<
         // A substring can retain an entire paste for the life of the chat.
         // Copy only the bounded prefix, preserving every UTF-16 code unit.
         const value = Buffer.from(
-          line.trim().slice(0, INPUT_HISTORY_LINE_LIMIT),
+          headOf(line.trim(), INPUT_HISTORY_LINE_LIMIT),
           'utf16le',
         ).toString('utf16le');
         if (value.length === 0) return;
