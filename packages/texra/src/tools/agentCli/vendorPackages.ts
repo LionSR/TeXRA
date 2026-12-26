@@ -188,20 +188,16 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
 });
 
 /**
- * `command` on the search path with the app's directories, as a file that
- * can be spawned directly, or `undefined`. An SDK spawns a CLI that way, so
- * only a real executable is usable. `npm install -g` writes three shims next
- * to each other — `claude`, `claude.cmd` and `claude.ps1` — and none of them
- * can be spawned on Windows: the first is a POSIX sh script for Git Bash, and
- * the other two need a shell. Restricting PATHEXT to `.EXE` rejects all
- * three, so the CLI reports "not found" with its install guide instead of
- * resolving to a path that fails at spawn time.
+ * `command` on the search path with the app's directories, as a file an SDK
+ * can spawn directly, or `undefined`: an npm shim alone is no find, so the CLI
+ * reports "not found" with its install guide instead of resolving to a path
+ * that fails at spawn time.
  */
 export const executableOnPath = (command: string) =>
   Effect.map(
     CommandDirs,
     (dirs) =>
-      whichOnExtendedPath(command, dirs(), { pathExt: '.EXE' }) ?? undefined,
+      whichOnExtendedPath(command, dirs(), { executable: true }) ?? undefined,
   );
 
 /**

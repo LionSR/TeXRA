@@ -228,8 +228,14 @@ export function whichOnExtendedPath(
   name: string,
   appDirs: readonly string[],
   options: {
-    /** The extensions a Windows lookup accepts; `PATHEXT` when absent. */
-    readonly pathExt?: string;
+    /**
+     * Only a file that runs without a shell, as an SDK or a direct spawn
+     * needs: on Windows an `.EXE`, never the shims `npm install -g` writes
+     * beside it (`claude`, a POSIX sh script for Git Bash, and `claude.cmd`
+     * and `claude.ps1`, which need a shell). A lookup that finds only shims
+     * then misses, so the caller can say what to install.
+     */
+    readonly executable?: boolean;
     /** The PATH the command's own environment names, searched in place of
      *  the process's: the child runs on it, so the lookup reads it too. */
     readonly path?: string;
@@ -238,6 +244,7 @@ export function whichOnExtendedPath(
   return which.sync(name, {
     nothrow: true,
     path: extendEnvPath(options.path, appDirs),
-    pathExt: options.pathExt,
+    // `PATHEXT` when absent.
+    pathExt: options.executable === true ? '.EXE' : undefined,
   });
 }

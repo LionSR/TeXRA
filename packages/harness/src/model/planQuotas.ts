@@ -170,11 +170,10 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         // The CLI a plan's account is checked against is the one on the
         // search path with the app's directories, where the other commands
         // are: a desktop app started from the dock has a search path
-        // without the folders a CLI is installed to. Only a real executable
-        // can be spawned, so on Windows an npm shim is no find.
+        // without the folders a CLI is installed to.
         const codexOnPath = Effect.suspend(() => {
           const binary = whichOnExtendedPath('codex', dirs(), {
-            pathExt: '.EXE',
+            executable: true,
           });
           return binary === null ? Effect.undefined : Cache.get(codex, binary);
         });
