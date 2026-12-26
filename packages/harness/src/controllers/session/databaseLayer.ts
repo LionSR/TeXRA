@@ -12,7 +12,6 @@
  * in this module's transactions. This module owns the envelope: the publish
  * clock, and the `seq` and `commit` ordinals, none of which a caller supplies.
  */
-import { join } from 'node:path';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 import { isSqlError } from 'effect/sql/SqlError';
 import { Clock, Effect, Exit, Layer, Option, Schema, Stream } from 'effect';
@@ -44,15 +43,15 @@ import { InPublisherJob } from '@shared/session/sessionEvents';
 import {
   AggregateStateSchema,
   Database,
-  DatabaseOpenFailed,
+  type DatabaseOpenFailed,
   DatabaseAggregateClosed,
   type RunReads,
   type DatabaseReadFailed,
 } from '@shared/session/database';
-import { isBusy, StoreDriver } from '@shared/session/storeDriver';
+import type { StoreDriver } from '@shared/session/storeDriver';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { readCallInput } from '@agent/runtime/loop/toolGuard';
-import { AppNamespace } from '@utils/system/appNamespace';
+import type { AppNamespace } from '@utils/system/appNamespace';
 import { currentValues } from './currentValues';
 import { conversationReads } from './conversation';
 import { decodeStoredUsage, projectionUpkeep } from './projections';
@@ -87,13 +86,8 @@ import {
   rowReader,
   type CardInput,
 } from './rowReader';
-import { mapDatabaseFailure, storeConnection } from './storeConnection';
-import {
-  applySchema,
-  LIFECYCLE_ROWS,
-  PROJECT_SCHEMA,
-  storeFileName,
-} from './storeSchema';
+import { mapDatabaseFailure, openStore } from './storeConnection';
+import { LIFECYCLE_ROWS } from './storeSchema';
 
 const CHANNEL = 'sessionDatabase';
 
@@ -270,37 +264,22 @@ export const databaseLayer = (
   Layer.effect(
     Database,
     Effect.gen(function* () {
-      const name = storeFileName(yield* AppNamespace, 'project');
-      const path = mode === 'ephemeral' ? ':memory:' : join(storage, name);
-      // A lock another holder keeps is its use of the store, not a fault:
-      // the driver's failure says whose.
-      const openFailed = (cause: unknown): DatabaseOpenFailed =>
-        new DatabaseOpenFailed({
-          path,
-          cause,
-          ...(isBusy(cause) && { held: true }),
-        });
-      const opened = yield* (yield* StoreDriver)
-        .open(
-          mode === 'ephemeral'
-            ? 'memory'
-            : {
-                kind: 'project',
-                directory: storage,
-                name,
-                create: mode === 'persistent',
-              },
-          applySchema(path, PROJECT_SCHEMA),
-        )
-        .pipe(mapDatabaseFailure(openFailed));
+      const { store, movedAside, reclaim, openFailed } = yield* openStore(
+        mode === 'ephemeral'
+          ? 'memory'
+          : {
+              kind: 'project',
+              directory: storage,
+              create: mode === 'persistent',
+            },
+      );
+      const { path } = store;
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
       const commitFromRows = ([row]: readonly SqlRow[]) =>
         row === undefined ? 0 : readOrdinal(row.seq);
       const table = yield* ToolRegistry;
       const { factKinds } = table;
       const shown = shownOver(table);
-      const { movedAside, reclaim } = opened;
-      const store = storeConnection(opened, path);
       const {
         exec,
         execOne,

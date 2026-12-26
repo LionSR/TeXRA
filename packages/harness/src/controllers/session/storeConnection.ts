@@ -1,27 +1,39 @@
 /**
  * One store's connection: its statements and its transactions, built once by
- * the layer that opened the file and handed whole to everything that runs on
- * it (the current values, the row reader, the projections).
+ * the layer that opened the store ({@link openStore}) and handed whole to
+ * everything that runs on it (the current values, the row reader, the
+ * projections).
  *
  * Stores differ here in one fact, which their driver states: whether another
  * process can write (`foreignWrites`). Where one can, as to a global store in
  * a file, a read or a transaction that meets its lock is run again. A
  * project's store has one holder and meets none.
  */
+import { join } from 'node:path';
 import { Effect, Schedule, Scheduler } from 'effect';
 import { isSqlError, type SqlError } from 'effect/sql/SqlError';
 import { cappedBackoff } from '@utils/core/backoffSchedule';
+import { AppNamespace } from '@utils/system/appNamespace';
 import {
   DatabaseAggregateClosed,
+  DatabaseOpenFailed,
   DatabaseReadFailed,
   DatabaseWriteFailed,
 } from '@shared/session/database';
 import {
   isBusy,
   type OpenedStore,
+  StoreDriver,
+  type StoreLocation,
   type StoreSql,
 } from '@shared/session/storeDriver';
 import type { SqlRow } from './rowCodec';
+import {
+  applySchema,
+  GLOBAL_SCHEMA,
+  PROJECT_SCHEMA,
+  storeFileName,
+} from './storeSchema';
 
 /** A busy read's or transaction's retry: from 5 ms, doubling and jittered,
  *  each sleep at most 250 ms, for at most 5 s. The fiber yields between
@@ -146,3 +158,40 @@ export function storeConnection(
     afterCommit: sql.afterCommit,
   };
 }
+
+/** A store to open: one of `kind` under `directory`, created there unless
+ *  `create` is false, or a project's store in memory. */
+export type StoreAt = Omit<StoreLocation, 'name'> | 'memory';
+
+/**
+ * Open the store `at` names, at its kind's schema, for the caller's scope:
+ * its file is named by its kind under its directory, and its failures name
+ * that path. A failed open is `DatabaseOpenFailed`, marked `held` when
+ * another holder has the store, in the driver's words.
+ */
+export const openStore = Effect.fnUntraced(function* (at: StoreAt) {
+  const kind = at === 'memory' ? 'project' : at.kind;
+  const name = storeFileName(yield* AppNamespace, kind);
+  const path = at === 'memory' ? ':memory:' : join(at.directory, name);
+  const openFailed = (cause: unknown): DatabaseOpenFailed =>
+    new DatabaseOpenFailed({
+      path,
+      cause,
+      // Another holder's lock is its use of the store, not a fault.
+      ...(isBusy(cause) && { held: true }),
+    });
+  const opened = yield* (yield* StoreDriver)
+    .open(
+      at === 'memory' ? at : { ...at, name },
+      applySchema(path, kind === 'project' ? PROJECT_SCHEMA : GLOBAL_SCHEMA),
+    )
+    .pipe(mapDatabaseFailure(openFailed));
+  const { movedAside, reclaim, foreignWrites } = opened;
+  return {
+    store: storeConnection(opened, path),
+    movedAside,
+    reclaim,
+    foreignWrites,
+    openFailed,
+  };
+});
