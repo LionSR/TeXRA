@@ -102,8 +102,14 @@ export function defineSubscriptionAuthCommand(
   providerId: SubscriptionProviderId,
 ) {
   const copy = SUBSCRIPTION_AUTH_COPY[providerId];
-  /** Registered ndjson discriminator. */
-  const ndjsonKind = `${providerId}-auth` as const;
+  /** What a verb prints: `payload` in JSON, its fields beside their kind in
+   *  NDJSON, `text` otherwise. */
+  const report = (payload: Readonly<Record<string, unknown>>, text: string) =>
+    emitCliResult({
+      json: payload,
+      ndjson: [{ kind: `${providerId}-auth`, ...payload }],
+      text,
+    });
 
   /** The stored account `name` names; one that names none is a usage error. */
   const resolveAccount = Effect.fn('subscriptionAuthCommand.resolveAccount')(
@@ -140,11 +146,7 @@ export function defineSubscriptionAuthCommand(
         accountId: account.accountId ?? null,
         preferSubscription: true,
       };
-      yield* emitCliResult({
-        json: payload,
-        ndjson: [{ kind: ndjsonKind, ...payload }],
-        text: copy.signedInEnabled(account.label),
-      });
+      yield* report(payload, copy.signedInEnabled(account.label));
     });
   }
 
@@ -186,23 +188,15 @@ export function defineSubscriptionAuthCommand(
       const update = yield* signOutCliSubscription(providerId, target?.key);
       if (update === undefined) {
         const payload = { authenticated: false };
-        yield* emitCliResult({
-          json: payload,
-          ndjson: [{ kind: ndjsonKind, ...payload }],
-          text: ACCOUNT_OUTCOME.notSignedIn(copy.label),
-        });
+        yield* report(payload, ACCOUNT_OUTCOME.notSignedIn(copy.label));
         return;
       }
       const payload = {
         authenticated: update.nowUsing !== undefined,
         ...(update.nowUsing !== undefined && { nowUsing: update.nowUsing }),
       };
-      const report = signOutReport(providerId, update);
-      yield* emitCliResult({
-        json: payload,
-        ndjson: [{ kind: ndjsonKind, ...payload }],
-        text: `${report.signedOut}\n${report.preference}`,
-      });
+      const lines = signOutReport(providerId, update);
+      yield* report(payload, `${lines.signedOut}\n${lines.preference}`);
     }),
   });
 
@@ -214,11 +208,7 @@ export function defineSubscriptionAuthCommand(
       const target = yield* resolveAccount(input.account);
       const account = yield* switchSubscriptionAccount(providerId, target.key);
       const payload = { account: target.key, label: account.label };
-      yield* emitCliResult({
-        json: payload,
-        ndjson: [{ kind: ndjsonKind, ...payload }],
-        text: switchReport(providerId, account),
-      });
+      yield* report(payload, switchReport(providerId, account));
     }),
   });
 
@@ -232,11 +222,7 @@ export function defineSubscriptionAuthCommand(
       yield* coordinator.remove(target.key);
       const name = subscriptionAccountLabel(providerId, target);
       const payload = { removed: target.key };
-      yield* emitCliResult({
-        json: payload,
-        ndjson: [{ kind: ndjsonKind, ...payload }],
-        text: ACCOUNT_OUTCOME.removed(copy.label, name),
-      });
+      yield* report(payload, ACCOUNT_OUTCOME.removed(copy.label, name));
     }),
   });
 
