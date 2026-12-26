@@ -25,7 +25,7 @@ import * as vscode from 'vscode';
 import { readNormalizedFile } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { lineToRange } from '@frontend/vscode/vscodeEditor';
-import { isLatexFile } from '@texra/shared/latexFileTypes';
+import { isLatexFile } from '@texra/common/files/fileHandlingRules';
 import type { ManualCriticismEntry } from '@texra/tools/editorHost';
 import { parseCriticismAnnotations } from '@texra/latex/criticismParser';
 import { appSignalStream, subscribeAppSignal } from '@texra-ai/worldline/host';

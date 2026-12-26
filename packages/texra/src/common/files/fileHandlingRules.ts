@@ -1,7 +1,31 @@
-import { LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
+import { hasExtension } from '@texra-ai/worldline/schemas';
 
-/** The folder beside a document that TeXRA compiles it into. */
-const LATEX_BUILD_DIRECTORY = 'build';
+/** LaTeX file extensions that can be compiled to PDF. */
+export const LATEX_EXTENSIONS = Object.freeze([
+  '.tex',
+  '.ltx',
+  '.latex',
+] as const);
+
+/** Every LaTeX file under a directory, as a glob (a search's pattern). */
+export const LATEX_FILE_GLOB = `**/*.{${LATEX_EXTENSIONS.map((ext) =>
+  ext.slice(1),
+).join(',')}}`;
+
+/**
+ * Returns true if the file has a LaTeX extension (.tex, .ltx, .latex).
+ * Use this for features that should work with all LaTeX document types.
+ */
+export function isLatexFile(filePath: string): boolean {
+  return LATEX_EXTENSIONS.some((ext) => hasExtension(filePath, ext));
+}
+
+/**
+ * The folder beside a document that its build writes into: the LaTeX
+ * Workshop output directory TeXRA recommends, and so build output no
+ * listing descends into.
+ */
+export const LATEX_BUILD_DIRECTORY = 'build';
 
 /** The suffix a workspace diff carries after the edited file's stem. */
 export const WORKSPACE_DIFF_SUFFIX = '_diff';

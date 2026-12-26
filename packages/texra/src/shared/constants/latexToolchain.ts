@@ -4,6 +4,7 @@
  * LaTeX tab reports, and the one renderer of install advice.
  */
 
+import { LATEX_BUILD_DIRECTORY } from '@texra/common/files/fileHandlingRules';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 
 /** Extension ID for the LaTeX Workshop VS Code extension. */
@@ -40,16 +41,16 @@ export const LATEX_RECOMMENDED_SETTINGS = Object.freeze({
   outDir: Object.freeze({
     kind: 'scalar',
     key: 'latex-workshop.latex.outDir',
-    value: '%DIR%/build/',
+    value: `%DIR%/${LATEX_BUILD_DIRECTORY}/`,
     name: 'LaTeX output directory',
     description: 'Keeps compiled files out of the project root.',
   } as const),
   autoRevealExclude: Object.freeze({
     kind: 'object',
     key: 'explorer.autoRevealExclude',
-    value: Object.freeze({ '**/build/': true } as const),
+    value: Object.freeze({ [`**/${LATEX_BUILD_DIRECTORY}/`]: true }),
     name: 'Explorer auto-reveal exclude',
-    description: 'Keeps the Explorer from opening build/.',
+    description: `Keeps the Explorer from opening ${LATEX_BUILD_DIRECTORY}/.`,
   } as const),
 } as const satisfies Readonly<Record<string, LatexRecommendedSetting>>);
 

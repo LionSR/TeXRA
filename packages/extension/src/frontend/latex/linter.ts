@@ -7,7 +7,7 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { invokeLatexWorkshopBuild } from '@frontend/latex/openBuild';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 import { firstEventOrTimeout } from '@frontend/vscode/vscodeEvents';
-import { isLatexFile } from '@texra/shared/latexFileTypes';
+import { isLatexFile } from '@texra/common/files/fileHandlingRules';
 import {
   diagnosticReport,
   DiagnosticSeveritySchema,
