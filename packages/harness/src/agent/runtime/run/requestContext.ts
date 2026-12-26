@@ -74,26 +74,38 @@ export function systemTextAt(
   context: PromptSections,
 ) {
   const contextDigest = sha256(context);
-  if (state.offeredContext === null)
+  // Verify the stored record even if its address is still current.
+  const told = toldContext(state);
+  if (told === undefined)
     return {
       contextDigest,
       system: base && [base, ...promptLines(context)].join('\n'),
       update: '',
     };
-  // Verify the stored record even if its address is still current.
-  const told = stored(state, state.offeredContext, PromptSectionsSchema);
   return {
     contextDigest,
-    system:
-      state.offeredSystem === null
-        ? undefined
-        : stored(state, state.offeredSystem, Schema.String),
+    system: offeredSystemText(state),
     update:
       state.offeredContext === contextDigest
         ? ''
         : promptLines(context, told).join('\n'),
   };
 }
+
+/** The context the run's model was told, as its latest offer records it;
+ *  undefined until a step tells one, and after an edit or a model switch
+ *  that the next step renders it for again. */
+export const toldContext = (state: RunState): PromptSections | undefined =>
+  state.offeredContext === null
+    ? undefined
+    : stored(state, state.offeredContext, PromptSectionsSchema);
+
+/** The system text the run's latest offer records, the one its requests
+ *  send; undefined until a step records one. */
+const offeredSystemText = (state: RunState): string | undefined =>
+  state.offeredSystem === null
+    ? undefined
+    : stored(state, state.offeredSystem, Schema.String);
 
 /** A stored value, such as the base system text or the skill catalog a
  *  snapshot names. */
@@ -143,12 +155,11 @@ export const acceptedTurn = (
   DatabaseReadFailed
 > =>
   Effect.map(providerMessages(state, blobs), (messages) => {
+    const system = offeredSystemText(state);
     const resolved = Schema.decodeUnknownSync(ResolvedTurnSchema)({
       ...operation.origin,
       mode: 'background',
-      ...(state.offeredSystem !== null && {
-        system: stored(state, state.offeredSystem, Schema.String),
-      }),
+      ...(system !== undefined && { system }),
       messages,
       tools: (state.offeredTools ?? []).flatMap(({ shown, sent }) =>
         sent ? [stored(state, shown, ToolDefinitionSchema)] : [],
