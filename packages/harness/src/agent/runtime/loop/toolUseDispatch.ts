@@ -21,6 +21,7 @@ import {
   callResultOf,
   deliveryEndsTurn,
   endsTurn,
+  pendingOf,
   type ToolCallResult,
 } from '@shared/session/inFlight';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
@@ -124,8 +125,8 @@ const deliver = Effect.fn('toolUse.deliver')(function* ({
 }: Pick<CallAttempt, 'run' | 'cell' | 'step' | 'responseId'>) {
   const { runId, logger } = run;
   const latestState = yield* cell.current;
-  const latestPending = latestState.pendingResponse;
-  if (latestPending === null || latestPending.responseId !== responseId)
+  const latestPending = pendingOf(latestState, responseId);
+  if (latestPending === null)
     return yield* Effect.die(
       new Error('The pending response changed during dispatch.'),
     );
@@ -250,7 +251,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   // The response was pending when the cell opened and has a model to
   // report to: a call nothing of which ran is reported, not run.
   const recovered =
-    cell.opened.pendingResponse?.responseId === responseId &&
+    pendingOf(cell.opened, responseId) !== null &&
     pending.assistant.origin !== null;
   /** Finish one call from where its rows left it, after the `follows`
    *  calls before it: a finished call keeps its result; one after a group

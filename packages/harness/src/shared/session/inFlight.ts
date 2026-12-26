@@ -68,6 +68,15 @@ export const requestInFlight = (
   state: Pick<RunState, 'accepted' | 'pendingResponse'>,
 ): boolean => state.accepted !== null || state.pendingResponse !== null;
 
+/** The pending response if it is `responseId`'s, else null. */
+export const pendingOf = (
+  state: Pick<RunState, 'pendingResponse'>,
+  responseId: string,
+): PendingResponse | null =>
+  state.pendingResponse?.responseId === responseId
+    ? state.pendingResponse
+    : null;
+
 /** A provider may supply any string as a call id. */
 export const pendingCallOf = (
   pending: PendingResponse | null,
@@ -79,7 +88,7 @@ export const pendingCallOf = (
 
 /** The result of `callId` the rows committed, or null. */
 export const callResultOf = (
-  pending: PendingResponse,
+  pending: PendingResponse | null,
   callId: string,
 ): Extract<CallStatus, { kind: 'finished' }> | null => {
   const status = pendingCallOf(pending, callId)?.status;
