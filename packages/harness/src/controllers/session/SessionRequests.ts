@@ -3,7 +3,7 @@
  * Check the listing once for ordinary commands. Stop can precede a start,
  * and the inbox checks its recipient in submission order.
  */
-import { Context, Effect, Path } from 'effect';
+import { ConfigProvider, Context, Effect, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
@@ -21,7 +21,6 @@ import type { RunServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { readModelSettings } from '@model/modelSettings';
 import { AppState } from '@shared/config/settings';
-import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
 import { GlobalValues } from '@platform/processRuntime';
 import { Secrets } from '@platform/secrets';
 import { SessionRoots } from '@platform/workspaceRoots';
@@ -193,8 +192,8 @@ const notSwitched = (reason: string) =>
  * rows, for a run its loop runs here and one nobody runs alike: the
  * configuration it switches and whether that already names the model, or
  * why it cannot. A conversation the harness drives is asked as its next
- * bind will ask it, over the backend its rows bound and the settings in the
- * project's environment. A coding agent validates its own model ids; its
+ * bind will ask it, over the backend its rows bound and the settings, with
+ * the keys of the process's environment. A coding agent validates its own model ids; its
  * plugin must still be there to take one. `createdAt`, when given, is the
  * run the request named.
  */
@@ -211,10 +210,7 @@ const decideSwitch = Effect.fn('SessionRequests.decideSwitch')(
     if (config.model === model) return { config, unchanged: true };
     const { identity } = continuation.start;
     if (isLoopDriven(identity)) {
-      const roots = yield* SessionRoots;
-      const settings = yield* readModelSettings(roots.config).pipe(
-        Effect.provide(workspaceEnvironmentLayer(roots.workspace)),
-      );
+      const settings = yield* readModelSettings((yield* SessionRoots).config);
       const { backend } = yield* readRunBinding(runId);
       const rejected = yield* acceptSwitch(
         model,
@@ -522,7 +518,15 @@ export class SessionRequests extends Context.Service<
       Secrets,
       SubscriptionAccounts,
     )(yield* Effect.context<RunServices>());
-    const services = Context.merge(session, process);
+    // A switch is decided over the process's environment as it is. A launch
+    // reads the project's `.env` afresh, and one it cannot read is a defect
+    // there; a check answers with a sentence instead.
+    const services = Context.merge(session, process).pipe(
+      Context.add(
+        ConfigProvider.ConfigProvider,
+        yield* ConfigProvider.ConfigProvider,
+      ),
+    );
     return {
       request: (command) => Effect.provideContext(request(command), services),
       // The sentence a `run.model` request would fail with.
