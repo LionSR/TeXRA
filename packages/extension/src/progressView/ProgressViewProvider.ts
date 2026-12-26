@@ -149,12 +149,8 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
       /** Add an agent's entry to the editor's criticism diagnostics;
        *  false while they are off. */
       addCriticism: (entry: ManualCriticismEntry) => boolean,
-      /** The settings view's verbs this view's cards and links run. The
-       *  settings view is built after this one, so each waits for it. */
-      settings: Pick<
-        ExtensionHostRequestsOptions,
-        'openSettings' | 'signInSubscription'
-      >,
+      /** The settings view this view's cards and links open. */
+      settings: ExtensionHostRequestsOptions['settings'],
     ) {
       const scope = yield* Scope.Scope;
       const fork = yield* scopedFork<ProcessServices>();
@@ -243,7 +239,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         host: {
           ...createExtensionHostRequests({
             roots,
-            ...settings,
+            settings,
           }),
           showEdit,
           // The placement commands the sidebar and the editor tab share.

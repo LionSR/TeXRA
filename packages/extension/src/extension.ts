@@ -6,7 +6,6 @@ import * as vscode from 'vscode';
 import {
   Cause,
   type Context,
-  Deferred,
   Effect,
   Exit,
   Layer,
@@ -76,7 +75,7 @@ import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
 // Local file imports
 import { ProgressViewProvider } from './progressView/ProgressViewProvider';
 import { registerCommands } from './commands';
-import type { SettingsViewProvider } from './settingsView/SettingsViewProvider';
+import { SettingsViewProvider } from './settingsView/SettingsViewProvider';
 
 const EXTENSION_CHANNEL = 'extension';
 
@@ -344,9 +343,8 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   setupPill.command = 'texra.runSetupAssistant' satisfies CommandId;
   setupPill.accessibilityInformation = { label: 'TeXRA setup, get started' };
   context.subscriptions.push(setupPill);
-  // The settings view is built with the commands, after the progress view
-  // that opens it, so the progress view waits for it.
-  const settingsView = yield* Deferred.make<SettingsViewProvider>();
+  // Built before the progress view, whose cards and links open it.
+  const settingsView = new SettingsViewProvider(context, runtime, fork, roots);
   // The criticism diagnostics this window's follower shows and its editor
   // tools add to.
   const criticism = makeInlineCriticism();
@@ -356,16 +354,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
     roots,
     windowSession,
     criticism.add,
-    {
-      openSettings: (target) =>
-        Effect.flatMap(Deferred.await(settingsView), (view) =>
-          view.showSettingsView(target),
-        ),
-      signInSubscription: (providerId) =>
-        Effect.flatMap(Deferred.await(settingsView), (view) =>
-          view.signInSubscription(providerId),
-        ),
-    },
+    settingsView,
   );
   yield* Effect.forkScoped(
     Stream.runForEach(
@@ -384,14 +373,14 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
     Effect.flatMap(Sessions, (sessions) => sessions.closeAll),
   );
 
-  const settingsViewProvider = registerCommands(
+  registerCommands(
     context,
     progressViewProvider,
+    settingsView,
     runtime,
     fork,
     roots,
   );
-  yield* Deferred.succeed(settingsView, settingsViewProvider);
   yield* registerFileDecorations;
 
   // Activation-lifetime listeners run in the activation scope, which ends

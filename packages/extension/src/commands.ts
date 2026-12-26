@@ -21,7 +21,7 @@ import {
 
 // Local file imports
 import { ProgressViewProvider } from './progressView/ProgressViewProvider';
-import { SettingsViewProvider } from './settingsView/SettingsViewProvider';
+import type { SettingsViewProvider } from './settingsView/SettingsViewProvider';
 import type { Sessions, WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices, ScopedFork } from '@texra-ai/worldline/host';
 import type {
@@ -82,18 +82,12 @@ function definedHandler<S extends Schema.Codec<readonly unknown[], unknown>>(
 export function registerCommands(
   context: vscode.ExtensionContext,
   progressViewProvider: ProgressViewProvider,
+  settingsViewProvider: SettingsViewProvider,
   runtime: TexraProcessRuntime,
   /** The activation's run function for VS Code callbacks. */
   fork: ScopedFork<ProcessServices | Sessions>,
   roots: WorkspaceRoots,
-): SettingsViewProvider {
-  const settingsViewProvider = new SettingsViewProvider(
-    context,
-    runtime,
-    fork,
-    roots,
-  );
-
+): void {
   const settingsTabHandlers = EffectRecord.map(
     settingsTabByCommand,
     (tab) => (): CommandProgram => settingsViewProvider.showSettingsView(tab),
@@ -171,5 +165,4 @@ export function registerCommands(
       },
     ),
   );
-  return settingsViewProvider;
 }
