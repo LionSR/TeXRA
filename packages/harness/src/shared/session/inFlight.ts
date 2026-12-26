@@ -60,6 +60,14 @@ export type PendingResponse = {
   readonly records: HashMap.HashMap<string, PendingCall>;
 };
 
+/** Whether a request of the turn is in flight: a background operation the
+ *  provider accepted, or a response whose calls are not all delivered.
+ *  The step belongs to the request that made it until both are done, and
+ *  no other call opens meanwhile. */
+export const requestInFlight = (
+  state: Pick<RunState, 'accepted' | 'pendingResponse'>,
+): boolean => state.accepted !== null || state.pendingResponse !== null;
+
 /** A provider may supply any string as a call id. */
 export const pendingCallOf = (
   pending: PendingResponse | null,

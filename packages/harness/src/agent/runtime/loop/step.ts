@@ -85,6 +85,7 @@ import {
   SCRIPT_TOOL_NAME,
   ToolsOfferedPayloadSchema,
 } from '@shared/schemas';
+import { requestInFlight } from '@shared/session/inFlight';
 import { SessionLog } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
@@ -324,7 +325,7 @@ const openStep = Effect.fn('Step.open')(function* (
     // On restart a response still belongs to the request that made it.
     // A new name or revision can join the next request only.
     let agents: OpenStep['agents'];
-    if (state.accepted !== null || state.pendingResponse !== null) {
+    if (requestInFlight(state)) {
       const context =
         state.offeredContext === null
           ? undefined

@@ -30,6 +30,7 @@ import {
   pendingCallOf,
   deliveryEndsTurn,
   outOfOrder,
+  requestInFlight,
   type PendingCall,
   type PendingResponse,
 } from './inFlight';
@@ -177,7 +178,7 @@ const MESSAGE_HANDLERS: {
     );
   },
   'handed-down': (state, p) =>
-    state.accepted !== null || state.pendingResponse !== null
+    requestInFlight(state)
       ? outOfOrder(`handed-down ${p.responseId} over an open call`)
       : Result.succeed({
           ...state,
