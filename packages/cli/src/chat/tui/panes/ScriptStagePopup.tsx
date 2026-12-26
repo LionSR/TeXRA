@@ -48,7 +48,7 @@ import {
 } from '@ui/copy/scriptStage';
 
 // Local imports - shared schemas and model
-import { TALK_TO_AGENT } from '@ui/copy/nestedRuns';
+import { TALK_TO_AGENT, TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import type { IconName } from '@ui/wa/iconNames';
 
 // Local imports - TUI state
@@ -183,7 +183,9 @@ export function ScriptStagePopup({
           },
         ]
       : []),
-    ...(stoppable ? [{ key: 's', action: 'stop agent' }] : []),
+    ...(stoppable
+      ? [{ key: 's', action: TASK_ACTIONS.stopAgent.toLowerCase() }]
+      : []),
     TRANSCRIPT_HINT,
     CLOSE_HINT,
   ];
