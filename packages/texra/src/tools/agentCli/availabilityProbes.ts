@@ -8,12 +8,8 @@
 import { Effect, type FileSystem } from 'effect';
 
 // Local imports
-import {
-  CommandDirs,
-  IS_WINDOWS,
-  isWsl,
-  whichOnExtendedPath,
-} from '@texra-ai/worldline/node';
+import { CommandDirs, IS_WINDOWS, isWsl } from '@texra-ai/worldline/node';
+import { packageManagerInstalled } from '@texra/utils/system/toolChecks';
 
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -110,7 +106,7 @@ export const preferredInstallCommand = (commands: InstallCommands) =>
   Effect.map(CommandDirs, (dirs) => {
     if (IS_WINDOWS) return commands.win32;
     return commands.brew !== undefined &&
-      whichOnExtendedPath('brew', dirs()) !== null
+      packageManagerInstalled('brew', dirs())
       ? commands.brew
       : commands.default;
   });
