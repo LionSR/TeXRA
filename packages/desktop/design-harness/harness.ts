@@ -25,6 +25,7 @@ import { html, render, type TemplateResult } from 'lit';
 
 import { desktopScenes } from './scenes/desktop';
 import { extensionScenes } from './scenes/extension';
+import { personalAgentScenes } from './scenes/personalAgent';
 import { settingsScenes } from './scenes/settings';
 import { siteScenes } from './scenes/site';
 
@@ -115,6 +116,7 @@ const scenes: Record<string, () => TemplateResult> = {
   ...extensionScenes,
   ...desktopScenes,
   ...settingsScenes,
+  ...personalAgentScenes,
   ...siteScenes,
 };
 // shoot.mjs reads the scene list from here.

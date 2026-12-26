@@ -112,7 +112,10 @@ function withConversation(): SessionView {
   ]);
 }
 
-function project(
+/** A project's key and name as the rail shows them. */
+export const display = (key: string, name: string) => ({ key, name });
+
+export function project(
   { key, name }: { readonly key: string; readonly name: string },
   view: SessionView,
   selected: RunId | null = null,
@@ -136,7 +139,7 @@ const CT = { key: 'CT', name: 'CoolingTNS' };
 const TN = { key: 'TN', name: 'TNLean' };
 const CO = { key: 'CO', name: 'coauthor' };
 
-const shellOf = (
+export const shellOf = (
   active: string,
   open: readonly string[],
   collapsed: readonly string[] = open.filter((key) => key !== active),
@@ -146,7 +149,7 @@ const noop = () => {};
 
 // ── real chrome over the fixtures ─────────────────────────────────────────
 
-const rail = (projects: readonly RailProject[], shell: Shell) =>
+export const rail = (projects: readonly RailProject[], shell: Shell) =>
   shellSidebarTemplate(
     {
       projects,
@@ -183,9 +186,10 @@ const iconBtn = (name: Parameters<typeof waIcon>[0], label: string) =>
  *  the sidebar toggle and the side-panel toggle (the
  *  run's own stop and menu live in its run header), then the conversation
  *  shell's pieces for the selected run. */
-const conversationPane = (
+export const conversationPane = (
   active: ReturnType<typeof project>,
   body: TemplateResult | typeof nothing,
+  dock: TemplateResult | typeof nothing = nothing,
 ) =>
   html`<main class="shell-conversation" aria-label="Task conversation">
     <header class="shell-header">
@@ -198,6 +202,7 @@ const conversationPane = (
       <section class="shell-conversation-pane" data-pane="conversation">
         <div class="h-conv-col">${body}</div>
         <div class="h-dock">
+          ${dock}
           <session-composer
             .run=${active.run ?? null}
             .parent=${runViewOf(active.view, active.run?.parentId)}
@@ -211,7 +216,7 @@ const conversationPane = (
 
 /** What `progress-app` puts in the column for a selected run: its header
  *  (label, ancestors path, status) over its transcript. */
-const transcriptBody = (
+export const transcriptBody = (
   { view, snapshots, surface }: ReturnType<typeof project>,
   run: RunView,
 ) =>
@@ -271,7 +276,7 @@ const workbench = (
   ></div>`;
 };
 
-const desktopFrame = (cols: string, ...panes: TemplateResult[]) =>
+export const desktopFrame = (cols: string, ...panes: TemplateResult[]) =>
   html`<div
     class="h-desktop"
     id="frame"

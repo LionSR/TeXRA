@@ -219,7 +219,7 @@ const STATE = {
   latex: LATEX,
 } satisfies SettingsHostState;
 
-function settingsAt(tab: SettingsTarget): TemplateResult {
+export function settingsAt(tab: SettingsTarget): TemplateResult {
   const app = document.createElement('settings-app');
   app.connect(({ client, message }) => {
     if (message._tag !== 'Request' || message.tag !== 'state') return;
