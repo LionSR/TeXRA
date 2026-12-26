@@ -39,11 +39,7 @@ import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
-import {
-  CommandDirs,
-  inheritedProjectEnv,
-  whichOnExtendedPath,
-} from '@texra-ai/worldline/node';
+import { inheritedProjectEnv } from '@texra-ai/worldline/node';
 import {
   asToolError,
   connectJsonRpcProcess,
@@ -71,6 +67,7 @@ import {
   type AgentCliAccess,
 } from './agentCliShared';
 import { runAgy } from './cliAccounts';
+import { executableOnPath } from './vendorPackages';
 import type { AgentMcp } from './agentMcp';
 
 // ============================================================================
@@ -549,11 +546,7 @@ function runTurn(
 
 /** The `agy` binary on the search path, the CLI's own installer's folder
  *  included. */
-export const findAntigravityBinary = Effect.map(
-  CommandDirs,
-  (dirs) =>
-    whichOnExtendedPath('agy', dirs(), { pathExt: '.EXE' }) ?? undefined,
-);
+export const findAntigravityBinary = executableOnPath('agy');
 
 /** The models the installed CLI lists, read when a person picks this agent:
  *  its own setting first, then each model with the levels it names. */
