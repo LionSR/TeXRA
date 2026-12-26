@@ -326,6 +326,8 @@ export class SessionComposer extends TexraSignalElement {
   snapshots?: Signal.State<SessionView | null>;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host: HostSnapshot | null = null;
+  /** The launcher is open on a program's proposal. */
+  @property({ attribute: false }) program = false;
 
   @state() private announcement = '';
 
@@ -960,7 +962,7 @@ export class SessionComposer extends TexraSignalElement {
               label: sendLabel,
               className: 'composer-primary-action',
               busy: sending,
-              disabled: !canSend(run, this.draft) || sending,
+              disabled: !canSend(run, this.draft, this.program) || sending,
               onClick: this.send,
             })}</span
           >

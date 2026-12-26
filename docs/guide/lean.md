@@ -30,7 +30,7 @@ Before relying on a proof, review the diff, run `lake build`, and add this after
 
 ## Lean programs
 
-Each program runs a helper agent on the files you name. All but `lean-search` then run a check and include its result in the answer.
+Each program runs a helper agent on the files you name; `lean-search` can also work from an instruction alone. All but `lean-search` then run a check and include its result in the answer.
 
 | Program         | Task                                            | Check                                              |
 | --------------- | ----------------------------------------------- | -------------------------------------------------- |
@@ -43,6 +43,7 @@ Ask for one in a conversation, or run it from a terminal, where every command an
 
 ```bash
 texra run prove --input Proofs/Basic.lean --instruction "Prove only oddSum_eq_sq"
+texra run lean-search --instruction "Primes in arithmetic progressions"
 ```
 
 `blueprint` needs the `leanblueprint` command (`pip install leanblueprint`) and a blueprint created with `leanblueprint new`.

@@ -118,6 +118,52 @@ describe('session Surface ownership', () => {
     );
   });
 
+  it("approves a program's proposal that has neither an instruction nor a file", async () => {
+    const shown = fanOutView();
+    const requestId = 'program-request';
+    view.set({
+      ...shown,
+      historyId: 'test-history',
+      listing: {
+        ...shown.listing,
+        requests: [
+          {
+            requestId,
+            runId: CHILD,
+            answeredBy: 'person',
+            payload: {
+              kind: 'proposal',
+              data: {
+                label: 'own:report',
+                system: '',
+                tools: [],
+                model: 'gpt-5',
+                instruction: '',
+                inputFiles: [],
+                contextFiles: [],
+                mediaFiles: [],
+                task: true,
+              },
+            },
+          },
+        ],
+      },
+    });
+    surfaces.act(KEY, {
+      kind: 'editProposal',
+      proposal: { runId: CHILD, requestId },
+      patch: { instruction: '' },
+    });
+    const accept = response('runtimeRequest');
+    submit();
+    expect(transport.runtimeRequest.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'request.decide',
+      requestId,
+      decision: { action: 'approve' },
+    });
+    accept(Effect.succeed({ kind: 'done' }));
+  });
+
   it('retains the complete draft when the send is rejected and clears only an unchanged accepted draft', async () => {
     view.set({ ...fanOutView(), historyId: 'test-history' });
     surfaces.act(KEY, { kind: 'select', runId: CHILD });
