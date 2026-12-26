@@ -27,6 +27,7 @@ import {
   renderIconActionButton,
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
+import { renderToneLine, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { renderRow, welcomeBandStyles } from './welcomeBands';
 
@@ -46,6 +47,7 @@ export class ProjectFinder extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
     welcomeBandStyles,
+    statusMarkStyles,
     css`
       :host {
         display: block;
@@ -130,7 +132,7 @@ export class ProjectFinder extends TexraSignalElement {
         (source) => HISTORY_SOURCE_NAMES[source],
       );
       return html`
-        ${unavailable.length ? html`<p class="caption" role="alert">Could not read projects from ${unavailable.join(', ')}.</p>` : nothing}
+        ${unavailable.length ? html`<p class="caption" role="alert">${renderToneLine('warning', `Could not read projects from ${unavailable.join(', ')}.`)}</p>` : nothing}
         ${found.projects.length ? this.renderFound(found.projects) : html`<div class="row"><span class="row-text caption" role="status">No other project folders found.</span>${this.refresh()}</div>`}
       `;
     }
