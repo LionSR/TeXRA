@@ -102,13 +102,13 @@ export function createDesktopPreviewHost(
       fileLocation: FileLocation,
     ) {
       // Loaded on the first preview, not with the window.
-      const { compileForDisplay } = yield* Effect.promise(
-        () => import('@texra/controllers/approval/latexPreview'),
+      const { compileLatex2Pdf } = yield* Effect.promise(
+        () => import('@texra/latex/texTools'),
       );
       // The PDF lands beside its source; a failure fails the preview, which
       // its caller reports (`ToolEditApprovalController`).
       const folder = path.dirname(fileLocation.absolutePath);
-      const pdfPath = yield* compileForDisplay(roots, fileLocation, folder);
+      const pdfPath = yield* compileLatex2Pdf(fileLocation, roots, folder);
 
       // A successful build names a PDF on disk.
       showPdf(roots.storage, pdfPath);

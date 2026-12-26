@@ -4,6 +4,7 @@
  * LaTeX tab reports, and the one renderer of install advice.
  */
 
+import { LATEX_BUILD_DIRECTORY } from '@texra/common/files/fileHandlingRules';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 
 /** Extension ID for the LaTeX Workshop VS Code extension. */
@@ -40,16 +41,16 @@ export const LATEX_RECOMMENDED_SETTINGS = Object.freeze({
   outDir: Object.freeze({
     kind: 'scalar',
     key: 'latex-workshop.latex.outDir',
-    value: '%DIR%/build/',
+    value: `%DIR%/${LATEX_BUILD_DIRECTORY}/`,
     name: 'LaTeX output directory',
     description: 'Keeps compiled files out of the project root.',
   } as const),
   autoRevealExclude: Object.freeze({
     kind: 'object',
     key: 'explorer.autoRevealExclude',
-    value: Object.freeze({ '**/build/': true } as const),
+    value: Object.freeze({ [`**/${LATEX_BUILD_DIRECTORY}/`]: true }),
     name: 'Explorer auto-reveal exclude',
-    description: 'Keeps the Explorer from opening build/.',
+    description: `Keeps the Explorer from opening ${LATEX_BUILD_DIRECTORY}/.`,
   } as const),
 } as const satisfies Readonly<Record<string, LatexRecommendedSetting>>);
 
@@ -139,12 +140,10 @@ interface HealthRole {
 }
 
 /**
- * What the setup assistant (`probe_environment`) and the
- * settings view's LaTeX tab make of one dependency. A `required` tool is
- * reported missing under its own name; the `image` tools are interchangeable,
- * so either one alone satisfies the image capability and both absent report a
- * single `gm/magick` entry. Neither surface probes a tool without
- * a role.
+ * What the setup assistant (`probe_environment`) makes of one dependency. A
+ * `required` tool is a need of its own; the `image` tools are
+ * interchangeable, so they are one need ({@link SETUP_NEEDS}). It probes no
+ * tool without a role.
  */
 type ProbeRole = 'required' | 'image';
 
@@ -173,9 +172,9 @@ interface LatexToolEntry {
   readonly probe?: ProbeRole;
   /**
    * True when `compileLatex2Pdf` can actually drive this compiler: it runs
-   * `latexmk` and falls back to `pdflatex`. Nothing here can invoke `xelatex`
-   * or `lualatex` and no setting selects a compiler, so they must not count
-   * as "a compiler is available".
+   * `latexmk` and falls back to `pdflatex`, typed by {@link LatexCompiler}.
+   * Nothing here can invoke `xelatex` or `lualatex` and no setting selects a
+   * compiler, so they must not count as "a compiler is available".
    */
   readonly drivesCompile?: true;
 }
@@ -333,6 +332,10 @@ export const TEX_LIVE_SCRIPTS: ReadonlySet<string> = new Set(
   ),
 );
 
+/** A catalog entry with its defaults filled in, as every reader takes it. */
+type ResolvedLatexToolEntry = LatexToolEntry &
+  Required<Pick<LatexToolEntry, 'label' | 'versionArgs' | 'alternates'>>;
+
 /** Each catalog entry by its name: how the runner probes and installs it. */
 // cast: the entries are keyed by every catalog name, one each.
 export const LATEX_TOOL_ENTRIES = Object.freeze(
@@ -344,18 +347,15 @@ export const LATEX_TOOL_ENTRIES = Object.freeze(
       tool.name,
       Object.freeze({
         ...tool,
+        label: tool.label ?? tool.name,
         install: freezeInstall(tool.install),
         ...(tool.health && { health: Object.freeze({ ...tool.health }) }),
-        ...(tool.versionArgs && {
-          versionArgs: Object.freeze([...tool.versionArgs]),
-        }),
-        ...(tool.alternates && {
-          alternates: Object.freeze([...tool.alternates]),
-        }),
+        versionArgs: Object.freeze([...(tool.versionArgs ?? ['--version'])]),
+        alternates: Object.freeze([...(tool.alternates ?? [])]),
       }),
     ]),
   ),
-) as Readonly<Record<LatexToolName, LatexToolEntry>>;
+) as Readonly<Record<LatexToolName, ResolvedLatexToolEntry>>;
 
 function freezeInstall(record: InstallRecord): InstallRecord {
   if (record.url) Object.freeze(record.url);
@@ -369,14 +369,6 @@ const toolsThat = <Entry extends CatalogEntry>(
 ): readonly Entry['name'][] =>
   Object.freeze(LATEX_TOOLS.filter(has).map((tool) => tool.name));
 
-/**
- * The dependency set the setup assistant and the settings view probe: the
- * LaTeX toolchain plus both image-tool candidates. Wider than the dependency
- * banner's (`missingDependencyTools`) on purpose: setup installs a whole
- * toolchain, while the banner names only what TeXRA's own features run.
- */
-export const PROBED_LATEX_TOOLS = toolsThat((tool) => 'probe' in tool);
-
 /** The image tools; either one alone satisfies the image capability. */
 export const IMAGE_LATEX_TOOLS = toolsThat(
   (tool) => 'probe' in tool && tool.probe === 'image',
@@ -388,24 +380,36 @@ export const IMAGE_LATEX_TOOLS = toolsThat(
  */
 export const IMAGE_TOOL_LABEL = IMAGE_LATEX_TOOLS.join('/');
 
-const IMAGE_TOOL_NAMES: ReadonlySet<string> = new Set(IMAGE_LATEX_TOOLS);
+/**
+ * What the setup assistant checks, each need met by any one of its tools:
+ * every `required` tool alone, then the image tools together. Wider than the
+ * dependency banner's (`missingDependencyTools`) on purpose: setup installs a
+ * whole toolchain, while the banner names only what TeXRA's own features run.
+ */
+export const SETUP_NEEDS: readonly (readonly LatexToolName[])[] = Object.freeze(
+  [
+    ...toolsThat((tool) => 'probe' in tool && tool.probe === 'required').map(
+      (name) => Object.freeze([name]),
+    ),
+    IMAGE_LATEX_TOOLS,
+  ],
+);
 
 /**
- * The missing requirements among `probed`, each as the tools that would
- * satisfy it: a required tool alone, and the image tools together, since
- * either one does, so they are missing only when none of them is installed.
+ * The needs among `needs` that no tool `probed` found installed meets, in
+ * their order, each as the tools any one of which would meet it. Every
+ * surface that says what is missing reads this rule: the settings view's
+ * dependencies, the toolchain health report's compiler, the dependency
+ * banner and the setup assistant's report.
  */
-export function missingLatexTools<T extends string>(
-  probed: readonly { readonly name: T; readonly installed: boolean }[],
-): T[][] {
-  const missing = probed
-    .filter(({ name, installed }) => !installed && !IMAGE_TOOL_NAMES.has(name))
-    .map(({ name }) => [name]);
-  const images = probed.filter(({ name }) => IMAGE_TOOL_NAMES.has(name));
-  if (images.length > 0 && !images.some(({ installed }) => installed)) {
-    missing.push(images.map(({ name }) => name));
-  }
-  return missing;
+export function unmetNeeds<T extends string>(
+  needs: readonly (readonly T[])[],
+  probed: readonly { readonly name: string; readonly installed: boolean }[],
+): (readonly T[])[] {
+  const installed = new Set(
+    probed.flatMap(({ name, installed }) => (installed ? [name] : [])),
+  );
+  return needs.filter((need) => !need.some((tool) => installed.has(tool)));
 }
 
 /** What one dependency means to the toolchain health report. */
@@ -424,13 +428,16 @@ export const HEALTH_LATEX_TOOLS: readonly HealthLatexTool[] = Object.freeze(
 );
 
 /**
- * The LaTeX-to-PDF compilers TeXRA can actually drive. Single source for that
- * answer (the health report, the compile option enum, and the settings view's
- * TeX-distribution row), so none of them can disagree with the advice text.
+ * The LaTeX-to-PDF compilers TeXRA can actually drive: the engines
+ * `compileLatex2Pdf` runs, and the compiler need the health report and the
+ * settings view's TeX-distribution row check ({@link LATEX_DEPENDENCIES}).
  */
 export const SUPPORTED_LATEX_COMPILERS = toolsThat(
   (tool) => 'drivesCompile' in tool,
 );
+
+/** An engine `compileLatex2Pdf` runs. */
+export type LatexCompiler = (typeof SUPPORTED_LATEX_COMPILERS)[number];
 
 // ============================================================
 // Install advice
@@ -474,7 +481,7 @@ export const LATEX_DEPENDENCIES = Object.freeze({
     string,
     {
       readonly label: string;
-      readonly needs: readonly (readonly (typeof PROBED_LATEX_TOOLS)[number][])[];
+      readonly needs: readonly (readonly LatexToolName[])[];
       readonly installs: readonly LatexToolName[];
     }
   >
@@ -535,7 +542,7 @@ export function installAdvice(
     ...new Map(
       tools.map((tool) => {
         const entry = LATEX_TOOL_ENTRIES[tool];
-        return [entry.install, entry.label ?? tool] as const;
+        return [entry.install, entry.label] as const;
       }),
     ),
   ];
@@ -565,8 +572,8 @@ export function installAdvice(
   const checks = tools.map((tool) => {
     const { alternates, versionArgs } = LATEX_TOOL_ENTRIES[tool];
     // Ghostscript's Windows builds do not ship as `gs`.
-    const binary = platform === 'win32' ? (alternates?.[0] ?? tool) : tool;
-    return `  ${binary} ${(versionArgs ?? ['--version']).join(' ')}`;
+    const binary = platform === 'win32' ? (alternates[0] ?? tool) : tool;
+    return `  ${binary} ${versionArgs.join(' ')}`;
   });
   sections.push(
     `After installing, verify in a new terminal:\n${checks.join('\n')}`,

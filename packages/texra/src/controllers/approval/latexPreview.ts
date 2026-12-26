@@ -14,7 +14,6 @@ import {
   Fiber,
   FileSystem,
   type Path,
-  Schema,
   Scope,
   type Semaphore,
 } from 'effect';
@@ -30,10 +29,10 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { meansAbsent, removeBestEffort } from '@texra-ai/worldline/node';
 import { toErrorMessage, type FileLocation } from '@texra-ai/worldline/schemas';
-import { auxFilesOf } from '@texra/housekeeping/artifactFiles';
+import { auxFilesOf } from '@texra/latex/auxFiles';
 import { WORKSPACE_DIFF_SUFFIX } from '@texra/common/files/fileHandlingRules';
 import { latexdiff } from '@texra/latex/latexdiff';
-import { compileLatex2Pdf } from '@texra/latex/texTools';
+import { LatexBuildFailed, NO_PROJECT_FOLDER } from '@texra/latex/texTools';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -48,55 +47,6 @@ const CHANNEL = 'latexPreview';
 export type BuildDisplayFn = (
   location: FileLocation,
 ) => Effect.Effect<string, Error, PreviewServices>;
-
-/** A TeX file a host could not show, in the words the user reads. */
-class DisplayCompileFailed extends Schema.TaggedError<DisplayCompileFailed>()(
-  'DisplayCompileFailed',
-  { message: Schema.String },
-) {}
-
-/**
- * Compile a TeX file to show it, into `outputDirectory` (where the host's
- * viewer reads the PDF), answering the PDF's path. A missing compiler or a
- * failed build fails with the sentence the host shows. A failed build's log
- * tail goes to the app log, not the sentence: a toast or a native dialog
- * cannot scroll a log of a few hundred lines, and in the message rather than
- * a `data` annotation because the sink bounds an annotation to 2000
- * characters.
- */
-export const compileForDisplay = Effect.fn('latexPreview.compileForDisplay')(
-  function* (
-    roots: WorkspaceRoots,
-    location: FileLocation,
-    outputDirectory: string,
-  ): Effect.fn.Return<string, DisplayCompileFailed, PreviewServices> {
-    const sourcePath = location.absolutePath;
-    const built = yield* compileLatex2Pdf(
-      location,
-      roots,
-      outputDirectory,
-    ).pipe(
-      // No compiler to drive: the message names it and how to install one.
-      Effect.catchTag('ToolMissing', (missing) =>
-        Effect.fail(
-          new DisplayCompileFailed({
-            message: `Cannot preview ${sourcePath}: ${missing.message}`,
-          }),
-        ),
-      ),
-    );
-    if (built.ok) return built.pdfPath;
-    // Channel this log only, not the aspect: `compileLatex2Pdf` above logs
-    // without a channel so it takes the caller's, and an aspect here would
-    // re-channel its lines to `latexPreview`.
-    yield* Effect.logError(
-      `LaTeX build failed for ${sourcePath}:\n${built.logTail}`,
-    ).pipe(withLogChannel(CHANNEL));
-    return yield* new DisplayCompileFailed({
-      message: `LaTeX build failed for ${sourcePath}. See the LaTeX log in ${outputDirectory} for details.`,
-    });
-  },
-);
 
 /** Interface for entries that support LaTeX preview operations */
 export interface LatexPreviewEntry {
@@ -151,9 +101,7 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
   ) {
     const workspaceRoot = entry.roots.workspace;
     if (!workspaceRoot) {
-      return yield* new DisplayCompileFailed({
-        message: 'No project folder open',
-      });
+      return yield* new LatexBuildFailed({ message: NO_PROJECT_FOLDER });
     }
     const fs = yield* FileSystem.FileSystem;
     const { request } = entry.preview;

@@ -33,8 +33,9 @@ import {
   IMAGE_LATEX_TOOLS,
   IMAGE_TOOL_LABEL,
   LATEX_WORKSHOP_EXT_ID,
-  missingLatexTools,
-  PROBED_LATEX_TOOLS,
+  PLATFORM_PACKAGE_MANAGER,
+  SETUP_NEEDS,
+  unmetNeeds,
 } from '@texra/shared/constants/latexToolchain';
 import {
   detectPackageManager,
@@ -80,17 +81,12 @@ type ProbeInput = typeof ProbeEnvironmentInputSchema.Type;
 
 const OPTIONAL_TOOLS = ['git', 'node', 'python3'] as const;
 
-/** The names the report gives missing requirements: the image tools as the
- *  one entry {@link IMAGE_TOOL_LABEL}, since either one satisfies it. */
-const reportedNames = (missing: readonly string[][]): string[] =>
-  missing.map((tools) => tools.join('/'));
+/** How the report names a need: the image tools as the one entry
+ *  {@link IMAGE_TOOL_LABEL}, since either one meets it. */
+const needName = (need: readonly string[]): string => need.join('/');
 
-/** Every probed tool, as the report names it when all are missing. */
-const PROBED_TOOL_NAMES = reportedNames(
-  missingLatexTools(
-    PROBED_LATEX_TOOLS.map((name) => ({ name, installed: false })),
-  ),
-).join(', ');
+/** Every need the report checks, as it names them. */
+const PROBED_TOOL_NAMES = SETUP_NEEDS.map(needName).join(', ');
 
 /**
  * The fallback for a probe whose failure is not its negative answer: log the
@@ -196,7 +192,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   const [coreTools, optionalTools, apiKeys, setup, storedKeys] =
     yield* Effect.all(
       [
-        toolReport(PROBED_LATEX_TOOLS),
+        toolReport(SETUP_NEEDS.flat()),
         toolReport(OPTIONAL_TOOLS),
         Effect.all(
           API_KEY_PROVIDER_IDS.map((provider) =>
@@ -229,7 +225,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
       { concurrency: 'unbounded' },
     );
 
-  const missingCore = reportedNames(missingLatexTools(coreTools));
+  const missingCore = unmetNeeds(SETUP_NEEDS, coreTools).map(needName);
   const latexWorkshopInstalled = editor?.installed(LATEX_WORKSHOP_EXT_ID);
 
   const summary = {
@@ -347,7 +343,7 @@ export const ProbeEnvironmentTool = defineTool({
   name: 'probe_environment',
   // A function of scripts: offered with the script tool, never sent.
   scriptGlobal: { positional: 'tool', withScript: true },
-  description: `Probe the active host and environment and return a structured JSON summary covering host kind, OS, shell, PATH, detected package manager (brew/apt/scoop), installation status of TeXRA's core LaTeX dependencies (${PROBED_TOOL_NAMES}), the LaTeX Workshop VS Code extension, each provider API key's origin (TeXRA secrets, environment, or absent; values are never returned), ChatGPT subscription state, broader usable credential status, and the rest of TeXRA's persisted credential store (\`storedSecrets\`: \`staleSecrets\`, the stored credential entries that do not count as a saved credential (an \`apiKey.*\` entry for an unknown provider, or a known provider's key whose stored value is blank), by raw key name, and a redacted count of other secret names; \`"unavailable"\` when the store cannot be read). Entries are removed only through the current host's credential-management surface. With {"tool": "<name>"}, re-checks only that tool on PATH and answers in one line (use after an install command to confirm it worked). Read-only, no approval required.`,
+  description: `Probe the active host and environment and return a structured JSON summary covering host kind, OS, shell, PATH, detected package manager (${Object.values(PLATFORM_PACKAGE_MANAGER).join('/')}), installation status of TeXRA's core LaTeX dependencies (${PROBED_TOOL_NAMES}), the LaTeX Workshop VS Code extension, each provider API key's origin (TeXRA secrets, environment, or absent; values are never returned), ChatGPT subscription state, broader usable credential status, and the rest of TeXRA's persisted credential store (\`storedSecrets\`: \`staleSecrets\`, the stored credential entries that do not count as a saved credential (an \`apiKey.*\` entry for an unknown provider, or a known provider's key whose stored value is blank), by raw key name, and a redacted count of other secret names; \`"unavailable"\` when the store cannot be read). Entries are removed only through the current host's credential-management surface. With {"tool": "<name>"}, re-checks only that tool on PATH and answers in one line (use after an install command to confirm it worked). Read-only, no approval required.`,
   schema: ProbeEnvironmentInputSchema,
   execute: probe,
 });

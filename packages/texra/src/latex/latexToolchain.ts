@@ -7,8 +7,8 @@ import {
   HEALTH_LATEX_TOOLS,
   LATEX_DEPENDENCIES,
   LATEX_TOOL_ENTRIES,
-  missingLatexTools,
   type HealthLatexTool,
+  unmetNeeds,
 } from '@texra/shared/constants/latexToolchain';
 import type { MissingTool } from '@texra/shared/session/hostSnapshot';
 import { probeTool } from '@texra/utils/system/toolChecks';
@@ -20,8 +20,8 @@ interface LatexToolHealth extends HealthLatexTool {
 
 /** What {@link latexToolchainHealth} found. */
 interface LatexToolchainHealth {
-  /** A compiler `compileLatex2Pdf` can drive answers its probe: the
-   *  settings view's TeX distribution row reads the same set. */
+  /** The compiler need is met: a compiler `compileLatex2Pdf` can drive
+   *  answers its probe, as the settings view's TeX distribution row asks. */
   readonly compiler: boolean;
   /** Each dependency the report lists, in its row order. */
   readonly tools: readonly LatexToolHealth[];
@@ -48,10 +48,8 @@ export const latexToolchainHealth = Effect.fn('latex.latexToolchainHealth')(
       { concurrency: 'unbounded' },
     );
     return {
-      compiler: tools.some(
-        ({ name, installed }) =>
-          installed && LATEX_TOOL_ENTRIES[name].drivesCompile === true,
-      ),
+      compiler:
+        unmetNeeds(LATEX_DEPENDENCIES.compiler.needs, tools).length === 0,
       tools,
     };
   },
@@ -65,13 +63,12 @@ export const latexToolchainHealth = Effect.fn('latex.latexToolchainHealth')(
  */
 export const missingDependencyTools = Effect.fn('latex.missingDependencyTools')(
   function* (): Effect.fn.Return<MissingTool[], never, ChildProcessSpawner> {
-    const tools = yield* Effect.forEach(
-      LATEX_DEPENDENCIES.image.needs.flat(),
-      probeTool,
-      { concurrency: 'unbounded' },
-    );
-    return missingLatexTools(tools).map((names) => ({
-      labels: names.map((name) => LATEX_TOOL_ENTRIES[name].label ?? name),
+    const { needs } = LATEX_DEPENDENCIES.image;
+    const tools = yield* Effect.forEach(needs.flat(), probeTool, {
+      concurrency: 'unbounded',
+    });
+    return unmetNeeds(needs, tools).map((need) => ({
+      labels: need.map((name) => LATEX_TOOL_ENTRIES[name].label),
     }));
   },
 );

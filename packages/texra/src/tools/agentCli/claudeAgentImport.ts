@@ -12,8 +12,6 @@ import * as path from 'node:path';
 
 import { Effect } from 'effect';
 
-import { IS_WINDOWS } from '@texra-ai/worldline/node';
-
 import { binaryIfPresent, findCliBinary } from './vendorPackages';
 
 /**
@@ -36,9 +34,6 @@ const PLATFORM_PACKAGES: Record<string, readonly string[]> = {
   'win32-arm64': ['@anthropic-ai/claude-agent-sdk-win32-arm64'],
 };
 
-/** Native CLI binary filename for the current platform. */
-const CLAUDE_BINARY_NAME = IS_WINDOWS ? 'claude.exe' : 'claude';
-
 const platformPackages =
   PLATFORM_PACKAGES[`${process.platform}-${process.arch}`];
 
@@ -50,10 +45,10 @@ const CLAUDE_BINARY =
     : Object.freeze({
         platformPackages: Object.freeze([...platformPackages]),
         // The platform binary sits directly in the platform-package directory.
-        binaryInPlatformPackage: (platformPkgDir: string) =>
-          binaryIfPresent(path.join(platformPkgDir, CLAUDE_BINARY_NAME)),
+        binaryInPlatformPackage: (platformPkgDir: string, binaryFile: string) =>
+          binaryIfPresent(path.join(platformPkgDir, binaryFile)),
         globalPackage: '@anthropic-ai/claude-agent-sdk',
-        pathCommand: 'claude',
+        command: 'claude',
       });
 
 /**

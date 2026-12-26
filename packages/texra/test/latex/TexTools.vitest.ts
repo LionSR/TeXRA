@@ -46,37 +46,32 @@ const compileMain = (engine: ReturnType<typeof engineExits>) =>
 layer(FakeHost.layer({ app: TEXRA_APP }), {
   buildPerTest: true,
   excludeTestServices: true,
-})('compileLatex2Pdf structured return', (it) => {
-  it.effect(
-    'returns { ok: true } with the engine PDF path and no logTail on success',
-    () =>
-      Effect.gen(function* () {
-        const { workspaceRoot, buildDir } = yield* hostDirs;
-        const engine = engineExits(buildDir, '%PDF-1.5');
+})('compileLatex2Pdf', (it) => {
+  it.effect('answers the engine PDF path on success', () =>
+    Effect.gen(function* () {
+      const { workspaceRoot, buildDir } = yield* hostDirs;
+      const engine = engineExits(buildDir, '%PDF-1.5');
 
-        const result = yield* compileMain(engine);
+      const pdfPath = yield* compileMain(engine);
 
-        expect(result).toEqual({
-          ok: true,
-          pdfPath: path.join(buildDir, 'main.pdf'),
-        });
-        // The engine runs in the session's workspace root, with the
-        // kpathsea overrides ranking the document's own directory ahead of
-        // the compiler's cwd (".") and the workspace root behind both.
-        const D = path.delimiter;
-        expect(engine.calls).toHaveLength(1);
-        expect(engine.calls[0]).toMatchObject({
-          command: 'latexmk',
-          options: {
-            cwd: workspaceRoot,
-            env: expect.objectContaining({
-              TEXINPUTS: expect.stringContaining(
-                `${workspaceRoot}${D}.${D}${workspaceRoot}${D}`,
-              ),
-            }),
-          },
-        });
-      }),
+      expect(pdfPath).toBe(path.join(buildDir, 'main.pdf'));
+      // The engine runs in the session's workspace root, with the
+      // kpathsea overrides ranking the document's own directory ahead of
+      // the compiler's cwd (".") and the workspace root behind both.
+      const D = path.delimiter;
+      expect(engine.calls).toHaveLength(1);
+      expect(engine.calls[0]).toMatchObject({
+        command: 'latexmk',
+        options: {
+          cwd: workspaceRoot,
+          env: expect.objectContaining({
+            TEXINPUTS: expect.stringContaining(
+              `${workspaceRoot}${D}.${D}${workspaceRoot}${D}`,
+            ),
+          }),
+        },
+      });
+    }),
   );
 
   // An engine exits 0 on a document with no pages and writes no PDF; a
@@ -84,12 +79,10 @@ layer(FakeHost.layer({ app: TEXRA_APP }), {
   it.effect('reports an exit 0 that wrote no PDF as a failure', () =>
     Effect.gen(function* () {
       const { buildDir } = yield* hostDirs;
-      const result = yield* compileMain(engineExits(buildDir));
+      const error = yield* Effect.flip(compileMain(engineExits(buildDir)));
 
-      expect(result.ok).toBe(false);
-      expect(result.ok ? '' : result.logTail).toContain(
-        `wrote no PDF at ${path.join(buildDir, 'main.pdf')}`,
-      );
+      expect(error._tag).toBe('LatexBuildFailed');
+      expect(error.message).toContain(`See the LaTeX log in ${buildDir}`);
     }),
   );
 });

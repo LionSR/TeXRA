@@ -21,7 +21,8 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
-import { compileForDisplay } from '@texra/controllers/approval/latexPreview';
+import { compileLatex2Pdf } from '@texra/latex/texTools';
+import { LATEX_RECOMMENDED_SETTINGS } from '@texra/shared/constants/latexToolchain';
 
 // Local imports - utilities
 import type { WorkspaceRoots } from '@texra-ai/worldline';
@@ -30,24 +31,21 @@ const CHANNEL = 'OpenBuildUtils';
 
 /**
  * Resolve `latex-workshop.latex.outDir` by expanding all LaTeX Workshop
- * placeholders for the given file.
- *
- * Falls back to a relative path resolved against the file's directory when the
- * result is not absolute.
+ * placeholders for the given file. Unset or blank, it is the output
+ * directory TeXRA recommends; a relative result resolves against the
+ * file's directory.
  */
 function resolveLatexWorkshopOutDir(
   filePath: string,
   workspace: string | undefined,
 ): string {
-  const raw = vscode.workspace
-    .getConfiguration('latex-workshop.latex')
-    .get<string>('outDir', '%DIR%/build');
+  const normalizedRaw =
+    vscode.workspace
+      .getConfiguration('latex-workshop.latex')
+      .get<string>('outDir')
+      ?.trim() || LATEX_RECOMMENDED_SETTINGS.outDir.value;
 
   const dir = path.dirname(filePath);
-  const normalizedRaw = raw.trim();
-  if (!normalizedRaw) {
-    return path.join(dir, 'build');
-  }
 
   const docfile = getFileStem(filePath);
   const doc = path.join(dir, docfile);
@@ -82,7 +80,7 @@ function resolveLatexWorkshopOutDir(
     (placeholder) => values[placeholder] ?? placeholder,
   );
 
-  return path.isAbsolute(resolved) ? resolved : path.resolve(dir, resolved);
+  return path.resolve(dir, resolved);
 }
 
 /**
@@ -144,7 +142,7 @@ export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (
     );
   } else {
     const built = yield* Effect.result(
-      compileForDisplay(roots, location, outDir),
+      compileLatex2Pdf(location, roots, outDir),
     );
     if (Result.isFailure(built)) {
       yield* showLoggedMessage(built.failure.message);

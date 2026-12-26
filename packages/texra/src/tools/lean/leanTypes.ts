@@ -16,6 +16,14 @@ import type { GenericDiagnostic } from '@texra/tools/diagnosticFormatting';
 /** Marketplace ID of the Lean 4 VS Code extension. */
 export const LEAN4_EXTENSION_ID = 'leanprover.lean4';
 
+/** The install page of elan, the toolchain manager that puts `lake` on PATH. */
+export const LEAN_INSTALL_URL =
+  'https://leanprover-community.github.io/install/';
+
+/** What to do when no `lake` answers: the one hint the plugin's status and a
+ *  Lean server that did not start both give. */
+export const LAKE_INSTALL_HINT = `Install elan so that \`lake\` is on PATH (${LEAN_INSTALL_URL}).`;
+
 /**
  * One `lean_project` command: `description` is both the line the tool prose
  * shows for the command and the summary on its executed result; `group` is

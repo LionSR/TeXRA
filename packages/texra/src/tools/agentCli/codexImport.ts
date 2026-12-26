@@ -17,7 +17,7 @@ import * as path from 'node:path';
 
 import { Effect, type FileSystem } from 'effect';
 
-import { inheritedProjectEnv, IS_WINDOWS } from '@texra-ai/worldline/node';
+import { inheritedProjectEnv } from '@texra-ai/worldline/node';
 import { asToolError, ToolError } from '@texra-ai/worldline/plugins';
 import {
   binaryIfPresent,
@@ -60,29 +60,21 @@ const PLATFORM_INFO: Record<string, PlatformInfo> = {
   },
 };
 
-/** Native CLI binary filename for the current platform. */
-const CODEX_BINARY_NAME = IS_WINDOWS ? 'codex.exe' : 'codex';
-
 /**
  * Locate the native Codex binary inside a resolved package directory.
- * It is `vendor/<triple>/bin/<binaryName>`. When `platformPkgDir` is the
+ * It is `vendor/<triple>/bin/<binaryFile>`. When `platformPkgDir` is the
  * `@openai/codex` meta-package, follow its nested platform package.
  */
 const codexBinaryInPlatformPackage = Effect.fn(
   'codexImport.codexBinaryInPlatformPackage',
 )(function* (
   platformPkgDir: string,
+  binaryFile: string,
   platformInfo: PlatformInfo,
 ): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem> {
   const findInPlatformPackage = (packageDir: string) =>
     binaryIfPresent(
-      path.join(
-        packageDir,
-        'vendor',
-        platformInfo.triple,
-        'bin',
-        CODEX_BINARY_NAME,
-      ),
+      path.join(packageDir, 'vendor', platformInfo.triple, 'bin', binaryFile),
     );
 
   const direct = yield* findInPlatformPackage(platformPkgDir);
@@ -103,11 +95,11 @@ const CODEX_BINARY =
     ? undefined
     : Object.freeze({
         platformPackages: Object.freeze([platformInfo.pkg, '@openai/codex']),
-        binaryInPlatformPackage: (dir: string) =>
-          codexBinaryInPlatformPackage(dir, platformInfo),
+        binaryInPlatformPackage: (dir: string, binaryFile: string) =>
+          codexBinaryInPlatformPackage(dir, binaryFile, platformInfo),
         // The `@openai/codex` meta-package depends on the platform package.
         globalPackage: '@openai/codex',
-        pathCommand: 'codex',
+        command: 'codex',
       });
 
 /**

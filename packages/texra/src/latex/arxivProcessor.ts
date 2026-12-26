@@ -30,7 +30,7 @@ import { HttpClient } from 'effect/http';
 
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { isLatexFile } from '@texra/shared/latexFileTypes';
+import { isLatexFile } from '@texra/common/files/fileHandlingRules';
 import { LatexProgress } from './progress';
 
 // Cover the entire request, including body streaming, while allowing large

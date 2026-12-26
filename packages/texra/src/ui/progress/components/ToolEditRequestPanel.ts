@@ -9,7 +9,7 @@ import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 
 // Local imports - shared styles
-import { isLatexFile } from '@texra/shared/latexFileTypes';
+import { isLatexFile } from '@texra/common/files/fileHandlingRules';
 import { buildLineChangeStats } from '@ui/progress/formatters/htmlBuilders';
 import { REQUEST_ASK } from '@ui/copy/requestCards';
 import { OPEN_DIFF } from '@ui/copy/toolEditPreview';

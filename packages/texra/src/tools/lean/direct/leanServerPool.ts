@@ -42,6 +42,7 @@ import { runLakeCommand } from './lakeCommands';
 import { makeLeanServer, type LeanServer } from './leanServer';
 import { LeanLanguageServices, type LeanRun } from '../leanLanguageServices';
 import {
+  LAKE_INSTALL_HINT,
   LEAN_INSPECTIONS,
   LeanFailed,
   type LeanInspection,
@@ -222,7 +223,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       Effect.mapError(
         (error) =>
           new LeanFailed({
-            message: `${error.message}\n\nInstall elan so that \`lake\` is on PATH (https://leanprover-community.github.io/install/).`,
+            message: `${error.message}\n\n${LAKE_INSTALL_HINT}`,
             cause: error,
           }),
       ),

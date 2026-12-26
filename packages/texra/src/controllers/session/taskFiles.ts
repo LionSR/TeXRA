@@ -31,7 +31,7 @@ import { getFileListConfig } from '@texra/common/files/fileListingRules';
 import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import { workspaceFiles } from '@texra/common/files/workspaceFileListing';
 import type { HostFailed } from '@texra/hosts/uiHosts';
-import { LATEX_EXTENSIONS } from '@texra/shared/latexFileTypes';
+import { LATEX_EXTENSIONS } from '@texra/common/files/fileHandlingRules';
 
 /**
  * A glob that did not expand. The `glob` package rejects, and a named path

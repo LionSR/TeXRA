@@ -8,7 +8,7 @@ import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { showLoggedErrorMessage } from '@frontend/ui/errorHandlingUtils';
 import { vscodeEditorIntegration } from '@frontend/vscodeEditorIntegration';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
-import { LATEX_FILE_GLOB } from '@texra/shared/latexFileTypes';
+import { LATEX_FILE_GLOB } from '@texra/common/files/fileHandlingRules';
 import { askUnlessSilenced } from '@texra/controllers/session/windowNotices';
 import {
   LATEX_WORKSHOP_EXT_ID,

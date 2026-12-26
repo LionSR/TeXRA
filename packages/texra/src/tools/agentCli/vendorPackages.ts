@@ -29,6 +29,7 @@ import { logFailure } from '@texra-ai/worldline/plugins';
 import {
   CommandDirs,
   executeOutsideProject,
+  IS_WINDOWS,
   pathExists,
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
@@ -72,7 +73,7 @@ function packagedElectronResourcesPath(): string | undefined {
 // npm platform packages via the same 4-stage probe: packaged Electron
 // resources → local node_modules → global npm prefix → PATH. They differ only
 // in package names, where the binary sits inside a resolved package, and the
-// PATH command name. `resolveBinary(config)` captures the shared skeleton and
+// command name. `resolveBinary(config)` captures the shared skeleton and
 // defers those specifics to the config.
 // ---------------------------------------------------------------------------
 
@@ -83,14 +84,15 @@ interface ResolveBinaryConfig {
    */
   readonly platformPackages: readonly string[];
   /**
-   * Locate the binary inside a resolved platform-package directory, returning
-   * its path if present or `undefined`. Codex nests the binary under
-   * `vendor/<triple>/bin/` and may
+   * Locate `binaryFile` (the command's file on this platform) inside a
+   * resolved platform-package directory, returning its path if present or
+   * `undefined`. Codex nests the binary under `vendor/<triple>/bin/` and may
    * follow a nested package through {@link resolvePackageDir}; Claude places
    * it directly in the package dir.
    */
   binaryInPlatformPackage(
     platformPkgDir: string,
+    binaryFile: string,
   ): Effect.Effect<string | undefined, never, FileSystem.FileSystem>;
   /**
    * The package a global npm install puts under `npm prefix -g` (e.g.
@@ -99,9 +101,15 @@ interface ResolveBinaryConfig {
    * on Windows.
    */
   readonly globalPackage: string;
-  /** Command name for the PATH lookup (e.g. `claude`, `codex`). */
-  readonly pathCommand: string;
+  /** The CLI's command (`claude`, `codex`): what the PATH lookup searches
+   *  for, and inside a platform package its file, `<command>.exe` on
+   *  Windows. */
+  readonly command: string;
 }
+
+/** The CLI's file inside a platform package on this platform. */
+const binaryFile = ({ command }: ResolveBinaryConfig): string =>
+  IS_WINDOWS ? `${command}.exe` : command;
 
 /**
  * Resolve a native CLI binary via the shared 4-stage probe. Returns the
@@ -131,6 +139,7 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
               'node_modules',
               ...pkg.split('/'),
             ),
+            binaryFile(config),
           )
           .pipe(Effect.map(Result.fromNullishOr(() => undefined))),
     );
@@ -175,20 +184,21 @@ const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
 
   // Strategy 4: PATH lookup (native installer, Homebrew, manual install)
   // Fallback — may find an older version that doesn't match the SDK.
-  //
-  // The SDK spawns the binary directly, so only a real executable is usable.
-  // `npm install -g` writes three shims next to each other — `claude`,
-  // `claude.cmd` and `claude.ps1` — and none of them can be spawned on
-  // Windows: the first is a POSIX sh script for Git Bash, and the other two
-  // need a shell. Restricting PATHEXT to `.EXE` rejects all three, so the
-  // tool reports "not found" with its install guide instead of resolving to
-  // a path that fails at spawn time.
-  return (
-    whichOnExtendedPath(config.pathCommand, (yield* CommandDirs)(), {
-      pathExt: '.EXE',
-    }) ?? undefined
-  );
+  return yield* executableOnPath(config.command);
 });
+
+/**
+ * `command` on the search path with the app's directories, as a file an SDK
+ * can spawn directly, or `undefined`: an npm shim alone is no find, so the CLI
+ * reports "not found" with its install guide instead of resolving to a path
+ * that fails at spawn time.
+ */
+export const executableOnPath = (command: string) =>
+  Effect.map(
+    CommandDirs,
+    (dirs) =>
+      whichOnExtendedPath(command, dirs(), { executable: true }) ?? undefined,
+  );
 
 /**
  * The binaries a CLI plugin found, by lookup config, kept while the plugin's
@@ -288,7 +298,10 @@ const resolveBinaryFromBase = Effect.fn('vendorPackages.resolveBinaryFromBase')(
       Effect.fnUntraced(function* (pkg) {
         const platformPkgDir = yield* resolvePackageDir(baseDir, pkg);
         if (platformPkgDir === undefined) return Result.failVoid;
-        const binary = yield* config.binaryInPlatformPackage(platformPkgDir);
+        const binary = yield* config.binaryInPlatformPackage(
+          platformPkgDir,
+          binaryFile(config),
+        );
         return binary ? Result.succeed(binary) : Result.failVoid;
       }),
     );

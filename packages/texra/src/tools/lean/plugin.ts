@@ -12,7 +12,11 @@ import { directLeanLanguageServices } from './direct/leanServerPool';
 import { LeanLanguageServices } from './leanLanguageServices';
 import { isLeanServerActive, summarizeLeanServers } from './leanServerInfo';
 import { LeanLoogleTool } from './LoogleTool';
-import { LEAN4_EXTENSION_ID } from './leanTypes';
+import {
+  LAKE_INSTALL_HINT,
+  LEAN4_EXTENSION_ID,
+  LEAN_INSTALL_URL,
+} from './leanTypes';
 import { LEAN_MODULES } from './programs';
 import {
   LeanDiagnosticsTool,
@@ -56,7 +60,7 @@ export const lean4 = texraPlugin<LeanLanguageServices>({
     const lines = [
       available
         ? '`lake` found on PATH: each Lake project gets its own Lean language server.'
-        : 'No `lake` binary was detected. Install elan and make sure `lake` is on PATH to enable Lean tools.',
+        : `No \`lake\` binary was detected. ${LAKE_INSTALL_HINT}`,
       '',
       summarizeLeanServers(servers, yield* Clock.currentTimeMillis),
     ];
@@ -88,10 +92,7 @@ export const lean4 = texraPlugin<LeanLanguageServices>({
             '  2. Open a folder with a `lakefile.lean` or `lakefile.toml`',
         },
         { kind: 'extension', extensionId: LEAN4_EXTENSION_ID },
-        {
-          kind: 'url',
-          url: 'https://leanprover-community.github.io/install/',
-        },
+        { kind: 'url', url: LEAN_INSTALL_URL },
       ],
       configNotes:
         'Runs one `lake env lean --server` per Lake project while tasks use it.',

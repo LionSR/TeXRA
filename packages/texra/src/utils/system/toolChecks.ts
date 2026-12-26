@@ -150,8 +150,7 @@ export const probeTool = Effect.fn('toolChecks.probeTool')(function* <
     };
   }
   // cast: hasOwn just found the name among the catalog's keys.
-  const { versionArgs = ['--version'], alternates = [] } =
-    LATEX_TOOL_ENTRIES[name as LatexToolName];
+  const { versionArgs, alternates } = LATEX_TOOL_ENTRIES[name as LatexToolName];
   const primary = yield* probeCommand(name, versionArgs);
   // Alternates can establish availability. Reports show the path found
   // under the catalog name, including its Windows aliases.
@@ -212,7 +211,7 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
     return yield* new ToolMissing({
       tool,
       guide: installAdvice(
-        LATEX_TOOL_ENTRIES[tool].label ?? tool,
+        LATEX_TOOL_ENTRIES[tool].label,
         [tool],
         osPlatformOf(process.platform),
       ).guide,
@@ -228,42 +227,45 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
 });
 
 /**
- * Whether this platform's package manager, the one every install command is
- * written for (`installAdvice`), is installed: what `offeredInstallCommand`
- * offers a command on.
- *
- * A manager is installed when it is on the PATH extended by `appDirs` (the
- * app's `CommandDirs`): a lookup of about 0.1 ms, not a spawn, made on each
+ * Whether `manager` is installed: on the PATH extended by `appDirs` (the
+ * app's `CommandDirs`). A lookup of about 0.1 ms, not a spawn, made on each
  * ask, so a manager installed mid-session is seen. A present but broken
  * binary counts as installed, and the install command it picks then fails
  * visibly.
  */
+export function packageManagerInstalled(
+  manager: SystemPackageManager,
+  appDirs: readonly string[],
+): boolean {
+  return whichOnExtendedPath(manager, appDirs) !== null;
+}
+
+/**
+ * Whether this platform's package manager, the one every install command is
+ * written for (`installAdvice`), is installed: what `offeredInstallCommand`
+ * offers a command on.
+ */
 export function platformManagerInstalled(appDirs: readonly string[]): boolean {
-  return (
-    whichOnExtendedPath(
-      PLATFORM_PACKAGE_MANAGER[osPlatformOf(process.platform)],
-      appDirs,
-    ) !== null
+  return packageManagerInstalled(
+    PLATFORM_PACKAGE_MANAGER[osPlatformOf(process.platform)],
+    appDirs,
   );
 }
 
 /**
- * Detect the first available package manager on the system.
- * Returns 'brew', 'apt', 'scoop', or null if none found. Each answer is a
- * PATH lookup, made on each call, as {@link platformManagerInstalled}'s is.
+ * The first package manager installed, this platform's own first, so a
+ * cross-platform install (Linuxbrew on Linux) does not shadow the one the
+ * install advice names; null when there is none.
  */
 export function detectPackageManager(
   appDirs: readonly string[],
 ): SystemPackageManager | null {
-  // The platform's own manager first, so a cross-platform install
-  // (Linuxbrew on Linux) does not shadow the one the install advice names.
   const first = PLATFORM_PACKAGE_MANAGER[osPlatformOf(process.platform)];
   const managers = [
     first,
     ...Object.values(PLATFORM_PACKAGE_MANAGER).filter((name) => name !== first),
   ];
-
   return (
-    managers.find((name) => whichOnExtendedPath(name, appDirs) !== null) ?? null
+    managers.find((name) => packageManagerInstalled(name, appDirs)) ?? null
   );
 }
