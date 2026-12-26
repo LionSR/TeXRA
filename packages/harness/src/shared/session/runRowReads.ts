@@ -173,20 +173,13 @@ export const positionSinceActivation = ({
 export function loopOf(
   record: Pick<RunRows, 'activation' | 'position' | 'end'>,
 ): LoopStanding {
-  if (record.end !== null)
-    return { position: 'ready', outcome: record.end.outcome };
   const stepped = positionSinceActivation(record);
-  if (stepped === null)
-    return {
-      position: record.activation === null ? 'ready' : 'running',
-      outcome: null,
-    };
-  const { at, failed } = stepped.payload;
-  return {
-    position: at === 'waiting' ? 'waiting' : 'running',
-    outcome: null,
-    ...(failed && { failed }),
-  };
+  const latest = record.end ?? stepped ?? record.activation;
+  const standing = latest === null ? null : standingAfter(latest);
+  if (standing === null) return { position: 'ready', outcome: null };
+  const { position, outcome } = standing;
+  const failed = record.end === null ? stepped?.payload.failed : undefined;
+  return { position, outcome, ...(failed && { failed }) };
 }
 
 /**
