@@ -20,16 +20,10 @@ import {
   type Scope,
 } from 'effect';
 import { HttpClient } from 'effect/http';
-import {
-  type CredentialRoute,
-  type ModelConfig,
-  type PlanRoute,
-  selectModel,
-} from '@texra-ai/llm';
+import type { CredentialRoute, ModelConfig, PlanRoute } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { unknownModelSentence } from '@model/computeModelOptions';
 import { readModelSettings } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -168,16 +162,14 @@ export class ModelAccess extends Context.Service<
           );
         return {
           bind: (request) => inProject(bindRoute(request, settingsOf(config))),
-          switchRejection: (modelId, current) => {
-            if (current.modelId === modelId) return Effect.succeed(null);
-            const selected = selectModel(modelId);
-            if (!selected) return Effect.succeed(unknownModelSentence(modelId));
-            return inProject(
-              Effect.flatMap(settingsOf(config), (settings) =>
-                acceptSwitch(selected, current.backend, settings),
-              ),
-            );
-          },
+          switchRejection: (modelId, current) =>
+            current.modelId === modelId
+              ? Effect.succeed(null)
+              : inProject(
+                  Effect.flatMap(settingsOf(config), (settings) =>
+                    acceptSwitch(modelId, current.backend, settings),
+                  ),
+                ),
           planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
             plan,
             account,

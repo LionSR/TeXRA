@@ -3,11 +3,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { layer } from '@effect/vitest';
-import { Effect, Context } from 'effect';
+import { Effect, Context, Schema } from 'effect';
 import { expect } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
 import {
+  AgentConfigSchema,
   APPROVAL_POLICY_SETTING,
   generateRunId,
 } from '@texra-ai/worldline/schemas';
@@ -19,6 +20,9 @@ import {
 import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionRoots } from '@platform/workspaceRoots';
 import { Approvals } from '@shared/session/runHistory';
+import { configRow } from '@shared/session/runFacts';
+import { runStart } from '@test/support/sessionRows';
+import { publishTestRows } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
   isolatedTestSession,
@@ -76,6 +80,35 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
           expect(Context.get(after, Approvals).policy()).toBe('ask');
         }).pipe(Effect.provide(nodeFileServices)),
+    );
+
+    it.effect(
+      'refuses a switch of an idle conversation to a model its stored backend cannot carry',
+      () =>
+        Effect.gen(function* () {
+          const roots = (yield* FakeHost).roots;
+          const session = yield* TestSession.open({
+            ...roots,
+            storage: `${roots.storage}/idle-switch`,
+          });
+          const runId = generateRunId();
+          const config = Schema.decodeUnknownSync(AgentConfigSchema)({
+            label: 'chat',
+            model: 'anthropic/claude-sonnet-5-6',
+            instruction: 'Outline the proof.',
+          });
+          yield* publishTestRows(yield* sessionHandleOf(session), [
+            runStart(runId, { takesFollowUps: true }),
+            configRow(runId, config, {
+              modelId: config.model,
+              backend: 'anthropic',
+            }),
+          ]);
+          const refusal = yield* session
+            .request({ kind: 'run.model', runId, model: 'openai/gpt-6.2-sol' })
+            .pipe(Effect.flip);
+          expect(refusal.message).toContain('different conversation format');
+        }),
     );
 
     it.effect('refuses run work once the session has closed', () =>

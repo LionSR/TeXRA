@@ -13,10 +13,11 @@ import {
   type ModelConfig,
   PLAN_ROUTES,
   type ReasoningMode,
-  type SelectedModel,
+  selectModel,
 } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
+import { unknownModelSentence } from '@model/computeModelOptions';
 import { type ModelSettings } from '@model/modelSettings';
 import { isModelBackend, type ModelBackend } from '@shared/schemas';
 
@@ -83,18 +84,21 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
 });
 
 /**
- * Why `selected` cannot replace a run on `backend`, decided as the bind at
- * the run's next model boundary will decide it, as a sentence; null when it
- * can. A route that would serve the model from another backend, or a
+ * Why `modelId` cannot carry a conversation on `backend` (undefined for one
+ * that never bound), decided as the bind at the run's next model boundary
+ * will decide it, as a sentence; null when it can. A model this build does
+ * not register, a route that would serve it from another backend, or a
  * reasoning request the route cannot carry (`@none` on a model that always
- * thinks), is refused as it is asked, before that bind.
+ * thinks) is refused as it is asked, before that bind.
  */
 export const acceptSwitch = Effect.fn('acceptSwitch')(
   function* (
-    selected: SelectedModel,
-    backend: string,
+    modelId: string,
+    backend: string | undefined,
     settings: ModelSettings,
   ) {
+    const selected = selectModel(modelId);
+    if (!selected) return unknownModelSentence(modelId);
     const decision = yield* decideRoute(selected.config, settings, {
       backend,
       mode: selected.request.mode,
