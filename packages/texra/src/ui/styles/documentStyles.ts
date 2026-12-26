@@ -16,6 +16,7 @@ import {
   truncateStyles,
 } from '@ui/styles/commonViewStyles';
 import { placeholderStyles } from '@ui/wa/emptyState';
+import { statusMarkStyles } from '@ui/wa/statusIcons';
 import { lineChangeStatsStyles, noticeStyles } from '@ui/styles/surfaceStyles';
 import { statusIndicatorStyles } from '@ui/styles/statusIndicatorStyles';
 import {
@@ -38,6 +39,7 @@ shared.replaceSync(
     noticeStyles,
     // The status dot and the tone-* classes it reads.
     statusIndicatorStyles,
+    statusMarkStyles,
     visuallyHiddenStyles,
     lineChangeStatsStyles,
     placeholderStyles,

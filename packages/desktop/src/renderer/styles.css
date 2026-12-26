@@ -670,10 +670,6 @@ span.desktop-command-palette-meta {
   padding: var(--wa-space-2xs) var(--wa-space-xs);
 }
 
-.desktop-editor-tree-status.tone-danger {
-  color: var(--tone-color);
-}
-
 /* Each row renders one path segment. Preserve its reading direction and
    truncate only unusually long names. */
 .desktop-editor-tree-label {

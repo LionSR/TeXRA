@@ -15,6 +15,7 @@ import { renderNotice } from '@ui/wa/notice';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyState } from '@ui/wa/emptyState';
 import { renderLoadingState } from '@ui/wa/loadingState';
+import { renderToneLine } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
 import { componentScope } from './componentScope';
@@ -187,10 +188,8 @@ export function createFileTree(
         callbacks.onError(result.failure);
         render(
           folder
-            ? html`<wa-tree-item
-                class="desktop-editor-tree-status tone-danger"
-                disabled
-                >Could not load folder</wa-tree-item
+            ? html`<wa-tree-item class="desktop-editor-tree-status" disabled
+                >${renderToneLine('danger', 'Could not load folder')}</wa-tree-item
               >`
             : renderNotice({
                 tone: 'danger',
