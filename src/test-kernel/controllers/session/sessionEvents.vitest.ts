@@ -415,7 +415,6 @@ describe('session events and view', () => {
         // the reader is still busy with the first event.
         const { removeRun } = yield* makeSessionStore(
           '/workspace/framing',
-          false,
         ).pipe(Effect.provide(nodePlatformLayer));
         // A removal asked for an earlier lifetime of the run is refused as
         // such, never as a failed write.
@@ -555,7 +554,7 @@ describe('the session event table and its one publisher', () => {
         const opened = yield* Effect.gen(function* () {
           const database = yield* Database;
           return {
-            movedAside: database.reads.movedAside,
+            movedAside: database.movedAside,
             commit: yield* database.currentCommit,
           };
         }).pipe(Effect.provide(substrate(storage)));

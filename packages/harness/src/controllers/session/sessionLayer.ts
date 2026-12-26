@@ -26,7 +26,7 @@ import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
-  type Database,
+  Database,
   type DatabaseOpenFailed,
   type DatabaseReadFailed,
   SessionOptionsConflict,
@@ -99,13 +99,8 @@ export class SessionMap extends Context.Service<
   {
     readonly sessions: ScopedCache.ScopedCache<
       SessionKey,
-      {
-        /** The session's services, and the database they run on. */
-        readonly context: Context.Context<
-          SessionServices | SessionRequests | Database
-        >;
-        readonly persistent: boolean;
-      },
+      /** A session's services, and the database they run on. */
+      Context.Context<SessionServices | SessionRequests | Database>,
       DatabaseOpenFailed | DatabaseReadFailed
     >;
     /** One lane per root for {@link openSession} and {@link closeSession}: a
@@ -124,7 +119,7 @@ export class SessionMap extends Context.Service<
         (key) =>
           Effect.suspend(() => ScopedCache.entries(sessions)).pipe(
             Effect.map((entries) =>
-              Array.from(entries).flatMap(([other, { context }]) =>
+              Array.from(entries).flatMap(([other, context]) =>
                 other.storage === key.storage ? [] : [context],
               ),
             ),
@@ -153,11 +148,6 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
           Layer.merge(database),
           Layer.fresh,
         ),
-      ).pipe(
-        Effect.map((context) => ({
-          context,
-          persistent: key.open.persistent === true,
-        })),
       );
     },
   });
@@ -178,11 +168,11 @@ export const openSession = (open: SessionHandleInit) =>
     const held = yield* ScopedCache.get(sessions, key).pipe(
       Effect.onError(() => ScopedCache.invalidate(sessions, key)),
     );
-    if (held.persistent !== (open.persistent === true))
+    if (Context.get(held, Database).persistent !== (open.persistent === true))
       return yield* new SessionOptionsConflict({
         message: `The session of ${key.storage} is already open over the other store; close it before opening it differently.`,
       });
-    return held.context;
+    return held;
   }).pipe(inRootLane(open.roots.storage));
 
 /** History and shutdown include sessions still opening, up to the close
@@ -191,7 +181,7 @@ export const openSession = (open: SessionHandleInit) =>
 export const listSessions = Effect.gen(function* () {
   const { sessions } = yield* SessionMap;
   const built = yield* ScopedCache.entries(sessions);
-  const contexts = built.map(([, entry]) => entry.context);
+  const contexts = built.map(([, context]) => context);
   if (built.length === (yield* ScopedCache.size(sessions))) return contexts;
   const ready = new Set(built.map(([key]) => key.storage));
   const pending = yield* Effect.forEach(
@@ -212,7 +202,7 @@ export const listSessions = Effect.gen(function* () {
     { concurrency: 'unbounded' },
   );
   for (const entry of pending)
-    if (Option.isSome(entry)) contexts.push(entry.value.context);
+    if (Option.isSome(entry)) contexts.push(entry.value);
   return contexts;
 });
 
@@ -233,7 +223,7 @@ export const closeSession = (roots: WorkspaceRoots) =>
     const held = yield* ScopedCache.getSuccess(sessions, key);
     // A root with nothing open: nothing to finish.
     if (Option.isNone(held)) return;
-    const live = yield* stopSessionRuns(held.value.context);
+    const live = yield* stopSessionRuns(held.value);
     if (live.length > 0)
       yield* Effect.logWarning(
         `Session ${key.storage} closed with runs still live past its budget; they read as interrupted at the next open: ${live.join(', ')}`,

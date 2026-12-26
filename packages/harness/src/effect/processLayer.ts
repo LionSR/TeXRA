@@ -390,7 +390,7 @@ function sessionsLayer(
           close: (roots: WorkspaceRoots) => withMap(closeSession(roots)),
           closeAll,
           list: Effect.map(ScopedCache.values(map.sessions), (entries) =>
-            entries.map(({ context }) => handle(context)),
+            entries.map(handle),
           ),
           projectRuns: (query: ProjectRunQuery = {}) =>
             projectRuns(options.storageRoot, query).pipe(

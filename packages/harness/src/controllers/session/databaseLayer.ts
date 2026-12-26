@@ -514,7 +514,6 @@ export const databaseLayer = (
         Effect.repeat({ until: (done) => done }),
       );
       const reads: RunReads = {
-        movedAside,
         queryRows: (from, through) =>
           Stream.paginate(from, (after) =>
             snapshot(
@@ -751,6 +750,8 @@ export const databaseLayer = (
       ).pipe(mapDatabaseFailure(openFailed));
       return {
         reads,
+        persistent: mode !== 'ephemeral',
+        movedAside,
         ...Schema.decodeUnknownSync(
           Schema.Struct({
             historyId: Schema.NonEmptyString,
