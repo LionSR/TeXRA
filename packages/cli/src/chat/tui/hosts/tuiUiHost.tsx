@@ -26,6 +26,7 @@ import type {
 import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { useTypingAhead } from '@cli/tui/typingPause';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
+import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
 import { botReviewDetails } from '@ui/copy/delegationApproval';
 import type { BotReview } from '@texra/shared/session/botReview';
 import { FormFrame, formFrameChromeRows } from '../forms/_shared/FormFrame';
@@ -85,11 +86,12 @@ function BotDialog({
   readonly answer: (approved: boolean) => void;
   readonly rows: number;
 }) {
-  const { title, fields, text, label } = botReviewDetails(review);
+  const { title, action, fields, text, label } = botReviewDetails(review);
+  // `y` is the desktop's confirm button, worded as it is.
   const hints = [
-    { key: 'y', action: 'approve once' },
+    { key: 'y', action: action.toLowerCase() },
     { key: 'n', action: 'decline' },
-    { key: 'Esc', action: 'cancel' },
+    CANCEL_HINT,
   ];
   const width = borderedPanelContentWidth(useWindowSize().columns);
   const lines = [
