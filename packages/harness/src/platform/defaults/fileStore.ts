@@ -22,7 +22,7 @@ import {
 } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 import type { SqlClient } from 'effect/sql/SqlClient';
-import type { SqlError } from 'effect/sql/SqlError';
+import { isSqlError, LockTimeoutError, SqlError } from 'effect/sql/SqlError';
 
 import { withLogChannel } from '@logger/effectLog';
 import {
@@ -213,6 +213,24 @@ export const probeFile = Effect.fn('probeFile')(function* (
   );
 });
 
+/** Why a project's store did not open: another connection holds its lock,
+ *  which only a process that has the project open keeps. */
+export const STORE_HELD_MESSAGE =
+  'Another process already has this project open; close it there first.';
+
+/** A project's store refused as busy, said as who holds it. SQLite's own
+ *  words (`database is locked`) add nothing a person can act on. */
+const heldElsewhere = (error: SqlError): SqlError =>
+  isBusy(error)
+    ? new SqlError({
+        reason: new LockTimeoutError({
+          message: STORE_HELD_MESSAGE,
+          operation: 'open',
+          cause: undefined,
+        }),
+      })
+    : error;
+
 /** How long an open waits out another process's read of the same store: one
  *  that lists a project's runs holds its store for that read. */
 const READER_WAIT = Schedule.spaced('50 millis').pipe(
@@ -345,7 +363,16 @@ export const fileStore = (
       });
       return {
         open: (location, prepare) =>
-          open(location, prepare).pipe(Effect.provideContext(services)),
+          open(location, prepare).pipe(
+            Effect.mapError((error) =>
+              location !== 'memory' &&
+              location.kind === 'project' &&
+              isSqlError(error)
+                ? heldElsewhere(error)
+                : error,
+            ),
+            Effect.provideContext(services),
+          ),
       };
     }),
   ).pipe(Layer.provide(Reactivity.layer));

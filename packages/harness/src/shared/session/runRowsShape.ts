@@ -21,6 +21,14 @@ export const endsAfterCycle = (
   run: Pick<RowOf<'run.start'>, 'identity' | 'takesFollowUps' | 'parent'>,
 ): boolean => run.parent !== null || !takesMessages(run);
 
+/** Whether the run works in the background for its launcher: a child no
+ *  call of the launcher awaits. Its end reports to the launcher's input and
+ *  it takes a permit of the child-run budget; an awaiting call reads its
+ *  child's end itself, and the child rides the call's permit. */
+export const isBackgroundChild = (
+  parent: RowOf<'run.start'>['parent'],
+): boolean => parent !== null && parent.call?.awaited !== true;
+
 type InputStatus = Pick<RunRows, 'start' | 'pausedAt' | 'inputClosed'>;
 
 /** Pending input and the latest lifecycle rows that govern when it wakes the run. */

@@ -13,7 +13,7 @@
  * A row or draft that breaks the store's own protocol is a defect, never one
  * of these.
  */
-import { Context, type Effect, type RcMap, Schema, type Stream } from 'effect';
+import { Context, type Effect, Schema, type Stream } from 'effect';
 import { RunIdSchema, PositiveIntSchema } from '@shared/schemas';
 import type {
   RunId,
@@ -210,8 +210,6 @@ export interface ConversationPage {
 /** Reads shared by the database and the session log. Transactions, replay
  *  and reading uncommitted records belong to the database alone. */
 export interface RunReads {
-  /** Where this open moved a damaged store; null when it moved none. */
-  readonly movedAside: string | null;
   /** The tool on a child's launching card and the response that issued
    *  it. A script call belongs to the response that issued the script. */
   readonly launchingCall: (start: RowOf<'run.start'>) => Read<{
@@ -354,6 +352,10 @@ export class Database extends Context.Service<
     ) => Effect.Effect<A, E | DatabaseWriteFailed>;
     /** SQLite's committed high-water mark. */
     readonly currentCommit: Read<CommitOrdinal>;
+    /** Whether the store outlives its session: false for one in memory. */
+    readonly persistent: boolean;
+    /** Where this open moved a damaged store; null when it moved none. */
+    readonly movedAside: string | null;
     /** Stable across reopens and repairs of this database. */
     readonly historyId: string;
     /** Identifies the history visible when this database was opened. */
@@ -434,10 +436,3 @@ export class GlobalDatabase extends Context.Service<
     readonly values: CurrentValues;
   }
 >()('@texra-ai/worldline/session/GlobalDatabase') {}
-
-/** Persistent project connections, each retained until its last borrower's
- *  scope closes (never an ephemeral in-memory one). */
-export class ProjectDatabases extends Context.Service<
-  ProjectDatabases,
-  RcMap.RcMap<string, Database['Service'], DatabaseOpenFailed>
->()('@texra-ai/worldline/session/ProjectDatabases') {}

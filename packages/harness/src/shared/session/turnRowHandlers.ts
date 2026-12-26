@@ -28,8 +28,10 @@ import { resultFacts, turnText, withInput } from './runFacts';
 import {
   callResultOf,
   pendingCallOf,
+  pendingOf,
   deliveryEndsTurn,
   outOfOrder,
+  requestInFlight,
   type PendingCall,
   type PendingResponse,
 } from './inFlight';
@@ -177,7 +179,7 @@ const MESSAGE_HANDLERS: {
     );
   },
   'handed-down': (state, p) =>
-    state.accepted !== null || state.pendingResponse !== null
+    requestInFlight(state)
       ? outOfOrder(`handed-down ${p.responseId} over an open call`)
       : Result.succeed({
           ...state,
@@ -287,11 +289,8 @@ export const TURN_ROW_HANDLERS: {
     requires: 'opened',
     apply: (state, row) => {
       const p = row.payload;
-      const pending = state.pendingResponse;
-      const call =
-        pending?.responseId === p.responseId
-          ? pendingCallOf(pending, p.callId)
-          : undefined;
+      const pending = pendingOf(state, p.responseId);
+      const call = pendingCallOf(pending, p.callId);
       if (pending === null || call === undefined)
         return Result.fail({
           detail: `${p.callId} is no pending call of ${p.responseId}`,
