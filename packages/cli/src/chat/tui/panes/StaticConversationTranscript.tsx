@@ -137,7 +137,7 @@ export function StaticConversationTranscript({
   transcript,
   width,
 }: {
-  readonly maxRows?: number;
+  readonly maxRows: number | undefined;
   readonly processFacts: ChatProcessFacts;
   readonly scrollbackRunId: RunId | undefined;
   readonly transcript: ConversationRows;

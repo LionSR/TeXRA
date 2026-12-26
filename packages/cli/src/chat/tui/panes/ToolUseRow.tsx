@@ -24,7 +24,7 @@ function PatchPreview({
   width,
 }: {
   readonly groups: Extract<ToolDisplayLine, { kind: 'patch' }>['groups'];
-  readonly maxRows?: number;
+  readonly maxRows: number | undefined;
   readonly width: number;
 }): React.JSX.Element {
   // The diff sits under two nested `paddingLeft={2}` boxes; derive its width
@@ -49,7 +49,7 @@ function PatchPreview({
             <DiffView
               lines={group.lines}
               maxDisplayLines={
-                maxRows === undefined ? undefined : Math.max(1, maxRows - 1)
+                maxRows === undefined ? 0 : Math.max(1, maxRows - 1)
               }
               width={diffWidth}
             />
@@ -118,7 +118,7 @@ export const ToolUseRow = memo(function ToolUseRow({
   toolRow,
   width,
 }: {
-  readonly maxRows?: number;
+  readonly maxRows: number | undefined;
   readonly toolRow: ToolRow;
   readonly width: number;
 }): React.JSX.Element {

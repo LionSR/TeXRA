@@ -91,7 +91,7 @@ export function LiveTranscriptEntry({
 }: {
   readonly entry: TranscriptRow;
   readonly layout: Result.Result<TranscriptEntryLayout, unknown>;
-  readonly maxRows?: number;
+  readonly maxRows: number | undefined;
 }): React.JSX.Element {
   const layout = Result.getOrThrow(measured);
   return (

@@ -12,7 +12,7 @@ import { CliUsageError } from '@cli/runtime/platform/cliContext';
 export function resolveFileBackedInstruction(
   init: {
     readonly instruction: string;
-    readonly instructionFile?: string;
+    readonly instructionFile: string | undefined;
   },
   cwd: string,
 ): Effect.Effect<
