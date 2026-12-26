@@ -28,6 +28,24 @@ import { listSessions } from './sessionLayer';
 
 const CHANNEL = 'sessionView';
 
+/** The readers of the sessions open now, by storage root. */
+const openViews = Effect.map(
+  listSessions,
+  (sessions) =>
+    new Map(
+      sessions.map((session) => [
+        Context.get(session, SessionRoots).storage,
+        Context.get(session, SessionViewAccess).reader,
+      ]),
+    ),
+);
+
+/** An open session's runs, as its view lists them. */
+const viewOf = (reader: SessionViewAccess['Service']['reader']) => ({
+  historyId: reader.historyId,
+  listing: reader.current().listing,
+});
+
 /** Read without creating stores. An open session holds its project's store,
  *  so its runs are read from its view; any other store is opened for the
  *  read alone. A damaged or inaccessible project is reported separately so
@@ -36,12 +54,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
   storageRoot: string,
   query: ProjectRunQuery,
 ) {
-  const held = new Map(
-    (yield* listSessions).map((session) => [
-      Context.get(session, SessionRoots).storage,
-      Context.get(session, SessionViewAccess).reader,
-    ]),
-  );
+  const held = yield* openViews;
   const { prefix = '', limit = Number.MAX_SAFE_INTEGER } =
     Schema.decodeUnknownSync(ProjectRunQuerySchema)(query);
   let remaining = limit;
@@ -52,10 +65,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
     const active = held.get(storage);
     if (!active && limit === 0) continue;
     const view = active
-      ? {
-          historyId: active.historyId,
-          listing: active.current().listing,
-        }
+      ? viewOf(active)
       : yield* Effect.gen(function* () {
           const database = Context.get(
             yield* Layer.build(databaseLayer('existing', storage)),
@@ -76,6 +86,18 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
           Effect.catchIf(
             (error) => meansAbsent(error.cause),
             () => Effect.void,
+          ),
+          // A session opened it since the sessions were read: read its view.
+          Effect.catchIf(
+            (error) =>
+              error._tag === 'DatabaseOpenFailed' && error.held === true,
+            (error) =>
+              Effect.flatMap(openViews, (now) => {
+                const opened = now.get(storage);
+                return opened
+                  ? Effect.succeed(viewOf(opened))
+                  : Effect.fail(error);
+              }),
           ),
           Effect.catchCause((cause) =>
             Effect.logWarning(
