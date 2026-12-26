@@ -127,8 +127,7 @@ export type {
   RunRecords,
   RunReference,
 } from '@shared/session/storeReads';
-// Why a held run would refuse to switch its running loop to a model
-// (`HeldRun.modelSwitchDisabledReason`).
+// Why no route can carry a model call.
 export { RouteUnavailable } from '@common/errors/agentErrors';
 
 // The tables `executions` `query` reads (a script's SQL over its session's

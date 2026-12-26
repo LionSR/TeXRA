@@ -2,9 +2,6 @@
 // Third-party imports
 import type { Effect } from 'effect';
 
-// Local imports
-import type { RouteUnavailable } from '@common/errors/agentErrors';
-
 /**
  * What a host can ask of a running tool-use loop: the members something
  * reads, and nothing else. The loop attaches them to its run while it can
@@ -14,9 +11,6 @@ import type { RouteUnavailable } from '@common/errors/agentErrors';
  * run that ends first commits the switch with its end.
  */
 export interface RunControls {
-  modelSwitchDisabledReason(
-    model: string,
-  ): Effect.Effect<string | undefined, RouteUnavailable>;
   /** Switch to `model` at the next model call, or at once while the loop
    *  waits for input; the latest switch asked wins. */
   switchModel(model: string): Effect.Effect<void>;

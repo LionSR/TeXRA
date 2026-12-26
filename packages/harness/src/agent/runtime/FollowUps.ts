@@ -46,7 +46,6 @@ import {
 } from '@shared/session/runHistory';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { followUpText } from './messageText';
-import { ModelAccess } from './modelAccess/ModelAccess';
 import type { RunControls } from './runs';
 import { skippedMediaPart, storedMediaParts } from './run/mediaInput';
 import type { InputPart } from '@texra-ai/llm';
@@ -213,13 +212,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   // A request can reach the reader as soon as the activation is returned,
   // even when a child is still waiting for its turn to run.
   const reader = yield* followUpReader(runId, log);
-  const access = yield* ModelAccess;
   const controls: RunControls = {
-    modelSwitchDisabledReason: (model) =>
-      Effect.map(
-        access.switchRejection(model, ScopedRef.getUnsafe(run.model)),
-        (refused) => refused ?? undefined,
-      ),
     switchModel: reader.switchModel,
     compact: reader.compact,
     retry: reader.retry,

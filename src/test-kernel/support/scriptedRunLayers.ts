@@ -195,8 +195,6 @@ export const scriptedInvokerLayer = ModelInvoker.layer().pipe(
           return {
             bind: () =>
               Effect.map(ScopedRef.get(run.model), (bound) => ({ ...bound })),
-            switchRejection: () =>
-              Effect.die(new Error('A scripted run switches no model.')),
             planResetAt: () => Effect.undefined,
           };
         }),

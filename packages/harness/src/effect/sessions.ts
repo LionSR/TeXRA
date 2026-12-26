@@ -313,6 +313,13 @@ export interface LocalSession extends Session<Run> {
   readonly continueWaiting: Effect.Effect<void, never, Scope.Scope>;
   /** The run `runId` if this process is running it. */
   readonly held: (runId: RunId) => HeldRun | undefined;
+  /** Why `runId` would refuse to switch to `model`: the sentence a
+   *  `run.model` request would fail with now, decided the same way whether
+   *  its loop runs here or nobody runs it. Undefined when it would take it. */
+  readonly modelSwitchRejection: (
+    runId: RunId,
+    model: string,
+  ) => Effect.Effect<string | undefined>;
   /** The ids of all runs opening or running in this process, in registration
    *  order. The snapshot changes only on a launch or exit. */
   readonly heldIds: () => readonly RunId[];

@@ -9,7 +9,6 @@ import { Context, Effect, Result, Schema, Struct } from 'effect';
 
 import { Interactions } from '@agent/runtime/HostInteractions';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import type { RouteUnavailable } from '@common/errors/agentErrors';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { continuationOf } from '@agent/storage/continuation';
 import { listRuns } from '@agent/storage/runListing';
@@ -40,11 +39,6 @@ import type { LocalSession } from './sessions.js';
 export interface HeldRun {
   /** Resolves once every owner of it here has left. */
   readonly drained: Effect.Effect<void>;
-  /** Why its running loop would refuse to switch to `model`; undefined
-   *  when it would not, or when no loop of it runs here. */
-  readonly modelSwitchDisabledReason: (
-    model: string,
-  ) => Effect.Effect<string | undefined, RouteUnavailable>;
 }
 
 /** One deletion removes a whole tree. Try its children separately only
@@ -202,15 +196,7 @@ export function sessionReads(
     held: (runId) => {
       const run = runs.get(runId);
       if (!run) return undefined;
-      return {
-        drained: Effect.asVoid(run.drained),
-        modelSwitchDisabledReason: (model) =>
-          Effect.flatMap(
-            run.controls,
-            (controls) =>
-              controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
-          ),
-      };
+      return { drained: Effect.asVoid(run.drained) };
     },
     emit: interactions.emit,
     drained: log.drained,

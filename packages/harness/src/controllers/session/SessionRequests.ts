@@ -494,15 +494,24 @@ const request = Effect.fn('SessionRequests.request')(function* (
   }
 });
 
-/** Bind the host's command handler after the session has its run registry.
- *  The runs themselves have no use for a host command handler. */
+/** Bind the host's command handler after the session has its run registry,
+ *  with the check a host makes before it offers a model switch. The runs
+ *  themselves have no use for a host command handler. */
 export class SessionRequests extends Context.Service<
   SessionRequests,
-  (command: RuntimeCommand) => Effect.Effect<Outcome, RequestError>
+  {
+    readonly request: (
+      command: RuntimeCommand,
+    ) => Effect.Effect<Outcome, RequestError>;
+    readonly switchRejection: (
+      runId: RunId,
+      model: string,
+    ) => Effect.Effect<string | undefined>;
+  }
 >()('@texra-ai/worldline/session/SessionRequests') {
   static readonly make = Effect.fnUntraced(function* (
     session: Context.Context<SessionServices>,
-  ) {
+  ): Effect.fn.Return<SessionRequests['Service'], never, RunServices> {
     const process = Context.pick(
       AppState,
       GlobalValues,
@@ -514,8 +523,16 @@ export class SessionRequests extends Context.Service<
       SubscriptionAccounts,
     )(yield* Effect.context<RunServices>());
     const services = Context.merge(session, process);
-    return (command: RuntimeCommand) =>
-      Effect.provideContext(request(command), services);
+    return {
+      request: (command) => Effect.provideContext(request(command), services),
+      // The sentence a `run.model` request would fail with.
+      switchRejection: (runId, model) =>
+        decideSwitch(runId, model).pipe(
+          Effect.as(undefined),
+          Effect.catch(({ reason }) => Effect.succeed(reason)),
+          Effect.provideContext(services),
+        ),
+    };
   });
 }
 

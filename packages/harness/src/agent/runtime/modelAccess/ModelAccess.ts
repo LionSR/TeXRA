@@ -32,7 +32,6 @@ import type { ModelBackend } from '@shared/schemas';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { bindRoute } from './binding';
-import { acceptSwitch } from './routeDecision';
 import { PlanQuotas } from '@model/planQuotas';
 import type { Binding } from '@texra-ai/llm/node';
 import type { CallFailure } from '@common/errors/agentErrors';
@@ -107,12 +106,6 @@ export class ModelAccess extends Context.Service<
     readonly bind: (
       request: BindRequest,
     ) => Effect.Effect<BoundModel, CallFailure, Scope.Scope>;
-    /** Why `modelId` cannot replace `current`'s model, as a sentence; null
-     *  when it can. */
-    readonly switchRejection: (
-      modelId: string,
-      current: BoundModel,
-    ) => Effect.Effect<string | null, RouteUnavailable>;
     /** When `plan`, which a reply to `account` says ran out without saying
      *  until when, resets, in epoch milliseconds: asked of the plan's quota
      *  anew, the last of its used-up windows. Undefined when nothing states
@@ -162,14 +155,6 @@ export class ModelAccess extends Context.Service<
           );
         return {
           bind: (request) => inProject(bindRoute(request, settingsOf(config))),
-          switchRejection: (modelId, current) =>
-            current.modelId === modelId
-              ? Effect.succeed(null)
-              : inProject(
-                  Effect.flatMap(settingsOf(config), (settings) =>
-                    acceptSwitch(modelId, current.backend, settings),
-                  ),
-                ),
           planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
             plan,
             account,
