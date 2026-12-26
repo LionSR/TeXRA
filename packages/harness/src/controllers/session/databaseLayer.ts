@@ -260,10 +260,6 @@ type ProjectStore =
   | readonly ['persistent' | 'existing', storage: string]
   | readonly ['ephemeral'];
 
-/** Why a project store did not open: another process holds it. */
-export const STORE_HELD_MESSAGE =
-  'Another process already has this project open; close it there first.';
-
 export const databaseLayer = (
   ...[mode, storage]: ProjectStore
 ): Layer.Layer<
@@ -276,15 +272,14 @@ export const databaseLayer = (
     Effect.gen(function* () {
       const name = storeFileName(yield* AppNamespace, 'project');
       const path = mode === 'ephemeral' ? ':memory:' : join(storage, name);
-      // A lock another process holds is its use of the store, not a fault.
+      // A lock another holder keeps is its use of the store, not a fault:
+      // the driver's failure says whose.
       const openFailed = (cause: unknown): DatabaseOpenFailed =>
-        isBusy(cause)
-          ? new DatabaseOpenFailed({
-              path,
-              cause: new Error(STORE_HELD_MESSAGE),
-              held: true,
-            })
-          : new DatabaseOpenFailed({ path, cause });
+        new DatabaseOpenFailed({
+          path,
+          cause,
+          ...(isBusy(cause) && { held: true }),
+        });
       const opened = yield* (yield* StoreDriver)
         .open(
           mode === 'ephemeral'

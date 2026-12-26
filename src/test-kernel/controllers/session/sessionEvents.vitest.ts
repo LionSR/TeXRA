@@ -59,10 +59,8 @@ import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { sessionGraphLayer } from '@controllers/session/sessionLayer';
 import { deletionCollector } from '@controllers/session/deletionCleanup';
 import { makeSessionStore } from '@controllers/session/sessionStore';
-import {
-  databaseLayer,
-  STORE_HELD_MESSAGE,
-} from '@controllers/session/databaseLayer';
+import { databaseLayer } from '@controllers/session/databaseLayer';
+import { STORE_HELD_MESSAGE } from '@platform/defaults/fileStore';
 import {
   runStateAppend,
   SessionViewAccess,

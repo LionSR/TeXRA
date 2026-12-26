@@ -892,10 +892,11 @@ There is no daemon and no claim. A project store is held by the one process
 that opened it, for its connection's life: the open of a file takes
 `locking_mode = EXCLUSIVE` and the first write lock, and a second opener is
 refused at once with `STORE_HELD_MESSAGE`, never waited for
-(`controllers/session/databaseLayer.ts#STORE_HELD_MESSAGE`,
+(`platform/defaults/fileStore.ts#STORE_HELD_MESSAGE`,
 `platform/defaults/fileStore.ts#'PRAGMA locking_mode = EXCLUSIVE'`). A Durable
 Object is the lock itself: the platform runs one instance of it, and it holds
-one project. The
+one project; a second open of its store in the object is refused in the
+object's own words. The
 holder is the store's one writer and one reader; a cold listing of a held
 project fails the same way (`controllers/session/projectRuns.ts`). The
 global store is shared across processes and holds values alone, served by

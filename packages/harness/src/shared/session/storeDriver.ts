@@ -84,7 +84,8 @@ export class StoreDriver extends Context.Service<
      * Open the store at `location`, or a new one in memory that ends with the
      * scope, and bring it to its schema with `prepare`. A store another
      * process holds fails as {@link isBusy}, and so does a project's store
-     * already open in this one. A driver may keep both kinds in one database:
+     * already open in this one; the failure's message is what a person is
+     * told, so it says who holds the store. A driver may keep both kinds in one database:
      * the only table their schemas share is `current_value`, with different
      * keys in each.
      */
