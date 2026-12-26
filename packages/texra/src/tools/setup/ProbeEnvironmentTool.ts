@@ -33,8 +33,9 @@ import {
   IMAGE_LATEX_TOOLS,
   IMAGE_TOOL_LABEL,
   LATEX_WORKSHOP_EXT_ID,
-  missingLatexTools,
   PROBED_LATEX_TOOLS,
+  SETUP_NEEDS,
+  unmetNeeds,
 } from '@texra/shared/constants/latexToolchain';
 import {
   detectPackageManager,
@@ -80,17 +81,12 @@ type ProbeInput = typeof ProbeEnvironmentInputSchema.Type;
 
 const OPTIONAL_TOOLS = ['git', 'node', 'python3'] as const;
 
-/** The names the report gives missing requirements: the image tools as the
- *  one entry {@link IMAGE_TOOL_LABEL}, since either one satisfies it. */
-const reportedNames = (missing: readonly string[][]): string[] =>
-  missing.map((tools) => tools.join('/'));
+/** How the report names a need: the image tools as the one entry
+ *  {@link IMAGE_TOOL_LABEL}, since either one meets it. */
+const needName = (need: readonly string[]): string => need.join('/');
 
-/** Every probed tool, as the report names it when all are missing. */
-const PROBED_TOOL_NAMES = reportedNames(
-  missingLatexTools(
-    PROBED_LATEX_TOOLS.map((name) => ({ name, installed: false })),
-  ),
-).join(', ');
+/** Every need the report checks, as it names them. */
+const PROBED_TOOL_NAMES = SETUP_NEEDS.map(needName).join(', ');
 
 /**
  * The fallback for a probe whose failure is not its negative answer: log the
@@ -229,7 +225,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
       { concurrency: 'unbounded' },
     );
 
-  const missingCore = reportedNames(missingLatexTools(coreTools));
+  const missingCore = unmetNeeds(SETUP_NEEDS, coreTools).map(needName);
   const latexWorkshopInstalled = editor?.installed(LATEX_WORKSHOP_EXT_ID);
 
   const summary = {

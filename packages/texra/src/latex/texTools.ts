@@ -14,6 +14,7 @@ import {
   type FileLocation,
 } from '@texra-ai/worldline/schemas';
 import { runTool, type ToolMissing } from '@texra/utils/system/toolChecks';
+import type { LatexCompiler } from '@texra/shared/constants/latexToolchain';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
   INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING,
@@ -240,7 +241,7 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     // Interrupting the compile stops the engine and the passes latexmk
     // handed to its pdflatex/bibtex/biber children: the fiber's interruption
     // is what aborts the spawn, so nothing threads a signal through.
-    const runEngine = (tool: 'latexmk' | 'pdflatex', args: string[]) =>
+    const runEngine = (tool: LatexCompiler, args: string[]) =>
       runTool(tool, args, { cwd: workspaceRoot, env });
     const pdflatex = runEngine('pdflatex', pdflatexArgs);
 

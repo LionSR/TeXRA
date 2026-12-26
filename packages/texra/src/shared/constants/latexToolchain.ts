@@ -140,11 +140,9 @@ interface HealthRole {
 
 /**
  * What the setup assistant (`probe_environment`) and the
- * settings view's LaTeX tab make of one dependency. A `required` tool is
- * reported missing under its own name; the `image` tools are interchangeable,
- * so either one alone satisfies the image capability and both absent report a
- * single `gm/magick` entry. Neither surface probes a tool without
- * a role.
+ * settings view's LaTeX tab make of one dependency. A `required` tool is a
+ * need of its own; the `image` tools are interchangeable, so they are one
+ * need ({@link SETUP_NEEDS}). Neither surface probes a tool without a role.
  */
 type ProbeRole = 'required' | 'image';
 
@@ -173,9 +171,9 @@ interface LatexToolEntry {
   readonly probe?: ProbeRole;
   /**
    * True when `compileLatex2Pdf` can actually drive this compiler: it runs
-   * `latexmk` and falls back to `pdflatex`. Nothing here can invoke `xelatex`
-   * or `lualatex` and no setting selects a compiler, so they must not count
-   * as "a compiler is available".
+   * `latexmk` and falls back to `pdflatex`, typed by {@link LatexCompiler}.
+   * Nothing here can invoke `xelatex` or `lualatex` and no setting selects a
+   * compiler, so they must not count as "a compiler is available".
    */
   readonly drivesCompile?: true;
 }
@@ -388,24 +386,33 @@ export const IMAGE_LATEX_TOOLS = toolsThat(
  */
 export const IMAGE_TOOL_LABEL = IMAGE_LATEX_TOOLS.join('/');
 
-const IMAGE_TOOL_NAMES: ReadonlySet<string> = new Set(IMAGE_LATEX_TOOLS);
+/**
+ * What the setup assistant checks, each need met by any one of its tools:
+ * every `required` tool alone, then the image tools together.
+ */
+export const SETUP_NEEDS: readonly (readonly (typeof PROBED_LATEX_TOOLS)[number][])[] =
+  Object.freeze([
+    ...toolsThat((tool) => 'probe' in tool && tool.probe === 'required').map(
+      (name) => Object.freeze([name]),
+    ),
+    IMAGE_LATEX_TOOLS,
+  ]);
 
 /**
- * The missing requirements among `probed`, each as the tools that would
- * satisfy it: a required tool alone, and the image tools together, since
- * either one does, so they are missing only when none of them is installed.
+ * The needs among `needs` that no tool `probed` found installed meets, in
+ * their order, each as the tools any one of which would meet it. Every
+ * surface that says what is missing reads this rule: the settings view's
+ * dependencies, the toolchain health report's compiler, the dependency
+ * banner and the setup assistant's report.
  */
-export function missingLatexTools<T extends string>(
-  probed: readonly { readonly name: T; readonly installed: boolean }[],
-): T[][] {
-  const missing = probed
-    .filter(({ name, installed }) => !installed && !IMAGE_TOOL_NAMES.has(name))
-    .map(({ name }) => [name]);
-  const images = probed.filter(({ name }) => IMAGE_TOOL_NAMES.has(name));
-  if (images.length > 0 && !images.some(({ installed }) => installed)) {
-    missing.push(images.map(({ name }) => name));
-  }
-  return missing;
+export function unmetNeeds<T extends string>(
+  needs: readonly (readonly T[])[],
+  probed: readonly { readonly name: string; readonly installed: boolean }[],
+): (readonly T[])[] {
+  const installed = new Set(
+    probed.flatMap(({ name, installed }) => (installed ? [name] : [])),
+  );
+  return needs.filter((need) => !need.some((tool) => installed.has(tool)));
 }
 
 /** What one dependency means to the toolchain health report. */
@@ -424,13 +431,16 @@ export const HEALTH_LATEX_TOOLS: readonly HealthLatexTool[] = Object.freeze(
 );
 
 /**
- * The LaTeX-to-PDF compilers TeXRA can actually drive. Single source for that
- * answer (the health report, the compile option enum, and the settings view's
- * TeX-distribution row), so none of them can disagree with the advice text.
+ * The LaTeX-to-PDF compilers TeXRA can actually drive: the engines
+ * `compileLatex2Pdf` runs, and the compiler need the health report and the
+ * settings view's TeX-distribution row check ({@link LATEX_DEPENDENCIES}).
  */
 export const SUPPORTED_LATEX_COMPILERS = toolsThat(
   (tool) => 'drivesCompile' in tool,
 );
+
+/** An engine `compileLatex2Pdf` runs. */
+export type LatexCompiler = (typeof SUPPORTED_LATEX_COMPILERS)[number];
 
 // ============================================================
 // Install advice
