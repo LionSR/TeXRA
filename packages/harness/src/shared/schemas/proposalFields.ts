@@ -61,9 +61,9 @@ export function proposalOptionFlags(data: {
  *  behind every proposal file list (tool-row model, ProposalRequestPanel,
  *  CLI AgentProposal modal, approval summaries). */
 export interface ProposalFileFields {
-  readonly inputFiles?: readonly string[];
-  readonly contextFiles?: readonly string[];
-  readonly mediaFiles?: readonly string[];
+  readonly inputFiles: readonly string[];
+  readonly contextFiles: readonly string[];
+  readonly mediaFiles: readonly string[];
 }
 
 /** One labeled list of a proposal's files. */
@@ -78,8 +78,8 @@ export function getProposalFileGroups(
   data: ProposalFileFields,
 ): ProposalFileGroup[] {
   return [
-    { label: 'Input', files: data.inputFiles ?? [] },
-    { label: 'Context', files: data.contextFiles ?? [] },
-    { label: 'Media', files: data.mediaFiles ?? [] },
+    { label: 'Input', files: data.inputFiles },
+    { label: 'Context', files: data.contextFiles },
+    { label: 'Media', files: data.mediaFiles },
   ].filter((g) => g.files.length > 0);
 }

@@ -180,7 +180,7 @@ export interface SettingsNumberRowOptions {
   readonly label: string;
   readonly description: string;
   /** As a switch row's. */
-  readonly unavailable?: string | undefined;
+  readonly unavailable: string | undefined;
   readonly value: number;
   readonly min?: number;
   readonly max?: number;

@@ -253,9 +253,9 @@ function buildDelegationSections(
   if (instruction) sections.push(textSection('Instruction:', instruction));
 
   const groups = getProposalFileGroups({
-    inputFiles: asStringArray(input.inputFiles),
-    contextFiles: asStringArray(input.contextFiles),
-    mediaFiles: asStringArray(input.mediaFiles),
+    inputFiles: asStringArray(input.inputFiles) ?? [],
+    contextFiles: asStringArray(input.contextFiles) ?? [],
+    mediaFiles: asStringArray(input.mediaFiles) ?? [],
   });
   if (groups.length)
     sections.push({ kind: 'fileGroups', label: 'Files:', groups });

@@ -26,7 +26,7 @@ interface ToolPluginSetup {
     | Exclude<ToolInstallAction, { kind: 'install' }>
     | { readonly kind: 'install'; readonly commands: InstallCommands }
   )[];
-  readonly configNotes?: string;
+  readonly configNotes: string;
 }
 
 /** How the settings view's Plugins page and the CLI's `/plugins` show a

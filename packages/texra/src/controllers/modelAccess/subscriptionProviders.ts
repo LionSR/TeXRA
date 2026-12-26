@@ -140,8 +140,8 @@ interface SubscriptionSignInOptions {
   readonly present: SubscriptionSignInPresenter;
   /** Where the sign-in turns on the provider's subscription preference. */
   readonly config: ConfigProvider;
-  /** A stored account (its key) to sign in to again; absent: add one. */
-  readonly account?: string | undefined;
+  /** A stored account (its key) to sign in to again; undefined: add one. */
+  readonly account: string | undefined;
 }
 
 /** What a sign-out reports: the account signed out and the one that took

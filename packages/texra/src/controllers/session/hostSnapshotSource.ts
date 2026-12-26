@@ -163,8 +163,9 @@ interface HostSnapshotSourceOptions {
   setupNotices: boolean;
   /** The host's verbs over the window's other projects, where it has them:
    *  the welcome page then offers the folders other agents' history names. */
-  projects?: ProjectOpener;
-  project?: HostSnapshot['project'];
+  projects: ProjectOpener | undefined;
+  /** The project as this host shows it; undefined: by its folder. */
+  project: HostSnapshot['project'] | undefined;
   /** Where the window's runs run, for the banner that says so when the user
    *  should be told. */
   where: RunsWhere;
