@@ -102,6 +102,14 @@ export function createEditorPane(
     retrySave: () => void save(),
   });
   element.append(notice.element, editorHost);
+  /** A failed step says so in the notice, and answers nothing. */
+  const noticeFailure = (action: Parameters<typeof notice.report>[0]) =>
+    Effect.catch((error: EditorPaneError) =>
+      Effect.sync(() => {
+        notice.report(action, error);
+        return undefined;
+      }),
+    );
 
   let monaco: MonacoModule | undefined;
   let editor: CodeEditor | undefined;
@@ -245,11 +253,7 @@ export function createEditorPane(
             notice.clear();
           }),
         )
-        .pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => notice.report('reload', error)),
-          ),
-        ),
+        .pipe(noticeFailure('reload')),
     );
   }
 
@@ -261,23 +265,12 @@ export function createEditorPane(
         opening,
         logDefect(
           Effect.gen(function* () {
-            const made = yield* ensureEditor.pipe(
-              Effect.catch((error) =>
-                Effect.as(
-                  Effect.sync(() => notice.report('load', error)),
-                  undefined,
-                ),
-              ),
-            );
+            const made = yield* ensureEditor.pipe(noticeFailure('load'));
             if (!made) return;
             const model = yield* currentModel(made.monaco);
             if (made.editor.getModel() !== model) made.editor.setModel(model);
             notice.clear();
-          }).pipe(
-            Effect.catch((error) =>
-              Effect.sync(() => notice.report('open', error)),
-            ),
-          ),
+          }).pipe(noticeFailure('open')),
         ),
       ).pipe(Effect.flatMap(Fiber.await), Effect.asVoid),
     );
@@ -295,9 +288,7 @@ export function createEditorPane(
           // A failed re-read leaves the editor on the last version read, still
           // clean, so a later save would overwrite whatever the agent wrote
           // (or recreate a file it removed): say so.
-          Effect.catch((error) =>
-            Effect.sync(() => notice.report('reload', error)),
-          ),
+          noticeFailure('reload'),
         ),
     );
   }
@@ -334,11 +325,7 @@ export function createEditorPane(
             );
           }),
         )
-        .pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => notice.report('save', error)),
-          ),
-        ),
+        .pipe(noticeFailure('save')),
     );
   }
 
