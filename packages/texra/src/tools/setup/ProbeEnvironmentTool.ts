@@ -33,7 +33,6 @@ import {
   IMAGE_LATEX_TOOLS,
   IMAGE_TOOL_LABEL,
   LATEX_WORKSHOP_EXT_ID,
-  PROBED_LATEX_TOOLS,
   SETUP_NEEDS,
   unmetNeeds,
 } from '@texra/shared/constants/latexToolchain';
@@ -192,7 +191,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   const [coreTools, optionalTools, apiKeys, setup, storedKeys] =
     yield* Effect.all(
       [
-        toolReport(PROBED_LATEX_TOOLS),
+        toolReport(SETUP_NEEDS.flat()),
         toolReport(OPTIONAL_TOOLS),
         Effect.all(
           API_KEY_PROVIDER_IDS.map((provider) =>

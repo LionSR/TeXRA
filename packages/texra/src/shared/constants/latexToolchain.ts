@@ -140,10 +140,10 @@ interface HealthRole {
 }
 
 /**
- * What the setup assistant (`probe_environment`) and the
- * settings view's LaTeX tab make of one dependency. A `required` tool is a
- * need of its own; the `image` tools are interchangeable, so they are one
- * need ({@link SETUP_NEEDS}). Neither surface probes a tool without a role.
+ * What the setup assistant (`probe_environment`) makes of one dependency. A
+ * `required` tool is a need of its own; the `image` tools are
+ * interchangeable, so they are one need ({@link SETUP_NEEDS}). It probes no
+ * tool without a role.
  */
 type ProbeRole = 'required' | 'image';
 
@@ -369,14 +369,6 @@ const toolsThat = <Entry extends CatalogEntry>(
 ): readonly Entry['name'][] =>
   Object.freeze(LATEX_TOOLS.filter(has).map((tool) => tool.name));
 
-/**
- * The dependency set the setup assistant and the settings view probe: the
- * LaTeX toolchain plus both image-tool candidates. Wider than the dependency
- * banner's (`missingDependencyTools`) on purpose: setup installs a whole
- * toolchain, while the banner names only what TeXRA's own features run.
- */
-export const PROBED_LATEX_TOOLS = toolsThat((tool) => 'probe' in tool);
-
 /** The image tools; either one alone satisfies the image capability. */
 export const IMAGE_LATEX_TOOLS = toolsThat(
   (tool) => 'probe' in tool && tool.probe === 'image',
@@ -390,15 +382,18 @@ export const IMAGE_TOOL_LABEL = IMAGE_LATEX_TOOLS.join('/');
 
 /**
  * What the setup assistant checks, each need met by any one of its tools:
- * every `required` tool alone, then the image tools together.
+ * every `required` tool alone, then the image tools together. Wider than the
+ * dependency banner's (`missingDependencyTools`) on purpose: setup installs a
+ * whole toolchain, while the banner names only what TeXRA's own features run.
  */
-export const SETUP_NEEDS: readonly (readonly (typeof PROBED_LATEX_TOOLS)[number][])[] =
-  Object.freeze([
+export const SETUP_NEEDS: readonly (readonly LatexToolName[])[] = Object.freeze(
+  [
     ...toolsThat((tool) => 'probe' in tool && tool.probe === 'required').map(
       (name) => Object.freeze([name]),
     ),
     IMAGE_LATEX_TOOLS,
-  ]);
+  ],
+);
 
 /**
  * The needs among `needs` that no tool `probed` found installed meets, in
@@ -486,7 +481,7 @@ export const LATEX_DEPENDENCIES = Object.freeze({
     string,
     {
       readonly label: string;
-      readonly needs: readonly (readonly (typeof PROBED_LATEX_TOOLS)[number][])[];
+      readonly needs: readonly (readonly LatexToolName[])[];
       readonly installs: readonly LatexToolName[];
     }
   >

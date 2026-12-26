@@ -27,7 +27,6 @@ import {
   installAdvice,
   LATEX_DEPENDENCIES,
   LATEX_WORKSHOP_EXT_ID,
-  PROBED_LATEX_TOOLS,
   SCOOP_INSTALL_COMMAND,
   unmetNeeds,
 } from '@texra/shared/constants/latexToolchain';
@@ -86,7 +85,10 @@ function detectLatexSettingsStatus(
       latexWorkshopInstalled: host.installed(LATEX_WORKSHOP_EXT_ID),
       recommended: host.recommendedSettings(),
     };
-    const report = yield* toolReport(PROBED_LATEX_TOOLS);
+    // Only the tools the page's dependencies need.
+    const report = yield* toolReport(
+      Object.values(LATEX_DEPENDENCIES).flatMap(({ needs }) => needs.flat()),
+    );
     const tools = new Map(report.map((tool) => [tool.name, tool]));
     return {
       editor: editor ?? null,
