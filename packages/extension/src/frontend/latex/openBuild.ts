@@ -21,7 +21,7 @@ import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
-import { compileForDisplay } from '@texra/controllers/approval/latexPreview';
+import { compileLatex2Pdf } from '@texra/latex/texTools';
 import { LATEX_RECOMMENDED_SETTINGS } from '@texra/shared/constants/latexToolchain';
 
 // Local imports - utilities
@@ -142,7 +142,7 @@ export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (
     );
   } else {
     const built = yield* Effect.result(
-      compileForDisplay(roots, location, outDir),
+      compileLatex2Pdf(location, roots, outDir),
     );
     if (Result.isFailure(built)) {
       yield* showLoggedMessage(built.failure.message);

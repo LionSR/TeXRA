@@ -2,7 +2,7 @@
 import * as path from 'node:path';
 
 // External imports
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, Schema } from 'effect';
 
 // Local imports
 import type { WorkspaceRoots } from '@texra-ai/worldline';
@@ -13,13 +13,16 @@ import {
   splitContentLines,
   type FileLocation,
 } from '@texra-ai/worldline/schemas';
-import { runTool, type ToolMissing } from '@texra/utils/system/toolChecks';
+import { runTool } from '@texra/utils/system/toolChecks';
 import type { LatexCompiler } from '@texra/shared/constants/latexToolchain';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import {
   INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING,
   TIKZ_INPUT_DIRECTORY_SETTING,
 } from '@texra/shared/settings/texraSettings';
+
+/** Why a preview cannot start in a window with no folder open. */
+export const NO_PROJECT_FOLDER = 'No project folder open';
 
 // Raw tail, no TeX-log parsing -- a deliberate choice:
 // tex compile logs are noisy and heuristic parsing is a losing game, so every
@@ -28,8 +31,8 @@ const LOG_TAIL_LINES = 200;
 
 /**
  * Read the tail of the `.log` file a LaTeX engine drops next to its output.
- * Shared by every {@link compileLatex2Pdf} caller so a failed compile always
- * comes with enough context to act on, not just a boolean.
+ * {@link compileLatex2Pdf} logs it with every failed build, so the failure
+ * comes with enough context to act on.
  */
 const readCompileLogTail = Effect.fn('texTools.readCompileLogTail')(
   function* (logAbs: string) {
@@ -138,48 +141,51 @@ const latexInputEnv = Effect.fn('texTools.latexInputEnv')(function* (
 });
 
 /**
- * Result of a {@link compileLatex2Pdf} attempt. A discriminated union on `ok`
- * so the type system guarantees {@link LOG_TAIL_LINES}'s worth of the
- * engine's `.log` file tail is present whenever compilation fails, and the
- * path of a non-empty PDF where the engine writes whenever it succeeds —
- * instead of every caller re-deriving that path, or checking the file, its
- * own way. The file is not proven to be this run's: an earlier build's PDF
- * in a reused output directory also reads as success.
+ * A LaTeX file that could not be built to show, in the sentence a host
+ * shows: no engine installed, no project folder, or a build that wrote no
+ * PDF. A build's log tail goes to the app log, not the sentence: a toast or
+ * a native dialog cannot scroll a log of a few hundred lines.
  */
-type CompileLatex2PdfResult =
-  | { ok: true; pdfPath: string }
-  | { ok: false; logTail: string };
+export class LatexBuildFailed extends Schema.TaggedError<LatexBuildFailed>()(
+  'LatexBuildFailed',
+  { message: Schema.String },
+) {}
 
 /**
- * Compile a LaTeX file to PDF. Its log lines take the caller's channel.
+ * Compile a LaTeX file to PDF to show it, into `outputDirectory` (where the
+ * host's viewer reads the PDF, made when absent), answering the absolute
+ * path of a non-empty PDF where the engine writes. The file is not proven to
+ * be this run's: an earlier build's PDF in a reused output directory also
+ * counts. Its log lines take the caller's channel.
  *
  * The compiler runs in the session's workspace root and, when
  * `texra.latex.includeWorkspaceInTexinputs` is on, searches it. The build
  * directory and the engine log are absolute paths (run storage, a build
  * folder, an external file) and go through the process `FileSystem`.
  *
- * @param latexLocation FileLocation for the LaTeX file
- * @param roots The session's workspace root and settings
- * @param outputDirectory Where the engine writes; made when absent
- * @returns `{ ok: true, pdfPath } | { ok: false, logTail }` -- `pdfPath` is the
- * absolute path of a non-empty PDF where the engine writes (an earlier
- * build's in a reused output directory counts); `logTail` is always
- * populated on failure, including an exit 0 that left no PDF.
- * Fails with `ToolMissing` when no engine it drives is installed: a missing
- * latexmk falls back to pdflatex, and a missing pdflatex is that failure.
+ * A missing latexmk falls back to pdflatex; a missing pdflatex, and every
+ * build that wrote no PDF, fails with {@link LatexBuildFailed}. The log
+ * line of a failed build holds {@link LOG_TAIL_LINES} of the engine's log, in
+ * the message rather than a `data` annotation because the sink bounds an
+ * annotation to 2000 characters.
  */
 export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
   latexLocation: FileLocation,
   roots: Pick<WorkspaceRoots, 'workspace' | 'config'>,
   outputDirectory: string,
 ): Effect.fn.Return<
-  CompileLatex2PdfResult,
-  ToolMissing,
+  string,
+  LatexBuildFailed,
   FileSystem.FileSystem | ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;
   const workspaceRoot = roots.workspace;
   const latexFile = latexLocation.absolutePath;
+  // The compiler's cwd is the workspace root: a session with no folder open
+  // has nowhere to run it.
+  if (workspaceRoot === undefined) {
+    return yield* new LatexBuildFailed({ message: NO_PROJECT_FOLDER });
+  }
   // Both engine outputs are named after the source with the source's own
   // extension removed (.tex/.ltx/.latex are all compilable, per isLatexFile),
   // so one stem owns both the `.log` we read back and the `.pdf` we report.
@@ -188,13 +194,14 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     path.basename(latexFile, path.extname(latexFile)),
   );
 
-  const failed = Effect.fnUntraced(function* (message: string) {
-    yield* Effect.logError(`Error compiling LaTeX: ${message}`);
+  const failed = Effect.fnUntraced(function* (reason: string) {
     const tail = yield* readCompileLogTail(`${outputStem}.log`);
-    return {
-      ok: false,
-      logTail: `Error compiling LaTeX: ${message}\n\n${tail}`,
-    } as const;
+    yield* Effect.logError(
+      `LaTeX build failed for ${latexFile}: ${reason}\n${tail}`,
+    );
+    return yield* new LatexBuildFailed({
+      message: `LaTeX build failed for ${latexFile}. See the LaTeX log in ${outputDirectory} for details.`,
+    });
   });
 
   const compile = Effect.gen(function* () {
@@ -224,12 +231,6 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
       yield* Effect.logDebug(`Setting ${key} to: ${value}`);
     }
 
-    // The compiler's cwd is the workspace root: a session with no folder open
-    // has nowhere to run it.
-    if (workspaceRoot === undefined) {
-      return yield* failed('No workspace path found');
-    }
-
     const pdflatexArgs = [
       '-interaction=nonstopmode',
       `-output-directory=${outputDirectory}`,
@@ -243,27 +244,18 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     // is what aborts the spawn, so nothing threads a signal through.
     const runEngine = (tool: LatexCompiler, args: string[]) =>
       runTool(tool, args, { cwd: workspaceRoot, env });
-    const pdflatex = runEngine('pdflatex', pdflatexArgs);
 
-    // A missing latexmk falls back to pdflatex; a missing pdflatex is the
-    // caller's `ToolMissing`. A run that did not succeed is answered by the
-    // engine's log, even when latexmk's `-f` left a PDF behind.
-    const ran = yield* runEngine('latexmk', latexmkArgs).pipe(
+    // A missing latexmk falls back to pdflatex; a missing pdflatex names
+    // itself and how to install it. A run that did not succeed is answered
+    // by the engine's log, even when latexmk's `-f` left a PDF behind.
+    yield* runEngine('latexmk', latexmkArgs).pipe(
       Effect.catchTag('ToolMissing', () =>
         Effect.logWarning(
           'latexmk not found, falling back to single-pass pdflatex: ' +
             'bibliography, cross-references, and index may be incomplete',
-        ).pipe(Effect.andThen(pdflatex)),
+        ).pipe(Effect.andThen(runEngine('pdflatex', pdflatexArgs))),
       ),
-      Effect.as(true),
-      Effect.catchTag('ToolRunFailed', () => Effect.succeed(false)),
     );
-    if (!ran) {
-      return {
-        ok: false,
-        logTail: yield* readCompileLogTail(`${outputStem}.log`),
-      } as const;
-    }
 
     // The exit code is not the PDF: a document with no pages exits 0 and
     // writes none, so success is a non-empty file where the engine writes.
@@ -271,15 +263,21 @@ export const compileLatex2Pdf = Effect.fn('compileLatex2Pdf')(function* (
     const written = yield* statIfPresent(fs, pdfPath);
     if (written?.type === 'File' && Number(written.size) > 0) {
       yield* Effect.logDebug(`Successfully compiled ${latexFile}`);
-      return { ok: true, pdfPath } as const;
+      return pdfPath;
     }
-    return {
-      ok: false,
-      logTail: `The LaTeX engine finished but wrote no PDF at ${pdfPath}.\n\n${yield* readCompileLogTail(`${outputStem}.log`)}`,
-    } as const;
+    return yield* failed(`the engine finished but wrote no PDF at ${pdfPath}`);
   });
 
   return yield* compile.pipe(
-    Effect.catchTag('PlatformError', (error) => failed(error.message)),
+    Effect.catchTags({
+      ToolMissing: (missing) =>
+        Effect.fail(
+          new LatexBuildFailed({
+            message: `Cannot preview ${latexFile}: ${missing.message}`,
+          }),
+        ),
+      ToolRunFailed: (run) => failed(run.message),
+      PlatformError: (error) => failed(error.message),
+    }),
   );
 });
