@@ -25,6 +25,7 @@ import {
 } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
 import { escapeText } from '@shared/utils/xmlEscape';
+import { withoutOuterQuotes } from '@utils/text/stringUtils';
 import type { UsageLog } from '@shared/usageLog';
 import { descriptionRow } from '@shared/session/runFacts';
 import { usageAgentName } from './run/pricing';
@@ -42,13 +43,11 @@ const TRAILING_PUNCTUATION = /[.!?…]+$/;
  * string when the cleaned result has no meaningful content.
  */
 function cleanSessionDescription(text: string): string {
-  const cleaned = text
+  const line = text
     .trim()
     .replaceAll(/\s*\n\s*/g, ' ')
-    .replace(TRAILING_PUNCTUATION, '')
-    // One pair of quotes around the whole label, not the quote that closes
-    // a term at its end: "Renaming the key to `apiKey`" keeps both.
-    .replace(/^(["'`])((?:(?!\1).)*)\1$/, '$2')
+    .replace(TRAILING_PUNCTUATION, '');
+  const cleaned = withoutOuterQuotes(line)
     .replace(TRAILING_PUNCTUATION, '')
     .trim();
   if (!cleaned) return '';

@@ -18,6 +18,7 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import { polishTextWithAI } from '@texra/controllers/session/draftPolish';
+import { draftFailure } from '@texra/controllers/session/hostCallFailure';
 import { whileAttached } from '@texra/controllers/session/SessionBridge';
 import {
   recordingsDir,
@@ -159,19 +160,20 @@ export class HostDraftRequests {
     Rejected,
     Secrets | FileSystem.FileSystem | ChildProcessSpawner
   > {
-    const reject = (error: { message: string }) =>
-      new Rejected({ reason: error.message });
     // Resolve once, before touching the microphone. Keep the credential
     // local to the take, out of the state shared by windows.
     const credential = yield* ownKeyCredential(roots.config, 'openai').pipe(
-      Effect.mapError((error) =>
-        error.missingApiKey
-          ? new Rejected({
+      Effect.catchIf(
+        (error) => error.missingApiKey === true,
+        () =>
+          Effect.fail(
+            new Rejected({
               reason:
                 'Dictation requires an OpenAI API key. Add one in Settings → Models → API keys.',
-            })
-          : reject(error),
+            }),
+          ),
       ),
+      draftFailure('Dictation could not start', 'openai'),
     );
     const active = this.active;
     // Closing this scope stops sox and waits for its file before transcription.
@@ -199,10 +201,7 @@ export class HostDraftRequests {
     );
     yield* validateRecordingFile(captured);
     const text = yield* transcribeAudio(captured, credential).pipe(
-      Effect.tapError((error) =>
-        Effect.logError(`Transcription failed: ${error.message}`),
-      ),
-      Effect.mapError(reject),
+      draftFailure('Transcription failed', 'openai'),
     );
     yield* sweepStaleFiles(yield* FileSystem.FileSystem, recordingsDir(roots));
     return { kind: 'text', text };
