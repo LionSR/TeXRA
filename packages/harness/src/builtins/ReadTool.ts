@@ -194,7 +194,7 @@ const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
           ),
       }),
     ),
-    Effect.catch(() => Effect.succeed(false)),
+    Effect.orElseSucceed(() => false),
   );
 
 export const ReadFileTool = defineTool({

@@ -245,11 +245,7 @@ export const readNormalizedFile = (
       Effect.map(
         (bytes) =>
           normalizeLineEndings(
-            Buffer.from(
-              bytes.buffer,
-              bytes.byteOffset,
-              bytes.byteLength,
-            ).toString('utf-8'),
+            new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes),
           ).text,
       ),
     );

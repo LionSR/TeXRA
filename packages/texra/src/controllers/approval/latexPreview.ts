@@ -175,11 +175,7 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
           ? fallback
           : yield* fs.readFile(filePath).pipe(
               Effect.map((bytes) =>
-                Buffer.from(
-                  bytes.buffer,
-                  bytes.byteOffset,
-                  bytes.byteLength,
-                ).toString('utf8'),
+                new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes),
               ),
               Effect.catch((error) =>
                 meansAbsent(error)
