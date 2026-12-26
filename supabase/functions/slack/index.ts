@@ -82,6 +82,15 @@ async function lookUp<T>(
   return undefined;
 }
 
+/** The JSON body of `req`, or nothing when it is not one `schema` takes. */
+async function readBody<T>(
+  req: { json(): Promise<unknown> },
+  schema: Schema.Codec<T, unknown>,
+): Promise<T | undefined> {
+  const body = await req.json().catch(() => null);
+  return Schema.is(schema)(body) ? body : undefined;
+}
+
 const app = new Hono<{ Variables: { credential: string } }>().basePath(
   '/slack',
 );
@@ -224,8 +233,8 @@ app.post('/events', async (c) => {
 
 const Reminder = Schema.Struct({ nonce: Schema.String.check(Schema.isUUID()) });
 app.post('/remind', async (c) => {
-  const input: unknown = await c.req.json().catch(() => null);
-  if (!Schema.is(Reminder)(input)) return c.body(null, 400);
+  const input = await readBody(c.req, Reminder);
+  if (!input) return c.body(null, 400);
   const address = await lookUp(Target, 'reminder', { p_nonce: input.nonce });
   if (address)
     await postMessage(address, {
@@ -245,9 +254,8 @@ app.use('*', async (c, next) => {
 });
 
 app.post('/pair', async (c) => {
-  const input: unknown = await c.req.json().catch(() => null);
-  if (!Schema.is(Pair)(input))
-    return errorResponse(c.req.raw, 'Invalid code.', 400);
+  const input = await readBody(c.req, Pair);
+  if (!input) return errorResponse(c.req.raw, 'Invalid code.', 400);
   const profile = await lookUp(Mailbox, 'pair', {
     p_credential: c.get('credential'),
     p_pin_hash: await sha256Hex(input.code),
@@ -260,9 +268,8 @@ app.post('/pair', async (c) => {
 
 app.post('/permalink', async (c) => {
   const req = c.req.raw;
-  const input: unknown = await c.req.json().catch(() => null);
-  if (!Schema.is(ThreadAddress)(input))
-    return errorResponse(req, 'Invalid Slack thread.', 400);
+  const input = await readBody(c.req, ThreadAddress);
+  if (!input) return errorResponse(req, 'Invalid Slack thread.', 400);
   const grant = await lookUp(Grant, 'personal', {
     p_credential: c.get('credential'),
     p_event: null,
@@ -274,9 +281,8 @@ app.post('/permalink', async (c) => {
 
 app.post('/personal', async (c) => {
   const req = c.req.raw;
-  const input: unknown = await c.req.json().catch(() => null);
-  if (!Schema.is(PersonalRequest)(input))
-    return errorResponse(req, 'Invalid Slack request.', 400);
+  const input = await readBody(c.req, PersonalRequest);
+  if (!input) return errorResponse(req, 'Invalid Slack request.', 400);
   const grant = await lookUp(Grant, 'personal', {
     p_credential: c.get('credential'),
     p_event: input.event,
@@ -319,9 +325,8 @@ async function replyTarget(credential: string, id: string) {
 // between an empty inbox and the first notification.
 app.post('/next', async (c) => {
   const req = c.req.raw;
-  const input: unknown = await c.req.json().catch(() => null);
-  if (!Schema.is(Read)(input))
-    return errorResponse(req, 'Invalid receipt.', 400);
+  const input = await readBody(c.req, Read);
+  if (!input) return errorResponse(req, 'Invalid receipt.', 400);
   const read = async (ack: string | null) => {
     const inbox = await mailbox('read', {
       p_credential: c.get('credential'),
@@ -413,9 +418,8 @@ app.post('/next', async (c) => {
 });
 
 app.post('/reply', async (c) => {
-  const input: unknown = await c.req.json().catch(() => null);
-  if (!Schema.is(Reply)(input))
-    return errorResponse(c.req.raw, 'Invalid reply.', 400);
+  const input = await readBody(c.req, Reply);
+  if (!input) return errorResponse(c.req.raw, 'Invalid reply.', 400);
   const address = await replyTarget(c.get('credential'), input.id);
   if (!address)
     return errorResponse(c.req.raw, 'This Slack thread has expired.', 410);
