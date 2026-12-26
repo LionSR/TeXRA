@@ -24,7 +24,7 @@ import {
  */
 const WINDOWS_ALTERNATES: ReadonlyMap<string, readonly string[]> = new Map(
   Object.values(LATEX_TOOL_ENTRIES).flatMap(({ name, alternates }) =>
-    alternates ? [[name, alternates] as const] : [],
+    alternates.length > 0 ? [[name, alternates] as const] : [],
   ),
 );
 

@@ -150,8 +150,7 @@ export const probeTool = Effect.fn('toolChecks.probeTool')(function* <
     };
   }
   // cast: hasOwn just found the name among the catalog's keys.
-  const { versionArgs = ['--version'], alternates = [] } =
-    LATEX_TOOL_ENTRIES[name as LatexToolName];
+  const { versionArgs, alternates } = LATEX_TOOL_ENTRIES[name as LatexToolName];
   const primary = yield* probeCommand(name, versionArgs);
   // Alternates can establish availability. Reports show the path found
   // under the catalog name, including its Windows aliases.
@@ -212,7 +211,7 @@ export const runTool = Effect.fn('toolChecks.runTool')(function* (
     return yield* new ToolMissing({
       tool,
       guide: installAdvice(
-        LATEX_TOOL_ENTRIES[tool].label ?? tool,
+        LATEX_TOOL_ENTRIES[tool].label,
         [tool],
         osPlatformOf(process.platform),
       ).guide,

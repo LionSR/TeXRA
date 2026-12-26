@@ -332,6 +332,10 @@ export const TEX_LIVE_SCRIPTS: ReadonlySet<string> = new Set(
   ),
 );
 
+/** A catalog entry with its defaults filled in, as every reader takes it. */
+type ResolvedLatexToolEntry = LatexToolEntry &
+  Required<Pick<LatexToolEntry, 'label' | 'versionArgs' | 'alternates'>>;
+
 /** Each catalog entry by its name: how the runner probes and installs it. */
 // cast: the entries are keyed by every catalog name, one each.
 export const LATEX_TOOL_ENTRIES = Object.freeze(
@@ -343,18 +347,15 @@ export const LATEX_TOOL_ENTRIES = Object.freeze(
       tool.name,
       Object.freeze({
         ...tool,
+        label: tool.label ?? tool.name,
         install: freezeInstall(tool.install),
         ...(tool.health && { health: Object.freeze({ ...tool.health }) }),
-        ...(tool.versionArgs && {
-          versionArgs: Object.freeze([...tool.versionArgs]),
-        }),
-        ...(tool.alternates && {
-          alternates: Object.freeze([...tool.alternates]),
-        }),
+        versionArgs: Object.freeze([...(tool.versionArgs ?? ['--version'])]),
+        alternates: Object.freeze([...(tool.alternates ?? [])]),
       }),
     ]),
   ),
-) as Readonly<Record<LatexToolName, LatexToolEntry>>;
+) as Readonly<Record<LatexToolName, ResolvedLatexToolEntry>>;
 
 function freezeInstall(record: InstallRecord): InstallRecord {
   if (record.url) Object.freeze(record.url);
@@ -546,7 +547,7 @@ export function installAdvice(
     ...new Map(
       tools.map((tool) => {
         const entry = LATEX_TOOL_ENTRIES[tool];
-        return [entry.install, entry.label ?? tool] as const;
+        return [entry.install, entry.label] as const;
       }),
     ),
   ];
@@ -576,8 +577,8 @@ export function installAdvice(
   const checks = tools.map((tool) => {
     const { alternates, versionArgs } = LATEX_TOOL_ENTRIES[tool];
     // Ghostscript's Windows builds do not ship as `gs`.
-    const binary = platform === 'win32' ? (alternates?.[0] ?? tool) : tool;
-    return `  ${binary} ${(versionArgs ?? ['--version']).join(' ')}`;
+    const binary = platform === 'win32' ? (alternates[0] ?? tool) : tool;
+    return `  ${binary} ${versionArgs.join(' ')}`;
   });
   sections.push(
     `After installing, verify in a new terminal:\n${checks.join('\n')}`,

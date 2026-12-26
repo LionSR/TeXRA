@@ -68,7 +68,7 @@ export const missingDependencyTools = Effect.fn('latex.missingDependencyTools')(
       concurrency: 'unbounded',
     });
     return unmetNeeds(needs, tools).map((need) => ({
-      labels: need.map((name) => LATEX_TOOL_ENTRIES[name].label ?? name),
+      labels: need.map((name) => LATEX_TOOL_ENTRIES[name].label),
     }));
   },
 );
