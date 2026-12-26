@@ -58,8 +58,11 @@ export const COMMAND_CATALOG = Object.freeze([
     title: 'Run Task',
     keybinding: 'ctrl+f6',
   }),
-  Object.freeze({ id: 'texra.setApiKey', title: 'Set API Key' }),
-  Object.freeze({ id: 'texra.removeApiKey', title: 'Remove API Key' }),
+  Object.freeze({
+    id: 'texra.setApiKey',
+    title: 'Set API Key',
+    settingsTab: 'models/keys',
+  }),
   Object.freeze({
     id: 'texra.auth.chatgpt.signIn',
     title: 'Sign In with ChatGPT Subscription',

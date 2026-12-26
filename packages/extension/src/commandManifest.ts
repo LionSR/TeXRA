@@ -38,7 +38,6 @@ const PRESENTATION = {
   'texra.downloadArXivSource': {},
   'texra.execute': { palette: false },
   'texra.setApiKey': {},
-  'texra.removeApiKey': { palette: false },
   'texra.auth.chatgpt.signIn': { icon: '$(comment-discussion)' },
   'texra.showMemory': { palette: false, icon: '$(database)' },
   'texra.showModels': { palette: false, icon: '$(hubot)' },

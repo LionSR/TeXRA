@@ -78,9 +78,9 @@ export class SettingsViewProvider {
   }
 
   /**
-   * Sign in to a subscription provider from a command, not the webview,
-   * through the same program the Models page's sign-in button runs, so the
-   * command palette gets the status round-trip and credential refresh tail.
+   * Sign in to a subscription provider from outside the view (a command, the
+   * welcome page) through the same program the Models page's sign-in button
+   * runs, so each says how it ended and repaints the same pages.
    */
   public signInSubscription(providerId: SubscriptionProviderId) {
     return this.body.signInSubscription(providerId);
@@ -92,11 +92,7 @@ export class SettingsViewProvider {
    */
   public readonly showSettingsView = Effect.fn(
     'SettingsViewProvider.showSettingsView',
-  )({ self: this }, function* (tab?: SettingsTarget): Effect.fn.Return<
-    void,
-    Error,
-    ProcessServices
-  > {
+  )({ self: this }, function* (tab?: SettingsTarget) {
     let { panel } = this;
     if (panel) {
       panel.view.reveal(vscode.ViewColumn.One);

@@ -58,8 +58,8 @@ anonymous.
 TeXRA runs agents against model providers using your own API keys or provider
 subscription credentials. Where a key lives depends on how you supplied it:
 
-- **Entered through TeXRA** (`TeXRA: Set API Key`, the desktop credential
-  settings, `/key` in the terminal chat, or `texra setup`) — stored in one folder every host shares,
+- **Entered through TeXRA** (the API keys in Settings, which
+  `TeXRA: Set API Key` opens, `/key` in the terminal chat, or `texra setup`) — stored in one folder every host shares,
   `~/.texra/secrets/`, one file per key. The files are readable by your user
   alone (mode 0600, in a 0700 directory), like `~/.ssh` keys or the `gh` CLI's tokens; they are
   **not** encrypted with the OS keychain. One shared store is what lets the VS Code

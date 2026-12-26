@@ -10,14 +10,11 @@ import { Effect } from 'effect';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
 import { type ProcessServices } from '@texra-ai/worldline/host';
-import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import { openFilesDialog, quickPick } from '@frontend/ui/dialogs';
-import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
-import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 
@@ -29,19 +26,17 @@ import {
 import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 
 // Local file imports
+import type { SettingsViewProvider } from '../settingsView/SettingsViewProvider';
 import { openDirectory, openFile } from './openFile';
 
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
-  /** The settings view at a target (`texra.showDashboard`). */
-  openSettings(
-    target: SettingsTarget | undefined,
-  ): Effect.Effect<void, Error, ProcessServices>;
-  /** One subscription's sign-in as the settings view runs it, which tells
-   *  the user how it ended and repaints what follows the account. */
-  signInSubscription(
-    providerId: SubscriptionProviderId,
-  ): Effect.Effect<void, Error, ProcessServices>;
+  /** The window's settings view: its pages, and the sign-in its Models page
+   *  runs, which tells the user how it ended. */
+  readonly settings: Pick<
+    SettingsViewProvider,
+    'showSettingsView' | 'signInSubscription'
+  >;
 }
 
 /** The file a tab shows, by its absolute path: a text editor's, or a
@@ -107,18 +102,13 @@ export function createExtensionHostRequests(
     openPath: (file, line) => runHandler('openFile', openFile(file, line)),
     openFiles: openFilesDialog,
     openSettings: (target) =>
-      runHandler('openSettings', options.openSettings(target)),
-    // The key store announces the write (`credentialChanged`), which the
-    // launcher's credential check and catalogs follow.
-    setApiKey: runHandler('setApiKey', setApiKey(roots.config)),
+      runHandler('openSettings', options.settings.showSettingsView(target)),
     openExternal: (url) => vscodeOpener.openExternal(url),
     onboarding: {
       signInSubscription: (provider) =>
         runHandler(
           'signInSubscription',
-          // Suspended: the settings view this waits for is asked when the
-          // card's program runs, not when this table is built.
-          Effect.suspend(() => options.signInSubscription(provider)),
+          options.settings.signInSubscription(provider),
         ),
     },
     editor: {
