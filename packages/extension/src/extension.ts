@@ -254,8 +254,8 @@ export async function activate(context: vscode.ExtensionContext) {
 const activateExtension = Effect.fn('activateExtension')(function* (
   context: vscode.ExtensionContext,
 ) {
-  // Before the folder branch: a window with no folder logs its sign-ins and
-  // unhandled rejections to the same Output channel, not the console.
+  // Before the folder branch: a window with no folder logs its startup work
+  // and unhandled rejections to the same Output channel, not the console.
   setLogSink(createVsCodeLogSink());
   // Deactivation releases the output channels with the sink, so a reload does
   // not leave a disposed host surface installed.
