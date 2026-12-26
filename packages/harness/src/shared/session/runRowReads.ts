@@ -10,7 +10,7 @@ import {
   type SessionRow,
   factName,
 } from '@shared/schemas';
-import type { RowOf, RunRows } from './runRowsShape';
+import { isBackgroundChild, type RowOf, type RunRows } from './runRowsShape';
 
 /** Keep a deleted sender in the count. Its work must not cause a report
  *  to go to the launcher or to a later run under the same id. */
@@ -46,7 +46,7 @@ export function reportRecipients(
   const others = since.filter(
     ({ id, project }) => project !== undefined || id !== parent.id,
   );
-  if (firstEnd && parent.call?.awaited === true) return others;
+  if (firstEnd && !isBackgroundChild(parent)) return others;
   return [{ id: parent.id, current: true }, ...others];
 }
 

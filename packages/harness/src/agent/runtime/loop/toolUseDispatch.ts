@@ -16,6 +16,7 @@ import { callRequests } from '@agent/runtime/requests';
 import type { IssuedCall, StoredMediaPart } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
+import { isBackgroundChild } from '@shared/session/runRowsShape';
 import { type RunState } from '@shared/session/runState';
 import {
   callResultOf,
@@ -241,9 +242,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
       runScope: run.scope,
       // A background child ends each cycle but resumes on a reply.
       // An awaited child returns its result directly and has no later turn.
-      canReceiveReplies:
-        !run.stopAfterCycle ||
-        (parent !== null && parent.call?.awaited !== true),
+      canReceiveReplies: !run.stopAfterCycle || isBackgroundChild(parent),
       env: run.env,
       ...(yield* callRequests(run.runId)),
     },

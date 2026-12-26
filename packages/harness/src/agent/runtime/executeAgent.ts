@@ -23,7 +23,11 @@ import {
   type RunIdentity,
 } from '@shared/schemas';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
-import { endsAfterCycle, type RunRows } from '@shared/session/runRowsShape';
+import {
+  endsAfterCycle,
+  isBackgroundChild,
+  type RunRows,
+} from '@shared/session/runRowsShape';
 import { SessionLog } from '@shared/session/runHistory';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
@@ -265,10 +269,9 @@ const runAgent = Effect.fn('executeAgent.run')(function* ({
       ? Effect.andThen(endLeftoverChildren(), loop)
       : loop
   ).pipe(Effect.provide(services));
-  const budgeted =
-    parent === null || parent.call?.awaited === true
-      ? flow
-      : Effect.flatMap(ChildRunBudget, (budget) => budget.withPermits(1)(flow));
+  const budgeted = isBackgroundChild(parent)
+    ? Effect.flatMap(ChildRunBudget, (budget) => budget.withPermits(1)(flow))
+    : flow;
   // A labelled run is a root, so its flow takes no budget permit.
   return yield* labelled
     ? budgeted.pipe(withSessionDescription(runId, config))
