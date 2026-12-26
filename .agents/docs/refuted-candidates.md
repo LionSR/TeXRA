@@ -392,6 +392,7 @@ Each ruling's source and the declarations as they stood are in
 - **UI-prose-lists-on-format-word-list** — `formatWordList` for the hand-joined prose lists in `packages/texra/src/ui/copy/` and the agent CLIs' model lists. Each would gain "and", a copy change for its owner; the linked install-guide names in `DependencyBanner` stay hand-joined because each name is its own button. [stringUtils.ts: formatWordList]
 - **TEST-custom-search-rows-on-run-start** — `runStart` at the `custom:search` rows in `packages/harness/test/shared/session/sessionViewUpdate.vitest.ts`. Those are display rows, whose `parent` carries a `uid` the draft fixture does not. [sessionViewUpdate.vitest.ts: identity]
 - **OWN-effect-plugin-on-example-tsconfig** — the Effect language-service plugin on `packages/harness/tsconfig.example.json`. The example compiles under the settings a consumer of the packed package has. [tsconfig.example.json: compilerOptions]
+- **DATA-user-row-source-one-absence** — `UserRow.source` with one form of none, where it can be null or absent. Null says the person typed the message here; absent says the log names no sender, as an agent CLI's opening prompt does. A conversation from another service labels the two differently. Would change if every writer of a user message named its sender. [transcriptRow.ts: UserRow; UserMessage.ts: render]
 
 ## llm
 

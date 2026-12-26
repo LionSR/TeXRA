@@ -58,7 +58,7 @@ export function currentChatModel(
 
 export interface CliModelPick {
   readonly model: AgentModelOption;
-  readonly effort?: ReasoningPick;
+  readonly effort: ReasoningPick | undefined;
 }
 
 /** Why `/model` only lists while a launch is on its way. */

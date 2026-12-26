@@ -75,7 +75,7 @@ interface CliHistoryDetails {
    *  tool reads them under. */
   readonly workspaceFiles: readonly RunFileEntry[];
   /** The model the run is on; `config.model` is its launch model. */
-  readonly currentModel?: string;
+  readonly currentModel: string | undefined;
 }
 
 export interface CliHistoryConversation extends ConversationExcerpt {

@@ -20,7 +20,7 @@ export function ApprovalModal({
   ...props
 }: RequestCardProps<TuiRequest> & {
   /** Takes the keys typed before the user can have seen the request. */
-  readonly onTypedAhead?: (input: string, key: Key) => void;
+  readonly onTypedAhead: (input: string, key: Key) => void;
 }): React.JSX.Element {
   const ahead = useTypingAhead(onTypedAhead);
   return <TypingAhead value={ahead}>{requestCard(props)}</TypingAhead>;

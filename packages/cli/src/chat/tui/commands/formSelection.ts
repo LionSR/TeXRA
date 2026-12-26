@@ -80,7 +80,7 @@ export function bindSelection<T>(
         const current = currentProgress();
         const copyable = current?.copyable;
         if (!current || !copyable || copyable.archived) return;
-        if (echoOnPersist) onPersist?.();
+        if (echoOnPersist) onPersist();
         appendLocalNotice(copyable.text);
         formProgress.set({
           ...current,
@@ -99,7 +99,7 @@ export function bindSelection<T>(
       const output: SlashCommandOutput = {
         appendOutcome: (message) => {
           if (!currentProgress()) return;
-          if (echoOnPersist) onPersist?.();
+          if (echoOnPersist) onPersist();
           appendLocalNotice(message);
           const current = currentProgress();
           if (current) formProgress.set({ ...current, message });
@@ -112,7 +112,7 @@ export function bindSelection<T>(
           if (!current) return;
           // Guidance must outlive the next status line, which replaces it here.
           if (options?.persistent) {
-            if (echoOnPersist) onPersist?.();
+            if (echoOnPersist) onPersist();
             appendLocalNotice(message);
           }
           formProgress.set({
@@ -147,7 +147,7 @@ export function bindSelection<T>(
             onFailure: Effect.fn('formSelection.onFailure')(function* (cause) {
               let current = currentProgress();
               if (!current) return;
-              if (echoOnPersist) onPersist?.();
+              if (echoOnPersist) onPersist();
               const error = Cause.squash(cause);
               const errorMessage = toErrorMessage(error);
               const copyable = current.copyable?.text;
@@ -172,7 +172,7 @@ export function bindSelection<T>(
       return;
     }
 
-    if (echoOnPersist) onPersist?.();
+    if (echoOnPersist) onPersist();
     if (completion === 'beforeAction') {
       onDone();
     }
@@ -183,7 +183,7 @@ export function bindSelection<T>(
       ).pipe(
         Effect.catchCause((cause) =>
           Effect.suspend(() => {
-            if (!echoOnPersist) onPersist?.();
+            if (!echoOnPersist) onPersist();
             return reportError(Cause.squash(cause));
           }),
         ),

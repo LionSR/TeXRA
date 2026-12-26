@@ -212,7 +212,7 @@ export function builtinSlashCommands(options: {
       availableRows={props.availableRows}
       onClose={() => props.onDone()}
       onError={(error) => {
-        props.onPersist?.();
+        props.onPersist();
         reportFormError(error);
       }}
     />

@@ -54,7 +54,7 @@ function listFormSelectWindow(args: {
   readonly descriptionRows: number;
   readonly detailRows: number;
   readonly footerRows: number;
-  readonly selectMarginTop?: number;
+  readonly selectMarginTop: number;
 }): {
   readonly maxVisibleItems: number;
   readonly showOverflow: boolean;
@@ -64,7 +64,7 @@ function listFormSelectWindow(args: {
     args.descriptionRows +
     args.detailRows +
     args.footerRows +
-    Math.max(0, args.selectMarginTop ?? 0);
+    args.selectMarginTop;
   const selectRows = Math.max(1, args.availableRows - chromeRows);
   if (args.itemCount <= selectRows) {
     return { maxVisibleItems: args.itemCount, showOverflow: false };
@@ -183,6 +183,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   }
 
   const hints = [NAVIGATE_HINT, primary, ...(props.extraHints ?? []), escape];
+  const { selectMarginTop = 0 } = props;
   const selectWindow = listFormSelectWindow({
     availableRows: props.availableRows,
     itemCount,
@@ -192,7 +193,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
       : 0,
     detailRows,
     footerRows,
-    selectMarginTop: props.selectMarginTop,
+    selectMarginTop,
   });
   return (
     <FormFrame title={props.title} hints={hints}>
@@ -200,10 +201,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
       <Box ref={detailRef} flexDirection="column" flexShrink={0}>
         {props.detail}
       </Box>
-      <Box
-        flexDirection="column"
-        marginTop={Math.max(0, props.selectMarginTop ?? 0)}
-      >
+      <Box flexDirection="column" marginTop={selectMarginTop}>
         <Select
           items={props.items}
           activeValue={props.activeValue}

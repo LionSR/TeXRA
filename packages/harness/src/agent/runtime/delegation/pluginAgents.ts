@@ -39,7 +39,7 @@ interface PluginAgent {
   /** `<plugin>:<name>`. */
   readonly name: string;
   readonly revision: string;
-  readonly description?: string;
+  readonly description: string | undefined;
   readonly system: string;
   /** The tools it names; absent when it names none and takes the
    *  counterparts of Claude Code's own tools instead. */

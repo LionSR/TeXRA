@@ -174,7 +174,7 @@ export interface ChatScrollback {
 }
 
 interface ScrollbackInput {
-  readonly maxRows?: number;
+  readonly maxRows: number | undefined;
   readonly source: ConversationRows;
   /** A child agent's header waits until the view has its model. */
   readonly identityLine: string | undefined;

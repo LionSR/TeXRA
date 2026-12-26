@@ -19,7 +19,7 @@ export type SlashCommandCategory = 'session' | 'configuration' | 'account';
  *  cancel alike. */
 export interface SlashFormProps {
   readonly onDone: () => void;
-  readonly onPersist?: () => void;
+  readonly onPersist: () => void;
   readonly echoOnPersist: boolean;
   readonly availableRows: number;
 }

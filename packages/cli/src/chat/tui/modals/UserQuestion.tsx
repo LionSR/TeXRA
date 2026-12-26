@@ -176,7 +176,7 @@ function userQuestionFreeTextSuggestionLine({
 }: {
   readonly option: UserQuestionOption;
   readonly optionIndex: number;
-  readonly overflowText?: string;
+  readonly overflowText: string | undefined;
   readonly width: number;
 }): string {
   const prefix = `${optionIndex + 1}. ${option.label}`;

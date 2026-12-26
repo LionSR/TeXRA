@@ -246,8 +246,8 @@ type PluginFallback = Pick<
 /** One plugin read from its directory, before anything is recorded. */
 export interface ResolvedPlugin {
   readonly name: string;
-  readonly version?: string;
-  readonly description?: string;
+  readonly version: string | undefined;
+  readonly description: string | undefined;
   /** Skill roots relative to the plugin directory. */
   readonly skills: readonly string[];
   /** Command files (`*.md`) relative to the plugin directory. */

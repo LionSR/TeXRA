@@ -143,7 +143,7 @@ function representativeDiffLineIndex(
 interface DiffViewProps {
   readonly lines: readonly DiffDisplayLine[];
   /** Maximum total rendered diff rows before truncating; 0 = no truncation. */
-  readonly maxDisplayLines?: number;
+  readonly maxDisplayLines: number;
   /** Starting row. Compact previews default to the first change. */
   readonly scrollOffset?: number;
   readonly width: number;
@@ -152,11 +152,10 @@ interface DiffViewProps {
 /** The visible rows of the same wrapped diff that sets the scroll bounds. */
 export function DiffView({
   lines,
-  maxDisplayLines: limit,
+  maxDisplayLines,
   scrollOffset,
   width: columns,
 }: DiffViewProps): React.JSX.Element {
-  const maxDisplayLines = limit ?? 0;
   const width = clampModalWidth(columns);
   const visible = boundedScrollableLines({
     lines: Chunk.fromArrayUnsafe(lines),

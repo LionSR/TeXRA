@@ -72,7 +72,7 @@ interface SelectProps<T> {
   readonly activeValue?: T;
   readonly onSelect: (value: T) => void;
   readonly onCancel: () => void;
-  readonly maxVisibleItems?: number;
+  readonly maxVisibleItems: number;
   readonly showOverflow?: boolean;
   /** Controlled highlighted value. `null` keeps the internal keyboard cursor
    *  ready without presenting a row as selected. */
@@ -161,16 +161,13 @@ function visibleSelectRange({
 }: {
   readonly itemCount: number;
   readonly highlight: number;
-  readonly maxVisibleItems: number | undefined;
+  readonly maxVisibleItems: number;
 }): { readonly start: number; readonly end: number } {
   if (itemCount <= 0) return { start: 0, end: 0 };
-  const visibleCount =
-    maxVisibleItems == null
-      ? itemCount
-      : Num.clamp(itemCount, {
-          minimum: 0,
-          maximum: Math.max(0, maxVisibleItems),
-        });
+  const visibleCount = Num.clamp(itemCount, {
+    minimum: 0,
+    maximum: Math.max(0, maxVisibleItems),
+  });
   if (visibleCount <= 0) return { start: 0, end: 0 };
   const clampedHighlight = clampListIndex(highlight, itemCount);
   const centerOffset = Math.floor(visibleCount / 2);

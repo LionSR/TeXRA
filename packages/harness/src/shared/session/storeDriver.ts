@@ -19,8 +19,6 @@ import type { PlatformError } from 'effect/PlatformError';
 import { isSqlError, type SqlError } from 'effect/sql/SqlError';
 import type { SqlClient } from 'effect/sql/SqlClient';
 
-import type { SessionStoreMovedAside } from './database';
-
 /** The part of Effect's SQL client the stores run on. `withTransaction`
  *  nests, and takes the write lock before its body's first statement. A
  *  callback of `afterCommit` that fails is logged: the transaction it follows
@@ -67,8 +65,10 @@ export interface StoreClient {
 /** A store open for the scope it was opened in. */
 export interface OpenedStore {
   readonly sql: StoreSql;
-  /** Set when this open moved a damaged store aside and started a new one. */
-  readonly movedAside: SessionStoreMovedAside | null;
+  /** Where this open moved a store that SQLite reports damaged or not a
+   *  database, whole and never read again, before it started a new one;
+   *  null when it moved none. */
+  readonly movedAside: string | null;
   /** Give back the space a deletion freed. */
   readonly reclaim: Effect.Effect<void, SqlError>;
   /** A value that differs once another process has written to the store, or

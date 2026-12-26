@@ -38,7 +38,7 @@ interface CliSessionStatusInput {
   /** The session's model, shown until a run records its own. */
   readonly model: string;
   /** The effective reasoning setting on the model's current route, if any. */
-  readonly modelReasoning?: string;
+  readonly modelReasoning: string | undefined;
   /** The route the next request would take; a run's completed request
    *  cannot change route, so its own outranks this one. */
   readonly modelAccess: UsageRoute | { readonly login: string } | undefined;
@@ -46,7 +46,7 @@ interface CliSessionStatusInput {
   readonly activeSkills: readonly string[];
   /** Root run id, when a run has started. Surfaces the resume command
    *  mid-session instead of only in the exit hint. */
-  readonly sessionId?: string;
+  readonly sessionId: string | undefined;
   readonly invocation: ResumeInvocation;
   readonly approvalPolicy: ApprovalPolicy;
 }

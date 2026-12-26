@@ -288,7 +288,10 @@ function listSessions(): SessionList {
  *  moves the highlight to it. */
 interface ChildListFocus {
   readonly focused: boolean;
-  readonly chosen?: { readonly runId: RunId; readonly whileActive?: RunId };
+  readonly chosen?: {
+    readonly runId: RunId;
+    readonly whileActive: RunId | undefined;
+  };
 }
 const CHILD_LIST = chatField('childList');
 

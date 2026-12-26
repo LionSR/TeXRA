@@ -22,7 +22,7 @@ const PRECEDENCE = Struct.keys(RUN_MODEL_REASONS);
 
 /** One place a run's model may come from; an empty `model` is skipped. */
 export interface RunModelCandidate {
-  readonly model?: string | null;
+  readonly model: string | null | undefined;
   readonly reason: RunModelDecisionReason;
 }
 

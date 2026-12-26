@@ -99,8 +99,10 @@ interface StatusBarChrome {
   /** The kinds of the requests waiting on the user, in queue order. */
   readonly approvalKinds: readonly RequestKind[];
   /** The active model and its effective reasoning level (matching the desktop
-   *  composer chip), omitted when no model is known yet. */
-  readonly modelChip?: { readonly label: string; readonly compact: string };
+   *  composer chip); undefined when no model is known yet. */
+  readonly modelChip:
+    | { readonly label: string; readonly compact: string }
+    | undefined;
   /** How the model is paid for; `probeFailed` when no usage named a route
    *  and the prospective subscription route could not be resolved. */
   readonly modelAccess: UsageRoute | 'probeFailed' | undefined;
