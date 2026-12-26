@@ -47,8 +47,12 @@ const ask = Effect.fn('InlineCommentTool.ask')(function* (
   );
 });
 
-const THREAD_ID_DESCRIPTION = 'The thread id returned by "add" or "list".';
-const COMMENT_BODY_DESCRIPTION = 'The comment text (Markdown supported).';
+const ThreadIdSchema = Schema.NonEmptyString.annotate({
+  description: 'The thread id returned by "add" or "list".',
+});
+const CommentBodySchema = Schema.NonEmptyString.annotate({
+  description: 'The comment text (Markdown supported).',
+});
 
 const InlineCommentInputSchema = Schema.Union([
   // Built here rather than passed as a shape: the branch carries a
@@ -67,9 +71,7 @@ const InlineCommentInputSchema = Schema.Union([
       OneBasedLineSchema,
       '1-based end line of the range. Defaults to the start line and must be greater than or equal to it.',
     ),
-    body: Schema.NonEmptyString.annotate({
-      description: COMMENT_BODY_DESCRIPTION,
-    }),
+    body: CommentBodySchema,
   }).check(
     Schema.makeFilter((data) =>
       data.endLine == null || data.endLine >= data.line
@@ -84,28 +86,20 @@ const InlineCommentInputSchema = Schema.Union([
     command: Schema.Literal('reply').annotate({
       description: 'Append a comment to an existing thread.',
     }),
-    threadId: Schema.NonEmptyString.annotate({
-      description: THREAD_ID_DESCRIPTION,
-    }),
-    body: Schema.NonEmptyString.annotate({
-      description: COMMENT_BODY_DESCRIPTION,
-    }),
+    threadId: ThreadIdSchema,
+    body: CommentBodySchema,
   }),
   Schema.Struct({
     command: Schema.Literal('resolve').annotate({
       description: 'Mark a thread resolved.',
     }),
-    threadId: Schema.NonEmptyString.annotate({
-      description: THREAD_ID_DESCRIPTION,
-    }),
+    threadId: ThreadIdSchema,
   }),
   Schema.Struct({
     command: Schema.Literal('unresolve').annotate({
       description: 'Reopen a resolved thread.',
     }),
-    threadId: Schema.NonEmptyString.annotate({
-      description: THREAD_ID_DESCRIPTION,
-    }),
+    threadId: ThreadIdSchema,
   }),
   Schema.Struct({
     command: Schema.Literal('list').annotate({
