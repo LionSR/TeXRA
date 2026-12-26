@@ -142,7 +142,8 @@ export const SIGN_IN_PROMPT = Object.freeze({
   /** A prompt the host failed to show. */
   presentFailed: (providerDisplayName: string): string =>
     `The ${providerDisplayName} sign-in instructions could not be shown`,
-  /** The sign-in link prompt's button that copies the link. */
+  /** The button that copies a sign-in link: the link prompt's, and the
+   *  desktop's Slack connection while it waits. */
   copyLinkLabel: 'Copy sign-in link',
   /** After the link is copied: where to paste it (`copyTarget`: the
    *  service whose browser session owns the account). */

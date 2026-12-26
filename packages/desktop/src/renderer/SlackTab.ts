@@ -5,6 +5,7 @@ import { customElement, state } from 'lit/decorators.js';
 // Local imports - shared settings controls
 import type { SlackPage } from '../shared/desktopSlackMessages';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
+import { SIGN_IN_PROMPT } from '@ui/copy/accountAuth';
 import { TexraSignalElement } from '@ui/litBase';
 import { postToMain } from './messageRoutes';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -120,7 +121,7 @@ export class SlackTab extends TexraSignalElement {
                     ></wa-input>
                     <copy-button
                       .text=${signInUrl}
-                      .label=${'Copy sign-in link'}
+                      .label=${SIGN_IN_PROMPT.copyLinkLabel}
                       .look=${'labeled'}
                     ></copy-button>
                   </div>

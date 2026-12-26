@@ -149,7 +149,8 @@ export const TASK_ACTIONS = Object.freeze({
   stop: 'Stop',
   /** A row's button, which names the run it stops: "Stop Draft review". */
   stopNamed: (title: string) => `Stop ${title}`,
-  /** A script call's menu item for the agent the call started. */
+  /** A script call's menu item for the agent the call started, and the
+   *  terminal script popup's `s` key. */
   stopAgent: 'Stop this agent',
   /** The header menu's clipboard item: the task's facts for a bug report. */
   copyDiagnostics: 'Copy diagnostics',
