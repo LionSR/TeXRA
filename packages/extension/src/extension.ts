@@ -45,16 +45,8 @@ import { installUnhandledRejectionSurface } from '@frontend/system/unhandledReje
 import { initializeLatexSupport } from '@frontend/setup';
 import { taskStatusBar } from '@frontend/statusBar/taskStatusBar';
 import { vscodeEditorIntegration } from '@frontend/vscodeEditorIntegration';
-import {
-  reportingFailure,
-  showLoggedErrorMessage,
-  showLoggedInfoMessage,
-} from '@frontend/ui/errorHandlingUtils';
 import { registerFileDecorations } from '@frontend/ui/fileDecorations';
 import { registerWelcomeView } from '@frontend/ui/welcomeView';
-import { signInWithSubscription } from '@frontend/auth/subscriptionSignIn';
-import { announceSignIn } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { ONBOARDING_CARD_TITLE, ONBOARDING_WAYS } from '@ui/copy/onboarding';
 import { makeInlineCriticism } from '@frontend/latex/inlineCriticism';
 import { createVsCodeLogSink } from '@frontend/vscode/vscodeLogSink';
@@ -83,11 +75,7 @@ import type { GuiSession } from '@texra/controllers/session/openGuiWindow';
 
 // Local file imports
 import { ProgressViewProvider } from './progressView/ProgressViewProvider';
-import {
-  registerCommands,
-  registerHandlers,
-  setApiKeyHandler,
-} from './commands';
+import { registerCommands } from './commands';
 import type { SettingsViewProvider } from './settingsView/SettingsViewProvider';
 
 const EXTENSION_CHANNEL = 'extension';
@@ -105,7 +93,7 @@ let activationScope: Scope.Closeable | undefined;
 
 /**
  * The process runtime and the process roots, wired once for
- * both activation paths: the credential-only path without a folder and the
+ * both activation paths: the welcome view's path without a folder and the
  * workspace path, which adds the ports only a folder can answer.
  *
  * Registered surfaces receive the ports and roots this entry owns. The
@@ -232,35 +220,6 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
   );
 });
 
-/**
- * The commands a window without a single folder registers, since nothing they
- * do needs a workspace: the welcome view's credential links work before a
- * folder is open. The full command surface is registered only on the
- * single-folder path, so these are standalone variants of its rows.
- */
-const noFolderCommands = (roots: WorkspaceRoots) =>
-  ({
-    // This window has no settings view to tell the user how the sign-in
-    // ended, so the command does, in the same sentence.
-    'texra.auth.chatgpt.signIn': () =>
-      announceSignIn(
-        'chatgpt',
-        signInWithSubscription(roots.config, 'chatgpt'),
-        showLoggedInfoMessage,
-      ).pipe(
-        // A defect is reported like a failure, as the settings body reports
-        // one; an interrupt is the window closing, not a failed sign-in.
-        reportingFailure((error) =>
-          showLoggedErrorMessage(
-            ACCOUNT_OUTCOME.signInFailed(SUBSCRIPTION_AUTH_COPY.chatgpt.label),
-            error,
-          ),
-        ),
-        withLogChannel('welcomeView'),
-      ),
-    'texra.setApiKey': setApiKeyHandler(roots),
-  }) as const;
-
 export async function activate(context: vscode.ExtensionContext) {
   // This host's one root program, from `activate` to the last
   // registration, on the context-free runner because it is what installs the
@@ -304,17 +263,11 @@ const activateExtension = Effect.fn('activateExtension')(function* (
   context.subscriptions.push({ dispose: () => setLogSink(null) });
   yield* installUnhandledRejectionSurface(context.extensionPath);
   if (vscode.workspace.workspaceFolders?.length !== 1) {
-    // Credential-only platform. Every sign-in path stores into the shared
-    // secrets file (the `Secrets` service) and the global `~/.texra` config — none of it
-    // needs a folder — so the welcome view's credential links work before
-    // one is open. Agents still require the workspace-backed platform below;
-    // opening a folder reloads the window into that path (welcomeView.ts).
-    const { runtime, fork, roots } = yield* initVscodePlatform(
-      context,
-      undefined,
-    );
+    // The welcome view asks for a folder; opening one reloads the window
+    // into the workspace path below (welcomeView.ts), where the TeXRA panel
+    // and its settings ask for a credential. No command is registered here.
+    const { fork } = yield* initVscodePlatform(context, undefined);
     registerWelcomeView(context, fork);
-    registerHandlers(context, runtime, fork, noFolderCommands(roots));
     return;
   }
   const rawWorkspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;

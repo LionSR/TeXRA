@@ -1,6 +1,6 @@
 /**
  * Canonical copy for a provider key's origin (llm's `CredentialOrigin`) and
- * its prompt, so the settings webviews, the VS Code quick pick and the CLI
+ * its prompt, so the settings webviews, the host prompts and the CLI
  * forms word them the same way.
  */
 import type { CredentialOrigin } from '@texra-ai/llm';

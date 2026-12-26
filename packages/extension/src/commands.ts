@@ -3,10 +3,8 @@ import { Effect, Record as EffectRecord, Result, Schema, Struct } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports
-import { API_KEY_PROVIDER_IDS, type ApiKeyProviderId } from '@texra-ai/llm';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
-import { setApiKey, removeApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import type { CommentCommandId } from '@frontend/comments/inlineComments';
 import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
@@ -78,51 +76,6 @@ function definedHandler<S extends Schema.Codec<readonly unknown[], unknown>>(
   };
 }
 
-/** `texra.setApiKey`, optionally naming the provider to start on: one row
- *  for the folder's window and the window without one. */
-export const setApiKeyHandler = (roots: WorkspaceRoots) =>
-  definedHandler(
-    Schema.Tuple([Schema.optional(Schema.Literals(API_KEY_PROVIDER_IDS))]),
-    (provider?: ApiKeyProviderId) => setApiKey(roots.config, provider),
-  );
-
-/**
- * Register a table of catalog commands against `vscode.commands`. A
- * command's arguments are decoded first, and a bad payload is reported and
- * answers `false`. The registered callback is the command's one execution
- * boundary: it runs the handler's program and returns that promise, so VS Code forwards the program's
- * value and rejection to `executeCommand` callers instead of swallowing a
- * rejection.
- */
-export function registerHandlers(
-  context: vscode.ExtensionContext,
-  runtime: TexraProcessRuntime,
-  fork: ScopedFork<ProcessServices | Sessions>,
-  handlers: Partial<Record<RegisteredCommandId, CommandHandler>>,
-): void {
-  for (const id of Struct.keys(handlers)) {
-    const handler = handlers[id];
-    if (handler === undefined) continue;
-    context.subscriptions.push(
-      vscode.commands.registerCommand(id, (...rawArgs: unknown[]) => {
-        const program =
-          typeof handler === 'function'
-            ? Result.succeed(handler())
-            : handler.dispatch(rawArgs);
-        if (Result.isFailure(program)) {
-          fork(
-            showLoggedMessage(
-              `Invalid arguments for command ${id}: ${program.failure.message}`,
-            ).pipe(withLogChannel(REGISTRY_CHANNEL)),
-          );
-          return false;
-        }
-        return runtime.runPromise(program.success);
-      }),
-    );
-  }
-}
-
 /**
  * Register every catalog command a folder's window runs, and its views.
  */
@@ -163,9 +116,7 @@ export function registerCommands(
     'texra.downloadArXivSource': () => downloadArXivSource(roots),
     'texra.openProgressViewInTab': () => progressViewProvider.popOutToEditor(),
     'texra.cloneOverleafProject': () => cloneOverleafProject(roots),
-    'texra.removeApiKey': () => removeApiKey(roots.config),
     'texra.showProgressView': () => progressViewProvider.showProgressView(),
-    'texra.setApiKey': setApiKeyHandler(roots),
     // Without a configuration the command is the composer's shortcut:
     // its Send, in the view the user is in. With one, it starts
     // a fresh run of it on the window's launcher and finishes when the run
@@ -183,7 +134,31 @@ export function registerCommands(
     ),
   } as const satisfies Record<RegisteredCommandId, CommandHandler>;
 
-  registerHandlers(context, runtime, fork, handlers);
+  // A command's arguments are decoded first, and a bad payload is reported
+  // and answers `false`. The registered callback is the command's one
+  // execution boundary: it returns the program's promise, so VS Code
+  // forwards its value and rejection to `executeCommand` callers instead of
+  // swallowing a rejection.
+  for (const id of Struct.keys(handlers)) {
+    const handler: CommandHandler = handlers[id];
+    context.subscriptions.push(
+      vscode.commands.registerCommand(id, (...rawArgs: unknown[]) => {
+        const program =
+          typeof handler === 'function'
+            ? Result.succeed(handler())
+            : handler.dispatch(rawArgs);
+        if (Result.isFailure(program)) {
+          fork(
+            showLoggedMessage(
+              `Invalid arguments for command ${id}: ${program.failure.message}`,
+            ).pipe(withLogChannel(REGISTRY_CHANNEL)),
+          );
+          return false;
+        }
+        return runtime.runPromise(program.success);
+      }),
+    );
+  }
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(

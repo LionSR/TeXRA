@@ -57,11 +57,6 @@
         "category": "TeXRA"
       },
       {
-        "command": "texra.removeApiKey",
-        "title": "Remove API Key",
-        "category": "TeXRA"
-      },
-      {
         "command": "texra.auth.chatgpt.signIn",
         "title": "Sign In with ChatGPT Subscription",
         "category": "TeXRA",
@@ -181,10 +176,6 @@
         {
           "command": "texra.setApiKey",
           "when": "texra.activated"
-        },
-        {
-          "command": "texra.removeApiKey",
-          "when": "false"
         },
         {
           "command": "texra.auth.chatgpt.signIn",
