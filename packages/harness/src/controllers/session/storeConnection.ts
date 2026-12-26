@@ -161,7 +161,7 @@ export function storeConnection(
 
 /** A store to open: one of `kind` under `directory`, created there unless
  *  `create` is false, or a project's store in memory. */
-export type StoreAt = Omit<StoreLocation, 'name'> | 'memory';
+type StoreAt = Omit<StoreLocation, 'name'> | 'memory';
 
 /**
  * Open the store `at` names, at its kind's schema, for the caller's scope:
