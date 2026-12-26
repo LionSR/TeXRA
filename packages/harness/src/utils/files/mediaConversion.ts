@@ -12,11 +12,7 @@ import { getMimeType, mediumOf } from '@utils/files/mimeUtils';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { toErrorMessage } from '@utils/errors/errorMessage';
-import {
-  type Command,
-  executeOutsideProject,
-  probeVersion,
-} from '@utils/system/execUtils';
+import { executeOutsideProject, probeVersion } from '@utils/system/execUtils';
 
 /*
  * A media file as base64 model input: an image resized to a longest side, a
@@ -97,6 +93,25 @@ const getImageDimensions = (bytes: Uint8Array) =>
       }),
   });
 
+/** Convert one image with `tool`, by arguments the two processors share: its
+ *  operands are absolute paths. A failure says what the tool printed, else
+ *  `failure`. */
+const convertImage = Effect.fn('mediaConversion.convertImage')(function* (
+  tool: ImageTool,
+  args: readonly string[],
+  failure: string,
+) {
+  // ImageMagick 7 converts by default; GraphicsMagick names the command.
+  const result = yield* executeOutsideProject(
+    [tool, ...(tool === 'gm' ? ['convert'] : []), ...args],
+    {},
+  );
+  if (!result.success)
+    return yield* new MediaConversionFailed({
+      message: result.stderr || failure,
+    });
+});
+
 /** Bytes of an image, resized when a side is longer than `maxDimension`. */
 const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
   function* (imagePath: string, maxDimension: number) {
@@ -125,23 +140,11 @@ const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
       fs.makeTempDirectory({ prefix: 'resized-image-' }),
       Effect.fnUntraced(function* (tempDir) {
         const tempPath = path.join(tempDir, `resized${ext}`);
-        // ImageMagick v7+: magick input -resize ... output
-        // GraphicsMagick: gm convert input -resize ... output
-        const convertArgs: Command = [
+        yield* convertImage(
           tool,
-          ...(tool === 'gm' ? ['convert'] : []),
-          imagePath,
-          '-resize',
-          `${maxDimension}x${maxDimension}>`,
-          tempPath,
-        ];
-        // Both operands are absolute paths.
-        const result = yield* executeOutsideProject(convertArgs, {});
-        if (!result.success) {
-          return yield* new MediaConversionFailed({
-            message: result.stderr || 'Failed to resize image',
-          });
-        }
+          [imagePath, '-resize', `${maxDimension}x${maxDimension}>`, tempPath],
+          'Failed to resize image',
+        );
 
         yield* Effect.logDebug(
           `Resized image ${imagePath} (${width}x${height}) to fit within ${maxDimension}px`,
@@ -206,25 +209,20 @@ const singlePagePdf2Png = Effect.fn('mediaConversion.singlePagePdf2Png')(
     const fs = yield* FileSystem.FileSystem;
     const outputPath = path.join(tempDir, `page-${pageNum}.png`);
     // Density is an input option; `>` fits the page inside 1024×1024.
-    const convertArgs: Command = [
+    yield* convertImage(
       tool,
-      ...(tool === 'gm' ? ['convert'] : []),
-      '-density',
-      `${PDF_RASTER_DENSITY}x${PDF_RASTER_DENSITY}`,
-      `${absolutePath}[${pageNum - 1}]`,
-      '-units',
-      'PixelsPerInch',
-      '-resize',
-      `${PDF_RASTER_MAX_SIZE[0]}x${PDF_RASTER_MAX_SIZE[1]}>`,
-      outputPath,
-    ];
-    const result = yield* executeOutsideProject(convertArgs, {});
-    if (!result.success) {
-      return yield* new MediaConversionFailed({
-        message:
-          result.stderr || 'PDF conversion failed: No output path returned',
-      });
-    }
+      [
+        '-density',
+        `${PDF_RASTER_DENSITY}x${PDF_RASTER_DENSITY}`,
+        `${absolutePath}[${pageNum - 1}]`,
+        '-units',
+        'PixelsPerInch',
+        '-resize',
+        `${PDF_RASTER_MAX_SIZE[0]}x${PDF_RASTER_MAX_SIZE[1]}>`,
+        outputPath,
+      ],
+      'PDF conversion failed: No output path returned',
+    );
 
     const imageBytes = yield* fs.readFile(outputPath).pipe(
       Effect.catchIf(meansAbsent, () =>
