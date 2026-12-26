@@ -9,20 +9,13 @@
  */
 
 import { Effect, type Scope } from 'effect';
-import {
-  agentTurnLimit,
-  chooseReasoning,
-  type ModelConfig,
-  type ReasoningRequest,
-  selectModel,
-} from '@texra-ai/llm';
+import { agentTurnLimit, chooseReasoning } from '@texra-ai/llm';
 import {
   bindModel as bindWireModel,
   SubscriptionAccounts,
 } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { unknownModelSentence } from '@model/computeModelOptions';
 import type { ModelSettings } from '@model/modelSettings';
 import { runModelFetch } from '@platform/defaults/longRunningModelTransport';
 import type { AppState } from '@shared/config/settings';
@@ -42,28 +35,19 @@ import type { HttpClient } from 'effect/http';
  */
 const TOOL_USE_MAX_OUTPUT_TOKENS = 128_000;
 
-/** What a binding carries out: the request, as decided over one settings read. */
-interface BindPlan {
-  readonly request: BindRequest;
-  /** The catalog entry the model string names. */
-  readonly requested: ModelConfig;
-  /** The effort, thinking and mode the model string asks for. */
-  readonly ask: ReasoningRequest;
-  readonly settings: ModelSettings;
-  readonly decision: RouteDecision;
-}
-
 /**
- * The reasoning `plan`'s config asks for on its route, its substitution
+ * The reasoning `decision`'s model asks for on its route, its substitution
  * logged. The model options decide it with the same inputs
  * (`routeReasoningOf`), so a picker shows what this sends.
  */
-const reasoningOf = Effect.fn('binding.reasoning')(function* (plan: BindPlan) {
-  const { requested } = plan;
+const reasoningOf = Effect.fn('binding.reasoning')(function* (
+  { selected, route }: RouteDecision,
+  settings: ModelSettings,
+) {
   const choice = yield* Effect.fromResult(
-    chooseReasoning(requested, plan.ask, {
-      userEffort: plan.settings.reasoningLevels[requested.ref],
-      route: plan.decision.route,
+    chooseReasoning(selected.config, selected.request, {
+      userEffort: settings.reasoningLevels[selected.config.ref],
+      route,
     }),
   ).pipe(Effect.mapError(RouteUnavailable.of));
   if (choice.note !== undefined) yield* Effect.logInfo(choice.note);
@@ -89,31 +73,18 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   | SubscriptionAccounts
   | PlanQuotas
 > {
-  const selected = selectModel(request.modelId);
-  const requested = selected?.config;
-  if (requested === undefined) {
-    return yield* new RouteUnavailable({
-      message: unknownModelSentence(request.modelId),
-    });
-  }
-  const ask = selected?.request ?? {};
   const settings = yield* readSettings;
-  const decision = yield* decideRoute(requested, settings, {
-    ...request,
-    mode: ask.mode,
-  });
-  const plan: BindPlan = {
-    request,
-    requested,
-    ask,
+  const decision = yield* decideRoute(
+    request.modelId,
     settings,
-    decision,
-  };
-  const { route } = decision;
-  const turnLimitMs = agentTurnLimit(ask, route);
+    request.backend,
+  );
+  const { route, selected } = decision;
+  const requested = selected.config;
+  const turnLimitMs = agentTurnLimit(selected.request, route);
   const credential = yield* routeCredential(route);
   const account = 'account' in credential ? credential.account : undefined;
-  const reasoning = yield* reasoningOf(plan);
+  const reasoning = yield* reasoningOf(decision, settings);
   const bound = yield* bindWireModel({
     model: requested,
     route,
