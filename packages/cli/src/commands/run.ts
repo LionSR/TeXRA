@@ -47,9 +47,10 @@ interface HeadlessRunInit {
 
 /**
  * `texra run [program]`: the one headless run command. A name a plugin
- * registers as a program runs that program over `--input` files; with no
- * name the entry agent takes a required instruction (`--instruction`,
- * `--instruction-file`, or both) and runs one model/tool cycle.
+ * registers as a program runs that program, which says itself what files or
+ * instruction it needs; with no name the entry agent takes a required
+ * instruction (`--instruction`, `--instruction-file`, or both) and runs one
+ * model/tool cycle.
  */
 const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   context: CliContext,
@@ -60,16 +61,11 @@ const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
   ProcessServices | Sessions | CliPlatform | CliInvocation
 > {
   const instruction = yield* resolveFileBackedInstruction(init, context.cwd);
-  // Nothing can run this: a program needs at least one input file, the
-  // agent an instruction. Rejecting it before the platform init keeps a
-  // plain usage error cheap.
-  if (!instruction && init.inputFiles.length === 0) {
+  // Rejecting it before the platform init keeps a plain usage error cheap.
+  if (init.program === undefined && !instruction)
     return yield* failUsage(
-      init.program === undefined
-        ? 'Provide --instruction or --instruction-file, or a program name with --input.'
-        : `"${init.program}" was read as a program name, and a program needs --input. To ask the assistant instead, pass the text as --instruction "...".`,
+      'Provide --instruction or --instruction-file, or a program name.',
     );
-  }
 
   const services = yield* cliPlatform;
   const { program: name } = init;
@@ -129,10 +125,6 @@ const runToolUseAgent = Effect.fn('runToolUseAgent')(function* (
   instruction: string,
   services: CliPlatformServices,
 ): Effect.fn.Return<number, Error, ProcessServices | CliInvocation> {
-  if (!instruction) {
-    return yield* failUsage('Provide --instruction or --instruction-file.');
-  }
-
   const agent = (yield* cliAgent(init.agent))?.launch(init.model);
   const model =
     agent?.model ?? (yield* selectCliRunModel(context, init.model, 'chat'));
@@ -211,13 +203,13 @@ export const headlessRunCommand = cliCommand('run', {
     ...SKILL_SOURCES_CONFIG,
     program: Argument.String('program').pipe(
       Argument.withDescription(
-        'Program to run over --input files; without one, the assistant answers --instruction once',
+        'Program to run, over any --input files; without one, the assistant answers --instruction once',
       ),
       Argument.optional,
     ),
     input: fileFlag(
       'input',
-      'Text or supported media file passed to the agent (repeatable; use `-` for text stdin; required for programs)',
+      'Text or supported media file passed to the agent (repeatable; use `-` for text stdin)',
     ).pipe(Flag.withAlias('i'), Flag.atLeast(0)),
     context: fileFlag(
       'context',
