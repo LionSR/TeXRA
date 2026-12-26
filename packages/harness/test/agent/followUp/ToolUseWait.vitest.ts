@@ -308,7 +308,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 Effect.fail(
                   new RouteUnavailable({ message: 'No API key is set.' }),
                 ),
-              switchRejection: () => Effect.succeed(null),
               planResetAt: () => Effect.undefined,
             }),
             Effect.provide(

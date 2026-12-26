@@ -3,27 +3,30 @@
  * Check the listing once for ordinary commands. Stop can precede a start,
  * and the inbox checks its recipient in submission order.
  */
-import { Context, Effect, Path } from 'effect';
+import { ConfigProvider, Context, Effect, Path } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-import { selectModel } from '@texra-ai/llm';
+import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { DELIVERY_ATTRIBUTE } from '@shared/deliveryTags';
 import { Inbox } from '@agent/followUp/Inbox';
 import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
 import { continuationOf } from '@agent/storage/continuation';
-import { readAgentConfig } from '@agent/storage/runOwnership';
+import { readAgentConfig, readRunBinding } from '@agent/storage/runOwnership';
+import { acceptSwitch } from '@agent/runtime/modelAccess/routeDecision';
 import { attachedMedia } from '@agent/runtime/run/mediaInput';
 import { RunLive, RunRegistry } from '@agent/runtime/runRegistry';
 import type { RunControls } from '@agent/runtime/runs';
 import type { RunServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { unknownModelSentence } from '@model/computeModelOptions';
+import { readModelSettings } from '@model/modelSettings';
 import { AppState } from '@shared/config/settings';
 import { GlobalValues } from '@platform/processRuntime';
+import { Secrets } from '@platform/secrets';
 import { SessionRoots } from '@platform/workspaceRoots';
 import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
+  type CommitOrdinal,
   describeRejection,
   externalAgentOf,
   isLoopDriven,
@@ -180,74 +183,102 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
   return done;
 });
 
+/** Why a run cannot switch its model, as the sentence a person reads. */
+const notSwitched = (reason: string) =>
+  Effect.fail(new Unavailable({ reason }));
+
+/**
+ * Whether `runId` can switch to `model`, decided once over the run's stored
+ * rows, for a run its loop runs here and one nobody runs alike: the
+ * configuration it switches and whether that already names the model, or
+ * why it cannot. A conversation the harness drives is asked as its next
+ * bind will ask it, over the backend its rows bound and the settings, with
+ * the keys of the process's environment. A coding agent validates its own model ids; its
+ * plugin must still be there to take one. `createdAt`, when given, is the
+ * run the request named.
+ */
+const decideSwitch = Effect.fn('SessionRequests.decideSwitch')(
+  function* (runId: RunId, model: string, createdAt?: CommitOrdinal) {
+    const facts = yield* (yield* SessionLog).facts(runId);
+    const noun = yield* nounOf(runId);
+    if (createdAt !== undefined && facts?.start?.commit !== createdAt)
+      return yield* notSwitched(`The ${noun} is no longer open.`);
+    const continuation = continuationOf(facts);
+    const config = continuation.failed ? null : yield* readAgentConfig(facts);
+    if (continuation.failed || !config)
+      return yield* notSwitched(`This ${noun} runs no model to switch.`);
+    if (config.model === model) return { config, unchanged: true };
+    const { identity } = continuation.start;
+    if (isLoopDriven(identity)) {
+      const settings = yield* readModelSettings((yield* SessionRoots).config);
+      const { backend } = yield* readRunBinding(runId);
+      const rejected = yield* acceptSwitch(
+        model,
+        backend ?? undefined,
+        settings,
+      );
+      if (rejected !== null) return yield* notSwitched(rejected);
+    } else if (identity.kind === 'agent' && identity.tool !== undefined) {
+      // The menu might still show a choice its owner no longer offers.
+      // Check here without starting a plugin or consuming queued messages.
+      const registered = yield* registeredAgent(externalAgentOf(identity.tool));
+      if (registered === undefined)
+        return yield* notSwitched(
+          `The agent "${identity.tool}" is unavailable. This task's model cannot be changed.`,
+        );
+      if (!registered.enabled)
+        return yield* notSwitched(
+          `Turn on the plugin "${registered.owner.id}" to change this task's model.`,
+        );
+    }
+    return { config, unchanged: false };
+  },
+  Effect.mapError((error) =>
+    error instanceof Unavailable
+      ? error
+      : new Unavailable({
+          reason: `The model switch could not be checked: ${error.message}`,
+        }),
+  ),
+);
+
 /**
  * A `/compact` or a model switch. A run whose loop runs here holds it in
  * memory until the loop takes it, as Codex does: a `/compact` at its next
- * request, waking a loop that waits for input; a switch, which it refuses
- * at once for a model it cannot take, at its next model call or at once
- * while it waits. A run that ends first commits the switch with its end; a
- * process that exits first drops it. A run nobody runs
+ * request, waking a loop that waits for input; a switch at its next model
+ * call or at once while it waits. A run that ends first commits the switch
+ * with its end; a process that exits first drops it. A run nobody runs
  * here has no loop to compact, and its model is its newest `run.config`,
- * which a switch writes and its next resume binds.
+ * which a switch writes and its next resume binds. Whether it can switch
+ * is decided the same way for both (`decideSwitch`).
  */
 const control = Effect.fn('SessionRequests.control')(function* (
   req: Extract<RuntimeCommand, { kind: `run.${'compact' | 'model'}` }>,
   accepted: RunView,
-): Effect.fn.Return<
-  Outcome,
-  RequestError,
-  AppState | RunRegistry | SessionLog | SessionViewAccess | ToolRegistry
-> {
+) {
   const { runId } = req;
   const noun = runNoun(accepted);
   const unavailable = (reason: string) => new Unavailable({ reason });
-  const failed = Effect.mapError((error: Error) => unavailable(error.message));
   if (req.kind === 'run.compact')
     return (yield* askLoop(runId, ({ compact }) => compact))
       ? done
       : yield* unavailable(`This ${noun} has no conversation to compact.`);
   const { model } = req;
-  const refused = yield* controlsOf(runId).pipe(
-    Effect.flatMap(
-      (controls) =>
-        controls?.modelSwitchDisabledReason(model) ?? Effect.undefined,
-    ),
-    failed,
-  );
-  if (refused !== undefined) return yield* unavailable(refused);
-  // The loop can have left while its settings were read. It takes the switch
-  // only while it is attached, so its run's end commits one it never reaches.
-  if (yield* askLoop(runId, ({ switchModel }) => switchModel(model)))
-    return done;
+  const decided = decideSwitch(runId, model, accepted.createdAt);
+  // A loop takes the switch only while it is attached, so its run's end
+  // commits one it never reaches. It can have left while the switch was
+  // decided.
+  if ((yield* controlsOf(runId)) !== undefined) {
+    yield* decided;
+    if (yield* askLoop(runId, ({ switchModel }) => switchModel(model)))
+      return done;
+  }
   // No loop owns the run until the switch commits. Its next resume reads
   // the new configuration and applies the switch to its conversation.
   const log = yield* SessionLog;
   const switched = Effect.gen(function* () {
-    const facts = yield* log.facts(runId);
-    if (facts?.start?.commit !== accepted.createdAt)
-      return yield* noLongerOpen(runId);
-    const { identity } = facts.start;
-    const continuation = continuationOf(facts);
-    // A CLI validates its own model ids, just as on its first turn.
-    if (isLoopDriven(identity) && selectModel(model) === undefined)
-      return yield* unavailable(unknownModelSentence(model));
-    if (!continuation.failed && continuation.config.model === model) return;
-    const config = continuation.failed ? null : yield* readAgentConfig(facts);
-    if (!config)
-      return yield* unavailable(`This ${noun} runs no model to switch.`);
-    // The menu might still show a choice its owner no longer offers.
-    // Check here without starting a plugin or consuming queued messages.
-    if (identity.kind === 'agent' && identity.tool !== undefined) {
-      const registered = yield* registeredAgent(externalAgentOf(identity.tool));
-      if (registered === undefined)
-        return yield* unavailable(
-          `The agent "${identity.tool}" is unavailable. This task's model cannot be changed.`,
-        );
-      if (!registered.enabled)
-        return yield* unavailable(
-          `Turn on the plugin "${registered.owner.id}" to change this task's model.`,
-        );
-    }
+    const { config, unchanged } = yield* decided;
+    if (unchanged) return;
     const row = configRow(runId, config, { modelId: model, backend: null });
     yield* log
       .transact((append) => runStateAppend(append)([row]))
@@ -459,15 +490,24 @@ const request = Effect.fn('SessionRequests.request')(function* (
   }
 });
 
-/** Bind the host's command handler after the session has its run registry.
- *  The runs themselves have no use for a host command handler. */
+/** Bind the host's command handler after the session has its run registry,
+ *  with the check a host makes before it offers a model switch. The runs
+ *  themselves have no use for a host command handler. */
 export class SessionRequests extends Context.Service<
   SessionRequests,
-  (command: RuntimeCommand) => Effect.Effect<Outcome, RequestError>
+  {
+    readonly request: (
+      command: RuntimeCommand,
+    ) => Effect.Effect<Outcome, RequestError>;
+    readonly switchRejection: (
+      runId: RunId,
+      model: string,
+    ) => Effect.Effect<string | undefined>;
+  }
 >()('@texra-ai/worldline/session/SessionRequests') {
   static readonly make = Effect.fnUntraced(function* (
     session: Context.Context<SessionServices>,
-  ) {
+  ): Effect.fn.Return<SessionRequests['Service'], never, RunServices> {
     const process = Context.pick(
       AppState,
       GlobalValues,
@@ -475,10 +515,28 @@ export class SessionRequests extends Context.Service<
       ChildProcessSpawner,
       ToolRegistry,
       HostSkillSources,
+      Secrets,
+      SubscriptionAccounts,
     )(yield* Effect.context<RunServices>());
-    const services = Context.merge(session, process);
-    return (command: RuntimeCommand) =>
-      Effect.provideContext(request(command), services);
+    // A switch is decided over the process's environment as it is. A launch
+    // reads the project's `.env` afresh, and one it cannot read is a defect
+    // there; a check answers with a sentence instead.
+    const services = Context.merge(session, process).pipe(
+      Context.add(
+        ConfigProvider.ConfigProvider,
+        yield* ConfigProvider.ConfigProvider,
+      ),
+    );
+    return {
+      request: (command) => Effect.provideContext(request(command), services),
+      // The sentence a `run.model` request would fail with.
+      switchRejection: (runId, model) =>
+        decideSwitch(runId, model).pipe(
+          Effect.as(undefined),
+          Effect.catch(({ reason }) => Effect.succeed(reason)),
+          Effect.provideContext(services),
+        ),
+    };
   });
 }
 

@@ -20,16 +20,10 @@ import {
   type Scope,
 } from 'effect';
 import { HttpClient } from 'effect/http';
-import {
-  type CredentialRoute,
-  type ModelConfig,
-  type PlanRoute,
-  selectModel,
-} from '@texra-ai/llm';
+import type { CredentialRoute, ModelConfig, PlanRoute } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
-import { unknownModelSentence } from '@model/computeModelOptions';
 import { readModelSettings } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -38,7 +32,6 @@ import type { ModelBackend } from '@shared/schemas';
 import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { bindRoute } from './binding';
-import { acceptSwitch } from './routeDecision';
 import { PlanQuotas } from '@model/planQuotas';
 import type { Binding } from '@texra-ai/llm/node';
 import type { CallFailure } from '@common/errors/agentErrors';
@@ -113,12 +106,6 @@ export class ModelAccess extends Context.Service<
     readonly bind: (
       request: BindRequest,
     ) => Effect.Effect<BoundModel, CallFailure, Scope.Scope>;
-    /** Why `modelId` cannot replace `current`'s model, as a sentence; null
-     *  when it can. */
-    readonly switchRejection: (
-      modelId: string,
-      current: BoundModel,
-    ) => Effect.Effect<string | null, RouteUnavailable>;
     /** When `plan`, which a reply to `account` says ran out without saying
      *  until when, resets, in epoch milliseconds: asked of the plan's quota
      *  anew, the last of its used-up windows. Undefined when nothing states
@@ -168,16 +155,6 @@ export class ModelAccess extends Context.Service<
           );
         return {
           bind: (request) => inProject(bindRoute(request, settingsOf(config))),
-          switchRejection: (modelId, current) => {
-            if (current.modelId === modelId) return Effect.succeed(null);
-            const selected = selectModel(modelId);
-            if (!selected) return Effect.succeed(unknownModelSentence(modelId));
-            return inProject(
-              Effect.flatMap(settingsOf(config), (settings) =>
-                acceptSwitch(selected, current.backend, settings),
-              ),
-            );
-          },
           planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
             plan,
             account,

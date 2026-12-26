@@ -137,7 +137,7 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
  * request that left the view is interrupted.
  */
 const answerRequests = Effect.fnUntraced(function* (host: AnsweringHost) {
-  const request = yield* SessionRequests;
+  const { request } = yield* SessionRequests;
   const { reader } = yield* SessionViewAccess;
   yield* followPendingRequests(reader, (pending) =>
     decisionOf(host, pending).pipe(

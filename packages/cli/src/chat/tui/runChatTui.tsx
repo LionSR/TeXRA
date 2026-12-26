@@ -382,15 +382,12 @@ export async function runChat(
     ) {
       return Effect.undefined;
     }
-    // The run's loop answers in this process; the service checks the
-    // switch against the run when it is asked.
+    // The session in this process decides it as the switch would; the
+    // service checks the switch against the run when it is asked.
     const runId = rootRunId.get();
     if (runId === undefined || link !== undefined) return Effect.undefined;
-    return Effect.flatMap(
-      services.session,
-      (local) =>
-        local.held(runId)?.modelSwitchDisabledReason(candidateModel) ??
-        Effect.undefined,
+    return Effect.flatMap(services.session, (local) =>
+      local.modelSwitchRejection(runId, candidateModel),
     );
   };
   // Chat-session controller: owns run start/resume/stop orchestration.
