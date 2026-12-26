@@ -42,7 +42,11 @@ import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { runViewOf, topRuns } from '@shared/session/sessionView';
 import { SUGGEST_FOLLOW_UPS_SETTING } from '@shared/state/stateSettings';
-import { collapseWhitespace, truncateSummary } from '@utils/text/stringUtils';
+import {
+  collapseWhitespace,
+  truncateSummary,
+  withoutOuterQuotes,
+} from '@utils/text/stringUtils';
 
 import { ModelInvoker } from '../ModelInvoker';
 import { AgentRun } from './AgentRun';
@@ -190,9 +194,9 @@ This shows how the user writes and where they want to go. When they wrote their 
  *  around them. */
 function suggestionsIn(answer: string): string[] {
   const messages = answer.split('\n').flatMap((line) => {
-    const message = collapseWhitespace(line)
-      .replace(/^(?:[-*•]|\d+[.)])\s+/, '')
-      .replace(/^(["'`])((?:(?!\1).)+)\1$/, '$2');
+    const message = withoutOuterQuotes(
+      collapseWhitespace(line).replace(/^(?:[-*•]|\d+[.)])\s+/, ''),
+    );
     return message === '' ||
       message === 'NONE' ||
       message.length > MAX_SUGGESTION_LENGTH

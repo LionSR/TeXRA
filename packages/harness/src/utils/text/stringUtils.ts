@@ -313,6 +313,12 @@ export function collapseWhitespace(text: string): string {
   return text.replaceAll(/\s+/g, ' ').trim();
 }
 
+/** `line` without the one pair of quotes or backticks around the whole of it,
+ *  as a model often wraps a line it was asked for. A quote that only closes a
+ *  term at its end stays: "Renaming the key to `apiKey`" keeps both. */
+export const withoutOuterQuotes = (line: string): string =>
+  line.replace(/^(["'`])((?:(?!\1).)*)\1$/, '$2');
+
 /**
  * Collapse whitespace first, then truncate to a fixed-width one-line summary.
  */
