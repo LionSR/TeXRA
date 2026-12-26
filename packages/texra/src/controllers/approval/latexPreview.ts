@@ -29,7 +29,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { meansAbsent, removeBestEffort } from '@texra-ai/worldline/node';
 import { toErrorMessage, type FileLocation } from '@texra-ai/worldline/schemas';
-import { auxFilesOf } from '@texra/housekeeping/artifactFiles';
+import { auxFilesOf } from '@texra/latex/auxFiles';
 import { WORKSPACE_DIFF_SUFFIX } from '@texra/common/files/fileHandlingRules';
 import { latexdiff } from '@texra/latex/latexdiff';
 import { LatexBuildFailed, NO_PROJECT_FOLDER } from '@texra/latex/texTools';
