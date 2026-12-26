@@ -10,14 +10,14 @@ import {
 } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 
-import { classifyAgentError } from '@texra-ai/worldline/host';
 import { withLogChannel, Settings } from '@texra-ai/worldline/plugins';
 import {
   inheritedEnv,
   statIfPresent,
   pathExists,
 } from '@texra-ai/worldline/node';
-import { Rejected, runEndErrorMessage } from '@texra-ai/worldline/schemas';
+import { Rejected } from '@texra-ai/worldline/schemas';
+import { draftFailure } from '@texra/controllers/session/hostCallFailure';
 import { SOX_PATH_SETTING } from '@texra/shared/settings/texraSettings';
 import {
   findCommand,
@@ -43,26 +43,6 @@ export function recordingsDir(roots: WorkspaceRoots): string {
   return path.join(roots.storage, RECORDINGS_DIR);
 }
 
-/** The rejection a foreign call of `operation` carries back, logged. A
- *  filesystem failure is worded by its errno text: the message drops a
- *  filesystem wrapper. */
-const recorderFailure =
-  (operation: string) =>
-  <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, Rejected, R> =>
-    self.pipe(
-      Effect.mapError(
-        (cause) =>
-          new Rejected({
-            reason: runEndErrorMessage(classifyAgentError(cause)),
-          }),
-      ),
-      Effect.tapError(({ reason }) =>
-        Effect.logError(`Error in ${operation}: ${reason}`).pipe(
-          withLogChannel(CHANNEL),
-        ),
-      ),
-    );
-
 /** Resolve the sox executable command from config or auto-detection. */
 const resolveSoxCommand = Effect.fnUntraced(function* (
   roots: WorkspaceRoots,
@@ -87,7 +67,7 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
     // recording with whatever `sox` is on PATH is not what was configured.
     const fs = yield* FileSystem.FileSystem;
     const exists = yield* pathExists(fs, configuredPath).pipe(
-      recorderFailure('startRecording'),
+      draftFailure('Error in startRecording'),
     );
     if (!exists) {
       return yield* new Rejected({
@@ -124,7 +104,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
   const fs = yield* FileSystem.FileSystem;
   yield* fs
     .makeDirectory(directory, { recursive: true })
-    .pipe(recorderFailure('startRecording'));
+    .pipe(draftFailure('Error in startRecording'));
   const absPath = path.join(
     directory,
     `record_${yield* Clock.currentTimeMillis}.wav`,
@@ -146,7 +126,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
   ];
   yield* Effect.logInfo(
     `Starting audio recording with sox: ${soxCommand.resolvedPath} ${soxArgs.join(' ')}`,
-  ).pipe(withLogChannel(CHANNEL));
+  );
 
   const handle = yield* ChildProcess.make(
     soxCommand.command,
@@ -158,7 +138,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
       stdout: 'ignore',
       detached: false,
     },
-  ).pipe(recorderFailure('startRecording'));
+  ).pipe(draftFailure('Error in startRecording'));
   // sox's stderr, line by line, for as long as it runs; the caller's scope
   // ends it with the process.
   yield* Effect.forkScoped(
@@ -169,11 +149,10 @@ export const startRecording = Effect.fn('startRecording')(function* (
       Effect.catch((error: PlatformError.PlatformError) =>
         Effect.logDebug(`Sox stderr ended early: ${error.reason._tag}`),
       ),
-      withLogChannel(CHANNEL),
     ),
   );
   return { path: absPath, handle };
-});
+}, withLogChannel(CHANNEL));
 
 /**
  * Validate the file a stopped take captured. The recorder's scope has closed
@@ -185,7 +164,7 @@ export const validateRecordingFile = Effect.fn('validateRecordingFile')(
   ): Effect.fn.Return<void, Rejected, FileSystem.FileSystem> {
     const fs = yield* FileSystem.FileSystem;
     const info = yield* statIfPresent(fs, recordingPath).pipe(
-      recorderFailure('validateRecordingFile'),
+      draftFailure('Error in validateRecordingFile'),
     );
     if (info === undefined) {
       return yield* new Rejected({
@@ -198,4 +177,5 @@ export const validateRecordingFile = Effect.fn('validateRecordingFile')(
       });
     }
   },
+  withLogChannel(CHANNEL),
 );

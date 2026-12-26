@@ -7,11 +7,15 @@
  * other failure with the member it came from, so the bridge can tell a
  * request rejection from a defect; `fromHost` and `fromHostSync` tag every
  * promise rejection, since a host API raises no request rejection.
- * `hostAnswer` is how the bridge answers any of them.
+ * `hostAnswer` is how the bridge answers any of them. `draftFailure` words
+ * what a request on a draft (dictation, polish) failed with.
  */
 import { Effect } from 'effect';
 
-import type { ProcessServices } from '@texra-ai/worldline/host';
+import {
+  classifyAgentError,
+  type ProcessServices,
+} from '@texra-ai/worldline/host';
 import {
   toErrorMessage,
   Cancelled,
@@ -19,6 +23,8 @@ import {
   Unavailable,
 } from '@texra-ai/worldline/schemas';
 import { HostFailed } from '@texra/hosts/uiHosts';
+import { shownModelFailure } from '@ui/copy/modelAccess';
+import type { ApiKeyProviderId } from '@texra-ai/llm';
 
 /**
  * How a host's request handler fails: with a tagged error, always. The three
@@ -99,6 +105,30 @@ export function fromHostSync<A>(
     catch: (cause) => hostFailed(member, cause, what),
   });
 }
+
+/**
+ * The rejection a request on a draft answers with, logged after `what`: a
+ * model request's failure in the words a run's has on every host, any other
+ * in its own. `provider` names whom the request went to, where the failure
+ * itself does not say.
+ */
+export const draftFailure =
+  (what: string, provider?: ApiKeyProviderId) =>
+  <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, Rejected, R> =>
+    Effect.catch(self, (error) => {
+      const failed = classifyAgentError(error);
+      const reason =
+        failed.kind === 'model'
+          ? shownModelFailure({
+              ...(provider && { provider }),
+              ...failed.failure,
+            })
+          : failed.message;
+      return Effect.logError(`${what}: ${reason}`).pipe(
+        Effect.annotateLogs({ data: error }),
+        Effect.andThen(Effect.fail(new Rejected({ reason }))),
+      );
+    });
 
 /**
  * What the surface hears for a host handler's failure. A rejection is the
