@@ -46,8 +46,9 @@ Run `texra doctor` in the project folder and read the **Config** row. A project 
 ## The extension does not load
 
 1. Check that VS Code is version 1.125 or newer.
-2. Open the **Output** panel and select **TeXRA** to read the log.
-3. Reinstall the extension.
+2. If the window is in Restricted Mode, [trust the folder](./vscode.md#open-texra). TeXRA is turned off until you do.
+3. Open the **Output** panel and select **TeXRA** to read the log.
+4. Reinstall the extension.
 
 ## npm reports `EACCES`
 
