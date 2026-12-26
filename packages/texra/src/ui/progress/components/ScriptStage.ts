@@ -43,6 +43,7 @@ import { toolCardStyles } from '../styles/logStyles';
 import { isActivationKey } from '@ui/wa/keyActivation';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderActionMenu } from '@ui/wa/actionMenu';
+import { renderToneLine, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import type {
   ScriptCallView,
@@ -139,7 +140,7 @@ const scriptStageStyles = css`
     flex: 1 1 0;
   }
 
-  :is(.row-last, .row-rejected):is(.tone-danger, .tone-warning) {
+  .row-last.tone-danger {
     color: var(--tone-color);
   }
 
@@ -181,7 +182,12 @@ const scriptStageStyles = css`
 
 @customElement('script-stage')
 class ScriptStage extends LitElement {
-  static override styles = [designTokens, ...toolCardStyles, scriptStageStyles];
+  static override styles = [
+    designTokens,
+    ...toolCardStyles,
+    statusMarkStyles,
+    scriptStageStyles,
+  ];
 
   @property({ attribute: false }) summary!: string;
   @property({ attribute: false }) bodies!: ReadonlyMap<
@@ -254,8 +260,8 @@ class ScriptStage extends LitElement {
       ${
         rejected === undefined
           ? nothing
-          : html`<span class="row-rejected tone-warning" role="status"
-              >${requestErrorText(rejected)}</span
+          : html`<span class="row-rejected" role="status"
+              >${renderToneLine('warning', requestErrorText(rejected))}</span
             >`
       }
       ${
