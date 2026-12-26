@@ -266,7 +266,7 @@ const openFile = Effect.fnUntraced(function* <E, R>(
   }).pipe(Effect.uninterruptible);
   const sql = yield* connect;
   yield* configure(sql, true, prepare);
-  return { sql, movedAside: { path, aside } };
+  return { sql, movedAside: aside };
 });
 
 /** The driver of a runtime whose SQLite opens files, from its client. */

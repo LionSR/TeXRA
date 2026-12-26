@@ -101,12 +101,8 @@ export {
 export { runActionRejection } from '@shared/session/runActions';
 // What makes the views read-only all the way down.
 export type { ReadonlyDeep } from '@shared/session/readonlyDeep';
-// What a session store's reads answer with: a CLI input-history row, and the
-// notice of a store moved aside on open.
-export type {
-  InputHistoryRecord,
-  SessionStoreMovedAside,
-} from '@shared/session/database';
+// A row of the CLI's input history, as a session store's reads answer it.
+export type { InputHistoryRecord } from '@shared/session/database';
 // The data shapes the public signatures name: session events and their
 // owners, run facts, tool definitions and results, log and transcript
 // payloads, follow-ups and requests.

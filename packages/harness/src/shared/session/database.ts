@@ -134,15 +134,6 @@ type Read<A> = Effect.Effect<A, DatabaseReadFailed>;
 export type StoredBlobs = (digest: string) => string;
 
 /**
- * What opening a store moved aside, whole (never read again): a file SQLite
- * reports damaged or not a database. Null when nothing was moved. The one
- * fact a host presents about it. */
-export interface SessionStoreMovedAside {
-  readonly path: string;
-  readonly aside: string;
-}
-
-/**
  * A root's current values (`current_value`): one row per family and key,
  * replaced in place, outside the event history, so an event-format bump
  * leaves them. Every write is one `BEGIN IMMEDIATE`;
@@ -219,8 +210,8 @@ export interface ConversationPage {
 /** Reads shared by the database and the session log. Transactions, replay
  *  and reading uncommitted records belong to the database alone. */
 export interface RunReads {
-  /** Set when this open moved a damaged store aside. */
-  readonly movedAside: SessionStoreMovedAside | null;
+  /** Where this open moved a damaged store; null when it moved none. */
+  readonly movedAside: string | null;
   /** The tool on a child's launching card and the response that issued
    *  it. A script call belongs to the response that issued the script. */
   readonly launchingCall: (start: RowOf<'run.start'>) => Read<{
@@ -427,8 +418,8 @@ export class Database extends Context.Service<
 export class GlobalDatabase extends Context.Service<
   GlobalDatabase,
   {
-    /** Set when this open moved a damaged store aside. */
-    readonly movedAside: SessionStoreMovedAside | null;
+    /** Where this open moved a damaged store; null when it moved none. */
+    readonly movedAside: string | null;
     /** The bounded CLI input rows, oldest first, and a new last one. */
     readonly inputHistory: {
       readonly read: Effect.Effect<

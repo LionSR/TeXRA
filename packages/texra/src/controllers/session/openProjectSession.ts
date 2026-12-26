@@ -186,7 +186,7 @@ export const damagedSettingsNotice = Effect.map(
   GlobalDatabase,
   ({ movedAside }) =>
     movedAside &&
-    `TeXRA's saved settings and project list were damaged and moved to ${movedAside.aside}. Starting fresh.`,
+    `TeXRA's saved settings and project list were damaged and moved to ${movedAside}. Starting fresh.`,
 );
 
 /**
@@ -214,8 +214,8 @@ export const openLocalSession = (
       return moved === null
         ? Effect.void
         : session.emit('requestShowInstruction', {
-            key: `store-moved-aside-${moved.aside}`,
-            message: `Saved task history for this project was damaged and moved to ${moved.aside}. Starting fresh.`,
+            key: `store-moved-aside-${moved}`,
+            message: `Saved task history for this project was damaged and moved to ${moved}. Starting fresh.`,
           });
     }),
   );

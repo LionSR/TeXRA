@@ -23,10 +23,7 @@ import type {
   RunId,
   StoredMedia,
 } from '@shared/schemas';
-import type {
-  DatabaseReadFailed,
-  SessionStoreMovedAside,
-} from '@shared/session/database';
+import type { DatabaseReadFailed } from '@shared/session/database';
 import type { SessionBatch } from '@shared/session/sessionEvents';
 import type { RequestError } from '@shared/session/runtimeRequest';
 import type { RunDeletion, RunRecords } from '@shared/session/storeReads';
@@ -250,9 +247,9 @@ export interface Session<
  * positions and its notices.
  */
 export interface LocalSession extends Session<Run> {
-  /** Set when opening found a damaged store and moved it aside to start
-   *  fresh; tell the person once. */
-  readonly storeMovedAside: SessionStoreMovedAside | null;
+  /** Where opening moved a damaged store before it started a fresh one;
+   *  tell the person once. Null when it moved none. */
+  readonly storeMovedAside: string | null;
   readonly view: Session['view'] & {
     /** Identifies this store across reopens and repairs. */
     readonly historyId: string;
