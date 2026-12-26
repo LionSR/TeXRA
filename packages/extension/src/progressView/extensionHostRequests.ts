@@ -10,7 +10,6 @@ import { Effect } from 'effect';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
 import { type ProcessServices } from '@texra-ai/worldline/host';
-import { setApiKey } from '@commands/api/apiKeyCommands';
 import { cloneOverleafProject } from '@commands/git/gitCommands';
 import { downloadArXivSource } from '@commands/latex/arXivCommands';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
@@ -34,9 +33,7 @@ import { openDirectory, openFile } from './openFile';
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;
   /** The settings view at a target (`texra.showDashboard`). */
-  openSettings(
-    target: SettingsTarget | undefined,
-  ): Effect.Effect<void, Error, ProcessServices>;
+  openSettings(target: SettingsTarget | undefined): Effect.Effect<void, Error>;
   /** One subscription's sign-in as the settings view runs it, which tells
    *  the user how it ended and repaints what follows the account. */
   signInSubscription(
@@ -108,9 +105,6 @@ export function createExtensionHostRequests(
     openFiles: openFilesDialog,
     openSettings: (target) =>
       runHandler('openSettings', options.openSettings(target)),
-    // The key store announces the write (`credentialChanged`), which the
-    // launcher's credential check and catalogs follow.
-    setApiKey: runHandler('setApiKey', setApiKey(roots.config)),
     openExternal: (url) => vscodeOpener.openExternal(url),
     onboarding: {
       signInSubscription: (provider) =>

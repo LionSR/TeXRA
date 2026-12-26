@@ -40,7 +40,6 @@ import {
 import {
   AppSignals,
   AppState,
-  Secrets,
   Settings,
   buildDiffHunks,
   countLineChanges,
@@ -185,19 +184,19 @@ export interface GuiWindowHost {
   /** The host's native dialog that opens several files, behind the
    *  launcher's file picker. */
   readonly openFiles: OpenFilesDialog;
-  /** Settings at a target, or where it was last left without one. */
-  openSettings(target: SettingsTarget | undefined): HostVerb<void>;
-  /** Ask for a provider API key: a prompt on one host, the Models tab on
-   *  the other. It reads only the key store, so a notice's button, which
-   *  runs outside a request, can run it too. */
-  readonly setApiKey: Effect.Effect<void, HostCommandFailure, Secrets>;
+  /** Settings at a target, or where it was last left without one. It
+   *  needs no service, so a notice's button, which runs outside a request,
+   *  can open it too. */
+  openSettings(
+    target: SettingsTarget | undefined,
+  ): Effect.Effect<void, HostCommandFailure>;
   /** Open a web address in the browser. A failed open reaches the surface
    *  as a rejection naming the address. */
   readonly openExternal: ExternalOpener['openExternal'];
-  /** The welcome page's verbs a host performs. "Set an API key" is
-   *  {@link GuiWindowHost.setApiKey}, the same verb the banner
-   *  takes, the two skips write the funnel's flags and Run Setup launches
-   *  the window's setup conversation in the body below. */
+  /** The welcome page's verbs a host performs. "Set an API key" opens
+   *  the settings' API keys, as the banner's button does
+   *  ({@link SET_API_KEY_TARGET}), the two skips write the funnel's flags and
+   *  Run Setup launches the window's setup conversation in the body below. */
   readonly onboarding: {
     signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
   };
@@ -274,6 +273,10 @@ interface GuiWindowPorts {
 
 const done: HostOutcome = Object.freeze({ kind: 'done' } as const);
 
+/** Where every host asks for a provider API key: the settings' key list,
+ *  whose rows prompt for one key each. */
+const SET_API_KEY_TARGET: SettingsTarget = 'models/keys';
+
 /**
  * Open a window of `ports.runs` for the caller's scope. The bridge has a
  * scope of its own, closed off the window's release: it waits for the
@@ -319,16 +322,13 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   // it for the same. Its own failures before a run opens, it presents
   // itself.
   const signals = yield* AppSignals;
-  const secrets = yield* Secrets;
   // The packaged trace-viewer bundle a transcript export embeds.
   const resourcesRoot = yield* ResourcesRoot;
   const appState = yield* AppState;
-  // A notice's buttons run the verbs the window's requests run. The session
-  // forks a notice outside any request, so the key store the set-key verb
-  // reads is handed over here.
+  // A notice's buttons run the verbs the window's requests run.
   const notices = windowNotices({
     ask: host.ask,
-    setApiKey: host.setApiKey.pipe(Effect.provideService(Secrets, secrets)),
+    setApiKey: host.openSettings(SET_API_KEY_TARGET),
     // The button was pressed, so a guide that does not open is said in
     // the window.
     openGuide: (page) =>
@@ -812,7 +812,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'onboarding':
           switch (request.action) {
             case 'setApiKey':
-              yield* host.setApiKey;
+              yield* host.openSettings(SET_API_KEY_TARGET);
               return done;
             case 'skip':
               yield* setOnboardingDeclined(appState, true);

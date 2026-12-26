@@ -127,12 +127,6 @@ export const createDesktopHostRequests = (
     openFiles: dialogs.openFiles,
     openSettings: (target) =>
       Effect.sync(() => postDesktopSettingsView(window.post, target)),
-    // Only the "ask the user for a key" step is host-specific: on the
-    // desktop that means opening the Models tab rather than a modal
-    // prompt.
-    setApiKey: Effect.sync(() =>
-      postDesktopSettingsView(window.post, 'models/keys'),
-    ),
     openExternal: previewHost.openExternal,
     onboarding: {
       signInSubscription: (provider) =>

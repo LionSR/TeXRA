@@ -92,11 +92,7 @@ export class SettingsViewProvider {
    */
   public readonly showSettingsView = Effect.fn(
     'SettingsViewProvider.showSettingsView',
-  )({ self: this }, function* (tab?: SettingsTarget): Effect.fn.Return<
-    void,
-    Error,
-    ProcessServices
-  > {
+  )({ self: this }, function* (tab?: SettingsTarget) {
     let { panel } = this;
     if (panel) {
       panel.view.reveal(vscode.ViewColumn.One);
