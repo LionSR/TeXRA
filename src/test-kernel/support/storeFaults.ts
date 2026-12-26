@@ -7,26 +7,40 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 // Third-party imports
-import { type Context, Effect, RcMap, type Scope } from 'effect';
+import { Context, Effect, type Scope } from 'effect';
 
 // Local imports - session
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import type { WorkspaceRoots } from '@platform/workspaceRoots';
+import { SessionRoots, type WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   type RunId,
   SessionRowSchema,
   type SessionRowDraft,
 } from '@shared/schemas';
 import {
+  Database,
   DatabaseWriteFailed,
-  ProjectDatabases,
   type SessionOpenError,
 } from '@shared/session/database';
 
-import type { SessionMap } from '@controllers/session/sessionLayer';
+import {
+  listSessions,
+  type SessionMap,
+} from '@controllers/session/sessionLayer';
 import { storeFileName } from '@controllers/session/storeSchema';
 import { type FakeHost, sessionHandleOf, TestSession } from './testKernel';
 import type { Sessions } from '@texra-ai/worldline';
+
+/** The store the open session at `storage` runs on. */
+const sessionDatabase = (storage: string) =>
+  Effect.flatMap(listSessions, (open) => {
+    const session = open.find(
+      (context) => Context.get(context, SessionRoots).storage === storage,
+    );
+    return session === undefined
+      ? Effect.die(new Error(`No session is open at ${storage}.`))
+      : Effect.succeed(Context.get(session, Database));
+  });
 
 /** Fail the next append containing this kind of row. All other batches
  *  reach the session's real store. The caller's scope restores it even
@@ -35,7 +49,7 @@ export const failNextAppend = Effect.fnUntraced(function* (
   storage: string,
   type: SessionRowDraft['type'],
 ) {
-  const database = yield* RcMap.get(yield* ProjectDatabases, storage);
+  const database = yield* sessionDatabase(storage);
   const original = database.appendAll;
   let pending = true;
   const appendAll: typeof original = (drafts) =>
@@ -125,11 +139,8 @@ const ROW_TYPES = SessionRowSchema.members.map(
 /** Every row of run `runId` the open session's store at `storage` holds, in
  *  sequence order, decoded as the session's own reads decode them. */
 export const storedRows = (storage: string, runId: RunId) =>
-  Effect.flatMap(
-    Effect.flatMap(ProjectDatabases, (databases) =>
-      RcMap.get(databases, storage),
-    ),
-    (database) => database.reads.rows(runId, ROW_TYPES),
+  Effect.flatMap(sessionDatabase(storage), (database) =>
+    database.reads.rows(runId, ROW_TYPES),
   );
 
 /**

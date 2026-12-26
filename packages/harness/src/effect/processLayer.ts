@@ -27,7 +27,6 @@ import { nativeCopiesDir } from '@common/plugins/installedPlugins';
 import { mcpConfigPathOf } from '@common/plugins/mcpServers';
 import { globalAppStateLayer } from '@controllers/session/appStateStore';
 import { globalDatabaseLayer } from '@controllers/session/globalDatabaseLayer';
-import { projectDatabaseLayer } from '@controllers/session/projectDatabase';
 import { projectRuns } from '@controllers/session/projectRuns';
 import type { OpenOptions } from '@controllers/session/sessionOwners';
 import {
@@ -48,7 +47,6 @@ import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   type DatabaseReadFailed,
   GlobalDatabase,
-  ProjectDatabases,
   type SessionOpenError,
 } from '@shared/session/database';
 import type { ProjectRun, ProjectRunQuery } from '@shared/session/sessionView';
@@ -277,8 +275,8 @@ export function processLayer(
 
 /** The process services and the {@link SessionMap} (one session per storage
  *  root), which `processLayer` serves its `Sessions` over, with the
- *  catalog's owner its sessions take their tools from and the project stores
- *  its cold reads take; `processLayer`'s type serves none of them. The table
+ *  catalog's owner its sessions take their tools from; `processLayer`'s
+ *  type serves neither. The table
  *  is the one that composition validated. The filesystem, path,
  *  child-process spawner and store driver are whoever builds the layer's,
  *  served on to every session and run. */
@@ -286,12 +284,7 @@ function processServicesLayer(
   options: ProcessLayerOptions,
   table: ToolTable,
 ): Layer.Layer<
-  | RunServices
-  | ToolCatalog
-  | ToolCatalogOwner
-  | SessionMap
-  | ProjectDatabases
-  | StoreDriver,
+  RunServices | ToolCatalog | ToolCatalogOwner | SessionMap | StoreDriver,
   never,
   RuntimeServices
 > {
@@ -336,7 +329,6 @@ function processServicesLayer(
         Effect.map(GlobalDatabase, ({ values }) => values),
       ),
     ),
-    Layer.provideMerge(projectDatabaseLayer),
     // The usage log's own lifetime: its sender and ticker run with this
     // runtime, its finalizer drains the queue while HTTP is up, and it is
     // ahead of `services` so HTTP reaches it.
@@ -383,14 +375,9 @@ function sessionsLayer(
           SessionMap,
           GlobalValues,
           StoreDriver,
-          ProjectDatabases,
           ToolRegistry,
           AppNamespace,
-        )(
-          yield* Effect.context<
-            ProcessServices | SessionMap | ProjectDatabases | StoreDriver
-          >(),
-        );
+        )(yield* Effect.context<ProcessServices | SessionMap | StoreDriver>());
         const map = Context.get(stores, SessionMap);
         const withMap = Effect.provideService(SessionMap, map);
         // A reopened root has a new context and therefore a new handle.

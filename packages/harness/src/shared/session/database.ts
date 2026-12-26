@@ -13,7 +13,7 @@
  * A row or draft that breaks the store's own protocol is a defect, never one
  * of these.
  */
-import { Context, type Effect, type RcMap, Schema, type Stream } from 'effect';
+import { Context, type Effect, Schema, type Stream } from 'effect';
 import { RunIdSchema, PositiveIntSchema } from '@shared/schemas';
 import type {
   RunId,
@@ -434,10 +434,3 @@ export class GlobalDatabase extends Context.Service<
     readonly values: CurrentValues;
   }
 >()('@texra-ai/worldline/session/GlobalDatabase') {}
-
-/** Persistent project connections, each retained until its last borrower's
- *  scope closes (never an ephemeral in-memory one). */
-export class ProjectDatabases extends Context.Service<
-  ProjectDatabases,
-  RcMap.RcMap<string, Database['Service'], DatabaseOpenFailed>
->()('@texra-ai/worldline/session/ProjectDatabases') {}

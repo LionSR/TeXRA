@@ -770,8 +770,8 @@ export const databaseLayer = (
             ),
           ),
       };
-      // Bytes restored by a later write stay deferred for this connection.
-      // A session borrowing it again must still advertise the old revision.
+      // Read once, at the open: bytes a later write restores stay deferred
+      // for this connection, so its session keeps the revision it opened at.
       const source = yield* execOne(
         'SELECT history_id AS historyId, revision FROM history_revision',
       ).pipe(mapDatabaseFailure(openFailed));

@@ -3,11 +3,11 @@
  * needs only the matching starts, their titles, the rows that determine
  * each run's current status and the messages each has yet to read.
  */
-import { Context, Effect, Layer, Option, RcMap, Schema } from 'effect';
+import { Context, Effect, Layer, Schema } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { SessionRoots } from '@platform/workspaceRoots';
-import { Database, ProjectDatabases } from '@shared/session/database';
+import { Database } from '@shared/session/database';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   continuesAt,
@@ -28,13 +28,14 @@ import { listSessions } from './sessionLayer';
 
 const CHANNEL = 'sessionView';
 
-/** Read without creating stores. A damaged or inaccessible project is
- *  reported separately so the remaining projects are still available. */
+/** Read without creating stores. An open session holds its project's store,
+ *  so its runs are read from its view; any other store is opened for the
+ *  read alone. A damaged or inaccessible project is reported separately so
+ *  the remaining projects are still available. */
 export const projectRuns = Effect.fn('projectRuns')(function* (
   storageRoot: string,
   query: ProjectRunQuery,
 ) {
-  const databases = yield* ProjectDatabases;
   const held = new Map(
     (yield* listSessions).map((session) => [
       Context.get(session, SessionRoots).storage,
@@ -56,13 +57,10 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
           listing: active.current().listing,
         }
       : yield* Effect.gen(function* () {
-          const current = yield* RcMap.getOption(databases, storage);
-          const database = Option.isSome(current)
-            ? current.value
-            : Context.get(
-                yield* Layer.build(databaseLayer('existing', storage)),
-                Database,
-              );
+          const database = Context.get(
+            yield* Layer.build(databaseLayer('existing', storage)),
+            Database,
+          );
           const rows = yield* requiredRead(
             database.readProjectRuns({ prefix, limit }),
           );

@@ -66,7 +66,6 @@ import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { SessionRoots } from '@platform/workspaceRoots';
 import {
   GlobalDatabase,
-  ProjectDatabases,
   type SessionOpenError,
 } from '@shared/session/database';
 import type { Plugin } from '@tools/plugins';
@@ -168,15 +167,13 @@ const followedSecrets = (current: Ref.Ref<HostRecord>): CredentialStore => {
  * the plans' `PlanQuotas`, the `ToolRegistry`
  * and `ToolAvailability`; the composition adds its `ToolCatalog`; and a
  * composition root opens its sessions through `Sessions`, with the internal
- * `SessionMap` and the project stores (`ProjectDatabases`) beside it, which
- * `sessionHandleOf` and the store faults ask.
+ * `SessionMap` beside it, which `sessionHandleOf` and the store faults ask.
  */
 const PROCESS_SERVICES = [
   FileSystem.FileSystem,
   Path.Path,
   ChildProcessSpawner,
   GlobalDatabase,
-  ProjectDatabases,
   HttpClient.HttpClient,
   Secrets,
   SubscriptionAccounts,
@@ -196,7 +193,7 @@ const PROCESS_SERVICES = [
 /** What the kernel's process serves: a host's, and the internal services
  *  the suites read beside it (`SessionMap` and the project stores), which
  *  `processLayer`'s type omits. */
-type KernelProcess = ProcessServices | Sessions | SessionMap | ProjectDatabases;
+type KernelProcess = ProcessServices | Sessions | SessionMap;
 
 /**
  * The process over the host's app (its settings and plugins) and `plugins`,

@@ -12,7 +12,6 @@ import {
   Hash,
   Layer,
   Option,
-  RcMap,
   ScopedCache,
 } from 'effect';
 
@@ -24,12 +23,10 @@ import {
   sessionEventsLayer,
 } from '@agent/runtime/sessionEventsLayer';
 import { withLogChannel } from '@logger/effectLog';
-import type { GlobalValues } from '@platform/processRuntime';
 import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
-  Database,
-  ProjectDatabases,
+  type Database,
   type DatabaseOpenFailed,
   type DatabaseReadFailed,
   SessionOptionsConflict,
@@ -82,28 +79,13 @@ export const sessionGraphLayer = <E, R>(
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
   );
 
-/** The database a session of `key` is over: the process's handle on the
- *  root's store, recorded as that root's, or a fresh in-memory one. */
-const sessionDatabase = (
-  key: SessionKey,
-): Layer.Layer<
-  Database,
-  DatabaseOpenFailed,
-  | GlobalValues
-  | ProjectDatabases
-  | Layer.Services<ReturnType<typeof databaseLayer>>
-> =>
+/** The database a session of `key` is over: the root's store, which the
+ *  session holds from its open to its close and records as that root's, or
+ *  a fresh one in memory. */
+const sessionDatabase = (key: SessionKey) =>
   key.open.persistent === true
-    ? Layer.effect(
-        Database,
-        Effect.gen(function* () {
-          const database = yield* RcMap.get(
-            yield* ProjectDatabases,
-            key.storage,
-          );
-          yield* recordProjectStore(key.open.roots);
-          return database;
-        }),
+    ? databaseLayer('persistent', key.storage).pipe(
+        Layer.tap(() => recordProjectStore(key.open.roots)),
       )
     : databaseLayer('ephemeral');
 
@@ -118,7 +100,10 @@ export class SessionMap extends Context.Service<
     readonly sessions: ScopedCache.ScopedCache<
       SessionKey,
       {
-        readonly context: Context.Context<SessionServices | SessionRequests>;
+        /** The session's services, and the database they run on. */
+        readonly context: Context.Context<
+          SessionServices | SessionRequests | Database
+        >;
         readonly persistent: boolean;
       },
       DatabaseOpenFailed | DatabaseReadFailed
@@ -155,13 +140,17 @@ export class SessionMap extends Context.Service<
 const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
   ScopedCache.make({
     capacity: Infinity,
-    lookup: (key: SessionKey) =>
-      Layer.build(
+    lookup: (key: SessionKey) => {
+      // One layer, built once: the graph runs on the connection the entry
+      // holds.
+      const database = sessionDatabase(key);
+      return Layer.build(
         sessionOwnersLayer(key.open).pipe(
           // The session's runs alone: its store stays on this machine.
           onProjectMachine(key.open.roots),
-          Layer.provide(sessionGraphLayer(sessionDatabase(key))),
+          Layer.provide(sessionGraphLayer(database)),
           Layer.provide(Layer.succeed(PeerSessions)(others(key))),
+          Layer.merge(database),
           Layer.fresh,
         ),
       ).pipe(
@@ -169,7 +158,8 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
           context,
           persistent: key.open.persistent === true,
         })),
-      ),
+      );
+    },
   });
 
 const inRootLane =

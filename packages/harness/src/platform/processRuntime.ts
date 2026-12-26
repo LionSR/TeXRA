@@ -61,8 +61,8 @@ export class GlobalValues extends Context.Service<
  * and `AppSignals`, the process's app-lifecycle signal hub. Every run and
  * session of the process is provided these, beneath the run-level services
  * the agent runtime adds (`RunServices`) and the `ProcessServices` a
- * composition root runs on. The project stores (`ProjectDatabases`) are not
- * among them: only the session composition reads them.
+ * composition root runs on. A project's store is not among them: its
+ * session opens and holds it.
  */
 export type PlatformServices =
   | FileSystem.FileSystem
