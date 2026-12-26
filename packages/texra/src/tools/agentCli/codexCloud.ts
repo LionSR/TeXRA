@@ -113,22 +113,22 @@ export const codexCloudModelOptions = Effect.sync(() => [
 // ============================================================================
 
 /** The first Codex CLI whose `exec` takes `--cloud`. */
-const CLOUD_MIN_VERSION = SemVer.parseUnsafe('0.175.0');
+export const CODEX_CLOUD_MIN_VERSION = SemVer.parseUnsafe('0.175.0');
 
-/** The Codex CLI on this computer, or why it cannot reach Codex Cloud. */
+/** The Codex CLI on this computer, nothing when there is none, or why the
+ *  one found cannot reach Codex Cloud. */
 export const findCodexCloudCli = Effect.gen(function* () {
   const binary = yield* findCodexBinaryPath();
-  if (binary === undefined)
-    return { problem: 'The Codex CLI was not found.' } as const;
+  if (binary === undefined) return undefined;
   const { result } = yield* probeVersion([binary, '--version']);
   const version = SemVer.parse(/\d+\.\d+\.\d+/.exec(result.stdout)?.[0] ?? '');
   if (Result.isFailure(version))
     return { problem: 'The Codex CLI did not state its version.' } as const;
-  if (SemVer.isLessThan(version.success, CLOUD_MIN_VERSION))
+  if (SemVer.isLessThan(version.success, CODEX_CLOUD_MIN_VERSION))
     return {
-      problem: `Codex CLI ${SemVer.format(version.success)} cannot start Codex Cloud agents; ${SemVer.format(CLOUD_MIN_VERSION)} or later can.`,
+      problem: `Codex CLI ${SemVer.format(version.success)} cannot start Codex Cloud agents; ${SemVer.format(CODEX_CLOUD_MIN_VERSION)} or later can.`,
     } as const;
-  return { binary } as const;
+  return binary;
 });
 
 /** The `owner/name` of the GitHub repository `cwd`'s `origin` names, which is
@@ -258,7 +258,8 @@ const prepareLaunch = Effect.fn('codexCloud.prepareLaunch')(function* (
   env: ToolEnv,
 ) {
   const cli = yield* findCodexCloudCli.pipe(Effect.mapError(asToolError));
-  if (cli.problem !== undefined) return yield* new ToolError(cli.problem);
+  if (typeof cli !== 'string')
+    return yield* new ToolError(cli?.problem ?? 'The Codex CLI was not found.');
   const thread = input.thread_id;
   const run = input.model
     ? yield* agentCliRun({ model: input.model }, CODEX_MODEL_RULE)
@@ -281,7 +282,7 @@ const prepareLaunch = Effect.fn('codexCloud.prepareLaunch')(function* (
         if (files.missing) yield* record.logger.warn(files.line);
         else yield* record.logger.info(files.line);
         const events = yield* openCloudThread({
-          binary: cli.binary,
+          binary: cli,
           args: [
             'exec',
             '--cloud',

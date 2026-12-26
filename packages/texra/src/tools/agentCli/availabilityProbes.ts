@@ -51,15 +51,17 @@ function wslInstallHint(): string {
 }
 
 /**
- * The availability check shared by the CLI integrations an SDK drives:
- * resolve the native binary, naming the command
- * {@link preferredInstallCommand} picks when it is absent. The SDK itself is
- * bundled with TeXRA, so it is loaded by the call that uses it and never to
- * answer this. An installed CLI's status is its account line.
+ * The availability check shared by the CLI integrations: resolve the native
+ * binary, naming the command {@link preferredInstallCommand} picks when it is
+ * absent or cannot be used. An SDK that drives the CLI is bundled with
+ * TeXRA, so it is loaded by the call that uses it and never to answer this.
+ * An installed CLI's status is its account line.
  */
 export const probeCliBinary = Effect.fn('probeCliBinary')(function* (config: {
+  /** The binary, nothing when it is absent, or why the one found cannot be
+   *  used (too old for this integration). */
   findBinary: () => Effect.Effect<
-    string | undefined,
+    string | { readonly problem: string } | undefined,
     Error,
     ChildProcessSpawner | FileSystem.FileSystem
   >;
@@ -78,16 +80,16 @@ export const probeCliBinary = Effect.fn('probeCliBinary')(function* (config: {
   Error,
   ChildProcessSpawner | FileSystem.FileSystem
 > {
-  const binaryPath = yield* config.findBinary();
-  if (!binaryPath) {
-    return {
-      available: false,
-      statusDetail: `${config.binaryLabel} not found. Install with: ${yield* preferredInstallCommand(config.install)}${wslInstallHint()}`,
-    };
-  }
+  const found = yield* config.findBinary();
+  if (typeof found === 'string')
+    return { available: true, statusDetail: yield* config.accountLine(found) };
+  const command = yield* preferredInstallCommand(config.install);
   return {
-    available: true,
-    statusDetail: yield* config.accountLine(binaryPath),
+    available: false,
+    statusDetail:
+      found === undefined
+        ? `${config.binaryLabel} not found. Install with: ${command}${wslInstallHint()}`
+        : `${found.problem} Install or update with: ${command}${wslInstallHint()}`,
   };
 });
 

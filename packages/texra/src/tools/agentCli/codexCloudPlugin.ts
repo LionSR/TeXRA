@@ -4,19 +4,17 @@
  *  itself. */
 
 // Third-party imports
-import { Effect } from 'effect';
+import { SemVer } from 'effect';
 
 // Local imports
 import type { CodexCloudThreads } from './agentCliSessionStores';
 import type { CodingAgentFacts } from './agentCliShared';
-import {
-  installCommandLines,
-  preferredInstallCommand,
-} from './availabilityProbes';
+import { installCommandLines, probeCliBinary } from './availabilityProbes';
 import { codexCloudAccountLine } from './cliAccounts';
 import {
   CODEX_CLOUD_DEFAULT_MODEL,
   CODEX_CLOUD_ICONS,
+  CODEX_CLOUD_MIN_VERSION,
   codexCloudCli,
   codexCloudModelOptions,
   findCodexCloudCli,
@@ -37,14 +35,11 @@ export const codexCloud = texraPlugin<
   id: 'codex-cloud',
   // The binary found, kept while the plugin is on.
   processLayer: CliBinaries.layer,
-  availability: Effect.gen(function* () {
-    const cli = yield* findCodexCloudCli;
-    return cli.problem === undefined
-      ? { available: true, statusDetail: yield* codexCloudAccountLine() }
-      : {
-          available: false,
-          statusDetail: `${cli.problem} Install or update with: ${yield* preferredInstallCommand(CODEX_INSTALL)}`,
-        };
+  availability: probeCliBinary({
+    findBinary: () => findCodexCloudCli,
+    binaryLabel: "Codex's native `codex` binary",
+    install: CODEX_INSTALL,
+    accountLine: () => codexCloudAccountLine(),
   }),
   icons: CODEX_CLOUD_ICONS,
   terminalOutput: [codexCloudCli.tool.definition.name],
@@ -57,7 +52,7 @@ export const codexCloud = texraPlugin<
         {
           kind: 'guide',
           text:
-            'Install the Codex CLI, 0.175.0 or later (choose one):\n\n' +
+            `Install the Codex CLI, ${SemVer.format(CODEX_CLOUD_MIN_VERSION)} or later (choose one):\n\n` +
             `${installCommandLines(CODEX_INSTALL)}\n\n` +
             'Then run `codex login` and sign in with your ChatGPT account.\n' +
             'An API key does not work with Codex Cloud.',
