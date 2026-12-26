@@ -33,7 +33,7 @@ import { FakeHost, isolatedTestSession } from '@test/support/testKernel';
 /** The run a test call is made under: what every fixture names, plus whatever
  *  else of the run the case under test actually reads. */
 type TestCallRun = Pick<RunCallShape['run'], 'runId'> &
-  Partial<RunCallShape['run']> & {
+  Partial<Omit<RunCallShape['run'], 'stopAfterCycle'>> & {
     readonly session: Context.Context<SessionServices>;
   };
 
@@ -117,6 +117,7 @@ export function nativeToolTestLayer(
         steps: yield* noStep(),
         scope: yield* Effect.scope,
         awaitedCalls: Semaphore.makeUnsafe(Number.MAX_SAFE_INTEGER),
+        // A root conversation's, which waits on after each cycle.
         stopAfterCycle: false,
         ...runFields,
         runId: run.runId,
@@ -154,8 +155,8 @@ export function nativeToolTestLayer(
           toolName: 'test_tool',
           runId: toolRun.runId,
           runScope: toolRun.scope,
-          // A test call belongs to a root.
-          canReceiveReplies: !toolRun.stopAfterCycle,
+          // A root conversation waits on, so a reply reaches it.
+          canReceiveReplies: true,
           env: {
             roots,
             ...(workingDirectory !== undefined && { workingDirectory }),

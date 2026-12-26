@@ -16,7 +16,6 @@ import { callRequests } from '@agent/runtime/requests';
 import type { IssuedCall, StoredMediaPart } from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
 import { SessionLog, type RunCell } from '@shared/session/runHistory';
-import { isBackgroundChild } from '@shared/session/runRowsShape';
 import { type RunState } from '@shared/session/runState';
 import {
   callResultOf,
@@ -28,7 +27,7 @@ import {
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { getBasename } from '@utils/core/pathBasics';
 
-import { AgentRun } from '../run/AgentRun';
+import { AgentRun, takesReplies } from '../run/AgentRun';
 import { storedMediaParts } from '../run/mediaInput';
 import {
   type InputPart,
@@ -231,7 +230,6 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const pending = initial.pendingResponse;
   if (pending === null) return initial;
   const { responseId, calls } = pending;
-  const { parent } = run.entry.start;
   const response = {
     run,
     cell,
@@ -240,9 +238,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
     toolContext: {
       runId: run.runId,
       runScope: run.scope,
-      // A background child ends each cycle but resumes on a reply.
-      // An awaited child returns its result directly and has no later turn.
-      canReceiveReplies: !run.stopAfterCycle || isBackgroundChild(parent),
+      canReceiveReplies: takesReplies(run),
       env: run.env,
       ...(yield* callRequests(run.runId)),
     },
