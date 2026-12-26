@@ -81,10 +81,10 @@ import {
   runsScript,
   type OfferedTool,
   type PromptSections,
-  PromptSectionsSchema,
   SCRIPT_TOOL_NAME,
   ToolsOfferedPayloadSchema,
 } from '@shared/schemas';
+import { requestInFlight } from '@shared/session/inFlight';
 import { SessionLog } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
@@ -96,7 +96,12 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import { resolveStepTools, type StepTool } from '../agentToolResolution';
 import { approvalPromptsUnavailable, hostCapabilitiesOf } from '../requests';
-import { contextBlobs, systemTextAt, stored } from '../run/requestContext';
+import {
+  contextBlobs,
+  systemTextAt,
+  stored,
+  toldContext,
+} from '../run/requestContext';
 import { appendRow } from './rows';
 import { stepHooks, type StepHooks } from './hooks';
 import type { AgentRunShape } from '../run/AgentRun';
@@ -324,11 +329,8 @@ const openStep = Effect.fn('Step.open')(function* (
     // On restart a response still belongs to the request that made it.
     // A new name or revision can join the next request only.
     let agents: OpenStep['agents'];
-    if (state.accepted !== null || state.pendingResponse !== null) {
-      const context =
-        state.offeredContext === null
-          ? undefined
-          : stored(state, state.offeredContext, PromptSectionsSchema);
+    if (requestInFlight(state)) {
+      const context = toldContext(state);
       agents = context?.delegation?.agents;
       const shown = context?.script;
       const matches = (specifier: string) => {

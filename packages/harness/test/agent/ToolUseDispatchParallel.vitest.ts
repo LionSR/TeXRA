@@ -14,7 +14,7 @@ import { layer } from '@effect/vitest';
 import { expect } from 'vitest';
 
 // Local imports
-import { type RunId } from '@texra-ai/worldline/schemas';
+import { generateRunId, type RunId } from '@texra-ai/worldline/schemas';
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
 import type { PluginToolServices } from '@tools/toolServices';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
@@ -38,7 +38,11 @@ import { ScriptTool } from '@builtins/codemode/ScriptTool';
 import { ExecutionsTool } from '@builtins/ExecutionsTool';
 
 import { recordSessionEvents } from '@test/agent/progressTestUtils';
-import type { ITool, ToolResult } from '@texra-ai/worldline/plugins';
+import {
+  ToolContext,
+  type ITool,
+  type ToolResult,
+} from '@texra-ai/worldline/plugins';
 
 /** A tool as the step's registry holds it. */
 type StepTool = ITool<Error, PluginToolServices>;
@@ -559,6 +563,51 @@ return { columns: page.columns, count: page.rows.length,
           expect(types.filter((type) => type === 'tool.start')).toHaveLength(2);
           expect(types.filter((type) => type === 'tool.end')).toHaveLength(1);
         }),
+      );
+
+      // Failure mode: a background child that takes no message (a script
+      // sent to the background) told its calls a reply would reach it, so a
+      // `subagent` or `bash` sent to the background from it delivered its
+      // result to an input nothing reads.
+      it.effect(
+        'tells the calls of a background child that takes no message that no reply reaches it',
+        () =>
+          Effect.gen(function* () {
+            const session = yield* isolatedTestSession();
+            const parentId = generateRunId();
+            const runId = yield* startedRun(session, parentId);
+            const replies: StepTool = {
+              definition: { name: 'replies', description: '', parameters: {} },
+              call: Effect.fn(function* (): Effect.fn.Return<
+                ToolResult,
+                never,
+                ToolContext
+              > {
+                const { canReceiveReplies } = yield* ToolContext;
+                return {
+                  status: 'executed',
+                  output: String(canReceiveReplies),
+                };
+              }),
+            };
+            yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
+              Effect.provide(
+                toolUseLoopLayer({
+                  runId,
+                  session,
+                  parentId,
+                  tools: { replies },
+                  model: scriptedModel([
+                    toolCallTurn([{ id: 'ask', name: 'replies' }]),
+                    textTurn('done'),
+                  ]).model,
+                  stopAfterCycle: true,
+                }).pipe(Layer.provideMerge(nodePlatformLayer)),
+              ),
+            );
+            const [answer] = yield* committedResults(session, runId);
+            expect(outputOf(answer?.result)).toBe('false');
+          }),
       );
     });
   },

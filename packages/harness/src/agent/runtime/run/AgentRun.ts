@@ -33,6 +33,7 @@ import {
 } from '@shared/schemas';
 import type { Registration } from '@agent/storage/runLifecycle';
 import type { RegisterRunOptions } from '@shared/session/runFacts';
+import { isBackgroundChild, takesMessages } from '@shared/session/runRowsShape';
 import type { CellError, SessionLog } from '@shared/session/runHistory';
 import { readRunBinding } from '@agent/storage/runOwnership';
 import type { AppState, StateReadFailed } from '@shared/config/settings';
@@ -98,6 +99,19 @@ export interface RunLaunch {
   /** How the launch enters the run's cell. */
   readonly entry: LaunchEntry;
 }
+
+/** Whether a later turn of the run reads what its calls send it in the
+ *  background: a run that waits on after its cycle, or a background child
+ *  that takes messages, which a reply resumes. An awaited child's call has
+ *  returned by then, and a run that takes no message (a script's) reads
+ *  none. */
+export const takesReplies = ({
+  stopAfterCycle,
+  entry: { start },
+}: Pick<RunLaunch, 'stopAfterCycle'> & {
+  readonly entry: Pick<LaunchEntry, 'start'>;
+}): boolean =>
+  !stopAfterCycle || (isBackgroundChild(start.parent) && takesMessages(start));
 
 export interface AgentRunShape extends RunLaunch {
   /** What each step resolves its tools from (`loop/step.ts`). */

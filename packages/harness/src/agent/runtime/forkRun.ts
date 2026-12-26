@@ -29,6 +29,7 @@ import {
   runsScript,
 } from '@shared/schemas';
 import { mediaDigests } from '@shared/session/historyTurns';
+import { requestInFlight } from '@shared/session/inFlight';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { type OutcomeOf, Rejected } from '@shared/session/runtimeRequest';
 import {
@@ -48,20 +49,15 @@ import { factRows } from '@tools/plugins';
 import { positionRow } from './loop/rows';
 import { stored } from './run/requestContext';
 
-/** Whether nothing is in flight: no invocation or response (a request
- *  waits only inside a response's call). A turn's beginning is quiet (its
- *  input is in, nothing answered it yet), so a child can be forked there. */
-const isQuiet = (state: RunState): boolean =>
-  state.accepted === null && state.pendingResponse === null;
-
 /**
  * Whether the run stands at a finished position: at a turn boundary,
- * with no invocation or response (nor its calls). A cut anywhere else
- * would carry a result nobody produced.
+ * with no request in flight (a person's request waits only inside a
+ * response's call). A cut anywhere else would carry a result nobody
+ * produced.
  */
 const isAtTurnBoundary = (state: RunState): boolean =>
   // Input taken for a turn that has not run (`turn.ready`) is inside it.
-  state.at === 'waiting' && isQuiet(state);
+  state.at === 'waiting' && !requestInFlight(state);
 
 const refused = (reason: string) => new Rejected({ reason });
 
@@ -98,7 +94,9 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
     Effect.map(runHistory.load(from, seq), (state) =>
       state !== null &&
       state.at !== null &&
-      (before === undefined ? isAtTurnBoundary(state) : isQuiet(state))
+      // A turn's beginning has no request in flight (its input is in,
+      // nothing answered it yet), so a child can be forked there.
+      (before === undefined ? isAtTurnBoundary(state) : !requestInFlight(state))
         ? Result.succeed({ seq, state })
         : Result.failVoid,
     ),

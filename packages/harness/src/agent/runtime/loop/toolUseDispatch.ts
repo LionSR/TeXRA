@@ -21,12 +21,13 @@ import {
   callResultOf,
   deliveryEndsTurn,
   endsTurn,
+  pendingOf,
   type ToolCallResult,
 } from '@shared/session/inFlight';
 import { formatToolResultAsText } from '@tools/core/toolResultText';
 import { getBasename } from '@utils/core/pathBasics';
 
-import { AgentRun } from '../run/AgentRun';
+import { AgentRun, takesReplies } from '../run/AgentRun';
 import { storedMediaParts } from '../run/mediaInput';
 import {
   type InputPart,
@@ -124,8 +125,8 @@ const deliver = Effect.fn('toolUse.deliver')(function* ({
 }: Pick<CallAttempt, 'run' | 'cell' | 'step' | 'responseId'>) {
   const { runId, logger } = run;
   const latestState = yield* cell.current;
-  const latestPending = latestState.pendingResponse;
-  if (latestPending === null || latestPending.responseId !== responseId)
+  const latestPending = pendingOf(latestState, responseId);
+  if (latestPending === null)
     return yield* Effect.die(
       new Error('The pending response changed during dispatch.'),
     );
@@ -229,7 +230,6 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const pending = initial.pendingResponse;
   if (pending === null) return initial;
   const { responseId, calls } = pending;
-  const { parent } = run.entry.start;
   const response = {
     run,
     cell,
@@ -238,11 +238,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
     toolContext: {
       runId: run.runId,
       runScope: run.scope,
-      // A background child ends each cycle but resumes on a reply.
-      // An awaited child returns its result directly and has no later turn.
-      canReceiveReplies:
-        !run.stopAfterCycle ||
-        (parent !== null && parent.call?.awaited !== true),
+      canReceiveReplies: takesReplies(run),
       env: run.env,
       ...(yield* callRequests(run.runId)),
     },
@@ -250,7 +246,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   // The response was pending when the cell opened and has a model to
   // report to: a call nothing of which ran is reported, not run.
   const recovered =
-    cell.opened.pendingResponse?.responseId === responseId &&
+    pendingOf(cell.opened, responseId) !== null &&
     pending.assistant.origin !== null;
   /** Finish one call from where its rows left it, after the `follows`
    *  calls before it: a finished call keeps its result; one after a group

@@ -12,7 +12,6 @@
  * in this module's transactions. This module owns the envelope: the publish
  * clock, and the `seq` and `commit` ordinals, none of which a caller supplies.
  */
-import { join } from 'node:path';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 import { isSqlError } from 'effect/sql/SqlError';
 import { Clock, Effect, Exit, Layer, Option, Schema, Stream } from 'effect';
@@ -44,15 +43,15 @@ import { InPublisherJob } from '@shared/session/sessionEvents';
 import {
   AggregateStateSchema,
   Database,
-  DatabaseOpenFailed,
+  type DatabaseOpenFailed,
   DatabaseAggregateClosed,
   type RunReads,
   type DatabaseReadFailed,
 } from '@shared/session/database';
-import { isBusy, StoreDriver } from '@shared/session/storeDriver';
+import type { StoreDriver } from '@shared/session/storeDriver';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
 import { readCallInput } from '@agent/runtime/loop/toolGuard';
-import { AppNamespace } from '@utils/system/appNamespace';
+import type { AppNamespace } from '@utils/system/appNamespace';
 import { currentValues } from './currentValues';
 import { conversationReads } from './conversation';
 import { decodeStoredUsage, projectionUpkeep } from './projections';
@@ -87,13 +86,8 @@ import {
   rowReader,
   type CardInput,
 } from './rowReader';
-import { mapDatabaseFailure, storeConnection } from './storeConnection';
-import {
-  applySchema,
-  LIFECYCLE_ROWS,
-  PROJECT_SCHEMA,
-  storeFileName,
-} from './storeSchema';
+import { mapDatabaseFailure, openStore } from './storeConnection';
+import { LIFECYCLE_ROWS } from './storeSchema';
 
 const CHANNEL = 'sessionDatabase';
 
@@ -260,10 +254,6 @@ type ProjectStore =
   | readonly ['persistent' | 'existing', storage: string]
   | readonly ['ephemeral'];
 
-/** Why a project store did not open: another process holds it. */
-export const STORE_HELD_MESSAGE =
-  'Another process already has this project open; close it there first.';
-
 export const databaseLayer = (
   ...[mode, storage]: ProjectStore
 ): Layer.Layer<
@@ -274,38 +264,22 @@ export const databaseLayer = (
   Layer.effect(
     Database,
     Effect.gen(function* () {
-      const name = storeFileName(yield* AppNamespace, 'project');
-      const path = mode === 'ephemeral' ? ':memory:' : join(storage, name);
-      // A lock another process holds is its use of the store, not a fault.
-      const openFailed = (cause: unknown): DatabaseOpenFailed =>
-        isBusy(cause)
-          ? new DatabaseOpenFailed({
-              path,
-              cause: new Error(STORE_HELD_MESSAGE),
-              held: true,
-            })
-          : new DatabaseOpenFailed({ path, cause });
-      const opened = yield* (yield* StoreDriver)
-        .open(
-          mode === 'ephemeral'
-            ? 'memory'
-            : {
-                kind: 'project',
-                directory: storage,
-                name,
-                create: mode === 'persistent',
-              },
-          applySchema(path, PROJECT_SCHEMA),
-        )
-        .pipe(mapDatabaseFailure(openFailed));
+      const { store, movedAside, reclaim, openFailed } = yield* openStore(
+        mode === 'ephemeral'
+          ? 'memory'
+          : {
+              kind: 'project',
+              directory: storage,
+              create: mode === 'persistent',
+            },
+      );
+      const { path } = store;
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
       const commitFromRows = ([row]: readonly SqlRow[]) =>
         row === undefined ? 0 : readOrdinal(row.seq);
       const table = yield* ToolRegistry;
       const { factKinds } = table;
       const shown = shownOver(table);
-      const { movedAside, reclaim } = opened;
-      const store = storeConnection(opened, path);
       const {
         exec,
         execOne,
@@ -540,7 +514,6 @@ export const databaseLayer = (
         Effect.repeat({ until: (done) => done }),
       );
       const reads: RunReads = {
-        movedAside,
         queryRows: (from, through) =>
           Stream.paginate(from, (after) =>
             snapshot(
@@ -770,13 +743,15 @@ export const databaseLayer = (
             ),
           ),
       };
-      // Bytes restored by a later write stay deferred for this connection.
-      // A session borrowing it again must still advertise the old revision.
+      // Read once, at the open: bytes a later write restores stay deferred
+      // for this connection, so its session keeps the revision it opened at.
       const source = yield* execOne(
         'SELECT history_id AS historyId, revision FROM history_revision',
       ).pipe(mapDatabaseFailure(openFailed));
       return {
         reads,
+        persistent: mode !== 'ephemeral',
+        movedAside,
         ...Schema.decodeUnknownSync(
           Schema.Struct({
             historyId: Schema.NonEmptyString,

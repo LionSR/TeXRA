@@ -1,31 +1,14 @@
-/** One persistent connection per project root, shared by its scoped
- *  borrowers, and the record of which root each store serves. */
+/** The global root's record of which root each project store serves. */
 import * as path from 'node:path';
 
-import { Context, Effect, Layer, RcMap, Result, Schema } from 'effect';
+import { Effect, Result, Schema } from 'effect';
 
 import { logFailure } from '@logger/effectLog';
 
 import { resolveWorkspaceStoresPath } from '@platform/defaults/workspaceStorage';
 import { GlobalValues } from '@platform/processRuntime';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import { Database, ProjectDatabases } from '@shared/session/database';
 import type { ValueFamily } from '@shared/session/valueFamily';
-
-import { databaseLayer } from './databaseLayer';
-
-/** No idle retention or explicit invalidation: the session graph borrows its
- *  store until its scope unwinds, and a listing read meanwhile
- *  (`projectRuns`) shares the open connection. */
-export const projectDatabaseLayer = Layer.effect(
-  ProjectDatabases,
-  RcMap.make({
-    lookup: (storage: string) =>
-      Layer.build(databaseLayer('persistent', storage)).pipe(
-        Effect.map((context) => Context.get(context, Database)),
-      ),
-  }),
-);
 
 const WorkspaceStoreSchema = Schema.Struct({
   root: Schema.NonEmptyString,

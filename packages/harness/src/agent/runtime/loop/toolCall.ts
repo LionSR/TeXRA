@@ -31,6 +31,7 @@ import { type RunHistoryDraft, type RunState } from '@shared/session/runState';
 import {
   callResultOf,
   pendingCallOf,
+  pendingOf,
   type ToolCallResult,
   type CallStatus,
 } from '@shared/session/inFlight';
@@ -83,9 +84,7 @@ const scriptOf = (fact: CallAttempt['fact']): ScriptCallPayload | null =>
 
 /** The record of `call` under its response, if the rows hold one. */
 const recordOf = (call: CallAttempt, state: RunState) =>
-  state.pendingResponse?.responseId === call.responseId
-    ? pendingCallOf(state.pendingResponse, call.fact.callId)
-    : undefined;
+  pendingCallOf(pendingOf(state, call.responseId), call.fact.callId);
 
 /** Where the rows left `call`: issued, started or finished. */
 export const statusOf = (call: CallAttempt, state: RunState): CallStatus =>
@@ -97,10 +96,7 @@ export const finishedCall = (
   call: Pick<CallAttempt, 'responseId'>,
   state: RunState,
   callId: string,
-) =>
-  state.pendingResponse?.responseId === call.responseId
-    ? callResultOf(state.pendingResponse, callId)
-    : null;
+) => callResultOf(pendingOf(state, call.responseId), callId);
 
 /** The calls the `script` call `scriptCallId` issued, as rows record them. */
 export const issuedBy = (state: RunState, scriptCallId: string) => {
