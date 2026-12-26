@@ -1,0 +1,1 @@
+import{V as e,et as t,mt as n,tt as r}from"./chunks/framework.Clz3amnl.js";var i=JSON.parse(`{"title":"Terms of Service","description":"","frontmatter":{},"headers":[],"relativePath":"terms.md","filePath":"terms.md"}`),a={name:`terms.md`};function o(e,i,a,o,s,c){return n(),t(`div`,null,[...i[0]||=[r("",76)]])}var s=e(a,[[`render`,o]]);export{i as __pageData,s as default};
