@@ -6,7 +6,7 @@ import {
 } from '@cli/chat/tui/modals/ConfirmCardState';
 
 describe('CLI confirm-card key handling', () => {
-  const feedbackRows = confirmCardKeyRows({ kind: 'bash' });
+  const feedbackRows = confirmCardKeyRows({ kind: 'bash', grant: null });
   const reject = { action: 'reject' };
 
   it('approves with y, collects rejection feedback with n, and rejects with escape', () => {
