@@ -113,31 +113,24 @@ export function logUserMessage(
     media,
     scriptDelivery,
   }: {
-    /** Who sent it; the person when absent. */
-    readonly from?: FollowUpSender;
+    readonly from: FollowUpSender;
     readonly attachments?: readonly MediaAttachmentKind[];
     readonly media?: readonly StoredMedia[];
     readonly scriptDelivery?: boolean;
-  } = {},
+  },
 ): Effect.Effect<void> {
   const data = {
-    ...(from?.kind === 'user' && from.source
-      ? {
-          from: {
-            kind: from.kind,
-            source: Struct.omit(from.source, ['context']),
-          },
-        }
-      : from
-        ? { from }
-        : {}),
+    from:
+      from.kind === 'user' && from.source
+        ? { kind: from.kind, source: Struct.omit(from.source, ['context']) }
+        : from,
     ...(attachments?.length ? { attachments } : {}),
     ...(media?.length ? { media } : {}),
     ...(scriptDelivery === true ? { scriptDelivery } : {}),
   };
   return trace.info(message, {
     messageType: MESSAGE_TYPES.USER_MESSAGE,
-    ...(Object.keys(data).length > 0 ? { data } : {}),
+    data,
   });
 }
 

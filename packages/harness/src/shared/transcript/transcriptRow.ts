@@ -86,9 +86,9 @@ export interface UserRow extends TranscriptRowBase {
   /** Who sent it; absent on the person's own message. Every host draws a
    *  message with a sender as received from it, never as the person's. */
   readonly sender?: MessageSender;
-  /** The sender's external service, null for a local user. A log without
-   * sender information establishes no origin. */
-  readonly source?: AgentConfig['messageSource'] | null;
+  /** The service a person's message came through; absent on one typed
+   *  here, and on another run's or the run's own. */
+  readonly source?: NonNullable<AgentConfig['messageSource']>;
   /** The message as its follow-up shows it (`followUpDisplay`): a delivery
    *  is its summary, not its envelope. */
   readonly text: TranscriptText;

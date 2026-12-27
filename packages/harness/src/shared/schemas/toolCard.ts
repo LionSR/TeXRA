@@ -29,9 +29,10 @@ export type MediaAttachmentKind = typeof MediaAttachmentKindSchema.Type;
  * `scriptDelivery` marks a background script's delivery, whose text is the
  * summary of its facts (the delivery's own row keeps them typed).
  * `from` is who put the message on the run, as its follow-up names them
- * (for a child's opening instruction, its parent); absent when the person
- * did, so a reader draws another run's report or a host's notice as
- * theirs and never as the person's own words.
+ * (for a child's opening instruction, its parent), so a reader draws another
+ * run's report or a host's notice as theirs and never as the person's own
+ * words. `logUserMessage` always writes it; a row without it reads as the
+ * person's.
  */
 export const UserMessagePayloadSchema = Schema.Struct({
   from: Schema.optional(FollowUpSenderSchema),

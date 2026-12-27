@@ -104,7 +104,8 @@ import { PeerSessions } from './peerSessions';
 /**
  * A process child as the tool launching it describes it: how it reads
  * (`identity`), its record, its task label, and the turn built around the
- * trace of the run the launch registered.
+ * trace of the run the launch registered. An agent's transcript opens with
+ * its record's instruction, from the calling run: the turn does not log it.
  */
 export interface ProcessChildLaunch {
   readonly identity: Extract<RunIdentity, { kind: 'agent' | 'process' }>;
@@ -255,6 +256,15 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
           description: launch.description,
         });
         const logger = yield* openTrace((event) => log.publish(runId, event));
+        // An agent's instruction is its parent's message, not the person's.
+        if (identity.kind === 'agent')
+          yield* logUserMessage(logger, launch.config.instruction, {
+            from: {
+              kind: 'run',
+              runId: parent.id,
+              uid: (yield* log.facts(parent.id))?.start?.uid,
+            },
+          });
         return turnRun(
           runId,
           runId,
