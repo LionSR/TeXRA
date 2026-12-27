@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 
-// IPC for the PDF workbench tab. `openBuildDisplayIn`
+// IPC for the PDF workbench tab. `buildDisplayIn`
 // compiles a TeX source (or takes a PDF as it is) and posts `desktop:showPdf`
 // keyed by session; the renderer opens one `pdf` workbench tab per URL
 // (`workbenchController` + `pdfPane`, an `<iframe>` of its `pdfFrameUrl` on

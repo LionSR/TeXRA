@@ -183,9 +183,9 @@ function keepProposedText(
 
 /** The editor's view of the tool edits a window's controller stages. */
 export const vscodeToolEditApprovalHost = (
-  openBuildDisplay: ToolEditApprovalHost['openBuildDisplay'],
+  buildDisplay: ToolEditApprovalHost['buildDisplay'],
 ): ToolEditApprovalHost => ({
-  openBuildDisplay,
+  buildDisplay,
   showDiff: ({ request, stage }) =>
     Effect.gen(function* () {
       const { originalPath, proposedPath } = yield* stage;

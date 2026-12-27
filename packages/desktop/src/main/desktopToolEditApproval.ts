@@ -9,7 +9,7 @@ import {
   reportDiffTimeout,
 } from '@texra-ai/worldline/plugins';
 import type { ToolEditApprovalHost } from '@texra/controllers/approval/ToolEditApprovalController';
-import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
+import type { BuildDisplay } from '@texra/controllers/approval/latexPreview';
 import { hostFailure } from '@texra/controllers/session/hostCallFailure';
 import {
   toolEditDiffLabel,
@@ -24,13 +24,13 @@ import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
 export const desktopToolEditApprovalHost = ({
   session,
   post,
-  openBuildDisplay,
+  buildDisplay,
 }: {
   session: string;
   post: (message: DesktopPush) => void;
-  openBuildDisplay: BuildDisplayFn;
+  buildDisplay: BuildDisplay;
 }): ToolEditApprovalHost => ({
-  openBuildDisplay,
+  buildDisplay,
   showDiff: ({ request, staged }) =>
     Effect.gen(function* () {
       const files = yield* staged;

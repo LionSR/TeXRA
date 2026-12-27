@@ -39,6 +39,7 @@ import {
   unattendedWork,
   type RunId,
   type RunView,
+  type SelectedRunSchema,
   type SessionListing,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
@@ -103,9 +104,14 @@ const notOpen = () =>
 // An external agent activates once per message. A native agent can
 // answer several turns in one activation.
 const sameTurn = (a: RunView, b: RunView) =>
-  a.createdAt === b.createdAt &&
-  a.activation === b.activation &&
-  a.turn === b.turn;
+  a.activation === b.activation && a.turn === b.turn;
+
+/** `run` as its project's history listed it. Its id can be used again after
+ *  it is deleted: `selectedRunOf` says whether a later view still lists it. */
+const selectionOf = (
+  historyId: string,
+  { id, createdAt }: RunView,
+): typeof SelectedRunSchema.Type => ({ runId: id, historyId, createdAt });
 
 /** The same bounded result for an explicit lookup and the automatic reply. */
 const taskResult = Effect.fn('coordinate.taskResult')(function* (
@@ -114,8 +120,7 @@ const taskResult = Effect.fn('coordinate.taskResult')(function* (
   run: RunView,
   historyId: string,
 ) {
-  const task = run.id;
-  const selected = { runId: task, historyId, createdAt: run.createdAt };
+  const selected = selectionOf(historyId, run);
   const end =
     run.standing.kind !== 'ended' ? null : yield* records.readRunEnd(selected);
   const reply = end
@@ -125,10 +130,8 @@ const taskResult = Effect.fn('coordinate.taskResult')(function* (
     : yield* records.readLatestReply(selected);
   // The records service reads the latest reply. It may have advanced
   // while we were awaiting the read. Never label a new turn as the old one.
-  const latest = view.current();
-  const current = runViewOf(latest.listing, task);
+  const current = selectedRunOf(view.current(), selected);
   if (
-    latest.historyId !== historyId ||
     !current ||
     !sameTurn(current, run) ||
     outcomeOf(current) !== outcomeOf(run) ||
@@ -141,7 +144,7 @@ const taskResult = Effect.fn('coordinate.taskResult')(function* (
   const excerpt = reply ? headExcerpt(reply, 12000) : null;
   return {
     project,
-    task,
+    task: run.id,
     status: formatRunStatus(run),
     reply: excerpt,
     truncated: !!reply && excerpt !== reply,
@@ -185,7 +188,7 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
       reason: 'Choose a task in the selected project.',
     });
   const { records } = session;
-  const selected = { runId: task, historyId, createdAt: run.createdAt };
+  const selected = selectionOf(historyId, run);
   if (input.action === 'conversation') {
     const { total, messages } = yield* records.readMessages(selected, {
       offset,
@@ -246,25 +249,19 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const { sessions } = host;
-  const sourceId = source.view.current().historyId;
-  const bot = () => {
-    if (!sessions().includes(source)) return;
-    const view = source.view.current();
-    if (!sourceId || sourceId !== view.historyId) return;
-    const run = runViewOf(view.listing, runId);
+  const directs = (run: RunView | undefined) =>
+    sessions().includes(source) &&
+    run !== undefined &&
+    isHeld(run) &&
+    !run.controlledElsewhere &&
+    run.identity.kind === 'agent' &&
+    (!run.identity.tool || runCodingAgent(run.identity) !== undefined) &&
+    !run.program &&
     // Launch keeps the child's origin even if its parent is no longer listed.
-    return run !== undefined &&
-      isHeld(run) &&
-      !run.controlledElsewhere &&
-      run.identity.kind === 'agent' &&
-      (!run.identity.tool || runCodingAgent(run.identity) !== undefined) &&
-      !run.program &&
-      run.launch === null
-      ? run
-      : undefined;
-  };
-  const caller = bot();
-  if (!caller || !sourceId)
+    run.launch === null;
+  const { historyId: sourceId, listing: sourceListing } = source.view.current();
+  const caller = runViewOf(sourceListing, runId);
+  if (!caller || !directs(caller) || !sourceId)
     return yield* new Rejected({
       reason:
         'Only top-level Bot chats controlled by this window can direct other projects.',
@@ -272,16 +269,13 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
 
   // A run ID may be reused after deletion. A confirmation belongs to the
   // specific chat that asked, and a message to the task that was shown.
-  const stillHere = () => bot()?.createdAt === caller.createdAt;
+  const chat = selectionOf(sourceId, caller);
+  const stillHere = () => directs(selectedRunOf(source.view.current(), chat));
   const changed = () =>
     new Rejected({
       reason: 'The project or Bot changed during the request.',
     });
-  const setup = yield* source.records.readSetup({
-    runId,
-    historyId: sourceId,
-    createdAt: caller.createdAt,
-  });
+  const setup = yield* source.records.readSetup(chat);
   if (!setup?.config || !Bot.declared(setup.config) || !stillHere())
     return yield* changed();
   const find = (root: string) =>
@@ -521,8 +515,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     const currentView = session.view.current();
     if (historyId !== currentView.historyId) return yield* changed();
     if (!run) return;
-    const latest = runViewOf(currentView.listing, run.id);
-    if (latest?.createdAt !== run.createdAt)
+    const latest = selectedRunOf(currentView, selectionOf(historyId, run));
+    if (!latest)
       return yield* new Rejected({
         reason: 'The selected task changed during the request.',
       });
@@ -607,11 +601,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
           const { worker, result } = found.value;
           yield* enabled(local);
           const view = source.view.current();
-          const recipient = selectedRunOf(view, {
-            runId,
-            historyId: sourceId,
-            createdAt: caller.createdAt,
-          });
+          const recipient = selectedRunOf(view, chat);
           if (
             !recipient ||
             recipient.controlledElsewhere ||
@@ -623,7 +613,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
           yield* source.request({
             kind: 'followUp.report',
             runId,
-            target: { historyId: sourceId, createdAt: caller.createdAt },
+            target: Struct.pick(chat, ['historyId', 'createdAt']),
             sender: {
               workspace: project,
               historyId,

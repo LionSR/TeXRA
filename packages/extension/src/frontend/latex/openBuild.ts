@@ -11,7 +11,6 @@ import {
   Duration,
   Effect,
   FileSystem,
-  Result,
   Schedule,
   type PlatformError,
 } from 'effect';
@@ -19,7 +18,6 @@ import {
 import { pathExists } from '@texra-ai/worldline/node';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
-import { showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 import { compileLatex2Pdf } from '@texra/latex/texTools';
 import { LATEX_RECOMMENDED_SETTINGS } from '@texra/shared/constants/latexToolchain';
@@ -35,7 +33,7 @@ const CHANNEL = 'OpenBuildUtils';
  * directory TeXRA recommends; a relative result resolves against the
  * file's directory.
  */
-function resolveLatexWorkshopOutDir(
+export function resolveLatexWorkshopOutDir(
   filePath: string,
   workspace: string | undefined,
 ): string {
@@ -105,19 +103,16 @@ const PDF_POLL_INTERVAL = Duration.millis(250);
 /**
  * Show the LaTeX source the approval has just staged. LaTeX Workshop
  * builds workspace files and reports its own failures. For other files
- * the internal compiler supplies the project's search paths and verifies
- * the PDF where the viewer expects it. Answers the folder either build
- * writes into, LaTeX Workshop's `outDir`.
+ * the internal compiler supplies the project's search paths, verifies the
+ * PDF where the viewer expects it and fails when it wrote none. `outDir` is
+ * the folder either build writes into, LaTeX Workshop's own.
  */
 export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (
   roots: WorkspaceRoots,
   location: FileLocation,
+  outDir: string,
 ) {
   const uri = vscode.Uri.file(location.absolutePath);
-  const outDir = resolveLatexWorkshopOutDir(
-    location.absolutePath,
-    roots.workspace,
-  );
   yield* openFileInEditor(uri.fsPath, { preview: true, preserveFocus: true });
   let ready: Effect.Effect<unknown, PlatformError.PlatformError> = Effect.void;
   if (location.kind === 'workspace') {
@@ -141,13 +136,7 @@ export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (
       }),
     );
   } else {
-    const built = yield* Effect.result(
-      compileLatex2Pdf(location, roots, outDir),
-    );
-    if (Result.isFailure(built)) {
-      yield* showLoggedMessage(built.failure.message);
-      return outDir;
-    }
+    yield* compileLatex2Pdf(location, roots, outDir);
   }
 
   // The viewer may still be waiting when this returns. Closing the view
@@ -160,5 +149,4 @@ export const openBuilt = Effect.fn('openBuild.openBuilt')(function* (
     ),
   );
   yield* Effect.forkScoped(viewer, { startImmediately: true });
-  return outDir;
 }, withLogChannel(CHANNEL));

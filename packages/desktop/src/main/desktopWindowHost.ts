@@ -106,7 +106,7 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
      */
     toolEditPreviewIn(roots: WorkspaceRoots) {
       return desktopToolEditApprovalHost({
-        openBuildDisplay: previewHost.openBuildDisplayIn(roots),
+        buildDisplay: previewHost.buildDisplayIn(roots),
         post,
         session: roots.storage,
       });
