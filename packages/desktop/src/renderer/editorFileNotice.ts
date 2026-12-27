@@ -64,10 +64,10 @@ export function createEditorFileNotice(
       options.onError(error);
       const detail = toErrorMessage(error);
       const headline = {
-        load: "The editor couldn't load. Open a file to try again.",
-        open: `Couldn't open ${name}.`,
-        reload: `Couldn't reload ${name}. Saving now will overwrite the file on disk.`,
-        save: `Couldn't save ${name}. Your changes are still in the editor.`,
+        load: 'The editor could not load. Open a file to try again.',
+        open: `Could not open ${name}.`,
+        reload: `Could not reload ${name}. Saving now will overwrite the file on disk.`,
+        save: `Could not save ${name}. Your changes are still in the editor.`,
       }[action];
       show({
         message: `${headline} ${detail}`,
