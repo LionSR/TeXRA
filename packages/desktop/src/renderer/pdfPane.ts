@@ -96,7 +96,7 @@ export function createPdfPane(options: {
     reportLoadFailure(pdfUrl: string, reason: string): void {
       for (const view of views.values()) {
         if (view.frame.src === pdfFrameUrl(pdfUrl))
-          report(view, `Couldn't load ${view.frame.title}. ${reason}`);
+          report(view, `Could not load ${view.frame.title}. ${reason}`);
       }
     },
 

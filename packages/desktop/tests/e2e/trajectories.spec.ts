@@ -234,7 +234,7 @@ test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
   rmSync(pdfPath);
   await showPdf(2);
   await expect(pane.getByRole('alert')).toContainText(
-    "Couldn't load output.pdf. The file is no longer on disk.",
+    'Could not load output.pdf. The file is no longer on disk.',
   );
   await expect(frame).toBeHidden();
   await expect(

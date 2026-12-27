@@ -10,11 +10,12 @@ import { Effect, SubscriptionRef } from 'effect';
 
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { attachClipboardImage } from '@cli/chat/tui/input/clipboardImage';
-import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
+import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BORDERED_PANEL_CHROME_COLUMNS } from '@cli/tui/ui/BorderedPanel';
 import { COLOR_BORDER, COLOR_HINT } from '@cli/tui/ui/colors';
 import { POINTER } from '@cli/tui/ui/glyphs';
+import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
 import {
   PROMPT_PREFIX_COLUMNS,
   TextInput,
@@ -59,7 +60,7 @@ import { useSubscriptionRef } from '../state/useSubscriptionRef';
 import type { InputHistory } from '../history/inputHistory';
 import { useChatProcess } from '../chatProcess';
 
-interface InputBarProps {
+export interface InputBarProps {
   /** The chat's draft: what the input shows, its chips' content and the
    *  activated skills. A message the session does not take comes back here. */
   readonly draft: SubscriptionRef.SubscriptionRef<InputDraft>;
@@ -68,8 +69,11 @@ interface InputBarProps {
   readonly onSubmit: (message: SubmittedDraft, holdUntil?: 'turn') => void;
   /** Disable the input while an approval modal is owning the screen. */
   readonly disabled: boolean;
-  /** Inline reason shown when the disabled input remains visible. */
-  readonly disabledMessage: string | undefined;
+  /** Shown in place of the draft while the disabled input remains visible: a
+   *  hint, or with a `tone` the failure that closed the input. */
+  readonly disabledMessage:
+    | { readonly text: string; readonly tone?: 'danger' | 'warning' }
+    | undefined;
   /** Preserve component state while giving foreground panels the input rows. */
   readonly collapseWhenDisabled: boolean;
   /** Take the newest queued message back into the draft: ↑ in an empty
@@ -371,21 +375,23 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
   // live frame past the terminal (per-keystroke scrollback churn). One frame
   // of lag (signal set post-render) beats a whole draft-lifetime of overflow.
   const inputDisplayWidth = Math.max(1, columns - INPUT_BAR_DECORATION_COLUMNS);
-  const disabledDisplayText =
-    disabled && props.disabledMessage
-      ? wrapAnsiToWidth(props.disabledMessage, inputDisplayWidth)
-      : undefined;
+  const disabledMessage = disabled ? props.disabledMessage : undefined;
   const layout = useTextInputLayout(
     value,
-    disabledDisplayText || (disabled && props.collapseWhenDisabled)
+    disabledMessage || (disabled && props.collapseWhenDisabled)
       ? undefined
       : inputDisplayWidth,
     disabled ? 1 : INPUT_BAR_MAX_CONTENT_ROWS,
   );
-  const draftContentRows = disabledDisplayText
+  const draftContentRows = disabledMessage
     ? Math.min(
         INPUT_BAR_MAX_CONTENT_ROWS,
-        disabledDisplayText.split('\n').length,
+        wrappedRowCount(
+          disabledMessage.tone
+            ? toneLineText(disabledMessage.tone, disabledMessage.text)
+            : disabledMessage.text,
+          inputDisplayWidth,
+        ),
       )
     : (layout?.height ?? 1);
   useEffect(() => {
@@ -439,8 +445,15 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
           height={draftContentRows}
           overflowY="hidden"
         >
-          {disabled && props.disabledMessage ? (
-            <Text dimColor>{disabledDisplayText}</Text>
+          {disabledMessage ? (
+            disabledMessage.tone ? (
+              <ToneLine
+                tone={disabledMessage.tone}
+                text={disabledMessage.text}
+              />
+            ) : (
+              <Text dimColor>{disabledMessage.text}</Text>
+            )
           ) : (
             <TextInput
               value={value}

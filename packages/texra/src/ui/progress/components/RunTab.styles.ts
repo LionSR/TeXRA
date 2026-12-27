@@ -203,7 +203,7 @@ export const runTabStyles = css`
   /*
    * Single descendant rule covers .tab, .tab-title, .tab-meta,
    * .tab-expand, and any nested spans
-   * (.last-active, .model) and codicon glyphs.
+   * (.last-active, .model) and icons.
    */
   .tab-container.is-active :is(.tab, .tab-title, .tab-expand) {
     color: inherit;

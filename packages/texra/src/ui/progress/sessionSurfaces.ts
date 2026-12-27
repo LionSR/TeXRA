@@ -529,7 +529,7 @@ export function createSessionSurfaces(
           update(null);
           act(entry, {
             kind: 'reportError',
-            reason: `Couldn't attach a pasted image (${type}: ${read.error.message}).`,
+            reason: `Could not attach a pasted image (${type}: ${read.error.message}).`,
           });
           return;
         }
