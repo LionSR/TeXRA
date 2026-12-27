@@ -3,23 +3,25 @@ import { Effect } from 'effect';
 import { modelRefOf } from '@texra-ai/llm';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
-import { runViewOf, isHeld } from '@texra-ai/worldline/schemas';
+import { isHeld, isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { cliAgent } from '@cli/runtime/models/launchDefaults';
-import type { AgentModelOption } from '@texra/shared/pickerOptions';
+import type { CliPickerModel } from '@cli/runtime/models/modelAccess';
+import {
+  isModelOptionData,
+  type AgentModelOption,
+} from '@texra/shared/pickerOptions';
 import {
   matchesModelChoice,
   modelChoiceAt,
   type ReasoningPick,
 } from '@texra/shared/model/modelPicker';
 import {
-  rootRunId,
   sessionMeta,
   setTransientNotice,
   setCliSessionModelOverride,
 } from '@cli/chat/tui/state/cliState';
-import { listing } from '@cli/chat/tui/state/sessionView';
 import {
   appendLocalNotice,
   appendLocalRequestRejection,
@@ -28,7 +30,7 @@ import { selectChatModel, type SlashCommandContext } from './slashContext';
 
 /** The models this chat can choose: the coding agent's own, or the enabled
  *  ones and `current`, which a chat may run without its being enabled. */
-export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
+const chatModelOptions = Effect.fn('chatModelOptions')(function* (
   config: ConfigProvider,
   current: string,
 ) {
@@ -46,15 +48,36 @@ export const chatModelOptions = Effect.fn('chatModelOptions')(function* (
   ];
 });
 
-/** The model currently in effect for this chat: the next launch's selection or the held root's model. */
+/** The model the next message runs on: that of the task it continues, or the
+ *  chat's own for a new one. */
 export function currentChatModel(
   session: SlashCommandContext['session'],
 ): string {
-  if (session.canStartRootRun()) return sessionMeta.get().model;
-  const runId = rootRunId.get();
-  const run = runViewOf(listing.get(), runId);
-  return run?.model ?? sessionMeta.get().model;
+  return session.continuedRoot()?.model ?? sessionMeta.get().model;
 }
+
+/** The models the picker lists, each with why the task the next message
+ *  continues would refuse it. */
+export const chatPickerModels = Effect.fn('chatPickerModels')(function* (
+  context: SlashCommandContext,
+) {
+  const rows = (yield* chatModelOptions(
+    context.cliContext.config,
+    currentChatModel(context.session),
+  )).filter((row) => !isModelOptionData(row) || isModelOptionAvailable(row));
+  const root = context.session.continuedRoot();
+  const refused: Readonly<Record<string, string>> = root
+    ? (yield* context.runSession.request({
+        kind: 'run.modelCheck',
+        runId: root.id,
+        models: rows.map((row) => row.value),
+      })).refused
+    : {};
+  return rows.map((row): CliPickerModel => ({
+    row,
+    disabledReason: refused[row.value],
+  }));
+});
 
 export interface CliModelPick {
   readonly model: AgentModelOption;

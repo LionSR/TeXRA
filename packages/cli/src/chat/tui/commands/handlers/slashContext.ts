@@ -1,8 +1,5 @@
 import { type CliContext } from '@cli/runtime/platform/cliContext';
-import {
-  selectCliRunnableModel,
-  type GetModelSwitchDisabledReason,
-} from '@cli/runtime/models/modelAccess';
+import { selectCliRunnableModel } from '@cli/runtime/models/modelAccess';
 import { type CliSignInProgress } from '@cli/runtime/models/signInUrl';
 import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import { type TuiSession } from '@cli/chat/tui/state/sessionRunState';
@@ -60,8 +57,6 @@ export interface SlashCommandContext {
   ) => Effect.Effect<void, RequestRejection, ProcessServices>;
   /** Activate a skill, by name, for the next message (`/skills`). */
   readonly activateSkill: (name: string) => void;
-  /** Why `/model` cannot switch the running root to a model, if it cannot. */
-  readonly getModelSwitchDisabledReason: GetModelSwitchDisabledReason;
 }
 
 /** Output boundary shared by direct slash dispatch and busy form submission. */

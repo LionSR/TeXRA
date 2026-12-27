@@ -9,7 +9,7 @@ import type {
   RunModelDecision,
 } from '@texra-ai/worldline/host';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
-import { isModelOptionAvailable, joinFacts } from '@texra-ai/worldline/schemas';
+import { joinFacts } from '@texra-ai/worldline/schemas';
 import {
   isModelOptionData,
   type AgentModelOption,
@@ -62,11 +62,6 @@ export function formatCliNoRunnableModelsMessage(
   return `${NO_RUNNABLE_MODEL_COPY} ${recovery}`;
 }
 
-// Reason a given model id cannot be switched to right now, or undefined if it can.
-export type GetModelSwitchDisabledReason = (
-  model: string,
-) => Effect.Effect<string | undefined, Error>;
-
 /**
  * The line under a model's name in the picker: why it cannot be switched to,
  * how it is paid for and its reasoning setting. `reasoning` is the row's own
@@ -84,23 +79,6 @@ export function cliModelItemDescription(
     choice && `reasoning: ${choice}`,
   ]);
   return disabledReason ? `${disabledReason}; ${status}` : status;
-}
-
-/** The available models, each with why it cannot be switched to now. */
-export function cliPickerModels(
-  models: readonly CliPickerModel['row'][],
-  getModelSwitchDisabledReason: GetModelSwitchDisabledReason,
-) {
-  return Effect.forEach(
-    models.filter(
-      (row) => !isModelOptionData(row) || isModelOptionAvailable(row),
-    ),
-    (row) =>
-      Effect.map(
-        getModelSwitchDisabledReason(row.value),
-        (disabledReason): CliPickerModel => ({ row, disabledReason }),
-      ),
-  );
 }
 
 type CliAvailableModelsMessageOptions = Pick<

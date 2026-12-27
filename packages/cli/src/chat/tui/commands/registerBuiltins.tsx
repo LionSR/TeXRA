@@ -35,6 +35,7 @@ import { appendLocalNotice } from '../state/transcript';
 import {
   applyCliModelPick,
   applyCliModelSelection,
+  chatPickerModels,
   currentChatModel,
 } from './handlers/modelCommands';
 import {
@@ -126,7 +127,7 @@ export function builtinSlashCommands(options: {
         currentModel={currentChatModel(context.session)}
         availableRows={props.availableRows}
         selectable={context.session.canSelectModel()}
-        getModelSwitchDisabledReason={context.getModelSwitchDisabledReason}
+        load={() => chatPickerModels(context)}
         onSelect={bindSelection(context, props, applyCliModelPick)}
         onClose={() => props.onDone()}
       />

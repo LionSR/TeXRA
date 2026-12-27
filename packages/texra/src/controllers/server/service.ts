@@ -518,7 +518,12 @@ export const serviceHandlers = (
               ),
               Effect.flatMap((project) => {
                 const command = project.session.request(request);
-                if (request.kind === 'request.preview') return command;
+                // A question takes no control of the conversation.
+                if (
+                  request.kind === 'request.preview' ||
+                  request.kind === 'run.modelCheck'
+                )
+                  return command;
                 const id =
                   request.kind === 'policy.set'
                     ? request.change.runId
