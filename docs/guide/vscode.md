@@ -6,6 +6,8 @@ Work with agents beside your editor, and review their edits as VS Code diffs. [I
 
 Open your project as a single folder. TeXRA cannot run tasks in a window with no folder or with several. The TeXRA view opens in the Secondary Side Bar, by default on the opposite side from the file explorer. If it is hidden, run **TeXRA: New Task** from the Command Palette.
 
+TeXRA runs only in folders you trust. VS Code opens a new folder in Restricted Mode, where TeXRA is turned off. If you trust the files, choose **Manage** in the Restricted Mode banner, then **Trust**.
+
 If no model is connected, the view shows the welcome page. [Connect a model](./models.md) there.
 
 ## Start a task
