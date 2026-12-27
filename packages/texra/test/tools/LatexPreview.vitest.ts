@@ -10,6 +10,7 @@ import { describe, expect } from 'vitest';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { previewLatex } from '@texra/controllers/approval/latexPreview';
+import { LatexBuildFailed } from '@texra/latex/texTools';
 
 // Failure mode: a preview's build writes its auxiliary files where the
 // host's build puts them (LaTeX Workshop's recommended `outDir` is
@@ -57,7 +58,7 @@ describe('previewLatex', () => {
               yield* fs.writeFileString(output, '');
               built.push(output);
             }
-            return yield* Effect.fail(new Error('no PDF'));
+            return yield* new LatexBuildFailed({ message: 'no PDF' });
           }).pipe(Effect.forkIn(files)),
       );
       yield* Scope.close(files, Exit.void);
