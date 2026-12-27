@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { modelRefOf } from '@texra-ai/llm';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
-import { isHeld, isModelOptionAvailable } from '@texra-ai/worldline/schemas';
+import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { resolveKnownCliModelId } from '@cli/runtime/platform/cliConfig';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { cliAgent } from '@cli/runtime/models/launchDefaults';
@@ -108,17 +108,17 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
     setTransientNotice(MODEL_SWITCH_WHILE_STARTING);
     return;
   }
+  // Whether the model has a credential to run on. Whether a task can take it
+  // is the session's to decide.
+  const { model } = agent
+    ? { model: nextModel }
+    : yield* selectChatModel(context.cliContext.config, {
+        model: nextModel,
+        reason: 'explicit-override',
+      });
   // The task the next message continues keeps its model on its own rows; a
   // fresh one takes the chat's.
   const root = context.session.continuedRoot();
-  const held = root !== undefined && isHeld(root);
-  const { model } =
-    agent || held
-      ? { model: nextModel }
-      : yield* selectChatModel(context.cliContext.config, {
-          model: nextModel,
-          reason: 'explicit-override',
-        });
   if (!root) {
     yield* remember;
     setCliSessionModelOverride(model);
@@ -140,13 +140,7 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
   if (!switched) return;
   yield* remember;
   setCliSessionModelOverride(model);
-  // A run no session holds runs on the switched model from its next resume,
-  // whose bind may still refuse it.
-  appendLocalNotice(
-    agent || held
-      ? `Model switched to ${model}; the next model call uses it.`
-      : `Model set to ${model}; it applies when this conversation resumes.`,
-  );
+  appendLocalNotice(`Model switched to ${model}; the next model call uses it.`);
 });
 
 export const applyCliModelSelection = Effect.fn('applyCliModelSelection')(
