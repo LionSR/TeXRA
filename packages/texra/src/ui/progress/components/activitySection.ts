@@ -10,7 +10,7 @@ import {
   detailTextDeclarations,
 } from '@ui/styles/commonViewStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
-import { dispatchDisclosureToggle } from './disclosureToggle';
+import { surfaceDisclosure } from './disclosureToggle';
 
 const PREVIEW_SIZE = 6;
 
@@ -29,8 +29,6 @@ export function renderActivitySection(
   if (!count) return nothing;
   const preview = Math.max(PREVIEW_SIZE, keepVisible);
   const open = controls?.disclosures.get(key) !== false;
-  const toggle = (event: Event) =>
-    dispatchDisclosureToggle(host, event, runId, key);
   const moreKey = key + ':all';
   const all = controls?.disclosures.get(moreKey) ?? false;
   return html`
@@ -39,8 +37,7 @@ export function renderActivitySection(
         appearance="plain"
         class="activity-section"
         ?open=${open}
-        @wa-show=${toggle}
-        @wa-hide=${toggle}
+        ${surfaceDisclosure(host, runId, key)}
       >
         <span slot="summary">${heading}</span>
         ${open ? renderRows(all ? count : preview) : nothing}

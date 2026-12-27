@@ -63,7 +63,7 @@ import {
   renderActivitySection,
 } from './activitySection';
 import { childrenChanged } from '../sessionProperties';
-import { dispatchDisclosureToggle } from './disclosureToggle';
+import { surfaceDisclosure } from './disclosureToggle';
 import type { SessionListing, RunView } from '@texra-ai/worldline/schemas';
 
 /** The card's key in `RunSurface.disclosures` for its run. */
@@ -312,22 +312,12 @@ export class BackgroundTasksPanel extends TexraElement {
       <wa-details
         class="panel-collapsible"
         ?open=${open}
-        @wa-show=${this.handleToggle}
-        @wa-hide=${this.handleToggle}
+        ${surfaceDisclosure(this, this.activity.owner.id, DISPATCH_GROUP_KEY)}
       >
         <span slot="summary" class="dispatch-summary">${this.summary}</span>
         ${open ? list(this.rows.length) : nothing}
       </wa-details>
     `;
-  }
-
-  private handleToggle(event: Event): void {
-    dispatchDisclosureToggle(
-      this,
-      event,
-      this.activity.owner.id,
-      DISPATCH_GROUP_KEY,
-    );
   }
 
   private renderChildRow(
