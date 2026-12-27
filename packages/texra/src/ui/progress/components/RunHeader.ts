@@ -216,7 +216,7 @@ export class RunHeader extends TexraElement {
   private readonly copyDiagnostics = new CopyButtonController(this);
 
   /** The open menu's fork destinations, in creation order for each source. */
-  @state() private forks?: ReadonlyMap<RunId, readonly RunId[]>;
+  @state() private forks?: ReturnType<RunHeader['listForks']>;
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     const previous = changed.get('run');
@@ -234,16 +234,12 @@ export class RunHeader extends TexraElement {
 
   private listForks() {
     // Every fork starts a root. Keep ids alone so renames use the current titles.
-    const forks = new Map<RunId, RunId[]>();
+    // A root that is no fork is grouped under `undefined`, which nobody reads.
     const { runs, order } = this.view;
-    for (const id of order.toReversed()) {
-      const origin = HashMap.getUnsafe(runs, id).forkedFrom;
-      if (!origin) continue;
-      const siblings = forks.get(origin.id);
-      if (siblings) siblings.push(id);
-      else forks.set(origin.id, [id]);
-    }
-    return forks;
+    return Map.groupBy(
+      order.toReversed(),
+      (id) => HashMap.getUnsafe(runs, id).forkedFrom?.id,
+    );
   }
 
   private menuVisibility(event: Event): void {
@@ -484,7 +480,7 @@ export class RunHeader extends TexraElement {
   }
 
   private navigateTo(runId: RunId): void {
-    this.dispatchEvent(SessionUiEvents.surface({ kind: 'select', runId }));
+    this.dispatchEvent(SessionUiEvents.openTask(runId));
   }
 }
 

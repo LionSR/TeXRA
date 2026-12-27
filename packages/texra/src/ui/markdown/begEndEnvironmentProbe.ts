@@ -66,7 +66,10 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
   let active:
     | {
         readonly matches: BegEndEnvironmentMatch[];
-        readonly closersByEnv: ReadonlyMap<string, readonly number[]>;
+        readonly closersByEnv: ReadonlyMap<
+          string | undefined,
+          readonly RegExpExecArray[]
+        >;
         readonly excludedRanges: readonly SourceRange[];
       }
     | undefined;
@@ -94,7 +97,8 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
     const openEnd = beginEnvPattern.lastIndex;
     const closers = closersByEnv.get(name);
     if (closers === undefined) return false;
-    const closeStart = closers[upperBoundIndex(closers, openEnd, identity)];
+    const closeStart =
+      closers[upperBoundIndex(closers, openEnd, ({ index }) => index)]?.index;
     if (closeStart === undefined) return false;
     const closeEnd = closeStart + 4 + name.length + 2; // \end{name}
     // Last line whose block starts at or before the closer (bMarks[0] is 0).
@@ -140,14 +144,12 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
       );
       if (openerNames.size === 0) return matches;
 
-      const closersByEnv = new Map<string, number[]>();
-      for (const closer of content.matchAll(/\\end\{([a-z]+)\}/g)) {
-        const [, name] = closer;
-        if (name === undefined || !openerNames.has(name)) continue;
-        const positions = closersByEnv.get(name);
-        if (positions) positions.push(closer.index);
-        else closersByEnv.set(name, [closer.index]);
-      }
+      const closersByEnv = Map.groupBy(
+        [...content.matchAll(/\\end\{([a-z]+)\}/g)].filter(([, name]) =>
+          openerNames.has(name),
+        ),
+        ([, name]) => name,
+      );
       if (closersByEnv.size === 0) return matches;
 
       active = {

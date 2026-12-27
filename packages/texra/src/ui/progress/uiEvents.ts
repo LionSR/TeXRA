@@ -116,6 +116,9 @@ export const SessionUiEvents = {
       runId: id,
       createdAt,
     }),
+  /** Open the task `runId` names. */
+  openTask: (runId: TaskCommand['runId']) =>
+    uiEvent<SurfaceAction>(SESSION_UI_EVENT.surface, { kind: 'select', runId }),
   host: (detail: HostCommand) => uiEvent(SESSION_UI_EVENT.host, detail),
   surface: (detail: SurfaceAction) => uiEvent(SESSION_UI_EVENT.surface, detail),
   submit: (step: string | null = null) =>

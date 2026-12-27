@@ -198,7 +198,7 @@ class ScriptStage extends LitElement {
   @property({ attribute: false }) controls!: Surface['runs'];
 
   private select(runId: RunId): void {
-    this.dispatchEvent(SessionUiEvents.surface({ kind: 'select', runId }));
+    this.dispatchEvent(SessionUiEvents.openTask(runId));
   }
 
   private renderActions(call: ScriptCallView): TemplateResult | typeof nothing {

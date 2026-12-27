@@ -406,9 +406,7 @@ export class ProgressApp extends LitElement {
           icon: 'reply',
           text: `Back to ${asking}`,
           onClick: () =>
-            this.dispatchEvent(
-              SessionUiEvents.surface({ kind: 'select', runId: edited.runId }),
-            ),
+            this.dispatchEvent(SessionUiEvents.openTask(edited.runId)),
         })}
       </div>
     </section>`;

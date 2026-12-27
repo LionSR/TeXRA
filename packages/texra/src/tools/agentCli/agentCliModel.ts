@@ -19,7 +19,11 @@ import {
   type SelectedModel,
   selectModel,
 } from '@texra-ai/llm';
-import { ToolError, withLogChannel } from '@texra-ai/worldline/plugins';
+import {
+  optionalInput,
+  ToolError,
+  withLogChannel,
+} from '@texra-ai/worldline/plugins';
 import { modelReleaseDate } from '@texra/model/modelReleaseDate';
 import type { AgentModelOption } from '@texra/shared/pickerOptions';
 
@@ -37,6 +41,12 @@ export const AgentCliEffortSchema = Schema.Literals([
   ReasoningEffort.MAX,
 ]);
 export type AgentCliEffort = typeof AgentCliEffortSchema.Type;
+
+/** The `effort` input of an agent CLI's tool, as {@link agentCliRun} reads it. */
+export const agentCliEffortInput = optionalInput(
+  AgentCliEffortSchema,
+  "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
+);
 
 /** Which models an agent CLI accepts, for validation and its error message. */
 export interface AgentCliModelRule {

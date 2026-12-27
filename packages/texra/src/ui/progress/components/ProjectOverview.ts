@@ -220,10 +220,7 @@ export class ProjectOverview extends TexraSignalElement {
         class="title"
         data-run=${run.id}
         aria-description=${line || nothing}
-        @click=${() =>
-          this.dispatchEvent(
-            SessionUiEvents.surface({ kind: 'select', runId: run.id }),
-          )}
+        @click=${() => this.dispatchEvent(SessionUiEvents.openTask(run.id))}
       >
         ${run.title}
       </button>
