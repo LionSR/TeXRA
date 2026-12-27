@@ -145,17 +145,12 @@ const stageListStyles = css`
 /** How far above the newest row, in pixels, the reader is away from it. */
 const AWAY_FROM_LATEST = 160;
 
-/** A group's disclosure key prefix, as the surface stores it, and the class
- *  its line is styled by. */
-const GROUP_KEY = {
-  work: 'work',
-  toolRun: 'tools',
-  changes: 'changes',
-} as const;
-const GROUP_CLASS = {
-  work: 'work-fold',
-  toolRun: 'tool-run',
-  changes: 'tool-run',
+/** Each group kind's disclosure key prefix, as the surface stores it, and the
+ *  class its line is styled by. */
+const GROUP = {
+  work: { key: 'work', class: 'work-fold' },
+  toolRun: { key: 'tools', class: 'tool-run' },
+  changes: { key: 'changes', class: 'tool-run' },
 } as const;
 
 /** One entry of the list: a row no stage holds, or a stage and its rows. */
@@ -493,7 +488,7 @@ class StageList extends SignalWatcher(LitElement) {
   private renderGroup(
     group: ToolRunItem | WorkItem | ChangesItem,
   ): TemplateResult {
-    const key = `${GROUP_KEY[group.kind]}:${group.id}`;
+    const key = `${GROUP[group.kind].key}:${group.id}`;
     const open = this.disclosures?.get(key) === true;
     const onToggle = this.toggle(key);
     let summary: TemplateResult;
@@ -538,7 +533,7 @@ class StageList extends SignalWatcher(LitElement) {
       <wa-details
         appearance="plain"
         icon-placement="end"
-        class="banner-details activity-row ${GROUP_CLASS[group.kind]}"
+        class="banner-details activity-row ${GROUP[group.kind].class}"
         ?open=${open}
         @wa-show=${onToggle}
         @wa-hide=${onToggle}
