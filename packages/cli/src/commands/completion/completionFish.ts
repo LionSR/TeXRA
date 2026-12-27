@@ -1,40 +1,13 @@
 import {
   CLI_COMPLETION_SHELLS,
-  POSITIONAL_COMPLETION_SOURCES,
-  dynamicValueFlags,
+  MODEL_COMMAND,
+  MODEL_LISTING,
   type CompletionCommand,
-  type CompletionSource,
 } from './completionCommandTree';
 
-// Dynamic completion sources, gated on TEXRA_COMPLETION_DYNAMIC so scripts can
-// opt out of shelling back into texra.
-function dynamicListSource(source: CompletionSource): string {
-  return `(test "$TEXRA_COMPLETION_DYNAMIC" != 0; and texra ${source.command} 2>/dev/null | awk "{print \\$1}")`;
-}
-
-// Positional model completions, in emission order. Each source-backed
-// path resolves its listing source from POSITIONAL_COMPLETION_SOURCES.
-const DYNAMIC_POSITIONAL_COMPLETIONS: readonly (readonly [string, string])[] =
-  Object.entries(POSITIONAL_COMPLETION_SOURCES).map(([commandPath, source]) => [
-    fishCondition(commandPath.split(' ')),
-    dynamicListSource(source),
-  ]);
-
-// A dynamic-value flag emits one generic `complete` line regardless of which
-// command carries it, so a flag added to the dynamic-value sources completes
-// in fish without manual special-casing.
-function dynamicFlagValueLines(
-  commands: readonly CompletionCommand[],
-): string[] {
-  return dynamicValueFlags(commands).map(({ flag, source }) =>
-    fishCompleteLine([
-      `-l ${flag.name}`,
-      ...flag.aliases.map((alias) => `-s ${alias}`),
-      '-r',
-      `-a '${dynamicListSource(source)}'`,
-    ]),
-  );
-}
+/** The models as candidates, unless TEXRA_COMPLETION_DYNAMIC says not to run
+ *  `texra`; quoted, as `-a` takes them. */
+const MODEL_CANDIDATES = `'(test "$TEXRA_COMPLETION_DYNAMIC" != 0; and ${fishEscape(MODEL_LISTING)})'`;
 
 function fishEscape(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll("'", "\\'");
@@ -88,6 +61,7 @@ export function fishCompletion(commands: readonly CompletionCommand[]): string {
       if (flag.value.kind === 'choice') {
         base.push(`-a '${fishEscape(flag.value.values.join(' '))}'`);
       }
+      if (flag.value.kind === 'model') base.push(`-a ${MODEL_CANDIDATES}`);
       base.push(...fishDescription(flag.description));
       lines.push(fishCompleteLine(base));
     }
@@ -108,11 +82,11 @@ export function fishCompletion(commands: readonly CompletionCommand[]): string {
       `-a '${CLI_COMPLETION_SHELLS.join(' ')}'`,
     ]),
   );
-  for (const [condition, source] of DYNAMIC_POSITIONAL_COMPLETIONS) {
-    lines.push(fishCompleteLine([condition, `-a '${source}'`]));
-  }
-  for (const line of dynamicFlagValueLines(commands)) {
-    lines.push(line);
-  }
+  lines.push(
+    fishCompleteLine([
+      fishCondition(MODEL_COMMAND.split(' ')),
+      `-a ${MODEL_CANDIDATES}`,
+    ]),
+  );
   return `${lines.join('\n')}\n`;
 }
