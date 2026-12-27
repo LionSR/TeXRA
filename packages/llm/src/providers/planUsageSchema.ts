@@ -8,7 +8,7 @@ import { Schema } from 'effect';
 import { CountSchema } from '../protocol.js';
 
 /** One quota window of a plan, as a share of its limit. */
-export const PlanUsageWindowSchema = Schema.Struct({
+const PlanUsageWindowSchema = Schema.Struct({
   /** The provider's own name for the window (`five_hour`, `weekly`). */
   name: Schema.NonEmptyString,
   /** The model the window limits, when the plan meters one model on its
