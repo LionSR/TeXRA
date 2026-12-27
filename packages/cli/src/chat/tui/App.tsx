@@ -41,7 +41,11 @@ import { ApprovalModal } from './modals/ApprovalModal';
 import { InfoPane } from './panes/InfoPane';
 import { TranscriptReader } from './panes/ReaderPane';
 import { ScriptStagePopup } from './panes/ScriptStagePopup';
-import { InputBar, type InputBarHandle } from './panes/InputBar';
+import {
+  InputBar,
+  type InputBarHandle,
+  type InputBarProps,
+} from './panes/InputBar';
 import {
   ConversationRegion,
   type ForegroundSurface,
@@ -181,13 +185,18 @@ export function App(props: AppProps): React.JSX.Element {
   });
   const foregroundOpen = foregroundKind !== undefined;
   const childInputHidden = useSignal(hidesInput);
-  const unavailableDetail = sessionViewFailure ?? outage ?? undefined;
+  // A dead session view ends this session; an outage passes when the service
+  // is back.
+  let unavailable: InputBarProps['disabledMessage'];
+  if (sessionViewFailure !== undefined)
+    unavailable = { text: sessionViewFailure, tone: 'danger' };
+  else if (outage !== null) unavailable = { text: outage, tone: 'warning' };
   const appInputDisabled = foregroundOpen || childListFocused;
   const inputDisabledMessage = childListFocused
-    ? AGENT_LIST.choosing
-    : unavailableDetail;
+    ? { text: AGENT_LIST.choosing }
+    : unavailable;
   const inputDisabled =
-    appInputDisabled || childInputHidden || unavailableDetail !== undefined;
+    appInputDisabled || childInputHidden || unavailable !== undefined;
   // One gate for "the App owns the keyboard": focus shortcuts and bare Escape
   // both derive from these same three facts.
   const focusShortcutsActive =
@@ -200,7 +209,7 @@ export function App(props: AppProps): React.JSX.Element {
   });
   const inputBarVisible =
     !foregroundOpen &&
-    (!childInputHidden || childListFocused || unavailableDetail !== undefined);
+    (!childInputHidden || childListFocused || unavailable !== undefined);
 
   const scriptPopup = useSignal(scriptPopupViewSignal);
   const stopChild = (run: Pick<RunView, 'id' | 'createdAt'>): void => {
@@ -615,7 +624,7 @@ export function App(props: AppProps): React.JSX.Element {
             />
             <StatusBar
               chatInputAvailable={
-                !childInputHidden && unavailableDetail === undefined
+                !childInputHidden && unavailable === undefined
               }
               foregroundInputActive={
                 foregroundOpen || reverseSearchOpen || slashPaletteOpen
