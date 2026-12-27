@@ -1,29 +1,70 @@
-import { SessionUiEvents } from '@ui/progress/uiEvents';
+// Third-party imports
+import { noChange } from 'lit';
+import { Directive, PartType, directive } from 'lit/directive.js';
+import type { ElementPart, PartInfo } from 'lit/directive.js';
+
+// Local imports
 import { isOwnDetailsToggle } from '@ui/litControllers/detailsToggle';
+import { SessionUiEvents } from '@ui/progress/uiEvents';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
 /**
- * Dispatch a `<wa-details>` disclosure's open/close as a surface action. Wired to
- * both `wa-show` and `wa-hide`, which BUBBLE (unlike the native `<details>`
- * `toggle`), so a nested disclosure's toggle would otherwise re-trigger every
- * ancestor — hence the `target === currentTarget` guard. Direction comes from
- * the event type rather than local state, so no per-row closures are needed,
- * and the surface owns the answer: the disclosure's body follows the `expanded` map
- * the host hands back.
+ * Wire a surface-backed `<wa-details>` so opening or closing it dispatches a
+ * `group` surface action for `key`. The surface owns the answer: the
+ * disclosure's body follows the `expanded` map the host hands back, so the
+ * caller keeps `?open` beside this directive and needs no per-row closure.
+ *
+ *   <wa-details ?open=${open} ${surfaceDisclosure(host, runId, key)}>
+ *
+ * `wa-show`/`wa-hide` BUBBLE (unlike the native `<details>` `toggle`), so one
+ * listener serves both and `isOwnDetailsToggle` keeps a nested disclosure's
+ * toggle from re-triggering every ancestor. Direction comes from the event
+ * type, not local state.
  */
-export function dispatchDisclosureToggle(
-  host: EventTarget,
-  event: Event,
-  runId: RunId,
-  key: string,
-): void {
-  if (!isOwnDetailsToggle(event)) return;
-  host.dispatchEvent(
-    SessionUiEvents.surface({
-      kind: 'group',
-      runId,
-      key,
-      expanded: event.type === 'wa-show',
-    }),
-  );
+class SurfaceDisclosureToggle extends Directive {
+  private host?: EventTarget;
+  private runId?: RunId;
+  private key = '';
+  private listening = false;
+
+  private readonly onToggle = (event: Event): void => {
+    if (this.host === undefined || this.runId === undefined) return;
+    if (!isOwnDetailsToggle(event)) return;
+    this.host.dispatchEvent(
+      SessionUiEvents.surface({
+        kind: 'group',
+        runId: this.runId,
+        key: this.key,
+        expanded: event.type === 'wa-show',
+      }),
+    );
+  };
+
+  constructor(part: PartInfo) {
+    super(part);
+    if (part.type !== PartType.ELEMENT) {
+      throw new Error('surfaceDisclosure binds an element, not an attribute.');
+    }
+  }
+
+  render(_host: EventTarget, _runId: RunId, _key: string): typeof noChange {
+    return noChange;
+  }
+
+  override update(
+    part: ElementPart,
+    [host, runId, key]: [EventTarget, RunId, string],
+  ): typeof noChange {
+    this.host = host;
+    this.runId = runId;
+    this.key = key;
+    if (!this.listening) {
+      this.listening = true;
+      part.element.addEventListener('wa-show', this.onToggle);
+      part.element.addEventListener('wa-hide', this.onToggle);
+    }
+    return noChange;
+  }
 }
+
+export const surfaceDisclosure = directive(SurfaceDisclosureToggle);

@@ -82,7 +82,7 @@ import { logStyles } from '../styles/logStyles';
 import { formatLogEntry } from '../formatters';
 import { TIME_OF_DAY } from '../formatters/timestampUtils';
 import { childrenChanged } from '../sessionProperties';
-import { dispatchDisclosureToggle } from './disclosureToggle';
+import { surfaceDisclosure } from './disclosureToggle';
 import {
   displayRow,
   groupToolRuns,
@@ -490,7 +490,6 @@ class StageList extends SignalWatcher(LitElement) {
   ): TemplateResult {
     const key = `${GROUP[group.kind].key}:${group.id}`;
     const open = this.disclosures?.get(key) === true;
-    const onToggle = this.toggle(key);
     let summary: TemplateResult;
     let body: () => TemplateResult;
     switch (group.kind) {
@@ -535,8 +534,7 @@ class StageList extends SignalWatcher(LitElement) {
         icon-placement="end"
         class="banner-details activity-row ${GROUP[group.kind].class}"
         ?open=${open}
-        @wa-show=${onToggle}
-        @wa-hide=${onToggle}
+        ${surfaceDisclosure(this, this.run.id, key)}
       >
         <div slot="summary" class="details-summary">${summary}</div>
         ${open ? body() : nothing}
@@ -548,13 +546,6 @@ class StageList extends SignalWatcher(LitElement) {
    *  collapsed. Toggles go out as surface actions. */
   private get disclosures(): ReadonlyMap<string, boolean> | undefined {
     return this.controls.get(this.run.id)?.disclosures;
-  }
-
-  /** The listener for both `wa-show` and `wa-hide` of the disclosure `key`:
-   *  `dispatchDisclosureToggle` reads the direction from the event. */
-  private toggle(key: string) {
-    return (event: Event) =>
-      dispatchDisclosureToggle(this, event, this.run.id, key);
   }
 
   /** A section's header: its status, title, start and duration. */
@@ -633,15 +624,13 @@ class StageList extends SignalWatcher(LitElement) {
       });
     }
     const expanded = this.disclosures?.get(node.stage.id) === true;
-    const onToggle = this.toggle(node.stage.id);
     return html`
       <wa-details
         appearance="plain"
         icon-placement="end"
         class="banner-details activity-row"
         ?open=${expanded}
-        @wa-show=${onToggle}
-        @wa-hide=${onToggle}
+        ${surfaceDisclosure(this, this.run.id, node.stage.id)}
       >
         <div slot="summary" class="details-summary">
           <span class="label"
@@ -693,15 +682,13 @@ class StageList extends SignalWatcher(LitElement) {
       `;
     // A section starts open. Collapsed, its content is not in the DOM.
     const expanded = this.disclosures?.get(stage.id) !== false;
-    const onToggle = this.toggle(stage.id);
 
     return html`
       <wa-details
         appearance="plain"
         class="stage"
         ?open=${expanded}
-        @wa-show=${onToggle}
-        @wa-hide=${onToggle}
+        ${surfaceDisclosure(this, this.run.id, stage.id)}
       >
         <div slot="summary" class="stage-header">
           ${this.renderStageHeader(node)}
