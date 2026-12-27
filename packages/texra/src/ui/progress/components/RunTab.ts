@@ -287,10 +287,7 @@ export class RunTab extends LitElement {
             data-action="select"
             aria-label=${tooltip}
             ?hidden=${this.renaming}
-            @click=${() =>
-              this.dispatchEvent(
-                SessionUiEvents.surface({ kind: 'select', runId: run.id }),
-              )}
+            @click=${() => this.dispatchEvent(SessionUiEvents.openTask(run.id))}
             @dblclick=${canRename ? this.startRename : nothing}
           >
             <div class="tab-header">

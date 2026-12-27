@@ -578,9 +578,7 @@ export class SessionComposer extends TexraSignalElement {
         patch: EMPTY_DRAFT,
       }),
     );
-    this.dispatchEvent(
-      SessionUiEvents.surface({ kind: 'select', runId: parentId }),
-    );
+    this.dispatchEvent(SessionUiEvents.openTask(parentId));
   }
 
   private setLaunch(patch: Partial<Surface['launch']>): void {
@@ -753,9 +751,7 @@ export class SessionComposer extends TexraSignalElement {
   }
 
   private select(task: RunView): void {
-    this.dispatchEvent(
-      SessionUiEvents.surface({ kind: 'select', runId: task.id }),
-    );
+    this.dispatchEvent(SessionUiEvents.openTask(task.id));
   }
 
   /** Send a step, in its task when it has one, which opens. What the person

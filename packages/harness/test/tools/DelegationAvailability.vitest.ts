@@ -55,6 +55,7 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
       const host = yield* FakeHost;
       yield* host.secrets.set(apiKeySecretName('openai'), 'sk-key');
       const selected = yield* selectAvailableDelegationModel({
+        requestedModel: null,
         parentModel: 'openai/gpt-6.2-sol',
         config: host.roots.config,
       });

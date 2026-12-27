@@ -45,7 +45,7 @@ import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 
 // Local file imports
 import { findCodexBinaryPath, openCodexClient } from './codexImport';
-import { AgentCliEffortSchema, agentCliRun } from './agentCliModel';
+import { agentCliEffortInput, agentCliRun } from './agentCliModel';
 import {
   CODEX_DEFAULT_MODEL,
   CODEX_MODEL_RULE,
@@ -92,10 +92,7 @@ const CodexInputSchema = Schema.Struct({
     Schema.String,
     `OpenAI model reference, optionally with an effort suffix (e.g. '${CODEX_DEFAULT_MODEL}@high'). Current models are ${CODEX_MODELS.join(', ')}. Defaults to ${CODEX_DEFAULT_MODEL}.`,
   ),
-  effort: optionalInput(
-    AgentCliEffortSchema,
-    "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
-  ),
+  effort: agentCliEffortInput,
   thread_id: threadIdInput(
     'Continue an existing Codex thread with a follow-up instruction. Wait for the previous call on that thread to finish first. Reported token counts can include earlier calls on the thread.',
   ),

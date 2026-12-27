@@ -2,16 +2,8 @@
 import Sortable from 'sortablejs';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 
-interface SortableReorderResult {
-  /** Reordered items array */
-  items: string[];
-}
-
-/**
- * Callback invoked when items are reordered via drag-and-drop.
- * @param result - Contains the reordered items array
- */
-type SortableReorderCallback = (result: SortableReorderResult) => void;
+/** Called when a row is dropped at another position in the list. */
+type SortableMoveCallback = (from: number, to: number) => void;
 
 /**
  * Lit reactive controller for managing Sortable.js on a file list element.
@@ -22,13 +14,7 @@ type SortableReorderCallback = (result: SortableReorderResult) => void;
  * private sortableController = new SortableController(
  *   this,
  *   () => this.fileListElement,
- *   () => this.files,
- *   (result) => this.dispatchEvent(
- *     SessionUiEvents.surface({
- *       kind: 'launch',
- *       patch: { [this.listId]: result.items },
- *     })
- *   ),
+ *   (from, to) => this.moveFile(from, to),
  * );
  * ```
  */
@@ -39,19 +25,16 @@ export class SortableController implements ReactiveController {
 
   private readonly host: ReactiveControllerHost;
   private readonly getElement: () => HTMLElement | undefined;
-  private readonly getItems: () => readonly string[];
-  private readonly onReorder: SortableReorderCallback;
+  private readonly onMove: SortableMoveCallback;
   /** @param getElement - The element whose child elements are the rows. */
   constructor(
     host: ReactiveControllerHost,
     getElement: () => HTMLElement | undefined,
-    getItems: () => readonly string[],
-    onReorder: SortableReorderCallback,
+    onMove: SortableMoveCallback,
   ) {
     this.host = host;
     this.getElement = getElement;
-    this.getItems = getItems;
-    this.onReorder = onReorder;
+    this.onMove = onMove;
     this.host.addController(this);
   }
 
@@ -64,7 +47,7 @@ export class SortableController implements ReactiveController {
     if (!element) return;
     this.bound = element;
     // Where the dragged row was, to put it back: the host renders the rows,
-    // and renders the new order from the items `onReorder` is given.
+    // and renders the new order once `onMove` has applied the move.
     let nextSibling: Node | null = null;
     this.sortable = new Sortable(element, {
       animation: 150,
@@ -73,7 +56,12 @@ export class SortableController implements ReactiveController {
       },
       onEnd: ({ item, from, oldIndex, newIndex }) => {
         from.insertBefore(item, nextSibling);
-        this.handleSortEnd(oldIndex, newIndex);
+        if (
+          oldIndex !== undefined &&
+          newIndex !== undefined &&
+          oldIndex !== newIndex
+        )
+          this.onMove(oldIndex, newIndex);
       },
     });
   }
@@ -86,25 +74,5 @@ export class SortableController implements ReactiveController {
     this.sortable?.destroy();
     this.sortable = null;
     this.bound = undefined;
-  }
-
-  private handleSortEnd(
-    oldIndex: number | undefined,
-    newIndex: number | undefined,
-  ): void {
-    if (
-      oldIndex === undefined ||
-      newIndex === undefined ||
-      oldIndex === newIndex
-    ) {
-      return;
-    }
-
-    const items = this.getItems();
-    this.onReorder({
-      items: items
-        .toSpliced(oldIndex, 1)
-        .toSpliced(newIndex, 0, ...items.slice(oldIndex, oldIndex + 1)),
-    });
   }
 }

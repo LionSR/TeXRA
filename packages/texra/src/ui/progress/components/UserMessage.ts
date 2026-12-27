@@ -215,21 +215,21 @@ export class UserMessage extends LitElement {
     const folded = folds && !this.expanded;
     const { source } = row;
     const { origin } = this;
-    const location = source && `${source.service} ${source.place}`;
+    const location = source ? `${source.service} ${source.place}` : '';
     const attribution =
-      origin && source !== null
+      origin && source
         ? renderLabeledActionButton({
             id: 'message-source',
             icon: origin.icon,
-            text: location ?? `${origin.label} thread`,
+            text: location,
             kind: 'ghost',
-            label: source?.url
+            label: source.url
               ? `Open your message in ${origin.description}`
               : `Open the thread in ${origin.description}`,
-            tooltip: source?.url
+            tooltip: source.url
               ? `Open this message in ${origin.description}`
               : `Open this conversation in ${origin.description}`,
-            onClick: () => origin.open(source?.url),
+            onClick: () => origin.open(source.url),
           })
         : source
           ? html`${waIcon(source.service === 'Slack' ? 'brand-slack' : 'comment')}

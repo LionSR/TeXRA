@@ -63,8 +63,7 @@ export class FileSelectGroup extends LitElement {
   private sortableController = new SortableController(
     this,
     () => this.fileListElement,
-    () => this.files,
-    (result) => this.patchLaunch({ [this.listId]: result.items }),
+    (from, to) => this.moveFile(from, to),
   );
 
   private get listId() {
@@ -103,19 +102,14 @@ export class FileSelectGroup extends LitElement {
     });
   }
 
-  /** Keyboard/touch counterpart to Sortable drag reordering (order is
-   * semantic: the first input file is the primary input). Patches the same
-   * launcher list as a drag. */
-  private moveFile(index: number, direction: -1 | 1): void {
-    const files = this.files;
-    const target = index + direction;
-    if (target < 0 || target >= files.length) {
-      return;
-    }
+  /** Move a file by drag or by its buttons, for keyboard and touch (order is
+   * semantic: the first input file is the primary input). */
+  private moveFile(from: number, to: number): void {
+    const { files } = this;
     this.patchLaunch({
       [this.listId]: files
-        .toSpliced(index, 1)
-        .toSpliced(target, 0, ...files.slice(index, index + 1)),
+        .toSpliced(from, 1)
+        .toSpliced(to, 0, ...files.slice(from, from + 1)),
     });
   }
 
@@ -161,7 +155,7 @@ export class FileSelectGroup extends LitElement {
                         label: `Move ${file} up`,
                         tooltip: `Move up: ${file}`,
                         disabled: index === 0,
-                        onClick: () => this.moveFile(index, -1),
+                        onClick: () => this.moveFile(index, index - 1),
                       })}
                       ${renderIconActionButton({
                         id: `file-select-move-down-${index}`,
@@ -169,7 +163,7 @@ export class FileSelectGroup extends LitElement {
                         label: `Move ${file} down`,
                         tooltip: `Move down: ${file}`,
                         disabled: index === this.files.length - 1,
-                        onClick: () => this.moveFile(index, 1),
+                        onClick: () => this.moveFile(index, index + 1),
                       })}
                     `
                   : nothing

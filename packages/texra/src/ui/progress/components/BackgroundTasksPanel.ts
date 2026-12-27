@@ -390,10 +390,7 @@ export class BackgroundTasksPanel extends TexraElement {
         aria-label=${`Open ${joinFacts([name, child.title])}: ${status.word}`}
         aria-current=${String(current)}
         title=${hint}
-        @click=${() =>
-          this.dispatchEvent(
-            SessionUiEvents.surface({ kind: 'select', runId: child.id }),
-          )}
+        @click=${() => this.dispatchEvent(SessionUiEvents.openTask(child.id))}
       >
         ${description} ${meta}
         ${this.side ? nothing : waIcon('chevron-right', { className: 'task-chevron' })}

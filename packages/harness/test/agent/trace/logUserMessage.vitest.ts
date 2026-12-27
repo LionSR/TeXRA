@@ -3,7 +3,7 @@ import { Effect, Schema } from 'effect';
 import { RpcSerialization } from 'effect/rpc';
 import { assert } from 'vitest';
 
-import { RunIdSchema } from '@texra-ai/worldline/schemas';
+import { MESSAGE_TYPES, RunIdSchema } from '@texra-ai/worldline/schemas';
 import { agentTrace, runEventDraft } from '@shared/session/agentTrace';
 import { logUserMessage } from '@agent/trace/traceLogs';
 import { prepareEventDraft } from '@controllers/session/rowCodec';
@@ -16,9 +16,6 @@ import {
 } from '@test/support/sessionTestUtils';
 import type { AgentTrace } from '@texra-ai/worldline/plugins';
 
-// #7508: the userMessage row's attachment-kind/count payload — logUserMessage
-// stamps data.attachments when attachments are present and stays byte-for-byte
-// the same (no `data` at all) for the common no-media case.
 describe('logUserMessage', () => {
   let logger: AgentTrace;
   let runTrace: ReturnType<typeof createTestRunTrace>;
@@ -40,7 +37,9 @@ describe('logUserMessage', () => {
         const trace = agentTrace((event) =>
           Effect.sync(() => events.push(event)),
         );
-        yield* logUserMessage(trace, 'Second message');
+        yield* trace.info('Second message', {
+          messageType: MESSAGE_TYPES.USER_MESSAGE,
+        });
         const event = events[0];
         assert(event);
         const draft = runEventDraft(
@@ -95,6 +94,7 @@ describe('logUserMessage', () => {
         digest: 'a'.repeat(64),
       };
       yield* logUserMessage(logger, 'Literal [Image #1], see [Image #2]', {
+        from: { kind: 'user' },
         attachments: ['image'],
         media: [pasted],
       });
