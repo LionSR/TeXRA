@@ -484,7 +484,7 @@ export class RunHeader extends TexraElement {
   }
 
   private navigateTo(runId: RunId): void {
-    this.dispatchEvent(SessionUiEvents.surface({ kind: 'select', runId }));
+    this.dispatchEvent(SessionUiEvents.openTask(runId));
   }
 }
 
