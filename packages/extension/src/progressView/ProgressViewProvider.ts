@@ -16,7 +16,10 @@ import {
 import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
 import { finishedEditDiff } from '@frontend/approval/finishedEditDiff';
 import { makeInlineComments } from '@frontend/comments/inlineComments';
-import { openBuilt } from '@frontend/latex/openBuild';
+import {
+  openBuilt,
+  resolveLatexWorkshopOutDir,
+} from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
@@ -225,9 +228,11 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         // content the diff editor shows, for each tool edit the session
         // where the runs run lists, until the view drops it or the window
         // goes.
-        toolEdits: vscodeToolEditApprovalHost((location) =>
-          openBuilt(roots, location).pipe(Scope.provide(scope)),
-        ),
+        toolEdits: vscodeToolEditApprovalHost({
+          folderOf: (file) => resolveLatexWorkshopOutDir(file, roots.workspace),
+          show: (location, folder) =>
+            openBuilt(roots, location, folder).pipe(Scope.provide(scope)),
+        }),
         focus: {
           now: () => vscode.window.state.focused,
           gained: eventStream(vscode.window.onDidChangeWindowState).pipe(

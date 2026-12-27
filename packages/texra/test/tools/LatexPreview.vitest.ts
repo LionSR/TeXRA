@@ -13,9 +13,10 @@ import { previewLatex } from '@texra/controllers/approval/latexPreview';
 
 // Failure mode: a preview's build writes its auxiliary files where the
 // host's build puts them (LaTeX Workshop's recommended `outDir` is
-// `build/`), and closing the request leaves them behind.
+// `build/`), and closing the request leaves them behind, after a failed
+// build too.
 describe('previewLatex', () => {
-  it.live('removes the auxiliary files the preview build wrote to build/', () =>
+  it.live('reports a failed build and removes what it wrote to build/', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const workspace = yield* fs.makeTempDirectoryScoped();
@@ -46,9 +47,9 @@ describe('previewLatex', () => {
           onError: (message) => Effect.sync(() => errors.push(message)),
         },
         'previewProposed',
-        (location) =>
+        (file) => path.join(path.dirname(file), 'build'),
+        (location, buildDir) =>
           Effect.gen(function* () {
-            const buildDir = path.join(workspace, 'build');
             const stem = path.basename(location.absolutePath, '.tex');
             yield* fs.makeDirectory(buildDir, { recursive: true });
             for (const ext of ['.aux', '.log', '.pdf']) {
@@ -56,12 +57,12 @@ describe('previewLatex', () => {
               yield* fs.writeFileString(output, '');
               built.push(output);
             }
-            return buildDir;
-          }).pipe(Effect.orDie, Effect.forkIn(files)),
+            return yield* Effect.fail(new Error('no PDF'));
+          }).pipe(Effect.forkIn(files)),
       );
       yield* Scope.close(files, Exit.void);
 
-      expect(errors).toStrictEqual([]);
+      expect(errors).toStrictEqual(['Preview failed: no PDF']);
       expect(built).toHaveLength(3);
       expect(
         yield* fs.readDirectory(path.join(workspace, 'build')),

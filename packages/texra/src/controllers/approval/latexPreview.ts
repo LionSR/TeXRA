@@ -10,7 +10,6 @@ import path from 'node:path';
 import {
   Cause,
   Effect,
-  Exit,
   Fiber,
   FileSystem,
   type Path,
@@ -38,15 +37,19 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 const CHANNEL = 'latexPreview';
 
-/**
- * The host's build-and-show display, as the program it is: `previewLatex`
- * below yields it, and the approval controller forks it so a build
- * outlives the preview whose completion race interrupts it. It answers the
- * folder the build writes into, whose files the preview's cleanup removes.
- */
-export type BuildDisplayFn = (
-  location: FileLocation,
-) => Effect.Effect<string, Error, PreviewServices>;
+/** How a host builds a preview's LaTeX file and shows it. */
+export interface BuildDisplay {
+  /** The folder a build of `file` writes into. The preview's cleanup removes
+   *  the build's files there, whether or not the build succeeded. */
+  readonly folderOf: (file: string) => string;
+  /** Build the file into `folder` and show it. The approval controller forks
+   *  it so a build outlives the preview whose completion race interrupts it.
+   *  A build that fails here fails the preview, which reports it. */
+  readonly show: (
+    location: FileLocation,
+    folder: string,
+  ) => Effect.Effect<void, Error, PreviewServices>;
+}
 
 /** Interface for entries that support LaTeX preview operations */
 export interface LatexPreviewEntry {
@@ -93,11 +96,12 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
   function* (
     entry: LatexPreviewEntry,
     action: 'previewProposed' | 'showLatexdiff',
+    folderOf: BuildDisplay['folderOf'],
     // Starts the host's build in a fiber that outlives this preview, whose
     // completion race interrupts the wait below but not the build.
     startBuild: (
-      location: FileLocation,
-    ) => Effect.Effect<Fiber.Fiber<string, Error>, never, PreviewServices>,
+      ...build: Parameters<BuildDisplay['show']>
+    ) => Effect.Effect<Fiber.Fiber<void, Error>, never, PreviewServices>,
   ) {
     const workspaceRoot = entry.roots.workspace;
     if (!workspaceRoot) {
@@ -162,13 +166,8 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
 
     // A failed or interrupted write can still leave partial files behind.
     // Wait until all writes end, then register one cleanup for this preview.
-    let build: Fiber.Fiber<string, Error> | undefined;
+    let buildFolder: string | undefined;
     const cleanup = Effect.gen(function* () {
-      // The files scope closes after the build stops, so this await is
-      // immediate; a failed build names no folder.
-      const built = build && (yield* Fiber.await(build));
-      const buildFolder =
-        built && Exit.isSuccess(built) ? built.value : undefined;
       const aux = yield* auxFilesOf(paths, buildFolder).pipe(
         Effect.catch((error) =>
           logFailure(
@@ -185,8 +184,9 @@ export const previewLatex = Effect.fn('latexPreview.previewLatex')(
     const display = yield* prepare.pipe(
       Effect.onExit(() => Scope.addFinalizer(entry.files, cleanup)),
     );
-    build = yield* startBuild(pathToLocationIn(workspaceRoot, display));
-    yield* Fiber.join(build);
+    const location = pathToLocationIn(workspaceRoot, display);
+    buildFolder = folderOf(location.absolutePath);
+    yield* Fiber.join(yield* startBuild(location, buildFolder));
   },
   (operation, entry, action) =>
     operation.pipe(

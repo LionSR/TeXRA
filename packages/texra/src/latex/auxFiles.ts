@@ -33,8 +33,8 @@ const AUX_EXTENSIONS = Object.freeze([
 
 /**
  * Auxiliary files for the sources of one preview, staged in the same folder.
- * Read that folder and the folder the host's build wrote into (`buildFolder`,
- * when the build answered one) once. The listings rule out absent names.
+ * Read that folder and the folder the host's build writes into (`buildFolder`,
+ * when a build started) once. The listings rule out absent names.
  * Probe each possible exact path with its original spelling so the
  * filesystem decides case sensitivity and a file beside the source wins
  * over the same file in the build folder. Backups can occur in either folder.

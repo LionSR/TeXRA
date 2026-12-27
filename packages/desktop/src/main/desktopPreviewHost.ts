@@ -7,11 +7,10 @@ import { shell } from 'electron';
 import { meansAbsent } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { externalOpenFailed, HostFailed } from '@texra/hosts/uiHosts';
-import type { BuildDisplayFn } from '@texra/controllers/approval/latexPreview';
+import type { BuildDisplay } from '@texra/controllers/approval/latexPreview';
 
 import { DESKTOP_PDF_COMMANDS } from '../shared/desktopPdfMessages.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
-import type { FileLocation } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 
 /**
@@ -19,9 +18,9 @@ import type { WorkspaceRoots } from '@texra-ai/worldline';
  * the programs themselves: an Effect-native caller yields a member, and the
  * host entries that answer a framework callback run it once.
  *
- * `openBuildDisplayIn` answers with the core {@link BuildDisplayFn}, a
- * program like the rest: the approval controller forks it onto a fiber of its
- * own so a build outlives the preview program whose race for the first answer interrupts it.
+ * `buildDisplayIn` answers with the app's {@link BuildDisplay}, whose build
+ * is a program like the rest: the approval controller forks it onto a fiber of
+ * its own so a build outlives the preview program whose race for the first answer interrupts it.
  */
 interface DesktopPreviewHost {
   /** Open a URL in the default browser. The shell's rejection is
@@ -41,7 +40,7 @@ interface DesktopPreviewHost {
    * against `roots` (its workspace, its LaTeX settings) and its PDF opens in
    * that project's workbench.
    */
-  openBuildDisplayIn(roots: WorkspaceRoots): BuildDisplayFn;
+  buildDisplayIn(roots: WorkspaceRoots): BuildDisplay;
 }
 
 export function createDesktopPreviewHost(
@@ -97,23 +96,22 @@ export function createDesktopPreviewHost(
         externalOpenFailed(url, 'openExternal', toErrorMessage(cause), cause),
     });
 
-  const openBuildDisplayIn = (roots: WorkspaceRoots): BuildDisplayFn =>
-    Effect.fn('desktopPreviewHost.openBuildDisplay')(function* (
-      fileLocation: FileLocation,
-    ) {
-      // Loaded on the first preview, not with the window.
-      const { compileLatex2Pdf } = yield* Effect.promise(
-        () => import('@texra/latex/texTools'),
-      );
-      // The PDF lands beside its source; a failure fails the preview, which
-      // its caller reports (`ToolEditApprovalController`).
-      const folder = path.dirname(fileLocation.absolutePath);
-      const pdfPath = yield* compileLatex2Pdf(fileLocation, roots, folder);
+  const buildDisplayIn = (roots: WorkspaceRoots): BuildDisplay => ({
+    // The PDF lands beside its source.
+    folderOf: path.dirname,
+    show: Effect.fn('desktopPreviewHost.showBuild')(
+      function* (location, folder) {
+        // Loaded on the first preview, not with the window.
+        const { compileLatex2Pdf } = yield* Effect.promise(
+          () => import('@texra/latex/texTools'),
+        );
+        const pdfPath = yield* compileLatex2Pdf(location, roots, folder);
 
-      // A successful build names a PDF on disk.
-      showPdf(roots.storage, pdfPath);
-      return folder;
-    });
+        // A successful build names a PDF on disk.
+        showPdf(roots.storage, pdfPath);
+      },
+    ),
+  });
 
-  return { openBuildDisplayIn, openExternal, openPath, showPdf };
+  return { buildDisplayIn, openExternal, openPath, showPdf };
 }

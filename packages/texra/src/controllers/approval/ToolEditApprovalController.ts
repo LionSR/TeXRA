@@ -31,7 +31,6 @@ import { followPendingRequests } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   toErrorMessage,
-  type FileLocation,
   type PendingRequest,
   type RunId,
   type ToolEditContent,
@@ -42,7 +41,7 @@ import { HostFailed, type Dialogs } from '@texra/hosts/uiHosts';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import {
   previewLatex,
-  type BuildDisplayFn,
+  type BuildDisplay,
   type LatexPreviewEntry,
   type PreviewServices,
 } from '@texra/controllers/approval/latexPreview';
@@ -173,8 +172,8 @@ export interface ToolEditApprovalHost {
     unapplied: string | undefined,
     warn: (message: string) => Effect.Effect<void>,
   ): PreviewCall<void>;
-  /** The host's build display, which `previewLatex` yields. */
-  readonly openBuildDisplay: BuildDisplayFn;
+  /** The host's build display, which `previewLatex` runs. */
+  readonly buildDisplay: BuildDisplay;
 }
 
 interface ToolEditApprovalControllerOptions {
@@ -283,7 +282,8 @@ export class ToolEditApprovalController {
             return previewLatex(
               entry,
               payload.action,
-              this.buildDisplayFor(entry),
+              this.options.host.buildDisplay.folderOf,
+              this.startBuildFor(entry),
             );
         }
       };
@@ -458,13 +458,13 @@ export class ToolEditApprovalController {
       .pipe(Effect.asVoid);
   }
 
-  /** The display program the LaTeX previews get for one entry: the host's
-   *  build runs to its end, in the request's scope, so its close waits for
-   *  it rather than delete the files it reads. */
-  private buildDisplayFor(entry: StagedPreview) {
-    return (location: FileLocation) =>
+  /** How the LaTeX previews of one entry start a build: the host's build
+   *  runs to its end, in the request's scope, so its close waits for it
+   *  rather than delete the files it reads. */
+  private startBuildFor(entry: StagedPreview) {
+    return (...build: Parameters<BuildDisplay['show']>) =>
       Effect.forkIn(
-        Effect.uninterruptible(this.options.host.openBuildDisplay(location)),
+        Effect.uninterruptible(this.options.host.buildDisplay.show(...build)),
         entry.scope,
       );
   }

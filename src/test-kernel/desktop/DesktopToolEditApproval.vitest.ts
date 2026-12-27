@@ -83,7 +83,7 @@ const review = Effect.gen(function* () {
           if (message.command === 'desktop:closeDiff')
             closed.push(message.previewId);
         },
-        openBuildDisplay: () => Effect.succeed(''),
+        buildDisplay: { folderOf: dirname, show: () => Effect.void },
       });
       const host: ToolEditApprovalHost = editor
         ? {
