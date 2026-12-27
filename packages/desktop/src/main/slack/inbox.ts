@@ -23,6 +23,7 @@ import {
   atRest,
   headExcerpt,
   isRunId,
+  joinFacts,
   outcomeOf,
   runViewOf,
   selectedRunOf,
@@ -141,7 +142,7 @@ function linkedTask(
     );
     const title = task.title && task.title !== id ? task.title : 'Task';
     const label = truncateWithEllipsis(
-      `${project.display.name} · ${title}`.replace(/\s+/gu, ' '),
+      joinFacts([project.display.name, title]).replace(/\s+/gu, ' '),
       68,
     );
     return { key: project.key, id, label, value: `open:${id}:${target}` };

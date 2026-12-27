@@ -20,6 +20,7 @@ import {
   type RunId,
   type RunView,
   acceptsFollowUp,
+  joinFacts,
   Rejected,
 } from '@texra-ai/worldline/schemas';
 import { commandFromView } from '@texra/shared/session/surface';
@@ -319,7 +320,10 @@ export function App(props: AppProps): React.JSX.Element {
             {pending.project && (
               <Text bold wrap="truncate-middle">
                 {visibleControlText(
-                  `Project ${pending.project.roots.workspace} · ${pending.runId}`,
+                  joinFacts([
+                    `Project ${pending.project.roots.workspace}`,
+                    pending.runId,
+                  ]),
                 )}
               </Text>
             )}
