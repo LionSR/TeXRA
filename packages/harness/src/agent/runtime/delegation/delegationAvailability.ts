@@ -79,7 +79,7 @@ const NO_DELEGATION_MODELS_MESSAGE =
 export const selectAvailableDelegationModel = Effect.fn(
   'selectAvailableDelegationModel',
 )(function* (input: {
-  readonly requestedModel?: string | null;
+  readonly requestedModel: string | null | undefined;
   readonly parentModel: string;
   /**
    * The configuration the availability read answers from: the calling run's

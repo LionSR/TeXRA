@@ -187,7 +187,9 @@ export function logPayloadRow(
         ...base,
         kind: 'user',
         ...(sender === undefined ? {} : { sender }),
-        ...(from?.kind === 'user' ? { source: from.source ?? null } : {}),
+        ...(from?.kind === 'user' && from.source
+          ? { source: from.source }
+          : {}),
         text: transcriptText(text),
         ...(payload.data?.scriptDelivery ? { scriptDelivery: true } : {}),
         attachments: payload.data?.attachments ?? [],

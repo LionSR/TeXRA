@@ -551,13 +551,7 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
           runId,
           logger,
           label: provider.label,
-          turn: (record) =>
-            Effect.andThen(
-              logger.info(input.prompt, {
-                messageType: MESSAGE_TYPES.USER_MESSAGE,
-              }),
-              launch.turn(record),
-            ),
+          turn: launch.turn,
           thread: claim?.thread,
           claim: claim?.scope,
         }),

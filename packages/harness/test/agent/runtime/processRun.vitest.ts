@@ -10,15 +10,18 @@
  * - a stopped process run whose cleanup failed reports that failure to its
  *   parent, as if the process had failed on its own;
  * - a turn its tool could not build leaves the registered run without an end,
- *   and its parent waiting for a report.
+ *   and its parent waiting for a report;
+ * - the instruction an agent child opens on reads as the person's message,
+ *   where its parent wrote it.
  */
 import { layer } from '@effect/vitest';
-import { Context, Effect } from 'effect';
+import { Context, Effect, Schema } from 'effect';
 import { expect } from 'vitest';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { launchProcessChild } from '@agent/runtime/processRun';
 import { readRunReport, readRunEnd } from '@agent/storage/runOwnership';
+import { AgentConfigSchema } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
@@ -117,6 +120,51 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           ]).pipe(Effect.provide(session));
           expect(end).toMatchObject({ outcome: 'failed' });
           expect(report).toContain('No shell to run it.');
+        }),
+      );
+
+      it.effect("opens an agent on its parent's message", () =>
+        Effect.gen(function* () {
+          const session = yield* persistentTestSession();
+          const parentId = yield* publishTestRunStart(session);
+          const runId = yield* launchProcessChild({
+            identity: { kind: 'agent', agent: 'codex', tool: 'codex' },
+            config: Schema.decodeUnknownSync(AgentConfigSchema)({
+              label: 'codex',
+              model: 'codex',
+              instruction: 'Check the second lemma.',
+            }),
+            description: 'Check the second lemma.',
+            turn: ({ runId }) => ({
+              run: Effect.succeed({ report: { family: 'codex', runId } }),
+              reportError: (error) => ({
+                family: 'codex',
+                runId,
+                message: error.message,
+              }),
+            }),
+          }).pipe(
+            Effect.provide(
+              nativeToolTestLayer({
+                run: { session, runId: parentId },
+              }),
+            ),
+          );
+          yield* (
+            Context.get(session, RunRegistry).get(runId)?.drained ?? Effect.void
+          );
+
+          const log = Context.get(session, SessionLog);
+          const parent = yield* log.facts(parentId);
+          expect(yield* log.rows(runId, ['log'])).toMatchObject([
+            {
+              messageType: 'userMessage',
+              message: 'Check the second lemma.',
+              data: {
+                from: { kind: 'run', runId: parentId, uid: parent?.start?.uid },
+              },
+            },
+          ]);
         }),
       );
 

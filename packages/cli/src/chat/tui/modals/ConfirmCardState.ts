@@ -49,7 +49,7 @@ export interface ConfirmCardHintOptions {
   readonly kind: ConfirmCardKind;
   /** The run grant the `a` row turns on (`offeredGrant`); none where the
    *  request offers none. */
-  readonly grant?: ApprovalBypassKind | null;
+  readonly grant: ApprovalBypassKind | null;
   /** No agent asked (`/plugins`), so `n` declines at once: nobody would
    *  read a note. */
   readonly noNote?: boolean;
@@ -102,7 +102,7 @@ export function confirmCardKeyRows({
       compact: decline,
       decision: noNote ? declineDecision(kind) : 'feedback',
     },
-    ...(grant == null
+    ...(grant === null
       ? []
       : [
           {
