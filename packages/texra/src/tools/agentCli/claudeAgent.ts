@@ -78,6 +78,7 @@ import {
   type AgentCliAccess,
 } from './agentCliShared';
 import {
+  agentCliEffortInput,
   AgentCliEffortSchema,
   agentCliModelOptions,
   agentCliRun,
@@ -179,10 +180,7 @@ const ClaudeAgentInputSchema = Schema.Struct({
     Schema.String,
     `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-6' or 'anthropic/claude-opus-5-6@high'). Accepts these Anthropic models: ${CLAUDE_AGENT_MODELS.join(', ')}. Defaults to ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
   ),
-  effort: optionalInput(
-    AgentCliEffortSchema,
-    "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
-  ),
+  effort: agentCliEffortInput,
   session_id: threadIdInput(
     'Continue an existing Claude Code session with a follow-up instruction, as its next turn. A session whose turn is still running refuses another until that turn is delivered.',
   ),
