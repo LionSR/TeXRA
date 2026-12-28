@@ -154,7 +154,7 @@ type ConfigFormMode =
 export interface CliConfigFormProps {
   readonly availableRows: number;
   readonly onClose: () => void;
-  readonly onError?: (error: unknown) => void;
+  readonly onError: (error: unknown) => void;
 }
 
 /**
@@ -204,7 +204,7 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
       onSuccess: ended,
       onError: (cause) => {
         ended();
-        props.onError?.(cause);
+        props.onError(cause);
       },
     });
   };
@@ -259,6 +259,7 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
       <EnabledModelsForm
         availableRows={props.availableRows}
         onClose={backToCategories}
+        onError={props.onError}
       />
     );
   }
@@ -267,6 +268,7 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
       <SkillsSettingsForm
         availableRows={props.availableRows}
         onClose={backToCategories}
+        onError={props.onError}
       />
     );
   }
