@@ -57,9 +57,8 @@ export function proposalOptionFlags(data: {
   );
 }
 
-/** File fields shape consumed by {@link getProposalFileGroups} — the helper
- *  behind every proposal file list (tool-row model, ProposalRequestPanel,
- *  CLI AgentProposal modal, approval summaries). */
+/** The three lists of files a child is handed, as its proposal lists them
+ *  ({@link getProposalFileGroups}) and its launch passes them on. */
 export interface ProposalFileFields {
   readonly inputFiles: readonly string[];
   readonly contextFiles: readonly string[];
