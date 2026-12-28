@@ -27,12 +27,11 @@ import {
   readRecordedPlugin,
   type PluginListing,
 } from '@common/plugins/pluginTrust';
-import { callApproval } from '@agent/runtime/loop/toolGuard';
+import { toolCallApproval } from '@agent/runtime/loop/toolGuard';
 import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { declineResult } from '@tools/core/declineCopy';
 import {
-  toJsonValue,
   ToolError,
   type PluginTrustRequest,
   type ToolResult,
@@ -176,10 +175,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
   const { roots } = call.env;
   const fail = (error: { readonly message: string }) =>
     new ToolError(error.message);
-  const askAboutCall = callApproval(call.runId, call.hook, {
-    kind: 'toolCall',
-    data: { tool: call.toolName, input: toJsonValue(input) },
-  });
+  const askAboutCall = toolCallApproval(call, call.toolName, input);
   switch (input.command) {
     case 'list': {
       const plugins = yield* InstalledPlugins.list([]);

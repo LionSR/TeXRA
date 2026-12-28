@@ -14,14 +14,9 @@ import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 // Local imports
 import { wakeNoteOf, wakeNotes } from '@agent/followUp/followUpMessages';
 import { Inbox } from '@agent/followUp/Inbox';
-import { callApproval } from '@agent/runtime/loop/toolGuard';
+import { toolCallApproval } from '@agent/runtime/loop/toolGuard';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
-import {
-  PositiveIntSchema,
-  toJsonValue,
-  ToolError,
-  type RunId,
-} from '@shared/schemas';
+import { PositiveIntSchema, ToolError, type RunId } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
 import { endsAfterCycle } from '@shared/session/runRowsShape';
 import { conversationOf } from '@builtins/codemode/SelfTool';
@@ -161,10 +156,7 @@ const runWake = Effect.fn('wake.call')(function* (
       );
     if ((input.afterSeconds == null) === (input.at == null))
       return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
-    const rejected = yield* callApproval(call.runId, call.hook, {
-      kind: 'toolCall',
-      data: { tool: call.toolName, input: toJsonValue(input) },
-    });
+    const rejected = yield* toolCallApproval(call, call.toolName, input);
     if (rejected !== undefined) return rejected;
   }
   const inbox = yield* Inbox;

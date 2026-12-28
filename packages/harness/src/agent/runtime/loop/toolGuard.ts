@@ -29,14 +29,14 @@ import type { HookAnswer } from '@shared/session/sessionApprovals';
 import { previewLabel } from '@utils/text/stringUtils';
 
 import { requestApproval } from '../requests';
-import { RunCall } from '../RunCall';
+import { RunCall, type RunToolCall } from '../RunCall';
 import type { SessionServices } from '../rootLaunch';
 import type { PluginToolServices } from '@tools/toolServices';
 import type { ToolCallHooks } from './hooks';
 
 /** Ask about one call before its body starts: `undefined` once it is
  *  approved, else the result that replaces the call's. */
-export const callApproval = Effect.fn('callApproval')(function* (
+const callApproval = Effect.fn('callApproval')(function* (
   runId: RunId,
   hook: HookAnswer,
   request: Extract<RequestPayload, { kind: 'bash' | 'toolCall' }>,
@@ -56,6 +56,18 @@ export const callApproval = Effect.fn('callApproval')(function* (
     target,
   });
 });
+
+/** Ask about a tool call itself, showing the person its `input` as the JSON
+ *  the tool takes. */
+export const toolCallApproval = (
+  call: Pick<RunToolCall, 'runId' | 'hook'>,
+  tool: string,
+  input: unknown,
+) =>
+  callApproval(call.runId, call.hook, {
+    kind: 'toolCall',
+    data: { tool, input: toJsonValue(input) },
+  });
 
 /** What a call's `PreToolUse` hooks said, and how a rewrite reads. */
 type CallHooks = Pick<ToolCallHooks, 'outcomes' | 'fromHook'>;
@@ -192,10 +204,11 @@ const rejection = Effect.fn('toolUse.guard')(function* (
           () => input.raw,
         )
       : read;
-    return yield* callApproval(call.runId, hook, {
-      kind: 'toolCall',
-      data: { tool: definition.name, input: toJsonValue(shown) },
-    });
+    return yield* toolCallApproval(
+      { runId: call.runId, hook },
+      definition.name,
+      shown,
+    );
   }
   const cwd = call.env.cwd?.trim();
   return yield* callApproval(call.runId, hook, {
