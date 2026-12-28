@@ -140,19 +140,16 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   session: SessionHistory | Session,
   given: string,
 ) {
-  // An attached chat already has the project index. A history command
-  // has no subscription and asks the service for just the matches.
+  // An attached chat already has the project index, where a full id names
+  // its run. A history command has no subscription and asks the service for
+  // just the matches.
   const id = isRunId(given) ? given : undefined;
-  if (id !== undefined && 'view' in session) {
-    const run = runViewOf(session.view.current().listing, id);
-    if (
-      run !== undefined &&
-      !isChildRun(run) &&
-      run.identity.kind === 'agent' &&
-      run.model !== null
-    )
-      return id;
-  }
+  if (
+    id !== undefined &&
+    'view' in session &&
+    runViewOf(session.view.current().listing, id) !== undefined
+  )
+    return id;
   // Prefixes name listed tasks. A child remains reachable by its full id.
   const matches =
     given === '' ? [] : yield* session.listRuns({ prefix: given });
@@ -193,7 +190,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     return {
       id,
       outcome: outcomeOf(setup),
-      continues: config !== null && setup.continues,
+      continues: setup.continues,
       run: {
         launchedAt,
         parentId,
