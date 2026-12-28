@@ -6,9 +6,11 @@
  */
 import { Struct } from 'effect';
 import {
+  formatCompactDuration,
   isHeld,
   isInterrupted,
   runStatusKey,
+  turnStartedAt,
   type RequestKind,
   type RunStatusKey,
   type RunView,
@@ -26,6 +28,18 @@ export function formatLoopPositionLabel(
   turn: number | null,
 ): string | undefined {
   return turn == null ? undefined : `t${turn}`;
+}
+
+/** How long the run's turn has taken at `nowMs`; undefined while no turn's
+ *  clock runs (`turnStartedAt`). */
+export function turnElapsed(
+  run: Pick<RunView, 'standing'>,
+  nowMs: number,
+): string | undefined {
+  const startedAt = turnStartedAt(run);
+  return startedAt === null
+    ? undefined
+    : formatCompactDuration(nowMs - startedAt);
 }
 
 /** A fact-only word every host paints in its own colour vocabulary. */
