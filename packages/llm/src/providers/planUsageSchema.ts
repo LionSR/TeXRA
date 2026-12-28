@@ -25,6 +25,12 @@ const PlanUsageWindowSchema = Schema.Struct({
 /** {@link PlanUsageWindowSchema}'s value. */
 export type PlanUsageWindow = typeof PlanUsageWindowSchema.Type;
 
+/** A window's `percentUsed` from a used fraction: the fraction clamped into
+ *  [0, 1] and rounded to a tenth of a percent, so the result stays in the
+ *  window's [0, 100] range. */
+export const percentUsedFromFraction = (fraction: number): number =>
+  Math.round(Math.min(1, Math.max(0, fraction)) * 1000) / 10;
+
 /** A plan's reported usage. No window means the body named none it reads. */
 export const PlanUsageSchema = Schema.Struct({
   /** The plan's tier as the provider names it, when it says: plans of one

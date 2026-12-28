@@ -32,6 +32,7 @@ import {
 } from 'effect';
 import {
   EFFORT_SCALE,
+  percentUsedFromFraction,
   type PlanUsageWindow,
   type ReasoningEffort,
 } from '@texra-ai/llm';
@@ -733,10 +734,7 @@ const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
           {
             name: bucket.window,
             model: group.name,
-            percentUsed:
-              Math.round(
-                Math.min(1, Math.max(0, 1 - bucket.remaining_fraction)) * 1000,
-              ) / 10,
+            percentUsed: percentUsedFromFraction(1 - bucket.remaining_fraction),
             // A window with no reset scheduled states the zero time.
             ...(reset > 0 && { resetAt: reset }),
             ...(minutes !== undefined && { windowMinutes: minutes }),

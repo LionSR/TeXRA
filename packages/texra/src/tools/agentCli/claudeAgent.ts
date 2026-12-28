@@ -41,6 +41,7 @@ import {
 import {
   isClaudeCodeModel,
   type ModelRef,
+  percentUsedFromFraction,
   type PlanUsageWindow,
   ReasoningEffort,
 } from '@texra-ai/llm';
@@ -537,7 +538,7 @@ const limitWindow = ({
   if (rateLimitType === undefined || used === undefined) return undefined;
   return {
     name: rateLimitType,
-    percentUsed: Math.min(100, Math.round(used * 1000) / 10),
+    percentUsed: percentUsedFromFraction(used),
     ...(resetsAt !== undefined && { resetAt: resetsAt * 1000 }),
   };
 };

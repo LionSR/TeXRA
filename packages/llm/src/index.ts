@@ -169,7 +169,10 @@ export type {
   ReasoningRequest,
 } from './models/reasoningChoice.js';
 export { listCost, turnCost } from './models/turnCost.js';
-export { PlanUsageSchema } from './providers/planUsageSchema.js';
+export {
+  PlanUsageSchema,
+  percentUsedFromFraction,
+} from './providers/planUsageSchema.js';
 export type {
   PlanUsage,
   PlanUsageWindow,
