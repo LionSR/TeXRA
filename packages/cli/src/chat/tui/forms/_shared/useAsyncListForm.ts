@@ -10,7 +10,7 @@ import { Cause, Effect, Fiber, FiberHandle } from 'effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { joinFacts, toErrorMessage } from '@texra-ai/worldline/schemas';
-import { setTransientNotice } from '@cli/chat/tui/state/cliState';
+import { reportFormError } from '@cli/chat/tui/commands/formSelection';
 import { useMountScope } from '@cli/chat/tui/state/useMountScope';
 import { useChatProcess } from '@cli/chat/tui/chatProcess';
 import type { ProcessServices } from '@texra-ai/worldline/host';
@@ -258,7 +258,7 @@ export function useAsyncListForm<T>(
   const update = (write: Effect.Effect<void, Error, ProcessServices>): void =>
     runFormWrite(chat, () => write, {
       onSuccess: resource.reload,
-      onError: (err) => setTransientNotice(toErrorMessage(err)),
+      onError: reportFormError,
     });
 
   return {
