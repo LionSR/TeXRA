@@ -265,6 +265,11 @@ export class ModelPicker extends TexraElement {
     );
   }
 
+  /** Ask the host which models the coding agent offers. */
+  private requestAgentModels(offerId: string): void {
+    this.dispatchEvent(SessionUiEvents.host({ kind: 'agentModels', offerId }));
+  }
+
   protected override updated(changed: PropertyValues<this>): void {
     if (
       changed.has('agent') &&
@@ -272,14 +277,8 @@ export class ModelPicker extends TexraElement {
       changed.get('agent')?.offerId !== this.agent.offerId &&
       !this.agent.models &&
       !this.agent.error
-    ) {
-      this.dispatchEvent(
-        SessionUiEvents.host({
-          kind: 'agentModels',
-          offerId: this.agent.offerId,
-        }),
-      );
-    }
+    )
+      this.requestAgentModels(this.agent.offerId);
     this.renderRoot
       .querySelector('.choice.is-active')
       ?.scrollIntoView({ block: 'nearest' });
@@ -370,13 +369,7 @@ export class ModelPicker extends TexraElement {
         distance="6"
         without-arrow
         @wa-show=${() => {
-          if (this.agent?.error)
-            this.dispatchEvent(
-              SessionUiEvents.host({
-                kind: 'agentModels',
-                offerId: this.agent.offerId,
-              }),
-            );
+          if (this.agent?.error) this.requestAgentModels(this.agent.offerId);
           // The arrow keys start from the model in effect.
           this.active = Math.max(0, choices.indexOf(current));
         }}
