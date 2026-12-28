@@ -787,24 +787,12 @@ export function createSessionSurfaces(
       });
       return;
     }
-    if (!canSend(null, launchDraft(surface))) return;
-    const launch = launchWithImages(surface);
     // Open on a proposal, the form approves it with the form's changes.
     const edited = editedProposal(surface, view);
+    if (!canSend(null, launchDraft(surface), edited?.data.task)) return;
+    const launch = launchWithImages(surface);
     if (edited !== null) {
       const { data } = edited;
-      // A task works over its input or media files, as its program asks.
-      if (
-        data.task &&
-        launch.inputFiles.length === 0 &&
-        launch.mediaFiles.length === 0
-      ) {
-        act(entry, {
-          kind: 'reportError',
-          reason: 'Choose an input or media file first.',
-        });
-        return;
-      }
       runtimeRequestFor(entry, {
         kind: 'request.decide',
         runId: edited.runId,

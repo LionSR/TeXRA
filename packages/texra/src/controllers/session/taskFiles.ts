@@ -80,8 +80,6 @@ const TaskFilesReasonSchema = Schema.TaggedUnion({
   OutsideProject: { role: TaskFileRoleSchema, path: Schema.String },
   /** The captured text was empty or only whitespace. */
   EmptyText: { role: TaskFileRoleSchema },
-  /** A program needs an input, and the inputs named resolve to none. */
-  NoInput: {},
 });
 export type TaskFilesReason = typeof TaskFilesReasonSchema.Type;
 
@@ -92,8 +90,8 @@ export class TaskFilesRejected extends Schema.TaggedError<TaskFilesRejected>()(
   { reason: TaskFilesReasonSchema },
 ) {}
 
-/** What the files are for: a program reads files from anywhere and needs
- *  an input; an agent works inside its project. */
+/** What the files are for: a program reads files from anywhere, and an
+ *  agent works inside its project. */
 export type TaskKind = 'program' | 'agent';
 
 /** The run's files, each in the launcher's form. */
@@ -228,12 +226,11 @@ const writeText = Effect.fn('taskFiles.writeText')(function* (
 
 /**
  * Resolve the files named for a run under `root`. A program reads files
- * from anywhere and needs at least one input; an agent works inside its
- * project and may be given none. Every named path is expanded at once (they
- * only read), and the first failing one in `sources` order is reported;
- * then each role's captured text is read and written, inputs first, and a
- * program with no input is refused before the context's text is read.
- * A file named twice is kept once, at its first place.
+ * from anywhere and an agent works inside its project. Either may be given
+ * none: a program that needs a file says so itself. Every named path is
+ * expanded at once (they only read), and the first failing one in `sources`
+ * order is reported; then each role's captured text is read and written,
+ * inputs first. A file named twice is kept once, at its first place.
  */
 export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* (
   sources: readonly TaskFileSource[],
@@ -284,8 +281,6 @@ export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* (
   });
 
   const inputs = yield* filesOf('input');
-  if (inputs.length === 0 && task === 'program')
-    return yield* reject({ _tag: 'NoInput' });
   const contextFiles = yield* filesOf('context');
   return { ...splitMediaFiles(inputs), contextFiles, durable };
 });

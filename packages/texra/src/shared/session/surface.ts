@@ -597,14 +597,19 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
  * Whether a message can be sent, to `run` or, with none, as a new task: the
  * one rule the composer's Send button and the host's Run Task shortcut both
  * read. A run must take a follow-up at all (`acceptsFollowUp`, which also
- * decides whether its composer shows), the draft must not be empty, and
- * every pasted image must already be stored by the host.
+ * decides whether its composer shows), and every pasted image must already
+ * be stored by the host. The draft must not be empty, except to approve a
+ * `program`, which decides itself what it needs.
  */
-export function canSend(run: RunView | null, draft: FollowUpDraft): boolean {
+export function canSend(
+  run: RunView | null,
+  draft: FollowUpDraft,
+  program = false,
+): boolean {
   if (run && !acceptsFollowUp(run)) return false;
   if (draft.images.some((image) => 'path' in image && image.path === null))
     return false;
-  return draft.text.trim() !== '' || draft.images.length > 0;
+  return program || draft.text.trim() !== '' || draft.images.length > 0;
 }
 
 /** `draft` with `added` after its own text. The added images take numbers

@@ -35,8 +35,6 @@ function usageMessage(reason: TaskFilesReason): string {
       return `${FLAG_BY_ROLE[reason.role]}: file is outside --cwd: ${reason.path}`;
     case 'EmptyText':
       return 'stdin: no data on stdin. Pipe content in and pass `-` to one file-taking flag.';
-    case 'NoInput':
-      return 'At least one input file is required for a program.';
   }
 }
 
@@ -73,9 +71,8 @@ function flagSources(
 /**
  * Expand the `--input` and `--context` specs a headless run accepts and hold
  * the stdin file `-` writes for as long as `run` runs: it is removed whether
- * expansion or the run fails. A program needs at least one
- * input and may read files outside `cwd`; an agent may have none and reads
- * only inside it.
+ * expansion or the run fails. A program may read files outside `cwd`; an
+ * agent reads only inside it.
  */
 export function withExpandedRunInputs<T, E, R = never>(
   inputSpecs: readonly string[],

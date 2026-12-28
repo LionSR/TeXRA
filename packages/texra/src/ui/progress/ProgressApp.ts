@@ -495,6 +495,7 @@ export class ProgressApp extends LitElement {
             .tasks=${topRuns(view)}
             .surface=${surface}
             .host=${host}
+            .program=${documentPass}
           ></session-composer
         ></launch-attachments>
         ${
