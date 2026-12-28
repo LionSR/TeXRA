@@ -11,7 +11,7 @@ import {
   type TranscriptView,
 } from '@texra-ai/worldline/schemas';
 import { normalizeToolName } from '@texra-ai/worldline/transcript';
-import { fileChanges } from './fileChanges';
+import { fileChanges, isCompletedCall } from './fileChanges';
 
 /** Attachments live in the transcript store, not at a project file path. */
 export interface ActivityResource {
@@ -35,12 +35,7 @@ export function activityResources(run: RunView, transcript?: TranscriptView) {
       const name = row.query ?? '';
       sources.set('search:' + name, { kind: 'search', name });
     }
-    if (
-      row.kind !== 'tool' ||
-      row.model.status !== 'completed' ||
-      row.log.skipped
-    )
-      continue;
+    if (!isCompletedCall(row)) continue;
     const { model, log } = row;
     for (const { path, deleted } of fileChanges(row)) {
       if (deleted) {

@@ -15,7 +15,7 @@ import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { truncateSummaryToWidth } from '@cli/runtime/terminal/terminalText';
 import { nestedRollupLabel } from '@ui/copy/nestedRuns';
-import { runStatus } from '@ui/copy/runStatus';
+import { runStatus, turnElapsed } from '@ui/copy/runStatus';
 
 import { useSlashContext } from '../commands/slashRegistry';
 import { runLabelOf } from '../state/sessionRunState';
@@ -32,7 +32,6 @@ import { useSignal } from '../state/useSignal';
 import {
   isChildRun,
   FACT_SEPARATOR,
-  formatCompactDuration,
   formatCompactTokenCount,
   formatResultCount,
   joinFacts,
@@ -136,8 +135,7 @@ function SessionRow({
   // or waiting on a person shows none.
   const startedAt = turnStartedAt(run);
   const nowMs = useLiveNowMs(startedAt !== null, startedAt);
-  const elapsed =
-    startedAt === null ? undefined : formatCompactDuration(nowMs - startedAt);
+  const elapsed = turnElapsed(run, nowMs);
   const modelLabel = isChildRun(run) ? run.modelLabel : undefined;
   const metadataText = metadataColumn
     ? childRowMetadataText(run, elapsed)

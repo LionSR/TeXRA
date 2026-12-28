@@ -4,11 +4,9 @@ import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
   runBypasses,
   type ContextStateData,
-  formatCompactDuration,
   formatCostUsd,
   formatResultCount,
   isWorking,
-  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import {
   keyHintsText,
@@ -42,6 +40,7 @@ import {
   RUN_GRANT_TONE,
   runStatus,
   sectionCountLabel,
+  turnElapsed,
   waitingRequestNoun,
   type RunTone,
 } from '@ui/copy/runStatus';
@@ -473,21 +472,17 @@ export function buildStatusBarDisplay(
 ): StatusBarDisplay {
   const { now, transientNotice: notice } = input;
   const active = run != null && isWorking(run);
-  // A turn with no start time yet shows no clock and no spin frame.
-  const startedAt = active ? (turnStartedAt(run) ?? undefined) : undefined;
   const ctrlCAction: CtrlCAction = !input.canStop
     ? 'exit'
     : input.visiting !== undefined
       ? 'stop main'
       : 'stop';
   const queued = run && queuedInputLabel(run, 'narrow');
-  const elapsed =
-    startedAt === undefined
-      ? undefined
-      : formatCompactDuration(now - startedAt);
+  // A turn with no start time yet shows no clock and no spin frame.
+  const elapsed = run && turnElapsed(run, now);
 
   const statusLabel = run === undefined ? undefined : runStatus(run).word;
-  const spinPrefix = startedAt === undefined ? '' : `${loadingFrameAt(now)} `;
+  const spinPrefix = elapsed === undefined ? '' : `${loadingFrameAt(now)} `;
 
   // What the displayed run started, directly or below, by kind, and how many
   // of them are live. A script's calls are listed under the script.

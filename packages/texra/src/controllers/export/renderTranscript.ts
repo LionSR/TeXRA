@@ -9,11 +9,7 @@ import { Effect, type FileSystem, type PlatformError } from 'effect';
 
 // Local imports
 import type { SessionHistory } from '@texra-ai/worldline';
-import {
-  getModelLabel,
-  toErrorMessage,
-  type RunId,
-} from '@texra-ai/worldline/schemas';
+import { getModelLabel, type RunId } from '@texra-ai/worldline/schemas';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
 import { formatChatAsMarkdown } from '@texra/controllers/export/chatExport/markdown';
 import {
@@ -93,12 +89,7 @@ export const renderTranscript = Effect.fn('renderTranscript')(function* (
     const [setup, conversation] = yield* Effect.all(
       [records.readSetup(runId), records.readConversation(runId)],
       { concurrency: 2 },
-    ).pipe(
-      Effect.mapError(
-        (cause) =>
-          new TranscriptUnreadable({ message: toErrorMessage(cause), cause }),
-      ),
-    );
+    ).pipe(Effect.mapError((cause) => new TranscriptUnreadable({ cause })));
     if (!setup) return yield* new TraceUnavailable({ status: 'no_record' });
     if (!setup.config || conversation.length === 0)
       return yield* new TraceUnavailable({ status: 'no_rows' });

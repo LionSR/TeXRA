@@ -162,6 +162,13 @@ export const attentionRequests = computed((): readonly ChatRequest[] => {
   return [...ordered, ...local.slice(next)];
 });
 
+/** The ids of the requests still pending: what this surface remembers of any
+ *  other can go. */
+export const attentionRequestIds = computed(
+  (): ReadonlySet<string> =>
+    new Set(attentionRequests.get().map((request) => request.requestId)),
+);
+
 /** The payload a card renders: the fact's, and a tool edit's with the
  *  preview `staged` for it. */
 export function presentedPayload(
@@ -260,9 +267,7 @@ export function promoteApprovalsForRun(runId: RunId): void {
 /** Hide `requestId` from this surface; the ids the view has dropped since
  *  go with the write. */
 function markDecided(requestId: string): void {
-  const live = new Set(
-    attentionRequests.get().map((request) => request.requestId),
-  );
+  const live = attentionRequestIds.get();
   decided.set(
     new Set([...decided.get()].filter((id) => live.has(id))).add(requestId),
   );

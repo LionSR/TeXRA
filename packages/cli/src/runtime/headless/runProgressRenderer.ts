@@ -18,10 +18,8 @@ import {
   type RunView,
   type RunId,
   outcomeOf,
-  turnStartedAt,
   collapseWhitespace,
   formatClippedList,
-  formatCompactDuration,
   formatResultCount,
   pluralize,
   joinFacts,
@@ -30,6 +28,7 @@ import {
   formatLoopPositionLabel,
   runStatus,
   runStatusLabel,
+  turnElapsed,
 } from '@ui/copy/runStatus';
 import { retryingText } from '@ui/copy/modelRetry';
 
@@ -214,9 +213,7 @@ class RunProgressRenderer {
       parts.push(phase);
     // The turn's clock, while the view says one runs; a run between turns
     // or waiting on a person shows none.
-    const startedAt = turnStartedAt(root);
-    const elapsed =
-      startedAt === null ? undefined : formatCompactDuration(now - startedAt);
+    const elapsed = turnElapsed(root, now);
     const { count, first } =
       root.standing.kind !== 'ended' && root.childIds.length
         ? activeAgents(view, root.id)

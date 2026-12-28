@@ -25,9 +25,7 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import {
   isInterrupted,
   joinFacts,
-  formatCompactDuration,
   truncateSummary,
-  turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import { requestsForRun, stageChildIds } from '@texra-ai/worldline/transcript';
 import type { RunSurface } from '@texra/shared/session/surface';
@@ -37,6 +35,7 @@ import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
 import {
   runStatus,
+  turnElapsed,
   WAITING_ON_USER,
   waitingRequestNoun,
 } from '@ui/copy/runStatus';
@@ -408,12 +407,9 @@ function renderClock(
       >${waitingRequestNoun(kinds)}</span
     >`;
   }
-  const startedAt = turnStartedAt(child);
-  if (startedAt !== null) {
-    return html`<span class="task-elapsed"
-      >${formatCompactDuration(nowMs - startedAt)}</span
-    >`;
-  }
+  const elapsed = turnElapsed(child, nowMs);
+  if (elapsed !== undefined)
+    return html`<span class="task-elapsed">${elapsed}</span>`;
   return relativeTimestamp(
     child.lastTimestamp,
     ageOf(child.lastTimestamp, nowMs),
