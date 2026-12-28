@@ -2,7 +2,6 @@ import { Effect, Result, Stream } from 'effect';
 
 import {
   runViewOf,
-  isInterrupted,
   formatResultCount,
   type RunView,
   topRuns,
@@ -126,9 +125,7 @@ const retryCliTurn = (runSession: Session): Effect.Effect<void> =>
 /** The root tasks this window can resume that no process holds and that
  *  did not end, newest first. */
 function interruptedTasks(): RunView[] {
-  return topRuns(listing.get()).filter(
-    (run) => isInterrupted(run) && run.actions.includes('resume'),
-  );
+  return topRuns(listing.get()).filter((run) => run.actions.includes('resume'));
 }
 
 /**
