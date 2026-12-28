@@ -174,12 +174,24 @@ export interface SessionViewUpdater {
    */
   readonly apply: (input: SessionViewInput | readonly SessionViewInput[]) => {
     readonly view: SessionView;
-    readonly reset?: boolean;
-    readonly changed?: Iterable<RunId>;
-    readonly transcripts?: Iterable<RunId>;
-    readonly activity?: boolean;
-    readonly turns?: ReadonlySet<RunId>;
+    /** Null when the batch changed nothing its readers watch. */
+    readonly changes: ViewChanges | null;
   };
+}
+
+/** What a batch changed, for the readers that watch one part of the view. */
+interface ViewChanges {
+  /** The batch began another history, so nothing held before applies. */
+  readonly reset: boolean;
+  /** The runs whose summary, holder or requests changed. */
+  readonly runs: ReadonlySet<RunId>;
+  /** The runs whose transcript changed. */
+  readonly transcripts: readonly RunId[];
+  /** A holder, a request, or a held run or its tree's spending changed. */
+  readonly activity: boolean;
+  /** The runs to compare when a turn finished; empty means every run. Null
+   *  when no turn did. */
+  readonly turns: ReadonlySet<RunId> | null;
 }
 
 /** An updater over an empty, quiet view. */
@@ -214,9 +226,13 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
     apply: (input) => {
       const batch = '_tag' in input ? [input] : input;
       const first = batch[0];
-      if (batch.length === 1 && first?._tag === 'drained' && !state.removed) {
+      if (
+        batch.length === 1 &&
+        first?._tag === 'drained' &&
+        !state.removed.size
+      ) {
         view = { ...view, cursor: first.cursor };
-        return { view };
+        return { view, changes: null };
       }
       // A new history arrives as one complete replay. None of the old
       // sequence numbers, listing keys or cached pages apply to it.
@@ -235,44 +251,46 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         state,
         owned: new WeakSet(),
         changed: new Set(),
+        local: new Set(),
+        transcripts: new Map(),
         activity: new Set(),
         spend: new Set(),
+        queues: new Map(),
+        liveActivity: false,
+        finished: false,
       };
       const previousLocal = state.local;
       let changed = false;
       for (const each of batch) {
         if (applyInput(u, each)) changed = true;
       }
-      if (!changed) return { view };
+      if (!changed) return { view, changes: null };
       const previous = view.listing;
-      if (u.queues)
-        for (const [work, queue] of u.queues) {
-          const { pausedAt, end } = work.record;
-          const cutThrough =
-            end && end.outcome !== 'completed' ? end.commit : 0;
-          const pending = [...queue.values()];
-          // What a person's Stop holds back waits for them, as a message
-          // queued before an end that did not complete does.
-          const queuedFollowUps = pending.map(({ commit, kind, message }) =>
-            commit <= cutThrough || heldByStop(kind, commit, pausedAt)
-              ? { ...message, interrupted: true as const }
-              : message,
-          );
-          // A message queued after the suggestions hides them until it is
-          // taken back: a cold read then finds neither of its rows.
-          const { suggested } = work;
-          const suggestedFollowUps =
-            suggested &&
-            pending.every(({ commit }) => commit < suggested.commit)
-              ? suggested.messages
-              : NO_SUGGESTIONS;
-          work.run = { ...work.run, queuedFollowUps, suggestedFollowUps };
-          if (!queue.size) work.queue = undefined;
-        }
+      for (const [work, queue] of u.queues) {
+        const { pausedAt, end } = work.record;
+        const cutThrough = end && end.outcome !== 'completed' ? end.commit : 0;
+        const pending = [...queue.values()];
+        // What a person's Stop holds back waits for them, as a message
+        // queued before an end that did not complete does.
+        const queuedFollowUps = pending.map(({ commit, kind, message }) =>
+          commit <= cutThrough || heldByStop(kind, commit, pausedAt)
+            ? { ...message, interrupted: true as const }
+            : message,
+        );
+        // A message queued after the suggestions hides them until it is
+        // taken back: a cold read then finds neither of its rows.
+        const { suggested } = work;
+        const suggestedFollowUps =
+          suggested && pending.every(({ commit }) => commit < suggested.commit)
+            ? suggested.messages
+            : NO_SUGGESTIONS;
+        work.run = { ...work.run, queuedFollowUps, suggestedFollowUps };
+        if (!queue.size) work.queue = undefined;
+      }
       // Publish one transcript and one summary per affected run, even
       // when the batch contains the entire conversation.
       const { transcripts } = u;
-      if (transcripts) {
+      if (transcripts.size) {
         const entries = HashMap.beginMutation(view.transcripts);
         for (const [id, change] of transcripts) {
           const selected = state.transcripts.get(id);
@@ -309,7 +327,7 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         const affected = indexRequests(previous.requests, requests);
         if (affected) {
           for (const id of affected) {
-            (u.local ??= new Set()).add(id);
+            u.local.add(id);
             u.activity.add(id);
           }
           editListing(u).requests = requests;
@@ -343,24 +361,26 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         );
       }
       view = u.view;
-      if (u.local) for (const id of u.local) u.changed.add(id);
+      for (const id of u.local) u.changed.add(id);
       if (!membershipChanged && view.listing !== previous)
         edits.set(view.listing, new WeakMap([[previous, u.changed]]));
       return {
         view,
-        reset,
-        changed: u.changed,
-        activity:
-          u.local !== undefined ||
-          (view.listing.local.size > 0 &&
-            (u.liveActivity || membershipChanged)),
-        transcripts: transcripts?.keys(),
-        // A replay of every turn needs no second copy of the session's ids.
-        turns: u.finished
-          ? u.activity.size < state.runs.size
-            ? u.activity
-            : new Set<RunId>()
-          : undefined,
+        changes: {
+          reset,
+          runs: u.changed,
+          activity:
+            u.local.size > 0 ||
+            (view.listing.local.size > 0 &&
+              (u.liveActivity || membershipChanged)),
+          transcripts: [...transcripts.keys()],
+          // A replay of every turn needs no second copy of the session's ids.
+          turns: u.finished
+            ? u.activity.size < state.runs.size
+              ? u.activity
+              : new Set<RunId>()
+            : null,
+        },
       };
     },
   };
@@ -385,9 +405,8 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       selected.content = next;
       // Further text in an open row leaves the summary intact.
       // An earlier change in this batch may still require it.
-      const touched: TouchedTranscripts = (u.transcripts ??= new Map());
-      if (transcriptTail(next).base === next) touched.set(run.id, 'summary');
-      else if (!touched.has(run.id)) touched.set(run.id, 'text');
+      if (transcriptTail(next).base === next) summaryChanged(u, run.id);
+      else if (!u.transcripts.has(run.id)) u.transcripts.set(run.id, 'text');
       return true;
     }
     case 'local':
@@ -396,7 +415,7 @@ function applyInput(u: Update, input: SessionViewInput): boolean {
       applySubscriptions(u, input.set);
       return true;
     case 'drained':
-      if (u.state.hasListing) u.state.removed = undefined;
+      if (u.state.hasListing) u.state.removed.clear();
       u.view.cursor = input.cursor;
       return true;
     case 'replay.complete': {
@@ -579,7 +598,7 @@ interface SessionState {
    *  Until then a reader can still open an older task for the first time. */
   hasListing: boolean;
   /** Removals a partially read batch can repeat before the next cursor. */
-  removed?: Map<RunId, number>;
+  readonly removed: Map<RunId, number>;
 }
 
 function emptySessionState(): SessionState {
@@ -599,14 +618,12 @@ function emptySessionState(): SessionState {
         : undefined;
     },
     hasListing: false,
+    removed: new Map(),
   };
 }
 
 /** The view one `apply` call builds: a fresh envelope, written field by field. */
 type ViewDraft = Types.Mutable<SessionView>;
-
-/** What of each run's transcript a batch changed. */
-type TouchedTranscripts = Map<RunId, 'summary' | 'text'>;
 
 /** One batch of inputs. */
 interface Update {
@@ -618,17 +635,19 @@ interface Update {
   readonly changed: Set<RunId>;
   /** Local holders can precede their run and requests can change while
    *  the same run remains blocked on an answer. */
-  local?: Set<RunId>;
-  /** Text can change without changing the summary of the run. */
-  transcripts?: TouchedTranscripts;
+  readonly local: Set<RunId>;
+  /** What of each run's transcript changed. Text can change without
+   *  changing the summary of the run. */
+  readonly transcripts: Map<RunId, 'summary' | 'text'>;
   /** The two independent totals that can change in a batch. */
   readonly activity: Set<RunId>;
-  liveActivity?: boolean;
-  finished?: boolean;
+  liveActivity: boolean;
+  finished: boolean;
   readonly spend: Set<RunId>;
   /** A turn can consume the whole queue. Publish one list per changed run. */
-  queues?: Map<RunWork, PendingQueue>;
-  /** New roots and children, grouped by the list they join. */
+  readonly queues: Map<RunWork, PendingQueue>;
+  /** New roots and children, grouped by the list they join. Placing them
+   *  empties it, so absent, not empty, means the batch linked no run. */
   additions?: Map<RunId | null, RunId[]>;
   /** One stored commit can show several rows together in this batch. */
   transcriptCommit?: number;
@@ -639,11 +658,11 @@ interface Update {
 
 /** The run's transcript changed in a way its summary shows. */
 function summaryChanged(u: Update, id: RunId): void {
-  (u.transcripts ??= new Map()).set(id, 'summary');
+  u.transcripts.set(id, 'summary');
 }
 
 function queueChanged(u: Update, work: RunWork, queue: PendingQueue): void {
-  (u.queues ??= new Map()).set(work, queue);
+  u.queues.set(work, queue);
 }
 
 function editListing(u: Update): Types.Mutable<SessionListing> {
@@ -1065,7 +1084,7 @@ function applyEvent(u: Update, input: EventInput): boolean {
   )
     return false;
   if (event.type === 'run.removed') {
-    const removed: Map<RunId, number> = (u.state.removed ??= new Map());
+    const { removed } = u.state;
     const ids = new Set(event.runIds).add(runId);
     for (const id of ids) {
       const latest = u.state.runs.get(id)?.run.createdAt ?? removed.get(id);
@@ -1094,7 +1113,7 @@ function applyEvent(u: Update, input: EventInput): boolean {
   const { listed } = u.state;
   const starts = event.type === 'run.start';
   const newest = starts
-    ? (existing?.run.createdAt ?? u.state.removed?.get(runId))
+    ? (existing?.run.createdAt ?? u.state.removed.get(runId))
     : existing?.latest?.get(listingType);
   if (read === 'listing') {
     if (event.type === 'run.start') listed.add(runId);
@@ -1292,7 +1311,7 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
   for (const id of [...released, ...held.keys()]) {
     if (held.get(id) === previous.get(id)) continue;
     const run = u.state.runs.get(id)?.run;
-    (u.local ??= new Set()).add(id);
+    u.local.add(id);
     if (run) updateRun(u, run, run);
   }
   return true;

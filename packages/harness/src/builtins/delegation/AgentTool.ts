@@ -25,6 +25,7 @@ import {
   AgentConfigSchema,
   type AgentConfig,
   type AgentProposalRequest,
+  type ProposalFileFields,
   programGrants,
   programOf,
   programOrigin,
@@ -124,18 +125,11 @@ type ChildLaunch =
         readonly name: string;
         readonly args: Readonly<Record<string, Schema.Json>>;
       };
-      readonly files: ChildFiles;
+      readonly files: ProposalFileFields;
     });
 
 /** What a program's run is opened on (`AgentConfig.script`). */
 type ProgramScript = Extract<AgentConfig['script'], { kind: 'program' }>;
-
-/** The three lists of files a child is handed. */
-type ChildFiles = {
-  readonly inputFiles: readonly string[];
-  readonly contextFiles: readonly string[];
-  readonly mediaFiles: readonly string[];
-};
 
 /**
  * One request shared by a script's `subagent` calls: the first call to ask
@@ -200,7 +194,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       readonly toolScope?: AgentConfig['toolScope'];
       readonly script?: ProgramScript;
     };
-    readonly files: ChildFiles;
+    readonly files: ProposalFileFields;
   };
   if (launch.program !== null) {
     const { name, args } = launch.program;
@@ -221,7 +215,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       files: launch.files,
     };
   } else {
-    const files: ChildFiles = {
+    const files: ProposalFileFields = {
       inputFiles: [],
       contextFiles: [],
       mediaFiles: launch.mediaFiles,

@@ -190,9 +190,9 @@ export interface Store {
   /** The position of the last tool call issued: one per call, so a
    *  provider's reused call id never shares one. */
   position: number;
-  /** Each run's cards by the position of the call that opened them, which
-   *  a child names as its launch. */
-  readonly cards: Map<string, Map<string, number>>;
+  /** The position of the call that opened each card (`cardKey`), which a
+   *  child names as its launch. */
+  readonly cards: Map<string, number>;
   readonly requests: Queue.Queue<StoreRequest>;
   readonly replies: Queue.Queue<
     typeof ReplySchema.Type,

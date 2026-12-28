@@ -309,39 +309,35 @@ export const observeSession = Effect.fn('observeSession')(function* (
   const consume = (batch: readonly SessionViewInput[]) =>
     Effect.suspend(() => {
       const previous = current();
-      const {
-        view: value,
-        reset,
-        changed,
-        transcripts,
-        turns: ids,
-        activity,
-      } = apply(batch);
+      const { view: value, changes } = apply(batch);
       if (value === previous) return Effect.void;
+      const ids = changes?.turns;
       if (ids) turns = { ids, prior: turns?.ids };
       const before = previous.listing;
       const { listing } = value;
       // The first complete batch of a history releases every reader,
       // including an observer of a run absent from the new history.
       // Later batches name the facts they changed.
-      if (previous === initial || reset) views.invalidateUnsafe(['initial']);
-      else if (listing !== before || transcripts) {
+      if (previous === initial || changes?.reset)
+        views.invalidateUnsafe(['initial']);
+      else if (changes && (listing !== before || changes.transcripts.length)) {
         const keys = ['view'];
         if (ids) keys.push('turns');
         if (listing !== before) {
           keys.push('listing');
-          if (activity) keys.push('activity');
+          if (changes.activity) keys.push('activity');
           // A capped parent can end with open children. When the last
           // cap clears, replace any snapshot a slow reader has yet to take.
           if (listing.atCap.size || before.atCap.size) keys.push('caps');
-          if (changed) for (const id of changed) keys.push(summary(id));
+          for (const id of changes.runs) keys.push(summary(id));
           if (before.requests !== listing.requests) keys.push('requests');
         }
-        if (transcripts)
-          for (const id of transcripts) keys.push(transcript(id));
+        for (const id of changes.transcripts) keys.push(transcript(id));
         views.invalidateUnsafe(keys);
       }
-      return previous === initial || reset || previous.cursor !== value.cursor
+      return previous === initial ||
+        changes?.reset ||
+        previous.cursor !== value.cursor
         ? commits.move(value.cursor, value.historyId)
         : Effect.void;
     }).pipe(Effect.uninterruptible);

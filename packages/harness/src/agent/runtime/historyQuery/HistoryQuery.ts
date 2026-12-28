@@ -169,6 +169,9 @@ function modelWrites(
   }
 }
 
+// A run id cannot contain a slash.
+const cardKey = (runId: string, card: string) => `${runId}/${card}`;
+
 /** The write that issues a call at the next position, under its card. */
 function toolCall(
   store: Store,
@@ -180,10 +183,8 @@ function toolCall(
   >,
 ): HistoryWrite {
   store.position += 1;
-  if (card !== null) {
-    const cards = store.cards.get(call.run_id) ?? new Map<string, number>();
-    store.cards.set(call.run_id, cards.set(card, store.position));
-  }
+  if (card !== null)
+    store.cards.set(cardKey(call.run_id, card), store.position);
   return {
     statement: 'toolCall',
     params: { position: store.position, ...call },
@@ -285,7 +286,7 @@ const runWrites = (store: Store, runs: SessionListing['runs']) =>
         run,
         run.parentId === null || run.launch?.card == null
           ? null
-          : (store.cards.get(run.parentId)?.get(run.launch.card) ?? null),
+          : (store.cards.get(cardKey(run.parentId, run.launch.card)) ?? null),
       ),
     ),
     Stream.prepend<HistoryWrite>([{ statement: 'clearRuns', params: {} }]),
