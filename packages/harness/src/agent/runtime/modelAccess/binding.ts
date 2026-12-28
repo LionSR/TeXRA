@@ -9,7 +9,7 @@
  */
 
 import { Effect, type Scope } from 'effect';
-import { agentTurnLimit, chooseReasoning } from '@texra-ai/llm';
+import { agentTurnLimit } from '@texra-ai/llm';
 import {
   bindModel as bindWireModel,
   SubscriptionAccounts,
@@ -24,7 +24,7 @@ import type { Secrets } from '@platform/secrets';
 import { routeCredential } from './credentials';
 import { PlanQuotas } from '@model/planQuotas';
 import type { CallFailure } from '@common/errors/agentErrors';
-import { decideRoute, type RouteDecision } from './routeDecision';
+import { decideReasoning, decideRoute } from './routeDecision';
 import type { BindRequest, BoundModel } from './ModelAccess';
 import type { HttpClient } from 'effect/http';
 
@@ -34,25 +34,6 @@ import type { HttpClient } from 'effect/http';
  * output, which would leave no room for the conversation.
  */
 const TOOL_USE_MAX_OUTPUT_TOKENS = 128_000;
-
-/**
- * The reasoning `decision`'s model asks for on its route, its substitution
- * logged. The model options decide it with the same inputs
- * (`routeReasoningOf`), so a picker shows what this sends.
- */
-const reasoningOf = Effect.fn('binding.reasoning')(function* (
-  { selected, route }: RouteDecision,
-  settings: ModelSettings,
-) {
-  const choice = yield* Effect.fromResult(
-    chooseReasoning(selected.config, selected.request, {
-      userEffort: settings.reasoningLevels[selected.config.ref],
-      route,
-    }),
-  ).pipe(Effect.mapError(RouteUnavailable.of));
-  if (choice.note !== undefined) yield* Effect.logInfo(choice.note);
-  return choice;
-});
 
 /** Bind `request` into the caller's scope: decide its route over one read
  *  of `readSettings`, then make that route a model. */
@@ -84,7 +65,8 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
   const turnLimitMs = agentTurnLimit(selected.request, route);
   const credential = yield* routeCredential(route);
   const account = 'account' in credential ? credential.account : undefined;
-  const reasoning = yield* reasoningOf(decision, settings);
+  const reasoning = yield* decideReasoning(decision, settings);
+  if (reasoning.note !== undefined) yield* Effect.logInfo(reasoning.note);
   const bound = yield* bindWireModel({
     model: requested,
     route,
