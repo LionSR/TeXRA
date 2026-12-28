@@ -55,6 +55,7 @@ import { CodexThreads } from './agentCliSessionStores';
 import {
   agentCliTool,
   type AgentCliTurnRecord,
+  agentPromptField,
   buildAgentWorkspaceOptions,
   threadIdInput,
   type AgentCliAccess,
@@ -84,10 +85,7 @@ import type {
 // ============================================================================
 
 const CodexInputSchema = Schema.Struct({
-  prompt: Schema.String.annotate({
-    description:
-      'Instruction for the Codex agent. For a new session, describe the task. For a resume (thread_id set), describe the follow-up.',
-  }),
+  prompt: agentPromptField('Codex', 'thread_id'),
   model: optionalInput(
     Schema.String,
     `OpenAI model reference, optionally with an effort suffix (e.g. '${CODEX_DEFAULT_MODEL}@high'). Current models are ${CODEX_MODELS.join(', ')}. Defaults to ${CODEX_DEFAULT_MODEL}.`,

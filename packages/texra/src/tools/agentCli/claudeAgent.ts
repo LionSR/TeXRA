@@ -74,6 +74,7 @@ import { ClaudeAgentSessions } from './agentCliSessionStores';
 import {
   agentCliTool,
   type AgentCliTurnRecord,
+  agentPromptField,
   buildAgentWorkspaceOptions,
   threadIdInput,
   type AgentCliAccess,
@@ -173,10 +174,7 @@ export const claudeAgentModelOptions = Effect.sync(() =>
 // ============================================================================
 
 const ClaudeAgentInputSchema = Schema.Struct({
-  prompt: Schema.String.annotate({
-    description:
-      'Instruction for the Claude Code agent. For a new session, describe the task. For a resume (session_id set), describe the follow-up.',
-  }),
+  prompt: agentPromptField('Claude Code', 'session_id'),
   model: optionalInput(
     Schema.String,
     `Claude model reference, optionally with an effort suffix (e.g. 'anthropic/claude-opus-5-6' or 'anthropic/claude-opus-5-6@high'). Accepts these Anthropic models: ${CLAUDE_AGENT_MODELS.join(', ')}. Defaults to ${CLAUDE_AGENT_DEFAULT_MODEL}.`,
