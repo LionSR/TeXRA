@@ -185,7 +185,7 @@ const named = Effect.fn('providerKeyActions.named')(function* (
     Effect.mapError(
       (cause) =>
         new ProviderKeyActionFailed({
-          message: `Failed to ${verb} ${label} API key`,
+          message: `Could not ${verb} ${label} API key`,
           cause,
         }),
     ),

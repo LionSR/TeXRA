@@ -80,7 +80,7 @@ export function createDesktopPreviewHost(
       );
 
     const openFailed = (message: string) =>
-      failure(`Failed to open file ${filePath}: ${message}`);
+      failure(`Could not open file ${filePath}: ${message}`);
     const shellError = yield* Effect.tryPromise({
       try: () => shell.openPath(filePath),
       catch: (cause) => openFailed(toErrorMessage(cause)),

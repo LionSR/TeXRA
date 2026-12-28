@@ -490,7 +490,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     Effect.catch((error) =>
       error instanceof Cancelled
         ? Effect.void
-        : presentRunFailure(present, error, 'Failed to start setup: '),
+        : presentRunFailure(present, error, 'Could not start setup: '),
     ),
   );
   /**
@@ -662,7 +662,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
                 hostFailed(
                   'openRunStorage',
                   cause,
-                  'Failed to open run folder',
+                  'Could not open run folder',
                 ),
               ),
             );

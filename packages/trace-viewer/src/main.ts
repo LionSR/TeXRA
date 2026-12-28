@@ -29,7 +29,7 @@ function renderLoadError(err: unknown): void {
   render(
     renderEmptyState({
       icon: statusGlyph({ tone: 'danger' }),
-      title: 'Unable to load trace',
+      title: 'Could not load trace',
       body: toErrorMessage(err),
       headingTag: 'h1',
     }),
