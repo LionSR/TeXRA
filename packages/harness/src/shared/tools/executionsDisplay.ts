@@ -84,11 +84,14 @@ export function executionsSubagentSummary(
 ): string | undefined {
   if (!Predicate.isObject(input)) return undefined;
 
-  // A path that names a run is the run the call acts on; the tool reads
-  // `ids` only without one.
+  // The tool reads `ids` only when the path names no run. One that names the
+  // caller (`current`) has no other run to show.
   const pathTarget = runTargetFromPath(input.path);
-  const targets: readonly RunPathTarget[] = pathTarget
-    ? [pathTarget]
+  const namesRun = executionsPath(input).split('/').filter(Boolean).length > 1;
+  const targets: readonly RunPathTarget[] = namesRun
+    ? pathTarget
+      ? [pathTarget]
+      : []
     : (asStringArray(input.ids) ?? [])
         .filter((id) => id.length > 0)
         .map((id) => ({ id, resourceSuffix: '' }));
