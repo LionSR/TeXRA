@@ -115,7 +115,7 @@ class TexraDiffView extends LitElement {
     if (this.errorMessage) {
       return renderEmptyState({
         icon: statusGlyph({ tone: 'danger' }),
-        title: 'Failed to load diff editor',
+        title: 'Could not load diff editor',
         body: this.errorMessage,
         headingTag: 'h3',
       });

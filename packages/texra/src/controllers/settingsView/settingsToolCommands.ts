@@ -258,7 +258,7 @@ export function settingsToolCommands(ports: {
     installExtension: ({ extensionId }) =>
       run(
         reported(
-          `Failed to install extension "${extensionId}"`,
+          `Could not install extension "${extensionId}"`,
           Effect.gen(function* () {
             const registered = yield* (yield* requireEditor).install(
               extensionId,
@@ -275,7 +275,7 @@ export function settingsToolCommands(ports: {
     applyLatexSettings: ({ field, reset }) =>
       run(
         reported(
-          'Failed to update LaTeX settings',
+          'Could not update LaTeX settings',
           Effect.gen(function* () {
             yield* (yield* requireEditor).applyRecommended(field, reset);
             yield* changed('latex');

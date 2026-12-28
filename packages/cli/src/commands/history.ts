@@ -172,7 +172,7 @@ const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
         ? `Retained ${formatResultCount(active.length, 'active task')}.`
         : undefined,
       failed.length > 0
-        ? `Failed to delete ${formatResultCount(failed.length, 'task')}.`
+        ? `Could not delete ${formatResultCount(failed.length, 'task')}.`
         : undefined,
     ]
       .filter(Predicate.isNotNullish)

@@ -112,7 +112,7 @@ export const downloadArXivSource: (
     if (result === 'Open Folder') {
       yield* openDirectory(extractedPath.value).pipe(
         reportingFailure((error) =>
-          showLoggedErrorMessage('Failed to open the folder', error),
+          showLoggedErrorMessage('Could not open the folder', error),
         ),
       );
     }
@@ -121,7 +121,7 @@ export const downloadArXivSource: (
   // the download. That is a cancellation, not a download failure, so it must
   // not become a notification.
   reportingFailure((error) =>
-    showLoggedErrorMessage('Failed to download arXiv source', error),
+    showLoggedErrorMessage('Could not download arXiv source', error),
   ),
   withLogChannel(CHANNEL),
 );

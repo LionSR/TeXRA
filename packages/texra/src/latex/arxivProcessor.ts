@@ -225,7 +225,7 @@ function downloadFileOnce(
     }
 
     if (response.status !== 200) {
-      const message = `Failed to download: HTTP ${response.status}`;
+      const message = `Could not download: HTTP ${response.status}`;
       return yield* isTransientHttpStatus(response.status)
         ? new ArxivSourceTransientError({ message, cause: response.status })
         : new ArxivSourcePermanentError({ message });
@@ -332,7 +332,7 @@ const extractTarFile = Effect.fn('arxivProcessor.extractTarFile')(function* (
         Effect.andThen(
           Effect.fail(
             new ArxivSourcePermanentError({
-              message: `Failed to extract arXiv source: ${error}`,
+              message: `Could not extract arXiv source: ${error}`,
             }),
           ),
         ),

@@ -86,7 +86,7 @@ export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
         message: `Open a project folder before changing "${entry.title}".`,
         shownAs: 'notice',
       });
-    const failed = writeAlert(`Failed to update “${entry.title}”`);
+    const failed = writeAlert(`Could not update “${entry.title}”`);
     const plan = CODING_PLAN_SUBSCRIPTIONS.find(
       ({ preference }) => preference.key === entry.key,
     );

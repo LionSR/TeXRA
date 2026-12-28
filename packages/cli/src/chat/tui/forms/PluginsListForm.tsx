@@ -35,6 +35,8 @@ import { useChatProcess } from '../chatProcess';
 interface PluginsListFormProps {
   readonly availableRows: number;
   readonly onClose: () => void;
+  /** Told why a toggle could not be saved. */
+  readonly onError: (error: unknown) => void;
 }
 
 /** A trust question waiting on the user: what the plugin declares, and the
@@ -134,7 +136,7 @@ export function PluginsListForm(
           (candidate) => pluginRowKey(candidate) === value,
         );
         const action = row && pluginRowToggle(row);
-        if (action) update(toggle(row, action));
+        if (action) update(toggle(row, action), props.onError);
       }}
       onCancel={props.onClose}
     />

@@ -179,10 +179,19 @@ export function builtinSlashCommands(options: {
     (selection, context) => Effect.sync(() => context.activateSkill(selection)),
   );
 
+  /** A failed write of a form that stays open: the typed line, then why. */
+  const writeErrorReporter =
+    (props: SlashFormProps) =>
+    (error: unknown): void => {
+      props.onPersist();
+      reportFormError(error);
+    };
+
   const PluginsListFormAdapter = (props: SlashFormProps): React.JSX.Element => (
     <PluginsListForm
       availableRows={props.availableRows}
       onClose={() => props.onDone()}
+      onError={writeErrorReporter(props)}
     />
   );
 
@@ -212,10 +221,7 @@ export function builtinSlashCommands(options: {
     <CliConfigForm
       availableRows={props.availableRows}
       onClose={() => props.onDone()}
-      onError={(error) => {
-        props.onPersist();
-        reportFormError(error);
-      }}
+      onError={writeErrorReporter(props)}
     />
   );
 

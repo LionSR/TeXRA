@@ -223,8 +223,11 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
 interface AsyncListFormControls<TData> {
   readonly data: TData;
   /** Run a write, then reload the list, keeping the current data on screen
-   *  until it returns; a failed write becomes a transient notice. */
-  readonly update: (write: Effect.Effect<void, Error, ProcessServices>) => void;
+   *  until it returns; a failed write goes to `onError`. */
+  readonly update: (
+    write: Effect.Effect<void, Error, ProcessServices>,
+    onError: (error: unknown) => void,
+  ) => void;
 }
 
 /** What `list` may decide from the loaded data: every list prop except the

@@ -20,6 +20,8 @@ export const MODEL_LIST_LABEL = 'Model list';
 interface EnabledModelsFormProps {
   readonly availableRows: number;
   readonly onClose: () => void;
+  /** Told why a toggle could not be saved. */
+  readonly onError: (error: unknown) => void;
 }
 
 function formatEnabledModelDescription(model: EnableableModelRow): string {
@@ -61,6 +63,7 @@ export function EnabledModelsForm(
               enabled: !row.enabled,
               config: roots.config,
             }),
+            props.onError,
           );
       }}
       onCancel={props.onClose}

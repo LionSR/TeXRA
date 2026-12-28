@@ -10,7 +10,6 @@ import { Cause, Effect, Fiber, FiberHandle } from 'effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { joinFacts, toErrorMessage } from '@texra-ai/worldline/schemas';
-import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import { useMountScope } from '@cli/chat/tui/state/useMountScope';
 import { useChatProcess } from '@cli/chat/tui/chatProcess';
 import type { ProcessServices } from '@texra-ai/worldline/host';
@@ -57,9 +56,12 @@ export function resourceStatusSummary<T>(
 }
 
 interface AsyncListFormState<T> extends AsyncResource<T> {
-  /** Run a write, then {@link AsyncResource.reload}; a failed write becomes a
-   *  transient notice and leaves the loaded data as it is. */
-  readonly update: (write: Effect.Effect<void, Error, ProcessServices>) => void;
+  /** Run a write, then {@link AsyncResource.reload}; a failed write goes to
+   *  `onError` and leaves the loaded data as it is. */
+  readonly update: (
+    write: Effect.Effect<void, Error, ProcessServices>,
+    onError: (error: unknown) => void,
+  ) => void;
 }
 
 interface UseAsyncListFormOptions<T> {
@@ -255,11 +257,8 @@ export function useAsyncListForm<T>(
   });
 
   const { chat } = useChatProcess();
-  const update = (write: Effect.Effect<void, Error, ProcessServices>): void =>
-    runFormWrite(chat, () => write, {
-      onSuccess: resource.reload,
-      onError: (err) => setTransientNotice(toErrorMessage(err)),
-    });
+  const update: AsyncListFormState<T>['update'] = (write, onError) =>
+    runFormWrite(chat, () => write, { onSuccess: resource.reload, onError });
 
   return {
     ...resource,

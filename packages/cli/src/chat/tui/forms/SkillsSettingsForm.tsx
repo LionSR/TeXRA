@@ -35,6 +35,8 @@ interface SkillsSettingsData {
 interface SkillsSettingsFormProps {
   readonly availableRows: number;
   readonly onClose: () => void;
+  /** Told why a toggle could not be saved. */
+  readonly onError: (error: unknown) => void;
 }
 
 export function SkillsSettingsForm(
@@ -106,7 +108,7 @@ export function SkillsSettingsForm(
                 !toggle.enabled,
                 roots,
               );
-        update(write);
+        update(write, props.onError);
       }}
       onCancel={props.onClose}
     />

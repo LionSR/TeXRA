@@ -338,7 +338,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         const { path } = memoryFolders(roots)[folder];
         return run(
           reported(
-            'Failed to open memory folder',
+            'Could not open memory folder',
             Effect.flatMap(FileSystem.FileSystem, (fs) =>
               Effect.andThen(
                 fs.makeDirectory(path, { recursive: true }),
