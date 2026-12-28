@@ -8,11 +8,11 @@
  */
 
 // Third-party imports
-import { Context, Effect } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
 import { Inbox } from '@agent/followUp/Inbox';
-import { openProject, projectOfRun } from '@agent/runtime/peerSessions';
+import { openProject } from '@agent/runtime/peerSessions';
 import { requestApproval } from '@agent/runtime/requests';
 import { projectName, SessionRoots } from '@platform/workspaceRoots';
 import { ToolError, type RunId } from '@shared/schemas';
@@ -21,6 +21,9 @@ import { acceptsFollowUp, runViewOf } from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
 import { ToolContext } from '@tools/core/ToolTypes';
+
+// Local file imports
+import { readRecipient } from './readRun';
 
 /**
  * Send `message` from the calling run to run `target`, of this project or of
@@ -41,16 +44,8 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   const views = yield* SessionViewAccess;
   const own = yield* views.latest;
   const label = runViewOf(own, caller)?.label ?? caller;
-  const project = yield* projectOfRun(target);
+  const { project, run: recipient } = yield* readRecipient(target);
   const across = project !== undefined;
-  const { latest } = across
-    ? Context.get(yield* openProject(project), SessionViewAccess)
-    : yield* SessionViewAccess;
-  const recipient = runViewOf(yield* latest, target);
-  if (!recipient)
-    return yield* new ToolError(
-      `Run not found: ${target}. List the runs to choose one.`,
-    );
   const home = projectName(yield* SessionRoots);
   if (!across && target === caller)
     return yield* new ToolError('A run cannot send a message to itself.');

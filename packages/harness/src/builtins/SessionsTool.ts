@@ -15,8 +15,9 @@ import { NonNegativeIntSchema, RunIdSchema } from '@shared/schemas';
 // Local file imports
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
-import { readRun, showConversation, waitForRuns } from './ExecutionsTool';
+import { showConversation, waitForRuns } from './ExecutionsTool';
 import { listExecutions } from './executions/executionListing';
+import { readRun } from './executions/readRun';
 import { sendToRun } from './executions/send';
 import { projectField } from './executions/toolInput';
 

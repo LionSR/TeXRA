@@ -26,7 +26,6 @@ import {
   resolveRunWorkspaceFilePath,
 } from '@agent/storage/runWorkspaceFiles';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
-import { openProject, projectOfRun } from '@agent/runtime/peerSessions';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import {
@@ -90,6 +89,7 @@ import {
   type ExecutionsToolInput,
 } from './executions/toolInput';
 import { listExecutions } from './executions/executionListing';
+import { readRecipient, readRun, runNotFound } from './executions/readRun';
 import { sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
@@ -410,11 +410,10 @@ const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
   if (input.action === 'wait')
     yield* waitForRuns(run.runId, input.timeout, [runId]);
   // A message goes to a run of any open project, and nothing else does.
-  const project =
-    input.action === 'send' ? yield* projectOfRun(runId) : undefined;
-  const target = yield* project === undefined
-    ? readRun(runId)
-    : Effect.provide(readRun(runId), yield* openProject(project));
+  const target =
+    input.action === 'send'
+      ? yield* readRecipient(runId)
+      : yield* readRun(runId);
   const category = runDisplayCategory(target.run);
   if (!route.kinds.includes(category)) {
     return yield* new ToolError(
@@ -438,34 +437,6 @@ function resolveRunId(
     new ToolError(`Invalid run ID format: ${id}. Expected hex string.`),
   );
 }
-
-/** The one rejection of a run id no run answers to. */
-const runNotFound = (runId: RunId) =>
-  new ToolError(
-    `Run not found: ${runId}. List the project's runs to choose one.`,
-  );
-
-/**
- * The run and its status as of this call. No path needs its transcript
- * to resolve a target.
- * A run the view does not hold is rejected, as not found unless it was
- * launched here and has not opened yet (it is born with its opening, so it
- * has no rows, but it is no unknown run).
- */
-export const readRun = Effect.fn('ExecutionsTool.readRun')(function* (
-  runId: RunId,
-) {
-  const views = yield* SessionViewAccess;
-  const view = yield* views.latest;
-  const run = runViewOf(view, runId);
-  if (run) return { view, run, facts: views.record(runId) ?? null };
-  if ((yield* RunRegistry).get(runId) !== undefined) {
-    return yield* new ToolError(
-      `Run '${runId}' has not started yet; retry in a moment.`,
-    );
-  }
-  return yield* runNotFound(runId);
-});
 
 /** Wait for a change to any requested run, a new message to the caller
  *  or the end of all local launches. An empty selection means all other
