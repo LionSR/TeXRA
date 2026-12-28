@@ -24,7 +24,7 @@ import { notify } from '../notifications/terminalNotifier';
 import { runAttentionLine, runStatusLabel } from '@ui/copy/runStatus';
 import { listing } from './sessionView';
 import {
-  attentionRequests,
+  attentionRequestIds,
   currentApproval,
   dropPresentation,
   stagePresentation,
@@ -70,9 +70,7 @@ export function announceForegroundApprovals(): () => void {
     if (!pending) return;
     // A request the view dropped is never presented again, so its entry
     // leaves too.
-    const live = new Set(
-      attentionRequests.get().map((request) => request.requestId),
-    );
+    const live = attentionRequestIds.get();
     for (const id of announced) if (!live.has(id)) announced.delete(id);
     const { requestId: id, runId } = pending;
     if (announced.has(id)) return;
