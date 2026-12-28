@@ -84,15 +84,14 @@ export function executionsSubagentSummary(
 ): string | undefined {
   if (!Predicate.isObject(input)) return undefined;
 
-  const listedIds = (asStringArray(input.ids) ?? []).filter(
-    (id) => id.length > 0,
-  );
+  // A path that names a run is the run the call acts on; the tool reads
+  // `ids` only without one.
   const pathTarget = runTargetFromPath(input.path);
-  const targets: RunPathTarget[] = listedIds.map((id) => ({
-    id,
-    resourceSuffix: '',
-  }));
-  if (targets.length === 0 && pathTarget) targets.push(pathTarget);
+  const targets: readonly RunPathTarget[] = pathTarget
+    ? [pathTarget]
+    : (asStringArray(input.ids) ?? [])
+        .filter((id) => id.length > 0)
+        .map((id) => ({ id, resourceSuffix: '' }));
   if (targets.length === 0) return undefined;
 
   let known = false;
