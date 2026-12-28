@@ -453,9 +453,14 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
               : credentials;
           }),
           // An account, a subscription preference or a row that re-routes
-          // models, changed here, by a command or in another process.
+          // models, changed here, by a command or in another process. The
+          // usage page lists the saved accounts, so it follows them too.
           followSignal('modelAccessChanged', () =>
-            Effect.andThen(changed('subscriptions'), changed('credentials')),
+            Effect.forEach(
+              ['subscriptions', 'credentials', 'usage'] as const,
+              (input) => changed(input),
+              { discard: true },
+            ),
           ),
         ],
         (follower) => Effect.forkChild(follower, { startImmediately: true }),

@@ -74,8 +74,6 @@ interface CliHistoryDetails {
   /** The workspace files its calls edited, by the path the `executions`
    *  tool reads them under. */
   readonly workspaceFiles: readonly RunFileEntry[];
-  /** The model the run is on; `config.model` is its launch model. */
-  readonly currentModel: string | undefined;
 }
 
 export interface CliHistoryConversation extends ConversationExcerpt {
@@ -179,7 +177,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     const { records } = session;
     const setup = yield* records.readSetup(id);
     if (!setup) return null;
-    const { config, model, launchedAt, parentId, description } = setup;
+    const { config, launchedAt, parentId, description } = setup;
     const { result, report, workspaceFiles, generatedFiles } =
       yield* Effect.all(
         {
@@ -205,7 +203,6 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
       report,
       files: generatedFiles,
       workspaceFiles,
-      currentModel: config ? (model ?? undefined) : undefined,
     } satisfies CliHistoryDetails;
   },
 );
@@ -292,7 +289,6 @@ export function formatCliHistoryDetailsText(
   conversation: CliHistoryConversation | null,
 ): string {
   const { config, run } = details;
-  const model = details.currentModel ?? config?.model;
   const status = historyStanding(
     run.statusKey,
     details.outcome,
@@ -303,16 +299,9 @@ export function formatCliHistoryDetailsText(
     `Status: ${status}`,
     `Timestamp: ${new Date(run.launchedAt).toISOString()}`,
     `Agent: ${config?.label ?? 'unknown'}`,
-    `Model: ${model ?? 'unknown'}`,
+    `Model: ${config?.model ?? 'unknown'}`,
   ];
 
-  if (
-    details.currentModel &&
-    config?.model &&
-    details.currentModel !== config.model
-  ) {
-    lines.push(`Startup model: ${config.model}`);
-  }
   if (config) lines.push(`Kind: ${runKindOf(programOf(config)?.name ?? null)}`);
   if (isChildRun(run)) lines.push(`Parent: ${run.parentId}`);
   if (run.description) lines.push(`Description: ${run.description}`);

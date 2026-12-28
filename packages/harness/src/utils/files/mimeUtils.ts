@@ -59,18 +59,35 @@ export function getMimeType(filePath: string): string | null {
 /** A file a model can be given as itself rather than as text. */
 export type Medium = 'pdf' | 'image' | 'audio';
 
+/** Image and audio types whose files are text: SVG is XML, DXF a drawing's
+ *  tagged text, and an M3U a list of files. No model takes one as media. */
+const TEXT_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/svg+xml',
+  'image/vnd.dxf',
+  'audio/mpegurl',
+  'audio/x-mpegurl',
+]);
+
 /**
  * The medium a MIME type is, or `null` for a file that is text or cannot be
  * read at all: the one reading of a type that `read_file`, an attached
- * message and a tool's stored result share. An SVG is XML no model takes
- * as an image, so it is text.
+ * message and a tool's stored result share.
  */
 export function mediumOf(mimeType: string | null): Medium | null {
+  if (mimeType === null || TEXT_MIME_TYPES.has(mimeType)) return null;
   if (mimeType === 'application/pdf') return 'pdf';
-  if (mimeType?.startsWith('audio/')) return 'audio';
-  if (mimeType?.startsWith('image/') && mimeType !== 'image/svg+xml')
-    return 'image';
+  if (mimeType.startsWith('audio/')) return 'audio';
+  if (mimeType.startsWith('image/')) return 'image';
   return null;
+}
+
+/** Whether the file is a PDF, an image or audio by its extension
+ *  ({@link mediumOf}). A name with no extension is none, whatever it spells. */
+export function isMediaFile(filePath: string): boolean {
+  return (
+    getExtensionLowercase(filePath) !== '' &&
+    mediumOf(getMimeType(filePath)) !== null
+  );
 }
 
 /** MIME types for binary office document formats. */

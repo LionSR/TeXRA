@@ -82,6 +82,21 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
 });
 
 /**
+ * The reasoning `decision`'s model asks for on its route: what a bind sends
+ * and what a switch is checked against.
+ */
+export const decideReasoning = (
+  { selected, route }: RouteDecision,
+  settings: ModelSettings,
+) =>
+  Effect.fromResult(
+    chooseReasoning(selected.config, selected.request, {
+      userEffort: settings.reasoningLevels[selected.config.ref],
+      route,
+    }),
+  ).pipe(Effect.mapError(RouteUnavailable.of));
+
+/**
  * Why `modelId` cannot carry a conversation on `backend` (undefined for one
  * that never bound), decided as the bind at the run's next model boundary
  * will decide it, as a sentence; null when it can. A model this build does
@@ -95,13 +110,8 @@ export const acceptSwitch = Effect.fn('acceptSwitch')(
     backend: string | undefined,
     settings: ModelSettings,
   ) {
-    const { selected, route } = yield* decideRoute(modelId, settings, backend);
-    yield* Effect.fromResult(
-      chooseReasoning(selected.config, selected.request, {
-        userEffort: settings.reasoningLevels[selected.config.ref],
-        route,
-      }),
-    );
+    const decision = yield* decideRoute(modelId, settings, backend);
+    yield* decideReasoning(decision, settings);
     return null;
   },
   Effect.catch((error): Effect.Effect<string | null> =>

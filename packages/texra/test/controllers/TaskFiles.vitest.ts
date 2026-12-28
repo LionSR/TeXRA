@@ -73,5 +73,22 @@ describe('task files', () => {
           });
         }),
     );
+
+    it.effect('gives a run a TIFF scan as media, not as text', () =>
+      Effect.gen(function* () {
+        yield* Effect.promise(() =>
+          fs.writeFile(path.join(root, 'scan.tiff'), 'II*'),
+        );
+        const { inputFiles, mediaFiles } = yield* resolveTaskFiles(
+          [{ role: 'input', spec: 'scan.tiff' }],
+          root,
+          'program',
+        );
+        expect({ inputFiles, mediaFiles }).toEqual({
+          inputFiles: [],
+          mediaFiles: ['scan.tiff'],
+        });
+      }).pipe(Effect.scoped, Effect.provide(nodePlatformLayer)),
+    );
   });
 });

@@ -22,13 +22,13 @@ import {
 } from 'effect';
 
 // Local imports
+import { isMediaFile } from '@texra-ai/worldline/host';
 import {
   IS_WINDOWS,
   statIfPresent,
   relativeToRoot,
 } from '@texra-ai/worldline/node';
 import { getFileListConfig } from '@texra/common/files/fileListingRules';
-import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import { workspaceFiles } from '@texra/common/files/workspaceFileListing';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { LATEX_EXTENSIONS } from '@texra/common/files/fileHandlingRules';
@@ -292,12 +292,10 @@ function splitMediaFiles(files: readonly string[]): {
   readonly inputFiles: string[];
   readonly mediaFiles: string[];
 } {
-  const mediaExtensions = getIncludedExtensions('media');
   const inputFiles: string[] = [];
   const mediaFiles: string[] = [];
   for (const file of files) {
-    if (mediaExtensions.includes(path.extname(file).toLowerCase()))
-      mediaFiles.push(file);
+    if (isMediaFile(file)) mediaFiles.push(file);
     else inputFiles.push(file);
   }
   return { inputFiles, mediaFiles };
