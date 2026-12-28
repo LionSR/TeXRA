@@ -12,15 +12,16 @@ interface FileChange {
   readonly hunks?: NonNullable<ToolFileSection['hunks']>;
 }
 
-/** The changes a row's call made to files, in its order. A call that failed,
- *  was refused or was skipped changed nothing. */
+/** Whether the row is a call that ran and succeeded: one that failed, was
+ *  refused or was skipped read and changed nothing. */
+export const isCompletedCall = (
+  row: TranscriptRow,
+): row is Extract<TranscriptRow, { kind: 'tool' }> =>
+  row.kind === 'tool' && row.model.status === 'completed' && !row.log.skipped;
+
+/** The changes a row's call made to files, in its order. */
 export function fileChanges(row: TranscriptRow): FileChange[] {
-  if (
-    row.kind !== 'tool' ||
-    row.model.status !== 'completed' ||
-    row.log.skipped
-  )
-    return [];
+  if (!isCompletedCall(row)) return [];
   const { model, log } = row;
   // A tool can report edits to more than the file named in its input.
   const recorded =
