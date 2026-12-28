@@ -32,11 +32,12 @@ export class TraceUnavailable extends Schema.TaggedError<TraceUnavailable>()(
  */
 export class TranscriptUnreadable extends Schema.TaggedError<TranscriptUnreadable>()(
   'TranscriptUnreadable',
-  {
-    message: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {}
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return toErrorMessage(this.cause);
+  }
+}
 
 /** The host's install has no usable trace-viewer bundle at `path`: none (a
  *  checkout where `packages/trace-viewer` was not built), or one without the
@@ -68,12 +69,7 @@ export const traceHtml = Effect.fn('traceHtml')(function* (
 > {
   const result = yield* session.records
     .readTrace(runId)
-    .pipe(
-      Effect.mapError(
-        (cause) =>
-          new TranscriptUnreadable({ message: toErrorMessage(cause), cause }),
-      ),
-    );
+    .pipe(Effect.mapError((cause) => new TranscriptUnreadable({ cause })));
   if (result.status !== 'ok')
     return yield* new TraceUnavailable({ status: result.status });
   const first = result.trace.events.at(0);
