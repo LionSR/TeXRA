@@ -53,6 +53,9 @@ const INPUT_EXTENSIONS = Object.freeze(['.txt', ...LATEX_EXTENSIONS, '.md']);
 export const FILE_HANDLING_RULES = Object.freeze({
   /** Extensions listed per document file type (`DocumentFileType`). */
   included: Object.freeze({
+    // What a message may attach: only types some model provider takes
+    // (`takesImageType` and `takesAudioType` in `@texra-ai/llm`). Whether a
+    // file is media at all is `isMediaFile`.
     media: Object.freeze([
       '.png',
       '.pdf',
@@ -62,6 +65,9 @@ export const FILE_HANDLING_RULES = Object.freeze({
       '.heic',
       '.heif',
       '.webp',
+      '.bmp',
+      '.tif',
+      '.tiff',
       '.wav',
       '.weba',
       '.m4a',
@@ -69,9 +75,6 @@ export const FILE_HANDLING_RULES = Object.freeze({
       '.aiff',
       '.aac',
       '.opus',
-      '.l16',
-      '.alaw',
-      '.mulaw',
       '.ogg',
       '.flac',
     ]),

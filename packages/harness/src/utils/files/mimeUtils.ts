@@ -73,6 +73,15 @@ export function mediumOf(mimeType: string | null): Medium | null {
   return null;
 }
 
+/** Whether the file is a PDF, an image or audio by its extension
+ *  ({@link mediumOf}). A name with no extension is none, whatever it spells. */
+export function isMediaFile(filePath: string): boolean {
+  return (
+    getExtensionLowercase(filePath) !== '' &&
+    mediumOf(getMimeType(filePath)) !== null
+  );
+}
+
 /** MIME types for binary office document formats. */
 const OFFICE_MIME_TYPES: ReadonlySet<string> = new Set([
   // Word processing

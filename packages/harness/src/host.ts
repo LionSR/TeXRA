@@ -135,9 +135,9 @@ export { listRunGeneratedFiles } from '@builtins/executions/runGeneratedFiles';
 // What a raised failure is, as a run's end records it, for a host that words
 // it (the route failure, `RouteUnavailable`, is on the root entry).
 export { classifyAgentError } from '@common/errors/failureVerdict';
-// Whether a file is a binary office document, which the Read tool attaches
-// and no text view lists.
-export { isOfficeDocument } from '@utils/files/mimeUtils';
+// Whether a file is media or a binary office document, which the Read tool
+// attaches and no text view lists.
+export { isMediaFile, isOfficeDocument } from '@utils/files/mimeUtils';
 // Which external tools this machine has, as plugins' `availability` probes
 // answered; a host reads it and asks for a refresh.
 export {

@@ -34,7 +34,7 @@ import {
   Rejected,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-import { isOfficeDocument } from '@texra-ai/worldline/host';
+import { isMediaFile, isOfficeDocument } from '@texra-ai/worldline/host';
 import {
   entryTypeIn,
   meansAbsent,
@@ -46,7 +46,6 @@ import {
 // Local imports - app
 import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
 import type { WriteProjectFile } from '@texra/controllers/session/projectFileWrite';
-import { getIncludedExtensions } from '@texra/common/files/fileTypeUtils';
 import {
   type FileFilterConfig,
   passesFileFilters,
@@ -154,7 +153,7 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
       .replace(/\/$/, '');
     const filters: FileFilterConfig = {
       include: [],
-      excludeExtensions: [...getIncludedExtensions('media'), '.vsix'],
+      excludeExtensions: ['.vsix'],
       excludeDirs: FILE_HANDLING_RULES.ignored.directories,
       excludeKeywords: [],
       excludeFiles: [],
@@ -175,6 +174,7 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
           : [];
       }
       return type === 'File' &&
+        !isMediaFile(path) &&
         !isOfficeDocument(path) &&
         passesFileFilters(path, filters)
         ? [{ path, isDirectory: false }]
