@@ -38,6 +38,7 @@ import {
   updatePastedImage,
   updateRun,
   type FollowUpDraft,
+  type RunSurface,
   type Surface,
   type SurfaceAction,
   type SurfaceCommand,
@@ -600,6 +601,19 @@ export function createSessionSurfaces(
     entry.run(exchange);
   }
 
+  /** Record why the last request made on the run was rejected; undefined
+   *  clears it. */
+  function setRejected(
+    entry: Held,
+    runId: RunId,
+    rejected: RunSurface['rejected'],
+  ): void {
+    setSurface(
+      entry,
+      updateRun(entry.surface$.get(), runId, (run) => ({ ...run, rejected })),
+    );
+  }
+
   /** `draft` is what a follow-up sends, which its acceptance clears. */
   function runtimeRequestFor(
     entry: Held,
@@ -618,15 +632,8 @@ export function createSessionSurfaces(
     if (
       runId !== null &&
       entry.surface$.get().runs.get(runId)?.rejected !== undefined
-    ) {
-      setSurface(
-        entry,
-        updateRun(entry.surface$.get(), runId, (run) => ({
-          ...run,
-          rejected: undefined,
-        })),
-      );
-    }
+    )
+      setRejected(entry, runId, undefined);
     // Keep text and images until the send is accepted. A rejection needs
     // no restoration, and a later edit remains independent of this send.
     const submitted =
@@ -682,15 +689,7 @@ export function createSessionSurfaces(
     // A rejected runtime request is also shown on the run it was made on:
     // that run's controls paint it, and nothing here swallows it.
     const error = shownError(result);
-    if (error !== null && runId !== null) {
-      setSurface(
-        entry,
-        updateRun(entry.surface$.get(), runId, (run) => ({
-          ...run,
-          rejected: error,
-        })),
-      );
-    }
+    if (error !== null && runId !== null) setRejected(entry, runId, error);
     // The form's approval went through: back to the run that asked, where
     // its child starts. The launcher is again what it was before the form.
     if (
