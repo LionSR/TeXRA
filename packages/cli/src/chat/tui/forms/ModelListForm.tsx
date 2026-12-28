@@ -6,9 +6,10 @@
 
 import { signal } from '@lit-labs/signals';
 import { Box, Text, useInput } from 'ink';
-import { Effect } from 'effect';
+import type { Effect } from 'effect';
 import { useState } from 'react';
 
+import type { ProcessServices } from '@texra-ai/worldline/host';
 import {
   effectiveReasoningPick,
   persistentHint,
@@ -27,25 +28,25 @@ import { LEFT_RIGHT_KEYS } from '@cli/tui/ui/KeyHints';
 import {
   cliModelItemDescription,
   formatCliNoRunnableModelsMessage,
-  cliPickerModels,
   type CliPickerModel,
-  type GetModelSwitchDisabledReason,
 } from '@cli/runtime/models/modelAccess';
 import {
   MODEL_SWITCH_WHILE_STARTING,
-  chatModelOptions,
   type CliModelPick,
 } from '../commands/handlers/modelCommands';
 import { CHAT_KEY_RECOVERY } from '../commands/handlers/slashContext';
 import { useSignal } from '../state/useSignal';
-import { useChatProcess } from '../chatProcess';
 import { AsyncListForm } from './_shared/ListForm';
 
 interface ModelListFormProps {
   readonly currentModel: string;
   readonly availableRows: number;
   readonly selectable: boolean;
-  readonly getModelSwitchDisabledReason: GetModelSwitchDisabledReason;
+  readonly load: () => Effect.Effect<
+    readonly CliPickerModel[],
+    Error,
+    ProcessServices
+  >;
   readonly onSelect: (pick: CliModelPick) => void;
   readonly onClose: () => void;
 }
@@ -104,7 +105,6 @@ function ReasoningPickStrip(props: {
 }
 
 export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
-  const { roots } = useChatProcess();
   const [highlightedModel, setHighlightedModel] = useState<string | undefined>(
     undefined,
   );
@@ -119,13 +119,7 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
     <AsyncListForm<readonly CliPickerModel[], string>
       title="/model"
       loadingLabel="Loading models…"
-      load={() =>
-        Effect.flatMap(
-          chatModelOptions(roots.config, props.currentModel),
-          (models) =>
-            cliPickerModels(models, props.getModelSwitchDisabledReason),
-        )
-      }
+      load={props.load}
       list={(models) => {
         const activeModelRef = models.find(({ row }) =>
           matchesModelChoice(row, props.currentModel),

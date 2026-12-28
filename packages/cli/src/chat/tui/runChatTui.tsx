@@ -372,24 +372,6 @@ export async function runChat(
     }),
   );
 
-  const getModelSwitchDisabledReason = (
-    candidateModel: string,
-  ): Effect.Effect<string | undefined, Error> => {
-    if (
-      sessionMetaSignal.get().externalAgent ||
-      session.canStartRootRun() ||
-      !session.canSelectModel()
-    ) {
-      return Effect.undefined;
-    }
-    // The session in this process decides it as the switch would; the
-    // service checks the switch against the run when it is asked.
-    const runId = rootRunId.get();
-    if (runId === undefined || link !== undefined) return Effect.undefined;
-    return Effect.flatMap(services.session, (local) =>
-      local.modelSwitchRejection(runId, candidateModel),
-    );
-  };
   // Chat-session controller: owns run start/resume/stop orchestration.
   // The Ink layer never directly mutates session run-state fields, every
   // state change flows through one of the controller's narrow commands.
@@ -472,7 +454,6 @@ export async function runChat(
     resumeRun: chatController.resume,
     resumeTask: chatController.resumeTask,
     activateSkill: chatController.activateSkill,
-    getModelSwitchDisabledReason,
   };
   chat.fork(
     followModelConnection(

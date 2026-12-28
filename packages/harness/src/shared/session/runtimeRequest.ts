@@ -100,6 +100,13 @@ export const RuntimeCommandSchema = Schema.Union([
     ...runScoped,
     model: Schema.NonEmptyString,
   }),
+  /** Which of `models` the run would refuse to switch to, asked before a
+   *  person picks one. Changes nothing, and is answered `modelCheck`. */
+  Schema.Struct({
+    kind: Schema.Literal('run.modelCheck'),
+    ...runScoped,
+    models: Schema.Array(Schema.NonEmptyString),
+  }),
   /** A message to the run. Each send queues one message: a caller that
    *  sends again sends a second one. */
   Schema.Struct({
@@ -210,6 +217,12 @@ export const OutcomeSchema = Schema.Union([
     kind: Schema.Literal('preview'),
     preview: Schema.NullOr(ToolEditContentSchema),
   }),
+  /** The models a `run.modelCheck` asked about that the run would refuse,
+   *  each with the sentence a `run.model` for it would fail with now. */
+  Schema.Struct({
+    kind: Schema.Literal('modelCheck'),
+    refused: Schema.Record(Schema.String, Schema.String),
+  }),
 ]);
 /** What the runtime answers a request with. */
 export type Outcome = typeof OutcomeSchema.Type;
@@ -220,6 +233,7 @@ const OUTCOME_KIND = {
   'followUp.send': 'followUp',
   'followUp.report': 'followUp',
   'request.preview': 'preview',
+  'run.modelCheck': 'modelCheck',
 } as const satisfies Partial<Record<RuntimeCommand['kind'], Outcome['kind']>>;
 
 /** What a request of kind `K` is answered with: `done` unless it is one of

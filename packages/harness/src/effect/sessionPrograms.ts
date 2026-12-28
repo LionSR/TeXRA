@@ -232,7 +232,6 @@ export function sessionOf(
     // The command switch returns the outcome specific to each command.
     request: Context.get(session, SessionRequests)
       .request as LocalSession['request'],
-    modelSwitchRejection: Context.get(session, SessionRequests).switchRejection,
     attach: (host) => own(attachHost(host)),
   };
 }

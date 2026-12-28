@@ -108,6 +108,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             .request({ kind: 'run.model', runId, model: 'openai/gpt-6.2-sol' })
             .pipe(Effect.flip);
           expect(refusal.message).toContain('different conversation format');
+          // A picker asks first, and hears the same sentence.
+          const { refused } = yield* session.request({
+            kind: 'run.modelCheck',
+            runId,
+            models: ['openai/gpt-6.2-sol', 'anthropic/claude-opus-5-6'],
+          });
+          expect(refused).toEqual({ 'openai/gpt-6.2-sol': refusal.message });
         }),
     );
 

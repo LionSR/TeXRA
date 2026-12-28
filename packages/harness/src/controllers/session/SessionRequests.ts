@@ -194,14 +194,14 @@ const notSwitched = (reason: string) =>
  * why it cannot. A conversation the harness drives is asked as its next
  * bind will ask it, over the backend its rows bound and the settings, with
  * the keys of the process's environment. A coding agent validates its own model ids; its
- * plugin must still be there to take one. `createdAt`, when given, is the
- * run the request named.
+ * plugin must still be there to take one. `createdAt` is the run the
+ * request named.
  */
 const decideSwitch = Effect.fn('SessionRequests.decideSwitch')(
-  function* (runId: RunId, model: string, createdAt?: CommitOrdinal) {
+  function* (runId: RunId, model: string, createdAt: CommitOrdinal) {
     const facts = yield* (yield* SessionLog).facts(runId);
     const noun = yield* nounOf(runId);
-    if (createdAt !== undefined && facts?.start?.commit !== createdAt)
+    if (facts?.start?.commit !== createdAt)
       return yield* notSwitched(`The ${noun} is no longer open.`);
     const continuation = continuationOf(facts);
     const config = continuation.failed ? null : yield* readAgentConfig(facts);
@@ -456,6 +456,18 @@ const request = Effect.fn('SessionRequests.request')(function* (
     case 'run.compact':
     case 'run.model':
       return yield* control(req, run);
+    case 'run.modelCheck': {
+      const refused = yield* Effect.forEach(new Set(req.models), (model) =>
+        decideSwitch(runId, model, run.createdAt).pipe(
+          Effect.as([]),
+          Effect.catch(({ reason }) => Effect.succeed([[model, reason]])),
+        ),
+      );
+      return {
+        kind: 'modelCheck' as const,
+        refused: Object.fromEntries(refused.flat()),
+      };
+    }
     case 'run.retry':
       return yield* retry(runId);
     case 'run.rename':
@@ -490,19 +502,14 @@ const request = Effect.fn('SessionRequests.request')(function* (
   }
 });
 
-/** Bind the host's command handler after the session has its run registry,
- *  with the check a host makes before it offers a model switch. The runs
- *  themselves have no use for a host command handler. */
+/** Bind the host's command handler after the session has its run registry.
+ *  The runs themselves have no use for a host command handler. */
 export class SessionRequests extends Context.Service<
   SessionRequests,
   {
     readonly request: (
       command: RuntimeCommand,
     ) => Effect.Effect<Outcome, RequestError>;
-    readonly switchRejection: (
-      runId: RunId,
-      model: string,
-    ) => Effect.Effect<string | undefined>;
   }
 >()('@texra-ai/worldline/session/SessionRequests') {
   static readonly make = Effect.fnUntraced(function* (
@@ -529,13 +536,6 @@ export class SessionRequests extends Context.Service<
     );
     return {
       request: (command) => Effect.provideContext(request(command), services),
-      // The sentence a `run.model` request would fail with.
-      switchRejection: (runId, model) =>
-        decideSwitch(runId, model).pipe(
-          Effect.as(undefined),
-          Effect.catch(({ reason }) => Effect.succeed(reason)),
-          Effect.provideContext(services),
-        ),
     };
   });
 }
