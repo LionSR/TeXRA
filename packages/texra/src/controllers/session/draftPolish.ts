@@ -13,13 +13,17 @@ const CDATA_PATTERN = /<!\[CDATA\[([\s\S]*?)\]\]>/g;
 
 /**
  * The content of the last `<tagName>` element in `inputContent`, with every
- * CDATA wrapper removed, nested ones included.
+ * CDATA wrapper removed, nested ones included; undefined with no element.
  */
-function extractTextFromTag(inputContent: string, tagName: string): string {
+function extractTextFromTag(
+  inputContent: string,
+  tagName: string,
+): string | undefined {
   const regex = new RegExp(`<${tagName}>(.*?)</${tagName}>`, 'gs');
-  let current = [...inputContent.matchAll(regex)].at(-1)?.[1] ?? '';
+  let current = [...inputContent.matchAll(regex)].at(-1)?.[1];
+  if (current === undefined) return undefined;
   while (true) {
-    const cleaned = current.replaceAll(CDATA_PATTERN, '$1');
+    const cleaned: string = current.replaceAll(CDATA_PATTERN, '$1');
     if (cleaned === current) return cleaned;
     current = cleaned;
   }
@@ -60,16 +64,17 @@ export const polishTextWithAI = Effect.fn('polishTextWithAI')(
       // A draft polish serves no run and no agent category.
       { agentName: 'polish', runId: null },
     );
-    if (responseText.trim() === '') {
-      return yield* new Rejected({ reason: 'Model returned no text.' });
-    }
     const corrected = extractTextFromTag(responseText, 'corrected_text');
-    if (!corrected) {
+    // An empty answer would erase the draft it is meant to correct.
+    const polished = (corrected ?? responseText).trim();
+    if (polished === '')
+      return yield* new Rejected({ reason: 'Model returned no text.' });
+    if (corrected === undefined) {
       yield* Effect.logWarning(
         'Model did not wrap response in <corrected_text> tags; using raw response',
       );
     }
-    return (corrected || responseText).trim();
+    return polished;
   },
   draftFailure('Error polishing text'),
   withLogChannel(CHANNEL),

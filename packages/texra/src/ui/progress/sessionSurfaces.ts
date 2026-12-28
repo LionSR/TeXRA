@@ -763,9 +763,7 @@ export function createSessionSurfaces(
           kind: 'followUp.send',
           runId,
           target: { historyId, createdAt: run.createdAt },
-          text:
-            (text === '' ? '(image)' : text) +
-            pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
+          text: text + pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
           ...(media.length > 0 && { media }),
         },
         draft,
