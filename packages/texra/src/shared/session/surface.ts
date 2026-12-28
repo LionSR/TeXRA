@@ -167,6 +167,8 @@ type DraftImage =
  *  persists only its `text`. */
 export interface FollowUpDraft {
   readonly text: string;
+  /** An image comes with its reference in `text` and goes when that is
+   *  deleted, so a draft with an image has text. */
   readonly images: readonly DraftImage[];
   /** A fork can arrive ahead of its listing, even if another run has
    *  since been selected. Only a view at this commit can prune its draft. */
@@ -598,8 +600,9 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
  * one rule the composer's Send button and the host's Run Task shortcut both
  * read. A run must take a follow-up at all (`acceptsFollowUp`, which also
  * decides whether its composer shows), and every pasted image must already
- * be stored by the host. The draft must not be empty, except to approve a
- * `program`, which decides itself what it needs.
+ * be stored by the host. The draft must have text, which an attached image
+ * always brings, except to approve a `program`, which decides itself what it
+ * needs.
  */
 export function canSend(
   run: RunView | null,
@@ -609,7 +612,7 @@ export function canSend(
   if (run && !acceptsFollowUp(run)) return false;
   if (draft.images.some((image) => 'path' in image && image.path === null))
     return false;
-  return program || draft.text.trim() !== '' || draft.images.length > 0;
+  return program || draft.text.trim() !== '';
 }
 
 /** `draft` with `added` after its own text. The added images take numbers
