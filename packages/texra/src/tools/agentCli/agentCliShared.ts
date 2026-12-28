@@ -209,6 +209,16 @@ export function buildAgentWorkspaceOptions(
 }
 
 /**
+ * The instruction field every agent CLI tool takes: the task for a new
+ * session, or the follow-up for a resume, named by the field (`session_id`
+ * or `thread_id`) that carries the thread.
+ */
+export const agentPromptField = (agentLabel: string, idField: string) =>
+  Schema.String.annotate({
+    description: `Instruction for the ${agentLabel} agent. For a new session, describe the task. For a resume (${idField} set), describe the follow-up.`,
+  });
+
+/**
  * The input field a call continues a thread with. The model may send it
  * empty or null, and either names no thread: it decodes to a thread id or
  * to nothing, so the claim, the launch and the call's card read one value.

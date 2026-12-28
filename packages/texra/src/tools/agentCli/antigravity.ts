@@ -32,6 +32,7 @@ import {
 } from 'effect';
 import {
   EFFORT_SCALE,
+  percentUsedFromFraction,
   type PlanUsageWindow,
   type ReasoningEffort,
 } from '@texra-ai/llm';
@@ -62,6 +63,7 @@ import { AntigravitySessions } from './agentCliSessionStores';
 import {
   agentCliTool,
   type AgentCliTurnRecord,
+  agentPromptField,
   buildAgentWorkspaceOptions,
   threadIdInput,
   type AgentCliAccess,
@@ -75,10 +77,7 @@ import type { AgentMcp } from './agentMcp';
 // ============================================================================
 
 const AntigravityInputSchema = Schema.Struct({
-  prompt: Schema.String.annotate({
-    description:
-      'Instruction for the Antigravity agent. For a new session, describe the task. For a resume (session_id set), describe the follow-up.',
-  }),
+  prompt: agentPromptField('Antigravity', 'session_id'),
   model: optionalInput(
     Schema.String,
     "One of the Antigravity CLI's own model ids, which carry the thinking level (e.g. 'gemini-4-neon-high'). An id the signed-in plan does not serve is refused with the ids it does. Defaults to the model the CLI is set to.",
@@ -733,10 +732,7 @@ const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
           {
             name: bucket.window,
             model: group.name,
-            percentUsed:
-              Math.round(
-                Math.min(1, Math.max(0, 1 - bucket.remaining_fraction)) * 1000,
-              ) / 10,
+            percentUsed: percentUsedFromFraction(1 - bucket.remaining_fraction),
             // A window with no reset scheduled states the zero time.
             ...(reset > 0 && { resetAt: reset }),
             ...(minutes !== undefined && { windowMinutes: minutes }),
