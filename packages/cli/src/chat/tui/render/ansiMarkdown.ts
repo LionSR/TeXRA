@@ -293,10 +293,12 @@ function codeElementsAsSpans(
   content: string,
   decode: (entity: string) => string,
 ): string {
-  const runs = Array.from(content.matchAll(/\x60+/gu), (m) => ({
-    start: m.index,
-    end: m.index + m[0].length,
-  }));
+  const spansOf = (pattern: RegExp) =>
+    Array.from(content.matchAll(pattern), (m) => ({
+      start: m.index,
+      end: m.index + m[0].length,
+    }));
+  const runs = spansOf(/\x60+/gu);
   // The next run of the same length closes a backtick code span.
   type Run = (typeof runs)[number];
   const partner = new Map<Run, Run>();
@@ -307,10 +309,7 @@ function codeElementsAsSpans(
     if (next) partner.set(opener, next);
     nextOfLength.set(length, opener);
   }
-  const closers = Array.from(content.matchAll(CODE_CLOSE_RE), (m) => ({
-    start: m.index,
-    end: m.index + m[0].length,
-  }));
+  const closers = spansOf(CODE_CLOSE_RE);
   const pieces: string[] = [];
   let copied = 0;
   let run = 0;

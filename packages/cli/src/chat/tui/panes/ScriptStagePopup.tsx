@@ -65,6 +65,10 @@ const GLYPH_MARKER: Partial<Record<IconName, string>> = {
   'clock-rotate-left': REUSED,
 };
 
+/** The run Enter opens for a call: the one asking under it, else its own. */
+const runToOpen = (call: ScriptCallView | null | undefined) =>
+  call?.askingRunId ?? call?.child?.id;
+
 function CallRow({
   call,
 }: {
@@ -165,7 +169,7 @@ export function ScriptStagePopup({
       : stage?.calls.find((candidate) => candidate.id === view.selectedId);
   const call = remembered ?? stage?.calls[0];
   const stoppable = call?.stoppable === true;
-  const target = call?.askingRunId ?? call?.child?.id;
+  const target = runToOpen(call);
 
   // Enter focuses the run: the one asking, else an agent's own stream,
   // where the input talks to it.
@@ -246,7 +250,7 @@ export function ScriptStagePopup({
             onCancel={onClose}
             onHighlightChange={(next) => onViewChange({ selectedId: next?.id })}
             onSelect={(next) => {
-              const open = next?.askingRunId ?? next?.child?.id;
+              const open = runToOpen(next);
               if (open !== undefined) onFocusRun(open);
             }}
             renderItem={({ value, label }) =>
