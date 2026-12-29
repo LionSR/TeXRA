@@ -20,6 +20,17 @@ export interface OverleafRemote {
   isOverleaf: boolean;
 }
 
+/** Overleaf's git host. */
+const OVERLEAF_GIT_HOST = 'git.overleaf.com';
+
+/** Overleaf's own remote for a project, whichever way its id was given. */
+const overleafRemote = (id: string): OverleafRemote => ({
+  protocol: 'https',
+  host: OVERLEAF_GIT_HOST,
+  path: `/${id}`,
+  isOverleaf: true,
+});
+
 /** The hosts whose traffic stays on this machine. */
 const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -44,14 +55,7 @@ export function parseLatexGitUrl(
   const trimmed = input.trim();
 
   // Bare project ID -> Overleaf
-  if (PROJECT_ID_PATTERN.test(trimmed)) {
-    return {
-      protocol: 'https',
-      host: 'git.overleaf.com',
-      path: `/${trimmed}`,
-      isOverleaf: true,
-    };
-  }
+  if (PROJECT_ID_PATTERN.test(trimmed)) return overleafRemote(trimmed);
 
   // `URL` separates the host from any `user:password@` before it, so a
   // credential typed into the URL never reaches the recorded remote.
@@ -68,15 +72,10 @@ export function parseLatexGitUrl(
   // Overleaf's, cloned from `/<id>`.
   const host = url.host.replace(/^www\./, '');
   if (
-    host === 'git.overleaf.com' ||
+    host === OVERLEAF_GIT_HOST ||
     (host === 'overleaf.com' && kind === 'project')
   )
-    return {
-      protocol: 'https',
-      host: 'git.overleaf.com',
-      path: `/${id}`,
-      isOverleaf: true,
-    };
+    return overleafRemote(id);
 
   const local = LOCAL_HOSTS.includes(url.hostname);
   if (url.protocol === 'http:' && !local) return 'unencryptedProject';
