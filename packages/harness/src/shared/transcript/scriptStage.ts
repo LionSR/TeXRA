@@ -173,7 +173,7 @@ const modelOf = (input: Record<string, unknown>): string | undefined => {
   return model === undefined ? undefined : modelSelectionLabel(model);
 };
 const namesOf = (value: unknown): string[] =>
-  (asStringArray(value) ?? []).map(getBasename);
+  asStringArray(value).map(getBasename);
 
 // The call's own result decides it once it has one (`scriptCallOutcome`,
 // what its run's summary reads too). Before that, the transcript adds what

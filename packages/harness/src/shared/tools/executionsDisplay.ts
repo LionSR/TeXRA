@@ -92,7 +92,7 @@ export function executionsSubagentSummary(
     ? pathTarget
       ? [pathTarget]
       : []
-    : (asStringArray(input.ids) ?? [])
+    : asStringArray(input.ids)
         .filter((id) => id.length > 0)
         .map((id) => ({ id, resourceSuffix: '' }));
   if (targets.length === 0) return undefined;
