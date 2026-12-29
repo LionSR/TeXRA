@@ -39,8 +39,9 @@ import {
   launchesBot,
   appendDraft,
   canSend,
+  draftEdit,
+  draftFor,
   EMPTY_DRAFT,
-  launchDraft,
   runDraft,
   type FollowUpDraft,
   type Surface,
@@ -344,9 +345,7 @@ export class SessionComposer extends TexraSignalElement {
   private pasteCount = 0;
 
   private get draft(): FollowUpDraft {
-    return this.run
-      ? runDraft(this.surface, this.run.id)
-      : launchDraft(this.surface);
+    return draftFor(this.surface, this.run?.id ?? null);
   }
 
   /** What this composer writes to, as the busy sets and the recorder name
@@ -382,11 +381,7 @@ export class SessionComposer extends TexraSignalElement {
       }
     }
     this.dispatchEvent(
-      SessionUiEvents.surface(
-        run
-          ? { kind: 'draft', runId: run.id, patch: { text, images } }
-          : { kind: 'launch', patch: { instruction: text }, images },
-      ),
+      SessionUiEvents.surface(draftEdit(run?.id ?? null, text, images)),
     );
   }
 
