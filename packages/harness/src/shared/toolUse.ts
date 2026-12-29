@@ -127,10 +127,10 @@ export const asString = (value: unknown): string | undefined =>
 export const asNonEmptyString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 
-/** A string-array field, keeping only its string entries, or undefined when
- *  absent or not an array. */
-export const asStringArray = (value: unknown): readonly string[] | undefined =>
-  Array.isArray(value) ? value.filter(Predicate.isString) : undefined;
+/** A string-array field, keeping only its string entries; empty when absent
+ *  or not an array. */
+export const asStringArray = (value: unknown): readonly string[] =>
+  Array.isArray(value) ? value.filter(Predicate.isString) : [];
 
 /** The `executions` action a call that names none performs. */
 export const EXECUTIONS_DEFAULT_ACTION = 'view';

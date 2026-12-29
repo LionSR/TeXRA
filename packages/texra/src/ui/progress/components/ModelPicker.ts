@@ -275,8 +275,7 @@ export class ModelPicker extends TexraElement {
       changed.has('agent') &&
       this.agent &&
       changed.get('agent')?.offerId !== this.agent.offerId &&
-      !this.agent.models &&
-      !this.agent.error
+      this.agent.models.status === 'unread'
     )
       this.requestAgentModels(this.agent.offerId);
     this.renderRoot
@@ -346,11 +345,21 @@ export class ModelPicker extends TexraElement {
     </div>`;
   }
 
+  /** Why a coding agent's models are not listed; undefined when they are. */
+  private unlistedReason(): string | undefined {
+    const models = this.agent?.models;
+    if (models?.status === 'unread') return 'Loading models…';
+    return models?.status === 'failed' ? models.reason : undefined;
+  }
+
   override render(): TemplateResult {
+    const { agent } = this;
+    const listed = agent?.models.status === 'read' ? agent.models.options : [];
     const { current, choices } = modelChoices(
       this.selected,
-      this.agent ? (this.agent.models ?? []) : this.options,
+      agent ? listed : this.options,
     );
+    const unlisted = this.unlistedReason();
     const shown = this.filtered(choices);
     const sent = effectiveReasoningPick(this.selected, current.row?.efforts);
     const chip = modelChipFacts(this.selected, current.row);
@@ -369,7 +378,8 @@ export class ModelPicker extends TexraElement {
         distance="6"
         without-arrow
         @wa-show=${() => {
-          if (this.agent?.error) this.requestAgentModels(this.agent.offerId);
+          if (agent?.models.status === 'failed')
+            this.requestAgentModels(agent.offerId);
           // The arrow keys start from the model in effect.
           this.active = Math.max(0, choices.indexOf(current));
         }}
@@ -422,8 +432,8 @@ export class ModelPicker extends TexraElement {
             aria-label="Models"
           >
             ${
-              this.agent && !this.agent.models
-                ? renderEmptyMessage(this.agent.error ?? 'Loading models…')
+              unlisted !== undefined
+                ? renderEmptyMessage(unlisted)
                 : shown.length === 0
                   ? renderEmptyMessage('No model matches.')
                   : repeat(

@@ -72,16 +72,9 @@ function childRowMetadataText(
   return joinFacts([elapsed, toolCalls, tokens]) || undefined;
 }
 
-interface SegmentStyle {
-  readonly bold?: boolean;
-  readonly color?: string;
-}
-
 function ApprovalSegments({
   pending,
-  bold,
-  color,
-}: SegmentStyle & {
+}: {
   readonly pending: readonly PendingRequest[];
 }): React.JSX.Element | null {
   const first = pending[0];
@@ -89,15 +82,10 @@ function ApprovalSegments({
   return (
     <>
       <Box flexShrink={0}>
-        <Text
-          bold={bold}
-          color={color}
-        >{`${FACT_SEPARATOR}${REQUEST_NOUN[first.payload.kind]}`}</Text>
+        <Text>{`${FACT_SEPARATOR}${REQUEST_NOUN[first.payload.kind]}`}</Text>
       </Box>
       {pending.length > 1 ? (
-        <RowSegment bold={bold} color={color} flexShrink={3}>
-          {` +${pending.length - 1}`}
-        </RowSegment>
+        <RowSegment flexShrink={3}>{` +${pending.length - 1}`}</RowSegment>
       ) : null}
     </>
   );
