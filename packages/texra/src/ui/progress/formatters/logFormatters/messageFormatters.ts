@@ -36,7 +36,11 @@ import {
   wrapInPre,
 } from '../htmlBuilders';
 import { renderMarkdownHtml } from '../markdownRenderer';
-import type { LogLevel, RunView } from '@texra-ai/worldline/schemas';
+import {
+  isPlainAgentIdentity,
+  type LogLevel,
+  type RunView,
+} from '@texra-ai/worldline/schemas';
 import type {
   ErrorRow,
   LogRow,
@@ -110,11 +114,7 @@ export function formatMessageBetween(
   const text = sent.trim();
   const byAgent = from.identity.kind === 'agent';
   const name = (run: RunView) =>
-    bot &&
-    byAgent &&
-    run.launch === null &&
-    run.identity.kind === 'agent' &&
-    !run.identity.tool
+    bot && byAgent && run.launch === null && isPlainAgentIdentity(run.identity)
       ? bot
       : run.label;
   // Names are distinct in one conversation; two tasks can share theirs.
