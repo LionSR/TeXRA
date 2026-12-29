@@ -26,8 +26,8 @@ import {
   heldRuns,
   isChildRun,
   isHeld,
-  isInterrupted,
   isLive,
+  needsUser,
   outcomeOf,
   toErrorMessage,
   runViewOf,
@@ -43,6 +43,7 @@ import {
   type SessionListing,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
+import { requestsForRun } from '@texra-ai/worldline/transcript';
 import type { Session } from '@texra-ai/worldline';
 import {
   logFailure,
@@ -543,10 +544,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
             return (
               !latest ||
               latest.createdAt !== run.createdAt ||
-              isInterrupted(latest) ||
               atRest(latest) ||
-              latest.approval === 'own' ||
-              latest.rollup.waiting > 0
+              needsUser(latest)
             );
           }),
           Stream.runHead,
@@ -555,9 +554,10 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       );
     const latest = yield* current;
     if (!latest) return yield* changed();
-    const pendingRequests = session.view
-      .current()
-      .listing.requests.filter((r) => r.runId === latest.id).length;
+    const pendingRequests = requestsForRun(
+      session.view.current().listing.requests,
+      latest.id,
+    ).length;
     return { project, ...summary(latest), pendingRequests, timedOut };
   }
   if (action.action !== 'start' && action.action !== 'send')
