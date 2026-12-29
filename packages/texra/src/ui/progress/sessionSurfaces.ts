@@ -24,6 +24,8 @@ import {
   applySurfaceAction,
   canSend,
   clearLaunched,
+  draftEdit,
+  draftFor,
   EMPTY_DRAFT,
   launchDraft,
   launchWithImages,
@@ -433,19 +435,11 @@ export function createSessionSurfaces(
   // a run's, or the launch form's when null), even if selection changes
   // before its response.
   function draftText(entry: Held, origin: RunId | null): string {
-    const surface = entry.surface$.get();
-    return origin === null
-      ? surface.launch.instruction
-      : runDraft(surface, origin).text;
+    return draftFor(entry.surface$.get(), origin).text;
   }
 
   function setDraftText(entry: Held, origin: RunId | null, text: string): void {
-    act(
-      entry,
-      origin === null
-        ? { kind: 'launch', patch: { instruction: text } }
-        : { kind: 'draft', runId: origin, patch: { text } },
-    );
+    act(entry, draftEdit(origin, text));
   }
 
   /** The error a rejected request shows; null for success and for a

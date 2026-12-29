@@ -276,6 +276,34 @@ export function runDraft(surface: Surface, runId: RunId): FollowUpDraft {
   return surface.drafts.get(runId) ?? EMPTY_DRAFT;
 }
 
+/** The draft `origin` names: the launcher's when null, a run's otherwise. */
+export function draftFor(
+  surface: Surface,
+  origin: RunId | null,
+): FollowUpDraft {
+  return origin === null ? launchDraft(surface) : runDraft(surface, origin);
+}
+
+/** The action that writes `text`, and any pasted `images`, to the draft
+ *  `origin` names: the launcher's when null, a run's otherwise. */
+export function draftEdit(
+  origin: RunId | null,
+  text: string,
+  images?: readonly DraftImage[],
+): SurfaceAction {
+  return origin === null
+    ? {
+        kind: 'launch',
+        patch: { instruction: text },
+        ...(images && { images }),
+      }
+    : {
+        kind: 'draft',
+        runId: origin,
+        patch: { text, ...(images && { images }) },
+      };
+}
+
 /** Use the user's choice. With no choice yet, open the tree when the run
  *  or a descendant needs attention. */
 export function runExpanded(
