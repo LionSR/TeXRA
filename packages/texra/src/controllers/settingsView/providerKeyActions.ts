@@ -15,7 +15,7 @@ import {
   providerDisplayName,
 } from '@texra-ai/llm';
 import { Secrets, type ConfigProvider } from '@texra-ai/worldline/plugins';
-import type { Dialogs, HostFailed } from '@texra/hosts/uiHosts';
+import type { Dialogs, HostFailed, Notices } from '@texra/hosts/uiHosts';
 import { getProviderKeyUrl } from '@texra/model/providerPresentation';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
@@ -78,13 +78,13 @@ export const setProviderKey = (dialogs: Dialogs, provider: string): KeyAction =>
  *  place for a coding plan's switch, for a host that is not already showing
  *  it. */
 export const commitProviderKey = (
-  dialogs: Dialogs,
+  notices: Notices,
   provider: string,
   apiKey: string,
   where?: string,
 ): KeyAction =>
   named(provider, 'set', (displayName) =>
-    storeProviderKey(dialogs, displayName, provider, apiKey, where),
+    storeProviderKey(notices, displayName, provider, apiKey, where),
   );
 
 /** Remove `provider`'s key once the user confirms. */
@@ -150,7 +150,7 @@ function codingPlanKeyTip(
  *  and say what the key changes for a coding plan. */
 const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
   function* (
-    dialogs: Dialogs,
+    notices: Notices,
     displayName: string,
     provider: string,
     apiKey: string,
@@ -165,9 +165,9 @@ const storeProviderKey = Effect.fn('providerKeyActions.storeProviderKey')(
         message: `This looks like a placeholder rather than a ${subject}. Enter the key issued by the provider.`,
       });
     yield* (yield* Secrets).set(yield* secretNameFor(provider), normalized);
-    yield* dialogs.notify('info', `${displayName} API key has been set`);
+    yield* notices.notify('info', `${displayName} API key has been set`);
     const tip = codingPlanKeyTip(provider, where);
-    if (tip !== undefined) yield* dialogs.notify('info', tip);
+    if (tip !== undefined) yield* notices.notify('info', tip);
   },
 );
 

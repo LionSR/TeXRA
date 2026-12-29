@@ -18,8 +18,6 @@ describe('provider key actions', () => {
         commitProviderKey(
           {
             notify: () => Effect.void,
-            confirm: () => Effect.succeed(true),
-            input: () => Effect.undefined,
           },
           'openai',
           'sk-xxxxxx',

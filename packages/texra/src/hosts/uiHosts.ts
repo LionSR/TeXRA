@@ -92,6 +92,11 @@ export interface InputField {
   readonly secret?: boolean;
 }
 
+/** The host's notices, all that an action which asks nothing needs. */
+export interface Notices {
+  notify(level: NoticeLevel, message: string): Effect.Effect<void>;
+}
+
 /**
  * The host's dialogs, in the app's words: a notice nobody answers, a modal
  * confirmation, and a text input.
@@ -106,8 +111,7 @@ export interface InputField {
  * a cancellation channel (VS Code's input box) and detaches from it where it
  * has none (native message boxes).
  */
-export interface Dialogs {
-  notify(level: NoticeLevel, message: string): Effect.Effect<void>;
+export interface Dialogs extends Notices {
   /** `false` on cancel. */
   confirm(question: ConfirmQuestion): Effect.Effect<boolean, HostFailed>;
   /** `undefined` on cancel. */

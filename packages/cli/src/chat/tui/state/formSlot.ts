@@ -1,7 +1,7 @@
 // The chat TUI's one foreground form slot, and its only writer.
 //
 // Two surfaces put a form on screen: a slash command's own form
-// (`openRegisteredCliSlashForm`) and a host dialog opened through
+// (`openRegisteredCliSlashForm`) and the Bot review of
 // `tuiUiHost`. A second form written straight into the slot would unmount
 // the first, losing what the user typed and leaving its fiber unanswered, so
 // both go through the owner below, which keeps the forms that did not get the
