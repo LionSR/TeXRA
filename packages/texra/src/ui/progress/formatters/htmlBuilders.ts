@@ -104,19 +104,15 @@ function isDiffContent(text: string): boolean {
 
 /** Wrap text in a pre element with optional class and diff highlighting. */
 export function wrapInPre(text: string, className = ''): TemplateResult {
-  if (!isDiffContent(text)) {
-    return html`<pre class=${ifDefined(className || undefined)}>${text}</pre>`;
-  }
-
-  // Apply diff highlighting
-  const lines = text.split('\n');
-  const content = lines.map((line, i) => {
-    const diffClass = getDiffLineClass(line);
-    const suffix = i < lines.length - 1 ? '\n' : '';
-    return diffClass
-      ? html`<span class=${diffClass}>${line}</span>${suffix}`
-      : html`${line}${suffix}`;
-  });
+  const content = !isDiffContent(text)
+    ? text
+    : text.split('\n').map((line, i, lines) => {
+        const diffClass = getDiffLineClass(line);
+        const suffix = i < lines.length - 1 ? '\n' : '';
+        return diffClass
+          ? html`<span class=${diffClass}>${line}</span>${suffix}`
+          : html`${line}${suffix}`;
+      });
   // prettier-ignore
   return html`<pre class=${ifDefined(className || undefined)}>${content}</pre>`;
 }
