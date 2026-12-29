@@ -1,6 +1,5 @@
-// One-line text entry for `/` forms: credentials (masked), `/config` string
-// and number settings, and the TUI prompt host's `input`. A masked value lives
-// in local state and is never rendered (TextInput `masked`) or logged.
+// One-line text entry for `/` forms: credentials (masked), and `/config`
+// string and number settings. A masked value lives in local state and is never rendered (TextInput `masked`) or logged.
 
 import { Box, Text } from 'ink';
 import { useState, type ReactNode } from 'react';
