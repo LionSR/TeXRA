@@ -73,7 +73,7 @@ export const CLONE_COPY = Object.freeze({
     }`,
   /** `WorkspaceUnreadable`, with the operating system's message. */
   unreadable: (message: string): string =>
-    `Cannot read the destination folder: ${message}`,
+    `Could not read the destination folder: ${message}`,
   /** `WorkspaceNotEmpty`, before the host's next step. */
   notEmpty: (destination: string): string =>
     `The destination folder ${destination} is not empty.`,

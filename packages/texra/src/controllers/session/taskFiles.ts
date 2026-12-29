@@ -43,7 +43,7 @@ class GlobFailed extends Schema.TaggedError<GlobFailed>()('GlobFailed', {
   cause: Schema.Defect(),
 }) {
   override get message(): string {
-    return `Failed to list ${this.pattern}: ${String(this.cause)}`;
+    return `Could not list ${this.pattern}: ${String(this.cause)}`;
   }
 }
 

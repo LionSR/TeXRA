@@ -74,7 +74,7 @@ export function createDesktopPreviewHost(
           failure(
             meansAbsent(error)
               ? `File not found: ${filePath}`
-              : `Cannot access file ${filePath}: ${toErrorMessage(error)}`,
+              : `Could not access file ${filePath}: ${toErrorMessage(error)}`,
           ),
         ),
       );
