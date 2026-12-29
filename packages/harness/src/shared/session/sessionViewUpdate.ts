@@ -71,6 +71,7 @@ import {
   emptySessionView,
   hasOpenWork,
   isHeld,
+  isInterrupted,
   isLive,
   runViewOf,
   waitsOnUser,
@@ -847,8 +848,9 @@ function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
   return { kind: 'running', since: asking ? null : work.turnStartedAt };
 }
 
+/** Whether no turn is open: it ended, or was cut. */
 const turnIsOver = (run: RunView): boolean =>
-  run.standing.kind !== 'created' && run.standing.kind !== 'running';
+  atTurnEnd(run) || isInterrupted(run);
 
 /** Apply the holder and turn boundary in input order: a subsequent
  *  transcript row must already know whether the run is interrupted. */
