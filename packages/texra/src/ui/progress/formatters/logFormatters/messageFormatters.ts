@@ -49,7 +49,7 @@ import type {
 function buildLevelIcon(level: LogLevel): TemplateResult {
   const look = LOG_LEVEL_LOOK[level];
   return waIcon(statusGlyph(look), {
-    className: `log-level-icon log-level-icon--${level} tone-${look.tone}`,
+    className: `log-level-icon tone-${look.tone}`,
     label: look.tone === 'neutral' ? undefined : look.label,
   });
 }

@@ -115,10 +115,6 @@ export const logEntryStyles = css`
     vertical-align: -0.1em;
   }
 
-  .log-level-icon--info {
-    color: var(--wa-color-icon-info);
-  }
-
   .message-warn {
     color: var(--color-warning);
   }

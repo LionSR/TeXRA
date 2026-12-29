@@ -290,9 +290,6 @@
   /* Tabs. */
   --wa-color-tabs-border: var(--desktop-color-border);
 
-  /* Misc indicators. */
-  --wa-color-icon-info: var(--desktop-color-info);
-
   /* Terminal — full palette, no WA equivalent. Foreground and cursor read
      the canvas pair rather than the Field/FieldText input pair: high-contrast
      themes map the two pairs to independently configurable system colors, so

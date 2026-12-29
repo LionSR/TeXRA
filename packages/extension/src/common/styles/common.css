@@ -220,9 +220,6 @@
   /* Tabs. */
   --wa-color-tabs-border: var(--vscode-editorGroupHeader-tabsBorder);
 
-  /* Misc indicators. */
-  --wa-color-icon-info: var(--vscode-notificationsInfoIcon-foreground);
-
   /* Terminal — full palette, no WA equivalent. VS Code registers
      terminal.background without a default, so themes that don't set it
      inject no --vscode-terminal-background into the webview; the integrated
