@@ -58,6 +58,10 @@ export function wrapDiffDisplayLines(
   });
 }
 
+/** The first added or removed row, or -1 when nothing changed. */
+const firstChangedRow = (lines: readonly DiffDisplayLine[]): number =>
+  lines.findIndex((line) => line.kind === 'added' || line.kind === 'removed');
+
 /**
  * Start a scrollable approval diff near its first changed visual row. Long
  * wrapped context lines can otherwise consume the whole initial viewport.
@@ -71,9 +75,7 @@ export function initialDiffScrollOffset(
     return representativeDiffLineIndex(lines);
   }
 
-  const changedIndex = lines.findIndex(
-    (line) => line.kind === 'added' || line.kind === 'removed',
-  );
+  const changedIndex = firstChangedRow(lines);
   if (changedIndex < 0) return 0;
 
   const initiallyVisibleContentRows = Math.max(1, maxDisplayLines - 1);
@@ -134,10 +136,7 @@ export function initialDiffScrollOffset(
 function representativeDiffLineIndex(
   lines: readonly DiffDisplayLine[],
 ): number {
-  const changedIndex = lines.findIndex(
-    (line) => line.kind === 'added' || line.kind === 'removed',
-  );
-  return Math.max(0, changedIndex);
+  return Math.max(0, firstChangedRow(lines));
 }
 
 interface DiffViewProps {
