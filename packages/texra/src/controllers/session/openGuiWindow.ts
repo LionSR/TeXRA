@@ -200,15 +200,10 @@ export interface GuiWindowHost {
   readonly onboarding: {
     signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
   };
-  /** The host's code editor, where it has one. Its files are absolute
-   *  paths; the body below turns them into the launcher's
+  /** Every file the host's code editor has open, where it has one, as
+   *  absolute paths; the body below turns them into the launcher's
    *  project-relative ones. */
-  readonly editor?: {
-    /** The file the editor shows; null when none is open. */
-    readonly currentFile: HostVerb<string | null>;
-    /** Every file the editor has open. */
-    readonly openedFiles: HostVerb<readonly string[]>;
-  };
+  readonly openedFiles?: HostVerb<readonly string[]>;
   /** Move the window's run view between its places, where the host has
    *  two: its editor tab (`popOut`) and its sidebar (`popBack`). */
   readonly placement?: {
@@ -622,26 +617,11 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           }
           return done;
         }
-        case 'useCurrentFile': {
-          const currentPath = yield* (yield* bound(
-            host.editor,
-            "The editor's current file",
-          )).currentFile;
-          if (!currentPath)
-            return yield* new Rejected({
-              reason:
-                'No file is currently open or the file is outside this project.',
-            });
-          // Project-relative inside the project, absolute outside it or
-          // with no folder open.
-          const current = workspaceRelativePath(roots.workspace, currentPath);
-          return { kind: 'files', paths: [current] };
-        }
         case 'addOpenedFiles': {
-          const opened = yield* (yield* bound(
-            host.editor,
+          const opened = yield* yield* bound(
+            host.openedFiles,
             "The editor's open files",
-          )).openedFiles;
+          );
           // A file open in two tabs is listed once.
           const paths = new Set(
             opened.map((file) => workspaceRelativePath(roots.workspace, file)),

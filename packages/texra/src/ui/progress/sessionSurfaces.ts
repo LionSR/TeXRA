@@ -150,7 +150,7 @@ export interface SessionSurfaces {
 /** Where a picked path list lands on the launch surface. */
 function withPickedPaths(
   launch: Surface['launch'],
-  fileType: Extract<HostCommand, { kind: 'useCurrentFile' }>['fileType'],
+  fileType: Extract<HostCommand, { kind: 'pickFiles' }>['fileType'],
   paths: readonly string[],
 ): Partial<Surface['launch']> {
   const field = LAUNCH_FILE_LISTS[fileType];
@@ -506,7 +506,6 @@ export function createSessionSurfaces(
     const { launch } = entry.surface$.get();
     switch (request.kind) {
       case 'pickFiles':
-      case 'useCurrentFile':
       case 'addOpenedFiles':
       case 'attachDroppedFiles': {
         if (outcome.kind !== 'files') return;

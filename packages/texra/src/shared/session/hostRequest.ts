@@ -130,11 +130,7 @@ export const HostCommandSchema = Schema.Union([
     kind: Schema.Literal('pickFiles'),
     fileType: DocumentFileTypeSchema,
   }),
-  /** The current editor file into a launcher field. */
-  Schema.Struct({
-    kind: Schema.Literal('useCurrentFile'),
-    fileType: DocumentFileTypeSchema,
-  }),
+  /** The editor's open files into a launcher field. */
   Schema.Struct({
     kind: Schema.Literal('addOpenedFiles'),
     fileType: DocumentFileTypeSchema,
