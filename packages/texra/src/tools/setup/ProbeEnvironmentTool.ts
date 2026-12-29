@@ -102,45 +102,32 @@ const probeFallback =
     );
 
 /**
- * The setup launch and its subscription report use the same model choices.
- * Only account state that the choices leave open needs a separate lookup.
+ * Whether setup can launch a model, and how the ChatGPT plan stands: its
+ * account's sign-in, and whether the plan is on as every model decision reads
+ * it. A plan can be on while its account is signed out.
  * No account identifier belongs in the report.
  */
 export const setupCredentialReport = Effect.fn('setupCredentialReport')(
   function* (config: ConfigProvider) {
-    const models = yield* Effect.result(
-      modelOptionsFor(config).pipe(Effect.flatMap(readSetupModels)),
-    );
-    const hasAnyUsableCredential = yield* Effect.fromResult(models).pipe(
+    const accounts = yield* SubscriptionAccounts;
+    const read = yield* Effect.result(modelOptionsFor(config));
+    const hasAnyUsableCredential = yield* Effect.fromResult(read).pipe(
+      Effect.flatMap(readSetupModels),
       Effect.flatMap(setupLaunchModelOf),
       Effect.map((model) => model !== null),
       Effect.catch(
         probeFallback('Setup credential check failed', 'unknown' as const),
       ),
     );
-    if (
-      Result.isSuccess(models) &&
-      models.success.some(
-        ({ option }) => option.usageRoute === 'chatgpt-subscription',
-      )
-    )
-      return {
-        hasAnyUsableCredential,
-        chatGptSubscription: { signedIn: true, enabled: true },
-      };
-
-    // A signed-in account can be switched off. Even if routing failed,
-    // the account can still tell us that the user is signed out.
-    const accounts = yield* SubscriptionAccounts;
     const chatGptSubscription = yield* accounts['chatgpt-subscription']
       .getStatus()
       .pipe(
-        Effect.map(({ active }) => {
-          const signedIn = active?.signedIn === true;
-          return signedIn && Result.isFailure(models)
-            ? ('unknown' as const)
-            : { signedIn, enabled: false };
-        }),
+        Effect.map(({ active }) => ({
+          signedIn: active?.signedIn === true,
+          enabled: Result.isSuccess(read)
+            ? read.success.plans.includes('chatgpt-subscription')
+            : ('unknown' as const),
+        })),
         Effect.catch((failure) =>
           Effect.logWarning(
             `ChatGPT subscription probe failed (${failure._tag}).`,
@@ -299,16 +286,16 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   ];
   const origins = new Set(summary.credentials.apiKeys.map((key) => key.origin));
   const { credentials } = summary;
-  const chatGptEnabled =
-    credentials.chatGptSubscription !== 'unknown' &&
-    credentials.chatGptSubscription.enabled;
+  const chatGpt = credentials.chatGptSubscription;
+  const chatGptUnknown = chatGpt === 'unknown' || chatGpt.enabled === 'unknown';
+  const chatGptEnabled = !chatGptUnknown && chatGpt.enabled;
   const creds = [
     origins.has('secret') && 'provider API key saved',
     origins.has('env') && 'provider API key in environment',
     origins.has('unknown') && 'provider API key status unavailable',
-    chatGptEnabled && 'ChatGPT subscription enabled',
-    credentials.chatGptSubscription === 'unknown' &&
-      'ChatGPT subscription status unavailable',
+    chatGptEnabled &&
+      `ChatGPT subscription enabled${chatGpt.signedIn ? '' : ' but signed out'}`,
+    chatGptUnknown && 'ChatGPT subscription status unavailable',
     credentials.hasAnyUsableCredential === 'unknown' &&
       'credential status unavailable',
     credentials.hasAnyUsableCredential === true &&
