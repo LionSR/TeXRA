@@ -12,7 +12,7 @@
  *
  * Browser-safe: the webview bundles and the trace viewer import it.
  */
-import { Effect, Queue, Schema } from 'effect';
+import { Effect, Predicate, Queue, Schema } from 'effect';
 import {
   type Rpc,
   RpcClient,
@@ -21,30 +21,25 @@ import {
   RpcServer,
 } from 'effect/rpc';
 
-/** Whether a value has `rpc`'s message shape: an object with a string
- *  `_tag`. `rpc` reads the rest itself, and answers a message it cannot
- *  read under the request's id. */
-const hasRpcTag = (value: unknown): boolean =>
-  typeof value === 'object' &&
-  value !== null &&
-  '_tag' in value &&
-  typeof value._tag === 'string';
+/** A value with `rpc`'s message shape: an object with a string `_tag`.
+ *  `rpc` reads the rest itself, and answers a message it cannot read under
+ *  the request's id. */
+const rpcMessageSchema = <Message>() =>
+  Schema.Unknown.pipe(
+    Schema.refine(
+      (value): value is Message =>
+        Predicate.hasProperty(value, '_tag') && Predicate.isString(value._tag),
+      { expected: 'an rpc message' },
+    ),
+  );
 
 /** An `rpc` message from a client, as a channel's envelope carries it. */
-export const RpcClientMessageSchema = Schema.Unknown.pipe(
-  Schema.refine(
-    (value): value is RpcMessage.FromClientEncoded => hasRpcTag(value),
-    { expected: 'an rpc message' },
-  ),
-);
+export const RpcClientMessageSchema =
+  rpcMessageSchema<RpcMessage.FromClientEncoded>();
 
 /** An `rpc` message from a server, as a channel's envelope carries it. */
-export const RpcServerMessageSchema = Schema.Unknown.pipe(
-  Schema.refine(
-    (value): value is RpcMessage.FromServerEncoded => hasRpcTag(value),
-    { expected: 'an rpc message' },
-  ),
-);
+export const RpcServerMessageSchema =
+  rpcMessageSchema<RpcMessage.FromServerEncoded>();
 
 /**
  * A server's end. `receive` hands it one message from the client `client`

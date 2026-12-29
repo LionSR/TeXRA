@@ -87,18 +87,24 @@ const envKeyNow = Effect.mapError(revisionKey, ioError);
 const codeRejection = (name: string, plugin: ResolvedPlugin) =>
   `Plugin ${name} ships ${plugin.code.join(', ')}, which this build does not run yet, so it cannot be enabled.`;
 
+/** What a hook or a server runs, as one line. */
+const commandLine = ({
+  command,
+  args = [],
+}: Pick<ConfiguredHook, 'command' | 'args'>) => [command, ...args].join(' ');
+
 /** A hook's event, matcher and command, as the prompt and a listing show it. */
 export const describeHook = (hook: ConfiguredHook): Effect.Effect<string> =>
   Effect.map(
     CommandDirs,
     (appDirs) =>
-      `${hook.event}${hook.matcher ? ` [${hook.matcher}]` : ''}: runs \`${[hook.command, ...(hook.args ?? [])].join(' ')}\` (timeout ${hook.timeoutSeconds}s)${hook.args === undefined && hookShell(appDirs()) === null ? `; ${NO_SHELL}` : ''}`,
+      `${hook.event}${hook.matcher ? ` [${hook.matcher}]` : ''}: runs \`${commandLine(hook)}\` (timeout ${hook.timeoutSeconds}s)${hook.args === undefined && hookShell(appDirs()) === null ? `; ${NO_SHELL}` : ''}`,
   );
 
 /** One of the plugin `plugin`'s servers, under the name the plugin gives
  *  it. */
 const describeServer = (plugin: string, server: McpServerConfig) =>
-  `${server.name.slice(pluginServerName(plugin, '').length)}: runs \`${[server.command, ...server.args].join(' ')}\`${
+  `${server.name.slice(pluginServerName(plugin, '').length)}: runs \`${commandLine(server)}\`${
     !Record.isEmptyRecord(server.env)
       ? ` with ${Object.keys(server.env).toSorted().join(', ')} set`
       : ''
@@ -177,7 +183,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
       lines.push(`  ${yield* describeHook(hook)}`);
       if (pin.kind === 'dynamic') {
         lines.push(
-          `    cannot pin what this runs (${pin.reason}): trust covers its exact text, ${JSON.stringify([hook.command, ...(hook.args ?? [])].join(' '))}, and a change to it asks again`,
+          `    cannot pin what this runs (${pin.reason}): trust covers its exact text, ${JSON.stringify(commandLine(hook))}, and a change to it asks again`,
         );
         continue;
       }

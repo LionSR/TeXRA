@@ -25,6 +25,7 @@ import {
   runsScript,
   ToolError,
   type HistoryMessage,
+  type StoredInputPart,
 } from '@shared/schemas';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault } from '@tools/core/inputSchema';
@@ -103,23 +104,21 @@ const ContextReturnsSchema = Schema.Union([
 ]);
 type ContextAnswer = ToolAnswer<typeof ContextReturnsSchema.Encoded>;
 
+/** An input's text, its media named. */
+const inputText = (content: readonly StoredInputPart[]) =>
+  content
+    .map((part) => (part.kind === 'text' ? part.text : `[${part.kind}]`))
+    .join(' ');
+
 /** The text a message holds, its media named, in reading order. */
 function messageText(message: HistoryMessage): string {
   switch (message.role) {
     case 'system':
       return message.text;
     case 'user':
-      return message.content
-        .map((part) => (part.kind === 'text' ? part.text : `[${part.kind}]`))
-        .join(' ');
+      return inputText(message.content);
     case 'tool':
-      return message.results
-        .flatMap(({ content }) =>
-          content.map((part) =>
-            part.kind === 'text' ? part.text : `[${part.kind}]`,
-          ),
-        )
-        .join(' ');
+      return inputText(message.results.flatMap(({ content }) => content));
     case 'assistant':
       return message.content
         .flatMap((part) => {

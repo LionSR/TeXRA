@@ -1,5 +1,5 @@
 import { Box, Text, useStderr, useWindowSize } from 'ink';
-import { Effect, Exit, Stream } from 'effect';
+import { Effect, Exit, Option, Stream } from 'effect';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { KeyPlanRoute } from '@texra-ai/llm';
@@ -97,6 +97,11 @@ function useFollowedRead<K extends string, A, E>(
   return latest !== undefined && latest.key === key ? latest.exit : undefined;
 }
 
+/** What a followed read last answered; nothing before it does or once it
+ *  failed. */
+const answerOf = <A, E>(read: Exit.Exit<A, E> | undefined): A | undefined =>
+  read && Option.getOrUndefined(Exit.getSuccess(read));
+
 export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const { roots } = useChatProcess();
   const mount = useMountScope();
@@ -154,10 +159,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       `[warn] [cli.tui] subscription route probe failed for ${accessModel}: ${toErrorMessage(routeRead.cause)}\n`,
     );
   }, [routeRead, accessModel, writeStderr]);
-  const probed =
-    routeRead !== undefined && Exit.isSuccess(routeRead)
-      ? routeRead.value
-      : undefined;
+  const probed = answerOf(routeRead);
   const prospectiveRoute = probed?.usageRoute;
   // A chat with no model connected names none.
   const connecting = modelConnectionNeeded && !agent;
@@ -184,10 +186,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     ? (turnStartedAt(displayRun) ?? undefined)
     : undefined;
   const now = useLiveNowMs(runStartedAt !== undefined, runStartedAt);
-  const quota =
-    quotaRead !== undefined && Exit.isSuccess(quotaRead)
-      ? quotaRead.value
-      : undefined;
+  const quota = answerOf(quotaRead);
   const subscriptionQuota =
     quota === undefined || 'unknown' in quota
       ? quota
