@@ -490,16 +490,8 @@ span.desktop-command-palette-meta {
 }
 
 .desktop-log-entry-level-icon {
-  color: var(--color-text-secondary);
+  color: var(--tone-color);
   font-size: var(--font-size-icon);
-}
-
-.desktop-log-entry[data-level='error'] .desktop-log-entry-level-icon {
-  color: var(--color-error);
-}
-
-.desktop-log-entry[data-level='warn'] .desktop-log-entry-level-icon {
-  color: var(--color-warning);
 }
 
 .desktop-log-entry-time {

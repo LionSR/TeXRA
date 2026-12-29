@@ -44,12 +44,13 @@ import type {
   UserRow,
 } from '@texra-ai/worldline/transcript';
 
-/** Level-decorated icon shared by the progress-status and default formatters;
- *  its colour comes from the `log-level-icon--{level}` classes in logEntryStyles. */
+/** A log line's level icon, in its tone's colour. It is named only where the
+ *  level is a problem. */
 function buildLevelIcon(level: LogLevel): TemplateResult {
-  return waIcon(LOG_LEVEL_LOOK[level].icon, {
-    className: `log-level-icon log-level-icon--${level}`,
-    label: level === 'error' || level === 'warn' ? level : undefined,
+  const look = LOG_LEVEL_LOOK[level];
+  return waIcon(statusGlyph(look), {
+    className: `log-level-icon log-level-icon--${level} tone-${look.tone}`,
+    label: look.tone === 'neutral' ? undefined : look.label,
   });
 }
 
