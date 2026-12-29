@@ -12,7 +12,7 @@ import { Jwt } from 'effect/jose';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
-import { envVar } from '@texra-ai/llm';
+import { apiKeyEnvName, envVar } from '@texra-ai/llm';
 import {
   agentHome,
   executeOutsideProject,
@@ -39,6 +39,10 @@ const signedInAs = (email: string, via?: string): string =>
   via === undefined
     ? `Signed in as ${email}.`
     : `Signed in as ${email} (${via}).`;
+
+/** Whether the project's environment, its `.env` included, sets `name`. */
+const isSet = (name: string): Effect.Effect<boolean> =>
+  Effect.map(envVar(name), (value) => Boolean(value?.trim()));
 
 const warn = (message: string, data?: { readonly end: string }) =>
   Effect.logWarning(message).pipe(
@@ -82,10 +86,15 @@ const claudePlan = (
   }
 };
 
-/** Who `claude auth status` says is signed in. */
+/** The credential a Claude Code launch uses, in the order
+ *  `buildClaudeAgentEnv` takes them: the token in `CLAUDE_CODE_OAUTH_TOKEN`,
+ *  the login `claude auth status` reports, then an Anthropic key. The status
+ *  command sees neither the project's `.env` nor a key, so both variables are
+ *  read here. A key stored in TeXRA is out of a probe's reach. */
 export const claudeAccountLine = Effect.fn('cliAccounts.claude')(function* (
   binary: string,
 ): Effect.fn.Return<string, never, ChildProcessSpawner> {
+  if (yield* isSet('CLAUDE_CODE_OAUTH_TOKEN')) return 'Signed in with a token.';
   const result = yield* executeOutsideProject([binary, 'auth', 'status'], {
     quiet: true,
     timeout: ACCOUNT_TIMEOUT_MS,
@@ -100,7 +109,10 @@ export const claudeAccountLine = Effect.fn('cliAccounts.claude')(function* (
     });
     return ACCOUNT_UNREAD;
   }
-  if (status.value.loggedIn === false) return NOT_SIGNED_IN;
+  if (status.value.loggedIn === false)
+    return (yield* isSet(apiKeyEnvName('anthropic')))
+      ? SIGNED_IN_WITH_KEY
+      : `${NOT_SIGNED_IN} An Anthropic API key stored in TeXRA is used if there is one.`;
   const email = accountEmail(status.value.email);
   if (email !== undefined)
     return signedInAs(
@@ -176,11 +188,15 @@ const codexLoginLine = Effect.fn('cliAccounts.codexLogin')(
   },
 );
 
-/** The credential a Codex launch uses: the key in `CODEX_API_KEY`, which
- *  `codex exec` puts before any login, else what its auth file holds. */
+/** Whether a Codex launch runs on the key in `CODEX_API_KEY`, which
+ *  `codex exec` puts before any login. */
+export const codexRunsOnKey = isSet('CODEX_API_KEY');
+
+/** The credential a Codex launch uses: that key, else what its auth file
+ *  holds. */
 export const codexAccountLine = Effect.fn('cliAccounts.codex')(
   function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
-    return (yield* envVar('CODEX_API_KEY'))?.trim()
+    return (yield* codexRunsOnKey)
       ? SIGNED_IN_WITH_KEY
       : yield* codexLoginLine();
   },

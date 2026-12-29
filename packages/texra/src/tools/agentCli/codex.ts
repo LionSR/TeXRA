@@ -45,6 +45,7 @@ import { buildMcpToolName } from '@texra-ai/worldline/transcript';
 
 // Local file imports
 import { findCodexBinaryPath, openCodexClient } from './codexImport';
+import { codexRunsOnKey } from './cliAccounts';
 import { agentCliEffortInput, agentCliRun } from './agentCliModel';
 import {
   CODEX_DEFAULT_MODEL,
@@ -657,10 +658,15 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   };
 });
 
-/** The limits of the account the CLI is signed in to, asked of the CLI
- *  itself through the process's one Codex ask, which keeps its answer a
- *  minute. */
+/** The limits of the account a launch bills: none when it runs on a key,
+ *  else those of the CLI's login, asked of the CLI itself through the
+ *  process's one Codex ask, which keeps its answer a minute. */
 const accountQuota = Effect.gen(function* () {
+  if (yield* codexRunsOnKey)
+    return {
+      unknown:
+        'Codex runs on the API key in CODEX_API_KEY, which has no plan limits.',
+    };
   const binary = yield* findCodexBinaryPath();
   if (binary === undefined)
     return { unknown: 'The Codex CLI is not installed.' };
