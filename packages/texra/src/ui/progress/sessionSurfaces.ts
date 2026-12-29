@@ -157,6 +157,36 @@ function withPickedPaths(
   return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
+/** What allows one request at a time: a key in one of the surface's busy
+ *  sets, which the controls also read. */
+interface Lane {
+  readonly field: 'sending' | 'polishing' | 'deleting';
+  readonly key: string;
+}
+
+/** The lane a request about `runId` (null for the launch form) takes; null
+ *  for one that may overlap with others. */
+function laneOf(
+  { kind }: HostCommand | SurfaceCommand,
+  runId: RunId | null,
+): Lane | null {
+  const key = runId ?? 'launch';
+  switch (kind) {
+    case 'polish':
+      return { field: 'polishing', key };
+    // A second Send before the host accepts the launch would start a
+    // second run, so the launch takes a lane as a follow-up does.
+    case 'launch':
+      return { field: 'sending', key: 'launch' };
+    case 'followUp.send':
+      return { field: 'sending', key };
+    case 'run.delete':
+      return { field: 'deleting', key };
+    default:
+      return null;
+  }
+}
+
 /** Pages the person used, by the page's own key. */
 type PagesUsed = Map<string, { readonly page: ShownPage }>;
 
@@ -553,14 +583,22 @@ export function createSessionSurfaces(
     );
   }
 
-  /** Mark `key` busy in the surface's `field` now, so a second click finds
-   *  it so, and clear it however `program` ends. */
-  function busyWhile(
+  /** Start what `start` builds. In a `lane`, a second click while the first
+   *  is in flight starts nothing; the surface shows the lane busy until the
+   *  program ends, however it ends. */
+  function runInLane(
     entry: Held,
-    field: 'sending' | 'polishing' | 'deleting',
-    key: string,
-    program: Effect.Effect<void>,
-  ): Effect.Effect<void> {
+    lane: Lane | null,
+    start: () => Effect.Effect<void>,
+  ): void {
+    if (lane === null) {
+      entry.run(start());
+      return;
+    }
+    const { field, key } = lane;
+    const busy: ReadonlySet<string> = entry.surface$.get()[field];
+    if (busy.has(key)) return;
+    const program = start();
     const update = (change: (keys: Set<string>) => void) => {
       const current = entry.surface$.get();
       const keys = new Set<string>(current[field]);
@@ -568,37 +606,23 @@ export function createSessionSurfaces(
       setSurface(entry, { ...current, [field]: keys });
     };
     update((keys) => keys.add(key));
-    return program.pipe(
-      Effect.ensuring(Effect.sync(() => update((keys) => keys.delete(key)))),
+    entry.run(
+      program.pipe(
+        Effect.ensuring(Effect.sync(() => update((keys) => keys.delete(key)))),
+      ),
     );
   }
 
   function hostRequestFor(entry: Held, request: HostCommand): void {
-    const surface = entry.surface$.get();
-    let runId = shownRun(surface);
+    let runId = shownRun(entry.surface$.get());
     if (request.kind === 'record' && request.action.kind === 'start') {
       runId = request.action.target === 'launch' ? null : request.action.target;
     }
-    const target = runId ?? 'launch';
-    // Built when it runs: a click that finds the stream busy sends nothing.
-    const exchange = Effect.flatMap(
-      Effect.suspend(() => Effect.result(entry.hostRequest(request))),
-      (result) =>
+    runInLane(entry, laneOf(request, runId), () =>
+      Effect.flatMap(Effect.result(entry.hostRequest(request)), (result) =>
         Effect.sync(() => applyHostOutcome(entry, request, runId, result)),
+      ),
     );
-    if (request.kind === 'polish') {
-      if (surface.polishing.has(target)) return;
-      entry.run(busyWhile(entry, 'polishing', target, exchange));
-      return;
-    }
-    // A second Send before the host accepts the launch would start a
-    // second run, so the launch claims its stream like a follow-up does.
-    if (request.kind === 'launch') {
-      if (surface.sending.has('launch')) return;
-      entry.run(busyWhile(entry, 'sending', 'launch', exchange));
-      return;
-    }
-    entry.run(exchange);
   }
 
   /** Record why the last request made on the run was rejected; undefined
@@ -621,48 +645,35 @@ export function createSessionSurfaces(
     draft?: FollowUpDraft,
   ): void {
     const runId = 'runId' in request ? request.runId : null;
-    if (
-      (request.kind === 'followUp.send' &&
-        entry.surface$.get().sending.has(request.runId)) ||
-      (request.kind === 'run.delete' &&
-        entry.surface$.get().deleting.has(request.runId))
-    )
-      return;
-    // A new request on the run retires the answer to the last one.
-    if (
-      runId !== null &&
-      entry.surface$.get().runs.get(runId)?.rejected !== undefined
-    )
-      setRejected(entry, runId, undefined);
-    // Keep text and images until the send is accepted. A rejection needs
-    // no restoration, and a later edit remains independent of this send.
-    const submitted =
-      request.kind === 'followUp.send'
-        ? {
-            draft,
-            pages: [...(entry.pagesUsed.get(request.runId) ?? [])],
-          }
-        : undefined;
-    // Read before the answer: the view may retire the request, and the
-    // form's hold on it, before the response arrives.
-    const fromForm =
-      request.kind === 'request.decide' &&
-      isProposalForm(entry.surface$.get(), request.requestId);
-    const answered = (result: Answer<Outcome>) =>
-      Effect.sync(() =>
-        applyRuntimeAnswer(entry, request, result, submitted, fromForm),
+    runInLane(entry, laneOf(request, runId), () => {
+      // A new request on the run retires the answer to the last one.
+      if (
+        runId !== null &&
+        entry.surface$.get().runs.get(runId)?.rejected !== undefined
+      )
+        setRejected(entry, runId, undefined);
+      // Keep text and images until the send is accepted. A rejection needs
+      // no restoration, and a later edit remains independent of this send.
+      const submitted =
+        request.kind === 'followUp.send'
+          ? {
+              draft,
+              pages: [...(entry.pagesUsed.get(request.runId) ?? [])],
+            }
+          : undefined;
+      // Read before the answer: the view may retire the request, and the
+      // form's hold on it, before the response arrives.
+      const fromForm =
+        request.kind === 'request.decide' &&
+        isProposalForm(entry.surface$.get(), request.requestId);
+      return Effect.flatMap(
+        Effect.result(entry.runtimeRequest(request)),
+        (result) =>
+          Effect.sync(() =>
+            applyRuntimeAnswer(entry, request, result, submitted, fromForm),
+          ),
       );
-    const exchange = Effect.flatMap(
-      Effect.result(entry.runtimeRequest(request)),
-      answered,
-    );
-    entry.run(
-      request.kind === 'followUp.send'
-        ? busyWhile(entry, 'sending', request.runId, exchange)
-        : request.kind === 'run.delete'
-          ? busyWhile(entry, 'deleting', request.runId, exchange)
-          : exchange,
-    );
+    });
   }
 
   /** Whether the launch form is open on the proposal `requestId` asks. */
