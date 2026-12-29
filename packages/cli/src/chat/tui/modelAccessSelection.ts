@@ -51,7 +51,7 @@ export const updateCliModelAccess = Effect.fn(
       const account = yield* signInCliSubscription(
         config,
         provider,
-        'auto',
+        true,
         context,
         writeProgress,
       );

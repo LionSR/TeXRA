@@ -22,10 +22,6 @@
 
 import type { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
 
-/** Shared device-code option description for any account picker. */
-export const DEVICE_CODE_DESCRIPTION =
-  'Works over SSH or in any browser' as const;
-
 /** What tells one subscription account from another: its brand name (the
  *  name used verbatim in prompts, titles and errors), the account its browser
  *  session belongs to, where a copied sign-in link is pasted, the models it
@@ -60,10 +56,6 @@ function accountCopy({
       description: connectDescription,
     }),
     signOutLabel: `Sign out of ${label}`,
-    deviceCodeLabel: `Sign in with ${label} (one-time code)`,
-    startingDevice: `Starting ${label} device-code sign-in.`,
-    startingNoBrowser: `Starting ${label} sign-in.`,
-    startingBrowser: `Opening browser for ${label} sign-in…`,
   });
 }
 
@@ -120,7 +112,7 @@ export const ACCOUNT_LIST = Object.freeze({
  * worded once, with their buttons and the line a host shows while one waits.
  */
 export const SIGN_IN_PROMPT = Object.freeze({
-  /** A GUI host's title while the sign-in runs. */
+  /** What every host says while the sign-in runs. */
   inProgress: (providerDisplayName: string): string =>
     `Signing in with ${providerDisplayName}…`,
   /** The host could not put the one-time code on the clipboard; the steps

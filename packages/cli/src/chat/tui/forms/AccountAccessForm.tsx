@@ -34,11 +34,7 @@ import {
   OTHERWISE_OWN_API_KEYS,
   subscriptionStatusText,
 } from '@ui/copy/modelAccess';
-import {
-  ACCOUNT_LIST,
-  DEVICE_CODE_DESCRIPTION,
-  SUBSCRIPTION_AUTH_COPY,
-} from '@ui/copy/accountAuth';
+import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import {
   ONBOARDING_CARD_TITLE,
   ONBOARDING_CHOICE_API_KEY,
@@ -69,18 +65,15 @@ interface AccountAccessFormProps {
   readonly onCancel: () => void;
 }
 
-/** One provider's sign-in row for a transport: the browser, or the
- *  device code its toggle row lacks. */
+/** One provider's sign-in row. */
 function signInItem(
   target: SubscriptionProviderId,
-  transport: 'auto' | 'device',
 ): SelectItem<AccountAccessFormValue> {
   const copy = SUBSCRIPTION_AUTH_COPY[target];
   return {
-    value: { kind: 'login', target, transport },
-    ...(transport === 'auto'
-      ? { label: copy.signInLabel, description: copy.signInDescription }
-      : { label: copy.deviceCodeLabel, description: DEVICE_CODE_DESCRIPTION }),
+    value: { kind: 'login', target, openBrowser: true },
+    label: copy.signInLabel,
+    description: copy.signInDescription,
   };
 }
 
@@ -89,7 +82,7 @@ function signInItem(
  * plan, then the account rows, one per provider by sign-in state and stored
  * preference. A signed-in subscription gets exactly one sign-out row, for
  * the account in use, and a row to use each other account signed in. A
- * signed-out one gets a browser sign-in row only when its preference is
+ * signed-out one gets a sign-in row only when its preference is
  * still on (an expired or revoked session blocking the preference): with
  * the preference off the toggle row is already the sign-in path, and a
  * second row would be two controls for one action.
@@ -133,14 +126,11 @@ function buildAccountAccessFormItems(
   ];
   if (status === undefined) {
     // The account state could not be read, so the form keeps every
-    // provider's sign-in transports: this form is where every sign-in and
+    // provider's sign-in: this form is where every sign-in and
     // sign-out lives, and recovery actions matter most right then.
     return [
       ...toggleItems,
-      ...SUBSCRIPTION_AUTH_PROVIDERS.flatMap((provider) => [
-        signInItem(provider, 'auto'),
-        signInItem(provider, 'device'),
-      ]),
+      ...SUBSCRIPTION_AUTH_PROVIDERS.map(signInItem),
       API_KEY_ITEM,
     ];
   }
@@ -165,12 +155,8 @@ function buildAccountAccessFormItems(
         });
       }
     } else if (subscriptionOn(subscription.preferSubscription, subscription)) {
-      accountItems.push(signInItem(provider, 'auto'));
+      accountItems.push(signInItem(provider));
     }
-  }
-  for (const provider of SUBSCRIPTION_AUTH_PROVIDERS) {
-    if (signedInAccount(status.subscriptions[provider])) continue;
-    accountItems.push(signInItem(provider, 'device'));
   }
   const signedInCount = SUBSCRIPTION_AUTH_PROVIDERS.flatMap((provider) =>
     status.subscriptions[provider].accounts.filter(
@@ -209,9 +195,6 @@ const CONNECT_ITEMS: ReadonlyArray<SelectItem<AccountAccessFormValue>> = [
     }),
   ),
   API_KEY_ITEM,
-  ...SUBSCRIPTION_AUTH_PROVIDERS.map((provider) =>
-    signInItem(provider, 'device'),
-  ),
 ];
 
 export function AccountAccessForm({

@@ -29,7 +29,7 @@ import {
   logoutFromChat,
   useAccountFromChat,
 } from './handlers/loginCommands';
-import { loginStartMessage } from '@cli/runtime/models/subscriptionLogin';
+import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { bindSelection, reportFormError } from './formSelection';
 import { openRegisteredCliSlashForm } from './slashForms';
 import {
@@ -76,7 +76,9 @@ export function modelAccessContribution(): {
                 ? 'Connecting your subscription'
                 : 'Updating model access';
             case 'login':
-              return loginStartMessage(value.target, value.transport);
+              return SIGN_IN_PROMPT.inProgress(
+                SUBSCRIPTION_AUTH_COPY[value.target].label,
+              );
             case 'logout':
               return 'Signing out';
             case 'use':
