@@ -126,6 +126,17 @@ const FoundProjectsSchema = Schema.Union([
   }),
 ]);
 
+/** The models a coding agent offers. Its CLI is asked once a window shows
+ *  the choice (`unread` until then), and again after a failed read. */
+const AgentModelsSchema = Schema.Union([
+  Schema.Struct({ status: Schema.Literal('unread') }),
+  Schema.Struct({
+    status: Schema.Literal('read'),
+    options: Schema.Array(AgentModelOptionSchema),
+  }),
+  Schema.Struct({ status: Schema.Literal('failed'), reason: Schema.String }),
+]);
+
 export const HostSnapshotSchema = Schema.Struct({
   project: ProjectDisplaySchema,
   botModel: Schema.optional(Schema.NonEmptyString),
@@ -151,8 +162,7 @@ export const HostSnapshotSchema = Schema.Struct({
       name: Schema.String,
       label: Schema.String,
       defaultModel: Schema.String,
-      models: Schema.optional(Schema.Array(AgentModelOptionSchema)),
-      error: Schema.optional(Schema.String),
+      models: AgentModelsSchema,
     }),
   ),
   workspaceRoots: Schema.Array(WorkspaceRootOptionDataSchema),

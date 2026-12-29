@@ -263,6 +263,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
                     name,
                     label: agent.label,
                     defaultModel: agent.defaultModel,
+                    models: { status: 'unread' as const },
                   },
                 ]
               : [];
@@ -723,21 +724,20 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               Effect.mapError((cause) => hostFailed('agentModels', cause)),
             );
             if (yield* off) return yield* unavailable;
-            const result = yield* Effect.match(listModels, {
-              onSuccess: (models) => ({ models }),
-              onFailure: (error) => ({ error: error.message }),
+            const models = yield* Effect.match(listModels, {
+              onSuccess: (options) => ({ status: 'read' as const, options }),
+              onFailure: ({ message }) => ({
+                status: 'failed' as const,
+                reason: message,
+              }),
             });
             if (yield* off) return;
-            const updated = {
-              ...Struct.omit(agent, ['models', 'error']),
-              ...result,
-            };
             return yield* SubscriptionRef.updateSome(inputs, (s) =>
               s.agents.includes(agent)
                 ? Option.some({
                     ...s,
                     agents: s.agents.map((item) =>
-                      item === agent ? updated : item,
+                      item === agent ? { ...item, models } : item,
                     ),
                   })
                 : Option.none(),
