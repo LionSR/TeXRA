@@ -678,7 +678,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           if (attached.paths.length > 0 && attached.rejectedCount > 0) {
             yield* host.notify(
               'info',
-              `Attached ${formatResultCount(attached.paths.length, 'dropped file')}; skipped ${formatResultCount(attached.rejectedCount, 'unsupported, folder, or out-of-project item')}.`,
+              `Attached ${formatResultCount(attached.paths.length, 'dropped file')}; skipped ${formatResultCount(attached.rejectedCount, 'unsupported item or folder', 'unsupported items or folders')}.`,
             );
           }
           return { kind: 'files', paths: attached.paths };
