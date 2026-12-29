@@ -46,6 +46,9 @@ function absoluteEnvRoot(value: string, variable: string): string | null {
   return null;
 }
 
+const holdsPerl = (dir: string): boolean =>
+  existsAtAbsolute(path.join(dir, 'perl.exe'));
+
 /** Glob matches sorted in descending order. A failed glob drops a whole tool
  *  directory from PATH, so it is named rather than silently empty. */
 function globDescending(pattern: string): string[] {
@@ -155,12 +158,9 @@ export function commandDirs(): readonly string[] {
     }
 
     for (const root of msysRoots) {
-      for (const sub of MSYS_SUBDIRS) {
-        const dir = path.join(root, sub);
-        if (existsAtAbsolute(path.join(dir, 'perl.exe'))) {
-          dirs.push(dir);
-        }
-      }
+      dirs.push(
+        ...MSYS_SUBDIRS.map((sub) => path.join(root, sub)).filter(holdsPerl),
+      );
     }
 
     // TeX Live for Windows bundles its own Perl (tlperl) instead of putting one
@@ -177,11 +177,7 @@ export function commandDirs(): readonly string[] {
       );
     }
     for (const pattern of tlperlPatterns) {
-      for (const dir of globDescending(pattern)) {
-        if (existsAtAbsolute(path.join(dir, 'perl.exe'))) {
-          dirs.push(dir);
-        }
-      }
+      dirs.push(...globDescending(pattern).filter(holdsPerl));
     }
   } else {
     // Linux/Unix paths
