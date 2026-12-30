@@ -67,7 +67,9 @@ const RunStandingSchema = Schema.Union([
    *  drives it (its process stopped before it finished). A resume
    *  continues it. `stopped` when a Stop of it was recorded and its end
    *  was not: the person stopped it and the process exited before the stop
-   *  finished, so it waits for them as one whose stop finished does. */
+   *  finished, so it waits for them as one whose stop finished does — also
+   *  when the Stop reached it between turns, where it is this and not
+   *  `waiting`, so no failed turn of it is sent again. */
   Schema.Struct({
     kind: Schema.Literal('interrupted'),
     stopped: Schema.optionalKey(Schema.Literal(true)),

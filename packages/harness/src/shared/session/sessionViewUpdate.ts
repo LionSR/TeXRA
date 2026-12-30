@@ -841,15 +841,17 @@ const STOPPED: RunStanding = Object.freeze({
 function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
   const { position, outcome, failed } = loopOf(work.record);
   if (outcome !== null) return { kind: 'ended', outcome };
+  // A Stop with no end is a stop whose process exited before it finished,
+  // wherever its loop stood. One that reached the run between turns reads
+  // as stopped too, not as waiting, so its failed turn is not sent again.
+  if (asking === undefined && work.record.stop !== null) return STOPPED;
   if (position === 'waiting')
     return {
       kind: 'waiting',
       held: asking !== undefined,
       ...(failed && { failed }),
     };
-  // A Stop with no end is a stop whose process exited before it finished.
-  if (asking === undefined)
-    return work.record.stop === null ? INTERRUPTED : STOPPED;
+  if (asking === undefined) return INTERRUPTED;
   if (position === 'ready') return CREATED;
   return { kind: 'running', since: asking ? null : work.turnStartedAt };
 }
