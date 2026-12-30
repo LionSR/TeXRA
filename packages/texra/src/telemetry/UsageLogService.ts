@@ -152,8 +152,9 @@ export const USAGE_LOGGING_ENV_OPT_OUT = formatWordList(
 );
 
 /** The variable that opts usage logging out, in the process's environment
- *  or in the recording run's (its project's `.env` over the process's):
- *  either one opting out suffices, so a project can never turn it back on.
+ *  or in the project's (its `.env` over the process's): the recording run's
+ *  `env`, or without one the environment the caller runs under. Either one
+ *  opting out suffices, so a project can never turn it back on.
  *  The process's is read live from `process.env`, not through a
  *  `ConfigProvider`, so the kill switch holds before any runtime is built. */
 const telemetryOptOutEnvVar = Effect.fnUntraced(function* (
@@ -162,10 +163,7 @@ const telemetryOptOutEnvVar = Effect.fnUntraced(function* (
   const found = yield* Effect.findFirst(
     TELEMETRY_OPT_OUT_ENV_VARS,
     Effect.fnUntraced(function* (name) {
-      return (
-        (yield* envFlag(name, process.env)) ||
-        (env !== undefined && (yield* envFlag(name, env)))
-      );
+      return (yield* envFlag(name, process.env)) || (yield* envFlag(name, env));
     }),
   );
   return Option.getOrUndefined(found);
