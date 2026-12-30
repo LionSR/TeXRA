@@ -109,27 +109,10 @@ export const logEntryStyles = css`
     color: var(--color-text-secondary);
   }
 
-  /* Per-level log icons. Font Awesome glyphs render in currentColor, so each
-     level sets its own color to keep the severity readable at a glance. */
   .log-level-icon {
+    color: var(--tone-color);
     font-size: var(--font-size);
     vertical-align: -0.1em;
-  }
-
-  .log-level-icon--error {
-    color: var(--color-error);
-  }
-
-  .log-level-icon--warn {
-    color: var(--color-warning);
-  }
-
-  .log-level-icon--info {
-    color: var(--wa-color-icon-info);
-  }
-
-  .log-level-icon--debug {
-    color: var(--color-text-secondary);
   }
 
   .message-warn {

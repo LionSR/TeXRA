@@ -12,6 +12,7 @@ import {
 import { postToMain } from './messageRoutes';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { LOG_LEVEL_LOOK, type LogLevelLook } from '@ui/copy/logLevels';
+import { statusGlyph } from '@ui/copy/runStatus';
 import type { IconName } from '@ui/wa/iconNames';
 import { renderIconActionButton } from '@ui/wa/actionButtons';
 import { renderEmptyState } from '@ui/wa/emptyState';
@@ -113,7 +114,10 @@ const isEntryLevel = (level: string): level is EntryLevel =>
 const LOG_SUMMARY_MAX_LENGTH = 180;
 /** The shared level looks, plus the partial line the file may end on. */
 const LOG_LEVEL_PRESENTATION: Readonly<Record<DesktopLogLevel, LogLevelLook>> =
-  { ...LOG_LEVEL_LOOK, unknown: { icon: 'file-lines', label: 'Partial' } };
+  {
+    ...LOG_LEVEL_LOOK,
+    unknown: { tone: 'neutral', glyph: 'file-lines', label: 'Partial' },
+  };
 
 const decodeDesktopLogLine = Schema.decodeUnknownResult(
   Schema.fromJsonString(DesktopLogLineSchema),
@@ -187,8 +191,8 @@ export function createLogsPane(): LogsPaneController {
         role="listitem"
       >
         <div slot="summary" class="desktop-log-entry-summary">
-          ${waIcon(presentation.icon, {
-            className: 'desktop-log-entry-level-icon',
+          ${waIcon(statusGlyph(presentation), {
+            className: `desktop-log-entry-level-icon tone-${presentation.tone}`,
             label: presentation.label,
             title: presentation.label,
           })}

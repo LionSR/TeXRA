@@ -124,7 +124,7 @@ export const openTexraWorkspaceConfigStores = Effect.fn(
           JsonStore.unreadable(projectConfigPath).pipe(
             Effect.map((workspace) => ({
               workspace,
-              warning: `Cannot read ${projectConfigPath}; project settings are ignored and cannot be saved until it is fixed. Cause: ${toErrorMessage(error)}`,
+              warning: `Could not read ${projectConfigPath}; project settings are ignored and cannot be saved until it is fixed. Cause: ${toErrorMessage(error)}`,
             })),
           ),
         ),
