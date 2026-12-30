@@ -17,6 +17,7 @@ import { imageSize } from 'image-size';
 
 import { withLogChannel } from '@logger/effectLog';
 import { pathToLocationIn } from '@common/storage/fileLocation';
+import type { MessageMedia } from '@agent/followUp/Inbox';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Settings, type ConfigProvider } from '@shared/config/settings';
 import { MAX_IMAGE_DIMENSION_SETTING } from '@shared/state/stateSettings';
@@ -306,11 +307,11 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
     >,
     roots: Pick<WorkspaceRoots, 'workspace' | 'config'>,
   ): Effect.fn.Return<
-    { readonly media?: StoredMedia[]; readonly blobs?: DraftBlob[] },
+    MessageMedia | undefined,
     MediaReadError,
     FileSystem.FileSystem | ChildProcessSpawner
   > {
-    if (entries.length === 0) return {};
+    if (entries.length === 0) return undefined;
     const maxImageDimension = imageSideLimit(
       roots.config,
       Math.min(

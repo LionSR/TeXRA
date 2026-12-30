@@ -502,14 +502,14 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             Effect.provide(Layer.merge(nodePlatformLayer, nodeSpawnerLayer)),
           );
           rmSync(file);
-          expect(attached.media?.[0]?.reference).toBe('[Image #2]');
+          expect(attached?.media[0]?.reference).toBe('[Image #2]');
           const inbox = Context.get(session, Inbox);
           yield* holdTestRun(session, runId);
           yield* inbox
             .submit(runId, {
               text: 'see the pixel [Image #2]',
               from: { kind: 'user' },
-              ...attached,
+              attached,
             })
             .pipe(Effect.provide(session));
           yield* inbox
@@ -532,7 +532,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             .load(runId)
             .pipe(Effect.orDie);
 
-          const digest = attached.media?.[0]?.digest ?? '';
+          const digest = attached?.media[0]?.digest ?? '';
           // Both messages were ready before the first request. Only the
           // one explicitly held for the next turn waits for an answer.
           expect(

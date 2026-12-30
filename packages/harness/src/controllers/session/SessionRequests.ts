@@ -366,7 +366,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
       const prepare = Effect.all([
         attachedMedia(req.media ?? [], roots),
         skillText,
-      ]).pipe(Effect.map(([media, text]) => ({ ...media, ...text })));
+      ]).pipe(Effect.map(([attached, text]) => ({ attached, ...text })));
       return yield* inbox.submit(
         req.runId,
         {
