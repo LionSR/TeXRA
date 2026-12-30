@@ -347,8 +347,6 @@ function toolTimeoutMs(toolName: string, input: unknown): number | undefined {
   if (!spec) return undefined;
   if (!Predicate.isObject(input)) return spec.ms;
   if (spec.action && input.action !== spec.action) return undefined;
-  // A background call returns at once: the limit is not what it waits on.
-  if (input.run_in_background === true) return undefined;
   if (toolName === EXECUTIONS_TOOL_NAME) {
     return executionsWaitTimeoutSeconds(input.timeout) * 1000;
   }
