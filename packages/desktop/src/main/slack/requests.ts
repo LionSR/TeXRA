@@ -41,6 +41,7 @@ import {
   requestDeclineLabel,
   requestPrimaryLabel,
   toolCallFacts,
+  toolEditAsk,
 } from '@ui/copy/requestCards';
 import type { SlackButton } from '@cloud/slack';
 import { SlackFailed, SLACK_MESSAGE_LIMIT } from './relay.js';
@@ -116,10 +117,7 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
         requestId,
       });
       if (!preview) return;
-      lines.push(
-        `${REQUEST_ASK.edit} ${payload.data.relativePath}`,
-        ...formatHunkLines(preview.hunks),
-      );
+      lines.push(toolEditAsk(payload.data), ...formatHunkLines(preview.hunks));
       break;
     }
     case 'pluginTrust':

@@ -15,6 +15,7 @@ import {
   type PluginTrustRequest,
   type RequestPayload,
   type ToolCallRequest,
+  type ToolEditRequest,
   modelSelectionLabel,
   proposalOptionFlags,
 } from '@texra-ai/worldline/schemas';
@@ -222,6 +223,11 @@ export function proposalText(proposal: AgentProposalRequest): string {
 export const pluginTrustAsk = (request: PluginTrustRequest): string =>
   `${REQUEST_ASK.pluginTrust} ${pluginTrustFacts(request).plugin}`;
 
+/** A file edit's ask as plain text: `Edit draft.tex`. */
+export const toolEditAsk = (
+  edit: Pick<ToolEditRequest, 'relativePath'>,
+): string => `${REQUEST_ASK.edit} ${edit.relativePath}`;
+
 /** A request's ask in one line of plain text, for a row that shows what a
  *  task waits for: the words its card leads with, or the question itself. */
 export function requestAsk(payload: RequestPayload): string {
@@ -231,7 +237,7 @@ export function requestAsk(payload: RequestPayload): string {
     case 'toolCall':
       return `${toolCallFacts(payload.data).ask}: ${JSON.stringify(payload.data.input)}`;
     case 'toolEdit':
-      return `${REQUEST_ASK.edit} ${payload.data.relativePath}`;
+      return toolEditAsk(payload.data);
     case 'proposal':
       return proposalAsk(payload.data);
     case 'userQuestion': {
