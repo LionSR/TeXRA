@@ -26,8 +26,8 @@
   },
   "devDependencies": {
     "@awesome.me/webawesome": "catalog:",
-    "@fontsource-variable/geist": "^6.0.0",
-    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@lit-labs/signals": "catalog:",
     "@playwright/test": "^1.66.1",
     "@texra-ai/worldline": "workspace:*",
