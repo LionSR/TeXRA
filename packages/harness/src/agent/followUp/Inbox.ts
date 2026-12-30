@@ -38,16 +38,22 @@ import type {
 
 const CLOSED = describeRejection({ kind: 'missing', record: 'run' });
 
+/** A user's media (e.g. pasted images) as the message's row names it, with
+ *  the blobs that row stores or links: one is never written without the
+ *  other. */
+export interface MessageMedia {
+  readonly media: readonly StoredMedia[];
+  readonly blobs: readonly DraftBlob[];
+}
+
 /** One message a producer sends: a text, with what surfaces show instead
- *  (`displayText`) and a user's media (e.g. pasted images) with its blobs
- *  (`attachedMedia`); or a child's delivery to its parent, whose facts its
- *  row keeps typed. */
+ *  (`displayText`) and the media it attaches (`attached`); or a child's
+ *  delivery to its parent, whose facts its row keeps typed. */
 type InboxItem = (
   | {
       readonly text: string;
       readonly displayText?: string;
-      readonly media?: readonly StoredMedia[];
-      readonly blobs?: readonly DraftBlob[];
+      readonly attached?: MessageMedia;
     }
   | { readonly delivery: ChildRunDelivery }
 ) & {
@@ -84,7 +90,7 @@ interface SubmitFollowUpOptions<E, R> extends Pick<
     Partial<
       Pick<
         Extract<InboxItem, { readonly text: string }>,
-        'text' | 'displayText' | 'media' | 'blobs'
+        'text' | 'displayText' | 'attached'
       >
     >,
     E,
@@ -270,16 +276,16 @@ export const queueMessage = Effect.fnUntraced(function* (
   } as const;
   if ('delivery' in item)
     return [{ ...row, content: { delivery: item.delivery, from } }];
-  const { text, displayText, media, blobs } = item;
+  const { text, displayText, attached } = item;
   return [
     {
       ...row,
-      blobs,
+      blobs: attached?.blobs,
       content: {
         text,
         displayText,
         from,
-        media: media && [...media],
+        media: attached && [...attached.media],
         skills: skills && [...skills],
       },
     },

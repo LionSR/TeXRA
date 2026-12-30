@@ -376,7 +376,7 @@ export const loadRuntimeSkillCatalog = Effect.fn('skills.runtimeCatalog')(
     };
     /** Skills to resolve by name: the activated ones, or a resumed step's
      *  recorded listing. */
-    readonly named?: readonly string[];
+    readonly named: readonly string[];
   }) {
     const { plugins, contributors } = run.skills;
     const disabled: DisabledSkills = {

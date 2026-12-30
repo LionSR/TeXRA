@@ -30,7 +30,6 @@ import { DiagnosticsTool } from './DiagnosticsTool';
 import {
   type EditorHost,
   editorLayer,
-  editorRegistry,
   type EditorRegistry,
 } from './editorHost';
 import { lean4 } from './lean/plugin';
@@ -146,10 +145,10 @@ export const texraPlugins = (host: {
   /** The host's code editor (VS Code); none elsewhere. */
   readonly editor?: EditorIntegrationShape;
   /** What the composition's windows offer the editor tools (its window
-   *  table's `editors`); none offered when absent. */
-  readonly editors?: EditorRegistry;
+   *  table's `editors`). */
+  readonly editors: EditorRegistry;
 }): readonly TexraPlugin[] => {
-  const editors = host.editors ?? editorRegistry(() => ({}));
+  const { editors } = host;
   return [
     texraPlugin({
       ...fileOps,
