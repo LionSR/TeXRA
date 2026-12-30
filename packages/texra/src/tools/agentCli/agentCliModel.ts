@@ -24,7 +24,7 @@ import {
   ToolError,
   withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { modelReleaseDate } from '@texra/model/modelReleaseDate';
+import { byNewestRelease } from '@texra/model/modelReleaseDate';
 import type { AgentModelOption } from '@texra/shared/pickerOptions';
 
 /**
@@ -81,7 +81,7 @@ export function agentCliModelOptions(
 ): AgentModelOption[] {
   return Object.values(MODEL_CONFIGS)
     .filter((config) => models.includes(config.ref))
-    .toSorted((a, b) => modelReleaseDate(b).localeCompare(modelReleaseDate(a)))
+    .toSorted(byNewestRelease)
     .flatMap((config) => {
       const levels = wireReasoning(config).acceptedEfforts.filter(takes);
       const choice = chooseReasoning(config);

@@ -48,11 +48,17 @@ const RELEASES: Readonly<Record<string, string>> = Object.freeze({
   'xai/grok-4.7': '2026-09-21',
 });
 
-/** ISO date of a catalog release. Dated snapshots carry their own date. */
-export function modelReleaseDate(model: {
+interface DatedModel {
   readonly ref: string;
   readonly id: string;
-}): string {
+}
+
+/** ISO date of a catalog release. Dated snapshots carry their own date. */
+export function modelReleaseDate(model: DatedModel): string {
   const snapshot = /-(\d{4})-?(\d{2})-?(\d{2})$/.exec(model.id);
   return snapshot ? snapshot.slice(1).join('-') : (RELEASES[model.ref] ?? '');
 }
+
+/** Sorts models newest release first, undated ones last. */
+export const byNewestRelease = (a: DatedModel, b: DatedModel): number =>
+  modelReleaseDate(b).localeCompare(modelReleaseDate(a));
