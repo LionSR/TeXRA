@@ -70,8 +70,7 @@ import { settingsToolCommands } from '@texra/controllers/settingsView/settingsTo
 import {
   applyStateSettingUpdate,
   setSkillEnabled,
-  settingNotWritten,
-  SettingWriteFailed,
+  type SettingWriteFailed,
 } from '@texra/controllers/settingsView/stateSettingWrite';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
@@ -282,17 +281,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       const entry = TEXRA_SETTINGS.settingsViewByKey(key);
       return entry === undefined
         ? Effect.void
-        : reportWrite(
-            entry,
-            // A plan's switch turns on only with the plan's key.
-            withProjectKeys(applyStateSettingUpdate(entry, value, roots)).pipe(
-              Effect.mapError((error) =>
-                error instanceof SettingWriteFailed
-                  ? error
-                  : settingNotWritten(entry, error),
-              ),
-            ),
-          );
+        : reportWrite(entry, applyStateSettingUpdate(entry, value, roots));
     };
 
     const toggleSkill = (

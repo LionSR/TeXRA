@@ -31,8 +31,9 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { providerDisplayName } from '@texra-ai/llm';
-import { Effect, Schema } from 'effect';
+import { Effect, type FileSystem, Schema } from 'effect';
 
+import { underProjectEnv } from '@texra/controllers/projectEnv';
 import { setCodingPlanPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
 import { writePlanPreference } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
@@ -63,12 +64,6 @@ const writeAlert = (sentence: string) => (cause: unknown) =>
     cause,
   });
 
-/** The failure of a write to `entry` that its value was not the reason for. */
-export const settingNotWritten = (
-  entry: SettingRow,
-  cause: unknown,
-): SettingWriteFailed => writeAlert(`Could not update “${entry.title}”`)(cause);
-
 /**
  * Host-neutral write path for a catalog-backed setting: guard, then persist.
  * The extension and desktop `updateStateSetting` procedure and the CLI
@@ -80,7 +75,11 @@ export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
     entry: SettingRow,
     value: StateSettingValue,
     roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
-  ): Effect.fn.Return<void, SettingWriteFailed, AppSignals | Secrets> {
+  ): Effect.fn.Return<
+    void,
+    SettingWriteFailed,
+    AppSignals | FileSystem.FileSystem | Secrets
+  > {
     const decoded =
       value === null
         ? null
@@ -92,7 +91,7 @@ export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
         message: `Open a project folder before changing "${entry.title}".`,
         shownAs: 'notice',
       });
-    const failed = (cause: unknown) => settingNotWritten(entry, cause);
+    const failed = writeAlert(`Could not update “${entry.title}”`);
     const plan = CODING_PLAN_SUBSCRIPTIONS.find(
       ({ preference }) => preference.key === entry.key,
     );
@@ -108,10 +107,11 @@ export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
         plan.usageRoute,
         null,
       ).pipe(Effect.mapError(failed));
-    const outcome = yield* setCodingPlanPreference(
-      roots.config,
-      plan,
-      decoded,
+    const written = setCodingPlanPreference(roots.config, plan, decoded);
+    // Only turning a plan on asks for its key, so an `.env` that cannot be
+    // read stops no other write.
+    const outcome = yield* (
+      decoded ? underProjectEnv(roots.workspace)(written) : written
     ).pipe(Effect.mapError(failed));
     if (outcome === 'needs-key')
       return yield* new SettingWriteFailed({
@@ -144,7 +144,11 @@ export function setSkillEnabled(
   item: string,
   enabled: boolean,
   roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
-): Effect.Effect<void, SettingWriteFailed, AppSignals | Secrets> {
+): Effect.Effect<
+  void,
+  SettingWriteFailed,
+  AppSignals | FileSystem.FileSystem | Secrets
+> {
   return Effect.suspend(() => {
     const disabled: readonly string[] = Settings.get(roots.config, row);
     return applyStateSettingUpdate(
