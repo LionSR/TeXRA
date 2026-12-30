@@ -9,12 +9,18 @@ import {
   normalizeFilePath,
 } from '@utils/core/pathBasics';
 
-const AUDIO_MIME_TYPE_OVERRIDES: Readonly<Record<string, string>> = {
+const MIME_TYPE_OVERRIDES: Readonly<Record<string, string>> = {
   // mime-types does not expose every audio subtype accepted by current model SDKs.
   '.alaw': 'audio/alaw',
   '.l16': 'audio/l16',
   '.mulaw': 'audio/mulaw',
   '.opus': 'audio/opus',
+  // mime-types names a rare image format for each of these, where the file is
+  // usually a source: a pic or LaTeX picture, F*, FlatBuffers, test output.
+  '.pic': 'text/plain',
+  '.fst': 'text/plain',
+  '.fbs': 'text/plain',
+  '.tap': 'text/plain',
 };
 
 /**
@@ -48,8 +54,8 @@ function getExtension(pathOrExtension: string): string {
 export function getMimeType(filePath: string): string | null {
   const extension = getExtension(filePath);
   const override =
-    extension && Object.hasOwn(AUDIO_MIME_TYPE_OVERRIDES, extension)
-      ? AUDIO_MIME_TYPE_OVERRIDES[extension]
+    extension && Object.hasOwn(MIME_TYPE_OVERRIDES, extension)
+      ? MIME_TYPE_OVERRIDES[extension]
       : undefined;
   if (override) return override;
 
@@ -60,10 +66,13 @@ export function getMimeType(filePath: string): string | null {
 export type Medium = 'pdf' | 'image' | 'audio';
 
 /** Image and audio types whose files are text: SVG is XML, DXF a drawing's
- *  tagged text, and an M3U a list of files. No model takes one as media. */
+ *  tagged text, XBM and XPM C source, and an M3U a list of files. No model
+ *  takes one as media. */
 const TEXT_MIME_TYPES: ReadonlySet<string> = new Set([
   'image/svg+xml',
   'image/vnd.dxf',
+  'image/x-xbitmap',
+  'image/x-xpixmap',
   'audio/mpegurl',
   'audio/x-mpegurl',
 ]);
