@@ -1,5 +1,5 @@
 import { layer } from '@effect/vitest';
-import { Effect, FiberSet } from 'effect';
+import { Effect, FiberSet, FileSystem, Option, Stream } from 'effect';
 import { expect, vi } from 'vitest';
 import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
 import type { DesktopSettingsIpcOptions } from '@desktop/main/desktopSettingsIpc';
@@ -100,6 +100,30 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             'local',
           );
         }),
+    );
+
+    // One desktop process holds several projects, so its own environment never
+    // had the key, and settings called a provider unset that runs could use.
+    it.effect("shows a key the project's .env sets", () =>
+      Effect.gen(function* () {
+        const { roots } = yield* FakeHost;
+        const fs = yield* FileSystem.FileSystem;
+        const project = `${roots.workspace}`;
+        yield* fs.makeDirectory(project, { recursive: true });
+        yield* fs.writeFileString(
+          `${project}/.env`,
+          'ANTHROPIC_API_KEY=sk-ant-from-the-project\n',
+        );
+        const settings = yield* createSettingsFixture(fakeConfig());
+        const shown = yield* settings.state().pipe(
+          Stream.filter(({ profile }) => profile !== undefined),
+          Stream.runHead,
+        );
+        const { profile } = Option.getOrThrow(shown);
+        expect(
+          profile?.find(({ provider }) => provider === 'anthropic')?.status,
+        ).toBe('env');
+      }),
     );
   },
 );

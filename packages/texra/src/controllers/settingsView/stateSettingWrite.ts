@@ -63,6 +63,12 @@ const writeAlert = (sentence: string) => (cause: unknown) =>
     cause,
   });
 
+/** The failure of a write to `entry` that its value was not the reason for. */
+export const settingNotWritten = (
+  entry: SettingRow,
+  cause: unknown,
+): SettingWriteFailed => writeAlert(`Could not update “${entry.title}”`)(cause);
+
 /**
  * Host-neutral write path for a catalog-backed setting: guard, then persist.
  * The extension and desktop `updateStateSetting` procedure and the CLI
@@ -86,7 +92,7 @@ export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
         message: `Open a project folder before changing "${entry.title}".`,
         shownAs: 'notice',
       });
-    const failed = writeAlert(`Could not update “${entry.title}”`);
+    const failed = (cause: unknown) => settingNotWritten(entry, cause);
     const plan = CODING_PLAN_SUBSCRIPTIONS.find(
       ({ preference }) => preference.key === entry.key,
     );

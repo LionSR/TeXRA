@@ -54,6 +54,7 @@ import {
   type SettingsProcedures,
   type SettingsViewBodyPorts,
 } from '@texra/controllers/settingsView/settingsHostBindings';
+import { underProjectEnv } from '@texra/controllers/projectEnv';
 import { buildModelSelectionPage } from '@texra/controllers/settingsView/modelSelection';
 import { settingsPluginCommands } from '@texra/controllers/settingsView/settingsPluginCommands';
 import { buildSubscriptionUsagePage } from '@texra/controllers/settingsView/subscriptionUsagePage';
@@ -66,7 +67,8 @@ import { settingsToolCommands } from '@texra/controllers/settingsView/settingsTo
 import {
   applyStateSettingUpdate,
   setSkillEnabled,
-  type SettingWriteFailed,
+  settingNotWritten,
+  SettingWriteFailed,
 } from '@texra/controllers/settingsView/stateSettingWrite';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
@@ -97,6 +99,8 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
 
     const present = settingsPresentation(ports, inputs);
     const { notice, alert, report, reported, changed, finish, run } = present;
+
+    const withProjectKeys = underProjectEnv(roots.workspace);
 
     // ── Controllers ──
 
@@ -130,15 +134,17 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       },
       {
         follows: ['settings', 'credentials'],
-        build: Effect.map(providerKeyRows(roots.config), (profile) => ({
-          profile,
-        })),
+        build: Effect.map(
+          withProjectKeys(providerKeyRows(roots.config)),
+          (profile) => ({ profile }),
+        ),
       },
       {
         follows: ['settings', 'credentials', 'models'],
-        build: Effect.map(buildModelSelectionPage(roots.config), (models) => ({
-          models,
-        })),
+        build: Effect.map(
+          withProjectKeys(buildModelSelectionPage(roots.config)),
+          (models) => ({ models }),
+        ),
       },
       // A plugin's skills are listed on the Skills page as `<plugin>:<name>`.
       {
@@ -155,7 +161,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       {
         follows: ['usage'],
         build: Effect.map(
-          buildSubscriptionUsagePage(roots.config),
+          withProjectKeys(buildSubscriptionUsagePage(roots.config)),
           (subscriptionUsage) => ({ subscriptionUsage }),
         ),
       },
@@ -261,7 +267,17 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       const entry = TEXRA_SETTINGS.settingsViewByKey(key);
       return entry === undefined
         ? Effect.void
-        : reportWrite(entry, applyStateSettingUpdate(entry, value, roots));
+        : reportWrite(
+            entry,
+            // A plan's switch turns on only with the plan's key.
+            withProjectKeys(applyStateSettingUpdate(entry, value, roots)).pipe(
+              Effect.mapError((error) =>
+                error instanceof SettingWriteFailed
+                  ? error
+                  : settingNotWritten(entry, error),
+              ),
+            ),
+          );
     };
 
     const toggleSkill = (
