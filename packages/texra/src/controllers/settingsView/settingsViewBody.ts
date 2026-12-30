@@ -45,7 +45,10 @@ import {
   switchSubscriptionAccount,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
+import {
+  codingPlanSwitches,
+  setModelAccessPreference,
+} from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
   settingsPresentation,
   type SettingsInput,
@@ -54,6 +57,7 @@ import {
   type SettingsProcedures,
   type SettingsViewBodyPorts,
 } from '@texra/controllers/settingsView/settingsHostBindings';
+import { underProjectEnv } from '@texra/controllers/projectEnv';
 import { buildModelSelectionPage } from '@texra/controllers/settingsView/modelSelection';
 import { settingsPluginCommands } from '@texra/controllers/settingsView/settingsPluginCommands';
 import { buildSubscriptionUsagePage } from '@texra/controllers/settingsView/subscriptionUsagePage';
@@ -98,6 +102,8 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
     const present = settingsPresentation(ports, inputs);
     const { notice, alert, report, reported, changed, finish, run } = present;
 
+    const withProjectKeys = underProjectEnv(roots.workspace);
+
     // ── Controllers ──
 
     const toolsPage = settingsToolCommands({ roots, bindings, present });
@@ -115,30 +121,44 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // also written outside the view, which announces it as a credential.
       {
         follows: ['settings', 'credentials'],
-        build: Effect.sync(() => ({
-          settings: {
-            revision: ++revision,
-            hasProject: roots.workspace !== undefined,
-            values: Object.fromEntries(
-              TEXRA_SETTINGS.settingsPageRows.map((entry) => [
-                entry.key,
-                Settings.get(roots.config, entry),
-              ]),
-            ),
-          },
-        })),
+        build: withProjectKeys(codingPlanSwitches(roots.config)).pipe(
+          // Every other row is still shown. The keys' own page reports an
+          // `.env` that cannot be read.
+          Effect.catch((error) =>
+            Effect.logWarning(
+              `The coding plans are shown as stored: ${error.message}`,
+            ).pipe(Effect.as({})),
+          ),
+          Effect.map((planSwitches) => ({
+            settings: {
+              revision: ++revision,
+              hasProject: roots.workspace !== undefined,
+              values: {
+                ...Object.fromEntries(
+                  TEXRA_SETTINGS.settingsPageRows.map((entry) => [
+                    entry.key,
+                    Settings.get(roots.config, entry),
+                  ]),
+                ),
+                ...planSwitches,
+              },
+            },
+          })),
+        ),
       },
       {
         follows: ['settings', 'credentials'],
-        build: Effect.map(providerKeyRows(roots.config), (profile) => ({
-          profile,
-        })),
+        build: Effect.map(
+          withProjectKeys(providerKeyRows(roots.config)),
+          (profile) => ({ profile }),
+        ),
       },
       {
         follows: ['settings', 'credentials', 'models'],
-        build: Effect.map(buildModelSelectionPage(roots.config), (models) => ({
-          models,
-        })),
+        build: Effect.map(
+          withProjectKeys(buildModelSelectionPage(roots.config)),
+          (models) => ({ models }),
+        ),
       },
       // A plugin's skills are listed on the Skills page as `<plugin>:<name>`.
       {
@@ -155,7 +175,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       {
         follows: ['usage'],
         build: Effect.map(
-          buildSubscriptionUsagePage(roots.config),
+          withProjectKeys(buildSubscriptionUsagePage(roots.config)),
           (subscriptionUsage) => ({ subscriptionUsage }),
         ),
       },

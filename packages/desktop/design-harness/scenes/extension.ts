@@ -62,6 +62,7 @@ const NO_GRANTS: ApprovalGrants = Object.freeze({
 function host(): HostSnapshot {
   return {
     ...emptyHostSnapshot({ name: 'LDT-Lean-Paper' }),
+    hasEditor: true,
     // The file tools' icons, as their plugin names them.
     tools: {
       icons: {

@@ -170,6 +170,7 @@ export type {
 } from './models/reasoningChoice.js';
 export { listCost, turnCost } from './models/turnCost.js';
 export {
+  namedWindowSpan,
   PlanUsageSchema,
   percentUsedFromFraction,
 } from './providers/planUsageSchema.js';

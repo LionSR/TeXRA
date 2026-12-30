@@ -1,6 +1,7 @@
 // Third-party imports
+import { NodeFileSystem } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 import { describe, expect } from 'vitest';
 
 // Local imports
@@ -25,7 +26,7 @@ describe('setSkillEnabled', () => {
       yield* setSkillEnabled(DISABLED_SKILLS_SETTING, 'first', true, roots);
       expect(Settings.get(config, DISABLED_SKILLS_SETTING)).toEqual(['second']);
     }).pipe(
-      Effect.provide(AppSignals.layer),
+      Effect.provide(Layer.merge(AppSignals.layer, NodeFileSystem.layer)),
       Effect.provideService(Secrets, new FakeSecrets()),
     ),
   );

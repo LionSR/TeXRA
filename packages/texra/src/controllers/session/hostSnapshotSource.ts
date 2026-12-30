@@ -41,7 +41,6 @@ import {
   subscribeAppSignal,
   subscribeModelAccessChanges,
   ToolAvailability,
-  workspaceEnvironmentLayer,
 } from '@texra-ai/worldline/host';
 import {
   logFailure,
@@ -51,7 +50,7 @@ import {
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
 import { providerDisplayName } from '@texra-ai/llm';
-import { ensureError, Rejected } from '@texra-ai/worldline/schemas';
+import { Rejected } from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
 import {
@@ -74,6 +73,7 @@ import {
 import { BOT_MODEL, modelOptionsFrom } from '@texra/model/modelOptions';
 import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
+import { underProjectEnv } from '@texra/controllers/projectEnv';
 import {
   deriveOnboardingFunnelState,
   ONBOARDING_FLAG_KEYS,
@@ -151,6 +151,8 @@ interface HostSnapshotSourceOptions {
   roots: WorkspaceRoots;
   /** The launcher's root picker; empty where a session has exactly one. */
   workspaceRoots(): HostSnapshot['workspaceRoots'];
+  /** Whether the host can list the files its code editor has open. */
+  hasEditor: boolean;
   /** Emits when the host's other folders change. The project root stays fixed. */
   workspaceRootsChanged: Stream.Stream<unknown>;
   /** Emits when the project's files change on disk outside TeXRA. TeXRA's
@@ -323,15 +325,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       );
     });
 
-    // The project's `.env` over the process's: the keys a run of this
-    // project would use, for its models as for its credential below. An
-    // unreadable `.env` dies in its layer; here it fails the read, so the
-    // producer keeps the field's last value and says why.
-    const underProjectEnv = <A, E, R>(read: Effect.Effect<A, E, R>) =>
-      read.pipe(
-        Effect.provide(workspaceEnvironmentLayer(root)),
-        Effect.catchDefect((defect) => Effect.fail(ensureError(defect))),
-      );
     // The plans the listed models bill, each as the process knows its
     // quota now: an endpoint's answer (asked when the kept one has expired)
     // or the last reply's word. A plan nothing states the quota of has no
@@ -351,7 +344,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         yield* write({
           planUsage: planUsage.filter(Predicate.isNotUndefined),
         });
-      }).pipe(underProjectEnv),
+      }).pipe(underProjectEnv(root)),
     );
     const loadDependencies = yield* producer(
       'the missing tools',
@@ -410,7 +403,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
           { concurrency: 'unbounded' },
         );
         yield* write({ ...picker, ...providers });
-      }).pipe(underProjectEnv),
+      }).pipe(underProjectEnv(root)),
     );
     const loadFlags = yield* producer(
       'the onboarding flags',
@@ -579,6 +572,7 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       modelOptions: s.modelOptions,
       planUsage: s.planUsage,
       workspaceRoots: s.workspaceRoots,
+      hasEditor: options.hasEditor,
       recordingTarget: s.recordingTarget,
       banners: {
         // A credential that worked stopped working: raised only once a task

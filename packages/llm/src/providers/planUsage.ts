@@ -35,7 +35,11 @@ import {
   KIMI_CODE_BASE_URL,
   type RegionalBaseUrl,
 } from './providerPlugins.js';
-import type { PlanUsage, PlanUsageWindow } from './planUsageSchema.js';
+import {
+  namedWindowSpan,
+  type PlanUsage,
+  type PlanUsageWindow,
+} from './planUsageSchema.js';
 
 /**
  * How each plan states its quota: asked at its endpoint with its key, read
@@ -242,20 +246,11 @@ function timestampField(
   return pickField(timestampMsField, object, keys);
 }
 
-/** How long the windows this module names are, in minutes: a name this
- *  module mints, so its span is known here and nowhere else. */
-const NAMED_WINDOW_MINUTES: Readonly<Record<string, number>> = Object.freeze({
-  five_hour: 5 * 60,
-  seven_day: 7 * 24 * 60,
-  weekly: 7 * 24 * 60,
-  weekly_limit: 7 * 24 * 60,
-});
-
 function usageWindow(
   name: string,
   usage: { readonly used?: number; readonly remaining?: number },
   resetAt: number | undefined,
-  /** The span the reply states; otherwise the span of a name minted here. */
+  /** The span the reply states; otherwise its name's. */
   stated?: number,
 ): PlanUsageWindow | undefined {
   let percentUsed: number | undefined;
@@ -266,12 +261,13 @@ function usageWindow(
       100 - Num.clamp(usage.remaining, { minimum: 0, maximum: 100 });
   }
   if (percentUsed === undefined) return undefined;
-  const windowMinutes = stated ?? NAMED_WINDOW_MINUTES[name];
   return {
     name,
     percentUsed,
     ...(resetAt !== undefined ? { resetAt } : {}),
-    ...(windowMinutes !== undefined ? { windowMinutes } : {}),
+    ...(stated !== undefined
+      ? { windowMinutes: stated }
+      : namedWindowSpan(name)),
   };
 }
 

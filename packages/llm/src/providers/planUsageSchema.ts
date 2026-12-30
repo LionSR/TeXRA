@@ -19,11 +19,32 @@ const PlanUsageWindowSchema = Schema.Struct({
   ),
   /** When the window resets, in epoch milliseconds. */
   resetAt: Schema.optional(CountSchema),
-  /** How long the window is, in minutes, when the provider says. */
+  /** How long the window is, in minutes, when the reply or its name says. */
   windowMinutes: Schema.optional(Schema.Finite),
 });
 /** {@link PlanUsageWindowSchema}'s value. */
 export type PlanUsageWindow = typeof PlanUsageWindowSchema.Type;
+
+/** The names providers and their CLIs give the usual windows, with how long
+ *  each is in minutes. */
+const NAMED_WINDOW_MINUTES: ReadonlyMap<string, number> = new Map([
+  ['5h', 5 * 60],
+  ['five_hour', 5 * 60],
+  ['seven_day', 7 * 24 * 60],
+  ['seven_day_opus', 7 * 24 * 60],
+  ['seven_day_sonnet', 7 * 24 * 60],
+  ['weekly', 7 * 24 * 60],
+  ['weekly_limit', 7 * 24 * 60],
+]);
+
+/** A window's `windowMinutes` where only its name says how long it is; no
+ *  field for a name that does not. */
+export const namedWindowSpan = (
+  name: string,
+): Pick<PlanUsageWindow, 'windowMinutes'> => {
+  const windowMinutes = NAMED_WINDOW_MINUTES.get(name);
+  return windowMinutes === undefined ? {} : { windowMinutes };
+};
 
 /** A window's `percentUsed` from a used fraction: the fraction clamped into
  *  [0, 1] and rounded to a tenth of a percent, so the result stays in the

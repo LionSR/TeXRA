@@ -465,6 +465,7 @@ export class ProgressApp extends LitElement {
                         <file-select-group
                           .type=${type}
                           .files=${launch[LAUNCH_FILE_LISTS[type]]}
+                          .hasEditor=${host.hasEditor}
                         ></file-select-group>
                       `,
                     )}

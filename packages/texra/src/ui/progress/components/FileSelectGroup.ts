@@ -52,6 +52,9 @@ export class FileSelectGroup extends LitElement {
   /** The group's selected files, in order (`Surface.launch`). */
   @property({ attribute: false }) files: readonly string[] = [];
 
+  /** Whether the host has an editor whose open files can be added. */
+  @property({ attribute: false }) hasEditor = false;
+
   /** The rows' parent, present while there are files. */
   @query('.multiple-files-list [role="list"]')
   private fileListElement?: HTMLElement;
@@ -227,13 +230,17 @@ export class FileSelectGroup extends LitElement {
             </span>
           </div>
           <div class="file-select-actions">
-            ${renderIconActionButton({
-              id: `addOpened${typeLabel}FilesButton`,
-              // The editor's open documents; the plus beside it picks files.
-              icon: 'file-lines',
-              label: `Add opened files as ${type}`,
-              onClick: this.handleAddOpenedFiles,
-            })}
+            ${
+              this.hasEditor
+                ? renderIconActionButton({
+                    id: `addOpened${typeLabel}FilesButton`,
+                    // The editor's open documents; the plus beside it picks files.
+                    icon: 'file-lines',
+                    label: `Add opened files as ${type}`,
+                    onClick: this.handleAddOpenedFiles,
+                  })
+                : nothing
+            }
             ${renderIconActionButton({
               id: `empty${typeLabel}FilesButton`,
               icon: ACTION_ICON.dismiss,
