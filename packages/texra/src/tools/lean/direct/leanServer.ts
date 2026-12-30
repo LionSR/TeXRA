@@ -281,7 +281,7 @@ export const makeLeanServer = (
     });
 
     /** A notification the server sent in a shape LSP does not define. */
-    const ignoreMalformed = (method: string, error: Schema.SchemaError) =>
+    const ignoreMalformed = (method: string) => (error: Schema.SchemaError) =>
       Effect.logWarning(
         `[${root}] Ignored a malformed ${method} notification: ${error.message}`,
       ).pipe(withLogChannel(LOG_CHANNEL));
@@ -305,18 +305,16 @@ export const makeLeanServer = (
       }),
       onNotification: (method, params) => {
         switch (method) {
-          case 'textDocument/publishDiagnostics': {
-            const decoded = decodePublishDiagnostics(params);
-            return Result.isSuccess(decoded)
-              ? handlePublishDiagnostics(decoded.success)
-              : ignoreMalformed(method, decoded.failure);
-          }
-          case '$/lean/fileProgress': {
-            const decoded = decodeFileProgress(params);
-            return Result.isSuccess(decoded)
-              ? handleFileProgress(decoded.success)
-              : ignoreMalformed(method, decoded.failure);
-          }
+          case 'textDocument/publishDiagnostics':
+            return Result.match(decodePublishDiagnostics(params), {
+              onSuccess: handlePublishDiagnostics,
+              onFailure: ignoreMalformed(method),
+            });
+          case '$/lean/fileProgress':
+            return Result.match(decodeFileProgress(params), {
+              onSuccess: handleFileProgress,
+              onFailure: ignoreMalformed(method),
+            });
           case 'window/logMessage':
             return Effect.logDebug(`[${root}] ${method}`).pipe(
               Effect.annotateLogs({ data: params }),

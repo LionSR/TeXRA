@@ -9,13 +9,10 @@ import { Number as Num, Schema } from 'effect';
 // Local imports - shared contracts
 import {
   PositiveFiniteSchema,
-  SUPPORTED_HOOK_EVENTS,
+  isHookEvent,
   type HookEvent,
 } from '@shared/schemas';
 import { formatResultCount } from '@utils/text/stringUtils';
-
-const isSupportedEvent = (event: string): event is HookEvent =>
-  SUPPORTED_HOOK_EVENTS.some((supported) => supported === event);
 
 /** One handler as the reference declares it; the fields the harness does not
  *  read are stripped. */
@@ -83,7 +80,7 @@ export function configuredHooks(source: string, config: HooksConfig) {
   const hooks: ConfiguredHook[] = [];
   const unsupported: string[] = [];
   for (const [event, groups] of Object.entries(config.hooks)) {
-    if (!isSupportedEvent(event)) {
+    if (!isHookEvent(event)) {
       const count = Num.sumAll(groups.map((group) => group.hooks.length));
       unsupported.push(
         `${event}: ${formatResultCount(count, 'hook')}, an event this build does not run`,

@@ -27,7 +27,7 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type { ToolEditTuiRequest } from '../state/approvalQueue';
 import { formatLineChanges } from '@ui/copy/format';
-import { REQUEST_ASK } from '@ui/copy/requestCards';
+import { toolEditAsk } from '@ui/copy/requestCards';
 import { previewUnavailable } from '@ui/copy/toolEditPreview';
 
 /** The blank row above a spacious diff, and the one between a scrolling diff
@@ -40,7 +40,7 @@ export function ToolEditRequest(
   props: RequestCardProps<ToolEditTuiRequest>,
 ): React.JSX.Element {
   const { data } = props.payload;
-  const title = `${REQUEST_ASK.edit} ${data.relativePath}`;
+  const title = toolEditAsk(data);
   const { tui } = props.payload;
   return (
     <ConfirmCard

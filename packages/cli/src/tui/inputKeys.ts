@@ -46,8 +46,7 @@ export function isPlainReturnInput(
 // it, Shift+Enter is byte-identical to Enter and falls through to submit, so
 // Ctrl-J remains the universal fallback.
 function isShiftReturnInput(input: string, key: ReturnKeyInput): boolean {
-  if (key.ctrl || key.meta || key.shift !== true) return false;
-  return key.return === true || input === '\r' || input === '\n';
+  return key.shift === true && isPlainReturnInput(input, key);
 }
 
 /**

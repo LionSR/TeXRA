@@ -7,17 +7,18 @@ import { Schema } from 'effect';
 
 /** The hook events the harness runs; a plugin's hook on any other event of
  *  the reference is reported as unsupported and never run. */
-export const SUPPORTED_HOOK_EVENTS = Object.freeze([
+const HookEventSchema = Schema.Literals([
   'SessionStart',
   'UserPromptSubmit',
   'PreToolUse',
   'PostToolUse',
   'Stop',
   'SubagentStop',
-] as const);
-const HookEventSchema = Schema.Literals(SUPPORTED_HOOK_EVENTS);
-/** A hook event the harness runs ({@link SUPPORTED_HOOK_EVENTS}). */
+]);
+/** A hook event the harness runs. */
 export type HookEvent = typeof HookEventSchema.Type;
+/** Whether the harness runs hooks on this event. */
+export const isHookEvent = Schema.is(HookEventSchema);
 
 /** What one hook invocation said, for the point it ran at. */
 export interface HookOutcome {

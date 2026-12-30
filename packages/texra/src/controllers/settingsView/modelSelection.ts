@@ -19,7 +19,7 @@ import type {
 import { isExpensiveModel, modelOptionFrom } from '@texra/model/modelOptions';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
-import { modelReleaseDate } from '@texra/model/modelReleaseDate';
+import { byNewestRelease } from '@texra/model/modelReleaseDate';
 import { SettingsRequestFailed } from './settingsHostBindings';
 
 /**
@@ -37,7 +37,7 @@ export const enableableModelRows = Effect.fn('enableableModelRows')(function* (
   const ordered = Object.values(MODEL_CONFIGS).toSorted(
     (a, b) =>
       providers.indexOf(a.provider) - providers.indexOf(b.provider) ||
-      modelReleaseDate(b).localeCompare(modelReleaseDate(a)),
+      byNewestRelease(a, b),
   );
   return ordered.map(({ ref, label, provider }) => {
     const isEnabled = enabledSet.has(ref);

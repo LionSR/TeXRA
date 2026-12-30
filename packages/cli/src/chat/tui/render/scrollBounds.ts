@@ -127,6 +127,10 @@ export function boundedScrollableLines<
   });
 
   const offset = Num.clamp(scrollOffset, { minimum: 0, maximum: maxOffset });
+  const marker = (text: string): OverflowLine => ({
+    kind: 'overflow',
+    text: clipToWidth(text, width),
+  });
   const windowLines = (count: number) =>
     Chunk.toReadonlyArray(Chunk.take(Chunk.drop(lines, offset), count));
   if (maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS) {
@@ -147,13 +151,7 @@ export function boundedScrollableLines<
 
     const visible = windowLines(maxDisplayLines - 1);
     const hiddenAfter = lines.length - offset - visible.length;
-    return [
-      ...visible,
-      {
-        kind: 'overflow',
-        text: clipToWidth(scrollStatusText(offset, hiddenAfter), width),
-      },
-    ];
+    return [...visible, marker(scrollStatusText(offset, hiddenAfter))];
   }
 
   // The leading marker costs a row only after scrolling. Reserve a
@@ -162,10 +160,6 @@ export function boundedScrollableLines<
   const end = offset + available;
   const visible = windowLines(end < lines.length ? available - 1 : available);
   const hiddenAfter = lines.length - offset - visible.length;
-  const marker = (text: string): OverflowLine => ({
-    kind: 'overflow',
-    text: clipToWidth(text, width),
-  });
 
   return [
     ...(offset > 0 ? [marker(previousRowsText(offset))] : []),
