@@ -74,6 +74,13 @@ function textInputDisplayRows(
   let lastSoftBreakColumn: number | undefined;
 
   let index = 0;
+  const startRow = (start: number): void => {
+    rowStart = start;
+    index = start;
+    column = 0;
+    lastSoftBreakIndex = undefined;
+    lastSoftBreakColumn = undefined;
+  };
   while (index < value.length) {
     const point = graphemeAt(index);
     if (point === undefined) break;
@@ -82,11 +89,7 @@ function textInputDisplayRows(
       // The row ends at the newline itself: a CR before it stays in the row,
       // so the line-end cursor (the newline's offset) is inside it.
       rows.push({ start: rowStart, end: point.end - 1, soft: false });
-      rowStart = point.end;
-      index = point.end;
-      column = 0;
-      lastSoftBreakIndex = undefined;
-      lastSoftBreakColumn = undefined;
+      startRow(point.end);
       continue;
     }
 
@@ -103,11 +106,7 @@ function textInputDisplayRows(
         wrapIndex = lastSoftBreakIndex;
       }
       appendSoftDisplayRow(rows, value, rowStart, wrapIndex);
-      rowStart = wrapIndex;
-      index = wrapIndex;
-      column = 0;
-      lastSoftBreakIndex = undefined;
-      lastSoftBreakColumn = undefined;
+      startRow(wrapIndex);
       continue;
     }
 
