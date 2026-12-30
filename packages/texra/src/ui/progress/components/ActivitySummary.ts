@@ -184,6 +184,12 @@ export class ActivitySummary extends TexraSignalElement {
   private openFile(event: Event): void {
     const file = fileLinkTarget(event);
     if (file)
-      this.dispatchEvent(SessionUiEvents.host({ kind: 'openFile', ...file }));
+      this.dispatchEvent(
+        SessionUiEvents.host({
+          kind: 'openFile',
+          ...file,
+          runId: this.run.id,
+        }),
+      );
   }
 }

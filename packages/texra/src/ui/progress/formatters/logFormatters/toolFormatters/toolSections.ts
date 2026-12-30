@@ -8,7 +8,11 @@ import { absurd } from 'effect';
 import { html, nothing, type TemplateResult } from 'lit';
 
 // Local imports - transcript and presentation
-import { countLines, getBasename } from '@texra-ai/worldline/schemas';
+import {
+  countLines,
+  getBasename,
+  type RunId,
+} from '@texra-ai/worldline/schemas';
 import {
   buildToolUseSection,
   wrapInPre,
@@ -184,15 +188,16 @@ function renderToolSection(
   }
 }
 
-/** The control that opens finished edits to `path` in the host's diff
+/** The control that opens `runId`'s finished edits to `path` in the host's diff
  *  view: one edit's hunks, or those of each edit a turn made, oldest first. */
 export function renderOpenDiff(
+  runId: RunId,
   path: string,
   edits: readonly NonNullable<ToolFileSection['hunks']>[],
 ): TemplateResult {
   const showEdit = (event: Event) =>
     event.currentTarget?.dispatchEvent(
-      SessionUiEvents.host({ kind: 'showEdit', path, edits }),
+      SessionUiEvents.host({ kind: 'showEdit', runId, path, edits }),
     );
   // prettier-ignore
   return html`<button type="button" class="clickable-link" @click=${showEdit}>${OPEN_DIFF}</button>`;
@@ -203,6 +208,7 @@ export function renderOpenDiff(
  *  only when nothing else is, so the row opens on a link to the file. An
  *  edit's file offers its diff after the sections. */
 export function renderToolSections(
+  runId: RunId,
   model: ToolRowModel,
   terminal: boolean,
   said: string,
@@ -218,7 +224,7 @@ export function renderToolSections(
       filePath = section.path;
       if (section.hunks)
         openDiff = html`<div class="tool-use-section">
-          ${renderOpenDiff(section.path, [section.hunks])}
+          ${renderOpenDiff(runId, section.path, [section.hunks])}
         </div>`;
       if (section.path === said) {
         saidFile = renderToolSection(section, filePath);
