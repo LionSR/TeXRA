@@ -58,8 +58,8 @@ catalogs:
       specifier: ^0.28.2
       version: 0.28.2
     glob:
-      specifier: ^15.0.15
-      version: 15.0.15
+      specifier: ^15.0.16
+      version: 15.0.16
     http-status-codes:
       specifier: ^2.3.0
       version: 2.3.0
@@ -73,8 +73,8 @@ catalogs:
       specifier: ^3.1.1
       version: 3.1.1
     katex:
-      specifier: ^0.19.2
-      version: 0.19.2
+      specifier: ^0.19.4
+      version: 0.19.4
     lit:
       specifier: ^3.3.3
       version: 3.3.3
@@ -82,8 +82,8 @@ catalogs:
       specifier: ^11.6.8
       version: 11.6.8
     markdown-it:
-      specifier: ^15.2.1
-      version: 15.2.1
+      specifier: ^15.2.2
+      version: 15.2.2
     mime-types:
       specifier: ^3.0.1
       version: 3.0.2
@@ -91,8 +91,8 @@ catalogs:
       specifier: ^2.0.3
       version: 2.0.3
     postal-mime:
-      specifier: ^4.3.0
-      version: 4.3.0
+      specifier: ^4.3.1
+      version: 4.3.1
     quickjs-emscripten-core:
       specifier: 0.32.0
       version: 0.32.0
@@ -244,7 +244,7 @@ importers:
         version: 11.6.8
       markdown-it:
         specifier: 'catalog:'
-        version: 15.2.1
+        version: 15.2.2
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -383,7 +383,7 @@ importers:
         version: 2.0.3
       postal-mime:
         specifier: 'catalog:'
-        version: 4.3.0
+        version: 4.3.1
       safe-stable-stringify:
         specifier: 'catalog:'
         version: 3.0.1
@@ -535,7 +535,7 @@ importers:
         version: 4.2.2
       glob:
         specifier: 'catalog:'
-        version: 15.0.15
+        version: 15.0.16
       highlight.js:
         specifier: ^11.13.0
         version: 11.13.0
@@ -544,7 +544,7 @@ importers:
         version: 1.2.0
       katex:
         specifier: 'catalog:'
-        version: 0.19.2
+        version: 0.19.4
       lit:
         specifier: 'catalog:'
         version: 3.3.3
@@ -553,7 +553,7 @@ importers:
         version: 11.6.8
       markdown-it:
         specifier: 'catalog:'
-        version: 15.2.1
+        version: 15.2.2
       markdown-it-texmath:
         specifier: ^1.0.0
         version: 1.0.0
@@ -584,7 +584,7 @@ importers:
         version: typescript@7.1.2
       katex:
         specifier: 'catalog:'
-        version: 0.19.2
+        version: 0.19.4
       lit:
         specifier: 'catalog:'
         version: 3.3.3
@@ -3025,8 +3025,8 @@ packages:
     resolution: {integrity: sha512-nBF+F1rAZVCu/p7rjzgA+Yb4lfYXrpl7a6VmJrU8wF9I1CKvP/QwPNZHnOlwbTkY6dvtFIzFMSyQXbLoTQPRpA==}
     engines: {node: '>=8'}
 
-  glob@15.0.15:
-    resolution: {integrity: sha512-pCsvw1D5SH+xXpdQlJvTeWpC7KaiRK0B5odOKqhtRa5UgOOWlsfdT62vjwNqALiNhRpsy9EY9WhlkTmdtE2lZg==}
+  glob@15.0.16:
+    resolution: {integrity: sha512-+3WQYWXYbqfr0veqoOS5ll0bdV6FFGNG+b6uIyhQJvgt4h2z0bhuvwtO3G5TwlmTdNN2whINgJEr2cgqFkSSYw==}
     engines: {node: 20 || >=22}
 
   glob@7.2.3:
@@ -3344,8 +3344,8 @@ packages:
   jws@4.0.1:
     resolution: {integrity: sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==}
 
-  katex@0.19.2:
-    resolution: {integrity: sha512-4r4PIvWU9ocypqm5oshBhZlpaXLcZe0Xij7w8bdryFC0XPpa2iBt6RrojtnrcpeWMQeMKTjscLRzsMnj6LMl3g==}
+  katex@0.19.4:
+    resolution: {integrity: sha512-A6BFAST8DIJsneMOcyX59AYfUi7CMul1Mr37YVBLGtXNaSvhY0LBLZPffzlrLtWz2eAtV2DYrR6RkK1rvq2aXw==}
     hasBin: true
 
   keyv@4.5.4:
@@ -3505,8 +3505,8 @@ packages:
   markdown-it-texmath@1.0.0:
     resolution: {integrity: sha512-4hhkiX8/gus+6e53PLCUmUrsa6ZWGgJW2XCW6O0ASvZUiezIK900ZicinTDtG3kAO2kon7oUA/ReWmpW2FByxg==}
 
-  markdown-it@15.2.1:
-    resolution: {integrity: sha512-PCYTS+RkUhupN3irJZ6xM2abuE0cBdG+Ppyxf+UTOd6t5m4zCS+iBcy2tkOSPmSxcpYRR7VvdIKP1HIf23GbrQ==}
+  markdown-it@15.2.2:
+    resolution: {integrity: sha512-pGN/uzpFJntXypDJ9SCeQaeDqppePXLyoXEjLWG1d0M5HEkMWCXyAG41SDoWZN80alIzb7HnbURo4ixRWiV32A==}
     hasBin: true
 
   marked@11.2.0:
@@ -3593,8 +3593,8 @@ packages:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
 
-  minimatch@11.0.27:
-    resolution: {integrity: sha512-HQaSFmoT5Cy7s1cXEk2XeYHHywac41rzs7TKboATQgUyaXmgEt+V+MEBknUdMkDTSaEdjUm4UPmOCrWUafR9/Q==}
+  minimatch@11.0.28:
+    resolution: {integrity: sha512-jtXG/cRrI1RoEbBqbbMYLA/+rXk52vFbsbo5wW4+YnBnUwhQHbVT0/mPgdfwTlKq2m2MGRrWKELY/UomAaL0VQ==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -3879,8 +3879,8 @@ packages:
     resolution: {integrity: sha512-uysumyrvkUX0rX/dEVqt8gC3sTBzd4zoWfLeS29nb53imdaXVvLINYXTI2GNqzaMuvacNx4uJQ8+b3zXR0pkgQ==}
     engines: {node: '>=10.4.0'}
 
-  postal-mime@4.3.0:
-    resolution: {integrity: sha512-RWFFAuKoC0VT8o13xIEwZSUO96xF3/H0Ig1rZ9hJX/RVU4BTWihTYrSR7zGbZHzIfEJPutFb6ideC7n+w3oA+A==}
+  postal-mime@4.3.1:
+    resolution: {integrity: sha512-O254tjdWcKUUEtZ6M0/PlXnxIoPMjDMfOnxiKS6Ag8/BPqPQUFuZ7O6HJRG8/0fItz6pZH5pwL/2w28osfe2fQ==}
     engines: {node: '>=20'}
 
   postcss@8.5.35:
@@ -6984,9 +6984,9 @@ snapshots:
     dependencies:
       pump: 3.0.4
 
-  glob@15.0.15:
+  glob@15.0.16:
     dependencies:
-      minimatch: 11.0.27
+      minimatch: 11.0.28
       path-scurry: 4.1.6
 
   glob@7.2.3:
@@ -7335,7 +7335,7 @@ snapshots:
       jwa: 2.0.1
       safe-buffer: 5.2.1
 
-  katex@0.19.2:
+  katex@0.19.4:
     dependencies:
       commander: 15.0.0
 
@@ -7461,7 +7461,7 @@ snapshots:
 
   markdown-it-texmath@1.0.0: {}
 
-  markdown-it@15.2.1:
+  markdown-it@15.2.2:
     dependencies:
       argparse: 3.0.4
       entities: 8.1.0
@@ -7519,7 +7519,7 @@ snapshots:
     dependencies:
       brace-expansion: 5.0.12
 
-  minimatch@11.0.27:
+  minimatch@11.0.28:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.13
       brace-expansion: 5.1.6
@@ -7785,7 +7785,7 @@ snapshots:
       base64-js: 1.5.1
       xmlbuilder: 15.1.1
 
-  postal-mime@4.3.0: {}
+  postal-mime@4.3.1: {}
 
   postcss@8.5.35:
     dependencies:
