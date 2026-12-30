@@ -1,6 +1,6 @@
 /**
- * CLI half of a subscription OAuth login (ChatGPT, Grok, …): which transport
- * this terminal can use, and how a terminal renders each prompt. The flow
+ * CLI half of a subscription OAuth login (ChatGPT, Grok, …): whether this
+ * terminal can open a browser, and how it renders each prompt. The flow
  * itself is the app's `signInSubscription`.
  */
 import { Effect } from 'effect';
@@ -17,7 +17,6 @@ import {
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
-import type { LoginTransport } from './loginOptions';
 import { presentCliSignInUrl, type CliSignInProgress } from './signInUrl';
 import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
 import { cliEnvValue, type CliContext } from '../platform/cliContext';
@@ -40,64 +39,37 @@ export const SUBSCRIPTION_LOGIN_HINT = SUBSCRIPTION_LOGIN_COMMANDS.map(
   ({ command }) => `\`${command}\``,
 ).join(' or ');
 
-/** The line a sign-in starts with, for the transport it runs on. */
-export function loginStartMessage(
-  providerId: SubscriptionProviderId,
-  transport: LoginTransport,
-): string {
-  const copy = SUBSCRIPTION_AUTH_COPY[providerId];
-  switch (transport) {
-    case 'device':
-      return copy.startingDevice;
-    case 'no-browser':
-      return copy.startingNoBrowser;
-    case 'auto':
-      return copy.startingBrowser;
-  }
-}
+/** Whether a sign-in link can be opened from this terminal: not in a remote
+ *  shell, with non-text output, or in a non-TTY, headless or dumb one. */
+const canOpenBrowser = (context: CliContext): boolean =>
+  context.outputFormat === 'text' &&
+  interactiveTerminalFailure(context) === undefined &&
+  // An SSH session (one of these set) probably cannot open a local
+  // browser or receive a loopback callback.
+  !['SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'].some((name) =>
+    Boolean(cliEnvValue(name)),
+  );
 
 /**
- * The transport a sign-in runs on. A request that names one keeps it; `auto`
- * becomes a device code when the browser callback is likely unreachable:
- * remote shells, non-text output, or non-TTY/headless/dumb terminals.
- */
-function resolveLoginTransport(
-  context: CliContext,
-  requested: LoginTransport,
-): LoginTransport {
-  if (requested !== 'auto') return requested;
-  const unreachable =
-    context.outputFormat !== 'text' ||
-    interactiveTerminalFailure(context) !== undefined ||
-    // An SSH session (one of these set) probably cannot open a local
-    // browser or receive a loopback callback.
-    ['SSH_CONNECTION', 'SSH_CLIENT', 'SSH_TTY'].some((name) =>
-      Boolean(cliEnvValue(name)),
-    );
-  return unreachable ? 'device' : 'auto';
-}
-
-/**
- * One subscription sign-in program for every OAuth provider, on the
- * transport `requested` resolves to in this terminal, announced with its
- * start line: a sign-in again to the stored `account` when given, else an
- * added account. This file owns
- * only the terminal rendering of the start line and the two prompts. The command action or slash handler runs it,
- * where its cancellation signal (if any) becomes fiber interruption.
+ * One subscription sign-in program for every OAuth provider: a sign-in again
+ * to the stored `account` when given, else an added account. The provider
+ * decides which of the two prompts it shows. A link is opened when
+ * `openBrowser` allows it and this terminal can, and printed either way. The
+ * command action or slash handler runs it, where its cancellation signal (if
+ * any) becomes fiber interruption.
  */
 export const signInCliSubscription = Effect.fn(
   'subscriptionLogin.signInCliSubscription',
 )(function* (
   config: ConfigProvider,
   providerId: SubscriptionProviderId,
-  requested: LoginTransport,
+  openBrowser: boolean,
   context: CliContext,
   writeProgress: CliSignInProgress,
   account?: string,
 ) {
-  const transport = resolveLoginTransport(context, requested);
-  writeProgress(loginStartMessage(providerId, transport));
   const { label, sessionName } = SUBSCRIPTION_AUTH_COPY[providerId];
+  writeProgress(SIGN_IN_PROMPT.inProgress(label));
   // The presenter port runs with nothing in context, so the spawner this
   // program holds is handed to the browser launch.
   const spawner = yield* ChildProcessSpawner;
@@ -114,16 +86,13 @@ export const signInCliSubscription = Effect.fn(
           copy: prompt.userCode,
         });
       }),
-    // A device request reaches the browser flow only for a provider without
-    // a device code (ChatGPT); the shell that asked for one cannot open a
-    // browser, so the URL is printed.
     presentSignInUrl: (url) =>
       presentCliSignInUrl({
         writeProgress,
         displayName: label,
         sessionName,
         url,
-        openBrowser: transport === 'auto',
+        openBrowser: openBrowser && canOpenBrowser(context),
       }).pipe(Effect.provideService(ChildProcessSpawner, spawner)),
   };
 

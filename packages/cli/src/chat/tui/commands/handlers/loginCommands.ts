@@ -16,7 +16,6 @@ import {
 } from '@cli/runtime/models/subscriptionLogin';
 import { loadCliModelAccessLines } from '@cli/chat/tui/apiStatus';
 import {
-  LOGIN_TRANSPORT_CONFLICT_MESSAGE,
   parseChatLoginSlashArgs,
   type CliLoginSlashArgs,
   type CliLogoutTarget,
@@ -41,7 +40,7 @@ import type { HttpClient } from 'effect/http';
 
 const CHAT_LOGIN_USAGE = [
   ...SUBSCRIPTION_AUTH_PROVIDERS.map(
-    (provider) => `/login ${provider} [--no-browser] [--device]`,
+    (provider) => `/login ${provider} [--no-browser]`,
   ),
   '/login status',
 ]
@@ -59,19 +58,13 @@ export const loginFromChat = Effect.fn('loginFromChat')(function* (
     return;
   }
 
-  if (args === 'conflict') {
-    output.setNotice(LOGIN_TRANSPORT_CONFLICT_MESSAGE);
-    return;
-  }
-
   yield* loginWith(args, context, output);
 });
 
 /**
- * Sign in as a `/login` request asks, on the transport this terminal can
- * use for it, with a copyable progress writer; the sign-in also turns on
- * the subscription preference. The outcome is reported in the words every
- * surface uses.
+ * Sign in as a `/login` request asks, with a copyable progress writer; the
+ * sign-in also turns on the subscription preference. The outcome is reported
+ * in the words every surface uses.
  */
 export function loginWith(
   args: CliLoginSlashArgs,
@@ -83,7 +76,7 @@ export function loginWith(
     signInCliSubscription(
       context.cliContext.config,
       args.target,
-      args.transport,
+      args.openBrowser,
       context.cliContext,
       output.writeProgress,
     ),

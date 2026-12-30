@@ -23,6 +23,7 @@ import {
   appendDraft,
   applySurfaceAction,
   canSend,
+  CLEARED_LAUNCH,
   clearLaunched,
   draftEdit,
   draftFor,
@@ -768,13 +769,7 @@ export function createSessionSurfaces(
       // The text and files in the form are the person's own task, not this one.
       hostRequestFor(entry, {
         kind: 'launch',
-        launch: {
-          ...surface.launch,
-          instruction: step,
-          mediaFiles: [],
-          skills: [],
-          chat: null,
-        },
+        launch: { ...surface.launch, ...CLEARED_LAUNCH, instruction: step },
       });
       return;
     }

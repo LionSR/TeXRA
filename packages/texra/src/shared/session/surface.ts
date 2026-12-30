@@ -112,7 +112,7 @@ type LaunchPatch = typeof LaunchPatchSchema.Type;
 
 /** What a task takes with it from the launcher when it starts. The model,
  *  the agent and the working directory stay as the person last chose them. */
-const CLEARED_LAUNCH: LaunchPatch = Object.freeze({
+export const CLEARED_LAUNCH: LaunchPatch = Object.freeze({
   instruction: '',
   skills: Object.freeze([]),
   chat: null,

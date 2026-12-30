@@ -10,11 +10,6 @@ import {
   signOutCliSubscription,
 } from '@cli/runtime/models/subscriptionLogin';
 import {
-  LOGIN_TRANSPORT_CONFLICT_MESSAGE,
-  loginTransportOf,
-  type LoginTransport,
-} from '@cli/runtime/models/loginOptions';
-import {
   signOutReport,
   switchReport,
   subscriptionAuthStatus,
@@ -124,7 +119,7 @@ export function defineSubscriptionAuthCommand(
     },
   );
 
-  function runLogin(requested: LoginTransport, name: string | undefined) {
+  function runLogin(openBrowser: boolean, name: string | undefined) {
     return Effect.gen(function* () {
       const { context } = yield* CliInvocation;
       const writeProgress = yield* cliProgressWriter;
@@ -134,7 +129,7 @@ export function defineSubscriptionAuthCommand(
       const account = yield* signInCliSubscription(
         services.roots.config,
         providerId,
-        requested,
+        openBrowser,
         context,
         writeProgress,
         target?.key,
@@ -153,13 +148,9 @@ export function defineSubscriptionAuthCommand(
   const loginCommand = cliCommand('login', {
     description: copy.signInLabel,
     config: {
-      device: boolFlag(
-        'device',
-        'For SSH or headless shells: show a one-time code (Grok) or print the sign-in link (ChatGPT)',
-      ),
       noBrowser: boolFlag(
         'no-browser',
-        'Print the loopback sign-in URL instead of opening a browser',
+        'Print a sign-in link instead of opening it in a browser',
       ),
       account: Flag.String('account').pipe(
         Flag.withDescription(
@@ -169,12 +160,8 @@ export function defineSubscriptionAuthCommand(
       ),
     },
     catchExitCode: CliExitCode.ModelOrNetworkError,
-    run: (_, flags) => {
-      const transport = loginTransportOf(flags);
-      return transport === 'conflict'
-        ? failUsage(LOGIN_TRANSPORT_CONFLICT_MESSAGE)
-        : runLogin(transport, Option.getOrUndefined(flags.account));
-    },
+    run: (_, flags) =>
+      runLogin(!flags.noBrowser, Option.getOrUndefined(flags.account)),
   });
 
   const logoutCommand = cliCommand('logout', {

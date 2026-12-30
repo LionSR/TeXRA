@@ -88,8 +88,9 @@ Everything below is relative to 0.40.10.
 - **`texra history list` drops `inputBasename` and `description`.** Read `title`.
 - **Gone:** `texra init`, `login`, `logout`, `orchestrate`, `agents`, `multi-agent`,
   `memory`, `tools` and `install-github-action`, the options `--no-input` (use
-  `--print`) and `-V`, and `texra help <command>` (use `texra <command> --help`). An
-  option given twice is an error.
+  `--print`), `-V` and the sign-in option `--device` (Grok always shows a code), and
+  `texra help <command>` (use `texra <command> --help`). An option given twice is an
+  error.
 - **In the chat**, `/api`, `/auth` and `/logout` are now `/login`, `/yolo` is
   `/approval`, and `/tools` is `/plugins`. `Ctrl-C` stops the response; `Esc` no
   longer does.
