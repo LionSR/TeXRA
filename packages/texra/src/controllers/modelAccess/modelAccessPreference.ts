@@ -54,6 +54,26 @@ const planKeySet = (plan: CodingPlanSubscription) =>
   );
 
 /**
+ * Whether each coding plan is on, by its switch's setting key: what a
+ * settings list shows for the switch. The stored value alone can say on for
+ * a plan whose key is missing (`keyPlanOn`).
+ */
+export const codingPlanSwitches = Effect.fn('codingPlanSwitches')(function* (
+  config: ConfigProvider,
+) {
+  const switches = yield* Effect.forEach(
+    CODING_PLAN_SUBSCRIPTIONS,
+    ({ preference, usageRoute }) =>
+      Effect.map(
+        keyPlanOn(config, usageRoute),
+        (on) => [preference.key, on] as const,
+      ),
+    { concurrency: 'unbounded' },
+  );
+  return Object.fromEntries<boolean>(switches);
+});
+
+/**
  * Read every model-access preference. A credential that cannot be read fails
  * the read: it is neither set nor missing.
  */

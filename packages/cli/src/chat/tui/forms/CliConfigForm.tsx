@@ -22,6 +22,7 @@ import {
   commitProviderKey,
   providerKeyRows,
 } from '@texra/controllers/settingsView/providerKeyActions';
+import { codingPlanSwitches } from '@texra/controllers/modelAccess/modelAccessPreference';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 import { applyStateSettingUpdate } from '@texra/controllers/settingsView/stateSettingWrite';
 import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewMessages';
@@ -167,6 +168,10 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
     load: () => providerKeyRows(roots.config),
     onError: props.onError,
   });
+  const planSwitches = useAsyncResource({
+    load: () => codingPlanSwitches(roots.config),
+    onError: props.onError,
+  });
   const [mode, setMode] = useState<ConfigFormMode>({ kind: 'categories' });
   // What each setting shows while a write of it is on its way: a write is
   // async, so without this a rapid second toggle would recompute from a
@@ -180,7 +185,7 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const effective = (entry: TexraSettingRow): unknown => {
     const shown = overrides[entry.key];
     return shown === undefined
-      ? Settings.get(roots.config, entry)
+      ? (planSwitches.data?.[entry.key] ?? Settings.get(roots.config, entry))
       : shown.value;
   };
 
@@ -200,13 +205,21 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
         const { [entry.key]: _ended, ...rest } = current;
         return rest;
       });
-    runFormWrite(chat, () => applyStateSettingUpdate(entry, value, roots), {
-      onSuccess: ended,
-      onError: (cause) => {
-        ended();
-        props.onError(cause);
+    runFormWrite(
+      chat,
+      () =>
+        Effect.andThen(
+          applyStateSettingUpdate(entry, value, roots),
+          planSwitches.refresh(),
+        ),
+      {
+        onSuccess: ended,
+        onError: (cause) => {
+          ended();
+          props.onError(cause);
+        },
       },
-    });
+    );
   };
 
   // Clearing a text field resets the setting (deletes the key) so its default
@@ -246,7 +259,9 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
                   : row,
               ),
             );
-            yield* apiKeys.refresh();
+            yield* Effect.all([apiKeys.refresh(), planSwitches.refresh()], {
+              concurrency: 'unbounded',
+            });
           })
         }
         onDone={backToCategories}

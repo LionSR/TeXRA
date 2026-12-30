@@ -45,7 +45,10 @@ import {
   switchSubscriptionAccount,
   type SubscriptionProviderId,
 } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { setModelAccessPreference } from '@texra/controllers/modelAccess/modelAccessPreference';
+import {
+  codingPlanSwitches,
+  setModelAccessPreference,
+} from '@texra/controllers/modelAccess/modelAccessPreference';
 import {
   settingsPresentation,
   type SettingsInput,
@@ -119,18 +122,30 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       // also written outside the view, which announces it as a credential.
       {
         follows: ['settings', 'credentials'],
-        build: Effect.sync(() => ({
-          settings: {
-            revision: ++revision,
-            hasProject: roots.workspace !== undefined,
-            values: Object.fromEntries(
-              TEXRA_SETTINGS.settingsPageRows.map((entry) => [
-                entry.key,
-                Settings.get(roots.config, entry),
-              ]),
-            ),
-          },
-        })),
+        build: withProjectKeys(codingPlanSwitches(roots.config)).pipe(
+          // Every other row is still shown. The keys' own page reports an
+          // `.env` that cannot be read.
+          Effect.catch((error) =>
+            Effect.logWarning(
+              `The coding plans are shown as stored: ${error.message}`,
+            ).pipe(Effect.as({})),
+          ),
+          Effect.map((planSwitches) => ({
+            settings: {
+              revision: ++revision,
+              hasProject: roots.workspace !== undefined,
+              values: {
+                ...Object.fromEntries(
+                  TEXRA_SETTINGS.settingsPageRows.map((entry) => [
+                    entry.key,
+                    Settings.get(roots.config, entry),
+                  ]),
+                ),
+                ...planSwitches,
+              },
+            },
+          })),
+        ),
       },
       {
         follows: ['settings', 'credentials'],
