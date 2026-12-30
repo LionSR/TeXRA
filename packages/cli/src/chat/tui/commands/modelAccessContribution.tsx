@@ -17,7 +17,7 @@ import { ProviderApiKeyForm } from '../forms/ProviderApiKeyForm';
 import { useAsyncResource } from '../forms/_shared/useAsyncListForm';
 import { modelConnectionNeeded } from '../modelConnection';
 import { setTransientNotice } from '../state/cliState';
-import { tuiUi } from '../hosts/tuiUiHost';
+import { tuiNotices } from '../hosts/tuiUiHost';
 import {
   applyCliModelAccessSelection,
   CLI_PLAN_SWITCH_PLACE,
@@ -123,7 +123,7 @@ export function modelAccessContribution(): {
         // The shared key action posts the "key has been set" notice and a
         // coding plan's tip on every host.
         onSave={(provider, apiKey) =>
-          commitProviderKey(tuiUi, provider, apiKey, CLI_PLAN_SWITCH_PLACE)
+          commitProviderKey(tuiNotices, provider, apiKey, CLI_PLAN_SWITCH_PLACE)
         }
         onDone={props.onDone}
         onCancel={props.onDone}

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { Effect, FileSystem } from 'effect';
 
 // Local imports
-import { relativeToRoot, statIfPresent } from '@texra-ai/worldline/node';
+import { statIfPresent, workspaceRelativePath } from '@texra-ai/worldline/node';
 import {
   filePathOfFileUrl,
   hasExtension,
@@ -13,12 +13,13 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 /**
- * One dropped path, answered with its workspace-relative name or `null` when
- * the launcher does not take it.
+ * One dropped path, named as the file picker names a pick (relative inside
+ * the workspace, absolute outside it), or `null` when the launcher does not
+ * take it.
  *
- * A path outside the workspace, and one that does not name a regular file,
- * are both dropped. So is one that is no longer there: a drag whose source
- * moved between the drop and this probe is the user's own race, and
+ * A path that does not name a regular file is not taken. Neither is one that
+ * is no longer there: a drag whose source moved between the drop and this
+ * probe is the user's own race, and
  * `meansAbsent`'s absence (nothing at the path, or a parent component that
  * is now a file) is the only failure this treats as one. Every other stat
  * failure (an unreadable folder, a symlink loop) fails the whole drop
@@ -26,7 +27,7 @@ import {
  * to the user like a file the launcher refused. A `file:` URL that does not
  * decode is refused the same way.
  */
-const droppedWorkspaceFile = Effect.fn('droppedWorkspaceFile')(function* (
+const droppedFile = Effect.fn('droppedFile')(function* (
   workspaceRoot: string,
   raw: string,
 ) {
@@ -38,16 +39,17 @@ const droppedWorkspaceFile = Effect.fn('droppedWorkspaceFile')(function* (
     return yield* new Rejected({
       reason: `Dropped path is not a file URL: ${trimmed}`,
     });
-  const relative = relativeToRoot(workspaceRoot, dropped);
-  if (relative === undefined) return null;
+  const absolute = path.resolve(workspaceRoot, dropped);
   const fs = yield* FileSystem.FileSystem;
-  const info = yield* statIfPresent(fs, path.resolve(workspaceRoot, relative));
-  return info?.type === 'File' ? relative : null;
+  const info = yield* statIfPresent(fs, absolute);
+  return info?.type === 'File'
+    ? workspaceRelativePath(workspaceRoot, absolute)
+    : null;
 });
 
 /**
- * A launcher drop onto one field: each dropped path probed against the
- * workspace (none is taken without one), then the files that field accepts,
+ * A launcher drop onto one field: each dropped path probed (none is taken
+ * without a workspace), then the files that field accepts,
  * deduplicated and in drop order. The one plan every host applies to
  * `attachDroppedFiles`. A drop that attached nothing but rejected something
  * is the user's to hear about, so it is a rejection rather than an empty
@@ -63,7 +65,7 @@ export const attachDroppedFiles = Effect.fn('attachDroppedFiles')(function* (
       ? rawPaths.map(() => null)
       : yield* Effect.forEach(
           rawPaths,
-          (raw) => droppedWorkspaceFile(workspaceRoot, raw),
+          (raw) => droppedFile(workspaceRoot, raw),
           { concurrency: 8 },
         );
   const takes = fieldTakes(allowedExtensions);
@@ -79,7 +81,7 @@ export const attachDroppedFiles = Effect.fn('attachDroppedFiles')(function* (
   if (attached.size === 0 && rejectedCount > 0)
     return yield* new Rejected({
       reason:
-        'No dropped files were attached. Drop regular files from this project with supported extensions.',
+        'No dropped files were attached. Drop regular files with supported extensions.',
     });
   return {
     paths: [...attached],

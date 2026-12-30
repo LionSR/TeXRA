@@ -49,16 +49,6 @@ function tabFile(input: unknown): string | undefined {
     : undefined;
 }
 
-/** The editor's current file: the active text editor's document, else the
- *  active tab's file. */
-const currentFile = Effect.sync(() => {
-  const doc = vscode.window.activeTextEditor?.document;
-  if (doc?.uri.scheme === 'file') return doc.uri.fsPath;
-  return (
-    tabFile(vscode.window.tabGroups.activeTabGroup.activeTab?.input) ?? null
-  );
-});
-
 /** Every file the editor has a tab open on. */
 const openedFiles = Effect.sync(() =>
   vscode.window.tabGroups.all
@@ -111,10 +101,7 @@ export function createExtensionHostRequests(
           options.settings.signInSubscription(provider),
         ),
     },
-    editor: {
-      currentFile,
-      openedFiles,
-    },
+    openedFiles,
     // This extension's own commands run as the programs behind them, so no
     // handler re-enters the runtime between here and the bridge.
     gettingStarted: (action) =>

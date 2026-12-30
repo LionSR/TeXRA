@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
-import { tuiUi } from '@cli/chat/tui/hosts/tuiUiHost';
+import { tuiNotices } from '@cli/chat/tui/hosts/tuiUiHost';
 import { CLI_PLAN_SWITCH_PLACE } from '@cli/chat/tui/commands/handlers/modelAccessCommands';
 import {
   commitProviderKey,
@@ -234,7 +234,7 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
         onSave={(provider, key) =>
           Effect.gen(function* () {
             yield* commitProviderKey(
-              tuiUi,
+              tuiNotices,
               provider,
               key,
               CLI_PLAN_SWITCH_PLACE,
