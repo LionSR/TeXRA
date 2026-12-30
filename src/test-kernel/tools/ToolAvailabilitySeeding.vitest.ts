@@ -6,9 +6,9 @@ import { assert, expect } from 'vitest';
 // Local imports
 import { scriptedSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { FakeHost, hostAppState, SessionGraph } from '@test/support/testKernel';
+import { TEXRA_APP } from '@test/support/texraApp';
 import { AppState, Settings } from '@texra-ai/worldline/plugins';
 import { wolfram } from '@texra/tools/wolframPlugin';
-import { texraPlugins } from '@texra/tools/registry';
 import { seedDisabledToolDefaults } from '@tools/toolAvailability';
 import { DISABLED_TOOLS_KEY } from '@shared/state/disabledTools';
 
@@ -24,10 +24,7 @@ layer(Layer.provideMerge(hostAppState, FakeHost.layer()))(
           const appState = yield* AppState;
           yield* Settings.setState(appState, DISABLED_TOOLS_KEY, []);
 
-          yield* seedDisabledToolDefaults(
-            appState,
-            texraPlugins({ name: 'vscode' }),
-          );
+          yield* seedDisabledToolDefaults(appState, TEXRA_APP.plugins());
 
           expect(yield* appState.get(DISABLED_TOOLS_KEY.key)).toEqual([]);
         }),

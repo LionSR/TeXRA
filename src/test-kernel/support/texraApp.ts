@@ -8,6 +8,7 @@ import { Layer } from 'effect';
 
 import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
+import { editorRegistry } from '@texra/tools/editorHost';
 import { texraPlugins } from '@texra/tools/registry';
 import { ToolRegistry, toolTable } from '@tools/toolTable';
 import type { TestApp } from './FakePlatform';
@@ -16,7 +17,8 @@ import { FakeHost, SessionGraph } from './testKernel';
 export const TEXRA_APP: TestApp = Object.freeze({
   settings: TEXRA_SETTINGS.catalog,
   client: TEXRA_CLIENT,
-  plugins: () => texraPlugins({ name: 'vscode' }),
+  plugins: () =>
+    texraPlugins({ name: 'vscode', editors: editorRegistry(() => ({})) }),
 });
 
 /** `SessionGraph.hosted` over a default host running TeXRA. */

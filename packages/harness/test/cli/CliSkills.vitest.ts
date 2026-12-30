@@ -114,6 +114,7 @@ it.layer(
                   loadable.map(({ record }) => installedPluginId(record.name)),
                 ),
               },
+              named: [],
             }).pipe(
               Effect.provideService(HostSkillSources, {
                 resourcesPath: resources,
@@ -338,6 +339,7 @@ it.layer(
             plugins: (yield* readInstalledPluginLoad).loadable,
             contributors: new Set<string>(),
           },
+          named: [],
         }).pipe(
           Effect.provideService(HostSkillSources, {
             resourcesPath: resources,
