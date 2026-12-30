@@ -12,6 +12,7 @@ import { customElement, property } from 'lit/decorators.js';
 // Local imports
 import type { ModelFailure, RunView } from '@texra-ai/worldline/schemas';
 import { usedUpPlanOf } from '@texra-ai/worldline/schemas';
+import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { retryNotice, TRY_AGAIN } from '@ui/copy/modelRetry';
@@ -24,13 +25,17 @@ import { renderNotice } from '@ui/wa/notice';
 /** The settings that hold what failed the call; none for a failure of the
  *  provider or the network. */
 function settingsOf(failure: ModelFailure): SettingsTarget | undefined {
+  // A coding plan's key has its row under Subscriptions.
+  const keySettings =
+    failure.provider !== undefined &&
+    CODING_PLAN_BY_API_PROVIDER.has(failure.provider)
+      ? 'models/subscriptions'
+      : 'models/keys';
   if (failure.source === 'route')
-    return failure.session === undefined
-      ? 'models/keys'
-      : 'models/subscriptions';
+    return failure.session === undefined ? keySettings : 'models/subscriptions';
   if (usedUpPlanOf(failure) !== undefined) return 'models/subscriptions';
   return failure.quota !== undefined || failure.kind === 'authentication'
-    ? 'models/keys'
+    ? keySettings
     : undefined;
 }
 
