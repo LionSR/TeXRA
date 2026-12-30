@@ -47,7 +47,7 @@ export interface MessageMedia {
 }
 
 /** One message a producer sends: a text, with what surfaces show instead
- *  (`displayText`) and what it attaches (`attachedMedia`); or a child's
+ *  (`displayText`) and the media it attaches (`attached`); or a child's
  *  delivery to its parent, whose facts its row keeps typed. */
 type InboxItem = (
   | {
