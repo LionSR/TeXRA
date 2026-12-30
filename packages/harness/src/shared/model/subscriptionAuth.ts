@@ -4,7 +4,7 @@
  * subscription and its sign-in is an app's copy; the harness's own failure
  * text names a subscription by the provider it bills.
  */
-import { Struct } from 'effect';
+import { Schema, Struct } from 'effect';
 import type { SessionPlanRoute } from '@texra-ai/llm';
 
 /**
@@ -45,7 +45,6 @@ export const subscriptionOn = (
   preferred && (status === undefined || status.active !== undefined);
 
 /** Whether `id` names one of {@link SUBSCRIPTION_AUTH_PROVIDERS}. */
-export const isSubscriptionAuthProvider = (
-  id: string,
-): id is SubscriptionAuthProvider =>
-  SUBSCRIPTION_AUTH_PROVIDERS.some((provider) => provider === id);
+export const isSubscriptionAuthProvider = Schema.is(
+  Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+);

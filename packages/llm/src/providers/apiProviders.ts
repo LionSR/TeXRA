@@ -3,7 +3,7 @@
  * caller's {@link CredentialStore}: the stored key, then the provider's
  * conventional environment variable.
  */
-import { Effect, Redacted } from 'effect';
+import { Effect, Redacted, Schema } from 'effect';
 
 import {
   type CredentialOrigin,
@@ -18,9 +18,7 @@ import {
 } from './providerPlugins.js';
 
 /** Runtime-checked narrowing for provider strings. */
-export function isApiProvider(provider: string): provider is ApiKeyProviderId {
-  return API_KEY_PROVIDER_IDS.some((id) => id === provider);
-}
+export const isApiProvider = Schema.is(Schema.Literals(API_KEY_PROVIDER_IDS));
 
 /** Secret storage key for a provider's API key. */
 export function apiKeySecretName(provider: ApiKeyProviderId): string {
