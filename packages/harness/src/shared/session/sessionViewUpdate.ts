@@ -829,6 +829,10 @@ function placeRuns(u: Update): void {
 // Shared by every run view the updater publishes, so frozen.
 const CREATED: RunStanding = Object.freeze({ kind: 'created' });
 const INTERRUPTED: RunStanding = Object.freeze({ kind: 'interrupted' });
+const STOPPED: RunStanding = Object.freeze({
+  kind: 'interrupted',
+  stopped: true,
+});
 
 /** Where the run stands, from where its record leaves its loop (`loopOf`)
  *  and whether the process holds it (`asking` while it asks for a decision,
@@ -843,7 +847,9 @@ function standingOf(work: RunWork, asking: boolean | undefined): RunStanding {
       held: asking !== undefined,
       ...(failed && { failed }),
     };
-  if (asking === undefined) return INTERRUPTED;
+  // A Stop with no end is a stop whose process exited before it finished.
+  if (asking === undefined)
+    return work.record.stop === null ? INTERRUPTED : STOPPED;
   if (position === 'ready') return CREATED;
   return { kind: 'running', since: asking ? null : work.turnStartedAt };
 }
@@ -1169,7 +1175,9 @@ function applyEvent(u: Update, input: EventInput): boolean {
   // Neither must its charge, which shares its commit.
   if (!ASIDE_KEYS.some((key) => work.latest?.get(key) === event.commit))
     next.lastTimestamp = Math.max(before.lastTimestamp, event.at);
-  if (starts || standing !== null)
+  // A Stop leaves the loop where it was, but an ownerless run's standing
+  // reads it (`standingOf`), so it refreshes the run too.
+  if (starts || standing !== null || recorded.stop !== work.record.stop)
     updateRun(u, next, starts ? undefined : before);
   else {
     if (next.usage !== before.usage) u.spend.add(runId);

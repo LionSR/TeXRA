@@ -65,8 +65,13 @@ const RunStandingSchema = Schema.Union([
   }),
   /** Cut while it worked: not ended, not between turns, and nobody here
    *  drives it (its process stopped before it finished). A resume
-   *  continues it. */
-  Schema.Struct({ kind: Schema.Literal('interrupted') }),
+   *  continues it. `stopped` when a Stop of it was recorded and its end
+   *  was not: the person stopped it and the process exited before the stop
+   *  finished, so it waits for them as one whose stop finished does. */
+  Schema.Struct({
+    kind: Schema.Literal('interrupted'),
+    stopped: Schema.optionalKey(Schema.Literal(true)),
+  }),
   /** Ended on the outcome its `run.end` wrote, until an activation starts
    *  it over. */
   Schema.Struct({ kind: Schema.Literal('ended'), outcome: RunOutcomeSchema }),
@@ -575,6 +580,13 @@ export function unattendedWork(
 /** Whether the run was cut while it worked (its `interrupted` standing). */
 export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'interrupted';
+
+/** Whether a Stop of the run was recorded and its end was not: its process
+ *  exited before the stop finished. The person stopped it, so nothing
+ *  continues it unasked; an activation would clear that Stop and send the
+ *  request it was stopped on again. */
+export const wasStopped = (run: Pick<RunView, 'standing'>): boolean =>
+  run.standing.kind === 'interrupted' && run.standing.stopped === true;
 
 /**
  * The one reading of a run's status: a request waiting on the user, its own
