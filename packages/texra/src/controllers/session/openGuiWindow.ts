@@ -296,6 +296,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   );
   const snapshot = yield* openHostSnapshotSource({
     workspaceRoots: ports.workspaceRoots,
+    hasEditor: host.openedFiles !== undefined,
     workspaceRootsChanged: ports.workspaceRootsChanged,
     filesChanged: ports.filesChanged,
     roots,

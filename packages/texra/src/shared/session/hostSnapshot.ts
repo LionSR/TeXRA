@@ -166,6 +166,8 @@ export const HostSnapshotSchema = Schema.Struct({
     }),
   ),
   workspaceRoots: Schema.Array(WorkspaceRootOptionDataSchema),
+  /** Whether the host has a code editor whose open files a launch can take. */
+  hasEditor: Schema.Boolean,
   /** The run or launch composer receiving dictation in this project. */
   recordingTarget: Schema.NullOr(Schema.String),
   /** The New-task state's notices, each shown while it is set. */
@@ -216,6 +218,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
     tools: { icons: {}, terminalOutput: [] },
     agents: [],
     workspaceRoots: [],
+    hasEditor: false,
     recordingTarget: null,
     banners: {
       apiKey: false,
