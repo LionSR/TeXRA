@@ -60,10 +60,19 @@ export function getMimeType(filePath: string): string | null {
 export type Medium = 'pdf' | 'image' | 'audio';
 
 /** Image and audio types whose files are text: SVG is XML, DXF a drawing's
- *  tagged text, and an M3U a list of files. No model takes one as media. */
+ *  tagged text, XBM and XPM C source, and an M3U a list of files. The rest
+ *  are types `mime-types` gives an extension that usually names a source
+ *  file: `.pic` (a pic or LaTeX picture), `.fst` (F*), `.fbs` (FlatBuffers)
+ *  and `.tap` (test output). No model takes one as media. */
 const TEXT_MIME_TYPES: ReadonlySet<string> = new Set([
   'image/svg+xml',
   'image/vnd.dxf',
+  'image/x-xbitmap',
+  'image/x-xpixmap',
+  'image/x-pict',
+  'image/vnd.fst',
+  'image/vnd.fastbidsheet',
+  'image/vnd.tencent.tap',
   'audio/mpegurl',
   'audio/x-mpegurl',
 ]);
