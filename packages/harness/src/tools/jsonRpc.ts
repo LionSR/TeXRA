@@ -58,13 +58,16 @@ export class JsonRpcConnectionDisposed extends Schema.TaggedError<JsonRpcConnect
   { message: Schema.String },
 ) {}
 
-/** The peer answered a request with a JSON-RPC error: `cause`, as it sent
- *  it, with its code. */
+/**
+ * The peer answered a request with a JSON-RPC error. `code` is the JSON-RPC
+ * error code the peer sent.
+ */
 export class JsonRpcRequestError extends Schema.TaggedError<JsonRpcRequestError>()(
   'JsonRpcRequestError',
   {
     method: Schema.String,
     message: Schema.String,
+    code: Schema.optional(Schema.Number),
     cause: Schema.Defect(),
   },
 ) {}
@@ -314,6 +317,7 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
             new JsonRpcRequestError({
               method: entry.method,
               message: message.error.message ?? 'JSON-RPC error',
+              code: message.error.code,
               cause: message.error,
             }),
           )
