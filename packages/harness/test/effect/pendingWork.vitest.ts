@@ -28,7 +28,10 @@ import {
  *  `stop` records a person's Stop of the conversation first, and
  *  `betweenTurns` has that Stop reach it waiting for input rather than
  *  mid-turn. */
-function resumableOf({ stop = false, betweenTurns = false } = {}): readonly RunId[] {
+function resumableOf({
+  stop = false,
+  betweenTurns = false,
+} = {}): readonly RunId[] {
   const log = new Log();
   log.emit(ROOT, T.root, {
     ...runStart(ROOT, { takesFollowUps: true }),
