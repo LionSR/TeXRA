@@ -13,6 +13,7 @@
 import { html, nothing, type TemplateResult } from 'lit';
 
 // Local imports - transcript and presentation
+import type { RunId } from '@texra-ai/worldline/schemas';
 import {
   isScriptCall,
   normalizeToolName,
@@ -39,6 +40,7 @@ import '@ui/progress/components/ToolTimer';
 export function formatToolUseTemplate(
   row: ToolRow | WebSearchRow,
   tools: HostSnapshot['tools'],
+  runId: RunId,
 ): TemplateResult {
   if (row.kind === 'webSearch') {
     return buildDetailsCard({
@@ -55,6 +57,7 @@ export function formatToolUseTemplate(
   const normalizedToolName = normalizeToolName(row.log.toolName.trim());
   const body = (said: string) =>
     renderToolSections(
+      runId,
       model,
       model.kind === 'bash' ||
         tools.terminalOutput.includes(normalizedToolName),

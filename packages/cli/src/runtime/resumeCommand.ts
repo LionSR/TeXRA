@@ -9,6 +9,7 @@ import {
   APPROVAL_POLICY_DEFAULT,
   formatCount,
   isEmptyUsage,
+  isEndedOneShot,
   programOf,
   type ApprovalPolicy,
   type RunId,
@@ -123,6 +124,6 @@ export function oneShotResumeNotice(
 ): string | undefined {
   if (run.config && programOf(run.config) !== null)
     return `Task ${runId} ran a program, which cannot be continued. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or run the program again.`;
-  if (run.takesFollowUps || run.standing.kind !== 'ended') return undefined;
+  if (!isEndedOneShot(run)) return undefined;
   return `Task ${runId} is a one-shot task and cannot accept follow-up messages. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or fork it with \`${formatResumeCommand(invocation, runId, { approvalPolicy, fork: true })}\`.`;
 }

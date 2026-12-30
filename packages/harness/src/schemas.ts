@@ -97,8 +97,9 @@ export {
   type SessionView,
   type TranscriptView,
 } from '@shared/session/sessionView';
-// Why a run no longer takes an action its `actions` once listed.
-export { runActionRejection } from '@shared/session/runActions';
+// Whether a run launched to run once is over, and why a run no longer takes
+// an action its `actions` once listed.
+export { isEndedOneShot, runActionRejection } from '@shared/session/runActions';
 // What makes the views read-only all the way down.
 export type { ReadonlyDeep } from '@shared/session/readonlyDeep';
 // A row of the CLI's input history, as a session store's reads answer it.

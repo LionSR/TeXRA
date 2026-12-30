@@ -6,7 +6,6 @@ import { live } from 'lit/directives/live.js';
 
 // Local imports - shared styles
 import {
-  DETAIL_SEPARATOR,
   MODEL_AVAILABILITY_STATUS,
   HELPER_MODEL_SETTING,
 } from '@texra-ai/worldline/schemas';
@@ -84,9 +83,7 @@ export class ModelSelectionList extends TexraSignalElement {
         : statusGlyph({ tone: 'warning' });
     const title = isLastEnabledModel
       ? 'At least one active model must stay enabled'
-      : missingKey
-        ? `${label}${DETAIL_SEPARATOR}add a key in API keys`
-        : label;
+      : (model.unavailableReason ?? label);
     const availabilityIcon =
       available && !isLastEnabledModel
         ? nothing

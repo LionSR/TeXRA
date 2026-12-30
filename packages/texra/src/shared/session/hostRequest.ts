@@ -43,6 +43,9 @@ export const HostCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('openFile'),
     path: Schema.NonEmptyString,
+    /** The run that named the file: a relative path is from the directory
+     *  its calls run in. Absent for a path from the project folder. */
+    runId: Schema.optional(RunIdSchema),
     line: Schema.optional(PositiveIntSchema),
   }),
   /** Show what finished edits changed in a file, in the host's diff view:
@@ -50,10 +53,15 @@ export const HostCommandSchema = Schema.Union([
    *  a turn's edits to the file are everything the turn changed in it. */
   Schema.Struct({
     kind: Schema.Literal('showEdit'),
+    ...runScoped,
     path: Schema.NonEmptyString,
     edits: Schema.Array(Schema.Array(DiffHunkSchema)),
   }),
-  Schema.Struct({ kind: Schema.Literal('openLabel'), label: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal('openLabel'),
+    ...runScoped,
+    label: Schema.String,
+  }),
   Schema.Struct({ kind: Schema.Literal('openRunStorage'), ...runScoped }),
   Schema.Struct({ kind: Schema.Literal('exportTranscript'), ...runScoped }),
   /** Read the original answer when opening a delivered job in place. */

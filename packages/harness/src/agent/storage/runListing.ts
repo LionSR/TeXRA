@@ -3,6 +3,7 @@ import { Effect, Schema, Struct } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
 import { type RunId } from '@shared/schemas';
+import { isEndedOneShot } from '@shared/session/runActions';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   LISTED_RUN_FIELDS,
@@ -36,28 +37,26 @@ export const listRuns = Effect.fn('listRuns')(function* (
         corrupt.push(id);
         continue;
       }
+      const run = view.run(id);
+      if (!run) throw new Error(`Listed record ${id} has no summary`);
       const continuation: AgentRunListingEntry['continuation'] =
         failed === undefined
-          ? { kind: 'continues' }
+          ? { kind: isEndedOneShot(run) ? 'finished' : 'continues' }
           : failed.kind === 'finished'
             ? { kind: 'finished' }
             : { kind: 'blocked', cause: failed.cause };
-      yield { id, identity, config, continuation };
+      yield { run, identity, config, continuation };
     }
   }
   const entries = Array.from(
     takeAgentRuns(matches(), limit),
-    ({ id, identity, config, continuation }) => {
-      const run = view.run(id);
-      if (!run) throw new Error(`Listed record ${id} has no summary`);
-      return {
-        ...Struct.pick(run, LISTED_RUN_FIELDS),
-        identity,
-        agentLabel: config.label,
-        model: config.model,
-        continuation,
-      };
-    },
+    ({ run, identity, config, continuation }) => ({
+      ...Struct.pick(run, LISTED_RUN_FIELDS),
+      identity,
+      agentLabel: config.label,
+      model: config.model,
+      continuation,
+    }),
   );
   for (const id of corrupt)
     yield* Effect.logWarning(

@@ -98,6 +98,13 @@ export const continuesFromRows = (
     ? run.identity.kind !== 'script' && !run.program
     : run.takesFollowUps;
 
+/** Whether a run launched to run once has ended: a person can read or fork
+ *  it, not continue it. A report its children queue still resumes it
+ *  (`continuationOf`). */
+export const isEndedOneShot = (
+  run: Pick<RunView, 'standing' | 'takesFollowUps'>,
+): boolean => run.standing.kind === 'ended' && !run.takesFollowUps;
+
 /** A conversation whose last turn ended on a failed model call, which can
  *  be sent again: by its loop here, or after a resume. */
 const canRetry = (

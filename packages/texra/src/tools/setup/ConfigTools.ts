@@ -147,8 +147,12 @@ const updateConfig = Effect.fn('UpdateConfigTool.execute')(function* (
 
   const before = JSON.stringify(previous);
   const after = JSON.stringify(value);
+  // The project's own value answers before the user's.
+  const now = JSON.stringify(shownValue(roots.config, row.key));
   return executed(
-    `Updated ${input.key} (${input.target} scope): ${before ?? 'undefined'} → ${after}.`,
+    now === after
+      ? `Updated ${input.key} (${input.target} scope): ${before ?? 'undefined'} → ${after}.`
+      : `Saved ${after} for ${input.key} (${input.target} scope), but this project sets its own value, ${now}, which still applies here. To change it, use target "workspace".`,
     `Updated ${input.key} (${input.target})`,
   );
 });

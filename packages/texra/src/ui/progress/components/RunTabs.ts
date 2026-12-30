@@ -263,7 +263,7 @@ export class RunTabs extends TexraElement {
 
     let listed = topRuns(view);
     if (this.list === 'active')
-      listed = listed.filter((run) => runSection(run) !== 'recent');
+      listed = listed.filter((run) => unsectionedSlot(run) !== undefined);
     if (search)
       listed = listed.filter((run) => this.matchesSearch(run, search));
     // The task on screen, one with news and one with work or a question open

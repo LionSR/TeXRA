@@ -169,14 +169,14 @@ class OpenRow extends AsyncDirective {
     this.base = row;
     if (this.isConnected) host.addController(this);
     this.current = displayRow(row, host.tail.current);
-    return formatLogEntry(this.current, host.tools);
+    return formatLogEntry(this.current, host.tools, host.run.id);
   }
 
   hostUpdated() {
     const row = displayRow(this.base, this.host.tail.current);
     if (row === this.current) return;
     this.current = row;
-    this.setValue(formatLogEntry(row, this.host.tools));
+    this.setValue(formatLogEntry(row, this.host.tools, this.host.run.id));
   }
 
   protected override disconnected() {
@@ -368,7 +368,9 @@ class StageList extends SignalWatcher(LitElement) {
       return guard([row], () => openRow(this, row));
     }
     const origin = row.kind === 'user' ? this.origin : undefined;
-    return guard([row, origin], () => formatLogEntry(row, this.tools, origin));
+    return guard([row, origin], () =>
+      formatLogEntry(row, this.tools, this.run.id, origin),
+    );
   }
 
   /** A message another run sent this one. It links to its sender while that
@@ -523,7 +525,7 @@ class StageList extends SignalWatcher(LitElement) {
             ({ path, edits }) =>
               html`<div class="tool-use-section">
                 ${buildFileLinkSpan(path, path)}
-                ${edits ? renderOpenDiff(path, edits) : nothing}
+                ${edits ? renderOpenDiff(this.run.id, path, edits) : nothing}
               </div>`,
           )}`;
         break;
@@ -710,7 +712,13 @@ class StageList extends SignalWatcher(LitElement) {
   private activateLinkFromEvent(event: Event): void {
     const file = fileLinkTarget(event);
     if (file) {
-      this.dispatchEvent(SessionUiEvents.host({ kind: 'openFile', ...file }));
+      this.dispatchEvent(
+        SessionUiEvents.host({
+          kind: 'openFile',
+          ...file,
+          runId: this.run.id,
+        }),
+      );
       return;
     }
     const latexRef = getComposedPathElement(event, '.latex-ref', HTMLElement);
@@ -718,6 +726,7 @@ class StageList extends SignalWatcher(LitElement) {
       this.dispatchEvent(
         SessionUiEvents.host({
           kind: 'openLabel',
+          runId: this.run.id,
           label: latexRef.dataset.label,
         }),
       );

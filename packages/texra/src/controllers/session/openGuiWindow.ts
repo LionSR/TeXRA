@@ -95,6 +95,7 @@ import type { WriteProjectFile } from '@texra/controllers/session/projectFileWri
 import type {
   AgentConfig,
   LineChanges,
+  RunId,
   SubscriptionAuthProvider,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -550,15 +551,28 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         })),
         Effect.mapError((cause) => hostFailure('readLatestReply', cause)),
       );
-    // An absolute path is used as is; a relative one names a file of this
-    // session's workspace.
-    const absolutePathOf = Effect.fnUntraced(function* (file: string) {
+    /** The directory the relative paths and labels of `runId` are from: the
+     *  one its calls run in, or else the project folder. */
+    const directoryOf = Effect.fnUntraced(function* (runId?: RunId) {
+      if (runId === undefined) return roots.workspace;
+      const run = runViewOf(session.view.current().listing, runId);
+      if (!run)
+        return yield* new Unavailable({
+          reason: 'This task is no longer available.',
+        });
+      return run.workingDirectory ?? roots.workspace;
+    });
+    const absolutePathOf = Effect.fnUntraced(function* (
+      file: string,
+      runId?: RunId,
+    ) {
       if (path.isAbsolute(file)) return file;
-      if (roots.workspace === undefined)
+      const directory = yield* directoryOf(runId);
+      if (directory === undefined)
         return yield* new Unavailable({
           reason: 'Open a project folder first.',
         });
-      return path.join(roots.workspace, file);
+      return path.join(directory, file);
     });
     const answer: HostVerb<HostOutcome> = Effect.gen(function* () {
       switch (request.kind) {
@@ -573,12 +587,15 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         }
         case 'openFile':
           yield* host.openPath(
-            yield* absolutePathOf(request.path),
+            yield* absolutePathOf(request.path, request.runId),
             request.line,
           );
           return done;
         case 'showEdit': {
-          const absolutePath = yield* absolutePathOf(request.path);
+          const absolutePath = yield* absolutePathOf(
+            request.path,
+            request.runId,
+          );
           const now = yield* FileSystem.FileSystem.use((fs) =>
             readNormalizedFile(fs, absolutePath),
           ).pipe(Effect.mapError((cause) => hostFailure('showEdit', cause)));
@@ -607,7 +624,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'openLabel': {
           // The search is the body's; the host only opens the match.
           const opened = yield* findLabelInWorkspace(
-            roots.workspace,
+            yield* directoryOf(request.runId),
             request.label,
             (absolutePath, line) => host.openPath(absolutePath, line),
           );
