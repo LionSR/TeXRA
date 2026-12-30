@@ -184,7 +184,7 @@ export class HostDraftRequests {
         const unexpectedExit = recorder.handle.exitCode.pipe(
           Effect.match({
             onFailure: (error) => error.message,
-            onSuccess: (code) => `sox exited with code ${code}`,
+            onSuccess: (code) => `SoX exited with code ${code}`,
           }),
           Effect.flatMap((reason) =>
             Effect.fail(

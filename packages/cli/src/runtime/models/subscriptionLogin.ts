@@ -82,7 +82,7 @@ export const signInCliSubscription = Effect.fn(
           { ...prompt, verificationUrl },
           false,
         );
-        writeProgress(`${steps}\nWaiting for approval... (Ctrl-C cancels)`, {
+        writeProgress(`${steps}\nWaiting for approval… (Ctrl-C cancels)`, {
           copy: prompt.userCode,
         });
       }),

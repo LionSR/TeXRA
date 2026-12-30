@@ -374,7 +374,7 @@ export const downloadArxivSource = Effect.fn('arxivProcessor.downloadSource')(
       yield* Effect.scoped(downloadAndPlaceSource(id, paperDirFull, isRoot));
     }
 
-    progress('arXiv source downloaded successfully!', 100);
+    progress('arXiv source downloaded', 100);
 
     yield* Effect.logInfo(`arXiv source downloaded to: ${paperDirFull}`);
 
@@ -447,14 +447,14 @@ const downloadAndPlaceSource = Effect.fn(
   );
   const downloadedPath = path.join(staging, 'download');
 
-  progress(`Downloading arXiv source for ${id}...`, 20);
+  progress(`Downloading arXiv source for ${id}…`, 20);
 
   yield* downloadFile(`https://arxiv.org/src/${id}`, downloadedPath);
   const sourceDir = path.join(staging, 'source');
   yield* permanentFs(fs.makeDirectory(sourceDir));
   yield* unpackSource(downloadedPath, sourceDir);
 
-  progress('Placing source files...', 20);
+  progress('Placing source files…', 20);
   yield* placeSource(sourceDir, paperDirFull, isRoot);
 });
 
@@ -487,7 +487,7 @@ const unpackSource = Effect.fn('arxivProcessor.unpackSource')(function* (
       .subarray(TAR_MAGIC.offset, end)
       .toString('latin1') === TAR_MAGIC.text;
 
-  progress('Extracting source files...', 40);
+  progress('Extracting source files…', 40);
   if (isArchive) return yield* extractTarFile(source, sourceDir);
   // Chunk by chunk; interruption closes gunzip and both handles.
   yield* source.pipe(

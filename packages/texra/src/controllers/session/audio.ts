@@ -71,7 +71,7 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
     );
     if (!exists) {
       return yield* new Rejected({
-        reason: `Configured sox path does not exist: ${configuredPath}`,
+        reason: `The configured SoX path does not exist: ${configuredPath}`,
       });
     }
     // sox is a binary, never a Perl script: the path is launched as it is.
@@ -97,7 +97,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
   const soxCommand = yield* resolveSoxCommand(roots);
   if (!soxCommand) {
     return yield* new Rejected({
-      reason: 'Sox is required for audio recording. Please install it first.',
+      reason: 'Dictation requires SoX. Install it, then try again.',
     });
   }
   const directory = recordingsDir(roots);
