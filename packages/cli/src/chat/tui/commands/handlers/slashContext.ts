@@ -71,7 +71,7 @@ export const transcriptSlashCommandOutput: SlashCommandOutput = {
   appendOutcome: appendLocalNotice,
   setNotice: setTransientNotice,
   // Instructions (a sign-in URL, a device code) and guidance (a hint, a failed
-  // launch) stay in the transcript; a status line ("Opening browser...") is
+  // launch) stay in the transcript; a status line ("Opening the browser…") is
   // not a result worth a permanent row.
   writeProgress: (message, options) =>
     options?.copy !== undefined || options?.persistent

@@ -52,11 +52,11 @@ export function presentCliSignInUrl(options: {
       return;
     }
 
-    writeProgress('Browser launch in progress...');
+    writeProgress('Opening the browser…');
     yield* launchBrowser(url).pipe(
       Effect.tapError(() =>
         Effect.sync(() =>
-          writeProgress('Automatic browser launch failed.', {
+          writeProgress('Could not open the browser.', {
             persistent: true,
           }),
         ),
