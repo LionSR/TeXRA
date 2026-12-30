@@ -29,6 +29,7 @@ import {
   type RunReference,
 } from '@shared/session/storeReads';
 import { RUN_SETUP_FIELDS, runViewOf } from '@shared/session/sessionView';
+import { isEndedOneShot } from '@shared/session/runActions';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { assembleTrace } from '@agent/storage/traceAssembler';
 
@@ -146,7 +147,7 @@ export function sessionReads(
             return {
               ...Struct.pick(listed, RUN_SETUP_FIELDS),
               config,
-              continues: launch.failed === undefined,
+              continues: launch.failed === undefined && !isEndedOneShot(listed),
             };
           }),
         ),

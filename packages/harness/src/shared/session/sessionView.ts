@@ -328,7 +328,8 @@ export const RUN_SETUP_FIELDS = Object.freeze([
 export const RunSetupSchema = Schema.Struct({
   ...Struct.pick(RunViewSchema.fields, RUN_SETUP_FIELDS),
   config: Schema.NullOr(AgentConfigSchema),
-  /** Whether the stored rows hold a point to continue from, ownership aside. */
+  /** Whether a person can continue the run from its stored rows, ownership
+   *  aside. */
   continues: Schema.Boolean,
 });
 /** The saved setup of an existing run. */
@@ -435,10 +436,10 @@ export const AgentRunListingEntrySchema = Schema.Struct({
   /** The saved configuration's label, which can differ from the title. */
   agentLabel: Schema.String,
   model: Schema.String,
-  /** Whether the run continues in this process (`continuationOf`),
-   *  whatever its outcome: `continues` for a finished conversation, which
-   *  takes another message, as for an interrupted run; `finished` for a
-   *  program, which runs once; `blocked` with why its rows cannot be
+  /** Whether a person can continue the run in this process, whatever its
+   *  outcome: `continues` for a finished conversation, which takes another
+   *  message, as for an interrupted run; `finished` for a program and for an
+   *  ended run launched to run once (`isEndedOneShot`); `blocked` with why its rows cannot be
    *  continued in this build (they could not be read, or they hold a fact of a plugin this process does not
    *  load). Ownership and loadability are decided when the run is opened. */
   continuation: Schema.Union([
