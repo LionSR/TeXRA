@@ -32,6 +32,7 @@ import {
 } from 'effect';
 import {
   EFFORT_SCALE,
+  namedWindowSpan,
   percentUsedFromFraction,
   type PlanUsageWindow,
   type ReasoningEffort,
@@ -695,11 +696,6 @@ const UsageErrorSchema = Schema.fromJsonString(
   Schema.Struct({ status: Schema.Literal('ERROR'), error: Schema.String }),
 );
 
-const USAGE_WINDOW_MINUTES: Readonly<Record<string, number>> = Object.freeze({
-  weekly: 10_080,
-  '5h': 300,
-});
-
 /** What the CLI at `binary` says of its account's quota now. */
 const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
   binary: string,
@@ -727,7 +723,6 @@ const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
       group.buckets.flatMap((bucket): PlanUsageWindow[] => {
         if (bucket.disabled === true) return [];
         const reset = Date.parse(bucket.reset_time ?? '');
-        const minutes = USAGE_WINDOW_MINUTES[bucket.window];
         return [
           {
             name: bucket.window,
@@ -735,7 +730,7 @@ const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
             percentUsed: percentUsedFromFraction(1 - bucket.remaining_fraction),
             // A window with no reset scheduled states the zero time.
             ...(reset > 0 && { resetAt: reset }),
-            ...(minutes !== undefined && { windowMinutes: minutes }),
+            ...namedWindowSpan(bucket.window),
           },
         ];
       }),

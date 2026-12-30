@@ -41,6 +41,7 @@ import {
 import {
   isClaudeCodeModel,
   type ModelRef,
+  namedWindowSpan,
   percentUsedFromFraction,
   type PlanUsageWindow,
   ReasoningEffort,
@@ -538,6 +539,7 @@ const limitWindow = ({
     name: rateLimitType,
     percentUsed: percentUsedFromFraction(used),
     ...(resetsAt !== undefined && { resetAt: resetsAt * 1000 }),
+    ...namedWindowSpan(rateLimitType),
   };
 };
 
