@@ -50,7 +50,10 @@ import {
   ToolRegistry,
 } from '@texra-ai/worldline/plugins';
 import { providerDisplayName } from '@texra-ai/llm';
-import { Rejected } from '@texra-ai/worldline/schemas';
+import {
+  Rejected,
+  SUBSCRIPTION_AUTH_PROVIDERS,
+} from '@texra-ai/worldline/schemas';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import { isPathWithin } from '@texra-ai/worldline/node';
 import {
@@ -80,6 +83,7 @@ import {
   readOnboardingFlags,
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
+import { subscriptionAuthStatus } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { detectedAgentClis } from '@texra/controllers/settingsView/pluginRows';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
 import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
@@ -374,7 +378,22 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
                 usageRoute: option.usageRoute,
               }),
             }));
-          return { setup: { models: shown, ready: launchModel !== null } };
+          const signedIn = yield* Effect.filter(
+            SUBSCRIPTION_AUTH_PROVIDERS,
+            (provider) =>
+              subscriptionAuthStatus(provider, roots.config).pipe(
+                Effect.map(({ active }) => active?.signedIn === true),
+                Effect.catch((error) =>
+                  logFailure(
+                    CHANNEL,
+                    `The host snapshot could not read the ${provider} sign-in`,
+                  )(error).pipe(Effect.as(false)),
+                ),
+              ),
+          );
+          return {
+            setup: { models: shown, ready: launchModel !== null, signedIn },
+          };
         });
         // Keep the last good value of either field if only the other read
         // succeeds. Publish both answers together when both are available.
