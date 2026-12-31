@@ -37,8 +37,8 @@ import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/progress/components/ToolTimer';
 
 /**
- * A tool or web search opens in place. An open call of an
- * interrupted run (`model.status`) is not running: nothing works on it
+ * A tool opens in place; a web search is one line with nothing to open.
+ * An open call of an interrupted run (`model.status`) is not running: nothing works on it
  * until Resume, so it shows no spinner or timer.
  */
 export function formatToolUseTemplate(
