@@ -42,7 +42,7 @@ import {
   buildFileLinkSpan,
   buildImageBadge,
   FILE_LINK,
-  fileLinkTarget,
+  openFileLink,
 } from '../formatters/htmlBuilders';
 import { renderMarkdownHtml } from '../formatters/markdownRenderer';
 import { proposalLaunchPatch } from '../proposalEdit';
@@ -273,12 +273,7 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
   // ===========================================================================
 
   private handleFileClick = (event: MouseEvent | KeyboardEvent): void => {
-    const file = fileLinkTarget(event);
-    if (file) {
-      this.dispatchEvent(
-        SessionUiEvents.host({ kind: 'openFile', path: file.path }),
-      );
-    }
+    openFileLink(this, event);
   };
 
   // Keyboard activation parity for the clickable file names (Enter/Space).

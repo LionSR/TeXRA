@@ -7,6 +7,7 @@
 import {
   formatResultCount,
   type LineChanges,
+  type RunId,
   toErrorMessage,
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
@@ -33,6 +34,7 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 // Side-effect import - register the <copy-button> element drawn below
 import '@ui/wa/CopyButton';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
+import { SessionUiEvents } from '@ui/progress/uiEvents';
 
 // Local imports - formatter helpers
 
@@ -236,7 +238,7 @@ export const FILE_LINK = '.file-link';
 
 /**
  * Build the clickable file-path span a view's delegated click handler turns
- * into an editor navigation (`fileLinkTarget`). `content` is the visible
+ * into an editor navigation (`openFileLink`). `content` is the visible
  * label and hovering shows the full path, the one hint a file path takes;
  * pass `startLine` to target a line within the file.
  */
@@ -256,16 +258,27 @@ export function buildFileLinkSpan(
   return html`<span class=${classMap(classes)} title=${filePath} data-file=${filePath} data-file-line=${ifDefined(options.startLine)} role="button" tabindex="0" aria-label=${accessibleName} dir="auto">${content}</span>`;
 }
 
-/** The file, and the line when it names one, of the file link a click or
- *  key event came through. */
-export function fileLinkTarget(
+/** Ask the host, from `view`, to open the file link a click or key event
+ *  came through, at its line when it names one. `runId` is the task whose
+ *  files the path is among. False when the event came through no file link. */
+export function openFileLink(
+  view: HTMLElement,
   event: Event,
-): { readonly path: string; readonly line?: number } | undefined {
+  runId?: RunId,
+): boolean {
   const link = getComposedPathElement(event, FILE_LINK, HTMLElement);
   const path = link?.dataset.file;
-  if (!path) return undefined;
+  if (!path) return false;
   const line = Number(link.dataset.fileLine);
-  return { path, ...(Number.isInteger(line) && line > 0 && { line }) };
+  view.dispatchEvent(
+    SessionUiEvents.host({
+      kind: 'openFile',
+      path,
+      ...(Number.isInteger(line) && line > 0 && { line }),
+      ...(runId && { runId }),
+    }),
+  );
+  return true;
 }
 
 /** Build a file's `+3 -1` chip: the counts for the eye, the sentence for a
