@@ -28,6 +28,8 @@ import {
   isHeld,
   isLive,
   needsUser,
+  failedTurnOf,
+  modelFailureText,
   outcomeOf,
   toErrorMessage,
   runViewOf,
@@ -124,11 +126,15 @@ const taskResult = Effect.fn('coordinate.taskResult')(function* (
   const selected = selectionOf(historyId, run);
   const end =
     run.standing.kind !== 'ended' ? null : yield* records.readRunEnd(selected);
-  const reply = end
-    ? end.error
-      ? runEndErrorMessage(end.error)
-      : end.output.response
-    : yield* records.readLatestReply(selected);
+  const failed = failedTurnOf(run);
+  // The latest reply of a run whose turn failed answers an earlier message.
+  const reply = failed
+    ? modelFailureText(failed.failure)
+    : end
+      ? end.error
+        ? runEndErrorMessage(end.error)
+        : end.output.response
+      : yield* records.readLatestReply(selected);
   // The records service reads the latest reply. It may have advanced
   // while we were awaiting the read. Never label a new turn as the old one.
   const current = selectedRunOf(view.current(), selected);

@@ -11,7 +11,7 @@ import { customElement, property } from 'lit/decorators.js';
 
 // Local imports
 import type { ModelFailure, RunView } from '@texra-ai/worldline/schemas';
-import { usedUpPlanOf } from '@texra-ai/worldline/schemas';
+import { failedTurnOf, usedUpPlanOf } from '@texra-ai/worldline/schemas';
 import { CODING_PLAN_BY_API_PROVIDER } from '@texra/shared/model/codingPlans';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
@@ -64,7 +64,7 @@ export class RetryNotice extends TexraElement {
   override render(): TemplateResult | typeof nothing {
     const { run } = this;
     const { retrying, standing } = run;
-    const failed = standing.kind === 'waiting' ? standing.failed : undefined;
+    const failed = failedTurnOf({ standing });
     // Only a time to count down to starts the clock.
     const timed = retrying !== null || failed?.resendAt !== undefined;
     const notice = retryNotice(run, timed ? this.ticker.now : 0);

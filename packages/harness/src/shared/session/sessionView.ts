@@ -137,8 +137,7 @@ export const continuesAt = ({
   const times = queuedFollowUps.flatMap(({ due, interrupted }) =>
     interrupted ? [] : (due ?? []),
   );
-  const resendAt =
-    standing.kind === 'waiting' ? standing.failed?.resendAt : undefined;
+  const resendAt = failedTurnOf({ standing })?.resendAt;
   if (resendAt !== undefined) times.push(resendAt);
   return times.length > 0 ? Math.min(...times) : undefined;
 };
@@ -615,6 +614,12 @@ export const isWorking = (run: Pick<RunView, 'standing'>): boolean =>
 /** The run's outcome once it ended; null while it lasts. */
 export const outcomeOf = (run: Pick<RunView, 'standing'>): RunOutcome | null =>
   run.standing.kind === 'ended' ? run.standing.outcome : null;
+
+/** The failed model call a waiting run's last turn ended on, which its latest
+ *  reply therefore does not answer; undefined when that turn finished. A run
+ *  that ended says so in its outcome. */
+export const failedTurnOf = ({ standing }: Pick<RunView, 'standing'>) =>
+  standing.kind === 'waiting' ? standing.failed : undefined;
 
 /** Whether the run's last turn left something to read: it answered and waits,
  *  or it ended by itself. A run the user cancelled is not news to them. */

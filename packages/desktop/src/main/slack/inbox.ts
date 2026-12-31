@@ -24,6 +24,7 @@ import {
   headExcerpt,
   isRunId,
   joinFacts,
+  failedTurnOf,
   outcomeOf,
   runViewOf,
   selectedRunOf,
@@ -77,6 +78,7 @@ const retry = cappedBackoff(
 );
 const warning = (message: string) =>
   Effect.logWarning(message).pipe(withLogChannel('Slack'));
+const TASK_FAILED = 'The task failed. Open it in TeXRA for details.';
 const expired =
   'This conversation is no longer available. Start a new Slack thread.';
 
@@ -236,9 +238,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
             outcome === 'failed')
         ) {
           return yield* finish(
-            outcome === 'failed'
-              ? 'The task failed. Open it in TeXRA for details.'
-              : 'The task was stopped.',
+            outcome === 'failed' ? TASK_FAILED : 'The task was stopped.',
           );
         }
         const requests =
@@ -252,7 +252,14 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           yield* save([...announced]);
         }
         if (requests.length || (!turn?.continued && !atRest(run))) return true;
-        const text = turn?.text;
+        // The failure leads what the turn wrote before it, so that text does
+        // not read as the answer.
+        const text = [
+          !turn?.continued && failedTurnOf(run) ? TASK_FAILED : undefined,
+          turn?.text,
+        ]
+          .filter(Boolean)
+          .join('\n\n');
         const files = yield* outputFiles(
           session,
           selection,
