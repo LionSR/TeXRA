@@ -30,6 +30,7 @@ import {
   describeRejection,
   externalAgentOf,
   isLoopDriven,
+  RUN_OUTCOME,
   type RunAction,
   type RunId,
   runNoun,
@@ -41,7 +42,11 @@ import {
   type RequestError,
   type RuntimeCommand,
 } from '@shared/session/runtimeRequest';
-import { outcomeOf, type RunView } from '@shared/session/sessionView';
+import {
+  failedTurnOf,
+  outcomeOf,
+  type RunView,
+} from '@shared/session/sessionView';
 import {
   Approvals,
   runStateAppend,
@@ -311,6 +316,10 @@ const request = Effect.fn('SessionRequests.request')(function* (
         // inbox can verify the recipient and deduplicate the delivery,
         // but cannot look up a worker in another project's history.
         const { runId, sender, target, output } = req;
+        // A conversation whose turn failed waits for its next message.
+        const status = failedTurnOf(sender)
+          ? RUN_OUTCOME.FAILED
+          : (outcomeOf(sender) ?? 'waiting');
         return yield* inbox.submit(
           runId,
           {
@@ -329,12 +338,9 @@ const request = Effect.fn('SessionRequests.request')(function* (
               attributes: [
                 { name: DELIVERY_ATTRIBUTE.agent, value: sender.label },
                 { name: 'project', value: sender.workspace },
-                {
-                  name: DELIVERY_ATTRIBUTE.status,
-                  value: outcomeOf(sender) ?? 'waiting',
-                },
+                { name: DELIVERY_ATTRIBUTE.status, value: status },
               ],
-              ...(outcomeOf(sender) === 'failed'
+              ...(status === RUN_OUTCOME.FAILED
                 ? { message: output.response }
                 : { output }),
             },

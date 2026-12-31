@@ -45,7 +45,12 @@ import {
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { nodePlatformLayer } from '@test/support/fsTestUtils';
 import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
-import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
+import {
+  isolatedTestSession,
+  sessionHandleOf,
+  SessionGraph,
+  TestSession,
+} from '@test/support/testKernel';
 
 // ---------------------------------------------------------------------------
 // The loop harness: the run's own services over a real session run history and the
@@ -290,6 +295,55 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* Fiber.interrupt(resumed.fiber);
 
             expect(resumed.attempts()).toBe(1);
+          }),
+      );
+
+      it.effect(
+        "is told that a worker's turn failed, not given its earlier reply",
+        () =>
+          Effect.gen(function* () {
+            const session = yield* TestSession.open();
+            const handle = yield* sessionHandleOf(session);
+            const runId = yield* startedRun(handle);
+            yield* holdTestRun(handle, runId);
+            const { reader } = Context.get(handle, SessionViewAccess);
+            const { historyId } = reader;
+            const run = runViewOf(session.view.current().listing, runId);
+            yield* session.request({
+              kind: 'followUp.report',
+              runId,
+              target: {
+                historyId,
+                createdAt: run?.createdAt ?? 0,
+              },
+              sender: {
+                workspace: '/paper',
+                historyId,
+                createdAt: 1,
+                runId: generateRunId(),
+                label: 'Agent',
+                activation: 1,
+                turn: 2,
+                standing: {
+                  kind: 'waiting',
+                  held: true,
+                  failed: {
+                    failure: {
+                      source: 'model',
+                      kind: 'provider-rejection',
+                      message: 'No credit left',
+                    },
+                  },
+                },
+              },
+              output: { response: 'No credit left', files: [] },
+            });
+            const { followUps } = yield* Context.get(handle, SessionLog).inbox(
+              runId,
+            );
+            expect(followUps).toMatchObject([
+              { content: { delivery: { message: 'No credit left' } } },
+            ]);
           }),
       );
 

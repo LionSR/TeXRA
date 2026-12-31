@@ -9,6 +9,7 @@ import {
 } from '@shared/schemas';
 
 import {
+  failedTurnOf,
   hasSavedSteps,
   isHeld,
   isInterrupted,
@@ -109,10 +110,7 @@ export const isEndedOneShot = (
  *  be sent again: by its loop here, or after a resume. */
 const canRetry = (
   run: Pick<RunView, 'standing' | 'identity' | 'program' | 'takesFollowUps'>,
-): boolean =>
-  run.standing.kind === 'waiting' &&
-  run.standing.failed !== undefined &&
-  continuesFromRows(run);
+): boolean => failedTurnOf(run) !== undefined && continuesFromRows(run);
 
 /** A conversation with a finished point to cut at: a plain agent's run, not
  *  a program, whose first turn has ended. */

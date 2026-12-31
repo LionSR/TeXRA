@@ -64,6 +64,7 @@ export {
   isInterrupted,
   isLive,
   isWorking,
+  failedTurnOf,
   outcomeOf,
   turnStartedAt,
   descendantRuns,

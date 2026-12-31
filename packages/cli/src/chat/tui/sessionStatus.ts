@@ -39,9 +39,10 @@ interface CliSessionStatusInput {
   readonly model: string;
   /** The effective reasoning setting on the model's current route, if any. */
   readonly modelReasoning: string | undefined;
-  /** The route the next request would take; a run's completed request
-   *  cannot change route, so its own outranks this one. */
-  readonly modelAccess: UsageRoute | { readonly login: string } | undefined;
+  /** The route the next request would take, or in words who else pays or why
+   *  none can be sent; a run's completed request cannot change route, so its
+   *  own outranks this one. */
+  readonly modelAccess: UsageRoute | { readonly label: string } | undefined;
   /** Skill names in effect for the focused tool-use stream, newest snapshot. */
   readonly activeSkills: readonly string[];
   /** Root run id, when a run has started. Surfaces the resume command
@@ -108,7 +109,7 @@ export function formatCliSessionStatus(
     ...(model !== null && input.modelReasoning
       ? [`reasoning: ${input.modelReasoning}`]
       : []),
-    `model access: ${typeof access === 'object' ? access.login : (usageRouteBadge(access)?.label ?? OWN_API_KEYS.inline)}`,
+    `model access: ${typeof access === 'object' ? access.label : (usageRouteBadge(access)?.label ?? OWN_API_KEYS.inline)}`,
     `approval: ${approvalPolicyLabel(input.approvalPolicy)}`,
     ...(bypassLabels.length > 0
       ? [`auto-approvals: ${bypassLabels.join(', ')}`]

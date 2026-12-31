@@ -27,9 +27,11 @@ export const CLI_CHEAP_START_MODEL = 'deepseek/deepseek-v4-pro';
  * Curated models every user starts with enabled; the persisted selection is a
  * delta over this list. `llm-zoo` has no "featured" flag to derive it from, so
  * it is literal data, replaced here when an llm-zoo bump retires or
- * deprecates an entry.
+ * deprecates an entry. It holds every provider's setup model
+ * (`SETUP_MODEL_BY_PROVIDER`), so a key that setup accepts comes with a
+ * model to pick.
  */
-// `PinnedModels.vitest.ts` fails such a bump.
+// `PinnedModels.vitest.ts` fails such a bump, and a missing setup model.
 export const CURATED_MODELS: readonly string[] = Object.freeze([
   // The picker / new-chat default leads. Do not lead with Gemini — GPT is the
   // quality default.
@@ -48,6 +50,7 @@ export const CURATED_MODELS: readonly string[] = Object.freeze([
   'minimax/MiniMax-M4',
   'minimax/MiniMax-M3.1-Flash',
   'glm/glm-5.4',
+  'dashscope/qwen4-max',
   'xai/grok-4.7',
   'meta/muse-wonder-1.0',
   'meta/muse-spark-1.3',
