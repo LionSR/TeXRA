@@ -112,6 +112,23 @@ const convertImage = Effect.fn('mediaConversion.convertImage')(function* (
     });
 });
 
+/** Run `use` in a directory of its own, removed with all it holds whatever
+ *  `use` ends in. */
+const inTempDirectory = Effect.fnUntraced(function* <A, E, R>(
+  prefix: string,
+  use: (tempDir: string) => Effect.Effect<A, E, R>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* Effect.acquireUseRelease(
+    fs.makeTempDirectory({ prefix }),
+    use,
+    (tempDir) =>
+      removeBestEffort(fs, [tempDir], 'temporary directory', {
+        recursive: true,
+      }).pipe(withLogChannel(CHANNEL)),
+  );
+});
+
 /** Bytes of an image, resized when a side is longer than `maxDimension`. */
 const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
   function* (imagePath: string, maxDimension: number) {
@@ -134,10 +151,10 @@ const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
     }
 
     const ext = path.extname(imagePath);
-    return yield* Effect.acquireUseRelease(
-      // A directory of its own, as a PDF conversion has: `makeTempFile` makes
-      // one around its file too, and removing only the file leaves it behind.
-      fs.makeTempDirectory({ prefix: 'resized-image-' }),
+    // Not `makeTempFile`: it makes a directory around its file too, and
+    // removing only the file leaves that behind.
+    return yield* inTempDirectory(
+      'resized-image-',
       Effect.fnUntraced(function* (tempDir) {
         const tempPath = path.join(tempDir, `resized${ext}`);
         yield* convertImage(
@@ -151,10 +168,6 @@ const resizeImageIfNeeded = Effect.fn('mediaConversion.resizeImageIfNeeded')(
         ).pipe(withLogChannel(CHANNEL));
         return yield* fs.readFile(tempPath);
       }),
-      (tempDir) =>
-        removeBestEffort(fs, [tempDir], 'temporary directory', {
-          recursive: true,
-        }).pipe(withLogChannel(CHANNEL)),
     );
   },
 );
@@ -254,7 +267,6 @@ const PDF_PAGE_CONCURRENCY = 4;
  */
 export const rasterizePdfPages = Effect.fn('mediaConversion.rasterizePdfPages')(
   function* (pdfPath: string) {
-    const fs = yield* FileSystem.FileSystem;
     const tool = yield* detectImageTool();
     if (!tool) {
       return yield* new MediaConversionFailed({
@@ -278,10 +290,10 @@ export const rasterizePdfPages = Effect.fn('mediaConversion.rasterizePdfPages')(
       return yield* new MediaConversionFailed({ message: 'PDF has no pages.' });
     }
 
-    // Private per-conversion directory so the release below can delete every
-    // page it holds without touching pages a concurrent conversion is reading.
-    const pages = yield* Effect.acquireUseRelease(
-      fs.makeTempDirectory({ prefix: 'pdf-conversion-' }),
+    // Private per conversion, so removing it deletes every page it holds
+    // without touching pages a concurrent conversion is reading.
+    const pages = yield* inTempDirectory(
+      'pdf-conversion-',
       // Each page is its own process writing its own file, so pages
       // convert at once (bounded: each runs Ghostscript), in page order.
       (tempDir) =>
@@ -293,10 +305,6 @@ export const rasterizePdfPages = Effect.fn('mediaConversion.rasterizePdfPages')(
           (pageNum) => singlePagePdf2Png(pdfPath, pageNum, tempDir, tool),
           { concurrency: PDF_PAGE_CONCURRENCY },
         ),
-      (tempDir) =>
-        removeBestEffort(fs, [tempDir], 'temporary directory', {
-          recursive: true,
-        }),
     );
     return { pages, pageCount };
   },
