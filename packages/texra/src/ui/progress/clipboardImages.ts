@@ -5,7 +5,9 @@
 import * as Base64 from 'effect/encoding/Base64';
 
 import { ensureError } from '@texra-ai/worldline/schemas';
+import { FILE_HANDLING_RULES } from '@texra/common/files/fileHandlingRules';
 
+/** The extension each pasted type is stored under. */
 const IMAGE_MIME_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/jpg': 'jpg',
@@ -13,36 +15,34 @@ const IMAGE_MIME_TYPES: Record<string, string> = {
   'image/gif': 'gif',
   'image/webp': 'webp',
   'image/bmp': 'bmp',
-  'image/svg+xml': 'svg',
   'image/tiff': 'tiff',
   'image/tif': 'tiff',
-  'image/x-icon': 'ico',
-  'image/vnd.microsoft.icon': 'ico',
   'image/heic': 'heic',
   'image/heif': 'heif',
-  'image/avif': 'avif',
   'image/pjpeg': 'jpg',
   'image/x-png': 'png',
-  'image/x-jng': 'jng',
-  'image/x-mng': 'mng',
-  'image/vnd.adobe.photoshop': 'psd',
-  'image/x-photoshop': 'psd',
-  'image/x-psd': 'psd',
 };
 
-export function getExtensionFromMimeType(mimeType: string): string {
-  return IMAGE_MIME_TYPES[mimeType] || mimeType.split('/')[1] || 'png';
-}
-
-/** Image files present on a paste event, paired with their MIME type. */
+/**
+ * Image files present on a paste event, each with its MIME type and the
+ * extension it is stored under: `undefined` for a type no message may attach,
+ * by the rule the file picker and a drop follow.
+ */
 export function clipboardImageFiles(
   event: ClipboardEvent,
-): Array<{ file: File; type: string }> {
+): Array<{ file: File; type: string; extension: string | undefined }> {
   const items = [...(event.clipboardData?.items ?? [])];
   return items.flatMap((item) => {
     if (!item.type.startsWith('image/')) return [];
     const file = item.getAsFile();
-    return file ? [{ file, type: item.type }] : [];
+    if (!file) return [];
+    const extension = IMAGE_MIME_TYPES[item.type];
+    const attachable =
+      extension !== undefined &&
+      FILE_HANDLING_RULES.included.media.includes(`.${extension}`);
+    return [
+      { file, type: item.type, extension: attachable ? extension : undefined },
+    ];
   });
 }
 
