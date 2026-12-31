@@ -632,6 +632,18 @@ export function createSessionSurfaces(
     );
   }
 
+  function setPointing(
+    entry: Held,
+    runId: RunId,
+    pointing: RunSurface['pointing'],
+  ): void {
+    if (entry.surface$.get().runs.get(runId)?.pointing === pointing) return;
+    setSurface(
+      entry,
+      updateRun(entry.surface$.get(), runId, (run) => ({ ...run, pointing })),
+    );
+  }
+
   /** `draft` is what a follow-up sends, which its acceptance clears. */
   function runtimeRequestFor(
     entry: Held,
@@ -768,11 +780,18 @@ export function createSessionSurfaces(
           kind: 'followUp.send',
           runId,
           target: { historyId, createdAt: run.createdAt },
-          text: text + pagesUsed(entry.pagesUsed.get(runId)?.values() ?? []),
+          text:
+            text +
+            pagesUsed(
+              entry.pagesUsed.get(runId)?.values() ?? [],
+              // A step was chosen by a click, which says itself what on.
+              step === null ? surface.runs.get(runId)?.pointing : undefined,
+            ),
           ...(media.length > 0 && { media }),
         },
         draft,
       );
+      setPointing(entry, runId, undefined);
       return;
     }
     if (step !== null) {
@@ -870,16 +889,30 @@ export function createSessionSurfaces(
     });
   }
 
+  /** Name `page` in the next message to the run on screen, which is returned. */
+  function markUsed(entry: Held, page: ShownPage): RunId | null {
+    const runId = shownRun(entry.surface$.get());
+    if (runId === null) return null;
+    const used: PagesUsed = entry.pagesUsed.get(runId) ?? new Map();
+    // The page used last is named last. One still being written has another
+    // key at each use.
+    for (const [key, use] of used)
+      if (key === page.key || use.page === page) used.delete(key);
+    entry.pagesUsed.set(runId, used.set(page.key, { page }));
+    return runId;
+  }
+
   /** The conversation `entry` shows, as a live view in it reaches it. */
   const pageSession = (entry: Held): PageSession => ({
     pages: entry.pages,
-    used(page) {
-      const runId = shownRun(entry.surface$.get());
-      if (runId === null) return;
-      const used: PagesUsed = entry.pagesUsed.get(runId) ?? new Map();
-      // The page used last is named last.
-      used.delete(page.key);
-      entry.pagesUsed.set(runId, used.set(page.key, { page }));
+    used: (page) => markUsed(entry, page),
+    send: (text) => submit(entry, text),
+    point(page, what) {
+      const runId =
+        what === undefined
+          ? shownRun(entry.surface$.get())
+          : markUsed(entry, page);
+      if (runId !== null) setPointing(entry, runId, what);
     },
     run: (program) => entry.run(program),
     readFile: (path) =>

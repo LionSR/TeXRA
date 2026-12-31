@@ -138,6 +138,64 @@
   for (const type of ['pointerdown', 'pointerup', 'keydown'])
     addEventListener(type, () => post({ kind: 'used' }), true);
 
+  /** What stands under the pointer, in the page's own words: the text the
+   *  person marked, else the element's, else where in a drawing it is. */
+  const pointedAt = (event) => {
+    const oneLine = (text) => text.replaceAll(/\s+/g, ' ').trim();
+    const marked = oneLine(getSelection().toString());
+    if (marked !== '') return marked;
+    const [target] = event.composedPath();
+    if (!(target instanceof Element) || target.matches('html, body')) return '';
+    if (target.matches('input, select, textarea'))
+      return oneLine(
+        `${target.labels?.[0]?.textContent ?? target.id}: ${target.value}`,
+      );
+    const drawing = target.closest('canvas, svg, img');
+    // A mark without words is part of what stands around it.
+    let part = target;
+    while (!drawing && part.textContent.trim() === '' && part.parentElement)
+      part = part.parentElement;
+    const text = oneLine(part.textContent);
+    const says = [...part.childNodes].some(
+      (node) => node.nodeType === Node.TEXT_NODE && node.data.trim() !== '',
+    );
+    // The space between a page's parts says nothing.
+    if (
+      says ||
+      (text !== '' && text.length <= 200 && !part.matches('svg, html, body'))
+    )
+      return text;
+    if (!drawing) return '';
+    const box = drawing.getBoundingClientRect();
+    const name = drawing.getAttribute('aria-label') ?? drawing.id;
+    const [x, y] = [event.clientX - box.x, event.clientY - box.y];
+    return `${drawing.localName} ${name} at ${Math.round(x)}, ${Math.round(y)} of ${Math.round(box.width)} × ${Math.round(box.height)}`;
+  };
+  // A pointer on its way elsewhere points at nothing.
+  let resting;
+  addEventListener(
+    'pointermove',
+    (event) => {
+      clearTimeout(resting);
+      const at = pointedAt(event);
+      if (at !== '')
+        resting = setTimeout(
+          () => post({ kind: 'point', at: at.slice(0, 200) }),
+          300,
+        );
+    },
+    true,
+  );
+  // After a click the keyboard is the message box's again, unless the person
+  // clicked where they write. One made with a key has no `detail`.
+  addEventListener('click', ({ detail }) => {
+    if (detail === 0) return;
+    const writes = document.activeElement?.matches(
+      "textarea, select, [contenteditable], input:not([type='range'], [type='checkbox'], [type='radio'], [type='color'], [type='button'])",
+    );
+    if (!writes) post({ kind: 'left' });
+  });
+
   customElements.define(
     'tex-math',
     class extends HTMLElement {

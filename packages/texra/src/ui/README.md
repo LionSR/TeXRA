@@ -61,6 +61,13 @@ else that renders Markdown draws one.
   in `packages/texra/src/tools/registry.ts`). Change the two together.
 - A message names the pages used before it, in its own text, so the person sees what
   was sent. Add nothing to a message unseen.
+- **An answer that is one page and nothing else takes the conversation's place**
+  (`progress/windowPage.ts`), drawn as it is written. It stays while the run works on,
+  until another page or an answer in words. There is no mode and nothing to turn on: the
+  model decides by what it answers with, and the rows say which page it is.
+- Under it is the message line alone. What the pointer rests on is shown there and goes
+  with what the person types. A click in the page answers at once if the page is in the
+  reply; one from a file only fills the message box, as anyone may have written the file.
 
 ## Use the helper
 

@@ -1,6 +1,7 @@
 // Third-party imports
 import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
 import { faTableColumns } from '@fortawesome/free-solid-svg-icons/faTableColumns';
+import { faArrowPointer } from '@fortawesome/free-solid-svg-icons/faArrowPointer';
 import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
 import { faArrowRotateLeft } from '@fortawesome/free-solid-svg-icons/faArrowRotateLeft';
 import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons/faArrowsRotate';
@@ -118,6 +119,7 @@ interface FontAwesomeIconDefinition {
 // Canonical Font Awesome names. Use these directly when adding new icons.
 const icons = {
   'arrow-down': faArrowDown,
+  'arrow-pointer': faArrowPointer,
   'arrow-right': faArrowRight,
   'arrow-rotate-left': faArrowRotateLeft,
   'arrow-up': faArrowUp,

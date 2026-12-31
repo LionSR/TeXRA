@@ -133,6 +133,18 @@ export const conversationContentStyles: CSSResult = css`
     min-height: 0;
   }
 
+  /* The page has the whole pane but for the line under it. */
+  .conversation-page {
+    flex: 1 1 0;
+  }
+
+  .conversation-composer-dock.is-under-page {
+    --conversation-width: 100%;
+    --conversation-gutter: var(--wa-space-m);
+    padding-block: 0;
+    border-top: var(--border-thin) solid var(--color-border);
+  }
+
   .conversation-composer-dock {
     position: relative;
     /* Pinned like the approval dock, and above it. */

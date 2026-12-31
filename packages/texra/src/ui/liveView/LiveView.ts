@@ -8,9 +8,15 @@
  */
 
 // Third-party imports
-import { Duration, Effect, Latch, Result, Schema } from 'effect';
+import { Duration, Effect, Latch, Result, Schema, Semaphore } from 'effect';
 import katex from 'katex';
-import { css, html, nothing, type TemplateResult } from 'lit';
+import {
+  css,
+  html,
+  nothing,
+  type PropertyValues,
+  type TemplateResult,
+} from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 
@@ -33,7 +39,12 @@ import { noticeStyles } from '@ui/styles/surfaceStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderNotice } from '@ui/wa/notice';
 import { onWaColorSchemeChange } from '@ui/wa/waColorScheme';
-import { pageDocument, textOf, themeStyles } from './pageDocument';
+import {
+  emptyDocument,
+  pageDocument,
+  textOf,
+  themeStyles,
+} from './pageDocument';
 
 /** The height a page is laid out in first, which one sized by its window
  *  keeps, and the tallest it is given before it scrolls. */
@@ -52,6 +63,8 @@ const FrameMessageSchema = Schema.Union([
     state: Schema.fromJsonString(Schema.Unknown),
   }),
   Schema.Struct({ kind: Schema.Literal('used') }),
+  Schema.Struct({ kind: Schema.Literal('point'), at: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal('left') }),
   Schema.Struct({
     kind: Schema.Literal('file'),
     id: Schema.Int,
@@ -112,6 +125,18 @@ export class LiveView extends TexraElement implements ShownPage {
       iframe + wa-callout {
         margin-top: var(--wa-space-xs);
       }
+
+      :host([fills]) {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        margin: 0;
+      }
+
+      :host([fills]) iframe {
+        flex: 1 1 0;
+        min-height: 0;
+      }
     `,
   ];
 
@@ -120,6 +145,11 @@ export class LiveView extends TexraElement implements ShownPage {
   @property() path = '';
   /** What the answer calls it. */
   @property() alt = '';
+  /** It stands in the conversation's place: as tall as its element, not as
+   *  its content, and a click in it can send the next message. */
+  @property({ type: Boolean, reflect: true }) fills = false;
+  /** The model is still writing `source`, which is drawn as it grows. */
+  @property({ type: Boolean }) arriving = false;
   /** The conversation it is drawn in, asked for when none is given. */
   @property({ attribute: false }) session?: PageSession;
 
@@ -139,6 +169,10 @@ export class LiveView extends TexraElement implements ShownPage {
 
   private stopFollowingTheme?: () => void;
   private loaded = false;
+  /** How much of `source` the frame has been given: it loads the `whole`
+   *  page, or an empty one, `waiting` for its parts. */
+  private given: number | 'whole' | 'waiting' = 'whole';
+  private readonly inOrder = Semaphore.makeUnsafe(1);
   /** The model's looks at the page not answered yet, by id. */
   private readonly looks = new Map<
     string,
@@ -173,7 +207,74 @@ export class LiveView extends TexraElement implements ShownPage {
       this.send({ kind: 'theme', css: themeStyles(this) }),
     );
     this.session?.pages.add(this);
-    this.session?.run(this.load(this.session));
+    this.given = this.arriving ? 'waiting' : 'whole';
+    if (this.arriving) this.page = emptyDocument(scriptNonce());
+    else this.session?.run(this.load(this.session));
+  }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    if (changed.has('source') || changed.has('arriving')) this.giveMore();
+  }
+
+  /** Hand the frame what `source` gained, up to its last whole tag. */
+  private giveMore(): void {
+    const { given, session, source, arriving } = this;
+    if (typeof given === 'string' || !session) return;
+    const end = arriving ? source.lastIndexOf('>') + 1 : source.length;
+    if (arriving && end === given) return;
+    this.given = end;
+    const drawn = this.frame?.contentWindow;
+    session.run(
+      this.documentOf(session, source.slice(given, end), given === 0).pipe(
+        Effect.map((html) => {
+          // Shown again since, it has another frame, which starts anew.
+          if (this.frame?.contentWindow !== drawn) return;
+          this.send({
+            kind: 'write',
+            html,
+            first: given === 0,
+            last: !arriving,
+          });
+          if (!arriving) this.answerable();
+        }),
+        this.inOrder.withPermits(1),
+      ),
+    );
+  }
+
+  private documentOf(
+    session: PageSession,
+    html: string,
+    first: boolean,
+  ): Effect.Effect<string> {
+    return pageDocument({
+      html,
+      first,
+      folder: this.path.slice(0, this.path.lastIndexOf('/') + 1),
+      theme: themeStyles(this),
+      nonce: scriptNonce(),
+      scrolls: this.fills,
+      readFile: (file) => this.readFile(session, file),
+    });
+  }
+
+  private readonly frameLoaded = (): void => {
+    // Opening the empty document for its parts is reported as a load too.
+    if (typeof this.given === 'number') return;
+    if (this.fills) this.session?.point(this, undefined);
+    if (this.given === 'whole') {
+      this.answerable();
+      return;
+    }
+    this.given = 0;
+    this.giveMore();
+  };
+
+  /** The whole page is in its frame: draw it for a model that asked. */
+  private answerable(): void {
+    this.loaded = true;
+    for (const [id, { script }] of this.looks)
+      this.send({ kind: 'draw', id, script });
   }
 
   override disconnectedCallback(): void {
@@ -207,15 +308,7 @@ export class LiveView extends TexraElement implements ShownPage {
         ? Effect.succeed(this.source)
         : Effect.flatMap(session.readFile(path), textOf);
     return source.pipe(
-      Effect.flatMap((html) =>
-        pageDocument({
-          html,
-          folder: path.slice(0, path.lastIndexOf('/') + 1),
-          theme: themeStyles(this),
-          nonce: scriptNonce(),
-          readFile: (file) => this.readFile(session, file),
-        }),
-      ),
+      Effect.flatMap((html) => this.documentOf(session, html, true)),
       Effect.match({
         onSuccess: (page) => {
           this.page = page;
@@ -297,13 +390,24 @@ export class LiveView extends TexraElement implements ShownPage {
       case 'reply':
         // Only for a person's click or key in the page, so that a page
         // cannot write over what they are typing. The browser says so.
-        if (event.userActivation?.isActive) session.reply(message.text);
+        if (!event.userActivation?.isActive) break;
+        // A file of the project may be anyone's, so what it says is sent
+        // only once the person has seen it in their message box.
+        if (this.fills && this.path === '') session.send(message.text);
+        else session.reply(message.text);
         break;
       case 'tell':
         this.told = message.state;
         break;
       case 'used':
         if (event.userActivation?.isActive) session.used(this);
+        break;
+      case 'point':
+        if (this.fills) session.point(this, message.at);
+        break;
+      case 'left':
+        if (this.fills && event.userActivation?.isActive)
+          this.dispatchEvent(new CustomEvent('page-left'));
         break;
       case 'file':
         this.answer(message.id, this.readFile(session, message.path));
@@ -343,13 +447,9 @@ export class LiveView extends TexraElement implements ShownPage {
         : html`<iframe
             sandbox="allow-scripts"
             title=${this.alt || 'Interactive view'}
-            style=${styleMap({ height: `${this.height}px` })}
+            style=${styleMap({ height: this.fills ? undefined : `${this.height}px` })}
             .srcdoc=${this.page}
-            @load=${() => {
-              this.loaded = true;
-              for (const [id, { script }] of this.looks)
-                this.send({ kind: 'draw', id, script });
-            }}
+            @load=${this.frameLoaded}
           ></iframe>`
     }${
       this.failure === ''

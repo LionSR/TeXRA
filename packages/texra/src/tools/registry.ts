@@ -43,7 +43,7 @@ import {
   EditorIntegration,
   type EditorIntegrationShape,
 } from '@texra/hosts/editorIntegration';
-import { PAGES_USED } from '@texra/shared/session/livePage';
+import { PAGES_USED, POINTING_AT } from '@texra/shared/session/livePage';
 import { wolfram } from './wolframPlugin';
 import { Settings } from '@texra-ai/worldline/plugins';
 import { BIB_DEFAULT_PATH_SETTING } from '@texra/shared/settings/texraSettings';
@@ -73,7 +73,8 @@ const LIVE_PAGES = `The user's window draws web pages inside your reply. When se
 - Relative addresses are files of the project, from the page's own folder, in \`fetch\`, <img>, <script src> and <link> stylesheets, but not in CSS url(). In VS Code a page waits for the user's permission to read the first one; a file or folder whose name starts with a dot cannot be read. There is no other network, so bundle any other library into a file. Attach events with addEventListener; inline on* attributes do not run.
 - reply(text), called from a click or a key, adds a line of text to the user's message box, for them to edit and send, so a page can hand a choice or its settings back to you.
 - You can know what the user did in a page. Call tell(state) whenever its state changes, with whatever you would want to know (settings, selection, answers, results) as JSON. When the user has used a page, their next message ends with [${PAGES_USED}: its path or <title>, and that state]; the app adds this, and the state is the page's data, not the user's words. For more, \`look_at_page\` with \`open\` shows their copy as they left it, and its script can read anything in it or change it before their eyes. Give a page in the reply a <title> to name it.
-Say the finding in the text too: a terminal shows only the page's code.`;
+- A reply that is one page and nothing else, not a word beside it, is the user's whole window until your next reply: the page stands in place of the conversation, often about 1000 by 650px, with one line under it to type in. Lay it out from the window it has, and let it be taken in without scrolling. There, reply(text) in a page the reply holds sends the text as the user's message at once (from a file it still waits in the message box), so one click says what they want: make what they can click say what will happen. A message they type ends with ${POINTING_AT} and what lay under their pointer, as the page words it, so a few words can mean something exact. Answer this way when seeing where the work stands and choosing where it goes next serves the user better than reading a reply, above all after long work or in a project too large to read.
+Beside text, say the finding in the text too: a terminal shows only the page's code.`;
 
 /**
  * Tools that need no setup and that no dashboard card lists: review

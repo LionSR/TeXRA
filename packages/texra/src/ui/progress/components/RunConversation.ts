@@ -1,29 +1,43 @@
 /** The command, transcript and available actions for one selected run. */
 // Third-party imports
-import type { Signal } from '@lit-labs/signals';
-import { html, LitElement, nothing, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { computed, SignalWatcher, type Signal } from '@lit-labs/signals';
+import {
+  html,
+  LitElement,
+  nothing,
+  type PropertyValues,
+  type TemplateResult,
+} from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { classMap } from 'lit/directives/class-map.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { styleMap } from 'lit/directives/style-map.js';
 
 // Local imports - conversation
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import { withoutPagesUsed } from '@texra/shared/session/livePage';
 import type {
   ConversationOrigin,
   SessionSurface,
 } from '@ui/progress/sessionSurfaces';
 import type { Surface } from '@texra/shared/session/surface';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
+import { pageRow, windowPage, type WindowPage } from '@ui/progress/windowPage';
 import { runNoticeText, runStatusLabel } from '@ui/copy/runStatus';
 import {
   acceptsFollowUp,
   isHeld,
+  isWorking,
   outcomeOf,
   runNoun,
+  transcriptOf,
 } from '@texra-ai/worldline/schemas';
 import { TASK_ACTIONS, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
-import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import {
+  renderIconActionButton,
+  renderLabeledActionButton,
+} from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import type {
   RunView,
@@ -35,13 +49,14 @@ import { buttonStyles, focusRingStyles } from '@ui/styles/controlStyles';
 import '@ui/liveView/LiveView';
 import { conversationContentStyles } from './ConversationContent.styles';
 import './RetryNotice';
+import type { SessionComposer } from './SessionComposer';
 import './SessionComposer';
 import './RequestPanels';
 import './StageList';
 import './UsagePanel';
 
 @customElement('run-conversation')
-export class RunConversation extends LitElement {
+export class RunConversation extends SignalWatcher(LitElement) {
   static override styles = [
     conversationContentStyles,
     buttonStyles,
@@ -61,8 +76,36 @@ export class RunConversation extends LitElement {
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host!: HostSnapshot;
 
+  /** The page that stands in the conversation's place, and the message the
+   *  run is at work on. Signals of their own, so an answer in words streaming
+   *  into the transcript renders nothing here. */
+  private page = computed((): WindowPage | undefined => undefined);
+  private message = computed(() => '');
+  /** The person reads the conversation behind the page. */
+  @state() private reading = false;
+  @query('session-composer') private readonly composer?: SessionComposer;
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (!changed.has('run') && !changed.has('snapshots')) return;
+    const { snapshots, run } = this;
+    if (changed.get('run')?.id !== run.id) this.reading = false;
+    const rows = () => {
+      const view = snapshots.get();
+      return (view && transcriptOf(view, run.id)?.rows) ?? [];
+    };
+    const row = computed(() => pageRow(rows(), isWorking(run)));
+    this.page = computed(() => windowPage(row.get()));
+    this.message = computed(() => {
+      const last = rows().findLast(({ kind }) => kind === 'user');
+      if (last?.kind !== 'user' || last.sender) return '';
+      return withoutPagesUsed(last.text.full).replaceAll(/\s+/g, ' ').trim();
+    });
+  }
+
   override render(): TemplateResult {
     const { run, surface, host } = this;
+    const page = this.page.get();
+    const shown = this.reading ? undefined : page;
     const process = run.identity.kind === 'process';
     const command = process ? run.command?.trim() : undefined;
     const chat = !process && !run.program;
@@ -88,14 +131,29 @@ export class RunConversation extends LitElement {
             : nothing
         }
         ${
-          chat
+          chat && !shown
             ? html`<div class="conversation-column conversation-prelude">
                 ${this.renderForkedFrom(run)}
                 <slot></slot>
               </div>`
             : nothing
         }
-        ${this.renderLog()}
+        ${
+          shown
+            ? keyed(
+                shown.rowId,
+                html`<live-view
+                  class="conversation-page"
+                  fills
+                  .source=${shown.source}
+                  .path=${shown.path}
+                  .alt=${shown.alt}
+                  .arriving=${shown.arriving}
+                  @page-left=${() => this.composer?.focus()}
+                ></live-view>`,
+              )
+            : this.renderLog()
+        }
         ${
           process
             ? nothing
@@ -104,7 +162,7 @@ export class RunConversation extends LitElement {
               </div>`
         }
         ${
-          process
+          process || shown
             ? nothing
             : html`<div class="conversation-column conversation-epilogue">
                 <usage-panel
@@ -128,7 +186,12 @@ export class RunConversation extends LitElement {
       </div>
       ${
         dock
-          ? html`<div class="conversation-composer-dock">
+          ? html`<div
+              class=${classMap({
+                'conversation-composer-dock': true,
+                'is-under-page': shown !== undefined,
+              })}
+            >
               <div class="conversation-column">
                 ${
                   chat && acceptsFollowUp(run)
@@ -140,15 +203,40 @@ export class RunConversation extends LitElement {
                           .snapshots=${this.snapshots}
                           .surface=${surface}
                           .host=${host}
-                        ></session-composer>`,
+                          .line=${shown && this.lineHint(run)}
+                          >${this.renderPageToggle(page)}</session-composer
+                        >`,
                       )
-                    : this.renderEndedLine(run)
+                    : [this.renderEndedLine(run), this.renderPageToggle(page)]
                 }
               </div>
             </div>`
           : nothing
       }
     `;
+  }
+
+  /** What the empty line under a page says: what the run is at work on, once
+   *  the person has said it, or what they can do. */
+  private lineHint(run: RunView): string {
+    if (!isWorking(run)) return 'Point at anything and type a few words';
+    const message = this.message.get();
+    return message === '' ? 'Working…' : `Working on “${message}”`;
+  }
+
+  /** Between the page and the conversation it stands in the place of. */
+  private renderPageToggle(
+    page: WindowPage | undefined,
+  ): TemplateResult | typeof nothing {
+    if (!page) return nothing;
+    return renderIconActionButton({
+      id: 'conversation-page-toggle',
+      icon: this.reading ? 'window-maximize' : 'comments',
+      label: this.reading ? 'Show the page' : 'Show the conversation',
+      onClick: () => {
+        this.reading = !this.reading;
+      },
+    });
   }
 
   private renderLog(): TemplateResult {

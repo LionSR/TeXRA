@@ -15,6 +15,7 @@ import type { MAKER_MARKS } from '@ui/wa/makerMarks';
 export type IconName =
   | keyof typeof MAKER_MARKS
   | 'arrow-down'
+  | 'arrow-pointer'
   | 'arrow-right'
   | 'arrow-rotate-left'
   | 'arrow-up'
