@@ -37,7 +37,7 @@ declare module '*.js?raw' {
   export default source;
 }
 
-declare module 'turndown-plugin-gfm' {
+declare module '@joplin/turndown-plugin-gfm' {
   import TurndownService from 'turndown';
 
   export const gfm: (service: TurndownService) => void;
