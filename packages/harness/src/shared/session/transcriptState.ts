@@ -73,10 +73,14 @@ interface LiveRow extends LiveOutput {
   readonly shown: TranscriptText | undefined;
 }
 
-type CompactionStart = Pick<
+/** A compaction still awaiting its outcome. */
+interface OpenCompaction extends Pick<
   CompactionActivityBlock,
   'startPosition' | 'startedAt'
->;
+> {
+  /** A later user message or tool interrupted it, until its outcome arrives. */
+  readonly interrupted: boolean;
+}
 export interface TranscriptIndexes {
   /** Row position by row id. */
   readonly rowIndex: Map<string, number>;
@@ -87,12 +91,9 @@ export interface TranscriptIndexes {
   toolCalls: number;
   /** Stage position by stage id. */
   readonly stageIndex: Map<string, number>;
-  /** Only starts still awaiting an outcome. A later user message or
-   * tool can interrupt one provisionally. A wait or end makes it final. */
-  compactions?: {
-    readonly running: Map<string, CompactionStart>;
-    readonly interrupted: Map<string, CompactionStart>;
-  };
+  /** Compactions still awaiting an outcome, by operation id, in increasing
+   *  order of position. A wait or end makes an interruption final. */
+  readonly compactions: Map<string, OpenCompaction>;
   readonly slots: Map<string, TranscriptSlot>;
   /** The last first-appearance position assigned to a row or stage. */
   appended: number;
@@ -117,6 +118,7 @@ export function emptyTranscriptIndexes(): TranscriptIndexes {
     last: {},
     toolCalls: 0,
     stageIndex: new Map(),
+    compactions: new Map(),
     slots: new Map(),
     appended: 0,
     previousRows: 0,
@@ -341,23 +343,21 @@ export function finishCompactions(
   work: TranscriptWork,
   transcript: TranscriptDraft,
 ): void {
-  const pending = work.ix.compactions;
-  if (!pending) return;
-  for (const group of [pending.interrupted, pending.running]) {
-    for (const [operationId, start] of group) {
-      upsertRow(
-        work,
-        transcript,
-        compactionActivityRow({
-          operationId,
-          ...start,
-          status: 'interrupted',
-          final: true,
-        }),
-      );
-    }
+  const { compactions } = work.ix;
+  for (const [operationId, { startPosition, startedAt }] of compactions) {
+    upsertRow(
+      work,
+      transcript,
+      compactionActivityRow({
+        operationId,
+        startPosition,
+        startedAt,
+        status: 'interrupted',
+        final: true,
+      }),
+    );
   }
-  work.ix.compactions = undefined;
+  compactions.clear();
 }
 
 // ---------------------------------------------------------------------------

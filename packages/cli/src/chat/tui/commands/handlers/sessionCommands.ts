@@ -6,6 +6,7 @@ import {
   type RunView,
   topRuns,
   isHeld,
+  isModelOptionAvailable,
 } from '@texra-ai/worldline/schemas';
 import { type Session } from '@texra-ai/worldline';
 import { loadModelOptions } from '@texra/model/modelOptions';
@@ -29,6 +30,7 @@ import {
   appendLocalRequestRejection,
 } from '@cli/chat/tui/state/transcript';
 import { forkRun } from '@texra/controllers/session/runActionPolicy';
+import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 
@@ -71,7 +73,11 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
         agent: meta.chat.label,
         model,
         modelReasoning: option?.reasoning,
-        modelAccess: agent ? { login: agent.label } : option?.usageRoute,
+        modelAccess: agent
+          ? { label: agent.label }
+          : option && !isModelOptionAvailable(option)
+            ? { label: modelAvailabilityLabel(option) }
+            : option?.usageRoute,
         activeSkills,
         sessionId: run ? rootRunId.get() : undefined,
         invocation: context.cliContext,

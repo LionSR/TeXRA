@@ -42,7 +42,7 @@ import {
   buildFileLinkSpan,
   buildImageBadge,
   FILE_LINK,
-  fileLinkTarget,
+  openFileLink,
 } from '../formatters/htmlBuilders';
 import { renderMarkdownHtml } from '../formatters/markdownRenderer';
 import { proposalLaunchPatch } from '../proposalEdit';
@@ -106,7 +106,10 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
       data.script
         ? this.renderScriptSummary(data, data.script)
         : html`${this.renderDefinedAgent(data)}
-            <div class="workflow-proposal__instruction markdown-content">
+            <div
+              class="workflow-proposal__instruction markdown-content"
+              @project-image=${this.nameRun}
+            >
               ${unsafeHTML(renderMarkdownHtml(data.instruction))}
             </div>
             ${data.task ? this.renderOptionBadges(data) : nothing}
@@ -273,12 +276,13 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
   // ===========================================================================
 
   private handleFileClick = (event: MouseEvent | KeyboardEvent): void => {
-    const file = fileLinkTarget(event);
-    if (file) {
-      this.dispatchEvent(
-        SessionUiEvents.host({ kind: 'openFile', path: file.path }),
-      );
-    }
+    openFileLink(this, event);
+  };
+
+  /** A picture in the instruction is read from where the proposing task
+   *  works. */
+  private nameRun = (event: HTMLElementEventMap['project-image']): void => {
+    event.detail.runId = this.request.runId;
   };
 
   // Keyboard activation parity for the clickable file names (Enter/Space).

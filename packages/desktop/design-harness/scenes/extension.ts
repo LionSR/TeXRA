@@ -234,8 +234,8 @@ function firstRunHost(
     cliAgents: CLI_AGENTS,
     setup:
       onboarding === 'needs-credential'
-        ? { models: [], ready: false }
-        : { models: SETUP_MODELS, ready: true },
+        ? { models: [], ready: false, signedIn: [] }
+        : { models: SETUP_MODELS, ready: true, signedIn: [] },
     banners: {
       ...base.banners,
       dependency: missingTools,

@@ -66,7 +66,7 @@ import { delegateKeyActivation, getComposedPathElement } from './composedPath';
 import {
   buildFileLinkSpan,
   FILE_LINK,
-  fileLinkTarget,
+  openFileLink,
 } from '../formatters/htmlBuilders';
 import { renderOpenDiff } from '../formatters/logFormatters/toolFormatters/toolSections';
 import {
@@ -710,17 +710,7 @@ class StageList extends SignalWatcher(LitElement) {
   };
 
   private activateLinkFromEvent(event: Event): void {
-    const file = fileLinkTarget(event);
-    if (file) {
-      this.dispatchEvent(
-        SessionUiEvents.host({
-          kind: 'openFile',
-          ...file,
-          runId: this.run.id,
-        }),
-      );
-      return;
-    }
+    if (openFileLink(this, event, this.run.id)) return;
     const latexRef = getComposedPathElement(event, '.latex-ref', HTMLElement);
     if (latexRef?.dataset.label) {
       this.dispatchEvent(
@@ -733,6 +723,11 @@ class StageList extends SignalWatcher(LitElement) {
     }
   }
 
+  /** A picture's request does not know its task; this list does. */
+  private nameRun = (event: HTMLElementEventMap['project-image']): void => {
+    event.detail.runId = this.run.id;
+  };
+
   override render(): TemplateResult {
     return html`
       <div
@@ -742,6 +737,7 @@ class StageList extends SignalWatcher(LitElement) {
         aria-relevant=${this.terminal ? nothing : 'additions'}
         @click=${this.activateLinkFromEvent}
         @keydown=${this.handleKeyEvent}
+        @project-image=${this.nameRun}
         @scroll=${this.terminal ? nothing : this.trackScroll}
       >
         ${

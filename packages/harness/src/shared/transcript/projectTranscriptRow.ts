@@ -217,18 +217,15 @@ export function logPayloadRow(
       }
       const items: StatItem[] = [
         {
-          key: 'maxTokens',
           label: 'Max tokens reduced',
           value: `${formatCompactTokenCount(data.originalMaxTokens)} → ${formatCompactTokenCount(data.reducedMaxTokens)}`,
         },
         {
-          key: 'utilization',
           label: 'Context utilization',
           value: `${data.utilizationBefore.toFixed(1)}%`,
         },
       ];
       items.push({
-        key: 'contextWindow',
         label: 'Context window',
         value: formatCompactTokenCount(data.contextWindow),
       });

@@ -116,7 +116,8 @@ export function publishTranscript(
   const thinking = rows[ix.last.thinking ?? -1];
   const thinkingActive =
     !turnOver && thinking?.kind === 'thinking' && thinking.streaming;
-  const compactingActive = !turnOver && !!ix.compactions?.running.size;
+  const compactingActive =
+    !turnOver && [...ix.compactions.values()].some((open) => !open.interrupted);
   const line = latestLine(transcript, ix.last, turnOver);
   return run.toolCalls === ix.toolCalls &&
     run.thinkingActive === thinkingActive &&
@@ -243,7 +244,7 @@ export function refreshTranscript(
     next ??= { ...transcript };
     upsertRow(work, next, row);
   }
-  if (work.interrupted && ix.compactions) {
+  if (work.interrupted && ix.compactions.size) {
     next ??= { ...transcript };
     finishCompactions(work, next);
   }

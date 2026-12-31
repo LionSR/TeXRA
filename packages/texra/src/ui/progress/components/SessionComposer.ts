@@ -48,10 +48,7 @@ import {
 } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import {
-  clipboardImageFiles,
-  getExtensionFromMimeType,
-} from '@ui/progress/clipboardImages';
+import { clipboardImageFiles } from '@ui/progress/clipboardImages';
 import {
   deleteImageChip,
   generatePastedImageName,
@@ -498,7 +495,18 @@ export class SessionComposer extends TexraSignalElement {
   };
 
   private handlePaste = (event: ClipboardEvent): void => {
-    const files = clipboardImageFiles(event);
+    const images = clipboardImageFiles(event);
+    const files = images.flatMap(({ file, type, extension }) =>
+      extension === undefined ? [] : [{ file, type, extension }],
+    );
+    const refused = images.filter(({ extension }) => extension === undefined);
+    if (refused.length > 0)
+      this.dispatchEvent(
+        SessionUiEvents.surface({
+          kind: 'reportError',
+          reason: `Could not attach a pasted image: no model takes ${[...new Set(refused.map(({ type }) => type))].join(' or ')}.`,
+        }),
+      );
     // The field keeps line ends as "\n", and so does the draft.
     const pasted = (
       event.clipboardData?.getData('text/plain') ?? ''
@@ -524,12 +532,12 @@ export class SessionComposer extends TexraSignalElement {
     }
     const used = imageChips(this.draft.text + pasted);
     let imageNumber = 1;
-    const added = files.map(({ file, type }) => {
+    const added = files.map(({ file, type, extension }) => {
       imageNumber = nextImageNumber(used, imageNumber);
       return {
         file,
         type,
-        name: generatePastedImageName(getExtensionFromMimeType(type)),
+        name: generatePastedImageName(extension),
         reference: imageChip(imageNumber++),
       };
     });

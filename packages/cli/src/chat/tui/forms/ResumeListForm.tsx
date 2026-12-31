@@ -2,7 +2,7 @@
 // current chat TUI: every one but the conversation this chat is on.
 
 import {
-  historyStanding,
+  historyEntryStanding,
   listResumableCliHistoryEntries,
   type CliHistoryEntry,
 } from '@cli/runtime/history';
@@ -25,11 +25,7 @@ interface ResumeListFormProps {
 function resumeEntryDescription(entry: CliHistoryEntry): string {
   return joinFacts([
     formatShortDateTime(new Date(entry.timestamp)),
-    historyStanding(
-      entry.statusKey,
-      entry.outcome,
-      entry.continuation.kind === 'continues',
-    ),
+    historyEntryStanding(entry),
     // A chat's agent is always the assistant; a program's says which.
     entry.kind === 'task' && entry.agent,
     entry.continuation.kind === 'blocked' &&

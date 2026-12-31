@@ -58,6 +58,9 @@ export type SqlRow = Readonly<Record<string, unknown>>;
 /** A payload key shaped `$b`, `$$b`, …: stored with one more `$`. */
 const REF_SHAPED = /^\$+b$/;
 const ZSTD_LEVEL_3 = { params: { [constants.ZSTD_c_compressionLevel]: 3 } };
+/** A blob's JSON as the store keeps it. */
+export const compressBlob = (json: string): Uint8Array =>
+  zstdCompressSync(json, ZSTD_LEVEL_3);
 /** An object with its keys of the reference's shape renamed, or itself. */
 const renameRefShaped = (value: object, rename: (key: string) => string) =>
   Object.keys(value).some((key) => REF_SHAPED.test(key))
@@ -181,7 +184,8 @@ export const prepareEventDraft = (input: WithBlobs<SessionRowDraft>) => ({
 });
 
 /** Encode the row once, after SQLite has supplied the parent's identity
- *  or the descendants a deletion owns. Compress only absent blobs. */
+ *  or the descendants a deletion owns. `blobs` is each blob's JSON by its
+ *  digest: the writer compresses only the ones the store lacks. */
 export function encodeDraft(
   draft: SessionRowDraft,
   brought: readonly DraftBlob[] = [],
@@ -196,20 +200,19 @@ export function encodeDraft(
       throw new Error(`The context blob ${digest} does not hash to its digest`);
     stored = { ...payload, payload: { digest, value: canonical } };
   }
-  const blobs = new Map<string, () => Uint8Array>();
+  const blobs = new Map<string, string>();
   const links = new Map<string, number>();
   for (const blob of brought) {
     const { digest, json } = TextBlob.encode(blob);
     links.set(digest, 0);
-    if (json !== undefined)
-      blobs.set(digest, () => zstdCompressSync(json, ZSTD_LEVEL_3));
+    if (json !== undefined) blobs.set(digest, json);
   }
   // The replacer sees each value (after `toJSON`) before its children.
   const data = JSON.stringify(stored, (_key, value: unknown) => {
     if (typeof value === 'string' && value.length >= 4096) {
       const json = JSON.stringify(value);
       const digest = sha256Hex(json);
-      blobs.set(digest, () => zstdCompressSync(json, ZSTD_LEVEL_3));
+      blobs.set(digest, json);
       links.set(digest, 1);
       return { $b: digest };
     }

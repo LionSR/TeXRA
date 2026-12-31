@@ -266,7 +266,7 @@ function closeWindow(
     slot.call = { ...slot.call, cutByRunEnd: true };
     write(d, slot);
   }
-  if (ix.compactions) {
+  if (ix.compactions.size) {
     finishCompactions(d, d.next);
     d.touched = true;
   }
@@ -321,9 +321,9 @@ export function recordTranscriptEvent(
     d.touched = true;
   } else if (isTranscriptEvent(event)) {
     record(d, event);
-    const pending = d.ix.compactions;
+    const { compactions } = d.ix;
     const [first] = d.written;
-    if (!pending || !first) return d;
+    if (!first) return d;
     // A later tool result keeps its call's original position. It cannot
     // interrupt a compaction that began after the call.
     const position = first.base.seqNo;
@@ -334,11 +334,13 @@ export function recordTranscriptEvent(
         (event.messageType === MESSAGE_TYPES.USER_MESSAGE ||
           event.messageType === MESSAGE_TYPES.ERROR))
     ) {
-      // Starts enter the map in increasing order of position.
-      for (const [id, start] of pending.running) {
-        if (position <= start.startPosition) break;
-        pending.running.delete(id);
-        pending.interrupted.set(id, start);
+      for (const [
+        id,
+        { startPosition, startedAt, interrupted },
+      ] of compactions) {
+        if (position <= startPosition) break;
+        if (interrupted) continue;
+        compactions.set(id, { startPosition, startedAt, interrupted: true });
         upsertRow(
           d,
           d.next,
@@ -346,7 +348,8 @@ export function recordTranscriptEvent(
             operationId: id,
             status: 'interrupted',
             final: false,
-            ...start,
+            startPosition,
+            startedAt,
           }),
         );
       }

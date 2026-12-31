@@ -393,9 +393,14 @@ interface CodexCliPlanUsage extends PlanUsage {
  * request with its own sign-in; nothing of `client` but its name is sent.
  * Undefined when it is signed out, names no window, or does not answer in
  * time. Fails when `binary` cannot start. Only a real executable can be
- * spawned, so on Windows an npm shim is not one.
+ * spawned, so on Windows an npm shim is not one. `home` is the
+ * `CODEX_HOME` whose sign-in it reads, when not this process's own.
  */
-export const codexCliPlanUsage = (binary: string, client: ClientIdentity) =>
+export const codexCliPlanUsage = (
+  binary: string,
+  client: ClientIdentity,
+  home?: string,
+) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner;
     const handle = yield* spawner.spawn(
@@ -403,6 +408,10 @@ export const codexCliPlanUsage = (binary: string, client: ClientIdentity) =>
         stdin: 'pipe',
         stdout: 'pipe',
         stderr: 'ignore',
+        ...(home !== undefined && {
+          env: { CODEX_HOME: home },
+          extendEnv: true,
+        }),
       }),
     );
     // Stdin stays open: the server exits when it closes.

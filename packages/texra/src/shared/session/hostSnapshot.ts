@@ -11,6 +11,7 @@ import { PlanRouteSchema } from '@texra-ai/llm';
 import {
   getBasename,
   ModelAvailabilityKindSchema,
+  SUBSCRIPTION_AUTH_PROVIDERS,
 } from '@texra-ai/worldline/schemas';
 import { PlanUsageSchema } from '@texra-ai/worldline/schemas';
 import {
@@ -201,6 +202,9 @@ export const HostSnapshotSchema = Schema.Struct({
     /** Whether a run can start on one of them: the answer `onboarding`
      *  is derived from. */
     ready: Schema.Boolean,
+    /** The subscriptions with an account signed in, whether or not runs are
+     *  set to use them. */
+    signedIn: Schema.Array(Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS)),
   }),
   /** The coding-agent CLIs found on this machine, as Settings lists them. */
   cliAgents: Schema.Array(CliAgentSchema),
@@ -227,7 +231,7 @@ export function emptyHostSnapshot(project: ProjectDisplay): HostSnapshot {
       service: null,
     },
     onboarding: 'done',
-    setup: { models: [], ready: false },
+    setup: { models: [], ready: false, signedIn: [] },
     cliAgents: [],
     foundProjects: null,
   };

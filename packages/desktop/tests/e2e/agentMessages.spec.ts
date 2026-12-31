@@ -156,7 +156,7 @@ test('names the agents of a task and shows their messages at both ends', async (
     await checker.click();
     await conversation.getByText(/^Worked for/).click();
     const sent = conversation
-      .locator('.run-message')
+      .locator('.activity-line')
       .filter({ hasText: MESSAGE });
     await expect(sent).toContainText(`${name} → reviewer`);
     await screenshot('sent-message');
@@ -168,7 +168,7 @@ test('names the agents of a task and shows their messages at both ends', async (
     release.resolve();
     await expect(conversation).toContainText('Reviewed with n > 2.');
     await expect(
-      conversation.locator('.run-message').filter({ hasText: MESSAGE }),
+      conversation.locator('.activity-line').filter({ hasText: MESSAGE }),
     ).toContainText(`${name} → reviewer`);
     await expect(queue).toHaveCount(0);
     await expect(conversation.locator('user-message')).toHaveText(

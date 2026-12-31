@@ -215,11 +215,7 @@ export function formatCliHistoryText(
         entry.id,
         entry.timestamp,
         collapseWhitespace(safeTerminalText(entry.agent)),
-        historyStanding(
-          entry.statusKey,
-          entry.outcome,
-          entry.continuation.kind === 'continues',
-        ),
+        historyEntryStanding(entry),
         safeTerminalText(entry.title),
       ].join('\t'),
     )
@@ -271,7 +267,7 @@ export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
  *  `texra resume` continues it, what it can take: a finished conversation
  *  another message, anything else (interrupted, failed, cancelled) a
  *  resume. */
-export function historyStanding(
+function historyStanding(
   statusKey: RunStatusKey,
   outcome: RunOutcome | null,
   continues: boolean,
@@ -280,6 +276,14 @@ export function historyStanding(
   if (!continues) return status;
   return `${status} (${outcome === RUN_OUTCOME.COMPLETED ? 'can continue' : 'can resume'})`;
 }
+
+/** {@link historyStanding} of a listed run. */
+export const historyEntryStanding = (entry: CliHistoryEntry): string =>
+  historyStanding(
+    entry.statusKey,
+    entry.outcome,
+    entry.continuation.kind === 'continues',
+  );
 
 export function formatCliHistoryDetailsText(
   details: CliHistoryDetails,

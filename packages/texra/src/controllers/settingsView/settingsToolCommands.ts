@@ -277,8 +277,17 @@ export function settingsToolCommands(ports: {
         reported(
           'Could not update LaTeX settings',
           Effect.gen(function* () {
-            yield* (yield* requireEditor).applyRecommended(field, reset);
+            const overridden = yield* (yield* requireEditor).applyRecommended(
+              field,
+              reset,
+            );
             yield* changed('latex');
+            if (overridden.length > 0) {
+              yield* notice(
+                `Your user settings were changed, but this workspace's own settings still decide ${overridden.join(' and ')}`,
+              );
+              return;
+            }
             const verb = reset ? 'reset' : 'applied';
             yield* notice(
               field

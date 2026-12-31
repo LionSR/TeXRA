@@ -208,15 +208,27 @@ export class WelcomePage extends TexraElement {
         adding
           ? accounts.map((provider, index) => {
               const account = SUBSCRIPTION_AUTH_COPY[provider];
+              // Signed in and still not among the models: its switch, not
+              // another sign-in, is what is missing.
+              const signedIn = setup.signedIn.includes(provider);
               return this.renderWay({
                 id: `onboarding-${provider}`,
                 icon: makerIcon(provider) ?? 'comments',
                 name: account.subscriptionLabel,
-                detail: account.connect.description,
-                action: 'Sign in',
+                detail: signedIn
+                  ? 'Signed in, but not in use.'
+                  : account.connect.description,
+                action: signedIn ? 'Set up' : 'Sign in',
                 primary: onboarding === 'needs-credential' && index === 0,
                 onClick: () =>
-                  this.send({ kind: 'signInSubscription', provider }),
+                  this.send(
+                    signedIn
+                      ? {
+                          kind: 'openSettings',
+                          target: 'models/subscriptions',
+                        }
+                      : { kind: 'signInSubscription', provider },
+                  ),
               });
             })
           : nothing
