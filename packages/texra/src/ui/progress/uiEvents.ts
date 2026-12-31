@@ -18,7 +18,7 @@
 import type { Signal } from '@lit-labs/signals';
 import type { Effect } from 'effect';
 
-import type { StoredMedia } from '@texra-ai/worldline/schemas';
+import type { RunId, StoredMedia } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
 import type {
   PageFileUnreadable,
@@ -48,6 +48,9 @@ export type ProjectImageSource = string | StoredMedia;
 interface ProjectImageRequest {
   /** A project path, or stored media whose digest addresses its bytes. */
   readonly source: ProjectImageSource;
+  /** The task whose activity shows it, which the activity adds as the request
+   *  passes: a relative path is from the directory that task works in. */
+  runId?: RunId;
   readonly show: (image: Signal.State<ProjectImage>) => void;
 }
 

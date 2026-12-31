@@ -234,7 +234,8 @@ const IMAGE_TYPES: Readonly<Record<string, string>> = Object.freeze({
 /**
  * A picture a message names, as an address an `<img>` draws: the surface
  * cannot read the file, and its content policy loads no other. A relative
- * path is the project's; an absolute one may lie anywhere, since a script
+ * path is from `project`, which for a run that works elsewhere is that
+ * directory; an absolute one may lie anywhere, since a script
  * often leaves a plot in a temporary folder. The bytes go only to the
  * person's own window, and the type is read off the real path, so a link
  * named like a picture cannot show another kind of file.
