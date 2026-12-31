@@ -877,7 +877,7 @@ function updateRun(u: Update, run: RunView, before: RunView | undefined): void {
   setRun(u, next);
   if (turnIsOver(before) === turnIsOver(next)) return;
   const selected = u.state.transcripts.get(run.id);
-  if (!selected?.ix?.live.size && !selected?.ix?.compactions) return;
+  if (!selected?.ix?.live.size && !selected?.ix?.compactions.size) return;
   // Losing the holder writes no row. Repaint any open cards and include
   // an interrupted answer in the summary, even when its text did not change.
   selected.content = refreshTranscript(

@@ -84,7 +84,6 @@ export function logRow(
       const { data } = payload;
       const { operationId } = data;
       d.touched = true;
-      const pending = ix.compactions;
       if (data.state === 'started') {
         const start = { startPosition: base.seqNo, startedAt: d.at };
         const row = compactionActivityRow({
@@ -94,26 +93,17 @@ export function logRow(
         });
         // The transcript already remembers every completed operation.
         if (ix.rowIndex.has(row.id)) return;
-        ix.compactions ??= {
-          running: new Map(),
-          interrupted: new Map(),
-        };
-        ix.compactions.running.set(operationId, start);
+        ix.compactions.set(operationId, { ...start, interrupted: false });
         upsertRow(d, d.next, row);
         return;
       }
       // An outcome can complete a provisional interruption until a
       // wait, end or change of owner closes the window.
+      const pending = ix.compactions.get(operationId);
       if (!pending) return;
-      const start =
-        pending.running.get(operationId) ??
-        pending.interrupted.get(operationId);
-      if (!start) return;
-      pending.running.delete(operationId);
-      pending.interrupted.delete(operationId);
-      if (!pending.running.size && !pending.interrupted.size)
-        ix.compactions = undefined;
-      const block = { operationId, ...start };
+      ix.compactions.delete(operationId);
+      const { startPosition, startedAt } = pending;
+      const block = { operationId, startPosition, startedAt };
       const row = compactionActivityRow(
         data.state === 'completed'
           ? {
