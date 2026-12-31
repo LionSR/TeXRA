@@ -33,6 +33,9 @@ catalogs:
     '@jitl/quickjs-wasmfile-release-sync':
       specifier: 0.32.0
       version: 0.32.0
+    '@joplin/turndown-plugin-gfm':
+      specifier: ^1.0.73
+      version: 1.0.73
     '@lit-labs/signals':
       specifier: ^0.3.0
       version: 0.3.0
@@ -60,6 +63,9 @@ catalogs:
     glob:
       specifier: ^15.0.17
       version: 15.0.17
+    html-encoding-sniffer:
+      specifier: ^7.0.0
+      version: 7.0.0
     http-status-codes:
       specifier: ^2.3.0
       version: 2.3.0
@@ -105,9 +111,6 @@ catalogs:
     turndown:
       specifier: ^7.2.5
       version: 7.2.5
-    turndown-plugin-gfm:
-      specifier: ^1.0.2
-      version: 1.0.2
     typescript:
       specifier: npm:@typescript/typescript6@^6.0.2
       version: 6.0.2
@@ -357,9 +360,15 @@ importers:
 
   packages/harness:
     dependencies:
+      '@joplin/turndown-plugin-gfm':
+        specifier: 'catalog:'
+        version: 1.0.73
       diff:
         specifier: 'catalog:'
         version: 10.0.1
+      html-encoding-sniffer:
+        specifier: 'catalog:'
+        version: 7.0.0(@noble/hashes@2.2.0)
       http-status-codes:
         specifier: 'catalog:'
         version: 2.3.0
@@ -390,9 +399,6 @@ importers:
       turndown:
         specifier: 'catalog:'
         version: 7.2.5
-      turndown-plugin-gfm:
-        specifier: 'catalog:'
-        version: 1.0.2
       undici:
         specifier: 'catalog:'
         version: 8.14.1
@@ -1124,6 +1130,9 @@ packages:
 
   '@jitl/quickjs-wasmfile-release-sync@0.32.0':
     resolution: {integrity: sha512-BKNDI/TPBfGlLNGYpLrhcDGXmIk4xHm4MRAisOBnOzpXVn9HZWsfmMAc9WMBrAHjvvds6HOikKeaOBKdPdpVrg==}
+
+  '@joplin/turndown-plugin-gfm@1.0.73':
+    resolution: {integrity: sha512-+RTezDxFwDku64pWhO6fJuCfbx8OOrx4RXn/0Yki7TsyyzXqrACA6BXOilyg/VCNhtPd0Js07f6eJgQAf5tfnw==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -4336,9 +4345,6 @@ packages:
     resolution: {integrity: sha512-1h/Lnq9yajKY2PEbBadPXj3VxsDDu844OnaAo52UVmIzIvwwtBPIuNvkjuzBlTWpfJyUbG3ez0KSBibQkj4ojg==}
     engines: {node: '>=0.6.11 <=0.7.0 || >=0.7.3'}
 
-  turndown-plugin-gfm@1.0.2:
-    resolution: {integrity: sha512-vwz9tfvF7XN/jE0dGoBei3FXWuvll78ohzCZQuOb+ZjWrs3a0XhQVomJEb2Qh4VHTPNRO4GPZh0V7VRbiWwkRg==}
-
   turndown@7.2.5:
     resolution: {integrity: sha512-EKZvCCFHh8sWttpAMs10U6niZFJ2cpz8LkCPlylxoG4JcHF50J7EHnnBW3AY1qXtUMu7kDjCp7dnggB1sIbqEQ==}
     engines: {node: '>=18', npm: '>=9'}
@@ -5240,6 +5246,8 @@ snapshots:
   '@jitl/quickjs-wasmfile-release-sync@0.32.0':
     dependencies:
       '@jitl/quickjs-ffi-types': 0.32.0
+
+  '@joplin/turndown-plugin-gfm@1.0.73': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -8274,8 +8282,6 @@ snapshots:
   tslib@2.8.1: {}
 
   tunnel@0.0.6: {}
-
-  turndown-plugin-gfm@1.0.2: {}
 
   turndown@7.2.5:
     dependencies:

@@ -4,6 +4,7 @@ import { lookup } from 'node:dns';
 // Third-party imports
 import { Duration, Effect, Result, Schema, Stream } from 'effect';
 import { FetchHttpClient, HttpClient, type HttpClientError } from 'effect/http';
+import sniffEncoding from 'html-encoding-sniffer';
 import ipaddr from 'ipaddr.js';
 import { parseMIMEType } from 'undici/index.js';
 
@@ -190,6 +191,11 @@ const getPublic = Effect.fn('WebFetchTool.getPublic')(function* (
   }
 });
 
+/** HTML or XML by its type, compared whole: a substring test reads an Office
+ *  document (`…openxmlformats…`) as XML. */
+const isMarkup = (mediaType: string): boolean =>
+  mediaType === 'text/html' || /[/+]xml$/.test(mediaType);
+
 /** Fetch `url` with transient retries, as text plus its media type. */
 const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
   retryTransientFetch(
@@ -213,15 +219,8 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
       const mediaType = parsed === 'failure' ? null : parsed.essence;
       const charset =
         parsed === 'failure' ? undefined : parsed.parameters.get('charset');
-      // A label TextDecoder does not know decodes as UTF-8, as an absent
-      // one does, and the result says so: the text may read garbled.
-      const supported =
-        !charset ||
-        Result.isSuccess(Result.try(() => new TextDecoder(charset)));
       let total = 0;
-      // Decoded as it streams, its incomplete trailing code units flushed as
-      // replacement characters at the end.
-      const rawBody = yield* response.stream.pipe(
+      const chunks = yield* response.stream.pipe(
         // A response without a body reads as empty text.
         Stream.catchReason(
           'HttpClientError',
@@ -239,15 +238,30 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
               )
             : Effect.void;
         }),
-        Stream.decodeText({
-          encoding: supported ? charset || 'utf-8' : 'utf-8',
-        }),
-        Stream.mkString,
+        Stream.runCollect,
+      );
+      const body = Buffer.concat(chunks);
+      // Markup, and a body of no stated type, may name its own encoding; any
+      // other text is read by the header alone.
+      const declared =
+        mediaType === null || isMarkup(mediaType)
+          ? sniffEncoding(body, {
+              xml: mediaType !== null && mediaType !== 'text/html',
+              transportLayerEncodingLabel: charset,
+              // The header's label again, so one no decoder knows is reported.
+              defaultEncoding: charset || 'UTF-8',
+            })
+          : charset || 'UTF-8';
+      // A label TextDecoder does not know decodes as UTF-8, and the result
+      // says so: the text may read garbled.
+      const decoder = Result.try(() => new TextDecoder(declared));
+      const rawBody = Result.getOrElse(decoder, () => new TextDecoder()).decode(
+        body,
       );
       return {
         rawBody,
         mediaType,
-        unsupportedCharset: supported ? null : charset,
+        unsupportedCharset: Result.isSuccess(decoder) ? null : declared,
       };
     }),
     {
@@ -281,13 +295,9 @@ const fetchAsMarkdown = Effect.fn('WebFetchTool.execute')(function* ({
     );
   }
 
-  // HTML or XML by its type, compared whole: a substring test reads an
-  // Office document (`…openxmlformats…`) as XML. An untyped body is guessed
-  // from its first character.
+  // An untyped body is guessed from its first character.
   const isMarkupContent =
-    mediaType === null
-      ? rawBody.trim().startsWith('<')
-      : mediaType === 'text/html' || /[/+]xml$/.test(mediaType);
+    mediaType === null ? rawBody.trim().startsWith('<') : isMarkup(mediaType);
 
   const markdown = isMarkupContent
     ? yield* htmlToMarkdown(rawBody).pipe(Effect.mapError(asToolError))
