@@ -3,7 +3,15 @@ import { Buffer } from 'node:buffer';
 import { hash } from 'node:crypto';
 
 // Third-party imports
-import { Effect, FiberMap, FileSystem, Option, Result, Stream } from 'effect';
+import {
+  Effect,
+  FiberMap,
+  FileSystem,
+  Option,
+  Record,
+  Result,
+  Stream,
+} from 'effect';
 import { HttpClient } from 'effect/http';
 
 // Local imports - desktop projects and conversations
@@ -177,25 +185,19 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
 ) {
   const values = yield* GlobalValues;
   const { run: selection } = thread;
-  const pending = thread.replies?.[event];
+  const pending = thread.replies[event];
   if (!pending) return;
   const announced = new Set(pending);
   const save = (cards: readonly string[] | null) =>
     values.modify(THREADS, [key], (current) => {
       const latest = current[key];
-      if (!latest?.replies?.[event])
-        return Result.succeed([undefined] as const);
-      const replies = { ...latest.replies };
-      if (cards) replies[event] = cards;
-      else delete replies[event];
+      if (!latest?.replies[event]) return Result.succeed([undefined] as const);
+      const replies = cards
+        ? { ...latest.replies, [event]: cards }
+        : Record.remove(latest.replies, event);
       return Result.succeed([
         undefined,
-        {
-          [key]: {
-            ...latest,
-            replies: Object.keys(replies).length ? replies : undefined,
-          },
-        },
+        { [key]: { ...latest, replies } },
       ] as const);
     });
   const reply = (text: string, buttons?: Parameters<SlackRelay['reply']>[2]) =>
@@ -366,7 +368,7 @@ const receive = Effect.fn('slack.receive')(function* (
       return Effect.gen(function* () {
         const pending = (yield* slackThreads(values, profile)).flatMap(
           ({ key, value }) =>
-            Object.keys(value.replies ?? {}).map((event) => ({
+            Object.keys(value.replies).map((event) => ({
               key,
               value,
               event,
@@ -401,7 +403,7 @@ const receive = Effect.fn('slack.receive')(function* (
     const home = isDirectChannel(channel) ? yield* botHome(session) : undefined;
     const key = home?.binding?.key ?? `${prefix}${channel}:${thread}`;
     const prior = home ? home.binding?.value : yield* values.get(THREADS, key);
-    if (prior?.event === id || prior?.replies?.[id]) return undefined;
+    if (prior?.event === id || prior?.replies[id]) return undefined;
     const run = prior
       ? selectedRunOf(session.view.current(), prior.run)
       : home?.run;
