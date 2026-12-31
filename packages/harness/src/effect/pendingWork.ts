@@ -14,6 +14,7 @@ import {
   type RunView,
   type SessionListing,
   unattendedWork,
+  wasStopped,
 } from '@shared/session/sessionView';
 
 import type { PendingWork } from './sessions.js';
@@ -67,11 +68,20 @@ export function pendingWork(
     // An ended run continues only for something to read.
     const through =
       run.standing.kind === 'ended' ? run : resumedThrough(listing, run);
+    // A run whose process exited before its Stop finished waits for the
+    // person, as one whose Stop finished does: an activation would clear
+    // that Stop and send the request it was stopped on again. Its own
+    // input still wakes it, by the input rule (`needsWake`), which lets a
+    // message sent after the Stop through; a run under it does not.
+    const stopped = wasStopped(through);
+    const woken = work === 'now' && (through === run || !stopped);
     // Only a message resumes an external agent's conversation.
-    if (
-      work === 'now' ||
-      (isInterrupted(run) && isLoopDriven(through.identity))
-    ) {
+    const cut =
+      isInterrupted(run) &&
+      !stopped &&
+      !wasStopped(run) &&
+      isLoopDriven(through.identity);
+    if (woken || cut) {
       if (!isHeld(through) && continuesFromRows(through))
         resumable.add(through);
     } else if (
