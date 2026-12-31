@@ -15,6 +15,7 @@ import type { Session } from '@texra-ai/worldline';
 import { entryAgent } from '@texra/agent/entryAgent';
 import {
   SelectedRunSchema,
+  decodingDefault,
   isPlainAgentIdentity,
   selectedRunOf,
   topRuns,
@@ -51,8 +52,9 @@ const Thread = Schema.Struct({
   // The latest address stays available after sending the reply.
   event: Schema.NonEmptyString,
   // Pending deliveries and the review cards each has already shown.
-  replies: Schema.optional(
+  replies: decodingDefault(
     Schema.Record(Schema.NonEmptyString, Schema.Array(Schema.NonEmptyString)),
+    {},
   ),
 });
 export type SlackThread = typeof Thread.Type;
@@ -136,7 +138,7 @@ export function slackTurn(
   const id = first.source.deliveryId;
   // A review needs a pending delivery. An explicit lookup can also
   // reconstruct the files of an answer the user has already received.
-  if (!id || (event === undefined && !thread.replies?.[id])) return;
+  if (!id || (event === undefined && !thread.replies[id])) return;
   let text: string | undefined;
   const edits = new Set<string>();
   for (const row of rows.slice(start + 1)) {
