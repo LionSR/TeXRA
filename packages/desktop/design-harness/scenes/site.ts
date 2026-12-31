@@ -613,6 +613,7 @@ function agents(): TemplateResult {
           ],
           setup: {
             ready: true,
+            signedIn: [],
             models: [
               plan('openai', 'OpenAI', 'chatgpt-subscription'),
               plan('xai', 'xAI', 'xai-subscription'),

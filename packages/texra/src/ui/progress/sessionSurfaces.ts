@@ -112,9 +112,11 @@ export interface SessionSurface extends Pick<
   readonly readLatestReply: (
     task: typeof SelectedRunSchema.Type,
   ) => Signal.State<string>;
-  /** A picture named by a project path or a stored media item. */
+  /** A picture named by a stored media item or by a path, relative to where
+   *  the task `runId` works, or to the project. */
   readonly readImage: (
     source: ProjectImageSource,
+    runId?: RunId,
   ) => Signal.State<ProjectImage>;
 }
 
@@ -313,11 +315,11 @@ export function createSessionSurfaces(
       surface$,
       pages: new Set(),
       pagesUsed: new Map(),
-      readImage(source) {
+      readImage(source, runId) {
         const { cursor } = session.view$.get();
         const key =
           typeof source === 'string'
-            ? `path:${source}`
+            ? `path:${runId ?? ''}:${source}`
             : `media:${source.digest}`;
         const read = images.get(key);
         if (
@@ -335,7 +337,7 @@ export function createSessionSurfaces(
               typeof source === 'string'
                 ? {
                     kind: 'workspaceFile',
-                    action: { kind: 'readImage', path: source },
+                    action: { kind: 'readImage', path: source, runId },
                   }
                 : { kind: 'readMedia', media: source },
             )
@@ -981,7 +983,8 @@ export function createSessionSurfaces(
       };
       const onImage = (event: HTMLElementEventMap['project-image']) => {
         const entry = entryOf(event);
-        if (entry) event.detail.show(entry.readImage(event.detail.source));
+        const { source, runId, show } = event.detail;
+        if (entry) show(entry.readImage(source, runId));
       };
       const onPaste = (event: HTMLElementEventMap['pasted-image']) => {
         const entry = entryOf(event);

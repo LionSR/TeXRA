@@ -166,7 +166,8 @@ export const HostCommandSchema = Schema.Union([
     fileName: Schema.NonEmptyString,
     base64: Schema.NonEmptyString,
   }),
-  /** File I/O on the session's workspace: for the desktop editor pane a
+  /** File I/O on the session's workspace, except a picture of a run that
+   *  works elsewhere: for the desktop editor pane a
    *  directory's entries, a file's contents, or a write; for a message that
    *  names a picture by its path, the picture; for a live view, a file's
    *  bytes. */
@@ -178,6 +179,8 @@ export const HostCommandSchema = Schema.Union([
       Schema.Struct({
         kind: Schema.Literal('readImage'),
         path: Schema.String,
+        /** The run whose message names the picture, as `openFile` has it. */
+        runId: Schema.optional(RunIdSchema),
       }),
       Schema.Struct({ kind: Schema.Literal('readData'), path: Schema.String }),
       Schema.Struct({

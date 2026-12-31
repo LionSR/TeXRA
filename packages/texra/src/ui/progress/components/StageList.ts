@@ -733,6 +733,11 @@ class StageList extends SignalWatcher(LitElement) {
     }
   }
 
+  /** A picture's request does not know its task; this list does. */
+  private nameRun = (event: HTMLElementEventMap['project-image']): void => {
+    event.detail.runId = this.run.id;
+  };
+
   override render(): TemplateResult {
     return html`
       <div
@@ -742,6 +747,7 @@ class StageList extends SignalWatcher(LitElement) {
         aria-relevant=${this.terminal ? nothing : 'additions'}
         @click=${this.activateLinkFromEvent}
         @keydown=${this.handleKeyEvent}
+        @project-image=${this.nameRun}
         @scroll=${this.terminal ? nothing : this.trackScroll}
       >
         ${
