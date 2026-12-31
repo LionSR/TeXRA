@@ -607,7 +607,11 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   ) {
     switch (raw.type) {
       case 'assistant':
-        yield* handleAssistantBlocks(raw.message.content, turn);
+        // Synthetic error messages (rate_limit, billing_error, etc.) repeat
+        // the text the closing result reports as the turn's failure.
+        if (raw.error === undefined || raw.error === 'max_output_tokens') {
+          yield* handleAssistantBlocks(raw.message.content, turn);
+        }
         break;
       case 'user':
         if (Array.isArray(raw.message.content)) {
