@@ -232,7 +232,15 @@ export class ProjectOverview extends TexraSignalElement {
       )}
       ${
         line
-          ? html`<div class="line" inert>
+          ? html`<div
+              class="line"
+              inert
+              @project-image=${(
+                event: HTMLElementEventMap['project-image'],
+              ) => {
+                event.detail.runId = run.id;
+              }}
+            >
               ${state ?? guard([line], () => unsafeHTML(renderMarkdownHtml(line)))}
             </div>`
           : nothing

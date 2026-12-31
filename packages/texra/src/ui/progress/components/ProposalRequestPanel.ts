@@ -106,7 +106,10 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
       data.script
         ? this.renderScriptSummary(data, data.script)
         : html`${this.renderDefinedAgent(data)}
-            <div class="workflow-proposal__instruction markdown-content">
+            <div
+              class="workflow-proposal__instruction markdown-content"
+              @project-image=${this.nameRun}
+            >
               ${unsafeHTML(renderMarkdownHtml(data.instruction))}
             </div>
             ${data.task ? this.renderOptionBadges(data) : nothing}
@@ -279,6 +282,12 @@ export class ProposalRequestPanel extends BaseRequestPanel<'proposal'> {
         SessionUiEvents.host({ kind: 'openFile', path: file.path }),
       );
     }
+  };
+
+  /** A picture in the instruction is read from where the proposing task
+   *  works. */
+  private nameRun = (event: HTMLElementEventMap['project-image']): void => {
+    event.detail.runId = this.request.runId;
   };
 
   // Keyboard activation parity for the clickable file names (Enter/Space).
