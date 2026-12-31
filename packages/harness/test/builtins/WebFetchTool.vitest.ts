@@ -156,6 +156,15 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
       return JSON.stringify(result);
     });
 
+  it.effect('decodes a page by the charset only its markup names', () =>
+    Effect.gen(function* () {
+      const page = '<meta charset="iso-8859-1"><p>Schrödinger</p>';
+      expect(
+        yield* fetched('text/html', Buffer.from(page, 'latin1')),
+      ).toContain('Schrödinger');
+    }),
+  );
+
   // Pages carry empty tables for a script to fill, and a cell may claim any
   // span: neither may cost the rest of the page.
   it.effect('keeps a page with an empty table and an endless cell', () =>

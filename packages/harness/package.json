@@ -100,6 +100,7 @@
   "dependencies": {
     "@joplin/turndown-plugin-gfm": "catalog:",
     "diff": "catalog:",
+    "html-encoding-sniffer": "catalog:",
     "http-status-codes": "catalog:",
     "image-size": "catalog:",
     "ipaddr.js": "catalog:",

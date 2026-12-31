@@ -63,6 +63,9 @@ catalogs:
     glob:
       specifier: ^15.0.16
       version: 15.0.16
+    html-encoding-sniffer:
+      specifier: ^7.0.0
+      version: 7.0.0
     http-status-codes:
       specifier: ^2.3.0
       version: 2.3.0
@@ -363,6 +366,9 @@ importers:
       diff:
         specifier: 'catalog:'
         version: 10.0.1
+      html-encoding-sniffer:
+        specifier: 'catalog:'
+        version: 7.0.0(@noble/hashes@2.2.0)
       http-status-codes:
         specifier: 'catalog:'
         version: 2.3.0

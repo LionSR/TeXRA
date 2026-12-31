@@ -26,6 +26,7 @@ catalog:
   effect: '4.2.2'
   esbuild: '^0.28.2'
   glob: '^15.0.16'
+  html-encoding-sniffer: '^7.0.0'
   http-status-codes: '^2.3.0'
   image-size: '^2.4.0'
   ipaddr.js: '^2.5.0'
