@@ -10,7 +10,6 @@ import {
   Predicate,
   Record,
   Stream,
-  Struct,
   SubscriptionRef,
 } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
@@ -27,7 +26,6 @@ import {
   HOMEBREW_INSTALL_COMMAND,
   installAdvice,
   LATEX_DEPENDENCIES,
-  LATEX_RECOMMENDED_SETTINGS,
   LATEX_WORKSHOP_EXT_ID,
   SCOOP_INSTALL_COMMAND,
   unmetNeeds,
@@ -279,21 +277,14 @@ export function settingsToolCommands(ports: {
         reported(
           'Could not update LaTeX settings',
           Effect.gen(function* () {
-            const editor = yield* requireEditor;
-            yield* editor.applyRecommended(field, reset);
+            const overridden = yield* (yield* requireEditor).applyRecommended(
+              field,
+              reset,
+            );
             yield* changed('latex');
-            // The write is to the user's settings, which a value the
-            // workspace sets itself overrides.
-            const held = editor.recommendedSettings();
-            const overridden = (
-              field ? [field] : Struct.keys(LATEX_RECOMMENDED_SETTINGS)
-            ).filter((written) => held[written] === reset);
             if (overridden.length > 0) {
-              const keys = overridden.map(
-                (written) => LATEX_RECOMMENDED_SETTINGS[written].key,
-              );
               yield* notice(
-                `Your user settings were changed, but this workspace's own settings still decide ${keys.join(' and ')}`,
+                `Your user settings were changed, but this workspace's own settings still decide ${overridden.join(' and ')}`,
               );
               return;
             }

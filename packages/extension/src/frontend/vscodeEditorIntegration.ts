@@ -10,6 +10,7 @@ import {
   Predicate,
   Record as EffectRecord,
   Schedule,
+  Struct,
 } from 'effect';
 import * as vscode from 'vscode';
 
@@ -78,6 +79,26 @@ function resolveUpdateValue(
   return { ...remaining, ...setting.value };
 }
 
+/**
+ * Whether the workspace's own value keeps a setting from what was just
+ * written to the user's settings. VS Code merges an object setting across
+ * the two, so there only the recommended entries count; any workspace value
+ * of a scalar outlasts a reset.
+ */
+function workspaceDecides(
+  field: LatexRecommendedSettingField,
+  reset: boolean,
+): boolean {
+  const { key, kind } = LATEX_RECOMMENDED_SETTINGS[field];
+  if (!reset || kind === 'object')
+    return isRecommendedValueSet(field) === reset;
+  const inspection = vscode.workspace.getConfiguration().inspect(key);
+  return (
+    inspection?.workspaceValue !== undefined ||
+    inspection?.workspaceFolderValue !== undefined
+  );
+}
+
 const installed = (extensionId: string): boolean =>
   vscode.extensions.getExtension(extensionId) !== undefined;
 
@@ -105,14 +126,14 @@ export const vscodeEditorIntegration: EditorIntegrationShape = {
     outDir: isRecommendedValueSet('outDir'),
     autoRevealExclude: isRecommendedValueSet('autoRevealExclude'),
   }),
-  applyRecommended: (field, reset) =>
+  applyRecommended: Effect.fnUntraced(function* (field, reset) {
+    const written = field ? [field] : Struct.keys(LATEX_RECOMMENDED_SETTINGS);
     // Each setting is a distinct key, so the updates run at once.
-    Effect.forEach(
-      field
-        ? [LATEX_RECOMMENDED_SETTINGS[field]]
-        : Object.values(LATEX_RECOMMENDED_SETTINGS),
-      (setting) =>
-        fromHost('configuration.update', () =>
+    yield* Effect.forEach(
+      written,
+      (name) => {
+        const setting = LATEX_RECOMMENDED_SETTINGS[name];
+        return fromHost('configuration.update', () =>
           vscode.workspace
             .getConfiguration()
             .update(
@@ -120,7 +141,12 @@ export const vscodeEditorIntegration: EditorIntegrationShape = {
               resolveUpdateValue(setting, reset),
               vscode.ConfigurationTarget.Global,
             ),
-        ),
+        );
+      },
       { concurrency: 'unbounded', discard: true },
-    ),
+    );
+    return written
+      .filter((name) => workspaceDecides(name, reset))
+      .map((name) => LATEX_RECOMMENDED_SETTINGS[name].key);
+  }),
 };
