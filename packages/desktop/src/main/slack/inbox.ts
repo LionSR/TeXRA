@@ -198,7 +198,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
         },
       ] as const);
     });
-  const reply = (text: string, buttons: Parameters<SlackRelay['reply']>[2]) =>
+  const reply = (text: string, buttons?: Parameters<SlackRelay['reply']>[2]) =>
     relay.reply(event, text, buttons).pipe(
       Effect.retry({
         schedule: retry,
@@ -252,13 +252,24 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           yield* save([...announced]);
         }
         if (requests.length || (!turn?.continued && !atRest(run))) return true;
+        const failed = turn?.continued ? undefined : failedTurnOf(run);
+        // The turn is sent again after its plan resets, and that answer is
+        // the one to post. The thread is told once.
+        if (failed?.resendAt !== undefined) {
+          const notice = `resend:${failed.resendAt}`;
+          if (!announced.has(notice)) {
+            yield* reply(
+              'The usage limit is reached. The task continues by itself after the reset.',
+            );
+            announced.add(notice);
+            yield* save([...announced]);
+          }
+          return true;
+        }
         // The failure leads what the turn wrote before it, so that text does
         // not read as the answer.
-        const text = [
-          !turn?.continued && failedTurnOf(run) ? TASK_FAILED : undefined,
-          turn?.text,
-        ]
-          .filter(Boolean)
+        const text = [failed && TASK_FAILED, turn?.text]
+          .filter((part) => part !== undefined && part !== '')
           .join('\n\n');
         const files = yield* outputFiles(
           session,

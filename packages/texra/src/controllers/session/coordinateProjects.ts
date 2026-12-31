@@ -586,7 +586,11 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       Stream.takeWhile(
         (worker): worker is RunView => worker !== undefined && asked(worker),
       ),
-      Stream.filter(atRest),
+      // A turn its plan's reset sends again has not answered yet.
+      Stream.filter(
+        (worker) =>
+          atRest(worker) && failedTurnOf(worker)?.resendAt === undefined,
+      ),
       // A task that goes on while its reply is read answers when it next rests.
       Stream.mapEffect((worker) =>
         taskResult(session, project, worker, historyId).pipe(
