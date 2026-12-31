@@ -25,7 +25,11 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { statusGlyph, TOOL_STATUS, toolRowLook } from '@ui/copy/runStatus';
 import type { IconName } from '@ui/wa/iconNames';
 import { isIconName } from '@ui/wa/webAwesomeIcons';
-import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
+import {
+  buildActivityLine,
+  buildDetailsCard,
+  buildDetailsSummary,
+} from '../htmlBuilders';
 import { renderToolSections } from './toolFormatters/toolSections';
 
 // Side-effect imports - register the card and timer
@@ -43,15 +47,13 @@ export function formatToolUseTemplate(
   runId: RunId,
 ): TemplateResult {
   if (row.kind === 'webSearch') {
-    return buildDetailsCard({
-      summary: buildDetailsSummary({
+    return buildActivityLine(
+      buildDetailsSummary({
         iconName: 'globe',
         label: rowHeadline(row),
         labelClass: 'tool-use-title',
       }),
-      body: () => html`<div class="banner-content log-entry-content"></div>`,
-      classes: { 'tool-use-details': true, 'activity-row': true },
-    });
+    );
   }
   const { model } = row;
   const normalizedToolName = normalizeToolName(row.log.toolName.trim());
