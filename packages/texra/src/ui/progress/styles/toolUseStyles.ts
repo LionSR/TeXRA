@@ -158,8 +158,9 @@ export const toolUseStyles = css`
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  /* A message between agents that fits its line: the same line, nothing to open. */
-  .run-message > .details-summary {
+  /* The same line with nothing to open (buildActivityLine). */
+  .activity-line > .details-summary {
+    cursor: default;
     min-height: var(--height-control-compact);
   }
 

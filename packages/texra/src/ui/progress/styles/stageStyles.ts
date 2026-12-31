@@ -59,8 +59,7 @@ export const stageStyles = css`
     padding: 0;
   }
 
-  /* Align custom-element panels with native banner-details indent. */
-  .stage-content > :is(.log-line, .banner-details, context-management) {
+  .stage-content > :is(.log-line, .banner-details) {
     margin-inline-start: var(--wa-space-2xs);
   }
 `;

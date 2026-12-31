@@ -1,50 +1,25 @@
-/**
- * Context management message formatters.
- * Displays context management events (compaction, clearing, max_tokens reduction)
- * as native UI elements in the progress view.
- *
- * Uses Lit-native component.
- */
-
-// Third-party imports - Lit template utilities
+import { joinFacts } from '@texra-ai/worldline/schemas';
 import { html, type TemplateResult } from 'lit';
 
-// Side-effect import to register the <context-management> custom element
-import '@ui/progress/components/ContextManagement';
+import type { ContextManagementRow } from '@texra-ai/worldline/transcript';
 
-// Local imports - shared schemas and components
-import type { IconName } from '@ui/wa/iconNames';
-import type {
-  ContextManagementRow,
-  StatItem,
-} from '@texra-ai/worldline/transcript';
+import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
 
-// Local imports - formatter helpers
-
-/** Icon per context-management item key. */
-const ITEM_ICONS: Readonly<Record<StatItem['key'], IconName>> = {
-  maxTokens: 'arrow-down',
-  utilization: 'chart-pie',
-  contextWindow: 'window-maximize',
-};
-
-/**
- * Format context management event as TemplateResult. Which events show at all,
- * their label, and their stat items come from the row.
- */
+/** A note on the context window: its label on the line, its numbers under it. */
 export function formatContextManagementTemplate(
   row: ContextManagementRow,
 ): TemplateResult {
-  const items = row.items.map((item) => ({
-    icon: ITEM_ICONS[item.key],
-    label: item.label,
-    value: item.value,
-  }));
-
-  return html`
-    <context-management
-      .label=${row.label}
-      .items=${items}
-    ></context-management>
-  `;
+  const facts = joinFacts(
+    row.items.map((item) => `${item.label}: ${item.value}`),
+  );
+  return buildDetailsCard({
+    summary: buildDetailsSummary({
+      iconName: 'arrow-down',
+      label: row.label,
+      labelClass: 'tool-use-title',
+    }),
+    body: () =>
+      html`<div class="banner-content log-entry-content">${facts}</div>`,
+    classes: { 'activity-row': true },
+  });
 }

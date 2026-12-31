@@ -30,6 +30,7 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 // Local imports - formatter helpers
 import { formatDisplayTimestamp, messageTimestamp } from '../timestampUtils';
 import {
+  buildActivityLine,
   buildDetailsCard,
   buildDetailsSummary,
   SUMMARY_DETAIL_MAX_CHARS,
@@ -185,8 +186,7 @@ export function formatMessageLine({
     extraContent: open,
   });
   const fits = head === text && head.length <= SUMMARY_DETAIL_MAX_CHARS;
-  if (fits && !result)
-    return html`<div class="activity-row run-message">${summary}</div>`;
+  if (fits && !result) return buildActivityLine(summary);
   return buildDetailsCard({
     summary,
     body: () =>

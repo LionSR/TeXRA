@@ -231,6 +231,11 @@ export function buildDetailsCard(opts: {
   )}`;
 }
 
+/** The activity row that has nothing to open: only its summary. */
+export function buildActivityLine(summary: TemplateResult): TemplateResult {
+  return html`<div class="activity-row activity-line">${summary}</div>`;
+}
+
 /** Matches the span `buildFileLinkSpan` draws. */
 export const FILE_LINK = '.file-link';
 
