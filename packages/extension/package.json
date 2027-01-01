@@ -2,7 +2,7 @@
   "name": "texra",
   "displayName": "TeXRA",
   "description": "Put ChatGPT, Grok, Claude Code and your other AI subscriptions to work on a whole research direction, with Lean 4 and LaTeX.",
-  "version": "1.0.0-preview.14",
+  "version": "1.0.0-preview.15",
   "publisher": "texra-ai",
   "engines": {
     "vscode": "^1.125.0"
