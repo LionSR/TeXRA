@@ -179,20 +179,26 @@ interface HostSnapshotSourceOptions {
   recordingTarget: Stream.Stream<HostSnapshot['recordingTarget']>;
 }
 
+/** The inputs the snapshot shows as they are. */
+const SHOWN = [
+  'agents',
+  'botModel',
+  'modelOptions',
+  'planUsage',
+  'workspaceRoots',
+  'recordingTarget',
+  'cliAgents',
+  'foundProjects',
+] as const satisfies readonly (keyof HostSnapshot)[];
+
 /** What the producers write; the snapshot is {@link snapshotOf} of it. */
-interface Inputs {
+interface Inputs extends Pick<HostSnapshot, (typeof SHOWN)[number]> {
   /** False until the read of every input the source starts at open has
    *  finished, so the shell never paints an empty model list. */
   readonly loaded: boolean;
-  readonly agents: HostSnapshot['agents'];
-  readonly botModel?: string;
-  readonly modelOptions: HostSnapshot['modelOptions'];
-  readonly planUsage: HostSnapshot['planUsage'];
-  readonly workspaceRoots: HostSnapshot['workspaceRoots'];
   /** A file that keeps the starter out of view, relative to the project. */
   readonly inputFile: Option.Option<string>;
   readonly missingTools: readonly MissingTool[];
-  readonly recordingTarget: HostSnapshot['recordingTarget'];
   readonly service: HostSnapshot['banners']['service'];
   /** A dismissal lasts the session. */
   readonly dismissed: ReadonlySet<DismissibleBanner>;
@@ -200,8 +206,6 @@ interface Inputs {
    *  them (`ready`, whether a usable credential exists); undefined until a
    *  check answers. */
   readonly setup: HostSnapshot['setup'] | undefined;
-  readonly cliAgents: HostSnapshot['cliAgents'];
-  readonly foundProjects: HostSnapshot['foundProjects'];
   /** The user's onboarding flags; undefined until a read answers, which is
    *  not "never skipped, no run yet". */
   readonly flags:
@@ -584,15 +588,10 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
     /** The welcome page's band before the first check answers. */
     const uncheckedSetup = emptyHostSnapshot(project).setup;
     const snapshotOf = (s: Inputs): HostSnapshot => ({
+      ...Struct.pick(s, SHOWN),
       project,
       tools,
-      agents: s.agents,
-      botModel: s.botModel,
-      modelOptions: s.modelOptions,
-      planUsage: s.planUsage,
-      workspaceRoots: s.workspaceRoots,
       hasEditor: options.hasEditor,
-      recordingTarget: s.recordingTarget,
       banners: {
         // A credential that worked stopped working: raised only once a task
         // has finished; before that the welcome page is the prompt.
@@ -620,8 +619,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
               ...s.flags,
             }),
       setup: s.setup ?? uncheckedSetup,
-      cliAgents: s.cliAgents,
-      foundProjects: s.foundProjects,
     });
 
     // Every input is read once at open, off the opener's fiber. The usage
