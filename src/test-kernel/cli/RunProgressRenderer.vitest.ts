@@ -188,7 +188,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 // the child's own row, derived beside the line that applied
                 // them. Both runs land in one batch, so the projection's
                 // first sight of the parent already holds its child.
-                yield* attachCliSessionProgressProjection(session);
+                yield* attachCliSessionProgressProjection(session, parentId);
                 yield* publishTestRows(handle, [
                   runStart(parentId, { takesFollowUps: true }),
                   runStart(childRunId, {
@@ -242,8 +242,8 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               ...session,
               view: {
                 ...session.view,
-                eventBatches: () =>
-                  Stream.fail(
+                watch: () =>
+                  Stream.die(
                     new DatabaseReadFailed({
                       path: 'project.db',
                       cause: new Error('disk I/O error'),
@@ -252,12 +252,12 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               },
             };
             const handle = yield* sessionHandleOf(session);
-            // A row committed after attach: the detach waits for the tail
-            // to reach it, and the tail has stopped. The detach is a
-            // finalizer, so a hang there is the case's own timeout.
+            // A row committed after attach: the detach reads once more, and
+            // that read fails too. The detach is a finalizer, so a hang
+            // there is the case's own timeout.
             yield* Effect.gen(function* () {
               const runId = decodeRunId('e5e5e5');
-              yield* attachCliSessionProgressProjection(failing);
+              yield* attachCliSessionProgressProjection(failing, runId);
               yield* publishTestRows(handle, [runStart(runId)]);
             }).pipe(Effect.scoped, Effect.provide(Logger.layer([captured])));
             expect(warnings.join('\n')).toMatch(/disk I\/O error/);

@@ -12,12 +12,9 @@ import {
 
 // Local imports
 import {
-  DatabaseOpenFailed,
   Sessions,
   type WorkspaceRoots,
-  type LocalSession,
   type Session,
-  type SessionHistory,
   type SessionOpenError,
 } from '@texra-ai/worldline';
 import type { ProcessServices } from '@texra-ai/worldline/host';
@@ -28,10 +25,7 @@ import {
   damagedSettingsNotice,
   openLocalSession,
 } from '@texra/controllers/session/openProjectSession';
-import {
-  serviceHistory,
-  serviceSession,
-} from '@texra/controllers/server/serviceSession';
+import { serviceSession } from '@texra/controllers/server/serviceSession';
 import type {
   ServiceLink,
   ServiceUnavailable,
@@ -77,23 +71,17 @@ export type CliPlatformServices = {
   /** One process, one project: the `--cwd` workspace's roots. */
   readonly roots: WorkspaceRoots;
   /**
-   * The process session over those roots, opened by the first step that
-   * runs this Effect (a headless `run`, a chat no service serves) and the
-   * same session for every later one. `auth`, `doctor`, `models` and
+   * The project's session: the service's when {@link service} is linked,
+   * else this process's own. The first step that runs this Effect opens it
+   * and every later one gets the same. `auth`, `doctor`, `models` and
    * `skills` never run it, so a storage root nothing can write to
    * fails a command only when it asks for a transcript.
    */
-  readonly session: Effect.Effect<LocalSession, SessionOpenError>;
+  readonly session: Effect.Effect<Session, SessionOpenError>;
   /** The storage root's service, linked for the platform's life, when one
-   *  answered (or was started, `startsService`); the project's runs are then
-   *  its ({@link runSession}), and this process opens no store of the
-   *  project. Else why none, which the caller says. */
+   *  answered (or was started, `startsService`); this process then opens no
+   *  store of the project. Else why none, which the caller says. */
   readonly service: Result.Result<ServiceLink, ServiceUnavailable>;
-  /** The project's stored runs, also available before a chat opens. */
-  readonly history: Effect.Effect<SessionHistory, SessionOpenError>;
-  /** The service holds the chat session when connected. Otherwise the
-   *  chat shares the command's local {@link session}. */
-  readonly runSession: Effect.Effect<Session, SessionOpenError>;
   /**
    * Leave the process with `code`: the platform's scope closes (its
    * sessions stop their runs, then the project closes), the runtime is
@@ -158,11 +146,6 @@ export class CliPlatform extends Context.Service<
 /** The command's platform, brought up by the first step that asks. */
 export const cliPlatform = CliPlatform.use((open) => open);
 
-/** What a command that opens the project itself says while the service has
- *  it open. */
-const SERVICE_HOLDS_PROJECT =
-  'The TeXRA service has this project open, and this command needs it to itself. Start the task in the service with `texra tasks start --instruction …`, or stop the service with `texra service stop`.';
-
 /** Write a sentence to stderr. The terminal would break a long line in the
  *  middle of a word. */
 function writeNotice(text: string): void {
@@ -207,37 +190,18 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     storageRoot: context.storageRoot,
     config: context.config,
   });
-  // The one open of the process session, and with it of the project's
-  // store, memoized so the first step that needs a session opens it and
-  // every later one gets the same handle. It closes with the platform's
-  // scope (its runs stopped and finished, its artifacts flushed), before the
-  // runtime is disposed: that stops agent-spawned OS children before the
-  // process exits, as the extension and desktop hosts do — a background
-  // `bash` run is its own process group (see execUtils), which its lifeline
-  // kills only once `texra` is gone.
-  const openSession = yield* Effect.cached(
-    Effect.andThen(sayRunsHere, openLocalSession(sessions, roots)).pipe(
-      Scope.provide(scope),
-      Effect.provideService(AppState, appState),
-      Effect.mapError((error) =>
-        link && error instanceof DatabaseOpenFailed && error.held
-          ? new DatabaseOpenFailed({
-              path: error.path,
-              held: true,
-              cause: new Error(SERVICE_HOLDS_PROJECT),
-            })
-          : error,
-      ),
-    ),
-  );
-  // The service's session of the project, for the platform's life, where
-  // the chat's runs and interactive requests go.
-  const runSession =
-    link === undefined
-      ? openSession
-      : yield* Effect.cached(
-          serviceSession(link, context.cwd, roots).pipe(Scope.provide(scope)),
-        );
+  // The one open of the project's session. A local one closes with the
+  // platform's scope (its runs stopped and finished, its artifacts flushed),
+  // before the runtime is disposed: that stops agent-spawned OS children
+  // before the process exits, as the extension and desktop hosts do — a
+  // background `bash` run is its own process group (see execUtils), which
+  // its lifeline kills only once `texra` is gone.
+  const open: Effect.Effect<Session, SessionOpenError, Scope.Scope> = link
+    ? serviceSession(link, context.cwd, roots)
+    : Effect.andThen(sayRunsHere, openLocalSession(sessions, roots)).pipe(
+        Effect.provideService(AppState, appState),
+      );
+  const session = yield* Effect.cached(open.pipe(Scope.provide(scope)));
 
   const damaged = yield* damagedSettingsNotice;
   if (damaged) writeNotice(damaged);
@@ -274,12 +238,8 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
 
   return {
     runtime: runtime(),
-    session: openSession,
-    history: link
-      ? Effect.succeed(serviceHistory(link, context.cwd))
-      : openSession,
+    session,
     service,
-    runSession,
     shutdownScope: scope,
     roots,
     leave,

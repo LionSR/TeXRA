@@ -521,7 +521,7 @@ export const serviceHandlers = (
         'task.start': ({ workspace, start }, { client }) => {
           const runId = start.runId ?? generateRunId();
           return launch(workspace, client.id, runId, (held) =>
-            held.start({ ...start, runId, interactive: true }),
+            held.start({ ...start, runId }),
           );
         },
         'host.attach': ({ workspace, capabilities }, { client }) =>

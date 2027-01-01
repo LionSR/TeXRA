@@ -1,7 +1,7 @@
 import { layer } from '@effect/vitest';
 import { expect } from 'vitest';
 
-import { Effect, Exit, Layer, Schema, Scope } from 'effect';
+import { Effect, Exit, Layer, Scope } from 'effect';
 import { createSessionExitController } from '@cli/chat/tui/sessionExitController';
 import { scopeRunner } from '@cli/chat/scopeRunner';
 import { rootRunId } from '@cli/chat/tui/state/cliState';
@@ -10,11 +10,6 @@ import { SessionGraph } from '@test/support/testKernel';
 import { useCapturedStdio } from './fixtures/streamWriteSpy';
 import { boundTestSessionView } from './fixtures/sessionViewFixture';
 import type { RunId } from '@texra-ai/worldline/schemas';
-
-/** The flush failure the exit must survive. */
-class FlushFailed extends Schema.TaggedError<FlushFailed>()('FlushFailed', {
-  message: Schema.String,
-}) {}
 
 /** What the process wrote to its standard streams during a test, which
  *  the exit's hint and warnings reach. */
@@ -63,30 +58,28 @@ const createController = (session: TuiSession) =>
       leaveProcess: () =>
         Effect.die(new Error('the exit left the process unexpectedly')),
       submitted: Effect.void,
-      flushArtifacts: Effect.fail(new FlushFailed({ message: 'disk full' })),
       interruptActive: () => {},
     });
     return { controller, terminal };
   });
 
-// Live clock: the teardown's flush and exit sequence run in real time.
+// Live clock: the teardown's exit sequence runs in real time.
 layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
   excludeTestServices: true,
 })('chat TUI session exit controller', (it) => {
   it.effect(
-    'restores the terminal and prints the hint when the graceful flush fails',
+    'restores the terminal and prints the hint on a graceful exit',
     () =>
       Effect.gen(function* () {
         const session = new TuiSession();
         // cast: the exit hint prints the id as held; nothing here decodes it.
-        rootRunId.set('exec-graceful-flush' as RunId);
+        rootRunId.set('exec-graceful-exit' as RunId);
         const { controller, terminal } = yield* createController(session);
 
         yield* Effect.promise(() => controller.exit());
 
-        expect(output.stderr).toContain('Transcript flush failed during exit');
         expect(terminal.released).toBe(true);
-        expect(output.stdout).toContain('texra resume exec-graceful-flush');
+        expect(output.stdout).toContain('texra resume exec-graceful-exit');
       }),
   );
 });

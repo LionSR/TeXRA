@@ -55,15 +55,12 @@ export interface HostInteractions {
     event: K,
     payload: RuntimePresentationEventPayloads[K],
   ): HostPresentation;
-  /**
-   * Whether this host cannot put a question to a person, a fact about the
-   * host alone that the session's questions read while it is attached
-   * (`Questions`' `answerable`): true when it has no channel that can (a
-   * headless run), false when it answers them (an answer handler). Absent,
-   * it says nothing, and the session's open decides: a host that only
-   * presents answers nothing.
-   */
-  readonly questionsUnavailable?: boolean;
+}
+
+/** An attached host, and whether it answers the runs' questions (an answer
+ *  handler). */
+interface AttachedHost extends HostInteractions {
+  readonly answers?: boolean;
 }
 
 /** A host that presents: one with `emit`. A host without it (a headless
@@ -179,9 +176,7 @@ export function presenterOn(host: HostInteractions): Notices {
  */
 interface SessionInteractions extends Notices {
   /** The attached host, while one is. */
-  readonly host: SubscriptionRef.SubscriptionRef<
-    Option.Option<HostInteractions>
-  >;
+  readonly host: SubscriptionRef.SubscriptionRef<Option.Option<AttachedHost>>;
   /**
    * Attach `host` as the session's host for the caller's scope, once the
    * notices that waited for one are replayed to it. A session has one host
@@ -190,7 +185,7 @@ interface SessionInteractions extends Notices {
    * owner's to close.
    */
   readonly attach: (
-    host: HostInteractions,
+    host: AttachedHost,
   ) => Effect.Effect<void, never, Scope.Scope>;
 }
 
@@ -209,7 +204,7 @@ export class Interactions extends Context.Service<
     never,
     Scope.Scope
   > {
-    const host = yield* SubscriptionRef.make(Option.none<HostInteractions>());
+    const host = yield* SubscriptionRef.make(Option.none<AttachedHost>());
     const notices = yield* Queue.sliding<PresentationProgram>(
       MAX_PENDING_PRESENTATION_REPLAYS,
     );

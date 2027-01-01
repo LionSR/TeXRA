@@ -14,13 +14,21 @@ import {
   type AgentConfigPayload,
   generateRunId,
   ensureError,
+  inRunTree,
+  runViewOf,
 } from '@texra-ai/worldline/schemas';
 import { LaunchRefused, RunFailure } from '@texra-ai/worldline';
 import {
+  followPendingRequests,
+  presentAgentFailure,
   presentRunFailure,
+  presenterOn,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
-import { SESSION_CLOSE_DEADLINE_MS } from '@texra-ai/worldline/plugins';
+import {
+  SESSION_CLOSE_DEADLINE_MS,
+  withLogChannel,
+} from '@texra-ai/worldline/plugins';
 import type { CliRunResult } from '@cli/schemas/cliOutput';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 
@@ -39,18 +47,21 @@ import {
   type CliContext,
   type CliInvocation,
 } from '../platform/cliContext';
-import type { LocalSession, SessionOpenError } from '@texra-ai/worldline';
+import type { CliPlatformServices } from '../platform/initPlatform';
+
+/** What the model and the operator read when the run asks a person. */
+const NOBODY_ANSWERS = 'This run has nobody it can ask.';
 
 export interface CliExecuteOptions {
   /** The `CliPlatform` services the run uses, from the command that
-   *  holds them: `session`, where the run starts and asks its
-   *  host, and whose records and rows its output reads; and
+   *  holds them: `session`, where the run starts and whose records and rows
+   *  its output reads; `service`, whether the run outlives this process; and
    *  `shutdownScope`, of which the run's shutdown-status step is a child
    *  scope's finalizer, so it runs before the sessions close. */
-  readonly services: {
-    readonly session: Effect.Effect<LocalSession, SessionOpenError>;
-    readonly shutdownScope: Scope.Scope;
-  };
+  readonly services: Pick<
+    CliPlatformServices,
+    'session' | 'service' | 'shutdownScope'
+  >;
   /** False when invocation-owned temporary inputs will not survive exit:
    *  a shutdown that leaves the run resumable then prints no resume
    *  command, as nothing could resume it. */
@@ -119,21 +130,45 @@ export const executeCliConfig: (
     yield* presentationHost
       .attachRunProgressRenderer(session, runId)
       .pipe(Scope.provide(presentationScope));
-    // The host shows the run's notices and answers no request: what only a
-    // person answers (a question) is denied
-    // as it opens, and the operator reads
-    // the reason the session logs as a warning on stderr, in either output
-    // format, as well as in the tool result the model reads.
-    yield* session
-      .attach({
-        emit: (event, payload) => {
-          presentationHost.emit(event, payload);
-        },
-        questionsUnavailable: true,
-      })
-      .pipe(Scope.provide(presentationScope));
+    const notices = presenterOn({
+      emit: (event, payload) => {
+        presentationHost.emit(event, payload);
+      },
+    });
+    // A question of the run or its children is denied as it opens. The
+    // operator reads the reason as a warning on stderr, in either output
+    // format, and the model in the tool result.
+    yield* followPendingRequests(
+      session.view,
+      ({ runId: asker, requestId }) => {
+        const { listing } = session.view.current();
+        if (!inRunTree(listing, runViewOf(listing, asker), runId))
+          return undefined;
+        return session
+          .request({
+            kind: 'request.decide',
+            runId: asker,
+            requestId,
+            decision: { action: 'deny', reason: NOBODY_ANSWERS },
+          })
+          .pipe(
+            Effect.andThen(
+              Effect.logWarning(
+                `Denied a question of run ${asker}. ${NOBODY_ANSWERS}`,
+              ),
+            ),
+            // Another client answered first, or its asker stopped.
+            Effect.catch((error) =>
+              Effect.logInfo(
+                `Question ${requestId} was not denied: ${error.message}`,
+              ),
+            ),
+            withLogChannel('questions'),
+          );
+      },
+    ).pipe(Effect.forkIn(presentationScope));
     if (runContext.outputFormat === 'ndjson') {
-      yield* attachCliSessionProgressProjection(session).pipe(
+      yield* attachCliSessionProgressProjection(session, runId).pipe(
         Scope.provide(presentationScope),
       );
     }
@@ -146,9 +181,6 @@ export const executeCliConfig: (
       isQuiet(runContext)
         ? Effect.void
         : writeTextStderrAndWait(`[warn] [cli.shutdown] ${what}: ${cause}`);
-    // Whether a shutdown reached this run: its finalization then reads
-    // whether the run it left can be resumed.
-    let shutdown = false;
     const finalized = yield* Deferred.make<void>();
     /** The run's launch and its committed end, which the session delivers.
      *  A shutdown abandons the wait: the process is going, and the run is
@@ -175,13 +207,9 @@ export const executeCliConfig: (
     const shutdownStatus = Effect.gen(function* () {
       // The run's finalization is done: nothing is left to wait for.
       if (yield* Deferred.isDone(finalized)) return;
-      shutdown = true;
-      // Nothing is written for the run: the session's close, which follows
-      // this step, interrupts it, and it reads as interrupted, resumable,
-      // at the next open. Only the wait for its end is given up here.
+      // Only the wait for the run's end is given up here; the finalization
+      // leaves the run as its session needs, within the deadline below.
       yield* Fiber.interrupt(launched);
-      // The recovery notice and the command's own finalization, within the
-      // deadline below.
       yield* Deferred.await(finalized);
     });
     // Registered only once `shutdownStatus` exists: a shutdown scope already
@@ -218,10 +246,10 @@ export const executeCliConfig: (
     let runResult: CliRunResult | undefined;
     let primaryRunFailure: { readonly error: unknown } | undefined;
     const exit = yield* Fiber.await(launched);
-    // An interrupts-only exit after a shutdown is the process's own
-    // interruption of the wait (exit 130): the run has no end.
+    // Only a shutdown interrupts the wait, through the step above or as it
+    // closes the session (exit 130): the run has no end.
     const interrupted =
-      shutdown && Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause);
+      Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause);
     if (Exit.isSuccess(exit)) {
       runResult = exit.value;
     } else if (!interrupted) {
@@ -239,25 +267,30 @@ export const executeCliConfig: (
       // presents none), as every host presents one (`presentRunFailure`).
       // A run that opened never fails its launch: its end is its `run.end`
       // row's.
-      if (err instanceof LaunchRefused)
-        yield* presentRunFailure(
-          {
-            emit: (event, payload) =>
-              Effect.sync(() => {
-                presentationHost.emit(event, payload);
-              }),
-          },
-          err,
-        );
+      if (err instanceof LaunchRefused) yield* presentRunFailure(notices, err);
       else primaryRunFailure = { error: err };
     }
 
     const finalization = yield* Effect.result(
       Effect.gen(function* () {
-        // A run the shutdown left: its committed rows say whether it can be
-        // resumed, and the resume command is said on stderr, the
+        // The service would go on running it, so it is stopped there. A
+        // stopped one-shot run takes no resume, so none is offered.
+        if (interrupted && Result.isSuccess(options.services.service))
+          yield* session
+            .request({ kind: 'run.stop', runId, reason: 'user' })
+            .pipe(
+              Effect.catch((error) =>
+                sayShutdownFailure(
+                  'The TeXRA service may still be running the task',
+                  error.message,
+                ),
+              ),
+            );
+        // The session's close, which follows, interrupts a run of this
+        // process with nothing written: its committed rows say whether it
+        // can be resumed, and the resume command is said on stderr, the
         // human-facing stream.
-        if (
+        else if (
           interrupted &&
           options.recoveryInputIsDurable &&
           (yield* session.records.readSetup(runId))?.continues
@@ -265,17 +298,16 @@ export const executeCliConfig: (
           yield* writeTextStderrAndWait(
             formatResumeHint(undefined, formatResumeCommand(runContext, runId)),
           );
-        // A failed run's end reaches the host through the session's
-        // presenter, which `drained` waits for: the presentation host stays
-        // attached until it has.
-        yield* session.drained;
+        if (runResult?.error)
+          yield* presentAgentFailure(notices, runResult.error);
       }),
     );
-    // Done only now: a signal during the finalization waits for it, and the
-    // step the close below runs finds nothing left to do.
+    yield* Scope.close(presentationScope, Exit.void);
+    // Done only now: a signal during the finalization, or the last progress
+    // records, waits for it, and the step the close below runs finds nothing
+    // left to do.
     yield* Deferred.succeed(finalized, undefined);
     yield* Scope.close(shutdownStatusScope, Exit.void);
-    yield* Scope.close(presentationScope, Exit.void);
     if (Result.isFailure(finalization)) {
       return yield* Effect.die(
         primaryRunFailure

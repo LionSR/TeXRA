@@ -1,4 +1,4 @@
-import { Effect, Option } from 'effect';
+import { Effect, Option, Result } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import {
@@ -68,6 +68,10 @@ const runHeadlessAgent = Effect.fn('runHeadlessAgent')(function* (
     );
 
   const services = yield* cliPlatform;
+  if (Result.isSuccess(services.service) && context.skillSourcePaths.length > 0)
+    return yield* failUsage(
+      'The TeXRA service runs this task and reads no --source folder. Run `texra service stop` first, or omit --source.',
+    );
   const { program: name } = init;
   if (name !== undefined && init.agent !== undefined)
     return yield* failUsage(

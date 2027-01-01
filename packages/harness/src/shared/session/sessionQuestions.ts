@@ -20,9 +20,8 @@ import type { Effect } from 'effect';
  */
 export interface SessionQuestions {
   /**
-   * Whether anyone here can answer: an attached host with an answer handler
-   * can, one that says it cannot ask cannot, and otherwise the session's open
-   * says (`answeredFromView`).
+   * Whether anyone here can answer: a person from the view
+   * (`answeredFromView`), or an attached host's answer handler.
    */
   readonly answerable: boolean;
   /**

@@ -16,10 +16,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 
-import {
-  Interactions,
-  type HostInteractions,
-} from '@agent/runtime/HostInteractions';
+import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@controllers/session/SessionRequests';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionViewAccess } from '@shared/session/runHistory';
@@ -159,7 +156,11 @@ export const attachHost = Effect.fn('attachHost')(function* (
   Interactions | SessionRequests | SessionViewAccess | Scope.Scope
 > {
   const interactions = yield* Interactions;
-  yield* interactions.attach(overlay(host));
+  // Bound: a class-based host keeps its prototype's methods and private state.
+  yield* interactions.attach({
+    ...(host.emit && { emit: host.emit.bind(host) }),
+    answers: answers(host),
+  });
   if (!answers(host)) return;
   // The session detaches its host as it closes: the answerer ends then, and
   // closing its scope interrupts every prompt still out, so none decides
@@ -181,18 +182,3 @@ type AnsweringHost = SessionHost & { readonly answer: AnswerHandler };
 
 const answers = (host: SessionHost): host is AnsweringHost =>
   host.answer !== undefined;
-
-/**
- * `host` as the session's attachment sees it: its presentation members,
- * bound to it (a class-based host keeps its prototype's methods and private
- * state), and, for a host that answers, `questionsUnavailable: false`.
- */
-function overlay(host: SessionHost): HostInteractions {
-  const unavailable = answers(host) ? false : host.questionsUnavailable;
-  return {
-    ...(host.emit && { emit: host.emit.bind(host) }),
-    ...(unavailable !== undefined && {
-      questionsUnavailable: unavailable,
-    }),
-  };
-}

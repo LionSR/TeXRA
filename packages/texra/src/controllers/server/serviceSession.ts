@@ -38,7 +38,6 @@ import {
   type RunRecords,
   type RunReference,
   type Session,
-  type SessionHistory,
   type StartInput,
   type WorkspaceRoots,
 } from '@texra-ai/worldline';
@@ -140,42 +139,6 @@ const runFailure = (message: string) => new RunFailure({ message });
  *  its own session's. */
 const taskFailed = (prefix: string) => (error: TaskFailed) =>
   Effect.fail(runFailure(`${prefix}${error.message}`));
-
-/** The service already observes the project. A command reading its
- *  records needs neither a second listing nor a live watch. */
-export function serviceHistory(
-  link: ServiceLink,
-  workspace: string,
-): SessionHistory {
-  /** One of `Session`'s store reads, answered by the service's session. */
-  const read = <A>(
-    call: (
-      client: ServiceClient,
-    ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
-  ) => callService(link, failedCall, call);
-  return {
-    records: {
-      // Each method uses the procedure for its own answer schema.
-      ...(Records.map(
-        RUN_RECORDS,
-        (_, member) => (run: RunReference) =>
-          read<unknown>((client) =>
-            client[`records.${member}`]({ workspace, run }),
-          ),
-      ) as Omit<RunRecords, 'readMessages'>),
-      readMessages: (run, query) =>
-        read((client) =>
-          client['records.readMessages']({ workspace, run, query }),
-        ),
-    },
-    readMedia: (media) =>
-      read((client) => client['session.readMedia']({ workspace, media })),
-    listRuns: (query = {}) =>
-      read((client) => client['session.listRuns']({ workspace, query })),
-    deleteRuns: (target) =>
-      read((client) => client['session.deleteRuns']({ workspace, target })),
-  };
-}
 
 /**
  * The session of `workspace` in the service, over this window's `roots`.
@@ -461,8 +424,33 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       : new LaunchRefused({
           message: `The TeXRA service cannot run a window's own tools: ${tools.map((tool) => tool.definition.name).join(', ')}`,
         });
+  /** One of `Session`'s store reads, answered by the service's session. */
+  const read = <A>(
+    call: (
+      client: ServiceClient,
+    ) => Effect.Effect<A, TaskFailed | RpcClientError.RpcClientError>,
+  ) => callService(link, failedCall, call);
   return {
-    ...serviceHistory(link, workspace),
+    records: {
+      // Each method uses the procedure for its own answer schema.
+      ...(Records.map(
+        RUN_RECORDS,
+        (_, member) => (run: RunReference) =>
+          read<unknown>((client) =>
+            client[`records.${member}`]({ workspace, run }),
+          ),
+      ) as Omit<RunRecords, 'readMessages'>),
+      readMessages: (run, query) =>
+        read((client) =>
+          client['records.readMessages']({ workspace, run, query }),
+        ),
+    },
+    readMedia: (media) =>
+      read((client) => client['session.readMedia']({ workspace, media })),
+    listRuns: (query = {}) =>
+      read((client) => client['session.listRuns']({ workspace, query })),
+    deleteRuns: (target) =>
+      read((client) => client['session.deleteRuns']({ workspace, target })),
     roots,
     view: {
       ...view,
