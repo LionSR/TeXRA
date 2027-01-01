@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect } from 'effect';
+import { Effect, type Scope } from 'effect';
 
 // Local imports
 import type { Session } from '@texra-ai/worldline';
@@ -23,7 +23,11 @@ import type { CliContext } from '../platform/cliContext';
  * command's own notices until then.
  */
 export const attachCliRuntimeHost = Effect.fn('attachCliRuntimeHost')(
-  function* (context: CliContext, session: Session, runId: RunId) {
+  function* (
+    context: CliContext,
+    session: Session,
+    runId: RunId,
+  ): Effect.fn.Return<ReturnType<typeof presenterOn>, never, Scope.Scope> {
     let closed = false;
     const ndjson = context.outputFormat === 'ndjson';
     const runProgress = createRunProgressRenderer(context);
