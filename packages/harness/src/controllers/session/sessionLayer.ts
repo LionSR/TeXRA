@@ -6,6 +6,7 @@
  * root return one session; an open borrows, a close finishes and releases.
  */
 import {
+  Clock,
   Context,
   Effect,
   Equal,
@@ -23,7 +24,6 @@ import {
   sessionEventsLayer,
 } from '@agent/runtime/sessionEventsLayer';
 import { withLogChannel } from '@logger/effectLog';
-import { SessionRoots } from '@platform/workspaceRoots';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
   Database,
@@ -175,10 +175,34 @@ export const openSession = (open: SessionHandleInit) =>
     return held;
   }).pipe(inRootLane(open.roots.storage));
 
-/** History and shutdown include sessions still opening, up to the close
- *  budget. Wait on the opener's lock so an interrupted opener can release
- *  its own lookup and no reader keeps it running. */
-export const listSessions = Effect.gen(function* () {
+/** When a close that starts now stops waiting, in epoch milliseconds: one
+ *  close budget from now. */
+const closeDeadline = Effect.map(
+  Clock.currentTimeMillis,
+  (now) => now + SESSION_CLOSE_DEADLINE_MS,
+);
+
+/** The session of `key` once it is open, if that is by `until`. Waits on
+ *  the opener's lock so an interrupted opener can release its own lookup
+ *  and no reader keeps it running. */
+const openBy = (key: SessionKey, until: number) =>
+  Effect.gen(function* () {
+    const { sessions } = yield* SessionMap;
+    const left = Math.max(0, until - (yield* Clock.currentTimeMillis));
+    return yield* ScopedCache.getSuccess(sessions, key).pipe(
+      inRootLane(key.storage),
+      Effect.timeoutOrElse({
+        duration: left,
+        orElse: () =>
+          Effect.logWarning(
+            `Session ${key.storage} was still opening past the close budget; it is skipped here and released with the process.`,
+          ).pipe(withLogChannel(CHANNEL), Effect.as(Option.none())),
+      }),
+    );
+  });
+
+/** The sessions open now, with those still opening that open by `until`. */
+const sessionsOpenBy = Effect.fnUntraced(function* (until: number) {
   const { sessions } = yield* SessionMap;
   const built = yield* ScopedCache.entries(sessions);
   const contexts = built.map(([, context]) => context);
@@ -188,23 +212,32 @@ export const listSessions = Effect.gen(function* () {
     (yield* ScopedCache.keys(sessions)).filter(
       (key) => !ready.has(key.storage),
     ),
-    (key) =>
-      ScopedCache.getSuccess(sessions, key).pipe(
-        inRootLane(key.storage),
-        Effect.timeoutOrElse({
-          duration: SESSION_CLOSE_DEADLINE_MS,
-          orElse: () =>
-            Effect.logWarning(
-              `Session ${key.storage} was still opening past the close budget; it is skipped here and released with the process.`,
-            ).pipe(withLogChannel(CHANNEL), Effect.as(Option.none())),
-        }),
-      ),
+    (key) => openBy(key, until),
     { concurrency: 'unbounded' },
   );
   for (const entry of pending)
     if (Option.isSome(entry)) contexts.push(entry.value);
   return contexts;
 });
+
+/** History includes sessions still opening, up to the close budget. */
+export const listSessions = Effect.flatMap(closeDeadline, sessionsOpenBy);
+
+/** {@link closeSession}, waiting for its runs until `until` says. */
+const closeWithin = (roots: WorkspaceRoots, until: Effect.Effect<number>) =>
+  Effect.gen(function* () {
+    const { sessions } = yield* SessionMap;
+    const key = new SessionKey({ roots });
+    const held = yield* ScopedCache.getSuccess(sessions, key);
+    // A root with nothing open: nothing to finish.
+    if (Option.isNone(held)) return;
+    const live = yield* stopSessionRuns(held.value, yield* until);
+    if (live.length > 0)
+      yield* Effect.logWarning(
+        `Session ${key.storage} closed with runs still live past its budget; they read as interrupted at the next open: ${live.join(', ')}`,
+      ).pipe(withLogChannel(CHANNEL));
+    yield* ScopedCache.invalidate(sessions, key);
+  }).pipe(Effect.uninterruptible, inRootLane(roots.storage));
 
 /**
  * Close the session of one root, the one way a session ends, and never
@@ -217,26 +250,21 @@ export const listSessions = Effect.gen(function* () {
  * keeps the session refusing new work until it ends. Uninterruptible: the
  * budget is its one cancellation, and every step after it still runs. */
 export const closeSession = (roots: WorkspaceRoots) =>
-  Effect.gen(function* () {
-    const { sessions } = yield* SessionMap;
-    const key = new SessionKey({ roots });
-    const held = yield* ScopedCache.getSuccess(sessions, key);
-    // A root with nothing open: nothing to finish.
-    if (Option.isNone(held)) return;
-    const live = yield* stopSessionRuns(held.value);
-    if (live.length > 0)
-      yield* Effect.logWarning(
-        `Session ${key.storage} closed with runs still live past its budget; they read as interrupted at the next open: ${live.join(', ')}`,
-      ).pipe(withLogChannel(CHANNEL));
-    yield* ScopedCache.invalidate(sessions, key);
-  }).pipe(Effect.uninterruptible, inRootLane(roots.storage));
+  closeWithin(roots, closeDeadline);
 
-/** A process shutdown's close: every held session at once, each under its
- *  close budget. */
-export const closeAllSessions = Effect.flatMap(listSessions, (sessions) =>
-  Effect.forEach(
-    sessions,
-    (session) => closeSession(Context.get(session, SessionRoots)),
+/** A process shutdown's close: every held session at once, and each one
+ *  still opening once it opens, all under one close budget. */
+export const closeAllSessions = Effect.gen(function* () {
+  const until = yield* closeDeadline;
+  const { sessions } = yield* SessionMap;
+  yield* Effect.forEach(
+    yield* ScopedCache.keys(sessions),
+    (key) =>
+      Effect.flatMap(openBy(key, until), (opened) =>
+        Option.isNone(opened)
+          ? Effect.void
+          : closeWithin(key.open.roots, Effect.succeed(until)),
+      ),
     { concurrency: 'unbounded', discard: true },
-  ),
-);
+  );
+});
