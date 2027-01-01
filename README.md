@@ -10,10 +10,10 @@
 **Open a new research direction.**<br />
 Put the AI subscriptions you already have on one hard problem. Open source, on the desktop, in VS Code and in the terminal.
 
-[![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=6F387A&logo=github)](https://github.com/LionSR/TeXRA)
+[![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=1B3F94&logo=github)](https://github.com/LionSR/TeXRA)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-[![CLI downloads](https://img.shields.io/npm/dm/@texra-ai/cli?label=CLI%20downloads&color=6F387A)](https://www.npmjs.com/package/@texra-ai/cli)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](LICENSE)
+[![CLI downloads](https://img.shields.io/npm/dm/@texra-ai/cli?label=CLI%20downloads&color=1B3F94)](https://www.npmjs.com/package/@texra-ai/cli)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-1B3F94?style=flat)](LICENSE)
 
 [Website](https://texra.ai) · [Docs](https://texra.ai/guide/) · [Install](#install) · [Made with TeXRA](#made-with-texra) · [Worldline SDK](https://texra.ai/worldline)
 

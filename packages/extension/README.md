@@ -9,7 +9,7 @@ Put the AI subscriptions you already have on one hard problem. In VS Code, Curso
 
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A)](https://github.com/LionSR/TeXRA/blob/main/LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-1B3F94)](https://github.com/LionSR/TeXRA/blob/main/LICENSE)
 
 [Website](https://texra.ai) · [Quick start](https://texra.ai/guide/) · [VS Code guide](https://texra.ai/guide/vscode) · [GitHub](https://github.com/LionSR/TeXRA)
 

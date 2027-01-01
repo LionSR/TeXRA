@@ -12,6 +12,7 @@ import { osc } from '@cli/runtime/terminal/ansiEscapes';
 import { TITLE_SPINNER_FRAMES } from '@cli/tui/ui/glyphs';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
+import { TEXRA_SUN } from '@cli/tui/ui/glyphs';
 import { subscribeToClock } from '@cli/tui/useLiveNowMs';
 import {
   formatSessionTitle,
@@ -30,7 +31,7 @@ import type { SessionTitleState } from '@texra-ai/worldline/schemas';
 /** A terminal tab is a few characters wide beside its siblings, so it takes
  *  the brand mark. */
 const TERMINAL_TAB_TITLE: SessionTitleStyle = Object.freeze({
-  brand: '{T}',
+  brand: TEXRA_SUN,
   separator: '·',
   markerSeparator: ' ',
 });

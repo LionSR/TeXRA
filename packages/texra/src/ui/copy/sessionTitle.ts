@@ -25,7 +25,7 @@ export const NATIVE_WINDOW_TITLE: SessionTitleStyle = Object.freeze({
 
 /**
  * Format the product title shared by native windows and terminal tabs:
- * `⠋ {T}·proj`. `marker` is how the surface marks the session's state,
+ * `⠋ ☉·proj`. `marker` is how the surface marks the session's state,
  * undefined to leave it unmarked. It leads so it survives tab truncation.
  */
 export function formatSessionTitle(
