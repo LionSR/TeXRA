@@ -138,7 +138,6 @@ const program = Effect.gen(function* () {
   yield* session.request({
     kind: 'run.stop',
     runId: run.runId,
-    reason: 'user',
   });
 
   // 4. A run launched to run once ends on the refusal, and its result is

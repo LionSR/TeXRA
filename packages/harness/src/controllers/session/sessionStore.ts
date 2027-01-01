@@ -6,7 +6,7 @@
  *  has applied every commit it made, so a caller that reads the view next
  *  sees what it wrote. "Finished" also waits for any edits and failures
  *  up to that commit to reach the host. */
-import { Effect, Exit, Stream } from 'effect';
+import { Effect, Exit, Stream, Struct } from 'effect';
 
 import type { CommitOrdinal, RunId } from '@shared/schemas';
 import type { RunLive } from '@agent/runtime/runRegistry';
@@ -25,7 +25,7 @@ import {
 } from '@shared/session/sessionEvents';
 import { inRunTree, runViewOf } from '@shared/session/sessionView';
 import { commitMark } from '@shared/session/sessionViews';
-import type { RunRows } from '@shared/session/runRowsShape';
+import { INPUT_FIELDS, type RunRows } from '@shared/session/runRowsShape';
 import type { SessionLogShape } from '@shared/session/sessionLog';
 
 import { makeRunTrace } from './runTrace';
@@ -139,9 +139,7 @@ export const makeSessionStore = Effect.fn('sessionStore.makeSessionStore')(
             const recorded = view.record(id);
             if (recorded?.start)
               return Effect.succeed({
-                start: recorded.start,
-                pausedAt: recorded.pausedAt,
-                inputClosed: recorded.inputClosed,
+                ...Struct.pick(recorded, INPUT_FIELDS),
                 followUps: [],
               });
           }

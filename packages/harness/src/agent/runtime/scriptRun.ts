@@ -13,7 +13,6 @@ import {
   type ChildRunDelivery,
   type RunId,
   type RunOutcome,
-  type RunStopReason,
   type ScriptDeliverySummary,
 } from '@shared/schemas';
 import { tallyTotal } from '@shared/transcript/scriptCall';
@@ -25,8 +24,7 @@ const RUN_AGAIN_HINT =
 
 /**
  * Its calls' result and summary when the script ran to its result; its failure
- * otherwise; and, stopped, the notice a person's stop leaves, or nothing when
- * the call awaiting it released it.
+ * otherwise; and, stopped, why.
  */
 export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   runId: RunId,
@@ -34,16 +32,15 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   outcome: RunOutcome,
   /** The run's own failure, when it ended failed. */
   failure: string | null,
-  /** Why a stopped run stopped. */
-  stopReason: RunStopReason | undefined,
+  /** Why a stopped run stopped (`stoppedBecause`). */
+  stopped: string,
   /** How long this launch or resume of the run has run. */
   wallTimeMs: number,
 ): Effect.fn.Return<
-  ChildRunDelivery | null,
+  ChildRunDelivery,
   DatabaseReadFailed,
   SessionLog | SessionViewAccess
 > {
-  if (outcome === RUN_OUTCOME.CANCELLED && stopReason !== 'user') return null;
   const { script, calls, files } = yield* (yield* SessionLog).scriptCalls(
     runId,
   );
@@ -71,11 +68,10 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
     attributes: [{ name: 'title', value: title }],
   };
   if (outcome === RUN_OUTCOME.CANCELLED) {
-    const stopped = summary('stopped', null);
     return {
       ...delivery,
-      summary: stopped,
-      message: `The script '${title}' was stopped after ${stopped.tally.completed} of ${tallyTotal(stopped.tally)} calls. ${RUN_AGAIN_HINT}`,
+      summary: summary('stopped', null),
+      message: `The script '${title}' ${stopped} ${tally.completed} of its ${tallyTotal(tally)} calls had completed. ${RUN_AGAIN_HINT}`,
     };
   }
   if (outcome === RUN_OUTCOME.COMPLETED && script?.status === 'executed')

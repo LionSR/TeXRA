@@ -371,7 +371,7 @@ layer(switchedOn, { excludeTestServices: true })(
             Stream.runHead,
             Effect.timeout('5 seconds'),
           );
-          yield* session.request({ kind: 'run.stop', runId, reason: 'user' });
+          yield* session.request({ kind: 'run.stop', runId });
           yield* result;
           yield* session.request({
             kind: 'followUp.send',

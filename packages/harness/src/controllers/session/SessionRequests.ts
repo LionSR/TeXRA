@@ -161,8 +161,8 @@ const notSwitched = (reason: string) =>
 /**
  * Whether `runId` can switch to `model`, decided once over the run's stored
  * rows, for a run its loop runs here and one nobody runs alike: the
- * configuration it switches and whether that already names the model, or
- * why it cannot. A conversation the harness drives is asked as its next
+ * configuration it switches and the model string it takes (`next`), or why it
+ * cannot. A conversation the harness drives is asked as its next
  * bind will ask it, over the backend its rows bound and the settings, with
  * the keys of the process's environment. A coding agent validates its own model ids; its
  * plugin must still be there to take one. `createdAt` is the run the
@@ -178,17 +178,17 @@ const decideSwitch = Effect.fn('SessionRequests.decideSwitch')(
     const config = continuation.failed ? null : yield* readAgentConfig(facts);
     if (continuation.failed || !config)
       return yield* notSwitched(`This ${noun} runs no model to switch.`);
-    if (config.model === model) return { config, unchanged: true };
+    if (config.model === model) return { config, next: model };
     const { identity } = continuation.start;
     if (isLoopDriven(identity)) {
       const settings = yield* readModelSettings((yield* SessionRoots).config);
       const { backend } = yield* readRunBinding(runId);
-      const rejected = yield* acceptSwitch(
+      const next = yield* acceptSwitch(
         model,
         backend ?? undefined,
         settings,
-      );
-      if (rejected !== null) return yield* notSwitched(rejected);
+      ).pipe(Effect.catch(({ message }) => notSwitched(message)));
+      return { config, next };
     } else if (identity.kind === 'agent' && identity.tool !== undefined) {
       // The menu might still show a choice its owner no longer offers.
       // Check here without starting a plugin or consuming queued messages.
@@ -202,7 +202,7 @@ const decideSwitch = Effect.fn('SessionRequests.decideSwitch')(
           `Turn on the plugin "${registered.owner.id}" to change this task's model.`,
         );
     }
-    return { config, unchanged: false };
+    return { config, next: model };
   },
   Effect.mapError((error) =>
     error instanceof Unavailable
@@ -240,17 +240,17 @@ const control = Effect.fn('SessionRequests.control')(function* (
   // commits one it never reaches. It can have left while the switch was
   // decided.
   if ((yield* controlsOf(runId)) !== undefined) {
-    yield* decided;
-    if (yield* askLoop(runId, ({ switchModel }) => switchModel(model)))
+    const { next } = yield* decided;
+    if (yield* askLoop(runId, ({ switchModel }) => switchModel(next)))
       return done;
   }
   // No loop owns the run until the switch commits. Its next resume reads
   // the new configuration and applies the switch to its conversation.
   const log = yield* SessionLog;
   const switched = Effect.gen(function* () {
-    const { config, unchanged } = yield* decided;
-    if (unchanged) return;
-    const row = configRow(runId, config, { modelId: model, backend: null });
+    const { config, next } = yield* decided;
+    if (next === config.model) return;
+    const row = configRow(runId, config, { modelId: next, backend: null });
     yield* log
       .transact((append) => runStateAppend(append)([row]))
       .pipe(Effect.uninterruptible);
@@ -391,7 +391,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
       createdAt = view.run(runId)?.createdAt;
     }
     const run = createdAt === undefined ? runId : { id: runId, createdAt };
-    return yield* runs.stop(run, req.reason).pipe(
+    return yield* runs.stop(run, 'user').pipe(
       // An unread setting or a refused row: the run is still in flight.
       Effect.catch((error) =>
         Effect.flatMap(nounOf(req.runId), (noun) =>

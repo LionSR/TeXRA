@@ -46,7 +46,7 @@ import {
   RECORD_ROW_TYPES,
   recordAfter,
 } from '@shared/session/runRowReads';
-import type { RowOf } from '@shared/session/runRowsShape';
+import { INPUT_FIELDS, type RowOf } from '@shared/session/runRowsShape';
 import { logFailure } from '@logger/effectLog';
 import { InPublisherJob } from '@shared/session/sessionEvents';
 import {
@@ -175,11 +175,7 @@ WHERE s.id IN (${AGGREGATE_LIST})`;
 /** The kinds a run's record reads, as the JSON list its read binds. */
 const RECORD_TYPES = JSON.stringify(RECORD_ROW_TYPES);
 const inputStatus = (rows: readonly SessionRow[]) =>
-  Struct.pick(rows.reduce(recordAfter, NO_RUN_ROWS), [
-    'start',
-    'pausedAt',
-    'inputClosed',
-  ]);
+  Struct.pick(rows.reduce(recordAfter, NO_RUN_ROWS), INPUT_FIELDS);
 /** A run's aggregate `logical_id` column as the `RunId` it is. */
 const runIdOf = Schema.decodeUnknownSync(RunIdSchema);
 const editedPaths = Schema.decodeUnknownSync(

@@ -23,7 +23,6 @@ import {
   RunIdSchema,
   RunEndSchema,
   StoredMediaSchema,
-  RunStopReasonSchema,
   PositiveIntSchema,
   SpendCapUsdSchema,
 } from '@shared/schemas';
@@ -43,11 +42,8 @@ const addressed = {
 /** Every command a surface issues to its session's runtime, one case per
  *  `group.action` tag. */
 export const RuntimeCommandSchema = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal('run.stop'),
-    ...addressed,
-    reason: RunStopReasonSchema,
-  }),
+  /** A person's stop: a run's launcher stops it from inside the session. */
+  Schema.Struct({ kind: Schema.Literal('run.stop'), ...addressed }),
   Schema.Struct({ kind: Schema.Literal('run.delete'), ...addressed }),
   /** One host-observed worker result. A repeated observation of the same
    *  turn delivers once. It never carries user credentials or resumes a

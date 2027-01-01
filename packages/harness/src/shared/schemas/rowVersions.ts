@@ -71,7 +71,6 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'plugin.fact': Object.freeze({ ...V1, listing: 'own' }),
     'followup.queued': Object.freeze({ version: 3, listing: 'pending' }),
     'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
-    'followup.paused': Object.freeze({ ...V1, listing: 'own' }),
     'followup.suggested': Object.freeze({ ...V1, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),
     log: Object.freeze({ version: 4, listing: 'none' }),

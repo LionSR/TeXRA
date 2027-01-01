@@ -27,9 +27,10 @@ import { runViewOf } from '@texra-ai/worldline/schemas';
 
 import { EXAMPLE_CLIENT, makeExampleWorkspace } from './_support.ts';
 
-/** The model switched to while nobody runs the run, then while it waits. */
-const QUEUED = 'anthropic/claude-haiku-5-5';
-const SWITCHED = 'anthropic/claude-opus-5-6';
+/** The model switched to while nobody runs the run, then while it waits. Each
+ *  names its effort: one that names none is recorded at the effort it runs at. */
+const QUEUED = 'anthropic/claude-haiku-5-5@medium';
+const SWITCHED = 'anthropic/claude-opus-5-6@medium';
 const SUMMARY = 'So far: a three-step outline of the proof.';
 
 const { platform, requests, route } = await makeExampleWorkspace([
@@ -147,7 +148,7 @@ await inSession((session) =>
     });
     while (requests.length < 5) yield* Effect.sleep('10 millis');
     yield* session.request({ kind: 'run.model', runId, model: QUEUED });
-    yield* session.request({ kind: 'run.stop', runId, reason: 'user' });
+    yield* session.request({ kind: 'run.stop', runId });
     const end = yield* resumed.result.pipe(Effect.timeout('10 seconds'));
     yield* session.drained;
     const kept = runViewOf(session.view.current().listing, runId)?.model;

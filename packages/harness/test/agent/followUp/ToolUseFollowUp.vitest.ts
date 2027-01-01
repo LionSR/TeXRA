@@ -217,7 +217,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
           expect((yield* Effect.flip(opening.answer))._tag).toBe('RunStopped');
           const log = Context.get(session, SessionLog);
           const stopped = yield* log.inbox(id);
-          expect((yield* log.facts(id))?.stop?.reason).toBe('cap');
           expect(needsWake(stopped, 0)).toBe(false);
           yield* inbox
             .submit(id, user('continue'))

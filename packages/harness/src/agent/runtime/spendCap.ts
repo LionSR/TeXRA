@@ -3,24 +3,26 @@
  * under it have spent (`treeUsage`).
  *
  * One watcher per session holds every run to its cap. The cap is a fact of the
- * run, so a run resumed after it reached its cap is stopped again. It is read
- * after each priced reply commits, never before a request, so the tree can pass
- * it by the replies in flight when it is reached.
+ * run, so nothing opens a run under a reached cap again (`capRejection`). It is
+ * read after each priced reply commits, never before a request, so the tree can
+ * pass it by the replies in flight when it is reached.
  */
 import { Effect, Iterable, Stream } from 'effect';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure } from '@logger/effectLog';
-import type { RunId, RunStopReason } from '@shared/schemas';
+import type { RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   runViewOf,
   ancestorRuns,
   childRuns,
+  isAtCap,
   requireRun,
   type RunView,
   type SessionListing,
 } from '@shared/session/sessionView';
+import { formatSpendUsd } from '@utils/text/stringUtils';
 
 const CHANNEL = 'spendCap';
 
@@ -88,21 +90,10 @@ export const stopRunsAtCap: Effect.Effect<
   );
 });
 
-/** A spend or a cap as a model reads it: dollars to four significant digits. */
-export const formatSpendUsd = (usd: number): string =>
-  `$${Number(usd.toPrecision(4))}`;
-
-/** The sentence for a run stopped at its own cap, or null when `stop` was
- *  not a cap's or the cap reached was a run's above it. */
-export function capReached(
-  view: SessionListing,
-  runId: RunId,
-  stop: RunStopReason | undefined,
-): string | null {
+/** How a run a cap stopped ended, to follow its name in a sentence. */
+export function capReached(view: SessionListing, runId: RunId): string {
   const run = runViewOf(view, runId);
-  if (stop !== 'cap' || run === undefined || run.maxCostUsd === null)
-    return null;
-  const { cost } = run.treeUsage;
-  if (cost < run.maxCostUsd) return null;
-  return `reached its spend cap of ${formatSpendUsd(run.maxCostUsd)} before it finished (spent ${formatSpendUsd(cost)}, the runs it started included); its run was stopped.`;
+  if (run === undefined || !isAtCap(run))
+    return 'was stopped before it finished: a run above it reached its spend cap.';
+  return `reached its spend cap of ${formatSpendUsd(run.maxCostUsd)} before it finished (spent ${formatSpendUsd(run.treeUsage.cost)}, the runs it started included); its run was stopped.`;
 }

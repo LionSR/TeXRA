@@ -41,7 +41,7 @@ import {
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
 import { reportRecipients } from '@shared/session/runRowReads';
-import { takesMessages, type RunRows } from '@shared/session/runRowsShape';
+import type { RunRows } from '@shared/session/runRowsShape';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { RunInputDraft } from '@shared/session/runState';
 import type { Append, NonStateDraft } from '@shared/session/sessionEvents';
@@ -138,9 +138,9 @@ export interface RunEnding {
    *  `followup.suggested`. */
   readonly suggestedFollowUp?: string;
   /** The run's report, kept as its `run.report` and queued on the input of each
-   *  run it worked for, unless that run's call awaits it. Null, or absent:
-   *  nothing to report (a stop). */
-  readonly report?: ChildRunDelivery | null;
+   *  run it worked for, unless that run's call awaits it or its launcher
+   *  stopped it (`released`). Absent: nothing to report. */
+  readonly report?: ChildRunDelivery;
   /** The configuration naming the model a person switched the run to after
    *  its last model call: what its next activation binds, as for a switch
    *  asked once the run had ended. */
@@ -255,9 +255,14 @@ const endIn = Effect.fn('endIn')(function* (
       );
     return { outcome: facts.end.outcome, delivered: [], away: [] };
   }
-  const { report: delivery } = input;
+  // Its launcher stopped it and waits for nothing more of it. Every other
+  // end is reported, whatever kind of run it is.
+  const delivery =
+    outcome === RUN_OUTCOME.CANCELLED && facts.stop?.reason === 'released'
+      ? null
+      : (input.report ?? null);
   const replies =
-    delivery == null
+    delivery === null
       ? { rows: [], away: [] }
       : yield* replyDelivery(log, runId, facts, delivery);
   const committed = yield* runStateAppend(append)([
@@ -283,7 +288,7 @@ const endIn = Effect.fn('endIn')(function* (
           },
         ]
       : []),
-    ...(delivery == null
+    ...(delivery === null
       ? []
       : [{ type: 'run.report' as const, aggregateId: runId, delivery }]),
     ...replies.rows,
@@ -331,9 +336,9 @@ const dropOnStop = (runId: RunId, followUps: readonly QueuedFollowUp[]) =>
 
 /**
  * A stop interrupts a live run or ends one without a reader here. If
- * the previous activation already ended, a user's Stop applies only to
- * its input. Finishing an interrupted opening can close newly committed
- * rows but must never move that Stop past a later message.
+ * the previous activation already ended, or was already stopped, a stop
+ * applies only to its input. Finishing an interrupted opening can close newly
+ * committed rows but must never move that stop past a later message.
  * The creation check and the write are one transaction. Return the waiting
  * descendants the registry must cancel, or null if the run has changed.
  */
@@ -357,18 +362,18 @@ export const stopRun = Effect.fn('stopRun')(function* (
       const input = yield* log.inbox(runId);
       const now = yield* Clock.currentTimeMillis;
       const stop: NonStateDraft[] = [];
-      if (facts.end === null && facts.stop === null) {
+      const stopsInput =
+        needsWake(input, now) ||
+        // A person's Stop outranks the one that stands: from here on only
+        // their own message continues the run.
+        (action === 'interrupt' &&
+          reason === 'user' &&
+          facts.stop?.reason !== 'user');
+      if (
+        (facts.end === null && facts.stop === null) ||
+        (action !== 'finishOpening' && stopsInput)
+      )
         stop.push({ type: 'run.stop', aggregateId: runId, reason });
-      } else if (
-        action !== 'finishOpening' &&
-        reason === 'user' &&
-        facts.start !== null &&
-        takesMessages(facts.start) &&
-        ((action === 'interrupt' && input.pausedAt === null) ||
-          needsWake(input, now))
-      ) {
-        stop.push({ type: 'followup.paused', aggregateId: runId });
-      }
       stop.push(...dropOnStop(runId, input.followUps));
       // These children have work but no fiber to interrupt yet. Their
       // requests must see the same Stop when they finally claim the id.
@@ -378,7 +383,7 @@ export const stopRun = Effect.fn('stopRun')(function* (
       for (const id of children) {
         const child = yield* log.inbox(id);
         if (needsWake(child, now))
-          stop.push({ type: 'followup.paused', aggregateId: id });
+          stop.push({ type: 'run.stop', aggregateId: id, reason });
         stop.push(...dropOnStop(id, child.followUps));
       }
       if (action === 'interrupt' || facts.end !== null) {

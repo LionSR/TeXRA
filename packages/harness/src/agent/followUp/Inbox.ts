@@ -28,6 +28,7 @@ import { Rejected, type RuntimeCommand } from '@shared/session/runtimeRequest';
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import type { RunInputDraft } from '@shared/session/runState';
 import { consumedRow } from '@shared/session/runFacts';
+import { capRejection } from '@shared/session/sessionView';
 import type {
   LogWriteError,
   SessionLogShape,
@@ -138,17 +139,19 @@ export function runMessages(
           );
         }
         const live = runs.get(runId);
-        if (!live) {
-          const { failed: reason } = continuationOf(facts);
-          if (reason) return failed(describeRejection(reason));
-        } else if (
+        // Live or not, a run at its cap reads nothing more.
+        const reason =
+          (live ? undefined : continuationOf(facts).failed) ??
+          capRejection(yield* view.latest, runId);
+        if (reason) return failed(describeRejection(reason));
+        // A message arriving during a stop must see the committed end.
+        if (
+          live &&
           facts.stop !== null &&
           facts.end === null &&
           (yield* live.stopping)
-        ) {
-          // A message arriving during a stop must see the committed end.
+        )
           yield* live.drained;
-        }
         const { prepare, holdUntil, skills, apiKeys } = options;
         // A send may wait, so only a run that already existed at submission can
         // be the sender. A report naming a run of a different project must not
@@ -253,10 +256,12 @@ export const queueMessage = Effect.fnUntraced(function* (
   if (!input?.start || input.inputClosed || !takesMessages(input.start))
     return yield* new Rejected({ reason: CLOSED });
   if (input.delivered) return [];
-  if (input.pausedAt !== null && refusedAfterStop(followUpKind(item)))
+  if (refusedAfterStop(followUpKind(item), input))
     return yield* new Rejected({
       reason:
-        "Its user stopped this run, and only the user's own message continues it.",
+        input.stop?.reason === 'user'
+          ? "Its user stopped this run, and only the user's own message continues it."
+          : 'This run was stopped, so it takes no note for later.',
     });
   const { holdUntil, skills } = accepted ?? {};
   const row = {

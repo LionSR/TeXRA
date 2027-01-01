@@ -10,7 +10,8 @@ import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import type { EditorCapabilities } from '@texra/tools/editorHost';
 import { serveOverMessages } from '@texra/shared/rpcOverMessages';
-import type { ServiceClient, ServiceLink } from './client';
+import type { ServiceClient } from './client';
+import type { Watched } from './serviceSession';
 
 import {
   HostCallFailed,
@@ -104,38 +105,30 @@ export const windowHandlers = (host: WindowHost) =>
   });
 
 /**
- * Attach `host` through `link` as a window of `workspace`, for the scope's
- * life; returns once the service holds the attachment. `focused` emits when
- * the window gains focus, so the project's calls come here first. When the
- * link loses the service, the window attaches again to the one it reaches
- * next.
+ * Attach `host` as a window of `workspace`, for the scope's life, whenever the
+ * window sees the project (`watched`). Returns once the service holds the
+ * attachment, or the window says why it sees nothing. `focused` emits when the
+ * window gains focus, so the project's calls come here first.
  */
 export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* (
-  link: ServiceLink,
+  watched: Stream.Stream<Watched>,
   workspace: string,
   host: WindowHost,
   focused: Stream.Stream<void> = Stream.empty,
 ): Effect.fn.Return<void, never, Scope.Scope> {
-  // Finished once the first service holds, refused or ended the attachment.
   const attached = yield* Deferred.make<void>();
-  yield* Effect.forkScoped(
-    Stream.runForEach(link.connections, ({ client, lost }) =>
-      Effect.raceFirst(
-        attachTo(client, workspace, host, focused, attached),
-        lost,
+  yield* watched.pipe(
+    Stream.switchMap((status) =>
+      Stream.fromEffectDrain(
+        'away' in status
+          ? Deferred.succeed(attached, undefined)
+          : attachTo(status.client, workspace, host, focused, attached),
       ),
     ),
+    Stream.runDrain,
+    Effect.forkScoped,
   );
-  // A lasting rejection also releases the caller. The window already
-  // displays the link's current reason, including any later recovery.
-  yield* Effect.raceFirst(
-    Deferred.await(attached),
-    link.changes.pipe(
-      Stream.filter((state) => 'away' in state && state.lasting),
-      Stream.runHead,
-      Effect.asVoid,
-    ),
-  );
+  yield* Deferred.await(attached);
 });
 
 /** One attachment to the service `client` reaches, until it ends; what it

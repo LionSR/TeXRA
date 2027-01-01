@@ -217,7 +217,6 @@ export function App(props: AppProps): React.JSX.Element {
       kind: 'run.stop',
       runId: run.id,
       createdAt: run.createdAt,
-      reason: 'user',
     });
     if (req instanceof Rejected) return appendLocalRequestRejection(req);
     chat.fork(

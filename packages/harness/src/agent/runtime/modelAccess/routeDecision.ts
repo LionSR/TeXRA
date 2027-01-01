@@ -12,6 +12,7 @@ import {
   PLAN_ROUTES,
   type SelectedModel,
   selectModel,
+  withChosenEffort,
 } from '@texra-ai/llm';
 
 import { RouteUnavailable } from '@common/errors/agentErrors';
@@ -86,21 +87,18 @@ export const decideReasoning = (
   ).pipe(Effect.mapError(RouteUnavailable.of));
 
 /**
- * Why `modelId` cannot carry a conversation on `backend` (undefined for one
- * that never bound), decided as the run's next bind will decide it; null when
- * it can.
+ * `modelId` as a conversation on `backend` (undefined for one that never
+ * bound) would record it, decided as the run's next bind will decide it; fails
+ * with why it cannot carry that conversation.
  */
-export const acceptSwitch = Effect.fn('acceptSwitch')(
-  function* (
-    modelId: string,
-    backend: string | undefined,
-    settings: ModelSettings,
-  ) {
-    const decision = yield* decideRoute(modelId, settings, backend);
-    yield* decideReasoning(decision, settings);
-    return null;
-  },
-  Effect.catch((error): Effect.Effect<string | null> =>
-    Effect.succeed(error.message),
-  ),
-);
+export const acceptSwitch = Effect.fn('acceptSwitch')(function* (
+  modelId: string,
+  backend: string | undefined,
+  settings: ModelSettings,
+) {
+  const decision = yield* decideRoute(modelId, settings, backend);
+  return withChosenEffort(
+    decision.selected,
+    yield* decideReasoning(decision, settings),
+  );
+});

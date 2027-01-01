@@ -255,7 +255,6 @@ const stopCommand = cliCommand('stop', {
       kind: 'run.stop',
       runId,
       target: { historyId, createdAt },
-      reason: 'user',
     })).pipe(
       Effect.flatMap(({ task }) =>
         emitCliResult(

@@ -251,7 +251,7 @@ export const executeCliConfig = Effect.fn('executeCliConfig')(
         // stopped one-shot run takes no resume, so none is offered.
         if (interrupted && Result.isSuccess(options.services.service))
           yield* session
-            .request({ kind: 'run.stop', runId, reason: 'user' })
+            .request({ kind: 'run.stop', runId })
             .pipe(
               Effect.catch((error) =>
                 sayShutdownFailure(

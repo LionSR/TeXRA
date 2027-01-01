@@ -15,7 +15,8 @@ import { isEndpointPlan, PlanQuotas } from '@model/planQuotas';
 import { ProjectTools } from '@agent/runtime/loop/step';
 import { inToolSession } from '@agent/runtime/RunCall';
 import type { ToolContextShape } from '@tools/core/ToolTypes';
-import { capsOver, formatSpendUsd } from '@agent/runtime/spendCap';
+import { capsOver } from '@agent/runtime/spendCap';
+import { formatSpendUsd } from '@utils/text/stringUtils';
 import { modelOptionsFor } from '@model/computeModelOptions';
 import {
   isCurrentWindow,

@@ -36,28 +36,33 @@ import { scriptEndDelivery } from './scriptRun';
  */
 export type RunReport = Pick<RunEnd, 'outcome' | 'output' | 'error'>;
 
-/**
- * What the end of a child that did not complete tells the run it worked
- * for, an awaited call's error or a background child's delivery alike: a
- * stop at its own spend cap or its failure. Null for any other stop, which
- * is its stopper's to report.
- */
+/** Why a run was stopped, to follow its name in a sentence. */
+export const stoppedBecause = Effect.fn('stoppedBecause')(function* (
+  runId: RunId,
+  stop: RunStopReason | undefined,
+): Effect.fn.Return<string, never, SessionViewAccess> {
+  switch (stop) {
+    case 'cap':
+      return capReached(yield* (yield* SessionViewAccess).latest, runId);
+    case 'user':
+      return 'was stopped by the user before it finished.';
+    default:
+      return 'was stopped before it finished.';
+  }
+});
+
+/** What the end of a child that did not complete tells the run it worked
+ *  for, an awaited call's error or a background child's delivery alike. */
 export const unfinishedChildMessage = Effect.fn('unfinishedChildMessage')(
   function* (
     runId: RunId,
     label: string,
     end: Pick<RunEnd, 'outcome' | 'error'>,
     stop: RunStopReason | undefined,
-  ): Effect.fn.Return<string | null, never, SessionViewAccess> {
+  ): Effect.fn.Return<string, never, SessionViewAccess> {
     const named = `The agent run ${runId} for '${label}'`;
-    if (end.outcome === RUN_OUTCOME.CANCELLED) {
-      const capped = capReached(
-        yield* (yield* SessionViewAccess).latest,
-        runId,
-        stop,
-      );
-      return capped === null ? null : `${named} ${capped}`;
-    }
+    if (end.outcome === RUN_OUTCOME.CANCELLED)
+      return `${named} ${yield* stoppedBecause(runId, stop)}`;
     return end.error === undefined
       ? `${named} ended ${end.outcome}.`
       : `${named} ended ${end.outcome}: ${runEndErrorMessage(end.error)}`;
@@ -65,9 +70,8 @@ export const unfinishedChildMessage = Effect.fn('unfinishedChildMessage')(
 );
 
 /**
- * The delivery a run's end makes, or null when it delivers nothing
- * (a stopped agent run, a script its awaiting call released).
- * If the report cannot be built, its recipient learns why.
+ * The delivery a run's end makes; the end drops it when its launcher stopped
+ * the run (`endIn`). If the report cannot be built, its recipient learns why.
  */
 export const childEndReport = Effect.fn('childEndReport')(
   function* (
@@ -76,7 +80,7 @@ export const childEndReport = Effect.fn('childEndReport')(
     stop: RunStopReason | undefined,
     wallTimeMs: number,
   ): Effect.fn.Return<
-    ChildRunDelivery | null,
+    ChildRunDelivery,
     DatabaseReadFailed,
     SessionRoots | SessionLog | SessionViewAccess | ToolRegistry
   > {
@@ -89,7 +93,7 @@ export const childEndReport = Effect.fn('childEndReport')(
         script.title,
         report.outcome,
         report.error === undefined ? null : runEndErrorMessage(report.error),
-        stop,
+        yield* stoppedBecause(runId, stop),
         wallTimeMs,
       );
     const delivery = {
@@ -113,9 +117,7 @@ export const childEndReport = Effect.fn('childEndReport')(
           report,
           stop,
         );
-        return message === null
-          ? null
-          : { ...delivery, attributes: [agent], message };
+        return { ...delivery, attributes: [agent], message };
       }
       case RUN_OUTCOME.COMPLETED: {
         const continued =

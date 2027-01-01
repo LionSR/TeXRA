@@ -28,6 +28,7 @@ import {
   TokenUsageStatsSchema,
   type RunId,
   RUN_OUTCOME,
+  type ResumeRejection,
   type RunOutcome,
   FactNameSchema,
   FailedTurnSchema,
@@ -123,8 +124,8 @@ const QueuedMessageSchema = Schema.Struct({
   due: Schema.optionalKey(Schema.Int),
   /** Read when the run's current turn ends, not at its next step. */
   holdUntil: Schema.optionalKey(Schema.Literal('turn')),
-  /** Waits for the person to continue the run: queued before an end that
-   *  did not complete, or held back by their Stop (`heldByStop`). */
+  /** Waits for a later message to continue the run: a stop or a failure
+   *  holds it back (`isHeldBack`). */
   interrupted: Schema.optionalKey(Schema.Literal(true)),
   /** A person can take it back while it waits (`followUp.remove`). */
   removable: Schema.optionalKey(Schema.Literal(true)),
@@ -655,6 +656,12 @@ export const waitsOnUser = (
 export const needsUser = (run: RunView): boolean =>
   waitsOnUser(run) || run.rollup.waiting > 0;
 
+/** Whether the run and the runs under it have spent its cap. */
+export const isAtCap = <Run extends Pick<RunView, 'maxCostUsd' | 'treeUsage'>>(
+  run: Run,
+): run is Run & { readonly maxCostUsd: number } =>
+  run.maxCostUsd !== null && run.treeUsage.cost >= run.maxCostUsd;
+
 /** An ended run can still have open work under it. */
 export const hasOpenWork = (run: RunView): boolean =>
   run.standing.kind !== 'ended' || run.rollup.open > 0;
@@ -885,4 +892,22 @@ export function descendantRuns(
   for (const run of tree.values())
     for (const id of run.childIds) tree.set(id, requireRun(view, id));
   return tree;
+}
+
+/** Why no turn of the run can start: its spend cap, or one of a run above it,
+ *  is reached. Null when none is. */
+export function capRejection(
+  view: SessionListing,
+  runId: RunId,
+): ResumeRejection | null {
+  const self = runViewOf(view, runId);
+  if (self === undefined) return null;
+  for (const run of Iterable.prepend(ancestorRuns(view, self), self))
+    if (isAtCap(run))
+      return {
+        kind: 'capReached',
+        maxCostUsd: run.maxCostUsd,
+        spentUsd: run.treeUsage.cost,
+      };
+  return null;
 }

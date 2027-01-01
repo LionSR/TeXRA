@@ -504,11 +504,14 @@ also read by `applyRunRows`.
   delegated task's short assignment. For a process it shows the command.
   A resume, fork or model switch reads the complete configuration at that
   commit, including the agent's own system text, tools and instruction.
-- `run.stop` (folded: yes): A stop asked of the run, and why: `user`,
-  `released` by the call that awaited it, or `cap`, the spend cap the run or a
-  run above it was started with, reached
-  (`shared/schemas/runRecords.ts#RunStopReasonSchema`,
-  `agent/runtime/spendCap.ts#'cap'`).
+- `run.stop` (folded: yes): A stop asked of the run, and why: `user`, a
+  person's; `released`, its launcher's (an agent's kill, or the end of the call
+  that awaited it); or `cap`, the spend cap the run or a run above it was
+  started with, reached (`shared/schemas/runRecords.ts#RunStopReasonSchema`,
+  `agent/runtime/spendCap.ts#'cap'`). Until the next activation it holds back
+  the messages queued before it, and a run already ended is stopped the same
+  way when it has any. What may continue the run is
+  `shared/schemas/followUp.ts#isHeldBack`.
 - `run.end` records the outcome, any classified error and process exit,
   and the full output. The display and listing retain only a short
   preview of a child's reply alongside its status.
@@ -524,10 +527,6 @@ also read by `applyRunRows`.
   `run.start` from `event_sequence`. Only the same sender may receive a
   reply or be opened from the message. A name without an identifier can
   still appear as text.
-- `followup.paused` records a user's Stop when the previous activation
-  already ended or already has a stop reason. It preserves the unread
-  messages. Until the next activation, only a user message committed
-  after this pause can start the run automatically.
 - `followup.suggested` (folded: no): The next steps the user can choose from,
   each a message to send, the recommended one first, and what the request that
   wrote them cost. A root run
@@ -678,8 +677,7 @@ the loop sends the turn again by itself, if it does
 is its `run.end` alone, committed in one transaction with any report
 (`agent/storage/runLifecycle.ts#endIn`). A stop drops scheduled notes
 and leaves ordinary unread messages in the queue. It commits a `run.stop` row
-naming its reason first (`user`, `released` by the call that awaited
-it, or `cap`), and for a run no fiber here drives, the `run.end`
+naming its reason first (`user`, `released` or `cap`), and for a run no fiber here drives, the `run.end`
 in the same batch (`agent/storage/runLifecycle.ts#stopRun`). A process that
 exits stops nothing: a session's close interrupts its runs' fibers and MUST
 NOT write a stop or an end for a run nobody stopped, so the run is left as
@@ -689,7 +687,7 @@ after a crash (`agent/runtime/runRegistry.ts#interruptAll`,
 run that ends: a native child runs one cycle and ends with its report; a
 process child (a background command, an agent CLI's turn) is one turn of
 its process, ended with its exit (`agent/runtime/processRun.ts`). A child's
-end queues its report in the same transaction, under
+end, unless its launcher stopped it, queues its report in the same transaction, under
 `${runId}:${activation}`, on the input of each run it works for
 (`agent/storage/runLifecycle.ts#replyDelivery`): the runs whose messages it
 took as work since its last end; until its first end also its parent,

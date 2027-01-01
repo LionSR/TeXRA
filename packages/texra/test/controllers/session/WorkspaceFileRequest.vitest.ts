@@ -14,7 +14,6 @@ import { RpcClientError } from 'effect/rpc';
 import { beforeEach, expect } from 'vitest';
 
 import {
-  linkOver,
   SERVICE_OFFLINE,
   type Linked,
   type ServiceClient,
@@ -180,7 +179,10 @@ layer(SessionGraph.hosted)('workspaceFile request', (it) => {
             client,
             lost: Effect.never,
           });
-          const write = serviceFileWrite(linkOver(state));
+          const write = serviceFileWrite({
+            get: SubscriptionRef.get(state),
+            changes: SubscriptionRef.changes(state),
+          });
           const onDisk = () =>
             readFileSync(join(workspaceRoot, 'paper.tex'), 'utf8');
           const save = file(

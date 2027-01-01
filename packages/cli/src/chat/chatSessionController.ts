@@ -486,7 +486,6 @@ export function createChatSessionController(init: ChatSessionControllerInit) {
       kind: 'run.stop',
       runId: run.id,
       target: { historyId, createdAt: run.createdAt },
-      reason: 'user',
     });
     // An answer cut mid-sentence otherwise reads as the whole one.
     // `/clear` also stops the old run, and has started a new chat by now.

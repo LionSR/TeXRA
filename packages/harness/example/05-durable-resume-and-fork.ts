@@ -55,7 +55,6 @@ const program = Effect.gen(function* () {
   yield* session.request({
     kind: 'run.stop',
     runId: run1.runId,
-    reason: 'user',
   });
 
   // Send a follow-up to the forked run; sending to a stopped interactive run
@@ -71,7 +70,6 @@ const program = Effect.gen(function* () {
   yield* session.request({
     kind: 'run.stop',
     runId: forkedRunId,
-    reason: 'user',
   });
   // Resume the stopped `run1`: a new activation of the same run id, live
   // and waiting for its next message.
@@ -87,7 +85,6 @@ const program = Effect.gen(function* () {
   yield* session.request({
     kind: 'run.stop',
     runId: resumed.runId,
-    reason: 'user',
   });
   yield* session.drained;
 

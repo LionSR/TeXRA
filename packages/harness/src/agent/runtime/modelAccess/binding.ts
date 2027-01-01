@@ -4,7 +4,7 @@
  */
 
 import { Effect, type Scope } from 'effect';
-import { agentTurnLimit } from '@texra-ai/llm';
+import { agentTurnLimit, withChosenEffort } from '@texra-ai/llm';
 import {
   bindModel as bindWireModel,
   SubscriptionAccounts,
@@ -89,7 +89,7 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
     },
   });
   return {
-    modelId: request.modelId,
+    modelId: withChosenEffort(selected, reasoning),
     catalogEntry: requested,
     backend: decision.backend,
     automaticRetries: settings.automaticRetries,

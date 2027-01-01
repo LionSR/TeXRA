@@ -134,23 +134,16 @@ export const awaitChild = Effect.fn('awaitChild')(function* (
   const view = yield* views.latest;
   const facts = views.record(runId) ?? null;
   if (end.outcome !== RUN_OUTCOME.COMPLETED) {
-    const message = yield* unfinishedChildMessage(
-      runId,
-      name,
-      end,
-      facts?.stop?.reason,
+    const stop = facts?.stop?.reason;
+    const message = yield* unfinishedChildMessage(runId, name, end, stop);
+    if (end.outcome !== RUN_OUTCOME.CANCELLED)
+      return failedResult(name, new Error(message));
+    return errorResult(
+      message,
+      stop === 'cap'
+        ? { name: 'BudgetExceeded', summary: `'${name}' reached its cap` }
+        : { name: SKIPPED_RESULT_NAME, summary: `Skipped '${name}'` },
     );
-    if (message === null)
-      return errorResult(
-        `The agent run ${runId} for '${name}' was stopped, so this call was skipped.`,
-        { name: SKIPPED_RESULT_NAME, summary: `Skipped '${name}'` },
-      );
-    return end.outcome === RUN_OUTCOME.CANCELLED
-      ? errorResult(message, {
-          name: 'BudgetExceeded',
-          summary: `'${name}' reached its cap`,
-        })
-      : failedResult(name, new Error(message));
   }
   const report = yield* readRunReport(facts);
   if (report === null)

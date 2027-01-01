@@ -22,6 +22,7 @@ import {
   SessionViewAccess,
   SessionLog,
 } from '@shared/session/runHistory';
+import { capRejection } from '@shared/session/sessionView';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import {
@@ -209,7 +210,7 @@ const openResume = Effect.fn('resumeRun.open')(function* (
   const refuse = ({ failed }: ResumeRefused) =>
     Effect.fail(new ResumeNotOpened({ failed }));
   const view = yield* SessionViewAccess;
-  yield* view.latest;
+  const listing = yield* view.latest;
   const facts = view.record(runId) ?? null;
   // The id may have been reused after delivery, while this wake waited.
   if (facts?.start && facts.start.commit > through)
@@ -217,6 +218,8 @@ const openResume = Effect.fn('resumeRun.open')(function* (
   if (facts?.inputClosed) return yield* refuse(REFUSED);
   const continuation = continuationOf(facts);
   if (continuation.failed) return yield* refuse(continuation);
+  const capped = capRejection(listing, runId);
+  if (capped) return yield* refuse({ failed: capped });
   const config = yield* readAgentConfig(facts);
   if (!config)
     return yield* refuse({ failed: { kind: 'missing', record: 'run' } });
