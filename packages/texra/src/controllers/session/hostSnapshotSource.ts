@@ -86,7 +86,7 @@ import {
 import { subscriptionAuthStatus } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { detectedAgentClis } from '@texra/controllers/settingsView/pluginRows';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
-import { linkOutage, type ServiceLink } from '@texra/controllers/server/client';
+import type { Watched } from '@texra/controllers/server/serviceSession';
 import {
   hostFailed,
   type HostVerb,
@@ -125,12 +125,12 @@ type SnapshotCommand =
       readonly action: 'findProjects';
     });
 
-/** Where a window's runs run, decided once at open: in the service, through
- *  its link, or in this process with why when the window has a folder the
+/** Where a window's runs run, decided once at open: in the service, with what
+ *  the window sees of them, or in this process with why when the window has a folder the
  *  service would hold (it was out of reach); null for a window with no
  *  folder, which the service never holds. */
 export type RunsWhere =
-  | { readonly service: ServiceLink }
+  | { readonly service: Stream.Stream<Watched> }
   | { readonly local: string | null };
 
 /** The window's other projects, where it holds several: open a folder as
@@ -570,14 +570,16 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
         write({ workspaceRoots: options.workspaceRoots() }),
       ),
     );
-    // While a service window's link holds no service, the banner says why
-    // (reaching it again, or refused by a newer TeXRA), so the view never
-    // sits frozen without saying so.
+    // While the service sends this window nothing of its project, the banner
+    // says why, so the view never sits frozen without saying so.
     if ('service' in where) {
       yield* Effect.forkScoped(
-        Stream.runForEach(linkOutage(where.service), (reason) =>
+        Stream.runForEach(where.service, (status) =>
           write({
-            service: reason === null ? null : { kind: 'offline', reason },
+            service:
+              'away' in status
+                ? { kind: 'offline', reason: status.away }
+                : null,
           }),
         ),
       );

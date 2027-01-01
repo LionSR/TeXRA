@@ -724,19 +724,6 @@ export type Linked =
 export interface ServiceLink {
   readonly get: Effect.Effect<Linked>;
   readonly changes: Stream.Stream<Linked>;
-  /** Each connection once, with its lifetime. */
-  readonly connections: Stream.Stream<Connected>;
-}
-
-export function linkOver(
-  state: SubscriptionRef.SubscriptionRef<Linked>,
-): ServiceLink {
-  const changes = SubscriptionRef.changes(state);
-  return {
-    get: SubscriptionRef.get(state),
-    changes,
-    connections: changes.pipe(Stream.filter((state) => state.client !== null)),
-  };
 }
 
 /** The service's client through `link` now; a link that holds none fails
@@ -748,14 +735,6 @@ export const linkedClient = (
     'away' in state
       ? Effect.fail(new ServiceUnavailable({ reason: state.away }))
       : Effect.succeed(state.client),
-  );
-
-/** Why `link` holds no service now, at each change; null while it holds
- *  one. What a window's banner says. */
-export const linkOutage = (link: ServiceLink): Stream.Stream<string | null> =>
-  link.changes.pipe(
-    Stream.map((state) => ('away' in state ? state.away : null)),
-    Stream.changes,
   );
 
 /** Between attempts to reach a service that went away: from half a second,
@@ -914,5 +893,8 @@ export const linkService = Effect.fn('server.linkService')(function* (
       }),
     ),
   );
-  return linkOver(state);
+  return {
+    get: SubscriptionRef.get(state),
+    changes: SubscriptionRef.changes(state),
+  } satisfies ServiceLink;
 });

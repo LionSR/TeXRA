@@ -9,7 +9,7 @@ import { runViewOf, toErrorMessage } from '@texra-ai/worldline/schemas';
 import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
 import { ToolCatalog } from '@texra-ai/worldline/plugins';
 import { type CliContext } from '@cli/runtime/platform/cliContext';
-import { linkedClient, linkOutage } from '@texra/controllers/server/client';
+import { linkedClient } from '@texra/controllers/server/client';
 
 import { Bot } from '@texra/tools/CoordinateTool';
 import {
@@ -243,10 +243,12 @@ export async function runChat(
     },
   });
   for (const notice of startupNotices) appendLocalNotice(notice);
-  if (link !== undefined)
+  if ('watched' in runSession)
     chat.fork(
-      Stream.runForEach(linkOutage(link), (reason) =>
-        Effect.sync(() => serviceOutage.set(reason)),
+      Stream.runForEach(runSession.watched, (status) =>
+        Effect.sync(() =>
+          serviceOutage.set('away' in status ? status.away : null),
+        ),
       ).pipe(Effect.ensuring(Effect.sync(() => serviceOutage.set(null)))),
     );
   // The title shows project and attention state. The terminal outlives the

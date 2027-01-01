@@ -25,7 +25,10 @@ import {
   damagedSettingsNotice,
   openLocalSession,
 } from '@texra/controllers/session/openProjectSession';
-import { serviceSession } from '@texra/controllers/server/serviceSession';
+import {
+  serviceSession,
+  type ServiceSession,
+} from '@texra/controllers/server/serviceSession';
 import type {
   ServiceLink,
   ServiceUnavailable,
@@ -77,7 +80,7 @@ export type CliPlatformServices = {
    * `skills` never run it, so a storage root nothing can write to
    * fails a command only when it asks for a transcript.
    */
-  readonly session: Effect.Effect<Session, SessionOpenError>;
+  readonly session: Effect.Effect<Session | ServiceSession, SessionOpenError>;
   /** The storage root's service, linked for the platform's life, when one
    *  answered (or was started, `startsService`); this process then opens no
    *  store of the project. Else why none, which the caller says. */
@@ -196,7 +199,11 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
   // before the process exits, as the extension and desktop hosts do — a
   // background `bash` run is its own process group (see execUtils), which
   // its lifeline kills only once `texra` is gone.
-  const open: Effect.Effect<Session, SessionOpenError, Scope.Scope> = link
+  const open: Effect.Effect<
+    Session | ServiceSession,
+    SessionOpenError,
+    Scope.Scope
+  > = link
     ? serviceSession(link, context.cwd, roots)
     : Effect.andThen(sayRunsHere, openLocalSession(sessions, roots)).pipe(
         Effect.provideService(AppState, appState),

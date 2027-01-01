@@ -22,6 +22,7 @@ import {
 import { Rejected } from '@texra-ai/worldline/schemas';
 import { linkedClient } from '@texra/controllers/server/client';
 import { HostWindows } from '@texra/controllers/server/hostWindows';
+import type { ServiceSession } from '@texra/controllers/server/serviceSession';
 import {
   attachWindowHost,
   type WindowHost,
@@ -44,7 +45,7 @@ import { appendLocalNotice } from './tui/state/transcript';
 export const cliBot = Effect.fn('cliBot')(function* (
   { cwd, storageRoot }: CliContext,
   { service }: CliPlatformServices,
-  source: Session,
+  source: Session | ServiceSession,
 ) {
   const scope = yield* Effect.scope;
   const link = Result.getOrUndefined(service);
@@ -137,8 +138,8 @@ export const cliBot = Effect.fn('cliBot')(function* (
       request,
     ).pipe(Effect.provideContext(services));
   const attach: Session['attach'] = ({ emit }) =>
-    link
-      ? attachWindowHost(link, cwd, { emit, coordinate })
+    'watched' in source
+      ? attachWindowHost(source.watched, cwd, { emit, coordinate })
       : windows.attachLocal(source, { emit, coordinate });
   return attach;
 });
