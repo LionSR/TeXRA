@@ -132,7 +132,8 @@ async function serveDelphi(files: { key: string; cert: string }) {
     const upstream = connect(sitePort, '127.0.0.1', () => {
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       upstream.write(head);
-      upstream.pipe(client).pipe(upstream);
+      upstream.pipe(client);
+      client.pipe(upstream);
     });
     for (const socket of [client, upstream]) {
       tunnels.add(socket);
