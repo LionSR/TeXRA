@@ -42,7 +42,7 @@ import {
   type StartInput,
   type WorkspaceRoots,
 } from '@texra-ai/worldline';
-import { withLogChannel } from '@texra-ai/worldline/plugins';
+import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   writeFileIfUnchanged,
   type WriteProjectFile,
@@ -237,7 +237,11 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
   // a buffered batch after recording its cursor but before handing it on.
   const inputs = (
     subscription: SessionSubscription,
-    told: (status: Watched) => Effect.Effect<void> = () => Effect.void,
+    told: (
+      status: Watched,
+      /** The failure behind a feed that stopped. */
+      cause?: unknown,
+    ) => Effect.Effect<void> = () => Effect.void,
   ) =>
     Stream.suspend(() => {
       let { cursor, revision } = subscription;
@@ -281,8 +285,11 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
                 ? told({ client: state.client, historyId: first.historyId })
                 : Effect.void;
             }),
-            Stream.tapError(({ message }) =>
-              told({ client: null, away: message, lasting: false }),
+            Stream.tapError((error) =>
+              told(
+                { client: null, away: error.message, lasting: false },
+                error,
+              ),
             ),
             // The service is there and the project's feed is not: another
             // process may hold the project until it exits.
@@ -329,7 +336,7 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
     Stream.filter((status) => status !== null),
   );
   const view = yield* openSessionView((subscription) =>
-    inputs(subscription, (status) =>
+    inputs(subscription, (status, cause) =>
       Effect.gen(function* () {
         const prior = yield* SubscriptionRef.get(watching);
         if (
@@ -342,9 +349,10 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
           'away' in status &&
           !(prior && 'away' in prior && prior.away === status.away)
         )
-          yield* Effect.logWarning(
-            `This window does not see ${workspace}: ${status.away}`,
-          ).pipe(withLogChannel(CHANNEL));
+          yield* logFailure(
+            CHANNEL,
+            `This window does not see ${workspace}`,
+          )(cause ?? status.away);
         yield* SubscriptionRef.set(watching, status);
       }),
     ),

@@ -222,21 +222,16 @@ export function chooseReasoning(
 
 /**
  * `selected` with the effort `choice` runs it at written in, so the string
- * runs the same whatever level the user saves later. One that names its
- * effort, or has none to name (a persistent mode, a model whose reasoning no
- * saved level changes), is itself.
+ * runs the same whatever level the user saves later and never names a level
+ * the run does not use. One that has none to name (a persistent mode, a model
+ * whose reasoning no saved level changes) is itself.
  */
 export function withChosenEffort(
   { id, config, request }: SelectedModel,
   choice: ReasoningChoice,
 ): string {
   const reasoning = controlsOf(config);
-  if (
-    reasoning === undefined ||
-    request.effort !== undefined ||
-    request.mode === 'persistent'
-  )
-    return id;
+  if (reasoning === undefined || request.mode === 'persistent') return id;
   const effort = choice.thinking ? choice.effort : ReasoningEffort.NONE;
   // A model with no levels can still be told not to think: naming a level
   // keeps it thinking.
