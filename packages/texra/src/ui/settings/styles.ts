@@ -140,6 +140,18 @@ export const settingsViewStyles: CSSResult[] = [
       margin-bottom: var(--wa-space-xs);
     }
 
+    .memory-page {
+      display: flex;
+      flex-direction: column;
+      gap: var(--wa-space-xs);
+    }
+
+    .memory-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--wa-space-xs);
+    }
+
     .settings-page-header h1 {
       margin: 0;
       color: var(--wa-color-text-normal);
@@ -166,7 +178,6 @@ export const settingsViewStyles: CSSResult[] = [
       flex-direction: column;
       align-items: stretch;
       width: auto;
-      gap: var(--wa-space-3xs);
       padding: var(--wa-space-xs);
     }
 
@@ -184,7 +195,6 @@ export const settingsViewStyles: CSSResult[] = [
     :host([data-desktop-view]) .settings-page-button::part(base) {
       justify-content: flex-start;
       gap: var(--wa-space-xs);
-      min-height: var(--height-control);
       padding-inline: var(--wa-space-xs);
       border-radius: var(--control-radius);
       box-shadow: none;
@@ -205,7 +215,6 @@ export const settingsViewStyles: CSSResult[] = [
     :host([data-desktop-view])
       .settings-page-button[data-active='true']::part(base) {
       background: var(--surface-selected);
-      color: var(--wa-color-text-normal);
       font-weight: var(--font-weight-semibold);
     }
 

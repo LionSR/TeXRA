@@ -12,9 +12,6 @@ import { classMap } from 'lit/directives/class-map.js';
 import { guard } from 'lit/directives/guard.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 
-// Side-effect imports - register WA icon component
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
-
 // Local imports - shared styles
 import '@ui/progress/components/ProjectImage';
 import '@ui/wa/CopyButton';

@@ -71,10 +71,6 @@ export const logEntryStyles = css`
     margin-inline-end: var(--wa-space-2xs);
   }
 
-  .memory-path .file-source {
-    font-size: var(--font-size-caption);
-  }
-
   /* The files a tool card lists */
   .detail-list {
     list-style: none;

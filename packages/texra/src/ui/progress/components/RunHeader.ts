@@ -1,4 +1,3 @@
-import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import WaDropdown from '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import { HashMap } from 'effect';
 import {
@@ -41,11 +40,7 @@ import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import { statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import '@ui/progress/components/ToolTimer';
-import '@awesome.me/webawesome/dist/components/divider/divider.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
-import '@awesome.me/webawesome/dist/components/badge/badge.js';
-import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 import { shellActions } from '../windowAction';
 import { renameRunField } from './runRename';
@@ -427,12 +422,9 @@ export class RunHeader extends TexraElement {
   /** The path to this conversation, with a link to each ancestor.
    *  Desktop skips intermediate scripts and commands. Laid out nearest-first in the DOM (see the styles). */
   private renderAncestors(run: RunView): TemplateResult | typeof nothing {
-    if (!isChildRun(run)) return nothing;
-    const parents =
-      this.placement === 'embedded'
-        ? [...agentAncestors(this.view, run)]
-        : ancestorRuns(this.view, run);
-    if (Array.isArray(parents) && parents.length === 0) return nothing;
+    const above = this.placement === 'embedded' ? agentAncestors : ancestorRuns;
+    const parents = [...above(this.view, run)];
+    if (parents.length === 0) return nothing;
     return html`
       <nav class="ancestors" aria-label=${TASK_ACTIONS.ancestors}>
         ${repeat(

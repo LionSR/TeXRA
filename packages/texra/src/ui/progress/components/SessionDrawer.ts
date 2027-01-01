@@ -10,7 +10,6 @@ import { customElement, property, query } from 'lit/decorators.js';
 
 import '@awesome.me/webawesome/dist/components/drawer/drawer.js';
 import type WaDrawer from '@awesome.me/webawesome/dist/components/drawer/drawer.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
 import { ACTION_ICON } from '@ui/copy/actionIcons';

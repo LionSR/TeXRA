@@ -1,9 +1,6 @@
-/**
- * Combined log styles for ProgressView Shadow DOM components.
- */
+/** The sheets that what a formatter draws needs in its shadow root. */
 
 // Third-party imports
-import { css } from 'lit';
 import katexStyles from 'katex/dist/katex.min.css?inline';
 
 // Shared styles
@@ -14,7 +11,6 @@ import { toneStyles } from '@ui/styles/toneStyles';
 
 // Import individual style modules
 import { logEntryStyles } from './logEntryStyles';
-import { stageStyles } from './stageStyles';
 import { codeBlockStyles } from './codeBlockStyles';
 import { toolUseStyles } from './toolUseStyles';
 
@@ -29,25 +25,6 @@ export const renderedMarkdownStyles = Object.freeze([
   markdownStyles,
 ]);
 
-/**
- * Layout styles for Shadow DOM host and child elements.
- * These ensure proper flex layout for the log display hierarchy.
- */
-const layoutStyles = css`
-  :host {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: hidden;
-    contain: layout style paint;
-  }
-
-  user-message {
-    display: block;
-  }
-`;
-
 /** Tool cards appear both in the transcript and inside a script stage. */
 export const toolCardStyles = Object.freeze([
   commonViewStyles,
@@ -58,20 +35,8 @@ export const toolCardStyles = Object.freeze([
   toneStyles,
 ]);
 
-/** A message's line and the text it opens to, outside the transcript, whose
- *  own layout clips and scrolls its host. */
+/** A message's line and the text it opens to. */
 export const messageLineStyles = Object.freeze([
   ...toolCardStyles,
-  ...renderedMarkdownStyles,
-]);
-
-/**
- * Combined log styles - includes layout and all modular styles.
- * Use this for components that need the full set of log styles.
- */
-export const logStyles = Object.freeze([
-  ...toolCardStyles,
-  layoutStyles,
-  stageStyles,
   ...renderedMarkdownStyles,
 ]);

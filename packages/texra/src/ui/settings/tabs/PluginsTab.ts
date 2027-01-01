@@ -9,9 +9,6 @@
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 
-import '@awesome.me/webawesome/dist/components/option/option.js';
-import '@awesome.me/webawesome/dist/components/select/select.js';
-
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { askHost } from '@ui/settings/settingsHost';
 import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages';
@@ -28,7 +25,6 @@ import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { renderLoadingState } from '@ui/wa/loadingState';
 import { renderToneLine, statusMarkStyles } from '@ui/wa/statusIcons';
 
-import { catalogDetailStyles } from '../components/shared/catalogDetailStyles';
 import { hostState } from '../settingsState';
 
 import '../components/plugins/PluginCard';
@@ -39,11 +35,18 @@ import type { SettingsCatalogItem } from '../components/shared/SettingsCatalog';
 export class PluginsTab extends TexraSignalElement {
   static override styles = [
     TexraSignalElement.styles,
-    catalogDetailStyles,
     statusMarkStyles,
     css`
       :host {
         display: block;
+      }
+
+      .catalog-footer-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--wa-space-xs);
+        margin-block-start: var(--wa-space-xs);
       }
 
       .plugins-warnings {
@@ -55,18 +58,6 @@ export class PluginsTab extends TexraSignalElement {
   ];
 
   @state() private selectedKey: string | null = null;
-
-  private renderToolbar(): TemplateResult {
-    return html`
-      ${renderLabeledActionButton({
-        slot: 'actions',
-        icon: ACTION_ICON.add,
-        text: PLUGINS_PAGE.add,
-        kind: 'primary',
-        onClick: () => askHost((host) => host.installPlugin()),
-      })}
-    `;
-  }
 
   private catalogItems(rows: readonly PluginRow[]): SettingsCatalogItem[] {
     return rows.map((row) => ({
@@ -82,16 +73,6 @@ export class PluginsTab extends TexraSignalElement {
     }));
   }
 
-  private renderSelectedPlugin(
-    rows: readonly PluginRow[],
-  ): TemplateResult | typeof nothing {
-    const row =
-      rows.find((row) => pluginRowKey(row) === this.selectedKey) ?? rows[0];
-    return row
-      ? html`<plugin-card slot="detail" .row=${row}></plugin-card>`
-      : nothing;
-  }
-
   override render(): TemplateResult {
     // Absent until the host's first rows arrive.
     const page = hostState.get().plugins;
@@ -102,6 +83,9 @@ export class PluginsTab extends TexraSignalElement {
         </div>
       `;
     }
+    const { rows } = page;
+    const selected =
+      rows.find((row) => pluginRowKey(row) === this.selectedKey) ?? rows[0];
     return html`
       <div class="tab-content-container">
         ${
@@ -114,13 +98,20 @@ export class PluginsTab extends TexraSignalElement {
         <settings-catalog
           label="Plugins"
           actionLabel="State"
-          .items=${this.catalogItems(page.rows)}
+          .items=${this.catalogItems(rows)}
           .selectedKey=${this.selectedKey}
           @catalog-select=${(event: CustomEvent<string | null>) => {
             this.selectedKey = event.detail;
           }}
         >
-          ${this.renderToolbar()} ${this.renderSelectedPlugin(page.rows)}
+          ${renderLabeledActionButton({
+            slot: 'actions',
+            icon: ACTION_ICON.add,
+            text: PLUGINS_PAGE.add,
+            kind: 'primary',
+            onClick: () => askHost((host) => host.installPlugin()),
+          })}
+          ${selected ? html`<plugin-card slot="detail" .row=${selected}></plugin-card>` : nothing}
         </settings-catalog>
         <div class="catalog-footer-actions">
           ${renderLabeledActionButton({

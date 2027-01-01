@@ -1,4 +1,5 @@
 // Third-party imports
+import '@awesome.me/webawesome/dist/components/details/details.js';
 import { css, html, nothing, type TemplateResult } from 'lit';
 
 // Local imports - progress view

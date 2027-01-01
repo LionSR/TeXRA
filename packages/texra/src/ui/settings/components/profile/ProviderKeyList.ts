@@ -17,11 +17,7 @@ import {
   INSTRUCTION_ACTION,
   INSTRUCTION_ACTION_BUTTON_LABELS,
 } from '@ui/copy/instructionActions';
-import {
-  PLAN_CREDITS_DOC_LABEL,
-  planCreditsHint,
-  type PlanCredits,
-} from '@ui/copy/modelAccess';
+import { PLAN_CREDITS_DOC_LABEL, planCreditsHint } from '@ui/copy/modelAccess';
 import { TexraSignalElement } from '@ui/litBase';
 import {
   renderIconActionButton,
@@ -36,10 +32,6 @@ import {
 } from '@ui/wa/settingsSection';
 import { renderKeyStatusIcon, statusMarkStyles } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-
-// Side-effect imports - register WA icon component
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
-import '@awesome.me/webawesome/dist/components/input/input.js';
 
 // Local imports - profile view styles and events
 import { postSettingText, postStateSetting } from '../shared/stateSettingRows';
@@ -58,11 +50,6 @@ export class ProviderKeyList extends TexraSignalElement {
 
   @state() private expandedProvider: string | null = null;
 
-  private toggleExpanded(provider: string): void {
-    this.expandedProvider =
-      this.expandedProvider === provider ? null : provider;
-  }
-
   private renderActions(entry: ProviderKeyStatus): TemplateResult {
     const { displayName, provider, keyUrl } = entry;
     const setKey = {
@@ -72,18 +59,6 @@ export class ProviderKeyList extends TexraSignalElement {
       tooltip: INSTRUCTION_ACTION_BUTTON_LABELS[INSTRUCTION_ACTION.SET_API_KEY],
       onClick: () => askHost((host) => host.setProviderKey({ provider })),
     } as const;
-    const removeButton =
-      entry.status === 'secret'
-        ? renderIconActionButton({
-            id: `provider-key-remove-${provider}`,
-            icon: ACTION_ICON.delete,
-            label: `Remove ${displayName} API key`,
-            tooltip: 'Remove key',
-            onClick: () =>
-              askHost((host) => host.removeProviderKey({ provider })),
-          })
-        : nothing;
-
     return html`
       <div class="provider-actions action-button-group">
         ${
@@ -105,7 +80,18 @@ export class ProviderKeyList extends TexraSignalElement {
           tooltip: 'Get API key from provider',
           onClick: () => openExternalUrl(keyUrl),
         })}
-        ${removeButton}
+        ${
+          entry.status === 'secret'
+            ? renderIconActionButton({
+                id: `provider-key-remove-${provider}`,
+                icon: ACTION_ICON.delete,
+                label: `Remove ${displayName} API key`,
+                tooltip: 'Remove key',
+                onClick: () =>
+                  askHost((host) => host.removeProviderKey({ provider })),
+              })
+            : nothing
+        }
       </div>
     `;
   }
@@ -166,7 +152,9 @@ export class ProviderKeyList extends TexraSignalElement {
                 >`
               : renderDisclosureToggle({
                   expanded: isExpanded,
-                  onToggle: () => this.toggleExpanded(entry.provider),
+                  onToggle: () => {
+                    this.expandedProvider = isExpanded ? null : entry.provider;
+                  },
                   label: `${entry.displayName} settings`,
                   content: html`<span class="provider-name"
                     >${mark} <bdi dir="auto">${entry.displayName}</bdi></span
@@ -182,7 +170,10 @@ export class ProviderKeyList extends TexraSignalElement {
         </div>
         ${
           planCredits && (isExpanded || entry.status !== 'secret')
-            ? renderPlanCreditsHint(planCredits)
+            ? html`<p class="provider-row-hint">
+                ${planCredits.hint}
+                ${renderProviderLink(PLAN_CREDITS_DOC_LABEL, planCredits.docUrl)}
+              </p>`
             : nothing
         }
         ${isExpanded ? this.renderDetails(entry) : nothing}
@@ -248,17 +239,6 @@ function renderProviderLink(text: string, url: string): TemplateResult {
     className: 'provider-setting-link',
     onClick: () => openExternalUrl(url),
   });
-}
-
-/** Under a provider row while it has no key or is expanded, for the providers
- *  whose consumer plans include monthly API credits (Claude Max or Team,
- *  ChatGPT Pro or Business): the credits are spent through the key this row
- *  sets. */
-function renderPlanCreditsHint(credits: PlanCredits): TemplateResult {
-  return html`<p class="provider-row-hint">
-    ${credits.hint}
-    ${renderProviderLink(PLAN_CREDITS_DOC_LABEL, credits.docUrl)}
-  </p>`;
 }
 
 declare global {

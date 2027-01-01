@@ -1,11 +1,9 @@
 // Third-party imports
+import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
 import { Number as Num } from 'effect';
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { join } from 'lit/directives/join.js';
-
-// Side-effect imports - register WA components
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports - shared schemas, styles, and constants
 import {
@@ -35,7 +33,6 @@ import { toneStyles } from '@ui/styles/toneStyles';
 // Local imports - shared icons and utils
 import { factDot } from '@ui/wa/factDot';
 import { quotaBarStyles, renderMeterBar } from '@ui/wa/quotaBar';
-import { renderTooltipAnchor } from '@ui/wa/tooltipAnchor';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
@@ -50,17 +47,28 @@ const TOKEN_STAT_ICONS = Object.freeze({
   reasoningTokens: { icon: 'lightbulb', id: 'usage-reasoning-icon' },
 } satisfies Record<TokenUsageStat['key'], { icon: IconName; id: string }>);
 
+/** A figure whose detail is in a tooltip. The anchor is a tab stop, so a
+ *  keyboard reaches the detail a pointer reads on hover. */
+function renderTooltipAnchor(
+  id: string,
+  className: string,
+  content: TemplateResult,
+  tooltip: string,
+): TemplateResult {
+  // prettier-ignore
+  return html`<span id=${id} class=${className} tabindex="0">${content}</span><wa-tooltip for=${id}>${tooltip}</wa-tooltip>`;
+}
+
 function renderTokenStat(stat: TokenUsageStat): TemplateResult {
   const { icon, id } = TOKEN_STAT_ICONS[stat.key];
   const name = 'note' in stat ? `${stat.label} (${stat.note})` : stat.label;
-  const tooltip = `${name}: ${formatCount(stat.value)}`;
-  return renderTooltipAnchor({
+  return renderTooltipAnchor(
     id,
-    className: 'token-stat',
+    'token-stat',
     // prettier-ignore
-    content: html`${waIcon(icon)}<span class="token-value">${formatCompactTokenCount(stat.value)}</span>`,
-    tooltip,
-  });
+    html`${waIcon(icon)}<span class="token-value">${formatCompactTokenCount(stat.value)}</span>`,
+    `${name}: ${formatCount(stat.value)}`,
+  );
 }
 
 @customElement('usage-panel')
@@ -86,12 +94,8 @@ export class UsagePanel extends LitElement {
         ${detailTextDeclarations}
       }
 
-      /* No opacity here or on the icons below. --color-text-secondary is
-         already color-mix(… 70%, transparent), so the extra 0.85 (and a
-         further 0.7 on icons) compounded to 0.595 / 0.4165 effective alpha:
-         text measured 4.32:1 (Dark+) and 3.34:1 (Light Modern) against AA's
-         4.5:1, and the icons missed the 3:1 non-text minimum in all four
-         default themes. The token carries the de-emphasis on its own. */
+      /* No opacity here or on the icons: --color-text-secondary is already
+         translucent, and a second alpha drops both below AA contrast. */
       .context-state {
         display: inline-flex;
         align-items: center;
@@ -201,21 +205,9 @@ export class UsagePanel extends LitElement {
   @property({ attribute: false }) ownUsage!: TokenUsageStats;
   @property({ attribute: false }) contextState: ContextStateData | null = null;
 
-  /** Whether the usage stats have any non-zero values worth displaying. */
-  private get hasUsage(): boolean {
-    return !isEmptyUsage(this.usage);
-  }
-
-  /** `ContextStateDataSchema` requires both gauge fields, so presence is all
-   *  there is to test. `renderContext` owns visibility from here. */
-  private get hasContext(): boolean {
-    return this.contextState != null;
-  }
-
   override render(): TemplateResult | typeof nothing {
-    if (!this.hasUsage && !this.hasContext) {
-      return nothing;
-    }
+    const hasUsage = !isEmptyUsage(this.usage);
+    if (!hasUsage && !this.contextState) return nothing;
 
     const { cost, usageRoute, usagePlan } = this.usage;
     const route = usageRouteBadge(usageRoute, usagePlan);
@@ -232,7 +224,7 @@ export class UsagePanel extends LitElement {
       <div class="usage-summary-footer">
         <span class="context-state"> ${this.renderContext()} </span>
         ${
-          this.hasUsage
+          hasUsage
             ? html`
                 <details class="run-summary">
                   <summary
@@ -274,14 +266,14 @@ export class UsagePanel extends LitElement {
     const clamped = Num.clamp(utilizationPercent, { minimum: 0, maximum: 100 });
     const usageText = contextUsageText(this.contextState);
 
-    return renderTooltipAnchor({
-      id: 'usage-context-gauge',
-      className: 'context-gauge',
-      content: html`<span>Context</span>
+    return renderTooltipAnchor(
+      'usage-context-gauge',
+      'context-gauge',
+      html`<span>Context</span>
         ${renderMeterBar(clamped, contextGaugeTone(clamped), 'Context used')}
         <span class="context-state__value">${usageText}</span>`,
-      tooltip: `Context used: ${usageText}`,
-    });
+      `Context used: ${usageText}`,
+    );
   }
 
   private buildUsageLabel(): string {

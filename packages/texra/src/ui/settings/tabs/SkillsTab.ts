@@ -44,7 +44,22 @@ export class SkillsTab extends TexraSignalElement {
         /* Leave room for the master switch and the source/issue disclosures. */
         --catalog-height: clamp(12rem, calc(100dvh - 30rem), 24rem);
       }
+      .catalog-detail-name {
+        margin-block-end: calc(var(--wa-space-2xs) + var(--wa-space-xs));
+      }
+      .skill-meta {
+        display: grid;
+        gap: var(--wa-space-2xs);
+        margin-block: var(--wa-space-s);
+        font-size: var(--font-size);
+      }
+      .skill-meta dt {
+        font-weight: var(--font-weight-medium);
+        color: var(--color-text-secondary);
+      }
       .skill-path {
+        margin: 0 0 var(--wa-space-xs);
+        min-width: 0;
         overflow-wrap: anywhere;
         ${captionDeclarations}
       }
@@ -80,10 +95,6 @@ export class SkillsTab extends TexraSignalElement {
     );
   }
 
-  private get disabledSources(): readonly string[] {
-    return settingValue(DISABLED_SKILL_SOURCES_SETTING);
-  }
-
   /** A delta, not the list: the host applies it to the list it holds, so a
    *  second switch before this one's state returns cannot undo it. */
   private setEnabled(
@@ -99,7 +110,9 @@ export class SkillsTab extends TexraSignalElement {
   private renderSourceToggle(scope: ActiveSkillSourceScope): TemplateResult {
     return html`<wa-switch
       id=${`skill-source-${scope}`}
-      .checked=${live(!this.disabledSources.includes(scope))}
+      .checked=${live(
+        !settingValue(DISABLED_SKILL_SOURCES_SETTING).includes(scope),
+      )}
       ?disabled=${!this.switchable}
       @change=${(event: Event) => {
         if (event.target instanceof WaSwitch)
@@ -143,9 +156,7 @@ export class SkillsTab extends TexraSignalElement {
 
   private renderDetail(item: SkillDisplayItem): TemplateResult {
     return html`<section slot="detail" aria-labelledby="skill-detail-name">
-      <div class="catalog-detail-header">
-        <h3 class="catalog-detail-name" id="skill-detail-name">${item.name}</h3>
-      </div>
+      <h3 class="catalog-detail-name" id="skill-detail-name">${item.name}</h3>
       <p class="catalog-detail-description">
         ${item.description
           .split(/`([^`]+)`/)
@@ -160,9 +171,9 @@ export class SkillsTab extends TexraSignalElement {
         onChange: (checked) =>
           this.setEnabled(DISABLED_SKILLS_SETTING.key, item.name, checked),
       })}
-      <dl class="catalog-detail-meta">
-        <dt class="catalog-detail-meta-label">Instructions</dt>
-        <dd class="catalog-detail-meta-value skill-path">
+      <dl class="skill-meta">
+        <dt>Instructions</dt>
+        <dd class="skill-path">
           <code>${item.path}</code>
         </dd>
       </dl>

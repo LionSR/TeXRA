@@ -9,11 +9,11 @@
 // in a layer: any unlayered renderer rule then refines it, whatever order
 // the sheets load in.
 import './standalonePalette.css';
+import { css } from 'lit';
 import { designTokens, visuallyHiddenStyles } from '@ui/styles';
 import {
-  overlineStyles,
-  pageTitleStyles,
-  truncateStyles,
+  overlineDeclarations,
+  pageTitleDeclarations,
 } from '@ui/styles/commonViewStyles';
 import { placeholderStyles } from '@ui/wa/emptyState';
 import { statusMarkStyles } from '@ui/wa/statusIcons';
@@ -23,9 +23,44 @@ import {
   buttonStyles,
   focusRingStyles,
   formControlStyles,
-  iconSurfaceStyles,
   settingsRowStyles,
+  truncateDeclarations,
 } from '@ui/styles/controlStyles';
+
+/** The type treatments as classes, and the bordered square a decorative icon
+ *  sits in: this tree adopts sheets rather than composing rules. */
+const documentClasses = css`
+  .icon-surface {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: var(--height-control-compact);
+    height: var(--height-control-compact);
+    border-radius: var(--control-radius);
+    background: var(--control-fill);
+    color: var(--color-text-secondary);
+  }
+
+  .icon-surface wa-icon {
+    width: 1em;
+    min-width: 1em;
+    height: 1em;
+    min-height: 1em;
+    font-size: var(--font-size-icon);
+  }
+
+  .overline {
+    ${overlineDeclarations}
+  }
+
+  .page-title {
+    ${pageTitleDeclarations}
+  }
+
+  .truncate {
+    ${truncateDeclarations}
+  }
+`;
 
 const shared = new CSSStyleSheet();
 shared.replaceSync(
@@ -33,7 +68,6 @@ shared.replaceSync(
     designTokens,
     focusRingStyles,
     buttonStyles,
-    iconSurfaceStyles,
     formControlStyles,
     settingsRowStyles,
     noticeStyles,
@@ -43,9 +77,7 @@ shared.replaceSync(
     visuallyHiddenStyles,
     lineChangeStatsStyles,
     placeholderStyles,
-    overlineStyles,
-    pageTitleStyles,
-    truncateStyles,
+    documentClasses,
   ]
     .map((sheet) => sheet.cssText)
     .join('\n')}\n}`,

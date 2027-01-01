@@ -12,6 +12,7 @@ import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
 export const requestCardStyles: CSSResult = css`
   :host {
+    display: block;
     box-sizing: border-box;
     min-width: 0;
     max-width: 100%;

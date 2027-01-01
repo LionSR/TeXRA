@@ -1,21 +1,15 @@
-/**
- * Subscription sign-in and routing preference for one provider.
- *
- * ChatGPT and Grok render the identical card: its heading with Add account,
- * one row per account kept on this machine (`subscription-account-row`) with
- * the one in use marked, and, once there is an account, the switch that
- * bills an API key instead. The markup is written once. Its words are the
- * account copy every host shows (`SUBSCRIPTION_AUTH_COPY`);
- * {@link SUBSCRIPTION_SECTIONS} holds only what differs otherwise.
- */
+/** One subscription's sign-in card: its accounts, and the switch that bills
+ *  an API key instead. */
 
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
 // Local imports
-import type { SubscriptionAuthProvider } from '@texra-ai/worldline/schemas';
+import type {
+  PlanUsage,
+  SubscriptionAuthProvider,
+} from '@texra-ai/worldline/schemas';
 import type { SubscriptionAuthStatus } from '@texra/shared/model/subscriptionAuthStatus';
-import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { askHost, openExternalUrl } from '@ui/settings/settingsHost';
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { subscriptionStatusText } from '@ui/copy/modelAccess';
@@ -29,46 +23,27 @@ import {
   renderSettingsToggleRow,
 } from '@ui/wa/settingsSection';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
-
-// Side-effect imports - register WA and settings components
-import '@awesome.me/webawesome/dist/components/button/button.js';
 import './SubscriptionAccountRow';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
-/** What a subscription's section adds to the shared one, keyed by the provider
- *  it signs in to; a provider without a row here does not compile. */
+/** What a subscription's card adds to the shared one. */
 const SUBSCRIPTION_SECTIONS: Readonly<
   Record<
     SubscriptionAuthProvider,
     {
-      /** Caveat shown under the heading (client registration, …). */
+      /** Caveat shown under the heading. */
       readonly note?: string;
       /** Where the provider shows a signed-in account's usage, for a
        *  subscription whose replies may not say it. */
       readonly usagePage?: string;
     }
   >
-> = Object.freeze({
-  /**
-   * Experimental "Sign in with ChatGPT". After sign-in, the configured
-   * Codex-eligible models run on the user's ChatGPT subscription (when
-   * `chatgptCodex.preferSubscription` is enabled) instead of an API key.
-   */
-  chatgpt: Object.freeze({
-    // OpenAI's own word on where a person reads their plan's usage.
-    usagePage: 'https://chatgpt.com/settings/usage',
-  }),
-
-  /**
-   * Experimental "Sign in with Grok". After sign-in, xAI models can run on the
-   * user's SuperGrok / xAI account OAuth token when `xaiGrok.preferSubscription`
-   * is enabled.
-   */
-  grok: Object.freeze({
+> = {
+  chatgpt: { usagePage: 'https://chatgpt.com/settings/usage' },
+  grok: {
     note: 'Uses the public Grok CLI OAuth client, which xAI may change or revoke.',
-  }),
-});
+  },
+};
 
 @customElement('subscription-section')
 export class SubscriptionSection extends TexraSignalElement {
@@ -109,14 +84,6 @@ export class SubscriptionSection extends TexraSignalElement {
   @property({ attribute: false }) auth?: SubscriptionAuthStatus;
   /** What each account's replies said of its quota, by account key. */
   @property({ attribute: false }) usage?: Readonly<Record<string, PlanUsage>>;
-
-  private readonly handlePreferSubscriptionChange = (useKey: boolean): void => {
-    // The switch asks for the API key, so the plan is on when it is off.
-    const enabled = !useKey;
-    askHost((host) =>
-      host.setSubscriptionPreference({ provider: this.provider, enabled }),
-    );
-  };
 
   override render(): TemplateResult {
     const provider = this.provider;
@@ -175,7 +142,13 @@ export class SubscriptionSection extends TexraSignalElement {
                   label: ACCOUNT_LIST.useKeyLabel,
                   description: ACCOUNT_LIST.useKeyHelp(copy.modelFamily),
                   checked: !auth.preferSubscription,
-                  onChange: this.handlePreferSubscriptionChange,
+                  onChange: (useKey) =>
+                    askHost((host) =>
+                      host.setSubscriptionPreference({
+                        provider,
+                        enabled: !useKey,
+                      }),
+                    ),
                 })
           }
           ${

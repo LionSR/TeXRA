@@ -14,10 +14,8 @@ import {
   type BegEndEnvironmentProbe,
 } from './begEndEnvironmentProbe';
 import type { MarkdownItInstance } from './createMarkdownRenderer';
-import { protectLatexMathSpansWithEnvironment } from './latexMathShield';
+import { protectLatexMath } from './latexMathShield';
 import {
-  LATEX_MACRO,
-  protectByPatterns,
   holdPlaceholder,
   placeholderRestorer,
   selectPlaceholderTag,
@@ -50,21 +48,13 @@ export const MARKDOWN_CACHE_LIMITS = Object.freeze({
   maxEntrySize: 200_000,
 });
 
-interface LatexReferenceFormatter {
-  /**
-   * Render a `\ref{label}` / `\cref{label}` / `\eqref{label}` after the
-   * markdown body has been rendered. Webview emits a clickable span; CLI
-   * emits a dim ANSI underline.
-   */
-  (refType: string, label: string): string;
-}
+type LatexReferenceFormatter = (refType: string, label: string) => string;
 
 interface MarkdownProcessorConfig {
   readonly renderer: MarkdownItInstance;
   /**
-   * Formatter for `\ref{…}` / `\cref{…}` / `\eqref{…}` placeholders. Defaults
-   * to the webview-style `<span class="latex-ref clickable-link">` so existing
-   * progress-view callers keep their behaviour.
+   * What stands for a `\ref{…}` / `\cref{…}` / `\eqref{…}` in the output. The
+   * CLI gives a dim ANSI underline; the default is a clickable span.
    */
   readonly formatLatexReference?: LatexReferenceFormatter;
   /**
@@ -146,37 +136,25 @@ export function createMarkdownProcessor(
     )
       return config.renderer.render(source);
 
-    // Protect in widening order (refs → math spans → stray macros); restore in
-    // reverse so a ref placeholder revealed inside a restored span is still
-    // formatted. After span protection, only out-of-span macros remain to net.
-    const {
-      content: refProtected,
-      restore: restoreReferences,
-      restoreSource: restoreLatexReferenceSources,
-    } = protectLatexReferences(source, format);
-    const mathProtection = config.protectLatexMath
-      ? protectLatexMathSpansWithEnvironment(
-          refProtected,
+    // Protect references before math; restore in reverse, so a reference
+    // placeholder revealed inside a restored span is still formatted.
+    const references = protectLatexReferences(source, format);
+    const math = config.protectLatexMath
+      ? protectLatexMath(
+          references.content,
           (environmentProbe ??= createBegEndEnvironmentProbe()),
         )
-      : { content: refProtected, restore: (value: string) => value };
-    const mathProtected = mathProtection.content;
-    const macroProtection = config.protectLatexMath
-      ? protectByPatterns(mathProtected, [LATEX_MACRO], 'LATEX-MACRO')
-      : { content: mathProtected, restore: (value: string) => value };
-    const protectedContent = macroProtection.content;
-
-    // Each protection carries its own restore — identity when that shield is
-    // off — so `protectLatexMath` is not re-read here.
-    const restoreProtectedLatex = (value: string): string =>
-      restoreReferences(mathProtection.restore(macroProtection.restore(value)));
+      : undefined;
+    const shown = (value: string): string =>
+      references.restore(math ? math.restore(value) : value);
 
     const env: Env = {};
     latexRestorers.set(env, {
-      shown: restoreProtectedLatex,
-      referenceSources: restoreLatexReferenceSources,
+      shown,
+      referenceSources: references.restoreSource,
     });
-    const rendered = config.renderer.render(protectedContent, env);
-    return restoreProtectedLatex(rendered);
+    return shown(
+      config.renderer.render(math?.content ?? references.content, env),
+    );
   };
 }

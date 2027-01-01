@@ -137,23 +137,15 @@ class Story {
   }
   tool(n: number, toolName: string, input: Schema.Json, output?: string): this {
     if (!this.told) return this;
-    const logId = `call-${toolName}`;
     this.log.emit(id(n), this.at, {
       type: 'tool.start',
-      logId,
+      logId: `call-${toolName}`,
       toolName,
       input,
     });
-    if (output !== undefined)
-      this.log.emit(id(n), this.at, {
-        type: 'tool.end',
-        logId,
-        status: 'completed',
-        result: { status: 'executed', output },
-      });
-    return this;
+    return output === undefined ? this : this.answer(n, toolName, output);
   }
-  /** The answer of a call told in an earlier beat. */
+  /** The answer of a call already told. */
   answer(n: number, toolName: string, output: string): this {
     if (this.told)
       this.log.emit(id(n), this.at, {
@@ -222,11 +214,6 @@ function appFrame(
     runId: id(shown),
   });
   const noop = () => {};
-  const mine: RailProject = {
-    display: PROJECT,
-    view: view.listing,
-    surface,
-  };
   const others = size.rail ?? [];
   return html`<div
     class="h-desktop"
@@ -239,7 +226,10 @@ function appFrame(
       size.rail
         ? shellSidebarTemplate(
             {
-              projects: [mine, ...others],
+              projects: [
+                { display: PROJECT, view: view.listing, surface },
+                ...others,
+              ],
               recent: [],
               shell: {
                 active: PROJECT_KEY,
@@ -341,14 +331,11 @@ function society(): TemplateResult {
       1,
       'That step looks out of reach head on, which suggests **coming at it from the other side**. I opened a new group on it.',
     );
-  const other = (key: string, name: string): RailProject => {
-    const view = emptyView();
-    return {
-      display: { name },
-      view: view.listing,
-      surface: emptySurface(key),
-    };
-  };
+  const other = (key: string, name: string): RailProject => ({
+    display: { name },
+    view: emptyView().listing,
+    surface: emptySurface(key),
+  });
   return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], {
     width: 1240,
     height: 690,
@@ -540,7 +527,6 @@ function agents(): TemplateResult {
     availability: 'subscription-access' as const,
     usageRoute,
   });
-  const on = (n: number) => n < step;
   return html`<div
     class="h-desktop"
     id="frame"
@@ -556,23 +542,18 @@ function agents(): TemplateResult {
           ...emptyHostSnapshot(PROJECT),
           onboarding: 'setup',
           cliAgents: [
-            {
-              id: 'codex',
-              name: 'Codex',
-              detail: '',
-              enabled: on(1),
-            },
+            { id: 'codex', name: 'Codex', detail: '', enabled: step > 1 },
             {
               id: 'claude-code',
               name: 'Claude Code',
               detail: '',
-              enabled: on(2),
+              enabled: step > 2,
             },
             {
               id: 'antigravity',
               name: 'Antigravity',
               detail: '',
-              enabled: on(3),
+              enabled: step > 3,
             },
           ],
           setup: {

@@ -3,12 +3,15 @@ import { css } from 'lit';
 
 // Shared styles
 import { visuallyHiddenStyles } from '@ui/styles';
-import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
+import {
+  buttonStyles,
+  formControlStyles,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 import {
   overlineDeclarations,
   panelCollapsibleStyles,
 } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { noticeStyles, readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 import { placeholderStyles } from '@ui/wa/emptyState';
@@ -211,9 +214,6 @@ export const progressAppStyles = css`
   .shell.is-docked .sessions-button,
   .shell.is-docked .header-main-title {
     display: none;
-  }
-  .shell.is-docked .reading {
-    align-items: stretch;
   }
   .shell.is-docked .reading > .empty {
     width: min(var(--conversation-width), 100%);

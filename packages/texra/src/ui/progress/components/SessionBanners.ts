@@ -12,8 +12,12 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
+import { formatWordList } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
-import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
+import type {
+  HostSnapshot,
+  MissingTool,
+} from '@texra/shared/session/hostSnapshot';
 import {
   INSTRUCTION_ACTION,
   INSTRUCTION_ACTION_BUTTON_LABELS,
@@ -22,9 +26,14 @@ import { CREDENTIAL_LOST_NOTICE } from '@ui/copy/onboarding';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TexraElement } from '@ui/litBase';
-import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import {
+  renderIconActionButton,
+  renderLabeledActionButton,
+} from '@ui/wa/actionButtons';
 import { renderNotice } from '@ui/wa/notice';
-import './DependencyBanner';
+
+/** `formatWordList(names, 'and')` in parts, so each name can be a link. */
+const NAME_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
 
 @customElement('session-banners')
 export class SessionBanners extends TexraElement {
@@ -74,6 +83,61 @@ export class SessionBanners extends TexraElement {
     });
   }
 
+  /** One sentence naming what is missing and what TeXRA can't do without it.
+   *  Interchangeable tools (GraphicsMagick, ImageMagick) read as one "or". */
+  private dependencyBanner(tools: readonly MissingTool[]): TemplateResult {
+    const install = () => this.send({ kind: 'openInstallGuide' });
+    const groups = tools.map((tool) => formatWordList(tool.labels, 'or'));
+    const single = groups.length === 1 ? groups[0] : undefined;
+    // One tool: its name is plain text and Install guide opens the guide.
+    // Several: each name is its own install-guide link.
+    const names = single
+      ? html`<bdi dir="auto">${single}</bdi>`
+      : NAME_LIST.formatToParts(groups).map((part) =>
+          part.type === 'literal'
+            ? part.value
+            : html`<button
+                type="button"
+                class="clickable-link"
+                aria-label=${`Open the ${part.value} install guide`}
+                @click=${install}
+              >
+                <bdi dir="auto">${part.value}</bdi>
+              </button>`,
+        );
+    return renderNotice({
+      id: 'dependencyBanner',
+      tone: 'warning',
+      role: 'status',
+      body: html`${names} ${single ? "isn't" : "aren't"} installed, so TeXRA
+      can't turn PDF figures into images.`,
+      actions: html`
+        ${
+          single
+            ? renderLabeledActionButton({
+                icon: ACTION_ICON.guide,
+                text: 'Install guide',
+                onClick: install,
+              })
+            : nothing
+        }
+        ${renderLabeledActionButton({
+          id: 'dependencyRecheckButton',
+          icon: ACTION_ICON.refresh,
+          text: 'Check again',
+          onClick: () => this.send({ kind: 'recheckDependencies' }),
+        })}
+        ${renderIconActionButton({
+          id: 'dependencyDismissButton',
+          icon: ACTION_ICON.dismiss,
+          label: 'Hide for now',
+          onClick: () =>
+            this.send({ kind: 'dismissBanner', banner: 'dependency' }),
+        })}
+      `,
+    });
+  }
+
   override render(): TemplateResult | typeof nothing {
     const { apiKey, dependency, service } = this.banners;
     let warning: TemplateResult;
@@ -87,9 +151,7 @@ export class SessionBanners extends TexraElement {
     } else if (apiKey) {
       warning = this.apiKeyBanner();
     } else if (dependency !== null) {
-      warning = html`<dependency-banner
-        .missingTools=${dependency}
-      ></dependency-banner>`;
+      warning = this.dependencyBanner(dependency);
     } else if (service?.kind === 'local') {
       warning = renderNotice({
         id: 'serviceLocalBanner',
