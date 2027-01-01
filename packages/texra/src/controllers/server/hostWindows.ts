@@ -90,9 +90,6 @@ interface Window {
   /** The service's client whose window it is; absent for a window of this
    *  process. */
   readonly client?: number;
-  /** The project's chats its client was the last to drive. A Bot chat's
-   *  calls on projects come here, even when another window has focus. */
-  readonly chats: Set<RunId>;
   focusedAt: number;
   readonly calls: WindowCalls;
   /** One reply of a service window to its client here; a window of this
@@ -115,18 +112,23 @@ const projectOf = (session: Session): string =>
  */
 export const makeWindowTable = () => {
   const windows = new Map<string, Window>();
+  /** The clients that drove each chat, last first. A Bot chat's calls on
+   *  projects go to the first with a window, even when another has focus. */
+  const drivers = new Map<RunId, readonly number[]>();
 
   /** The window a call of `key`'s project goes to. */
   const target = (key: string, capability: HostCapability, runId?: RunId) => {
+    const able = [...windows.values()].filter(
+      (window) => window.key === key && window.capabilities.has(capability),
+    );
+    const driver =
+      runId &&
+      drivers
+        .get(runId)
+        ?.find((client) => able.some((window) => window.client === client));
     let focused: Window | undefined;
-    for (const window of windows.values()) {
-      if (window.key !== key || !window.capabilities.has(capability)) continue;
-      if (
-        runId !== undefined &&
-        window.client !== undefined &&
-        !window.chats.has(runId)
-      )
-        continue;
+    for (const window of able) {
+      if (runId !== undefined && window.client !== driver) continue;
       if (focused === undefined || window.focusedAt > focused.focusedAt)
         focused = window;
     }
@@ -286,16 +288,20 @@ export const makeWindowTable = () => {
       const window = windows.get(attachment);
       if (window) window.focusedAt = now;
     });
-  /** `client` started, resumed, messaged or answered `runId`. One with no
-   *  window (`texra tasks send`) leaves the chat to the window it had. */
-  const drive = (client: number, session: Session, runId: RunId) =>
+  /** `client` started, resumed, messaged or answered the chat `runId`. Its
+   *  window may attach later, or never (`texra tasks send`), so the earlier
+   *  clients that have one stay behind it. */
+  const drive = (client: number, runId: RunId) =>
     Effect.sync(() => {
-      const key = session.roots.storage;
-      const open = [...windows.values()].filter((w) => w.key === key);
-      if (!open.some((w) => w.client === client)) return;
-      for (const window of open)
-        if (window.client === client) window.chats.add(runId);
-        else window.chats.delete(runId);
+      const attached = new Set(
+        Array.from(windows.values(), (window) => window.client),
+      );
+      drivers.set(runId, [
+        client,
+        ...(drivers.get(runId) ?? []).filter(
+          (earlier) => earlier !== client && attached.has(earlier),
+        ),
+      ]);
     });
   return {
     register,
@@ -348,7 +354,6 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       key: session.roots.storage,
       project: projectOf(session),
       capabilities: new Set(capabilities),
-      chats: new Set(),
       focusedAt: yield* Clock.currentTimeMillis,
       calls,
       ...service,

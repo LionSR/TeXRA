@@ -130,6 +130,15 @@ export const serviceHandlers = (
             .open(workspace)
             .pipe(Effect.flatMap(read), Effect.mapError(failed)),
         );
+      /** `client` drives the conversation of `id`: a child's question is
+       *  answered for its root. */
+      const drive = (client: number, held: LocalSession, id: RunId) =>
+        Effect.suspend(() =>
+          hosts.drive(
+            client,
+            runViewOf(held.view.current().listing, id)?.rootId ?? id,
+          ),
+        );
       const launch = <E>(
         workspace: string,
         client: number,
@@ -143,7 +152,7 @@ export const serviceHandlers = (
                 message: 'The service is shutting down; start the task again.',
               });
             const held = yield* open(workspace);
-            yield* hosts.drive(client, held, id);
+            yield* drive(client, held, id);
             // The service's log keeps info lines and up. The VS Code E2E
             // waits for this one.
             yield* Effect.logInfo(`Starting run (runId: ${id})`);
@@ -253,7 +262,7 @@ export const serviceHandlers = (
                   request.kind === 'followUp.send' ||
                   request.kind === 'followUp.report' ||
                   request.kind === 'request.decide'
-                    ? hosts.drive(client.id, held, request.runId)
+                    ? drive(client.id, held, request.runId)
                     : Effect.void,
                 ),
               ),
