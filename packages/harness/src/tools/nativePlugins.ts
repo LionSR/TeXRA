@@ -130,7 +130,9 @@ const NativeShape = Schema.Struct({
   requires: Schema.optional(Schema.Array(Schema.String)),
 });
 
-/** What a native plugin may not declare, and why, by field. */
+/** What a native plugin may not declare, and why: every field of `Plugin`
+ *  its shape does not take, so a field added to `Plugin` is placed in one
+ *  or the other before this compiles. */
 const REFUSED_FIELDS = {
   id: 'it names an id; a native plugin is its installed plugin, under that plugin’s name',
   externalTools:
@@ -145,7 +147,10 @@ const REFUSED_FIELDS = {
     'it declares a dependency probe, which runs outside any step; a native plugin checks what it needs in its tools',
   injected:
     'it declares injected tools; its tools reach every run that takes the installed plugins’ tools',
-} as const;
+} as const satisfies Record<
+  Exclude<keyof Plugin, keyof typeof NativeShape.Type>,
+  string
+>;
 
 /** What a plugin with the programs `programs` contributes, in `provides`
  *  words. */
