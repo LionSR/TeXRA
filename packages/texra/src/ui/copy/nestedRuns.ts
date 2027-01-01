@@ -124,14 +124,6 @@ export const AGENT_LIST = Object.freeze({
   leaveAction: 'back',
 } as const);
 
-/** Where a task is driven while this view can only show it: the task
- *  list's row and the conversation's closing line both say it. */
-export const TASK_OPEN_ELSEWHERE = 'open in another TeXRA window or terminal';
-
-/** The same, as a fact beside a task the terminal shows but cannot drive:
- *  the status bar's location and the attached task's title line. */
-export const TASK_VIEW_ONLY = `view only, ${TASK_OPEN_ELSEWHERE}`;
-
 /** The mark a terminal task list puts before a task the TeXRA service has
  *  open, and the legend that explains it: `texra tasks list` and `/tasks`. */
 export const SERVICE_TASK_MARK = Object.freeze({

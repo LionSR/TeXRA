@@ -51,7 +51,6 @@ export function pendingWork(
   let working = false;
   let nextAt: number | undefined;
   for (const run of HashMap.values(listing.runs)) {
-    if (run.controlledElsewhere) continue;
     const work = unattendedWork(run, now);
     if (typeof work === 'number' && (nextAt === undefined || work < nextAt))
       nextAt = work;

@@ -49,10 +49,10 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   // A conversation continues in the service, which every chat is a client
   // of: the platform starts it when none runs.
   const stores = yield* cliPlatform;
-  const runSession = yield* stores.session;
-  const id = yield* resolveTaskId(runSession, given);
+  const session = yield* stores.session;
+  const id = yield* resolveTaskId(session, given);
   const setupResult = yield* Effect.result(
-    readResumeSetup(runSession, id, context),
+    readResumeSetup(session, id, context),
   );
   if (Result.isFailure(setupResult))
     return resumeFailureExit(id, setupResult.failure);
@@ -67,13 +67,13 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
       )}\` in a terminal.`,
     });
     if (terminalRejection) return yield* failUsage(terminalRejection);
-    const forked = yield* Effect.result(forkRun(runSession, id));
+    const forked = yield* Effect.result(forkRun(session, id));
     if (Result.isFailure(forked)) {
       return yield* failUsage(requestErrorText(forked.failure));
     }
     const forkId = forked.success.runId;
     const forkSetup = yield* Effect.result(
-      readResumeSetup(runSession, forkId, context),
+      readResumeSetup(session, forkId, context),
     );
     if (Result.isFailure(forkSetup))
       return resumeFailureExit(forkId, forkSetup.failure);

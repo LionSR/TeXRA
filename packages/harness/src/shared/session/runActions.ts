@@ -19,7 +19,7 @@ import {
 /** Opening the run's folder, exporting its conversation, copying its
  *  diagnostics: what any run offers, a fresh list per run so no two views
  *  share one array. */
-const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
+const INSPECT_ACTIONS = ['openRunStorage', 'export', 'copy'] as const;
 
 /**
  * The one rule for which actions a run's state licenses, applied by the session
@@ -40,7 +40,6 @@ const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
 export function runActions(
   run: Pick<
     RunView,
-    | 'controlledElsewhere'
     | 'standing'
     | 'turn'
     | 'identity'
@@ -49,7 +48,6 @@ export function runActions(
     | 'takesFollowUps'
   >,
 ): RunAction[] {
-  if (run.controlledElsewhere) return inspectActions();
   if (isHeld(run)) {
     // Nothing to compact while its first activation has taken no loop step.
     const compact =
@@ -60,7 +58,7 @@ export function runActions(
       ...(compact ? (['compact'] as const) : []),
       'rename',
       ...(forkable(run) ? (['fork'] as const) : []),
-      ...inspectActions(),
+      ...INSPECT_ACTIONS,
     ];
   }
   const actions: RunAction[] = ['delete', 'rename'];
@@ -78,7 +76,7 @@ export function runActions(
     if (!run.program) actions.push('runAgain');
     if (forkable(run)) actions.push('fork');
   }
-  return [...actions, ...inspectActions()];
+  return [...actions, ...INSPECT_ACTIONS];
 }
 
 /**

@@ -70,8 +70,7 @@ const projectRequests = signal<
   readonly (ChatRequest & { readonly ahead: ReadonlySet<string> })[]
 >([]);
 
-/** Project views filter out requests controlled by another client. Keep
- * each beside the session that can answer it until its view drops it. */
+/** Keep each request of an attached project beside the session that can answer it until its view drops it. */
 export const followProjectRequests = (project: Session) =>
   followPendingRequests(project.view, (pending) => {
     // Sessions have independent orderings. A later question in the main

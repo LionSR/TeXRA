@@ -10,7 +10,7 @@ export function requestErrorText(error: BridgeError): string {
     case 'Cancelled':
       return 'The request was cancelled.';
     case 'RunActive':
-      return 'Another TeXRA window or process controls this task.';
+      return 'This task is still running. Stop it first.';
     case 'Unavailable':
     case 'Rejected':
     case 'Invalid':

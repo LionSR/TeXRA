@@ -186,8 +186,6 @@ const RunViewSchema = Schema.Struct({
   /** The failed model call it is about to send again by itself, while its
    *  process waits to; null otherwise. */
   retrying: Schema.NullOr(ModelRetrySchema),
-  /** Another client controls this run's conversation, including its children. */
-  controlledElsewhere: Schema.Boolean,
   /** What the run's banner says: its end lost its result, in that
    *  error's words. Null: nothing. An interrupted run is read from its
    *  `standing`, not from a notice. */
@@ -677,7 +675,7 @@ export const hasSavedSteps = (run: Pick<RunView, 'turn' | 'finishedTurn'>) =>
  * ends.
  */
 export function acceptsFollowUp(run: RunView): boolean {
-  if (run.controlledElsewhere || !takesMessages(run)) return false;
+  if (!takesMessages(run)) return false;
   if (isHeld(run) && run.standing.kind !== 'created') return true;
   if (run.identity.kind !== 'agent' || run.program) return false;
   // An external agent's conversation has no loop steps: its next message
