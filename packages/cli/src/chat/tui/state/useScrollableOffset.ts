@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useInput } from 'ink';
 
 /**
- * Scroll offset for a bounded modal region (approval diffs, command previews,
+ * Scroll offset for a bounded modal region (question options,
  * delegation prompts, transcripts). Keeps the offset within
  * [0, maxScrollOffset], also when a resize shrinks the bound, and binds ↑/↓
  * and PgUp/PgDn while there is anything to scroll.

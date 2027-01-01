@@ -13,11 +13,12 @@ import {
 
 // Local imports - tools
 import {
-  appendApprovalDiffNote,
-  requestToolEditApproval,
-} from '@builtins/approval/toolEditApproval';
-import { declineResult } from '@tools/core/declineCopy';
-import { writeApprovedContent } from '@builtins/approval/approvedWrite';
+  buildDiffHunks,
+  countLineChanges,
+  firstChangedLine,
+  reportDiffTimeout,
+} from '@builtins/unifiedDiff';
+import { writeEdit } from '@builtins/writeEdit';
 import { entryExists } from '@utils/files/fsEntryExists';
 import { readEditorText } from '@utils/files/fsDurability';
 
@@ -48,79 +49,55 @@ export const resolveWritableTarget = Effect.fn('resolveWritableTarget')(
   },
 );
 
-/** An edit a tool proposes to a file it read with
+/** An edit a tool makes to a file it read with
  *  {@link resolveWritableTarget}. */
 export interface FileEdit {
   readonly target: WritableFileTarget;
   /** The whole file as the tool would leave it. */
-  readonly proposedContent: string;
+  readonly content: string;
   /** Words the result, from the text that was written. */
-  readonly present: (appliedContent: string) => {
+  readonly present: (written: string) => {
     readonly summary: string;
     readonly output: string;
   };
 }
 
 /**
- * Make an edit and answer the call with it. The person is asked first when
- * a hook asked for them, and may change the text. What is written keeps
- * the file's line ends and any change made to other parts of it while the
- * person decided. The result tells the model what they changed, and records
- * the edit on the run, which a later edit of the file relies on.
- *
- * An edit they decline is an error result that says so. One that no longer
- * applies fails with a `ToolError`, and nothing is written.
- *
- * The question is this function's, so the tool declares
- * `asksInBody`: without it, a hook that wants the call asked
- * about has the person asked twice.
+ * Make an edit and answer the call with it. What is written keeps the file's
+ * line ends and any change made to other parts of it since the tool read it.
+ * The result records the edit on the run, which a later edit of the file
+ * relies on. An edit that no longer applies fails with a `ToolError`, and
+ * nothing is written.
  */
-export const proposeFileEdit = Effect.fn('proposeFileEdit')(function* ({
+export const applyFileEdit = Effect.fn('applyFileEdit')(function* ({
   target: { file, original },
-  proposedContent,
+  content,
   present,
 }: FileEdit): Effect.fn.Return<
   ToolResult,
   Error,
   ToolContext | FileSystem.FileSystem
 > {
-  const { toolName } = yield* ToolContext;
-  const displayPath = file.display;
-  const approval = yield* requestToolEditApproval({
-    path: file.absolute,
-    originalContent: original,
-    proposedContent,
-  });
-  if (approval.action !== 'apply') {
-    return declineResult('Tool edit', approval, {
-      rejected: `User rejected ${toolName} for ${displayPath}.`,
-      target: `${toolName} for ${displayPath}.`,
-    });
-  }
-
-  const appliedContent = yield* writeApprovedContent(
-    file,
-    approval.originalContent,
-    approval.appliedContent,
-  );
-  const presentation = present(appliedContent);
-  const output = yield* appendApprovalDiffNote(
-    presentation.output,
-    displayPath,
-    approval.proposedContent,
-    appliedContent,
-  );
-
+  // The file is written from LF text, which restores the line ending the
+  // file has, so text a model wrote with CRLF is read as LF here.
+  const text = content.replaceAll('\r\n', '\n');
+  const before = original ?? '';
+  const { hunks, timeout } =
+    before === text
+      ? { hunks: [], timeout: undefined }
+      : buildDiffHunks(before, text);
+  yield* reportDiffTimeout(timeout);
+  const { summary, output } = present(yield* writeEdit(file, original, text));
   return {
     status: 'executed',
-    summary: presentation.summary,
+    summary,
     output,
     edits: [
       {
-        path: displayPath,
-        lineChanges: approval.lineChanges,
-        startLine: approval.startLine,
-        hunks: approval.hunks,
+        path: file.display,
+        lineChanges: countLineChanges(hunks),
+        startLine: (firstChangedLine(hunks, text) ?? 0) + 1,
+        hunks,
       },
     ],
   };

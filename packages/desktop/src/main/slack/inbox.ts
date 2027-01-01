@@ -247,8 +247,7 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           !turn || turn.continued ? [] : requestsFor(view.listing, run.id);
         for (const request of requests) {
           if (announced.has(request.requestId)) continue;
-          const card = yield* requestCard(session, request);
-          if (!card) continue;
+          const card = requestCard(request);
           yield* reply(card.text, card.buttons);
           announced.add(request.requestId);
           yield* save([...announced]);

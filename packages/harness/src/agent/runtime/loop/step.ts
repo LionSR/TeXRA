@@ -3,8 +3,8 @@
  * change, and where the change is recorded.
  *
  * Each model request opens a step, and so does a conversation's wait. It
- * applies the user's plugin switches, and the installed plugins enabled and
- * trusted from any host, to the live catalog (`ToolCatalog`), pins its
+ * applies the user's plugin switches, and the installed plugins enabled from
+ * any host, to the live catalog (`ToolCatalog`), pins its
  * current generations, and resolves from them
  * the tools the run is offered (`resolveStepTools`) and the prompt
  * contribution of each plugin on that makes one, with the process and
@@ -37,10 +37,12 @@ import {
   Effect,
   Equivalence,
   FileSystem,
+  Option,
   Order,
   Record,
   Result,
   Schema,
+  Scope,
   ScopedRef,
   Struct,
 } from 'effect';
@@ -64,7 +66,7 @@ import type { ITool } from '@tools/core/ToolTypes';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginError } from '@common/plugins/pluginManifest';
 import type { PluginPrograms } from '@common/plugins/pluginPrograms';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { scratchDirUnder } from '@common/storage/storageLayout';
 import { withLogChannel } from '@logger/effectLog';
 import type { PluginContext } from '@platform/processRuntime';
@@ -94,8 +96,11 @@ import { switchedOff, ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
-import { resolveStepTools, type StepTool } from '../agentToolResolution';
-import { hostCapabilitiesOf } from '../requests';
+import {
+  HostCapabilities,
+  resolveStepTools,
+  type StepTool,
+} from '../agentToolResolution';
 import {
   contextBlobs,
   systemTextAt,
@@ -249,6 +254,34 @@ export const programRevision = Effect.fn('Step.programRevision')(function* (
     scriptModules(pinned.modules, yield* ownProgramsOf(config, roots)),
   );
 }, Effect.scoped);
+
+/** What the session's host serves now: the union of what each plugin of
+ *  the step's capability-gated tools says (`HostCapabilities`), each read
+ *  from its own services; none without one. */
+const hostCapabilitiesOf = (
+  step: ToolStep,
+  scope: Scope.Scope,
+): Effect.Effect<ReadonlySet<string>, never, SessionRoots> => {
+  const serving = new Set(
+    [...step.entries.values()].flatMap(({ tool, plugin }) =>
+      tool.hostCapability === undefined ? [] : [plugin],
+    ),
+  );
+  return Effect.gen(function* () {
+    const { storage } = yield* SessionRoots;
+    const served = yield* Effect.forEach(serving, (plugin) =>
+      Scope.provide(step.services(new Set([plugin])), scope).pipe(
+        Effect.map((services) =>
+          Option.match(Context.getOption(services, HostCapabilities), {
+            onNone: () => [],
+            onSome: ({ of }) => [...of(storage)],
+          }),
+        ),
+      ),
+    );
+    return new Set(served.flat());
+  });
+};
 
 /**
  * Open the run's next step: read the switches and pin the tools they give

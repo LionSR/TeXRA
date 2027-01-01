@@ -34,13 +34,9 @@ A panel below the conversation shows tokens, cost including subtasks, and how fu
 
 TeXRA edits files and runs commands without asking. Commit before a large task to make its changes easy to undo.
 
-When it needs your answer, the task waits and shows a card. That happens for [a few things only](./configuration.md#approval), such as a question for you. If a plugin you installed asks you to confirm an edit or a command, the card offers:
+Each finished edit has an **Open diff** button that shows it as a VS Code diff. For a PDF with the changes marked, ask for [a latexdiff](./writing.md#compare-two-versions).
 
-- **Approve** (`y`) or **Reject** (`n`). Use **Add a note…** to tell the agent why you rejected it.
-- **Open diff** (`d`) shows an edit as a VS Code diff. You can change the proposed text there before you approve it.
-- **Preview PDF**, for LaTeX files, compiles the proposed version, or marks the changes with latexdiff.
-
-Finished edits keep an **Open diff** button, so you can review them afterwards.
+When TeXRA [has a question](./configuration.md#approval), the task waits and shows a card.
 
 TeXRA can also leave comments on lines of a file. **Reply** or **Resolve** them in the editor.
 

@@ -413,8 +413,7 @@ export interface CodingAgentFacts {
  * `execute()`: refuse a call whose run has no later
  * turn to collect the result, claim the thread for the whole call,
  * and launch the provider in a child run that delivers
- * its result as a follow-up. The command a call gets approved is its prompt
- * after the tool's name, asked by the loop-side guard, not a step in here.
+ * its result as a follow-up.
  */
 export function agentCliTool<
   I extends { readonly prompt: string },

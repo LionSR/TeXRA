@@ -20,8 +20,7 @@ interface LatexToolHealth extends HealthLatexTool {
 
 /** What {@link latexToolchainHealth} found. */
 interface LatexToolchainHealth {
-  /** The compiler need is met: a compiler `compileLatex2Pdf` can drive
-   *  answers its probe, as the settings view's TeX distribution row asks. */
+  /** The compiler need is met: a LaTeX compiler answers its probe, as the settings view's TeX distribution row asks. */
   readonly compiler: boolean;
   /** Each dependency the report lists, in its row order. */
   readonly tools: readonly LatexToolHealth[];

@@ -7,20 +7,14 @@ import { shell } from 'electron';
 import { meansAbsent } from '@texra-ai/worldline/node';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { externalOpenFailed, HostFailed } from '@texra/hosts/uiHosts';
-import type { BuildDisplay } from '@texra/controllers/approval/latexPreview';
 
 import { DESKTOP_PDF_COMMANDS } from '../shared/desktopPdfMessages.js';
 import type { DesktopPush } from '../shared/desktopOutboundMessages.js';
-import type { WorkspaceRoots } from '@texra-ai/worldline';
 
 /**
  * The desktop's shell-facing open surface. `openExternal` and `openPath` are
  * the programs themselves: an Effect-native caller yields a member, and the
  * host entries that answer a framework callback run it once.
- *
- * `buildDisplayIn` answers with the app's {@link BuildDisplay}, whose build
- * is a program like the rest: the approval controller forks it onto a fiber of
- * its own so a build outlives the preview program whose race for the first answer interrupts it.
  */
 interface DesktopPreviewHost {
   /** Open a URL in the default browser. The shell's rejection is
@@ -35,12 +29,6 @@ interface DesktopPreviewHost {
   /** Show the PDF at `pdfPath` in the reader tab of the project whose
    *  session is `session`. A file that is not there is the tab's to report. */
   showPdf(session: string, pdfPath: string): void;
-  /**
-   * The build-and-show preview of one open project: a LaTeX source compiles
-   * against `roots` (its workspace, its LaTeX settings) and its PDF opens in
-   * that project's workbench.
-   */
-  buildDisplayIn(roots: WorkspaceRoots): BuildDisplay;
 }
 
 export function createDesktopPreviewHost(
@@ -96,22 +84,5 @@ export function createDesktopPreviewHost(
         externalOpenFailed(url, 'openExternal', toErrorMessage(cause), cause),
     });
 
-  const buildDisplayIn = (roots: WorkspaceRoots): BuildDisplay => ({
-    // The PDF lands beside its source.
-    folderOf: path.dirname,
-    show: Effect.fn('desktopPreviewHost.showBuild')(
-      function* (location, folder) {
-        // Loaded on the first preview, not with the window.
-        const { compileLatex2Pdf } = yield* Effect.promise(
-          () => import('@texra/latex/texTools'),
-        );
-        const pdfPath = yield* compileLatex2Pdf(location, roots, folder);
-
-        // A successful build names a PDF on disk.
-        showPdf(roots.storage, pdfPath);
-      },
-    ),
-  });
-
-  return { buildDisplayIn, openExternal, openPath, showPdf };
+  return { openExternal, openPath, showPdf };
 }

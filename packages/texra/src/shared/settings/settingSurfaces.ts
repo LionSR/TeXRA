@@ -63,7 +63,6 @@ export const CliConfigGroupSchema = Schema.Literals([
   'git',
   'agents',
   'model',
-  'latexdiff',
   'tools',
 ]);
 export type CliConfigGroup = typeof CliConfigGroupSchema.Type;

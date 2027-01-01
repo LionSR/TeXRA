@@ -26,7 +26,7 @@ import {
 } from 'effect';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { withLogChannel } from '@logger/effectLog';
 import { scriptModuleSpecifier } from '@shared/schemas';
 import { sha256 } from '@utils/core/idHash';
@@ -284,7 +284,7 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
       Effect.map(
         Effect.forEach(
           servers,
-          (server) => session.holdServer(server, source.trust.digest),
+          (server) => session.holdServer(server, source.revision),
           { concurrency: 'unbounded' },
         ),
         (held) => ({ id, held }),
@@ -320,22 +320,21 @@ const pinStep = Effect.fn('sessionTools.pinStep')(function* <E>(
         const { id, scriptModules } = entry.plugin;
         if (scriptModules === undefined) return [];
         // A native entry can return different code on the next start even
-        // at the same trust digest. Include the modules, whose headers
+        // from the same files. Include the modules, whose headers
         // hold their programs' grants.
         const revision = sha256({
           id,
           scriptModules,
-          trust: 'digest' in entry ? entry.digest : undefined,
+          files: 'digest' in entry ? entry.digest : undefined,
         });
         return Object.entries(scriptModules).map(
           ([name, source]) =>
             [scriptModuleSpecifier(name), { source, revision }] as const,
         );
       }),
-      ...read.installed.plugins.flatMap(({ source: { plugin, trust } }) =>
+      ...read.installed.plugins.flatMap(({ source: { plugin, revision } }) =>
         plugin.programs.loaded.map(
-          ({ name, source }) =>
-            [name, { source, revision: trust.digest }] as const,
+          ({ name, source }) => [name, { source, revision }] as const,
         ),
       ),
     ]),

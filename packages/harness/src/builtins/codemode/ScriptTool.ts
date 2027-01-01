@@ -202,16 +202,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       ? Effect.fail(
           new ToolError('A script runs only as a call of an agent run.'),
         )
-      : open({
-          // What a person approving the script's agents reads: all of it.
-          source: [
-            input.code,
-            ...Object.entries(input.inputs ?? {}).map(
-              ([name, text]) => `// inputs.${name}\n${text}`,
-            ),
-          ].join('\n\n'),
-          title: title ?? null,
-        }),
+      : open,
   );
   // A launch that checked the program's revision holds it to that code
   // through the child's own read of the catalog.

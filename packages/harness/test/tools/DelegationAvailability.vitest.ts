@@ -1,23 +1,11 @@
 import { layer } from '@effect/vitest';
-import { Context, Effect, Fiber, Stream } from 'effect';
-import { assert, expect } from 'vitest';
+import { Effect } from 'effect';
+import { expect } from 'vitest';
 
 import { apiKeySecretName } from '@texra-ai/llm';
 import { selectAvailableDelegationModel } from '@agent/runtime/delegation/delegationAvailability';
-import { decideDelegation } from '@agent/runtime/delegation/proposalFlow';
-import { RunCall } from '@agent/runtime/RunCall';
-import type { AgentConfig } from '@shared/schemas';
-import { SessionViewAccess } from '@shared/session/runHistory';
-import { decideRequest } from '@test/agent/progressTestUtils';
-import { ToolContext } from '@tools/core/ToolTypes';
-import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
-import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { withEnv } from '@test/support/testEnv';
-import {
-  FakeHost,
-  isolatedTestSession,
-  SessionGraph,
-} from '@test/support/testKernel';
+import { FakeHost, SessionGraph } from '@test/support/testKernel';
 
 layer(SessionGraph.hosted)('delegation model availability', (it) => {
   // Only an OpenAI key is stored, so a named Anthropic model cannot run: the
@@ -65,63 +53,3 @@ layer(SessionGraph.hosted)('delegation model availability', (it) => {
     }).pipe(withEnv({})),
   );
 });
-
-// Live clock: the session's publisher and readers run on real turns.
-layer(SessionGraph.hosted, { excludeTestServices: true })(
-  'delegation decisions',
-  (it) => {
-    // A person who rejects a delegation a hook put to them leaves feedback;
-    // the call's result carries it as the user's instruction, as a rejected
-    // command, edit or plan does.
-    it.effect("a rejected delegation carries the person's feedback", () =>
-      Effect.gen(function* () {
-        const session = yield* isolatedTestSession();
-        const runId = yield* publishTestRunStart(session);
-        const opened = yield* Effect.forkScoped(
-          Stream.runHead(
-            Stream.filter(
-              Context.get(session, SessionViewAccess).reader.listings,
-              (view) => view.requests.length > 0,
-            ),
-          ),
-        );
-        const config: AgentConfig = {
-          label: 'agent',
-          system: '',
-          tools: [],
-          model: 'test-model',
-          instruction: 'Review the draft.',
-          inputFiles: [],
-          contextFiles: [],
-          mediaFiles: [],
-          skills: [],
-        };
-        const decided = yield* Effect.forkScoped(
-          Effect.gen(function* () {
-            const parent = {
-              ...(yield* ToolContext),
-              ...(yield* RunCall),
-              hookAsks: true,
-            };
-            return yield* decideDelegation(parent, 'review', config);
-          }).pipe(
-            Effect.provide(nativeToolTestLayer({ run: { runId, session } })),
-          ),
-        );
-        const view = yield* Fiber.join(opened);
-        const request =
-          view._tag === 'Some' ? view.value.requests[0] : undefined;
-        assert(request !== undefined);
-        yield* decideRequest(session, request, {
-          action: 'reject',
-          feedback: 'Review the appendix first.',
-        });
-
-        expect(yield* Fiber.join(decided)).toMatchObject({
-          status: 'error',
-          userInstruction: 'Review the appendix first.',
-        });
-      }),
-    );
-  },
-);

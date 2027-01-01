@@ -56,12 +56,10 @@ import { requestErrorText } from '@ui/copy/requestErrors';
 import { drawPage } from '@ui/liveView/LiveView';
 import { readState, type KeyValueStore } from '@ui/progress/PersistedState';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
-import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
 import type { IconName } from '@ui/wa/iconNames';
 
 import { agentAncestors } from './desktopActivity';
 import { readFileAsBase64 } from './clipboardImages';
-import { editedProposal, proposalApproval } from './proposalEdit';
 import type {
   PageSession,
   PastedImage,
@@ -150,16 +148,6 @@ export interface SessionSurfaces {
     onChange: (session: SessionSurface, listingChanged: boolean) => void,
   ): () => void;
   dispose(): void;
-}
-
-/** Where a picked path list lands on the launch surface. */
-function withPickedPaths(
-  launch: Surface['launch'],
-  fileType: Extract<HostCommand, { kind: 'pickFiles' }>['fileType'],
-  paths: readonly string[],
-): Partial<Surface['launch']> {
-  const field = LAUNCH_FILE_LISTS[fileType];
-  return { [field]: [...new Set([...launch[field], ...paths])] };
 }
 
 /** What allows one request at a time: a key in one of the surface's busy
@@ -269,7 +257,7 @@ export function createSessionSurfaces(
       RunControlsSchema,
     );
     const surface$ = signal(loadSurface(key, persisted, controls));
-    // Every project needs its listing for approvals. A restored selection
+    // Every project needs its listing for questions. A restored selection
     // needs history only on first visit. Keep following it across switches.
     let subscribed = key === active ? shownRun(surface$.get()) : undefined;
     const session = connectSession(
@@ -503,12 +491,13 @@ export function createSessionSurfaces(
     const { launch } = entry.surface$.get();
     switch (request.kind) {
       case 'pickFiles':
-      case 'addOpenedFiles':
       case 'attachDroppedFiles': {
         if (outcome.kind !== 'files') return;
         act(entry, {
           kind: 'launch',
-          patch: withPickedPaths(launch, request.fileType, outcome.paths),
+          patch: {
+            mediaFiles: [...new Set([...launch.mediaFiles, ...outcome.paths])],
+          },
         });
         return;
       }
@@ -657,26 +646,14 @@ export function createSessionSurfaces(
               pages: [...(entry.pagesUsed.get(request.runId) ?? [])],
             }
           : undefined;
-      // Read before the answer: the view may retire the request, and the
-      // form's hold on it, before the response arrives.
-      const fromForm =
-        request.kind === 'request.decide' &&
-        isProposalForm(entry.surface$.get(), request.requestId);
       return Effect.flatMap(
         Effect.result(entry.runtimeRequest(request)),
         (result) =>
           Effect.sync(() =>
-            applyRuntimeAnswer(entry, request, result, submitted, fromForm),
+            applyRuntimeAnswer(entry, request, result, submitted),
           ),
       );
     });
-  }
-
-  /** Whether the launch form is open on the proposal `requestId` asks. */
-  function isProposalForm(surface: Surface, requestId: string): boolean {
-    return (
-      surface.shown._tag === 'Proposal' && surface.shown.requestId === requestId
-    );
   }
 
   function applyRuntimeAnswer(
@@ -689,7 +666,6 @@ export function createSessionSurfaces(
           readonly pages: readonly (readonly [string, object])[];
         }
       | undefined,
-    fromForm: boolean,
   ): void {
     const runId = 'runId' in request ? request.runId : null;
     presentResult(entry, result);
@@ -697,14 +673,6 @@ export function createSessionSurfaces(
     // that run's controls paint it, and nothing here swallows it.
     const error = shownError(result);
     if (error !== null && runId !== null) setRejected(entry, runId, error);
-    // The form's approval went through: back to the run that asked, where
-    // its child starts. The launcher is again what it was before the form.
-    if (
-      Result.isSuccess(result) &&
-      fromForm &&
-      request.kind === 'request.decide'
-    )
-      act(entry, { kind: 'select', runId: request.runId });
     // A decision the runtime accepted answers its request, so the card's
     // unsent draft (kept under the request's id) goes with it.
     if (
@@ -785,24 +753,11 @@ export function createSessionSurfaces(
       });
       return;
     }
-    // Open on a proposal, the form approves it with the form's changes.
-    const edited = editedProposal(surface, view);
-    if (!canSend(null, launchDraft(surface), edited?.data.task)) return;
-    const launch = launchWithImages(surface);
-    if (edited !== null) {
-      const { data } = edited;
-      runtimeRequestFor(entry, {
-        kind: 'request.decide',
-        runId: edited.runId,
-        requestId: edited.requestId,
-        decision: proposalApproval(data, {
-          ...launch,
-          instruction: launch.instruction.trim(),
-        }),
-      });
-      return;
-    }
-    hostRequestFor(entry, { kind: 'launch', launch });
+    if (!canSend(null, launchDraft(surface))) return;
+    hostRequestFor(entry, {
+      kind: 'launch',
+      launch: launchWithImages(surface),
+    });
   }
 
   function dispatch(entry: Held, action: SurfaceAction): void {

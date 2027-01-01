@@ -33,7 +33,7 @@ describe('the Claude Code hooks protocol at our edge', () => {
       ran(2, '{"hookSpecificOutput": 3}', 'no rm here\nmore'),
     );
     expect(verdict).toMatchObject({
-      decision: 'deny',
+      denied: true,
       reason: 'no rm here\nmore',
     });
   });
@@ -53,7 +53,7 @@ describe('the Claude Code hooks protocol at our edge', () => {
       ),
     );
     expect(deny).toMatchObject({
-      decision: 'deny',
+      denied: true,
       reason: 'Database writes are not allowed',
     });
   });
@@ -120,7 +120,7 @@ describe('the Claude Code hooks protocol at our edge', () => {
       );
       expect(
         interpretHookRun({ hook_event_name: 'PreToolUse' }, run),
-      ).toMatchObject({ decision: 'deny', reason: 'no rm here' });
+      ).toMatchObject({ denied: true, reason: 'no rm here' });
     }).pipe(Effect.provide(nodePlatformServices)),
   );
 });

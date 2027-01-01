@@ -14,7 +14,6 @@ import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 // Local imports
 import { wakeNoteOf, wakeNotes } from '@agent/followUp/followUpMessages';
 import { Inbox } from '@agent/followUp/Inbox';
-import { toolCallApproval } from '@agent/runtime/loop/toolGuard';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
 import { PositiveIntSchema, ToolError, type RunId } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
@@ -156,8 +155,6 @@ const runWake = Effect.fn('wake.call')(function* (
       );
     if ((input.afterSeconds == null) === (input.at == null))
       return yield* new ToolError('Give `afterSeconds` or `at`, and not both.');
-    const rejected = yield* toolCallApproval(call, call.toolName, input);
-    if (rejected !== undefined) return rejected;
   }
   const inbox = yield* Inbox;
   if (input.command === 'list')
@@ -218,8 +215,6 @@ export const WAKE_TOOL_NAME = 'wake';
 /** The `wake` tool. */
 export const WakeTool = defineTool({
   name: WAKE_TOOL_NAME,
-  // Only setting a wake starts another turn.
-  asksInBody: ({ command }) => command === 'set',
   returns: WakeReturnsSchema,
   description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
 

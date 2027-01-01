@@ -1,20 +1,16 @@
-/** A tool, its call, and the requests it can make of a host. */
+/** A tool, its call, and what it can ask of a host. */
 
 import { Context, type Effect, type Scope } from 'effect';
 
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type {
   DispatchFacts,
-  DecisionOf,
+  RequestDecision,
   RunId,
   ToolDefinition,
   UserQuestionRequest,
   ToolResult,
 } from '@shared/schemas';
-
-/** Which of a tool's calls ask a person in their own body; see
- *  {@link ITool.asksInBody}. */
-export type AsksInBody<T> = true | ((input: T) => boolean);
 
 /**
  * Contract for tool implementations.
@@ -58,20 +54,9 @@ export interface ITool<E = Error, R = never> {
     readonly positional: string;
     readonly withScript?: true;
   };
-  /**
-   * The body opens its own request (an edit's review, a delegation proposal,
-   * a question), which answers a hook that wants a person to see the call. A
-   * tool whose body asks about some calls only says which. The loop asks
-   * about any other call a hook asked about, before its body runs. An
-   * external agent is not offered such a tool while nobody can answer.
-   */
-  readonly asksInBody?: AsksInBody<never>;
-  /**
-   * The shell command a call runs, in the call's working directory: what a
-   * person reads, as a `bash` request, when a hook asks about the call. Only
-   * for a tool that runs what it shows.
-   */
-  readonly command?: (input: never) => string;
+  /** Its calls wait for a person: a question, or a change the host has them
+   *  confirm. An external agent is not offered it while nobody can answer. */
+  readonly asksPerson?: true;
   /**
    * A description rendered from the other tools the run declares, the
    * modules its scripts may import and the programs they may start, in
@@ -139,7 +124,7 @@ export interface ToolContextShape {
   /** Ask a person for input. Denied where nobody can answer. */
   readonly askUser: (
     question: UserQuestionRequest,
-  ) => Effect.Effect<DecisionOf<'userQuestion'>>;
+  ) => Effect.Effect<RequestDecision>;
   /** Transient output for the call's card while it runs, never a row. */
   readonly emit: (text: string) => Effect.Effect<void>;
 }

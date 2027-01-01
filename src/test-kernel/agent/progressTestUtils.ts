@@ -9,7 +9,7 @@ import {
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
+import { Questions, SessionViewAccess } from '@shared/session/runHistory';
 import type { HostInteractions } from '@texra-ai/worldline';
 
 /**
@@ -68,7 +68,7 @@ export function recordSessionEvents(
 
 /**
  * A host that records what the runtime presents to it. The port answers
- * nothing: a request a run opens waits in the session's approvals, listed
+ * nothing: a question a run asks waits in the session's `Questions`, listed
  * in the session view, so a test that must answer one uses
  * {@link decideRequest} or {@link autoDecideRequests}.
  */
@@ -96,9 +96,11 @@ export const decideRequest = (
   decision: RequestDecision,
 ): Effect.Effect<void> =>
   Effect.flatMap(
-    Context.get(session, Approvals)
-      .answer(request.runId, request.requestId, decision)
-      .pipe(Effect.orDie),
+    Context.get(session, Questions).answer(
+      request.runId,
+      request.requestId,
+      decision,
+    ),
     (answered) =>
       answered
         ? Effect.void

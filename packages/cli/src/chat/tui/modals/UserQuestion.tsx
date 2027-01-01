@@ -1,6 +1,6 @@
 import { Number as Num } from 'effect';
 import { useContext, useMemo, useState } from 'react';
-import { Box, Text, useInput, useWindowSize } from 'ink';
+import { Box, Text, useInput, useWindowSize, type Key } from 'ink';
 import stringWidth from 'string-width';
 
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
@@ -15,33 +15,37 @@ import {
   borderedPanelContentWidth,
 } from '@cli/tui/ui/BorderedPanel';
 import {
+  BACK_HINT,
   KeyHints,
   type KeyHint,
   NAVIGATE_HINT,
   UP_DOWN_KEYS,
 } from '@cli/tui/ui/KeyHints';
 import { Select, selectHotkeyRangeLabel } from '@cli/tui/ui/Select';
-import { TypingAhead } from '@cli/tui/typingPause';
+import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
+import { TypingAhead, useTypingAhead } from '@cli/tui/typingPause';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 import { clipToWidth } from '@cli/runtime/terminal/terminalText';
-import { numberedQuestionText } from '@cli/runtime/approval/approvalSummaries';
 
 import {
   typedUserQuestionEntry,
   userQuestionDecision,
   type UserQuestionEntry,
 } from '@texra/shared/session/userQuestionAnswer';
-import { declineDecision } from '@texra/shared/session/surfaceDecision';
-import { declineNotePrompt } from '@ui/copy/requestCards';
+import { QUESTION_CARD } from '@ui/copy/requestCards';
+import { WAITING_ON_USER } from '@ui/copy/runStatus';
 import { PromptInput } from '../input/TextInput';
-import { confirmCardFeedbackHints } from './ConfirmCardState';
-import { REQUEST_CARD_COLOR, type RequestCardProps } from './ConfirmCard';
 import type {
+  RequestDecision,
   UserQuestionRequest,
   UserQuestionPrompt,
 } from '@texra-ai/worldline/schemas';
 import { DETAIL_SEPARATOR } from '@texra-ai/worldline/schemas';
 import { useScrollableOffset } from '../state/useScrollableOffset';
+
+/** The card's frame colour: the tone of the status a question puts its run
+ *  in, "Waiting for input", as the web card wears. */
+const CARD_COLOR = TONE_PAINT[WAITING_ON_USER.tone].color;
 
 interface UserQuestionPromptLine {
   /** Drawn dim: the context and the markers of rows cut from it, not the
@@ -98,6 +102,20 @@ const SKIP_HINTS: readonly KeyHint[] = Object.freeze([
   Object.freeze({ key: 'Tab', action: 'note' }),
   Object.freeze({ key: 'Esc', action: 'skip' }),
 ]);
+
+/** The keys of an open note. */
+const NOTE_HINTS: readonly KeyHint[] = Object.freeze([
+  Object.freeze({ key: 'Enter', action: 'send note' }),
+  BACK_HINT,
+]);
+
+/** A question headed by its place among the request's (`2/3 `) when it has
+ *  company. */
+const numberedQuestionText = (
+  { question }: UserQuestionPrompt,
+  index: number,
+  count: number,
+): string => (count > 1 ? `${index + 1}/${count} ${question}` : question);
 
 function isCompactUserQuestionRows(availableRows: number): boolean {
   return availableRows <= COMPACT_USER_QUESTION_MAX_ROWS;
@@ -295,7 +313,7 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
   return (
     <BorderedPanel
       borderStyle="double"
-      color={REQUEST_CARD_COLOR}
+      color={CARD_COLOR}
       width={columns}
       // The question's own chip, as the other hosts show it: an agent's
       // question names its topic, the run's own question (did an interrupted
@@ -304,9 +322,7 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
       footer={
         <KeyHints
           hints={
-            note === undefined
-              ? [...props.hints, ...SKIP_HINTS]
-              : confirmCardFeedbackHints()
+            note === undefined ? [...props.hints, ...SKIP_HINTS] : NOTE_HINTS
           }
         />
       }
@@ -327,7 +343,7 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
           <PromptInput
             width={contentWidth}
             value={note}
-            placeholder={declineNotePrompt('userQuestion')}
+            placeholder={QUESTION_CARD.notePrompt}
             onChange={setNote}
             onEscape={() => setNote(undefined)}
             onSubmit={(value) => props.onSkip(value.trim() || undefined)}
@@ -474,9 +490,32 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
   );
 }
 
-export function UserQuestion(
-  props: RequestCardProps<UserQuestionRequest>,
-): React.JSX.Element {
+interface UserQuestionProps {
+  readonly availableRows: number;
+  readonly payload: UserQuestionRequest;
+  /** Land the user's decision on the request. */
+  readonly onDecide: (decision: RequestDecision) => void;
+}
+
+/** One request's questions, asked in turn: the chat's queue and the
+ *  attached-task view (`/tasks`) both show it, each with its own way of
+ *  landing the decision. */
+export function UserQuestion({
+  onTypedAhead,
+  ...props
+}: UserQuestionProps & {
+  /** Takes the keys typed before the user can have seen the request. */
+  readonly onTypedAhead: (input: string, key: Key) => void;
+}): React.JSX.Element {
+  const ahead = useTypingAhead(onTypedAhead);
+  return (
+    <TypingAhead value={ahead}>
+      <QuestionsInTurn {...props} />
+    </TypingAhead>
+  );
+}
+
+function QuestionsInTurn(props: UserQuestionProps): React.JSX.Element {
   const [index, setIndex] = useState(0);
   const [entries, setEntries] = useState<readonly UserQuestionEntry[]>([]);
   const { availableRows, onDecide, payload } = props;
@@ -501,7 +540,7 @@ export function UserQuestion(
     question,
     index,
     onSubmit: submitAnswer,
-    onSkip: (note) => onDecide(declineDecision('userQuestion', note)),
+    onSkip: (note) => onDecide({ action: 'skip', feedback: note }),
   };
 
   // A question that takes typed text is answered on one line, where numbers

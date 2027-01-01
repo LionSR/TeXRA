@@ -503,15 +503,15 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
         }).pipe(Effect.catchTag('TaskFailed', taskFailed(''))),
       ).pipe(Effect.flatMap(runOf));
     },
-    // The notices; a window's editor and previews are its own attachment.
-    // An approval handler is a defect here: the service's windows answer
-    // its prompts, so a handler would be asked nothing.
+    // The notices; a window's editor is its own attachment. An
+    // answer handler is a defect here: the service's windows answer its
+    // questions, so a handler would be asked nothing.
     attach: (host) =>
-      host.approve === undefined
+      host.answer === undefined
         ? attachWindowHost(link, workspace, { emit: host.emit })
         : Effect.die(
             new Error(
-              "approve handlers are not supported on a service-backed session; the service's windows answer prompts",
+              "answer handlers are not supported on a service-backed session; the service's windows answer questions",
             ),
           ),
   };

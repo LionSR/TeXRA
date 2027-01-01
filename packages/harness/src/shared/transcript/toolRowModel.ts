@@ -8,7 +8,7 @@ import {
   TOOL_CALL_STATUS,
   type DiffHunk,
   type LineChanges,
-  type ProposalFileGroup,
+  type FileGroup,
   type ToolCallLog,
   type ToolCallStatus,
 } from '@shared/schemas';
@@ -110,7 +110,7 @@ export interface ToolFileSection extends ToolSectionBase {
  *  media files). */
 export interface ToolFileGroupsSection extends ToolSectionBase {
   readonly kind: 'fileGroups';
-  readonly groups: readonly ProposalFileGroup[];
+  readonly groups: readonly FileGroup[];
 }
 
 /** A section listing files, each with its note and line changes. */

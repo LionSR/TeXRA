@@ -3,7 +3,7 @@
  * `@texra-ai/worldline`.
  *
  * > **Guide:** Read [Live views](/api/views-and-transcripts)
- * > and [Saved runs, resume and approvals](/api/durable-protocol) for how views
+ * > and [Saved runs, resume and questions](/api/durable-protocol) for how views
  * > and runtime requests work.
  *
  * - **Session & run views**: [`SessionView`](#sessionview), [`RunView`](#runview),
@@ -11,7 +11,7 @@
  *   and pure queries ([`acceptsFollowUp`](#acceptsfollowup),
  *   [`sessionActivity`](#sessionactivity),
  *   [`descendantRuns`](#descendantruns), [`runActionRejection`](#runactionrejection)).
- * - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
+ * - **Commands & answers**: [`RuntimeCommandSchema`](#runtimecommandschema)
  *   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
  *   [`OutcomeSchema`](#outcomeschema), [`RequestErrorSchema`](#requesterrorschema).
  * - **Run configurations & outcomes**: [`AgentConfigSchema`](#agentconfigschema),
@@ -120,8 +120,8 @@ export type {
   MediaAttachmentKind,
   ModelFailure,
   ModelAvailabilityKind,
-  RequestPayload,
-  ProposalFileGroup,
+  FileGroup,
+  FileLists,
   RequestShowErrorPayload,
   RequestShowInstructionPayload,
   ResponseCut,
@@ -139,8 +139,6 @@ export type {
   ToolCallStatus,
   ToolCard,
   ToolDefinition,
-  ToolEditContent,
-  ToolEditRequest,
   LineChanges,
   ToolUseLog,
 } from '@shared/schemas';
@@ -310,14 +308,12 @@ export {
   type FormattedIssue,
 } from '@shared/schemas';
 
-// Agents, request payloads, harness setting keys, skills, and run outputs.
+// Agents, a run's questions, harness setting keys, skills, and run outputs.
 export {
   ACTIVATED_SKILLS_MAX,
   type ActiveSkillSourceScope,
   ActiveSkillSourceScopeSchema,
   AgentConfigSchema,
-  type AgentProposalRequest,
-  type BashRequest,
   type ContextStateData,
   // One hunk of an applied edit, which a host request carries back.
   type DiffHunk,
@@ -325,8 +321,7 @@ export {
   // A fresh run id, for a caller that names a run before a session launches it.
   generateRunId,
   formatHunkLines,
-  getProposalFileGroups,
-  proposalOptionFlags,
+  fileGroupsOf,
   InstalledPluginSchema,
   pluginSourceText,
   shortPluginId,
@@ -346,10 +341,6 @@ export {
   MODEL_AVAILABILITY_STATUS,
   ModelAvailabilityKindSchema,
   FileFieldsSchema,
-  type PluginTrustRequest,
-  type RequestKind,
-  type ToolCallRequest,
-  type ProposalFileFields,
   type FactName,
   replayInputs,
   type RequestDecision,

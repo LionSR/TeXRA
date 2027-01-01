@@ -5,7 +5,7 @@ description: Write a plugin with a native module (`harness.mjs`) that adds tools
 
 # Writing a plugin with a native module
 
-A plugin is a folder. `plugin_manager` installs it, and the user enables and trusts it; nothing in it runs before that.
+A plugin is a folder. `plugin_manager` installs it, which also turns it on; nothing in it runs before that.
 
 ## The folder
 
@@ -19,7 +19,7 @@ The same folder may also carry `skills/`, `agents/`, `programs/` and `.mcp.json`
 
 ## harness.mjs
 
-The file must begin with two static literal exports (`description` as a string literal and `provides` as an array of string literals) so trust review can read them without running the file.
+The file must begin with two static literal exports (`description` as a string literal and `provides` as an array of string literals) so a listing can read them without running the file.
 
 ```js
 export const description = 'Counts the words in a text.';
@@ -61,4 +61,4 @@ Each call of a native module's tool is stopped after 60 seconds. A call that fai
 
 ## Installing and changing it
 
-`plugin_manager` `install` takes the folder, a git URL or `github.com/<owner>/<repo>[@ref]`; `enable` asks the user to trust it. Any edit to the folder withdraws the plugin until it is enabled and trusted again, so finish the edit before asking. The native module loads once, when TeXRA starts: once the user trusts it, its tools are offered from the next start of TeXRA, not before, and a module that fails to load is left out with its reason, which the steps' warnings give.
+`plugin_manager` `install` takes the folder, a git URL or `github.com/<owner>/<repo>[@ref]`; a local folder is used in place, so later edits to it load without another install. The native module loads once, when TeXRA starts: its tools, and any edit to it, are offered from the next start of TeXRA, not before, and a module that fails to load is left out with its reason, which the steps' warnings give.

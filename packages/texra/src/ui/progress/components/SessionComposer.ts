@@ -2,9 +2,7 @@
  * The composer, one component in two states. Expanded, it is the
  * new-task launcher: the instruction, a chip for the model (and the
  * working directory, only with two or more roots), and the polish,
- * dictation, attach, and send controls. Open on an agent's proposal (a
- * proposal card's Edit), its send approves that proposal with the form's
- * changes. The follow-up keeps a two-line writing area and a separate action
+ * dictation, attach, and send controls. The follow-up keeps a two-line writing area and a separate action
  * row, under a line that offers the parent instead when there is one.
  *
  * It reads `Surface` (the draft or the launch selections) and the `host`
@@ -324,8 +322,6 @@ export class SessionComposer extends TexraSignalElement {
   snapshots?: Signal.State<SessionView | null>;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host: HostSnapshot | null = null;
-  /** The launcher is open on a program's proposal. */
-  @property({ attribute: false }) program = false;
 
   @state() private announcement = '';
 
@@ -489,9 +485,7 @@ export class SessionComposer extends TexraSignalElement {
   };
 
   private attach = (): void => {
-    this.dispatchEvent(
-      SessionUiEvents.host({ kind: 'pickFiles', fileType: 'media' }),
-    );
+    this.dispatchEvent(SessionUiEvents.host({ kind: 'pickFiles' }));
   };
 
   private handlePaste = (event: ClipboardEvent): void => {
@@ -591,14 +585,11 @@ export class SessionComposer extends TexraSignalElement {
   }
 
   /** The launcher's chips beside its model; a follow-up has none, since its
-   *  run's directory is set. Open on a proposal, the form approves another
-   *  run's launch, so that run's directory applies and only the model is
-   *  offered. */
+   *  run's directory is set. */
   private chipMenus(): ChipMenu[] {
     const launch = this.surface.launch;
     const host = this.host;
     if (this.run || !host) return [];
-    if (this.surface.shown._tag === 'Proposal') return [];
     return launcherChipMenus(launch, host, {
       setLaunch: (patch) => this.setLaunch(patch),
       openPlugins: () =>
@@ -740,8 +731,7 @@ export class SessionComposer extends TexraSignalElement {
     const { run, surface, host } = this;
     if (run) return run.suggestedFollowUps.map((text) => ({ text }));
     // A bot's tasks belong to the people who write to it.
-    if (!host || host.project.bot || surface.shown._tag === 'Proposal')
-      return [];
+    if (!host || host.project.bot) return [];
     const steps: NextStep[] = this.tasks
       .filter(acceptsFollowUp)
       .toSorted((a, b) => b.lastTimestamp - a.lastTimestamp)
@@ -872,9 +862,7 @@ export class SessionComposer extends TexraSignalElement {
     // field by run and text so that render cannot move the caret to the end.
     const { text } = this.draft;
     const hasText = text.trim() !== '';
-    let sendLabel = compact ? 'Send follow-up' : 'Start task';
-    if (!compact && this.surface.shown._tag === 'Proposal')
-      sendLabel = 'Approve';
+    const sendLabel = compact ? 'Send follow-up' : 'Start task';
     const sending = this.surface.sending.has(this.target);
     const { steps } = this;
     let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
@@ -961,7 +949,7 @@ export class SessionComposer extends TexraSignalElement {
               label: sendLabel,
               className: 'composer-primary-action',
               busy: sending,
-              disabled: !canSend(run, this.draft, this.program) || sending,
+              disabled: !canSend(run, this.draft) || sending,
               onClick: this.send,
             })}</span
           >

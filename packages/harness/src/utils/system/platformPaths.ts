@@ -208,11 +208,6 @@ export function processRunning(pid: number): boolean {
   }
 }
 
-/** Whether a command word names a file by path (it holds a separator)
- *  rather than a program to look up on PATH. */
-export const namesPath = (word: string): boolean =>
-  word.includes('/') || word.includes(path.sep);
-
 /** The PATH a command lookup searches: the process's, extended with
  *  `appDirs` (`CommandDirs`). A child runs on `inheritedEnv`'s PATH, where
  *  a project's `.env` PATH comes first. */

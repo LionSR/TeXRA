@@ -20,7 +20,7 @@ import { matchesHook, type ConfiguredHook } from '@common/plugins/hookConfig';
 import { claudeToolCall } from '@tools/claudeTools';
 import { interpretHookRun, type HookInput } from '@common/plugins/hookProtocol';
 import { pluginDataDir, runHook } from '@common/plugins/pluginHooks';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { SessionRoots } from '@platform/workspaceRoots';
 import {
   runsScript,
@@ -30,7 +30,7 @@ import {
 } from '@shared/schemas';
 
 import { SessionLog } from '@shared/session/runHistory';
-import { formatResultCount } from '@utils/text/stringUtils';
+import { formatResultCount, previewLabel } from '@utils/text/stringUtils';
 import type { SessionServices } from '../rootLaunch';
 import type { AgentRunShape } from '../run/AgentRun';
 import type { InputPart } from '@texra-ai/llm';
@@ -110,7 +110,9 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
         ended,
       );
       if (warning !== null)
-        yield* run.logger.warn(`${warning} (plugin ${step.name})`);
+        yield* run.logger.warn(
+          `${warning} (plugin ${step.name}, hook ${previewLabel(step.hook.command)})`,
+        );
       if (systemMessage !== null)
         yield* run.logger.info(
           `${event} hook of ${step.name}: ${systemMessage}`,
@@ -280,7 +282,7 @@ export function stepHooks(
         names,
       );
       said.set(key, [...outcomes]);
-      // `duration_ms` runs from the body's start (after approval and
+      // `duration_ms` runs from the body's start (after
       // PreToolUse) to its result's PostToolUse, on the monotonic clock,
       // which a step of the wall clock cannot make negative.
       let startedAt: bigint | undefined;

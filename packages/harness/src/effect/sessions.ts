@@ -67,28 +67,26 @@ export interface Composition {
 }
 
 /**
- * A host's answer to each request a run of the session waits on: an
- * approval, or a denial with its reason. The session gives it to the
- * waiting call through the same `request.decide` a {@link Session.request}
- * sends. A handler that
- * fails, throws, or answers with a decision the request's kind does not
- * take is a denial, with the cause logged; it may take as long as it needs.
+ * A host's answer to each question a run of the session waits on: the
+ * answers, or a denial with its reason. The session gives it to the waiting
+ * call through the same `request.decide` a {@link Session.request} sends. A
+ * handler that fails or throws denies the question, with the cause logged; it
+ * may take as long as it needs.
  */
-export type ApprovalHandler = (
+export type AnswerHandler = (
   request: PendingRequest,
 ) => Effect.Effect<RequestDecision, Error>;
 
 /**
  * A host attached with {@link Session.attach} presents notices and answers
- * requests through `approve`. On a session nobody answers from its view
- * (`answeredFromView`), a host without `approve` answers nothing, and
- * requests that need a person are denied. Commands, edits and tool calls
- * never ask: a request is a question, trust in native code, a message to
- * another project, or a call a plugin's hook asked about.
+ * questions through `answer`. On a session nobody answers from its view
+ * (`answeredFromView`), a host without `answer` answers nothing, and a
+ * question is denied. A question is the only thing a run asks: its commands,
+ * edits, tool calls and delegations run unasked.
  */
 export interface SessionHost extends HostInteractions {
-  /** Answers each request a run of the session waits on. */
-  readonly approve?: ApprovalHandler;
+  /** Answers each question a run of the session waits on. */
+  readonly answer?: AnswerHandler;
 }
 
 /** What starting a run takes: the start as data (`StartRequestSchema` on
@@ -224,17 +222,16 @@ export interface Session<
     input?: ResumeInput,
   ) => Effect.Effect<Handle, ResumeRefused | LaunchRefused | RunFailure>;
   /** Everything else you ask of the session, as one typed request
-   *  (`RuntimeCommand` in `./schemas`: send a follow-up, answer an
-   *  approval, stop, fork or delete a run, switch its model, and so on).
+   *  (`RuntimeCommand` in `./schemas`: send a follow-up, answer a
+   *  question, stop, fork or delete a run, switch its model, and so on).
    *  Answered exactly once, with the outcome its kind is answered with
    *  (`OutcomeOf`) or a {@link RequestError}. A message sent and a fork made
-   *  are in the view once answered. A decision a request's kind does not
-   *  take is `Rejected`. */
+   *  are in the view once answered. */
   readonly request: <R extends RuntimeCommand>(
     request: R,
   ) => Effect.Effect<OutcomeOf<R['kind']>, RequestError>;
   /** Attach `host` until the caller's scope closes: it shows notices, and
-   *  its `approve` answers the runs' approval requests. A session has one
+   *  its `answer` answers the runs' questions. A session has one
    *  host at a time; attaching a second while one is attached is a defect. */
   readonly attach: (
     host: SessionHost,

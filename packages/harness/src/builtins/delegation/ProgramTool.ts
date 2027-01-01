@@ -57,7 +57,6 @@ In a script, \`await program(name, opts)\` waits for the result. ${CHILD_TIMING}
 export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
   defineTool({
     name: PROGRAM_TOOL_NAME,
-    asksInBody: true,
     lane: 'own',
     scriptGlobal: { positional: 'name' },
     returns: ChildReturnsSchema,

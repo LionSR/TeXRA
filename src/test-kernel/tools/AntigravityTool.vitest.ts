@@ -429,7 +429,7 @@ layer(switchedOn, { excludeTestServices: true })(
     );
 
     it.effect.skipIf(process.platform === 'win32')(
-      'messages chats of its project freely and of another project once approved',
+      'messages chats of its project and of another open project',
       () =>
         Effect.gen(function* () {
           installFakeAgy(FAKE_MCP_AGY);
@@ -444,15 +444,6 @@ layer(switchedOn, { excludeTestServices: true })(
             { ...roots, workspace: project, storage: path.join(project, 's') },
             options,
           );
-          const answer = { action: 'reject' as 'reject' | 'approve' };
-          const asked: string[] = [];
-          yield* here.attach({
-            approve: (request) =>
-              Effect.sync(() => {
-                asked.push(JSON.stringify(request.payload));
-                return { ...answer };
-              }),
-          });
           const chat = (session: typeof here, instruction: string) =>
             session.start({
               externalAgent: 'antigravity',
@@ -487,7 +478,6 @@ layer(switchedOn, { excludeTestServices: true })(
             sent.runId,
             'heard: <antigravity-result',
           );
-          expect(asked).toEqual([]);
           // The report repeats the question's words, not its envelope.
           expect(reply).toMatch(
             /heard: <antigravity-result [^>]*prompt=\\+"ping here\\+"/,
@@ -507,14 +497,6 @@ layer(switchedOn, { excludeTestServices: true })(
             id: remote.runId,
             message: 'ping there',
           };
-          const declined = yield* call(across);
-          expect(declined.text).toContain('was not sent');
-          expect(asked).toHaveLength(1);
-          expect(asked[0]).toContain('ping there');
-          expect(yield* transcript(there, remote.runId)).not.toContain(
-            'ping there',
-          );
-          answer.action = 'approve';
           const crossed = yield* call(across);
           expect(crossed.text).toContain('Queued to');
           const rows = yield* waitForReply(
@@ -524,13 +506,12 @@ layer(switchedOn, { excludeTestServices: true })(
           );
           expect(rows).toContain(crossed.runId);
           expect(rows).toContain('elsewhere');
-          // The one approval covers the answer, which comes back by itself.
+          // The answer comes back by itself.
           yield* waitForReply(
             here,
             crossed.runId,
             'heard: <antigravity-result',
           );
-          expect(asked).toHaveLength(2);
         }),
       30_000,
     );

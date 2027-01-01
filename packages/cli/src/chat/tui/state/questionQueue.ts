@@ -1,15 +1,12 @@
-// The TUI's request surface.
+// The questions the TUI shows.
 //
-// Which requests are pending, and in what order, is a session view fact:
-// `view.requests` holds the requests this client can answer. This module
-// owns only what the session view cannot: the
-// presentation a host stages beside the fact (a tool edit's before and after
-// text), the "decided here, not yet applied there" gap, and the
-// jump-to-waiting lead.
-// A decision leaves as the request's `request.decide`.
+// Which are pending, and in what order, is a session view fact:
+// `view.requests` holds the ones this client can answer. This module owns only
+// what the session view cannot: the "decided here, not yet applied there" gap,
+// and the jump-to-waiting lead. An answer leaves as `request.decide`.
 
 import { computed, signal } from '@lit-labs/signals';
-import { Cause, Effect, absurd } from 'effect';
+import { Cause, Effect } from 'effect';
 
 import { followPendingRequests } from '@texra-ai/worldline/host';
 import {
@@ -17,10 +14,8 @@ import {
   runViewOf,
   type PendingRequest,
   type RequestDecision,
-  type RequestPayload,
   type RunId,
 } from '@texra-ai/worldline/schemas';
-import type { ToolEditPreviewRead } from '@texra/controllers/approval/ToolEditApprovalController';
 
 import { chatField, chatRequests, fieldOf, selectedRunId } from './cliState';
 import { listing } from './sessionView';
@@ -32,36 +27,13 @@ import {
 import type { Session } from '@texra-ai/worldline';
 import type { ScopeRunner } from '../../scopeRunner';
 
-/** A tool edit as its card shows it: the wire payload and the preview
- *  staged for it, or why there is none to show. */
-export type ToolEditTuiRequest = Extract<
-  RequestPayload,
-  { kind: 'toolEdit' }
-> & {
-  readonly tui: ToolEditPreviewRead;
-};
-
-/**
- * The presented payload IS the wire {@link RequestPayload}, a tool edit with
- * its staged preview beside its `data`. A kind added to the wire union
- * appears here without an edit, so every `switch` below and in the modal
- * dispatcher stops compiling until the TUI handles it.
- */
-export type TuiRequest =
-  | Exclude<RequestPayload, { kind: 'toolEdit' }>
-  | ToolEditTuiRequest;
-
 /** Where a decision lands: the chat's session, here or in the service. */
 export type SessionRequests = Pick<Session, 'request'>;
 
 /** Requests from other projects have no selectable stream in this chat. */
 type ChatRequest = PendingRequest & { readonly project?: Session };
 
-interface PendingApproval extends Pick<
-  ChatRequest,
-  'runId' | 'requestId' | 'project'
-> {
-  readonly payload: TuiRequest;
+interface ShownQuestion extends ChatRequest {
   /** Answer this request on `surface`, which the view that renders the
    *  modal holds: this entry is a level of a module-level computed, so it
    *  has none of its own to close over. */
@@ -82,7 +54,7 @@ interface DecisionSurface {
 /** This surface's part of the chat's state, which a new conversation
  *  starts empty: the pending requests themselves are the session view's,
  *  closed by the runs they belong to. */
-export interface ApprovalSurface {
+export interface QuestionSurface {
   /** Decided on this surface; hidden until the session view drops the
    *  fact. */
   readonly decided: ReadonlySet<string>;
@@ -90,16 +62,9 @@ export interface ApprovalSurface {
   readonly promoted: RunId | undefined;
 }
 
-/** The preview staged for each listed tool edit, by request id. An entry
- *  lives as long as the view lists its request, which a run this terminal
- *  still holds keeps waiting on across `/clear`, so it is no part of a
- *  conversation's state: whoever staged it drops it. */
-const stagedPresentations = signal<ReadonlyMap<string, ToolEditPreviewRead>>(
-  new Map(),
-);
-const approvals = chatField('approvals');
-const decided = fieldOf(approvals, 'decided');
-const promoted = fieldOf(approvals, 'promoted');
+const questions = chatField('questions');
+const decided = fieldOf(questions, 'decided');
+const promoted = fieldOf(questions, 'promoted');
 
 const projectRequests = signal<
   readonly (ChatRequest & { readonly ahead: ReadonlySet<string> })[]
@@ -163,30 +128,6 @@ export const attentionRequestIds = computed(
     new Set(attentionRequests.get().map((request) => request.requestId)),
 );
 
-/** The payload a card renders: the fact's, and a tool edit's with the
- *  preview `staged` for it. */
-export function presentedPayload(
-  request: PendingRequest,
-  staged: ReadonlyMap<string, ToolEditPreviewRead>,
-): TuiRequest | undefined {
-  const payload = request.payload;
-  switch (payload.kind) {
-    case 'bash':
-    case 'toolCall':
-    case 'proposal':
-    case 'userQuestion':
-    case 'pluginTrust':
-      return payload;
-    case 'toolEdit': {
-      // Presentable only once its preview is staged.
-      const tui = staged.get(request.requestId);
-      return tui === undefined ? undefined : { ...payload, tui };
-    }
-    default:
-      return absurd(payload);
-  }
-}
-
 /** Whether a request's card shows over the selected run: one of its own or
  *  a descendant's. Other projects have no selectable stream here, so their
  *  cards show over any. */
@@ -210,27 +151,20 @@ const firstUndecided = computed(() => {
 });
 
 /** The entry the modal shows: the first request this surface has not
- *  decided, one that can show here before the rest (`firstUndecided`). A tool
- *  edit shows once its preview is staged, and a request asked after it waits
- *  behind it, so a card that becomes showable never replaces the one the user
- *  is answering. */
-export const currentApproval = computed<PendingApproval | undefined>(() => {
+ *  decided, one that can show here before the rest (`firstUndecided`). */
+export const currentQuestion = computed<ShownQuestion | undefined>(() => {
   const request = firstUndecided.get();
-  if (!request) return undefined;
-  const payload = presentedPayload(request, stagedPresentations.get());
-  if (!payload) return undefined;
-  return {
-    runId: request.runId,
-    requestId: request.requestId,
-    project: request.project,
-    payload,
-    decide: (surface, decision) => decideRequest(surface, request, decision),
-  };
+  return (
+    request && {
+      ...request,
+      decide: (surface, decision) => decideRequest(surface, request, decision),
+    }
+  );
 });
 
 /** The entry whose card is on screen (`showsHere`). */
-export const foregroundApproval = computed(() => {
-  const request = currentApproval.get();
+export const foregroundQuestion = computed(() => {
+  const request = currentQuestion.get();
   return request && showsHere(request) ? request : undefined;
 });
 
@@ -239,7 +173,7 @@ export const foregroundApproval = computed(() => {
  * the head. Used by jump-to-waiting: focusing a session surfaces that
  * session's request immediately.
  */
-export function promoteApprovalsForRun(runId: RunId): void {
+export function promoteQuestionsForRun(runId: RunId): void {
   promoted.set(runId);
 }
 
@@ -250,28 +184,6 @@ function markDecided(requestId: string): void {
   decided.set(
     new Set([...decided.get()].filter((id) => live.has(id))).add(requestId),
   );
-}
-
-/** Publish the preview read for one listed tool edit, which its modal
- *  shows from here on, until it is dropped. */
-export function stagePresentation(
-  requestId: string,
-  preview: ToolEditPreviewRead,
-): void {
-  stagedPresentations.set(
-    new Map(stagedPresentations.get()).set(requestId, preview),
-  );
-}
-
-/** Drop what one request staged, once the view no longer lists it. */
-export function dropPresentation(requestId: string): Effect.Effect<void> {
-  return Effect.sync(() => {
-    const staged = stagedPresentations.get();
-    if (!staged.has(requestId)) return;
-    const remaining = new Map(staged);
-    remaining.delete(requestId);
-    stagedPresentations.set(remaining);
-  });
 }
 
 /** Put a request the user answered on this surface back in front of them:
@@ -314,7 +226,7 @@ function decideRequest(
         Effect.catchCause((cause) => {
           if (Cause.hasInterruptsOnly(cause)) return Effect.void;
           // The durable request never recorded the decision; reopen it the
-          // same way a typed rejection does, or `currentApproval` keeps
+          // same way a typed rejection does, or `currentQuestion` keeps
           // filtering it out and the run waits with no UI.
           reopenRequest(requestId);
           return Effect.map(reportRequestDefect(cause), (message) =>

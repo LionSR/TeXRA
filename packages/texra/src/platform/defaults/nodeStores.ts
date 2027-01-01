@@ -83,9 +83,9 @@ function configFileWarnings(
  * serves as an empty, effectively read-only view: every write re-reads the
  * file and fails rather than overwriting it.
  *
- * A project file that sets a row the catalog scopes to the user (the approval
- * settings) is ignored, and `warnings` names each such key: a cloned repository
- * must not loosen approvals, and the person must not find out by surprise.
+ * A project file that sets a row the catalog scopes to the user (a provider
+ * endpoint) is ignored, and `warnings` names each such key: a cloned repository
+ * must not redirect what belongs to the user, and the person must not find out by surprise.
  * A project opt-out of telemetry is honoured, not ignored, so it is not warned.
  * The file is left as it is, so the warning repeats until the key is removed.
  * Unknown project keys are separate so a GUI can log them without opening

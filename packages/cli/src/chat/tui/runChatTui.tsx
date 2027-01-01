@@ -64,7 +64,7 @@ import { SlashContextProvider } from './commands/slashRegistry';
 import { loadInputHistory } from './history/inputHistory';
 import { notify } from './notifications/terminalNotifier';
 import { runAttentionLine } from '@ui/copy/runStatus';
-import { announceForegroundApprovals } from './state/subscribeApprovals';
+import { announceForegroundQuestions } from './state/questionNotices';
 import { EMPTY_DRAFT, resolveDraft } from './input/draftAttachments';
 import {
   rootRunId,
@@ -278,7 +278,7 @@ export async function runChat(
   // releases it, and its `exit` hook covers every other death.
   const title = installTerminalTitleUpdates(context.cwd);
   const releaseTerminal = acquireTuiTerminal(title.suspend);
-  onChatClose(announceForegroundApprovals());
+  onChatClose(announceForegroundQuestions());
   // The terminal renders the bound view. Keep its painted runs in that
   // view for the chat's scope, replacing the set in place on focus changes.
   const transcripts = chat.sync(runSession.view.subscribe(paintedRunIds.get()));

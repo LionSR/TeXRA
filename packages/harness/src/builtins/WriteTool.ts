@@ -5,7 +5,7 @@ import { ToolContext } from '@tools/core/ToolTypes';
 // Local imports - tools
 import type { ToolResult } from '@shared/schemas';
 import { TRIVIAL_WRITE_OUTPUT } from '@shared/transcript/toolRowModel';
-import { proposeFileEdit, resolveWritableTarget } from '@builtins/fileEditFlow';
+import { applyFileEdit, resolveWritableTarget } from '@builtins/fileEditFlow';
 import { countLines, formatResultCount } from '@utils/text/stringUtils';
 
 // Local file imports
@@ -28,12 +28,12 @@ const write = Effect.fn('WriteFileTool.execute')(function* (
   const { original } = prepared;
   const displayPath = prepared.file.display;
 
-  return yield* proposeFileEdit({
+  return yield* applyFileEdit({
     target: prepared,
-    proposedContent: input.content,
-    present: (appliedContent) => {
+    content: input.content,
+    present: (written) => {
       const originalLineCount = countLines(original ?? '');
-      const newLineCount = countLines(appliedContent);
+      const newLineCount = countLines(written);
       const action = original === null ? 'Created' : 'Overwrote';
       const replacementNote =
         originalLineCount > 0
@@ -51,7 +51,6 @@ const write = Effect.fn('WriteFileTool.execute')(function* (
 
 export const WriteFileTool = defineTool({
   name: 'write_file',
-  asksInBody: true,
   description:
     'Overwrite a file with the provided content. Creates the file if it does not exist.',
   schema: WriteInputSchema,

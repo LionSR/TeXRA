@@ -1,7 +1,6 @@
 // Local imports - shared schemas
 import { filePathOfFileUrl } from '@texra-ai/worldline/schemas';
 import { HOST_BRIDGE_API_KEY } from '@texra/shared/hostBridgeTypes';
-import type { DocumentFileType } from '@texra/shared/launcher/fileTypes';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 
 // Third-party type imports
@@ -157,11 +156,7 @@ export class FileDropController implements ReactiveController {
   };
 }
 
-export function postDroppedFiles(
-  host: EventTarget,
-  paths: string[],
-  fileType: DocumentFileType,
-): void {
+export function postDroppedFiles(host: EventTarget, paths: string[]): void {
   // `extractDroppedFilePaths` accumulates into a Set of non-empty paths, and
   // the host re-resolves, re-filters and re-dedupes anyway
   // (`attachDroppedFiles`), so nothing is cleaned here. An
@@ -169,6 +164,6 @@ export function postDroppedFiles(
   if (paths.length === 0) return;
 
   host.dispatchEvent(
-    SessionUiEvents.host({ kind: 'attachDroppedFiles', paths, fileType }),
+    SessionUiEvents.host({ kind: 'attachDroppedFiles', paths }),
   );
 }

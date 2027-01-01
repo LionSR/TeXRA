@@ -80,7 +80,6 @@ import {
 import {
   initialDesktopShellState,
   openWorkbenchTab,
-  workbenchTabId,
   setSidebarWidth,
   toggleSidebar,
   WORKBENCH_KIND_META,
@@ -311,7 +310,7 @@ function visibleConversation(): string | undefined {
   const project = projectWorkbenches.get(shell.active);
   return project?.workbench.isVisible('agent') ? project.session : undefined;
 }
-// The session whose approval cards the shell last showed. Dockview can
+// The session whose question cards the shell last showed. Dockview can
 // change this without an update to any conversation.
 let displayed: string | undefined;
 let nextPaint: number | undefined;
@@ -449,9 +448,9 @@ function shellWorkspaceToolbarTemplate(
   const activeProject = projects.find(
     (project) => project.surface.session === shell.active,
   );
-  // The sidebar is the only home for the rail's per-run pending-approval
+  // The sidebar is the only home for the rail's per-run waiting-question
   // badge (RunTabs.ts). Collapsing it removes that cue entirely, so a
-  // call held at the approval gate — often on a workflow's child run, not
+  // run waiting for an answer — often on a workflow's child run, not
   // the one on screen, or in a project not shown — can stall with zero
   // visible affordance. Surface the same signal on the toggle that
   // reopens the rail.
@@ -855,15 +854,6 @@ const routeMessage = createMessageRoutes({
     const project = projectWorkbenches.get(message.session);
     project?.reviewPane.open(message);
     project?.workbench.openKind('review');
-  },
-  'desktop:closeDiff': (message) => {
-    // A close takes its own diff off the pane and nothing else; the Review
-    // tab goes only once that leaves the pane empty, so a request answered
-    // never dismisses another request's preview or an unrelated review.
-    const project = projectWorkbenches.get(message.session);
-    if (project?.reviewPane.close(message.previewId)) {
-      project.workbench.disposeWorkbenchTab(workbenchTabId('review'));
-    }
   },
   'desktop:showPdf': (message) => {
     const project = projectWorkbenches.get(message.session);

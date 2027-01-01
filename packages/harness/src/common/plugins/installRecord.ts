@@ -1,6 +1,5 @@
 // The install record (`plugins.records`) in the application state every
-// host shares (`AppState`), the trust given to each plugin included: read and
-// validated whole, and changed only as one read-modify-write at the store's
+// host shares (`AppState`): read and validated whole, and changed only as one read-modify-write at the store's
 // authority, so two hosts changing it at once lose nothing and no lock is
 // taken.
 
@@ -90,7 +89,7 @@ export const namedInstalled = (
         Effect.fromResult(findInstalled(installed, name)),
       );
 
-/** A trust review or fetch applies only to the installation it started
+/** An enable or a fetch applies only to the installation it started
  *  from. Disabling by name acts on the current installation directly. */
 export const updateInstalled = (
   target: InstalledPlugin | string,

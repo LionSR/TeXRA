@@ -211,7 +211,6 @@ export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
             ? { ...recorded, problem: plugin.problem }
             : {
                 ...recorded,
-                trusted: plugin.trusted,
                 code: [...plugin.code],
                 skillCount: plugin.skillCount,
                 commandCount: plugin.commandCount,

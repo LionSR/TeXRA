@@ -120,7 +120,7 @@ export const executeCliConfig: (
       .attachRunProgressRenderer(session, runId)
       .pipe(Scope.provide(presentationScope));
     // The host shows the run's notices and answers no request: what only a
-    // person answers (a question, trusting a plugin's native code) is denied
+    // person answers (a question) is denied
     // as it opens, and the operator reads
     // the reason the session logs as a warning on stderr, in either output
     // format, as well as in the tool result the model reads.
@@ -129,7 +129,7 @@ export const executeCliConfig: (
         emit: (event, payload) => {
           presentationHost.emit(event, payload);
         },
-        approvalPromptsUnavailable: true,
+        questionsUnavailable: true,
       })
       .pipe(Scope.provide(presentationScope));
     if (runContext.outputFormat === 'ndjson') {

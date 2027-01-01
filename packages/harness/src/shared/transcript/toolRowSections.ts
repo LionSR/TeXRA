@@ -16,7 +16,7 @@ import {
   PROGRAM_TOOL_NAME,
   TASK_TOOL_NAME,
   McpToolOutputSchema,
-  getProposalFileGroups,
+  fileGroupsOf,
   type LineChanges,
   type ToolCard,
 } from '@shared/schemas';
@@ -252,7 +252,7 @@ function buildDelegationSections(
   const instruction = asString(input.prompt);
   if (instruction) sections.push(textSection('Instruction:', instruction));
 
-  const groups = getProposalFileGroups({
+  const groups = fileGroupsOf({
     inputFiles: asStringArray(input.inputFiles),
     contextFiles: asStringArray(input.contextFiles),
     mediaFiles: asStringArray(input.mediaFiles),

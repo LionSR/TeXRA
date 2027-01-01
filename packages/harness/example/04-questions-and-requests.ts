@@ -3,9 +3,9 @@
  * (`Session.request`).
  *
  * 1. Defines a tool that asks a person before it acts (`askUser`).
- * 2. Attaches a `SessionHost` (`session.attach({ approve })`) that answers
+ * 2. Attaches a `SessionHost` (`session.attach({ answer })`) that answers
  *    that question, which a script's call asks (the model is sent `script`
- *    alone), and rejects any other request.
+ *    alone).
  * 3. Starts an `interactive: true` run, waits for its first turn to end
  *    (`session.view.rest`), sends a follow-up via
  *    `session.request({ kind: 'followUp.send' })`, waits for its answer
@@ -31,9 +31,6 @@ const publishPreprintTool = defineTool({
   name: 'publish_preprint',
   description: 'Stage a preprint archive for submission.',
   lane: 'barrier',
-  // Its body asks, so a plugin hook that asks about the call is not a second
-  // question.
-  asksInBody: true,
   schema: Schema.Struct({
     target: Schema.String.annotate({ description: 'Archive target name.' }),
   }),
@@ -89,12 +86,9 @@ const program = Effect.gen(function* () {
 
   const answeredRequests: string[] = [];
   yield* session.attach({
-    approve: ({ requestId, payload }: PendingRequest) =>
+    answer: ({ requestId, questions }: PendingRequest) =>
       Effect.sync(() => {
-        if (payload.kind !== 'userQuestion')
-          return { action: 'reject' as const };
         answeredRequests.push(requestId);
-        const { questions } = payload.data;
         console.log(
           `[04] answering requestId=${requestId} questions=${JSON.stringify(questions.map(({ question }) => question))}`,
         );

@@ -53,7 +53,7 @@ export const userFeedbackText = (instruction: string): string =>
 
 /**
  * Format a tool result as plain text for the model. Priority: output, then
- * the user's feedback from approval, then the error of a failed
+ * the user's feedback, then the error of a failed
  * tool, then the summary as a fallback; the attachment summary last.
  */
 export function formatToolResultAsText(
@@ -66,8 +66,6 @@ export function formatToolResultAsText(
     textPieces.push(result.output);
   }
 
-  // A user's edit to an approved write reaches the model once, inside the
-  // tool's own output (`appendApprovalDiffNote`); only feedback rides here.
   if (result.userInstruction) {
     textPieces.push(userFeedbackText(result.userInstruction));
   }

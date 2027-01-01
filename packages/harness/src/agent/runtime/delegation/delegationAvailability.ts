@@ -83,10 +83,7 @@ export const selectAvailableDelegationModel = Effect.fn(
   readonly parentModel: string;
   /**
    * The configuration the availability read answers from: the calling run's
-   * session's. Callers that reach this from outside their run — an
-   * approved proposal, a script's per-call model routing — hand in
-   * that of the session the delegation belongs to, so the answer does not
-   * depend on which frame the fiber resumed in.
+   * session's.
    */
   readonly config: ConfigProvider;
 }) {

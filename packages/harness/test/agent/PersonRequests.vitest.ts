@@ -1,10 +1,12 @@
 import { layer } from '@effect/vitest';
-import { Context, Effect } from 'effect';
+import { Effect, Exit, Fiber, Queue } from 'effect';
 import { expect } from 'vitest';
 
-import { callRequests, requestApproval } from '@agent/runtime/requests';
-import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { autoDecideRequests } from '@test/agent/progressTestUtils';
+import { Questions } from '@shared/session/runHistory';
+import {
+  autoDecideRequests,
+  decideRequest,
+} from '@test/agent/progressTestUtils';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
@@ -14,17 +16,6 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 
-const command = { kind: 'bash', data: { command: 'echo ok' } } as const;
-const nativeTrust = {
-  kind: 'pluginTrust',
-  data: {
-    plugin: 'notes',
-    digest: 'a'.repeat(64),
-    path: '/plugins/notes',
-    native: true,
-    review: [],
-  },
-} as const;
 const question = {
   questions: [
     {
@@ -36,68 +27,83 @@ const question = {
   ],
 };
 
-/** What each ask of one run of `session` was answered. */
-const answers = (session: Context.Context<SessionServices>) =>
-  Effect.gen(function* () {
-    const runId = yield* publishTestRunStart(session);
-    const { askUser } = yield* callRequests(runId);
-    const asked = yield* Effect.all({
-      command: requestApproval({ runId }, command),
-      hookedCommand: requestApproval({ runId, hookAsks: true }, command),
-      nativeTrust: requestApproval({ runId }, nativeTrust),
-      question: askUser(question),
-    });
-    return Object.fromEntries(
-      Object.entries(asked).map(([ask, { action }]) => [ask, action]),
-    );
-  }).pipe(Effect.provide(session));
+/** A session whose view answers, in a store of its own. */
+const answeredSession = Effect.gen(function* () {
+  const { roots } = yield* FakeHost;
+  const api = yield* TestSession.open(
+    { ...roots, storage: `${roots.storage}/${crypto.randomUUID()}` },
+    { answeredFromView: true },
+  );
+  return { api, session: yield* sessionHandleOf(api) };
+});
 
-// Live clock: requests are opened and answered on the session's log.
+// Live clock: questions are asked and answered on the session's log.
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'what a run asks a person',
   (it) => {
-    it.effect('denies it where nobody can answer, and runs the rest', () =>
+    it.effect('denies a question where nobody can answer', () =>
       Effect.gen(function* () {
         const session = yield* isolatedTestSession({
-          approvalPromptsUnavailable: true,
+          questionsUnavailable: true,
         });
-        expect(yield* answers(session)).toEqual({
-          command: 'approve',
-          hookedCommand: 'deny',
-          nativeTrust: 'deny',
-          question: 'deny',
-        });
+        const runId = yield* publishTestRunStart(session);
+        const { action } = yield* Questions.use((questions) =>
+          questions.ask(runId, question),
+        ).pipe(Effect.provide(session));
+        expect(action).toBe('deny');
       }),
     );
 
     // Failure mode: a question was denied unasked under Auto-approve, with a
     // person there to answer it.
-    it.effect('puts questions, native trust and hooked calls to them', () =>
+    it.effect('puts a question to the person who can answer', () =>
       Effect.gen(function* () {
-        const { roots } = yield* FakeHost;
-        const session = yield* Effect.flatMap(
-          TestSession.open(
-            { ...roots, storage: `${roots.storage}/asked` },
-            { answeredFromView: true },
-          ),
-          sessionHandleOf,
-        );
-        const { opened } = yield* autoDecideRequests(session, ({ payload }) =>
-          payload.kind === 'userQuestion'
-            ? { action: 'submit', answers: { 'Which bound?': 'Upper' } }
-            : { action: 'reject' },
-        );
-        expect(yield* answers(session)).toEqual({
-          command: 'approve',
-          hookedCommand: 'reject',
-          nativeTrust: 'reject',
-          question: 'submit',
+        const { session } = yield* answeredSession;
+        const runId = yield* publishTestRunStart(session);
+        const answer = {
+          action: 'submit' as const,
+          answers: { 'Which bound?': 'Upper' },
+        };
+        yield* autoDecideRequests(session, () => answer);
+        const given = yield* Questions.use((questions) =>
+          questions.ask(runId, question),
+        ).pipe(Effect.provide(session));
+        expect(given).toEqual(answer);
+      }),
+    );
+
+    // Failure mode: the same call asks again, and an answer given in an old
+    // window lands on the new question.
+    it.effect('keeps a late answer from a question asked again', () =>
+      Effect.gen(function* () {
+        const listed = yield* Queue.unbounded<string>();
+        const { api, session } = yield* answeredSession;
+        const runId = yield* publishTestRunStart(session);
+        yield* autoDecideRequests(session, ({ requestId }) => {
+          Queue.offerUnsafe(listed, requestId);
+          return null;
         });
-        expect(opened.map(({ payload }) => payload.kind)).toEqual([
-          'bash',
-          'pluginTrust',
-          'userQuestion',
-        ]);
+        const ask = Effect.forkChild(
+          Questions.use((questions) => questions.ask(runId, question)).pipe(
+            Effect.provide(session),
+          ),
+        );
+        const first = yield* ask;
+        const earlier = yield* Queue.take(listed);
+        yield* Fiber.interrupt(first);
+        const second = yield* ask;
+        const requestId = yield* Queue.take(listed);
+        const late = yield* api
+          .request({
+            kind: 'request.decide',
+            runId,
+            requestId: earlier,
+            decision: { action: 'submit', answers: {} },
+          })
+          .pipe(Effect.exit);
+        expect(Exit.isFailure(late)).toBe(true);
+        yield* decideRequest(session, { runId, requestId }, { action: 'skip' });
+        expect((yield* Fiber.join(second)).action).toBe('skip');
       }),
     );
   },

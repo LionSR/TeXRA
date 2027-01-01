@@ -1,8 +1,4 @@
-import {
-  firstSentence,
-  getProposalFileGroups,
-  joinFacts,
-} from '@texra-ai/worldline/schemas';
+import { fileGroupsOf } from '@texra-ai/worldline/schemas';
 import {
   botReviewLabels,
   type BotReview,
@@ -38,7 +34,7 @@ export function botReviewDetails(review: BotReview) {
                   label: 'Program',
                   value: `${program.name} can edit files and run commands.`,
                 },
-                ...getProposalFileGroups(program).flatMap(({ label, files }) =>
+                ...fileGroupsOf(program).flatMap(({ label, files }) =>
                   files.map((value) => ({ label, value })),
                 ),
               ]
@@ -52,20 +48,3 @@ export function botReviewDetails(review: BotReview) {
     text: 'instruction' in review ? review.instruction : undefined,
   };
 }
-
-/**
- * A chat child a call proposes, as every approval surface shows it: its name
- * and the tools it asks for, the first sentence of its system text, then
- * the whole text on request.
- */
-export const CHILD_AGENT_COPY = Object.freeze({
-  heading: (label: string, tools: readonly string[]) =>
-    joinFacts([
-      `Agent '${label}'`,
-      `tools: ${tools.length > 0 ? tools.join(', ') : 'none'}`,
-    ]),
-  /** A card's summary of the child's system text. */
-  summary: firstSentence,
-  promptLabel: 'System prompt',
-  instructionLabel: 'Instructions',
-});

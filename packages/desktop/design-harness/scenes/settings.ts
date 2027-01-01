@@ -67,7 +67,6 @@ const ROWS: PluginRow[] = [
       path: '/plugins/lean-mathlib',
       version: 'v1.2',
       enabled: true,
-      trusted: true,
       code: [],
       skillCount: 2,
       commandCount: 0,

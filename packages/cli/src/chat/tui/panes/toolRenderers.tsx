@@ -8,6 +8,7 @@ import stringWidth from 'string-width';
 import {
   collapseWhitespace,
   FACT_SEPARATOR,
+  formatClippedList,
   truncateWithEllipsis,
 } from '@texra-ai/worldline/schemas';
 import {
@@ -17,7 +18,6 @@ import {
   type TranscriptText,
 } from '@texra-ai/worldline/transcript';
 import { buildDiffHunks } from '@texra-ai/worldline/plugins';
-import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
 import {
   safeTerminalText,
   truncateSummaryToWidth,
@@ -48,6 +48,8 @@ export const PATCH_PREVIEW_INDENT = 4;
 /** Left indent of a script call's one-line row under its script card. */
 const SCRIPT_CALL_INDENT = '  ';
 const MAX_HEADER_PREVIEW = 80;
+/** How many names an elided file group lists. */
+const FILE_GROUP_MAX_FILES = 10;
 // Header chrome around the preview: `● ` plus ` (` and `)`.
 const HEADER_CHROME_COLS = 5;
 // Below this many remaining columns, drop the preview instead of overflowing
@@ -185,7 +187,7 @@ function sectionLines(section: ToolSection, elide: boolean): readonly string[] {
         section.label,
         ...section.groups.map(
           (group) =>
-            `  ${formatAgentProposalFileGroup(group.label, group.files, elide ? undefined : Infinity)}`,
+            `  ${group.label}: ${formatClippedList(group.files, elide ? FILE_GROUP_MAX_FILES : Infinity)}`,
         ),
       ];
     case 'text':

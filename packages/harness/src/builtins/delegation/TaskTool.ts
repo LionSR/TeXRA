@@ -37,7 +37,6 @@ import {
   CHILD_FIELDS,
   rejectUnusableWorkingDirectory,
 } from '@agent/runtime/delegation/inputFields';
-import { decideDelegation } from '@agent/runtime/delegation/proposalFlow';
 
 const TaskInputSchema = Schema.Struct({
   prompt: Schema.NonEmptyString.annotate({
@@ -107,20 +106,15 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
   if (typeof model !== 'string') return model;
   const { label, tools, toolScope } = run.config;
   const workingDirectory = input.working_directory ?? call.env.workingDirectory;
-  const config = yield* decideDelegation(
-    call,
+  const config = Schema.decodeUnknownSync(AgentConfigSchema)({
     label,
-    Schema.decodeUnknownSync(AgentConfigSchema)({
-      label,
-      system: input.system ?? run.config.system,
-      tools,
-      ...(toolScope !== undefined && { toolScope }),
-      model,
-      ...(workingDirectory !== undefined && { workingDirectory }),
-      instruction: input.prompt,
-    }),
-  );
-  if ('status' in config) return config;
+    system: input.system ?? run.config.system,
+    tools,
+    ...(toolScope !== undefined && { toolScope }),
+    model,
+    ...(workingDirectory !== undefined && { workingDirectory }),
+    instruction: input.prompt,
+  });
   const runId = generateRunId();
   // No parent edge: the task is a root, which waits for input after each
   // answer as a person's task does.
@@ -136,7 +130,6 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
 
 export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   name: TASK_TOOL_NAME,
-  asksInBody: true,
   // Not replayed: a call cut short after its task started has an unknown
   // outcome, and running it again would start a second task.
   lane: 'own',

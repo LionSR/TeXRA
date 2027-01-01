@@ -5,7 +5,7 @@ import type { SessionRoots } from '@platform/workspaceRoots';
 import type { AgentConfig, CommitOrdinal, RunId } from '@shared/schemas';
 import type { StartOptionsSchema } from '@shared/session/runtimeRequest';
 import {
-  type Approvals,
+  type Questions,
   type SessionViewAccess,
   type RunHistory,
   type SessionLog,
@@ -34,7 +34,7 @@ export type SessionServices =
   | RunRegistry
   | SessionLog
   | SessionViewAccess
-  | Approvals
+  | Questions
   | RunHistory
   | HistoryQuery
   | Inbox

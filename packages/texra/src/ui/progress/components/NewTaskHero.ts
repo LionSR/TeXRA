@@ -15,24 +15,13 @@ import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { actionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 
-/** The hero card's layout, shared with the setup hero `<progress-app>`
- *  renders itself. */
-export const heroStyles = css`
+const heroStyles = css`
   .hero {
     display: grid;
     justify-items: var(--hero-align, center);
     gap: var(--wa-space-xs);
     padding: 0 var(--hero-padding-inline, var(--wa-space-xs));
     text-align: var(--hero-text-align, center);
-  }
-
-  .hero-mark {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    color: var(--wa-color-brand-on-quiet);
-    font-size: var(--font-size-title);
   }
 
   .hero h1 {
@@ -45,14 +34,6 @@ export const heroStyles = css`
     max-width: 52ch;
     ${detailTextDeclarations}
     line-height: var(--line-height-normal);
-  }
-
-  .hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--wa-space-2xs);
-    margin-top: var(--wa-space-2xs);
   }
 `;
 

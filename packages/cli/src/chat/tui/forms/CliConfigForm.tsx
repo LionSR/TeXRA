@@ -126,7 +126,6 @@ const CONFIG_CATEGORY_LABELS: Readonly<Record<CliConfigGroup, string>> = {
   // What a task's agents may do, and the external coding agents' options.
   agents: 'Tasks and agents',
   model: 'Models and providers',
-  latexdiff: 'latexdiff',
   tools: 'Tools',
 };
 

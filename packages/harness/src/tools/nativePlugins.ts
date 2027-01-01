@@ -1,9 +1,8 @@
 /**
  * Native plugins: the plugin an installed plugin's native entry
  * (`harness.mjs`, `@common/plugins/nativeEntry`) returns, loaded once per
- * process for each installed plugin enabled and trusted at its digest then:
- * trusting, enabling, disabling or editing one later takes effect at the
- * next process start.
+ * process for each installed plugin enabled then: installing, enabling,
+ * disabling or editing one later takes effect at the next process start.
  *
  * The entry runs on this process's own `effect` and harness: its default
  * export is a function the harness calls with both ({@link NativeCode}),
@@ -11,7 +10,7 @@
  * host is bundled or not; Node never resolves `effect` from the plugin's
  * folder. Each is imported once per process, when the plugin catalog first
  * loads (`toolCatalogLayer`), from a copy of its plugin made then
- * (`copyPlugin`): the code that runs is the files that were trusted,
+ * (`copyPlugin`): the code that runs is the files as they were then,
  * whatever is written to the plugin's folder afterwards, so the entry's
  * `import.meta.url` names its copy. This process's copies go when the
  * catalog's scope closes.
@@ -19,7 +18,7 @@
  * The returned value is checked at this boundary: its shape, that it names
  * no id (its plugin is `plugin:<name>` of the installed plugin's manifest
  * name), that it contributes exactly what its header's
- * `provides` declared to the trust review, and that it asks for nothing a
+ * `provides` declares, and that it asks for nothing a
  * native plugin may not have: row kinds (a store reads them when it opens and
  * the rows outlive the plugin), a switch or a dependency probe (its switch
  * is its installed plugin's enable) and injected tools (its tools reach the
@@ -60,9 +59,9 @@ import {
 } from '@common/plugins/nativeEntry';
 import { copyPlugin } from '@common/plugins/pluginDigest';
 import { PluginError } from '@common/plugins/pluginManifest';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { withLogChannel } from '@logger/effectLog';
-import { installedPluginId } from '@common/plugins/pluginTrust';
+import { installedPluginId } from '@common/plugins/pluginLoad';
 import type { PluginToolServices } from '@tools/toolServices';
 import { findStorageWriteError } from '@shared/session/runHistory';
 import { toolEntry } from '@tools/catalogEntries';
@@ -367,7 +366,7 @@ const importEntry = (
     });
     const loaded = checked(value, source, entry.provides);
     if (Result.isFailure(loaded)) return yield* failed(loaded.failure);
-    return { plugin: loaded.success, digest: source.trust.digest };
+    return { plugin: loaded.success, digest: source.revision };
   }).pipe(
     Effect.tapError((error) =>
       Effect.logWarning(error.message).pipe(withLogChannel('plugins')),

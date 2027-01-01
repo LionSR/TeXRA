@@ -56,14 +56,14 @@ export interface HostInteractions {
     payload: RuntimePresentationEventPayloads[K],
   ): HostPresentation;
   /**
-   * Whether this host can answer an approval prompt, a fact about the host
-   * alone that the session's approvals read while it is attached
-   * (`Approvals`' `answerable`): true when it has no channel that can (a
-   * headless run), false when it answers them (an approval handler).
-   * Absent, it says nothing, and the session's open decides: a host that
-   * only presents answers nothing.
+   * Whether this host cannot put a question to a person, a fact about the
+   * host alone that the session's questions read while it is attached
+   * (`Questions`' `answerable`): true when it has no channel that can (a
+   * headless run), false when it answers them (an answer handler). Absent,
+   * it says nothing, and the session's open decides: a host that only
+   * presents answers nothing.
    */
-  readonly approvalPromptsUnavailable?: boolean;
+  readonly questionsUnavailable?: boolean;
 }
 
 /** A host that presents: one with `emit`. A host without it (a headless

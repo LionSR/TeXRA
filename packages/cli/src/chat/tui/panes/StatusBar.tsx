@@ -36,7 +36,7 @@ import {
   runLabelOf,
   visitedRun,
 } from '../state/sessionRunState';
-import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
+import { attentionRequests as attentionRequestsSignal } from '../state/questionQueue';
 import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
 import { buildStatusBarDisplay } from './statusBarDisplay';
@@ -191,7 +191,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       ? quota
       : { ...quota, windows: currentUsageWindows(quota, now) };
 
-  // Every request awaiting the user: the session view's pending approvals, the
+  // Every question awaiting the user: the session view's pending ones, the
   // same list the modal and the title read.
   const attention = useSignal(attentionRequestsSignal);
 
@@ -208,7 +208,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
               text: joinFacts(['No model connected', '/login']),
             }
           : undefined),
-    approvalKinds: attention.map((request) => request.payload.kind),
+    questions: attention.length,
     modelChip,
     modelAccess:
       modelAccess === undefined &&

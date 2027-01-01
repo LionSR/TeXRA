@@ -20,8 +20,7 @@ file, so `npm run gate:docs` fails when one moves.
   [`rows`](loop/rows.ts) (every draft the loop appends);
   [`step`](loop/step.ts) (where tools and prompt contributions change, and
   the change is recorded); [`hooks`](loop/hooks.ts) (plugin hooks at loop
-  points); [`toolGuard`](loop/toolGuard.ts) (hooks, and the person one
-  asks for, before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
+  points); [`toolGuard`](loop/toolGuard.ts) (hooks, before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
   host's model switch, held in memory and applied at the next model call,
   or at once while the run waits).
 - `run/`: the per-run services the loop takes from context.
@@ -46,9 +45,8 @@ file, so `npm run gate:docs` fails when one moves.
   on: [`childLaunch`](delegation/childLaunch.ts) (how a
   call starts a native child, or awaits one and answers with its end),
   [`agentChild`](delegation/agentChild.ts) (what a script's child calls share),
-  [`proposalFlow`](delegation/proposalFlow.ts) and
   [`delegationAvailability`](delegation/delegationAvailability.ts) (what a
-  child may run, and the approval before it does),
+  child may run),
   [`inputFields`](delegation/inputFields.ts).
 - `historyQuery/`: the model's read-only SQL over a session's display rows, in
   a child-process store holding only copied rows.
@@ -90,8 +88,8 @@ file, so `npm run gate:docs` fails when one moves.
   and by bytes);
   [`runtimePresentationEvents`](runtimePresentationEvents.ts);
   [`HostInteractions`](HostInteractions.ts) (`Interactions`, the session's
-  host port: diagnostics, approvals, user questions, plugin
-  requests, and other notices, and what a failed run presents on it).
+  host port: diagnostics, questions
+  and other notices, and what a failed run presents on it).
 - **Per-run and per-call services**: [`FollowUps`](FollowUps.ts) (pending
   follow-up input, consumed one batch at a time);
   [`ModelInvoker`](ModelInvoker.ts) (the one caller of the llm `Model`);
@@ -107,10 +105,9 @@ file, so `npm run gate:docs` fails when one moves.
   [`childDelivery`](childDelivery.ts) (what a child's end delivers, typed)
   and [`deliveryEnvelope`](deliveryEnvelope.ts) (the one renderer of a
   delivery's XML envelope).
-- **Control**: [`waitingRequests`](waitingRequests.ts) (the requests waiting
-  on a person here, held in memory and published to the view);
-  [`requests`](requests.ts) (what a run asks a person: decided once, gone
-  with the call that asked).
+- **Control**: [`waitingQuestions`](waitingQuestions.ts) (the questions waiting
+  on a person here, held in memory and published to the view, each answered
+  once and gone with the call that asked).
 - **Helper model**: [`helperModel`](helperModel.ts) (`helperCall`, the
   gated, priced and logged one-shot path through `ModelAccess`);
   [`helperModelName`](helperModelName.ts) (the configured helper model,

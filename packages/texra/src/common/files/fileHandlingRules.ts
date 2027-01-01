@@ -28,7 +28,7 @@ export function isLatexFile(filePath: string): boolean {
 export const LATEX_BUILD_DIRECTORY = 'build';
 
 /** The suffix a workspace diff carries after the edited file's stem. */
-export const WORKSPACE_DIFF_SUFFIX = '_diff';
+const WORKSPACE_DIFF_SUFFIX = '_diff';
 
 /**
  * Directories that never hold a source the user works on: build output,

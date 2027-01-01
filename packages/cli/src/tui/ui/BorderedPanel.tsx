@@ -1,5 +1,5 @@
 // Shared bordered-panel scaffold used by FormFrame (transient list-form
-// states), ConfirmCard (y/n approval modals), UserQuestion's QuestionShell
+// states), UserQuestion's QuestionShell
 // and the scrollable readers: a bordered box with a colored bold title, a
 // body slot, and an optional footer row. Its geometry lives here, beside the
 // box it measures.

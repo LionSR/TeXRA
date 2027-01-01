@@ -11,7 +11,6 @@ import {
   isInterrupted,
   runStatusKey,
   turnStartedAt,
-  type RequestKind,
   type RunStatusKey,
   type RunView,
   type Stage,
@@ -199,15 +198,6 @@ export function runStatusLabel(key: RunStatusKey): string {
 /** How waiting on the user is painted, for a row that reads so without
  *  being the waiting run (a call or a parent a request waits under). */
 export const WAITING_ON_USER = RUN_STATUS.waitingOnUser;
-
-/** What the requests waiting on the user are, as a count or a row's clock
- *  names them: approvals, questions, or both (`request`). */
-export function waitingRequestNoun(kinds: readonly RequestKind[]): string {
-  if (!kinds.includes('userQuestion')) return 'approval';
-  return kinds.every((kind) => kind === 'userQuestion')
-    ? 'question'
-    : 'request';
-}
 
 /** A run's news as a notification says it, in the status's word:
  *  `Draft review: Waiting for input.` Every host that announces a run reads

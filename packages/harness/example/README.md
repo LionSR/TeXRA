@@ -15,7 +15,7 @@ This runs every example but `16`; add `--runtimes` to run them again under Bun, 
 | Call a model without an agent             | [`01-llm-turn.ts`](./01-llm-turn.ts)                                   |
 | Start an agent and print its answer       | [`02-session-and-events.ts`](./02-session-and-events.ts)               |
 | Give it my own tool                       | [`03-custom-tools-and-plugins.ts`](./03-custom-tools-and-plugins.ts)   |
-| Answer what it asks and send it a message | [`04-approvals-and-requests.ts`](./04-approvals-and-requests.ts)       |
+| Answer what it asks and send it a message | [`04-questions-and-requests.ts`](./04-questions-and-requests.ts)       |
 | Continue a saved run, or fork it          | [`05-durable-resume-and-fork.ts`](./05-durable-resume-and-fork.ts)     |
 | Show a conversation                       | [`06-views-and-transcript.ts`](./06-views-and-transcript.ts)           |
 | Let an agent start agents from a script   | [`07-programmed-path.ts`](./07-programmed-path.ts)                     |

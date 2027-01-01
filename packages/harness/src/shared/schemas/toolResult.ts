@@ -49,8 +49,8 @@ const EditRecordSchema = Schema.Struct({
   lineChanges: Schema.optional(LineChangesSchema),
   /** 1-based line number where the edit starts (for navigation) */
   startLine: Schema.optional(PositiveIntSchema),
-  /** What the edit changed in the file, when the tool wrote it through the
-   *  approval flow. The hunks carry their own context, so a host can take
+  /** What the edit changed in the file, when a file tool wrote it. The
+   *  hunks carry their own context, so a host can take
    *  the edit back out of the file as it stands and show the two side by
    *  side, with no copy of the file kept from before. */
   hunks: Schema.optional(Schema.Array(DiffHunkSchema)),

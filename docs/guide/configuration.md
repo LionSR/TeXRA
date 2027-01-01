@@ -10,14 +10,9 @@ Change a setting once and all three apps follow it.
 
 The assistant runs shell commands and edits files without asking. Commit your files before a large task, so that `git diff` shows every change and you can undo it.
 
-It still waits for your answer when:
+It waits for you only when it has a question. Plugins that you or the assistant install run without asking too, and so do messages to tasks in your other open projects. [Bot](./desktop.md#bot) is the exception: it shows you the project and the text before it starts or messages a task.
 
-- it has a question for you
-- it wants to turn on a plugin that runs its own code inside TeXRA
-- it wants to message a task in another open project
-- a plugin you installed asks you to confirm an action
-
-`texra run` has nobody to ask, so it turns these down and goes on.
+`texra run` has nobody to ask, so it turns questions down and goes on.
 
 There is no setting that makes TeXRA ask before every command and edit. Earlier previews had one: TeXRA now ignores a saved `"texra.approvalPolicy": "ask"`, and does not ask.
 

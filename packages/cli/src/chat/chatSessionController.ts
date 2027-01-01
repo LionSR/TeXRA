@@ -74,10 +74,7 @@ import {
 } from '../runtime/resumeCommand';
 import { listing, sessionView } from './tui/state/sessionView';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
-import {
-  followTuiPreviews,
-  presentInTranscript,
-} from './tui/state/subscribeApprovals';
+import { presentInTranscript } from './tui/state/questionNotices';
 import { chatOf, SELECTED_TASK_GONE } from '@texra/shared/session/surface';
 import {
   appendLocalErrorTranscript,
@@ -304,7 +301,6 @@ export function createChatSessionController(
       })
       .pipe(Scope.provide(chat.scope)),
   );
-  chat.fork(followTuiPreviews(runSession));
 
   // The terminal's binding of the hosts' one run-action body. A run is
   // taken up by the path that launched it (the root launch adopts its run;

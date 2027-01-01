@@ -36,8 +36,7 @@ import { coordinateProjects } from '@texra/controllers/session/coordinateProject
 import type { CliContext } from '@cli/runtime/platform/cliContext';
 import type { CliPlatformServices } from '@cli/runtime/platform/initPlatform';
 import { reviewBot } from './tui/hosts/tuiUiHost';
-import { followProjectRequests } from './tui/state/approvalQueue';
-import { followTuiPreviews } from './tui/state/subscribeApprovals';
+import { followProjectRequests } from './tui/state/questionQueue';
 import { appendLocalNotice } from './tui/state/transcript';
 
 /** The terminal stays in --cwd. Attaching another project gives this
@@ -109,7 +108,6 @@ export const cliBot = Effect.fn('cliBot')(function* (
                   warn,
                 );
                 const { session } = yield* openProjectSession(roots, service);
-                yield* Effect.forkScoped(followTuiPreviews(session));
                 yield* Effect.forkScoped(followProjectRequests(session));
                 return session;
               }).pipe(

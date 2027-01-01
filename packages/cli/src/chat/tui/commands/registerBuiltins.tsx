@@ -139,8 +139,7 @@ export function builtinSlashCommands(options: {
     />
   );
 
-  /** `/plugins add <source>`: the install `texra plugin install` runs; the
-   *  plugin stays off until it is switched on and trusted in `/plugins`. */
+  /** `/plugins add <source>`: the install `texra plugin install` runs. */
   const addPlugin: (
     remainder: string,
     context: SlashCommandContext,
@@ -153,12 +152,7 @@ export function builtinSlashCommands(options: {
     if (verb?.toLowerCase() !== 'add' || request === undefined)
       return yield* new CliUsageError({ message: PLUGINS_TUI.addUsage });
     const added = yield* installPluginsFrom(request, context.runSession.roots);
-    appendLocalNotice(
-      PLUGINS_PAGE.added(
-        added.map(({ name }) => name),
-        'in /plugins',
-      ),
-    );
+    appendLocalNotice(PLUGINS_PAGE.added(added));
   });
 
   const ConfigFormAdapter = (props: SlashFormProps): React.JSX.Element => (

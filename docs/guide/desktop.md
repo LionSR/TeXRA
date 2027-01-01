@@ -67,7 +67,7 @@ Talk to Bot from your phone. The work runs on your computer, so keep TeXRA open.
 2. Approve the request in your browser, on the same computer.
 3. Send **@texra** a direct message, or invite it to a channel and mention it.
 
-Everyone in a channel sees Bot's replies there. Only you can give it work or approve something.
+Everyone in a channel sees Bot's replies there. Only you can give it work or answer it.
 
 ::: details What Bot can read and send
 

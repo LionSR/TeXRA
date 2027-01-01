@@ -32,10 +32,10 @@ anonymous.
 - **Authentication flows** — OAuth callbacks and deep links, the device-code
   flow, and the auth bridge.
 - **Agent tool execution** — shell, file-write, and edit tools, including
-  anything that gets past a request a person has to answer.
+  anything that answers a question in a person's place.
 - **Prompt injection that escalates privilege** — content in a user's documents,
-  tool results, or fetched pages that makes an agent take an action a person
-  has to approve.
+  tool results, or fetched pages that makes an agent reach what the user's
+  own rights do not.
 - **Hosted services** — the anonymous usage-reporting endpoint at
   `remote.texra.ai` and the Slack relay, which current versions use, and the authentication and
   remote-agent catalog services used by earlier versions.

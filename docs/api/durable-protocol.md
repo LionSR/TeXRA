@@ -1,4 +1,4 @@
-# Saved runs, resume and approvals
+# Saved runs, resume and questions
 
 Stop a run and continue it tomorrow, even after a crash.
 
@@ -50,34 +50,26 @@ yield* session.request({
 
 The original run does not change.
 
-## Ask a person {#approvals-commands-and-resume-in-code}
+## Ask a person {#ask-a-person}
 
-Agents run commands, edit files and call your tools without asking. A run waits for a person only when a tool [asks a question](./plugins-and-codemode#writing-custom-tools-definetool) (`askUser`), a plugin with native code wants to be trusted, a message goes to another project, or a plugin's hook asks about a call. Attach a handler to answer:
+Agents run commands, edit files and call your tools without asking. A run waits for a person only when a tool [asks a question](./plugins-and-codemode#writing-custom-tools-definetool) (`askUser`). Attach a handler to answer:
 
 <!-- prettier-ignore -->
 ```ts
 yield* session.attach({
-  approve: ({ payload }) =>
-    Effect.sync(() => {
-      if (payload.kind === 'userQuestion') {
-        return {
-          action: 'submit' as const,
-          // Each question with its answer.
-          answers: { 'Publish to arXiv?': 'Publish' },
-        };
-      }
-      return {
-        action: 'reject' as const,
-        // The model reads this.
-        feedback: 'Finish without it.',
-      };
+  answer: ({ questions }) =>
+    Effect.succeed({
+      action: 'submit' as const,
+      // Each question with its answer. To decline, use
+      // `{ action: 'skip', feedback }`: the model reads the feedback.
+      answers: { [questions[0].question]: 'Publish' },
     }),
 });
 ```
 
-With no handler and no window, every request is denied, and the model reads why.
+With no handler and no window, every question is denied, and the model reads why.
 
-A person can also decide from a window, as in TeXRA:
+A person can also answer from a window, as in TeXRA:
 
 <!-- prettier-ignore -->
 ```ts
@@ -85,7 +77,10 @@ yield* session.request({
   kind: 'request.decide',
   runId: pending.runId,
   requestId: pending.requestId,
-  decision: { action: 'approve' },
+  decision: {
+    action: 'submit',
+    answers: { 'Publish to arXiv?': 'Publish' },
+  },
 });
 ```
 
@@ -102,6 +97,6 @@ yield* session.request({
 
 ## More
 
-- Complete programs: [approvals](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-approvals-and-requests.ts), [resume and fork](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts), [a real crash](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/08-crash-and-resume.ts)
+- Complete programs: [questions](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/04-questions-and-requests.ts), [resume and fork](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/05-durable-resume-and-fork.ts), [a real crash](https://github.com/LionSR/TeXRA/blob/main/packages/harness/example/08-crash-and-resume.ts)
 - [Every error](./harness/) and [every request](./harness/schemas#runtimecommand)
 - [What survives a crash, exactly](https://github.com/LionSR/TeXRA/blob/main/packages/harness/docs/spec.md)

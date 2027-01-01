@@ -3,23 +3,8 @@
 import type { Key } from 'ink';
 
 import { isUnhandledControlInput } from '@cli/tui/inputKeys';
-import type { RequestKind } from '@texra-ai/worldline/schemas';
 
 export const FORM_FOREGROUND_MAX_ROWS = 18;
-// Match form sizing for approval modals that already budget or scroll their
-// content. Natural-height approvals stay uncapped until they grow row budgets.
-export const APPROVAL_FOREGROUND_MAX_ROWS: Record<
-  RequestKind,
-  number | undefined
-> = Object.freeze({
-  bash: FORM_FOREGROUND_MAX_ROWS,
-  toolCall: FORM_FOREGROUND_MAX_ROWS,
-  toolEdit: FORM_FOREGROUND_MAX_ROWS,
-  proposal: FORM_FOREGROUND_MAX_ROWS,
-  pluginTrust: FORM_FOREGROUND_MAX_ROWS,
-  userQuestion: undefined,
-});
-
 // A bare Esc and the second key of an `Esc 1..9` chord are two
 // separate keystrokes on terminals without true Meta-key detection (macOS
 // Terminal.app). The window leaves room for a deliberate but unhurried
@@ -38,24 +23,24 @@ export function chordTextInput(input: string, key: Key): boolean {
   );
 }
 
-export type ForegroundSurfaceKind = 'form' | 'infoPane' | 'approval' | 'reader';
+export type ForegroundSurfaceKind = 'form' | 'infoPane' | 'question' | 'reader';
 
 export function foregroundSurfaceKind({
   activeFormOpen,
   formBusy,
   infoPaneOpen,
-  pendingApproval,
+  pendingQuestion,
   readerOpen,
 }: {
   readonly activeFormOpen: boolean;
   readonly formBusy: boolean;
   readonly infoPaneOpen: boolean;
-  readonly pendingApproval: boolean;
+  readonly pendingQuestion: boolean;
   readonly readerOpen: boolean;
 }): ForegroundSurfaceKind | undefined {
-  if (pendingApproval && formBusy) return 'approval';
+  if (pendingQuestion && formBusy) return 'question';
   if (activeFormOpen) return 'form';
-  if (pendingApproval) return 'approval';
+  if (pendingQuestion) return 'question';
   if (infoPaneOpen) return 'infoPane';
   // Lowest precedence: the reader is a passive view, so anything that needs an
   // answer from the user takes the foreground away from it.

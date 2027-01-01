@@ -176,11 +176,11 @@ export class ProjectOverview extends TexraSignalElement {
   /** What a task asks, else why it stopped, else who works on it. */
   private stateLine(run: RunView): string | null {
     const { view } = this;
-    if (run.approval !== 'none')
-      for (const { runId, payload } of view.requests) {
-        const asking = runViewOf(view, runId);
+    if (run.asking !== 'none')
+      for (const request of view.requests) {
+        const asking = runViewOf(view, request.runId);
         if (asking?.rootId !== run.id) continue;
-        const ask = requestAsk(payload);
+        const ask = requestAsk(request);
         return asking.id === run.id ? ask : `${asking.label}: ${ask}`;
       }
     const notice = runNoticeText(run);

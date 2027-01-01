@@ -78,7 +78,7 @@ export const SessionsTool = defineTool({
 - "list" shows this project's sessions, yours marked (you), and names the other open projects. Pass project to list one.
 - "read" returns a session's newest messages, in this project. Pass offset for earlier ones.
 - "wait" waits for a session in this project to change status, then reads it.
-- "send" puts a message on a session of any open project, which wakes it if it is idle. The user approves each message to another project.`,
+- "send" puts a message on a session of any open project, which wakes it if it is idle.`,
   schema: SessionsInputSchema,
   execute: (input) =>
     inToolSession(({ runId }) =>

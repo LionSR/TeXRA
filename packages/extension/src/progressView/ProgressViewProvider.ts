@@ -13,13 +13,8 @@ import {
   type RunId,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
-import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
 import { finishedEditDiff } from '@frontend/approval/finishedEditDiff';
 import { makeInlineComments } from '@frontend/comments/inlineComments';
-import {
-  openBuilt,
-  resolveLatexWorkshopOutDir,
-} from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
@@ -224,15 +219,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             ),
           ),
         ).pipe(Stream.debounce('300 millis')),
-        // The tool-edit preview: staged copies of the original and proposed
-        // content the diff editor shows, for each tool edit the session
-        // where the runs run lists, until the view drops it or the window
-        // goes.
-        toolEdits: vscodeToolEditApprovalHost({
-          folderOf: (file) => resolveLatexWorkshopOutDir(file, roots.workspace),
-          show: (location, folder) =>
-            openBuilt(roots, location, folder).pipe(Scope.provide(scope)),
-        }),
         focus: {
           now: () => vscode.window.state.focused,
           gained: eventStream(vscode.window.onDidChangeWindowState).pipe(

@@ -30,8 +30,7 @@ import {
   T,
   tail,
   withInterruptedChild,
-  withoutApproval,
-  withProposal,
+  withoutQuestion,
   withWaitingGrandchild,
 } from '@test/shared/session/fanOutScenario';
 import {
@@ -55,7 +54,6 @@ const PROJECT_KEY = '/paper';
 function host(): HostSnapshot {
   return {
     ...emptyHostSnapshot({ name: 'LDT-Lean-Paper' }),
-    hasEditor: true,
     // The file tools' icons, as their plugin names them.
     tools: {
       icons: {
@@ -118,8 +116,6 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
     {
       kind: 'launch',
       patch: {
-        inputFiles: ['main.tex'],
-        contextFiles: ['library.bib'],
         model: 'gemini-3.8-flash',
       },
     },
@@ -822,7 +818,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // ExtE-Tree: the drawer with the root collapsed under its rollup pill,
   // nothing pending to force the path open (the surface says collapsed).
   'ext-tree': () => {
-    const view = withoutApproval();
+    const view = withoutQuestion();
     return sidebar(
       view,
       surface(
@@ -924,39 +920,6 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
     const view = fanOutView();
     return editorTab(view, surface(view, { kind: 'select', runId: CHILD }));
   },
-  // Real-ExtensionProposal: the script's agent request on the root.
-  'ext-proposal': () => {
-    const view = withProposal();
-    return sidebar(view, surface(view, { kind: 'select', runId: ROOT }));
-  },
-  // A proposed `annotate` program on the child, in place of its bash request:
-  // the card's model menu over the host's models.
-  'ext-proposal-pickers': () => {
-    const view = viewOf([
-      ...buildScenario().pending,
-      local(ALL_RUNS, [
-        {
-          runId: CHILD,
-          requestId: 'req-task',
-          payload: {
-            kind: 'proposal',
-            data: {
-              task: true,
-              label: 'annotate',
-              system: '',
-              tools: [],
-              model: 'gemini-3.8-flash',
-              instruction: 'Referee the argument of Section 2.',
-              inputFiles: ['/paper/section2.tex'],
-              contextFiles: [],
-              mediaFiles: [],
-            },
-          },
-        },
-      ]),
-    ]);
-    return sidebar(view, surface(view, { kind: 'select', runId: CHILD }));
-  },
   // Real-ExtensionInline: the dispatch card inside the child that fanned
   // out (the root is a background script, whose calls its stage lists).
   'ext-inline': () => {
@@ -965,7 +928,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   },
   // The running script on its root: the card's one agent at work.
   'ext-script-running': () => {
-    const view = withoutApproval();
+    const view = withoutQuestion();
     return sidebar(view, surface(view, { kind: 'select', runId: ROOT }));
   },
   // The finished script with priced turns on the root, its agent and that

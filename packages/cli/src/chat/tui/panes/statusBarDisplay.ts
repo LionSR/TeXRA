@@ -39,7 +39,6 @@ import {
   runStatus,
   sectionCountLabel,
   turnElapsed,
-  waitingRequestNoun,
   type RunTone,
 } from '@ui/copy/runStatus';
 import {
@@ -51,11 +50,7 @@ import {
 } from '@ui/copy/nestedRuns';
 
 import { type TransientNotice } from '../state/cliState';
-import type {
-  RequestKind,
-  RunView,
-  SessionListing,
-} from '@texra-ai/worldline/schemas';
+import type { RunView, SessionListing } from '@texra-ai/worldline/schemas';
 
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
 
@@ -90,8 +85,8 @@ interface StatusBarChrome {
   /** The clock the running turn's elapsed time and spin frame are read at. */
   readonly now: number;
   readonly transientNotice: TransientNotice | undefined;
-  /** The kinds of the requests waiting on the user, in queue order. */
-  readonly approvalKinds: readonly RequestKind[];
+  /** How many runs' questions wait on the user. */
+  readonly questions: number;
   /** The active model and its effective reasoning level (matching the desktop
    *  composer chip); undefined when no model is known yet. */
   readonly modelChip:
@@ -112,7 +107,7 @@ interface StatusBarChrome {
    *  it, and Ctrl-C still stops the chat's own. */
   readonly visiting: string | undefined;
   /** Which surface currently owns input and global chat shortcuts: a
-   *  foreground surface (approval, detail, form, slash palette, reverse
+   *  foreground surface (question, detail, form, slash palette, reverse
    *  search; `foregroundInputActive`) or the persistent child list. Neither
    *  active means the normal chat shortcuts row (`shortcuts`) applies. */
   readonly foregroundInputActive: boolean;
@@ -224,7 +219,7 @@ const STATUS_BAR_SLOTS = {
   activeSubagent: { priority: 20, policy: 'drop' },
   usage: { priority: 40, policy: 'drop' },
   queuedFollowUp: { priority: 50, policy: 'drop' },
-  approvalDepth: { priority: 60, policy: 'drop' },
+  questionDepth: { priority: 60, policy: 'drop' },
   rootActive: { priority: 65, policy: 'drop' },
   subscriptionQuota: { priority: 67, policy: 'drop' },
   modelChip: { priority: 68, policy: 'drop' },
@@ -565,14 +560,11 @@ export function buildStatusBarDisplay(
             slot: 'activeSubagent',
           }
         : undefined,
-      input.approvalKinds.length > 0
+      input.questions > 0
         ? {
-            text: formatResultCount(
-              input.approvalKinds.length,
-              waitingRequestNoun(input.approvalKinds),
-            ),
+            text: formatResultCount(input.questions, 'question'),
             color: TONE_PAINT.warning.color,
-            slot: 'approvalDepth',
+            slot: 'questionDepth',
           }
         : undefined,
     ] satisfies (StatusBarSegment | undefined)[]

@@ -147,8 +147,7 @@ export type PromptSection = (ctx: {
  * `{ instruction, inputFiles, contextFiles, mediaFiles }`; what it returns
  * is the run's reply. The plugin wrote
  * it, not a model, so the launch that chose it granted it: its tools are
- * the listed ones past any switch, its `subagent` calls run under the launch's
- * approval, and its prompts and files pass as written.
+ * the listed ones past any switch, its prompts and files pass as written.
  */
 export interface Program {
   /** The id of the plugin whose module it is. */
@@ -183,8 +182,8 @@ export interface ToolTable {
 
 /**
  * A plugin an installed plugin's native entry returned, under that
- * installed plugin's id (`plugin:<name>`), and the trust digest it was
- * loaded at: what its tools' rows record, so a call recorded by a process
+ * installed plugin's id (`plugin:<name>`), and the digest of the files it was
+ * loaded from: what its tools' rows record, so a call recorded by a process
  * that loaded other files is not the same tool.
  */
 export interface NativePlugin {
@@ -274,9 +273,9 @@ const tableOf = (
         return Result.fail(
           `external tool ${name} of plugin ${plugin.id} is already registered.`,
         );
-      if (!schema || tool.command)
+      if (!schema)
         return Result.fail(
-          `external tool ${name} of plugin ${plugin.id} must decode its input and handle its own review.`,
+          `external tool ${name} of plugin ${plugin.id} must decode its input.`,
         );
       externalTools.add(name);
     }

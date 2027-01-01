@@ -52,8 +52,7 @@ Everything below is relative to 0.40.10.
   with an index in `MEMORY.md`. The memory list, pinning, `texra memory` and
   `/memory` are gone.
 - **The approval settings for edits, commands, Codex and Claude Code are gone.** TeXRA
-  asks you only when it has a question, turns on a plugin that runs its own code inside
-  TeXRA, messages another project, or a plugin wants you to confirm an action.
+  waits for you only when it has a question.
 - **OpenRouter and GitHub Copilot are no longer supported.**
 - **A lost ChatGPT or Grok sign-in stops the task** and asks you to sign in. It no
   longer bills your API key instead.
@@ -158,8 +157,11 @@ Everything below is relative to 0.40.10.
   under **Settings → Agents → Advanced**. **New Task** offers steps too: the one
   recommended in each of your three latest tasks, which goes on in that task, and one that
   maps the project into its memory.
-- **Conversations in different open projects can message each other.** TeXRA asks you
-  before each message, and the answer comes back by itself.
+- **Conversations in different open projects can message each other**, without asking
+  you, and the answer comes back by itself.
+- **The assistant can ask you a question and wait for your answer**, in the apps and
+  the terminal chat. Before, questions were turned down by default. `texra run` still
+  does, because nobody is there to answer.
 - **A message you send is read at the agent's next step.** Until then you can edit or
   cancel it.
 - **Programs of your own.** Ask the assistant to save a procedure, then run it by
@@ -197,8 +199,9 @@ Everything below is relative to 0.40.10.
 - **Settings are reorganized** into Models, Agents, Plugins, LaTeX, Memory and
   General.
 - **Plugins made for Claude Code and Codex** install from GitHub, a git URL or a
-  folder. Each stays off until you review and trust it, and again after its files
-  change.
+  folder. Each is on once installed, by you or by the assistant, and runs with your
+  rights, so install only plugins you trust. A hook that answers `ask` does not stop
+  the action.
 - **Lean 4 and Wolfram** are plugins you can turn off. In VS Code, Lean no longer
   needs the Lean extension, only `lake` on your `PATH`.
 

@@ -46,7 +46,7 @@ import {
   type RunView,
 } from '@shared/session/sessionView';
 import {
-  Approvals,
+  Questions,
   runStateAppend,
   SessionLog,
   SessionViewAccess,
@@ -136,7 +136,7 @@ const rename = (
   );
 
 /**
- * Answer a request waiting here (`SessionApprovals.answer`). A request
+ * Answer a request waiting here (`SessionQuestions.answer`). A request
  * lives only while the call that asked waits in this process: one of a run
  * not running here has nothing to answer, and its call asks again if the
  * run runs again.
@@ -146,10 +146,10 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
 ): Effect.fn.Return<
   Outcome,
   RequestError,
-  Approvals | RunRegistry | SessionViewAccess
+  Questions | RunRegistry | SessionViewAccess
 > {
   const { runId, requestId, decision } = req;
-  const answered = yield* (yield* Approvals).answer(runId, requestId, decision);
+  const answered = yield* (yield* Questions).answer(runId, requestId, decision);
   if (!answered) return yield* notWaiting(runId);
   return done;
 });
@@ -450,16 +450,6 @@ const request = Effect.fn('SessionRequests.request')(function* (
       );
     case 'request.decide':
       return yield* decideSurfaceRequest(req);
-    case 'request.preview':
-      return yield* Approvals.use((approvals) =>
-        Effect.map(
-          approvals.waiting(req.runId, req.requestId),
-          (held): Outcome => ({
-            kind: 'preview',
-            preview: held?.preview ?? null,
-          }),
-        ),
-      );
   }
 });
 

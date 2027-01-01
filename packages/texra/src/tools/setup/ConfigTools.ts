@@ -27,7 +27,6 @@ import {
 import {
   BIB_DEFAULT_PATH_SETTING,
   SOX_PATH_SETTING,
-  TIKZ_INPUT_DIRECTORY_SETTING,
 } from '@texra/shared/settings/texraSettings';
 
 /**
@@ -40,12 +39,11 @@ import {
 const ROWS = [
   BIB_DEFAULT_PATH_SETTING,
   SOX_PATH_SETTING,
-  TIKZ_INPUT_DIRECTORY_SETTING,
   MAX_IMAGE_DIMENSION_SETTING,
 ] as const;
 
 /** A key the model may name: `texra.` (the prefix `read_config` requires)
- *  and one of the rows' own keys, so the input schema's type is the four
+ *  and one of the rows' own keys, so the input schema's type is the three
  *  literals, not `string`. */
 type UpdatableKey = `texra.${(typeof ROWS)[number]['key']}`;
 

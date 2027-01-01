@@ -73,7 +73,7 @@ function paint(
     tip.isTrusted = false;
     item.tooltip = tip;
   }
-  const waiting = activity === 'approval';
+  const waiting = activity === 'question';
   if (!waiting && working === 0) {
     // Nothing running: no pill. The setup pill covers the first run.
     item.hide();

@@ -4,7 +4,7 @@ Folder-scoped addition to the root [AGENTS.md](../../../AGENTS.md) for the VS Co
 extension host and its webviews (`progressView`, `settingsView`).
 
 - `packages/extension/src/frontend/` holds the extension-host adapters behind the
-  shared UI flows (dialogs, approvals, editors, LaTeX, comments, auth, status
+  shared UI flows (dialogs, editors, LaTeX, comments, auth, status
   bar), and `packages/extension/src/common/` the extension-only helpers. Use them
   instead of duplicating logic in commands or webviews.
 

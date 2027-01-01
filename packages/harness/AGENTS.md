@@ -74,10 +74,9 @@ layer. Lint also refuses runtime import cycles.
 - A project store is held exclusively: a second layer or process over the same
   storage root is refused. Shut down by closing the session's scope before disposing
   the runtime (`packages/cli/src/runtime/platform/initPlatform.ts`).
-- Whether anyone can answer a request is asked again at every step
-  (`approvalPromptsUnavailable`), so attaching a host or changing the policy
-  mid-run takes effect at the next one. Until then the tools that would ask are not
-  offered.
+- Whether anyone can answer a question is asked again at every step
+  (`questionsUnavailable`), so attaching a host mid-run takes effect at the next
+  one. Until then the tools that would ask are not offered.
 
 ## Run loop architecture
 
@@ -115,11 +114,11 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   Provider SDK retries stay disabled.
 - **Hooks leave no row.** After a restart, a point whose effect had not
   committed runs its hooks again.
-- **Requests are a closed set, held in memory.** The kinds a run asks a person
-  are the harness's own (`packages/harness/src/shared/schemas/request.ts`); a
-  plugin opens none. A command, an edit, a tool call or a delegation asks nobody
-  unless a hook does. A request blocks the call that opened it and is never
-  written: its outcome is the call's `tool.result`.
+- **A question is all a run asks a person, and it is held in memory**
+  (`packages/harness/src/shared/schemas/request.ts`). A command, an edit, a
+  delegation, a plugin or a message to another project asks nobody, and a hook
+  that answers `ask` lets the call run with a warning. A question blocks the call
+  that opened it and is never written: its outcome is the call's `tool.result`.
 - **Interruption is the fiber's.** A durable append is uninterruptible, and no
   `AbortSignal` is threaded inside the loop. A stop records `run.stop` before
   interrupting. Every exit after opening reaches `endRun`, whose transaction
@@ -132,16 +131,17 @@ The plugins a run sees are the app's listed ones (`processLayer`'s `plugins`)
 and the native ones the process loaded
 (`packages/harness/src/tools/nativePlugins.ts`).
 
-- They load once per process, when the table is first read. Trusting, enabling,
-  disabling or editing one takes effect at the next start, and listing, installing or
-  reviewing one runs none of its code. One that fails to load is withheld with its
+- They load once per process, when the table is first read. Installing, enabling,
+  disabling or editing one takes effect at the next start, and listing or
+  installing one runs none of its code. One that fails to load is withheld with its
   reason in every step's warnings.
 - One contributes no row kinds, switch, probe, external agents or injected tools, and
   its tools run under the deadline of an MCP server's.
-- A resumed step offers a native tool only while the trust digest it recorded is
+- A resumed step offers a native tool only while the digest it recorded is
   loaded. A call that had started is not run again: its outcome is unknown.
-- Only a person can trust native code, and that includes
-  enabling again one they disabled. With nobody to ask, it is denied.
+- Installing or enabling one is what loads it, by a person or by a run. Only the
+  user's install record names a plugin: what a project folder holds is never read
+  as one.
 
 ## Event channels and cards
 

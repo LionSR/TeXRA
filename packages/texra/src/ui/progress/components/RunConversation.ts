@@ -116,7 +116,7 @@ export class RunConversation extends LitElement {
         }
         ${
           !process && this.requests.length
-            ? html`<div class="conversation-column conversation-approval-dock">
+            ? html`<div class="conversation-column conversation-question-dock">
                 <request-panels
                   .requests=${this.requests}
                   .drafts=${surface.requestDrafts}

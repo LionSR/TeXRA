@@ -118,7 +118,7 @@ type PluginManifest = typeof PluginManifestSchema.Type;
 /** The name the plugin `plugin`'s MCP server `server` runs under, so its
  *  tools read `mcp__plugin_<plugin>_<server>__<tool>` and never meet a
  *  server of the user's own config or of another plugin. */
-export const pluginServerName = (plugin: string, server: string): string =>
+const pluginServerName = (plugin: string, server: string): string =>
   `plugin_${plugin}_${server}`;
 
 export const PLUGIN_MANIFEST_FILES = Object.freeze([
@@ -202,7 +202,7 @@ export const readJsonFile = Effect.fn('readJsonFile')(function* <T>(
  * covers it: it lies inside `root` and in no `.git` directory, whose name
  * some file systems find in any case. Both are real paths.
  */
-export const shipsPath = (root: string, target: string): boolean =>
+const shipsPath = (root: string, target: string): boolean =>
   relativeWithin(root, target)
     ?.split('/')
     .every((segment) => segment.toLowerCase() !== '.git') ?? false;
@@ -258,7 +258,7 @@ export interface ResolvedPlugin {
    *  run, and one line for each program file that is not loaded. */
   readonly programs: PluginPrograms;
   /** Its native entry (`harness.mjs`), read from its text and never run
-   *  here: the code that, once trusted, runs inside the process. A file
+   *  here: the code that runs inside the process once loaded. A file
    *  that declares nothing readable is not loaded, and said in
    *  `warnings`. */
   readonly native: NativeEntry | null;
@@ -471,7 +471,7 @@ const hooksOf = Effect.fn('hooksOf')(function* (
   const hooks: ConfiguredHook[] = [];
   const unsupported: string[] = [];
   // Handlers whose `if` the harness does not evaluate: they run on every
-  // call their matcher matches (which the trust listing describes), and
+  // call their matcher matches (which a listing describes), and
   // the departure from the plugin's own configuration is warned once.
   const unevaluated: string[] = [];
   const add = (source: string, config: typeof HooksConfigSchema.Type) => {

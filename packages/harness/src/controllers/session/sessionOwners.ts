@@ -2,7 +2,7 @@
  * One session's services, built by one scoped program over the root's
  * graph (`sessionLayer.ts` builds that graph and holds the session in its
  * map): the store, the view, the project's side, the inbox, the
- * presentation host, the approvals, the child-run budget,
+ * presentation host, the questions, the child-run budget,
  * the runs, whose fork captures every service built before them, and the
  * host's command handler. Acquired in that order; the scope releases
  * them in reverse, so the runs go first and the publisher's doors last.
@@ -31,7 +31,7 @@ import {
   presentAgentFailure,
 } from '@agent/runtime/HostInteractions';
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
-import { sessionApprovals } from '@agent/runtime/waitingRequests';
+import { sessionQuestions } from '@agent/runtime/waitingQuestions';
 import { ProjectTools } from '@agent/runtime/loop/step';
 import { PeerSessions } from '@agent/runtime/peerSessions';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
@@ -45,7 +45,7 @@ import type { RunId } from '@shared/schemas';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { Database, type DatabaseReadFailed } from '@shared/session/database';
 import {
-  Approvals,
+  Questions,
   RunHistory,
   SessionLog,
   SessionViewAccess,
@@ -73,7 +73,7 @@ export interface OpenOptions {
   /**
    * True when a person is present to answer the runs' requests from the
    * view (`request.decide`), as in an editor window. Absent or false,
-   * nobody can answer until a host with an `approve` handler attaches
+   * nobody can answer until a host with an `answer` handler attaches
    * ({@link Session.attach}), so every request is denied. A session
    * resumes nothing at open either way: a run a closed or crashed process
    * left unfinished is listed as interrupted and continues on a resume.
@@ -162,9 +162,9 @@ export const sessionOwnersLayer = (
       // The session's presentation host, disposed after the runs.
       const interactions = yield* Interactions.make();
       // What this process knows that the rows cannot say, which the view
-      // reads: the requests waiting here (the approvals'), and the runs held
+      // reads: the questions waiting here, and the runs held
       // here with their pending retries (the registry's).
-      const approvals = yield* sessionApprovals(
+      const questions = yield* sessionQuestions(
         open.answeredFromView === true,
         (requests) => events.setLocal(() => ({ requests: requests() })),
       ).pipe(Effect.provideService(Interactions, interactions));
@@ -182,7 +182,7 @@ export const sessionOwnersLayer = (
       }).pipe(Effect.provide(project));
       const session = project.pipe(
         Context.add(Interactions, interactions),
-        Context.add(Approvals, approvals),
+        Context.add(Questions, questions),
         Context.add(ChildRunBudget, budget),
         Context.add(RunRegistry, runs),
         Context.add(Inbox, runMessages(log, runs)),

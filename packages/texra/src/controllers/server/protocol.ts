@@ -16,8 +16,8 @@
  *   exit once the running tasks end (`drain: true`, the upgrade path).
  * - `tasks.list`: recent tasks across projects, or tasks matching an id prefix.
  * - `task.watch`: a project's listing and transcripts in groups of inputs.
- * - `task.request`: one `RuntimeCommand` (send, approve, stop, fork, a
- *   model switch, a pending tool edit's preview, …).
+ * - `task.request`: one `RuntimeCommand` (send, answer, stop, fork, a
+ *   model switch, …).
  * - `task.start` / `task.resume`: launch or continue a task in the service,
  *   answered with the run and the activation the window's handle is for;
  *   `task.result`: that activation's stored end (`Run.result`).

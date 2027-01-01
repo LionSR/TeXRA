@@ -24,7 +24,6 @@ import {
   RunEndSchema,
   StoredMediaSchema,
   RunStopReasonSchema,
-  ToolEditContentSchema,
   PositiveIntSchema,
   SpendCapUsdSchema,
 } from '@shared/schemas';
@@ -154,13 +153,6 @@ export const RuntimeCommandSchema = Schema.Union([
     requestId: PendingRequestSchema.fields.requestId,
     decision: RequestDecisionSchema,
   }),
-  /** A pending tool edit's content, held with its request while it waits:
-   *  answered `preview`, null once the request is no longer pending. */
-  Schema.Struct({
-    kind: Schema.Literal('request.preview'),
-    ...runScoped,
-    requestId: PendingRequestSchema.fields.requestId,
-  }),
 ]);
 /** One command a surface issues to its session's runtime. */
 export type RuntimeCommand = typeof RuntimeCommandSchema.Type;
@@ -183,10 +175,6 @@ export const OutcomeSchema = Schema.Union([
     runId: RunIdSchema,
     cursor: CommitOrdinalSchema,
   }),
-  Schema.Struct({
-    kind: Schema.Literal('preview'),
-    preview: Schema.NullOr(ToolEditContentSchema),
-  }),
   /** The models a `run.modelCheck` asked about that the run would refuse,
    *  each with the sentence a `run.model` for it would fail with now. */
   Schema.Struct({
@@ -202,7 +190,6 @@ const OUTCOME_KIND = {
   'run.fork': 'forked',
   'followUp.send': 'followUp',
   'followUp.report': 'followUp',
-  'request.preview': 'preview',
   'run.modelCheck': 'modelCheck',
 } as const satisfies Partial<Record<RuntimeCommand['kind'], Outcome['kind']>>;
 

@@ -99,7 +99,7 @@ async function activeSession(): Promise<string> {
   return session;
 }
 
-test('Review keeps other pending edits when one preview closes', async () => {
+test('Review shows the newest edit opened', async () => {
   const session = await activeSession();
   const show = (previewId: string, body: string) =>
     pushToRenderer(launched, {
@@ -112,12 +112,6 @@ test('Review keeps other pending edits when one preview closes', async () => {
       proposedText: `\\documentclass{article}\n${body}\n`,
       additions: 1,
       deletions: 1,
-    });
-  const close = (previewId: string) =>
-    pushToRenderer(launched, {
-      command: 'desktop:closeDiff',
-      previewId,
-      session,
     });
   await show('first', 'new body');
 
@@ -143,12 +137,7 @@ test('Review keeps other pending edits when one preview closes', async () => {
 
   await show('second', 'another edit');
   await expect(diff).toContainText('another edit');
-  await close('second');
-  await expect(diff).toContainText('new body');
-  // A repeated close must leave the other edit alone.
-  await close('second');
-  await expect(reviewTab).toHaveCount(1);
-  await close('first');
+  await reviewTab.locator('.shell-dock-tab-close wa-button').click();
   await expect(reviewTab).toHaveCount(0);
 });
 

@@ -27,18 +27,13 @@ import {
   joinFacts,
   truncateSummary,
 } from '@texra-ai/worldline/schemas';
-import { requestsForRun, stageChildIds } from '@texra-ai/worldline/transcript';
+import { stageChildIds } from '@texra-ai/worldline/transcript';
 import type { RunSurface } from '@texra/shared/session/surface';
 import { desktopChildren } from '@ui/progress/desktopActivity';
 import { ageOf } from '@ui/copy/format';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { TickerController } from '@ui/litControllers/TickerController';
-import {
-  runStatus,
-  turnElapsed,
-  WAITING_ON_USER,
-  waitingRequestNoun,
-} from '@ui/copy/runStatus';
+import { runStatus, turnElapsed, WAITING_ON_USER } from '@ui/copy/runStatus';
 import { TexraElement } from '@ui/litBase';
 import { toneStyles } from '@ui/styles/toneStyles';
 import { captionDeclarations } from '@ui/styles/commonViewStyles';
@@ -192,7 +187,7 @@ export class BackgroundTasksPanel extends TexraElement {
         ${captionDeclarations}
         font-variant-numeric: tabular-nums;
       }
-      .task-elapsed.is-approval {
+      .task-elapsed.is-question {
         color: var(--tone-color);
       }
 
@@ -256,7 +251,7 @@ export class BackgroundTasksPanel extends TexraElement {
     if (this.side) return;
     this.summary = html`${waIcon(ACTION_ICON.activity, { className: 'dispatch-icon' })}
     ${dispatchSummary(owner.rollup.dispatched)}${
-      this.rows.some(({ child }) => child.approval !== 'none')
+      this.rows.some(({ child }) => child.asking !== 'none')
         ? html`<span class="dispatch-waiting tone-${WAITING_ON_USER.tone}"
             >${statusMark(WAITING_ON_USER)}${WAITING_ON_USER.word}</span
           >`
@@ -300,7 +295,7 @@ export class BackgroundTasksPanel extends TexraElement {
         // Never tuck an unanswered request or a job's Stop control behind Show more.
         this.rows.findLastIndex(
           ({ child }) =>
-            child.approval === 'own' ||
+            child.asking === 'own' ||
             child.actions.includes('stop') ||
             child.id === this.selected,
         ) + 1,
@@ -348,7 +343,7 @@ export class BackgroundTasksPanel extends TexraElement {
     if (
       this.side &&
       child.identity.kind !== 'agent' &&
-      child.approval !== 'own' &&
+      child.asking !== 'own' &&
       !isInterrupted(child)
     )
       return html`<div
@@ -389,7 +384,7 @@ export class BackgroundTasksPanel extends TexraElement {
 }
 
 /**
- * The row's clock: what the child asks the user ("approval", "question")
+ * The row's clock: what the child asks the user ("question")
  * while it waits on them, the live elapsed while it runs (the host ticks),
  * else when it was last active.
  */
@@ -398,13 +393,10 @@ function renderClock(
   view: SessionListing,
   nowMs: number,
 ): TemplateResult {
-  if (child.approval === 'own') {
-    const kinds = requestsForRun(view.requests, child.id).map(
-      (request) => request.payload.kind,
-    );
+  if (child.asking === 'own') {
     return html`<span
-      class="task-elapsed is-approval tone-${WAITING_ON_USER.tone}"
-      >${waitingRequestNoun(kinds)}</span
+      class="task-elapsed is-question tone-${WAITING_ON_USER.tone}"
+      >question</span
     >`;
   }
   const elapsed = turnElapsed(child, nowMs);

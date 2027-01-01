@@ -72,9 +72,7 @@ Then run `texra doctor`, or open **Settings → LaTeX → Dependencies**, to see
 
 ::: details More LaTeX settings
 
-- **Settings → LaTeX → Compile & diff** sets how a marked PDF looks. Marking changes needs a complete document, not a section file.
 - **Settings → LaTeX → VS Code settings → Apply all** keeps build files in `build/`.
-- The desktop app looks for style files in the project root. To add a folder, set `texra.latex.tikzInputDirectory` to its absolute path in the [configuration file](./configuration.md).
 - PDF pages and scans need Ghostscript, and GraphicsMagick or ImageMagick.
 
 :::

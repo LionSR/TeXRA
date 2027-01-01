@@ -501,11 +501,7 @@ export const serviceHandlers = (
               Effect.flatMap((project) => {
                 const command = project.session.request(request);
                 // A question takes no control of the conversation.
-                if (
-                  request.kind === 'request.preview' ||
-                  request.kind === 'run.modelCheck'
-                )
-                  return command;
+                if (request.kind === 'run.modelCheck') return command;
                 const { control: conversations } = project;
                 return conversations.command(client.id, request.runId, (root) =>
                   command.pipe(

@@ -9,7 +9,7 @@ import { expect } from 'vitest';
 // Local imports
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
-import { writeApprovedContent } from '@builtins/approval/approvedWrite';
+import { writeEdit } from '@builtins/writeEdit';
 import { resolveToolPath } from '@tools/pathResolution';
 
 /** A host for the test's scope whose workspace holds `files`, and a tool
@@ -43,7 +43,7 @@ layer(SessionGraph.hosted)('approved write', (it) => {
         const first = yield* fakeHostWith({
           '/workspace/paper.tex': 'alpha\nbeta\nomega\nlocal\n',
         });
-        const writeResult = yield* writeApprovedContent(
+        const writeResult = yield* writeEdit(
           yield* paper(first.host),
           original,
           final,
@@ -61,7 +61,7 @@ layer(SessionGraph.hosted)('approved write', (it) => {
         const second = yield* fakeHostWith({
           '/workspace/paper.tex': 'rewritten\nby another\nwriter\n',
         });
-        const conflict = yield* writeApprovedContent(
+        const conflict = yield* writeEdit(
           yield* paper(second.host),
           original,
           final,
@@ -83,11 +83,10 @@ layer(SessionGraph.hosted)('approved write', (it) => {
           await rm(target.absolute);
           await symlink(third.host.path('outside.tex'), target.absolute);
         });
-        const redirected = yield* writeApprovedContent(
-          target,
-          original,
-          final,
-        ).pipe(Effect.flip, Effect.provide(third.tools));
+        const redirected = yield* writeEdit(target, original, final).pipe(
+          Effect.flip,
+          Effect.provide(third.tools),
+        );
         expect(redirected.message).toContain('changed on disk');
         expect(
           yield* Effect.tryPromise(() =>
@@ -113,7 +112,7 @@ layer(SessionGraph.hosted)('approved write', (it) => {
       const { host, tools } = yield* fakeHostWith({
         '/workspace/paper.tex': before,
       });
-      yield* writeApprovedContent(
+      yield* writeEdit(
         yield* paper(host),
         before.replaceAll('\r\n', '\n'),
         after.replaceAll('\r\n', '\n'),
@@ -134,7 +133,7 @@ layer(SessionGraph.hosted)('approved write', (it) => {
       const file = host.path('workspace/paper.tex');
       const latin1 = Buffer.from('caf\u00e9\nold\n', 'latin1');
       yield* Effect.promise(() => writeFile(file, latin1));
-      const error = yield* writeApprovedContent(
+      const error = yield* writeEdit(
         yield* paper(host),
         latin1.toString('utf-8'),
         'caf\ufffd\nnew\n',

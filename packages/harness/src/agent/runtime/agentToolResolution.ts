@@ -44,7 +44,7 @@ import { Context, Effect } from 'effect';
 import type { PluginToolServices } from '@tools/toolServices';
 import type { ITool } from '@tools/core/ToolTypes';
 import { mcpPluginId } from '@common/plugins/mcpServers';
-import { isInstalledPluginId } from '@common/plugins/pluginTrust';
+import { isInstalledPluginId } from '@common/plugins/pluginLoad';
 import { SessionRoots } from '@platform/workspaceRoots';
 import {
   isMcpServerWildcard,
@@ -77,7 +77,7 @@ export class HostCapabilities extends Context.Service<
 >()('@texra-ai/worldline/agent/HostCapabilities') {}
 
 /** What a step resolves its tools from: fixed at the run's open, but the
- *  approval flag the step reads live. */
+ *  whether a person can answer, which the step reads live. */
 export interface StepToolInputs {
   /** The tool names the run declares (`AgentConfig.tools`, or a script's). */
   readonly tools: readonly string[];

@@ -1,8 +1,8 @@
 /**
- * CSS for the one request card every pending request renders as
- * (`BaseRequestPanel.renderCard`): `.request-card` with its `__ask`,
- * `__details`, `__actions` and `__note` parts. Panels add only their body rules;
- * the common surface frame owns padding, borders, radius and background.
+ * CSS for the card a run's questions render as (`UserQuestionPanel`):
+ * `.request-card` with its `__ask`, `__details`, `__actions` and `__note`
+ * parts. The common surface frame owns padding, borders, radius and
+ * background.
  */
 
 import { css, type CSSResult } from 'lit';
@@ -42,38 +42,11 @@ export const requestCardStyles: CSSResult = css`
     overflow-wrap: anywhere;
   }
 
-  .request-card__ask code {
-    font-family: var(--wa-font-family-mono);
-    font-size: var(--font-size);
-    font-variant-ligatures: none;
-  }
-
-  /* Cap the evidence so the action row stays on screen in the height-capped
-     dock; long commands and questions scroll here. */
+  /* The dock scrolls rather than this body. */
   .request-card__details {
     display: flex;
     flex-direction: column;
     gap: var(--panel-gap);
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: min(28vh, 16rem);
-    overflow-y: auto;
-    scrollbar-width: thin;
-  }
-
-  @media (max-height: 900px) {
-    .request-card__details {
-      max-height: min(22vh, 12rem);
-    }
-  }
-
-  .request-card__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-    margin: 0;
-    ${detailTextDeclarations}
   }
 
   /* The quoted context an agent attaches to a question. */

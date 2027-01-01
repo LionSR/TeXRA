@@ -33,7 +33,7 @@ import { listing } from './sessionView';
 import type { RootLaunch } from './sessionRunState';
 import type { LocalNotice } from './transcript';
 import type { FormSlot } from './formSlot';
-import type { ApprovalSurface } from './approvalQueue';
+import type { QuestionSurface } from './questionQueue';
 import type { RunModelDecisionReason } from '@texra-ai/worldline/host';
 import type { RunView, TranscriptView } from '@texra-ai/worldline/schemas';
 
@@ -87,7 +87,7 @@ interface ChatState {
   readonly rootLaunch: RootLaunch | undefined;
   readonly localNotices: readonly LocalNotice[];
   readonly forms: FormSlot;
-  readonly approvals: ApprovalSurface;
+  readonly questions: QuestionSurface;
 }
 
 const newChatState = (meta: SessionMeta): ChatState => ({
@@ -104,7 +104,7 @@ const newChatState = (meta: SessionMeta): ChatState => ({
   rootLaunch: undefined,
   localNotices: [],
   forms: { active: undefined, queued: [] },
-  approvals: { decided: new Set(), promoted: undefined },
+  questions: { decided: new Set(), promoted: undefined },
 });
 
 const chat = signal<ChatState>(newChatState(EMPTY_SESSION_META));
@@ -406,8 +406,8 @@ export function openTranscriptReader(runId: RunId): void {
 
 /** View state of the script popup: which of the run's scripts it shows
  *  (unset, the newest) and the highlighted call. Held here, not in the
- *  component, so a repaint or a foreground surface taking over (an
- *  approval) hands the popup back exactly as it was. */
+ *  component, so a repaint or a foreground surface taking over (a
+ *  question) hands the popup back exactly as it was. */
 export interface ScriptPopupView {
   /** The run it was opened on; another run's popup starts afresh. */
   readonly runId?: RunId;

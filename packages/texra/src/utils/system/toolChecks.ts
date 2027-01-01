@@ -1,84 +1,24 @@
 /**
- * Running TeXRA's LaTeX and image tools: the missing-tool and failed-run
- * errors, the version probe the status surfaces report, and the runner every
- * tool call goes through. What each tool is, how it answers a probe and how
+ * Whether TeXRA's LaTeX and image tools are installed: the version probe the
+ * status surfaces report. What each tool is, how it answers a probe and how
  * to install it is the catalog's (`@texra/shared/constants/latexToolchain`).
  */
 
 // Third-party imports
-import { Duration, Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
-import { redactSecrets } from '@texra-ai/worldline/host';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { tailOf, toErrorMessage } from '@texra-ai/worldline/schemas';
-import {
-  executeCommand,
-  probeVersion,
-  type ExecuteCommandBaseOptions,
-  whichOnExtendedPath,
-} from '@texra-ai/worldline/node';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { probeVersion, whichOnExtendedPath } from '@texra-ai/worldline/node';
 import { findCommand } from '@texra/utils/system/binaryResolver';
 import {
-  installAdvice,
   LATEX_TOOL_ENTRIES,
   PLATFORM_PACKAGE_MANAGER,
   type LatexToolName,
   type SystemPackageManager,
 } from '@texra/shared/constants/latexToolchain';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { osPlatformOf } from '@texra/shared/osPlatform';
-
-/**
- * A tool a call needs is not installed: its name and this platform's install
- * steps. The caller that owns the user-facing message shows it (a command's
- * error report, a tool result, a skipped check's reason).
- */
-export class ToolMissing extends Schema.TaggedError<ToolMissing>()(
-  'ToolMissing',
-  { tool: Schema.String, guide: Schema.String },
-) {
-  override get message(): string {
-    return `${this.tool} is not installed.\n${this.guide}`;
-  }
-}
-
-/** The characters of a failed run's stderr its message shows: the end,
- *  where a tool says why it stopped, short enough that a notification shows
- *  all of it. The error keeps the whole stderr. */
-const STDERR_TAIL_CHARS = 400;
-
-/**
- * A tool ran and did not succeed: which tool, how it ended (its exit code,
- * or the deadline it ran past; neither when it was stopped some other way,
- * which its stderr then says) and its stderr, with secrets redacted, since
- * every caller shows the message as it stands (a command's notice, a tool
- * result, a progress line). `stderr` is whole, for a caller that matches on
- * it; the message shows its end.
- */
-export class ToolRunFailed extends Schema.TaggedError<ToolRunFailed>()(
-  'ToolRunFailed',
-  {
-    tool: Schema.String,
-    exitCode: Schema.optional(Schema.Int),
-    timeoutMs: Schema.optional(Schema.Finite),
-    stderr: Schema.String,
-  },
-) {
-  override get message(): string {
-    // A timeout's stderr is what the tool printed before it was stopped, or
-    // the runner restating the deadline; the deadline is the reason.
-    if (this.timeoutMs !== undefined)
-      return `${this.tool} timed out after ${Duration.format(Duration.millis(this.timeoutMs))}`;
-    const ended =
-      this.exitCode === undefined
-        ? 'did not finish'
-        : `exited with code ${this.exitCode}`;
-    return this.stderr
-      ? `${this.tool} ${ended}: ${tailOf(this.stderr, STDERR_TAIL_CHARS)}`
-      : `${this.tool} ${ended}`;
-  }
-}
 
 /**
  * Whether `tool` answers the version probe `args`, spawned directly or at the
@@ -175,55 +115,6 @@ export const toolReport = Effect.fn('toolChecks.toolReport')(function* <
     }),
     { concurrency: 'unbounded' },
   );
-});
-
-/**
- * Run a catalog tool and succeed with its stdout. No probe precedes the run,
- * so an installed tool costs one spawn and nothing is cached. A run that
- * could not start under the tool's name is launched as `findCommand` finds
- * it, which is how the version probe reaches a tool off the PATH or a Perl
- * script: a tool the status surfaces report installed is one that runs.
- * One that still does not start, and does not answer the probe, fails with
- * {@link ToolMissing}. Every other run that did not exit with code 0 fails
- * with {@link ToolRunFailed}.
- *
- * Interruption tears the spawned process down: `executeCommand` is an Effect
- * whose own finalizer terminates the child, so there is nothing to thread.
- */
-export const runTool = Effect.fn('toolChecks.runTool')(function* (
-  tool: LatexToolName,
-  args: readonly string[],
-  options: ExecuteCommandBaseOptions,
-): Effect.fn.Return<string, ToolMissing | ToolRunFailed, ChildProcessSpawner> {
-  let result = yield* executeCommand([tool, ...args], options);
-  if (result.success) return result.stdout;
-  if (result.end._tag === 'NotStarted') {
-    const found = yield* findCommand(tool);
-    if (found !== null) {
-      result = yield* executeCommand(
-        [found.command, ...found.args, ...args],
-        options,
-      );
-      if (result.success) return result.stdout;
-    }
-  }
-  if (result.end._tag === 'NotStarted' && !(yield* probeTool(tool)).installed) {
-    return yield* new ToolMissing({
-      tool,
-      guide: installAdvice(
-        LATEX_TOOL_ENTRIES[tool].label,
-        [tool],
-        osPlatformOf(process.platform),
-      ).guide,
-    });
-  }
-  const { end } = result;
-  return yield* new ToolRunFailed({
-    tool,
-    ...(end._tag === 'Exited' && { exitCode: end.code }),
-    ...(end._tag === 'TimedOut' && { timeoutMs: options.timeout }),
-    stderr: redactSecrets(result.stderr),
-  });
 });
 
 /**

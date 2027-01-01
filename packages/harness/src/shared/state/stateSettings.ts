@@ -16,7 +16,7 @@ import type { ConfigTarget } from '@shared/config/settings';
 
 /**
  * The settings catalog, by owner. This module declares the row shape and the
- * harness's own rows (model, approvals, retries, compaction, concurrency,
+ * harness's own rows (model, retries, compaction, concurrency,
  * skills, logging). An app declares its rows (its plugins' among them)
  * beside its code, and `settingsCatalog` puts them after these.
  *

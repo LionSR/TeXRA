@@ -1,20 +1,6 @@
 import { Schema } from 'effect';
 
-import { Sha256Schema } from './identifiers';
 import { SkillNameSchema } from './skillName';
-
-/**
- * The trust decision the user accepted for an installed plugin: the version
- * it was at and a digest of every file it ships and what its MCP servers run
- * (their specs, a keyed digest of their env values, and the external
- * commands and files they name). The plugin loads only while its current
- * version and digest match, so another version, or any edit, asks again.
- */
-const PluginTrustSchema = Schema.Struct({
-  version: Schema.NullOr(Schema.String),
-  digest: Sha256Schema,
-});
-export type PluginTrust = typeof PluginTrustSchema.Type;
 
 /**
  * One installed plugin, persisted as a row of the `plugins.records`
@@ -22,7 +8,7 @@ export type PluginTrust = typeof PluginTrustSchema.Type;
  * plugin command, a settings page). The plugin keeps its own manifest
  * (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`); this row is
  * where it lives, whether it is
- * enabled, the trust given to it, and what stands in for a manifest the
+ * enabled, and what stands in for a manifest the
  * plugin does not have (the marketplace entry's skill paths, version and
  * description). What the plugin holds is read from its folder each time,
  * never stored here.
@@ -52,24 +38,19 @@ export const InstalledPluginSchema = Schema.Struct({
   version: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
   skills: Schema.optional(Schema.Array(Schema.String)),
-  /**
-   * Whether the plugin loads. An install records it disabled; enabling it
-   * asks the user to trust it as it is (`trust`). A disabled plugin stays
-   * installed, pinned and trusted, and contributes nothing.
-   */
+  /** Whether the plugin loads. Installing it turns it on. A disabled plugin
+   *  stays installed and pinned, and contributes nothing. */
   enabled: Schema.Boolean,
-  /** The last trust decision the user accepted; kept in the same row, so
-   *  one write changes both, and removing the plugin removes its trust. */
-  trust: Schema.optional(PluginTrustSchema),
 });
-/** One installed plugin's record: where it came from, whether it is
- *  enabled, and the trust a person last gave it. */
+/** One installed plugin's record: where it came from and whether it is
+ *  enabled. */
 export type InstalledPlugin = typeof InstalledPluginSchema.Type;
 
 /**
  * A plugin's content identity in the short form shown to people: its first
  * twelve characters, as git abbreviates a commit. The same length is used
- * for a managed plugin's git `commit` and a trust digest, so each reads the same width wherever it is displayed.
+ * for a managed plugin's git `commit` and a file digest, so each reads the
+ * same width wherever it is displayed.
  */
 export const shortPluginId = (id: string): string => id.slice(0, 12);
 
