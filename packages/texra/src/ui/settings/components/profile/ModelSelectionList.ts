@@ -196,6 +196,7 @@ export class ModelSelectionList extends TexraSignalElement {
 
     return renderSettingsRow({
       label: title,
+      selfLabelled: true,
       help: description,
       control: html`
         <wa-select
