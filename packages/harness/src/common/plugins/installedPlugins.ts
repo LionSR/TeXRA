@@ -23,7 +23,9 @@ import {
   type InstalledPlugin,
 } from '@shared/schemas';
 import { isPathWithin } from '@utils/core/pathCore';
+import { withLogChannel } from '@logger/effectLog';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
+import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { expandHome, readHomeDirectory } from '@utils/system/platformPaths';
 
 // Local imports - plugin install record, reading and git
@@ -158,13 +160,12 @@ const removeDir = (dir: string) =>
     fs.remove(dir, { recursive: true, force: true }),
   ).pipe(Effect.mapError(ioError));
 
-/** Cleanup after a failure: a directory left behind is named, not hidden. */
-const cleanupDir = (dir: string) =>
-  removeDir(dir).pipe(
-    Effect.catch((error) =>
-      Effect.logWarning(`Could not remove ${dir}: ${error.message}`),
-    ),
-  );
+/** Remove directories this module made and no longer needs; one left
+ *  behind is named at warn, not hidden, and stops nothing. */
+const cleanupDirs = (dirs: readonly string[], what: string) =>
+  FileSystem.FileSystem.use((fs) =>
+    removeBestEffort(fs, dirs, what, { recursive: true }),
+  ).pipe(withLogChannel('plugins'));
 
 interface InstallRun {
   readonly globalStorage: string;
@@ -282,7 +283,7 @@ const inStaging = <A, E, R>(
       ),
     ).pipe(Effect.mapError(ioError)),
     use,
-    cleanupDir,
+    (staging) => cleanupDirs([staging], 'plugin staging directory'),
   );
 
 function installOrigin(
@@ -351,7 +352,9 @@ const installPlugins = Effect.fn('installPlugins')(function* (
           : Result.fail(nameTaken(clash.name));
       }),
     ),
-    Effect.onError(() => Effect.forEach(run.created, cleanupDir)),
+    Effect.onError(() =>
+      cleanupDirs(run.created, 'managed plugin directory of a failed install'),
+    ),
   );
 });
 
@@ -451,7 +454,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
           if (checkout === current) continue;
           const { mtime } = yield* fs.stat(checkout);
           if (Option.exists(mtime, (then) => +now - +then > REPLACED_KEPT_MS))
-            yield* cleanupDir(checkout);
+            yield* cleanupDirs([checkout], 'replaced plugin checkout');
         }
         return yield* inStaging(
           globalStorage,
