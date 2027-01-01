@@ -97,6 +97,7 @@ export function buildDesktopMenuTemplate(
             role: 'appMenu',
             submenu: [
               { role: 'about' },
+              commandItem(DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES),
               { type: 'separator' },
               settingsItem,
               { type: 'separator' },
@@ -136,6 +137,9 @@ export function buildDesktopMenuTemplate(
       role: 'help',
       submenu: [
         commandItem(DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS),
+        ...(HOST_PLATFORM === 'darwin'
+          ? []
+          : [commandItem(DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES)]),
         { type: 'separator' },
         commandItem(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER),
       ],

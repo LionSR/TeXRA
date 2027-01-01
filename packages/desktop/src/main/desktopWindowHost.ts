@@ -1,15 +1,13 @@
-import { app, type BrowserWindow } from 'electron';
+import type { BrowserWindow } from 'electron';
 import { Cause, Effect } from 'effect';
 
 import { writeLogLine } from '@texra-ai/worldline/node';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
-import { HostFailed } from '@texra/hosts/uiHosts';
-import { choose, createDesktopDialogs } from './desktopDialogs.js';
+import { createDesktopDialogs } from './desktopDialogs.js';
 import { desktopToolEditApprovalHost } from './desktopToolEditApproval.js';
 import { createDesktopPreviewHost } from './desktopPreviewHost.js';
 import { makeDesktopPrompts } from './desktopPromptController.js';
-import { DESKTOP_RELEASES_PAGE_URL } from './desktopUpdateChecker.js';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices, ScopedFork } from '@texra-ai/worldline/host';
 import type { DesktopHostBridge } from './hostBridge.js';
@@ -84,21 +82,6 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
     reported,
     reportBackgroundError,
     reportTerminalError,
-    /** Tell the user a newer release exists. It opens the known-constant
-     *  releases page rather than any network-provided URL, so an
-     *  unauthenticated API response can never influence what
-     *  `shell.openExternal` opens. */
-    announceRelease: Effect.fn('announceRelease')(function* (
-      version: string,
-    ): Effect.fn.Return<void, HostFailed> {
-      const download = yield* choose(window, {
-        type: 'info',
-        message: `TeXRA ${version} is available (you have ${app.getVersion()}).`,
-        choices: [{ label: 'Download', value: true, default: true }],
-        close: 'Later',
-      });
-      if (download) yield* previewHost.openExternal(DESKTOP_RELEASES_PAGE_URL);
-    }),
     /**
      * The tool-edit preview of one project: its diff and build views are
      * addressed by the project's own storage root, because the window shows

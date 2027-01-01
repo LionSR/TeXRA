@@ -42,7 +42,13 @@ export const SETTINGS_PAGE_SECTIONS = Object.freeze({
   slack: Object.freeze([] as const),
   latex: Object.freeze(['dependencies', 'compile', 'vscode'] as const),
   memory: Object.freeze([] as const),
-  general: Object.freeze(['appearance', 'approval', 'privacy', 'git'] as const),
+  general: Object.freeze([
+    'appearance',
+    'approval',
+    'privacy',
+    'updates',
+    'git',
+  ] as const),
 } as const satisfies Record<SettingsTabPanelName, readonly string[]>);
 
 /** A section of page `P`, e.g. `'skills'` for `'agents'`. */

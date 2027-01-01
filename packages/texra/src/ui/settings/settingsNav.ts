@@ -98,6 +98,7 @@ const SETTINGS_TAB_METADATA: {
       appearance: 'Appearance',
       approval: 'Approval',
       privacy: 'Privacy',
+      updates: 'Updates',
       git: 'Git',
     },
   },

@@ -5,6 +5,8 @@ export const DESKTOP_SHELL_COMMANDS = Object.freeze({
   OPEN_SETTINGS: 'desktop:openSettings',
   OPEN_LINK: 'desktop:openLink',
   RUN_COMMAND: 'desktop:runCommand',
+  SET_UPDATE_MODE: 'desktop:setUpdateMode',
+  UPDATE_STATUS: 'desktop:updateStatus',
   SET_THEME: 'desktop:setTheme',
 } as const);
 
@@ -36,3 +38,43 @@ export const DesktopSetThemeMessageSchema = Schema.Struct({
   preference: DesktopThemePreferenceSchema,
   dark: Schema.Boolean,
 });
+
+export const DesktopUpdateModeSchema = Schema.Literals([
+  'auto',
+  'notify',
+  'off',
+]);
+export type DesktopUpdateMode = typeof DesktopUpdateModeSchema.Type;
+
+export const DesktopSetUpdateModeMessageSchema = Schema.Struct({
+  command: Schema.Literal(DESKTOP_SHELL_COMMANDS.SET_UPDATE_MODE),
+  mode: DesktopUpdateModeSchema,
+});
+
+/** The main process alone selects an installer. The renderer can set
+ *  preferences and request the native dialog, never supply a URL or quit. */
+export const DesktopUpdateStatusMessageSchema = Schema.Struct({
+  command: Schema.Literal(DESKTOP_SHELL_COMMANDS.UPDATE_STATUS),
+  status: Schema.Struct({
+    currentVersion: Schema.NonEmptyString,
+    mode: DesktopUpdateModeSchema,
+    canInstall: Schema.Boolean,
+    unavailable: Schema.optional(Schema.String),
+    update: Schema.NullOr(
+      Schema.Struct({
+        version: Schema.NonEmptyString,
+        percent: Schema.optional(Schema.Int),
+        state: Schema.Literals([
+          'manual',
+          'available',
+          'downloading',
+          'ready',
+          'failed',
+        ]),
+      }),
+    ),
+  }),
+});
+export type DesktopUpdateStatus =
+  (typeof DesktopUpdateStatusMessageSchema.Type)['status'];
+export type DesktopUpdate = DesktopUpdateStatus['update'];

@@ -1,7 +1,14 @@
 import { realpathSync } from 'node:fs';
 import { basename } from 'node:path';
 
-import { dismissOnboarding, expect, test } from './electronApp.js';
+import {
+  dismissOnboarding,
+  expect,
+  pushToRenderer,
+  resizeWindow,
+  setSettingsTab,
+  test,
+} from './electronApp.js';
 
 test('application menu releases a closed window and binds once to its replacement', async ({
   launch,
@@ -127,4 +134,50 @@ test('a closed project is offered in the empty rail and reopens from it', async 
   // An open project is not offered again (the rail offers recent ones only
   // while no project is open).
   await expect(hint).toHaveCount(0);
+});
+
+test('a background update leaves the draft and keyboard focus in the project', async ({
+  launched,
+}) => {
+  const { page } = launched;
+  await dismissOnboarding(page);
+  await page.locator('#shellNewTask').click();
+  const draft = page.locator('session-composer.launch-composer textarea');
+  await draft.fill('Compare the two figures');
+  // The offscreen app never checks a live release or runs a native installer.
+  const report = (state: 'downloading' | 'ready', percent?: number) =>
+    pushToRenderer(launched, {
+      command: 'desktop:updateStatus',
+      status: {
+        currentVersion: '1.2.0-preview.9',
+        mode: 'auto',
+        canInstall: true,
+        update: { state, percent, version: '1.2.0-preview.10' },
+      },
+    });
+  await report('downloading', 45);
+  await expect(page.getByText('Downloading 45%')).toBeVisible();
+  await report('downloading', 100);
+  await expect(page.getByText('Preparing…')).toBeVisible();
+  await report('ready');
+  await expect(
+    page.getByRole('button', { name: 'Update ready' }),
+  ).toBeVisible();
+  await expect(draft).toBeFocused();
+  await page.keyboard.type(' again');
+  await expect(draft).toHaveValue('Compare the two figures again');
+  await page.screenshot({
+    path: test.info().outputPath('desktop-update-ready.png'),
+  });
+  await resizeWindow(launched, 960, 640);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await setSettingsTab(launched, 'general');
+  const settings = page.locator('wa-dialog.desktop-settings-overlay');
+  await settings.getByRole('tab', { name: 'Updates' }).click();
+  await expect(
+    settings.getByRole('button', { name: 'Restart and Install…' }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath('desktop-update-settings.png'),
+  });
 });

@@ -127,7 +127,7 @@ export class SettingsApp extends TexraSignalElement {
 
   /**
    * The pages and sections this host shows: the recommended editor settings
-   * where the host has an editor. Project selection, Slack and appearance
+   * where the host has an editor. Project selection, Slack, updates and appearance
    * are supplied by the desktop shell.
    */
   private navEntries(): readonly SettingsNavEntry[] {
@@ -140,7 +140,7 @@ export class SettingsApp extends TexraSignalElement {
       sections: entry.sections.filter(
         ({ section }) =>
           (section !== 'vscode' || editor) &&
-          (section !== 'appearance' || desktop),
+          (desktop || (section !== 'appearance' && section !== 'updates')),
       ),
     }));
   }
@@ -265,6 +265,8 @@ export class SettingsApp extends TexraSignalElement {
       case 'general':
         if (desktopHost && section === 'appearance')
           return html`<slot name="appearance"></slot>`;
+        if (desktopHost && section === 'updates')
+          return html`<slot name="updates"></slot>`;
         if (section === 'approval')
           return oneRowSection(
             renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING),

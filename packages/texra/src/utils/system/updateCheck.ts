@@ -17,16 +17,6 @@ import type { HttpClientError } from 'effect/http';
 import type { DatabaseWriteFailed } from '@texra-ai/worldline';
 import { NonNegativeIntSchema } from '@texra-ai/worldline/schemas';
 
-/** The hosts that check for updates, each with its own record. */
-type UpdateCheckHost = 'cli' | 'desktop';
-
-/** Persisted update notification state, isolated by host and configured storage root. */
-const UpdateCheckRecordSchema = Schema.Struct({
-  lastCheckedAt: Schema.NullOr(NonNegativeIntSchema),
-  lastNotifiedVersion: Schema.NullOr(Schema.NonEmptyString),
-});
-type UpdateCheckRecord = typeof UpdateCheckRecordSchema.Type;
-
 /**
  * The published version a build at `current` is offered: the highest one
  * strictly newer by semver precedence (a plain release outranks any
@@ -40,9 +30,9 @@ type UpdateCheckRecord = typeof UpdateCheckRecordSchema.Type;
  * letters, digits, `.`, `-` and `+` of the semver grammar.
  *
  * Shared by the CLI (`updateChecker.ts`) and desktop (`desktopUpdateChecker.ts`)
- * update checks, which poll different sources on the same daily cadence.
+ * update checks.
  */
-function newestFor(
+export function newestVersionFor(
   published: readonly string[],
   current: string,
 ): string | undefined {
@@ -62,42 +52,17 @@ function newestFor(
   return newest === running.success ? undefined : SemVer.format(newest);
 }
 
-/** Poll for updates at most once per day. */
+/** An explicit process opt-out applies to both hosts, even if a project's
+ *  .env says otherwise. */
+export const updateChecksDisabled = () =>
+  envFlag('TEXRA_NO_UPDATE_CHECK', process.env);
+
+// CLI invocations share a daily check. The running desktop owns its own timer.
 const DAILY_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Env var that disables both the CLI's and desktop's update checks. Read with
- * `envFlag` (`@texra-ai/worldline/node`), so `=0` / `=false` leave the check on.
- */
-const UPDATE_CHECK_SKIP_ENV = 'TEXRA_NO_UPDATE_CHECK';
-
-/** The global root's update-check record of each host, keyed by the host. */
-export const UPDATE_CHECKS: ValueFamily<UpdateCheckRecord> = Object.freeze({
-  name: 'update-check',
-  schema: UpdateCheckRecordSchema,
-});
-
-/** Change `host`'s update-check record, from an empty one when it has none. */
-export const recordUpdateCheck = (
-  host: UpdateCheckHost,
-  change: Partial<UpdateCheckRecord>,
-): Effect.Effect<void, DatabaseWriteFailed, GlobalValues> =>
-  Effect.flatMap(GlobalValues, (values) => {
-    const key: string = host;
-    return values.modify(UPDATE_CHECKS, [key], (current) =>
-      Result.succeed([
-        undefined,
-        {
-          [key]: {
-            ...(current[key] ?? {
-              lastCheckedAt: null,
-              lastNotifiedVersion: null,
-            }),
-            ...change,
-          },
-        },
-      ] as const),
-    );
+const UPDATE_CHECKS: ValueFamily<{ readonly lastCheckedAt: number }> =
+  Object.freeze({
+    name: 'update-check',
+    schema: Schema.Struct({ lastCheckedAt: NonNegativeIntSchema }),
   });
 
 /** Result of consulting an update source. */
@@ -114,40 +79,30 @@ export interface UpdateCheckFetchResult {
 interface UpdateCheckFinding {
   /** The published release this build is offered, when one is newer. */
   readonly latest: string | undefined;
-  /** The release this host last announced. */
-  readonly lastNotifiedVersion: string | null;
   /** Stamp the check as done now; nothing when the source did not refresh. */
-  readonly recordChecked: Effect.Effect<
-    void,
-    DatabaseWriteFailed,
-    GlobalValues
-  >;
+  readonly recordChecked: Effect.Effect<void, DatabaseWriteFailed>;
 }
 
 interface DailyUpdateCheckOptions<R> {
   currentVersion: string;
-  host: UpdateCheckHost;
   fetchLatest: Effect.Effect<UpdateCheckFetchResult, Error, R>;
 }
 
 /** Consult the source, unless the user opted out (`TEXRA_NO_UPDATE_CHECK`)
- *  or `host` checked within the day; undefined when either holds, or the
+ *  or the CLI checked within the day; undefined when either holds, or the
  *  source named no release. */
 export const runDailyUpdateCheck = Effect.fn('updateCheck.runDailyUpdateCheck')(
   function* <R>({
     currentVersion,
-    host,
     fetchLatest,
   }: DailyUpdateCheckOptions<R>): Effect.fn.Return<
     UpdateCheckFinding | undefined,
     Error,
     R | GlobalValues
   > {
-    // The opt-out is the user's, read from the process environment, so a
-    // project's `.env` must not shadow it.
-    if (yield* envFlag(UPDATE_CHECK_SKIP_ENV, process.env)) return undefined;
+    if (yield* updateChecksDisabled()) return undefined;
     const values = yield* GlobalValues;
-    const previous = yield* values.get(UPDATE_CHECKS, host);
+    const previous = yield* values.get(UPDATE_CHECKS, 'cli');
     const nowMs = yield* Clock.currentTimeMillis;
     if (
       previous?.lastCheckedAt != null &&
@@ -158,10 +113,14 @@ export const runDailyUpdateCheck = Effect.fn('updateCheck.runDailyUpdateCheck')(
     const { versions, refreshed } = yield* fetchLatest;
     if (versions === undefined) return undefined;
     return {
-      latest: newestFor(versions, currentVersion),
-      lastNotifiedVersion: previous?.lastNotifiedVersion ?? null,
+      latest: newestVersionFor(versions, currentVersion),
       recordChecked: refreshed
-        ? recordUpdateCheck(host, { lastCheckedAt: nowMs })
+        ? values.modify(UPDATE_CHECKS, ['cli'], () =>
+            Result.succeed([
+              undefined,
+              { cli: { lastCheckedAt: nowMs } },
+            ] as const),
+          )
         : Effect.void,
     };
   },

@@ -97,4 +97,16 @@ On macOS and Linux, tasks continue after you quit the app. You can watch them fr
 
 ## Updates and logs
 
-TeXRA tells you when there is a new version. Set `TEXRA_NO_UPDATE_CHECK=1` to turn the check off. If something goes wrong, open **View → Show Logs**, or see [Troubleshooting](./troubleshooting.md).
+TeXRA checks for updates when it opens and every six hours while it runs. Stable versions stay on stable releases. A preview also picks up newer previews.
+
+TeXRA downloads updates in the background on signed macOS builds, Linux AppImages and signed Windows builds when available. When **Update ready** appears beside Settings, keep working. The update installs when you quit TeXRA and takes effect the next time you open it. On macOS, closing the window leaves TeXRA running.
+
+To switch sooner, select **Update ready → Restart and Install**. Save your edits and finish any work in the built-in terminals first. Tasks in the background service can finish on the previous version.
+
+In **Settings → General → Updates**, choose **Automatic**, **Notify only** or **Off**. **Notify only** lets you decide when to download. **Off** leaves manual checks available. These choices apply to future updates. An update that is already prepared will still install when you quit.
+
+To check now, choose **TeXRA → Check for Updates…** on macOS or **Help → Check for Updates…** on Linux and Windows. If you installed a Debian package, use your package manager. Unsigned local builds and releases without automatic updates offer a download link.
+
+If your version has no **Updates** tab, [install the latest desktop build](#install) once to get automatic updates.
+
+Set `TEXRA_NO_UPDATE_CHECK=1` to turn off update checks and downloads. If an update fails, select **Update failed** to retry or open the downloads page. For details, open **View → Show Logs** or see [Troubleshooting](./troubleshooting.md).

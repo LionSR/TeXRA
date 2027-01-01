@@ -38,6 +38,7 @@
     "effect": "catalog:",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "esbuild": "catalog:",
     "lit": "catalog:",
     "monaco-editor": "^0.58.0",

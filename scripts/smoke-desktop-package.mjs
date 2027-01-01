@@ -2,7 +2,16 @@
 // opened a project and its background service listens.
 //
 //   node scripts/smoke-desktop-package.mjs
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,9 +29,9 @@ const CLOSE_TIMEOUT_MS = 10_000;
 const LOG_CHARS = 32_000;
 
 const desktopRoot = join(import.meta.dirname, '..', 'packages', 'desktop');
-const { _electron: electron } = createRequire(
-  join(desktopRoot, 'package.json'),
-)('@playwright/test');
+const desktopRequire = createRequire(join(desktopRoot, 'package.json'));
+const { _electron: electron } = desktopRequire('@playwright/test');
+const { parse } = desktopRequire('yaml');
 
 const MAC_APP = 'TeXRA.app/Contents/MacOS/TeXRA';
 const executables = {
@@ -48,6 +57,38 @@ const RESOURCES = [
   'serve/texra-serve.mjs',
 ];
 
+// A publishable installer must be able to find the next update, and
+// the feed for this release must point to the bytes CI will upload.
+async function verifyUpdate(resources, version) {
+  const config = parse(readFileSync(join(resources, 'app-update.yml'), 'utf8'));
+  if (!config.updaterCacheDirName)
+    throw new Error('Missing update cache directory in app-update.yml');
+  if (process.platform === 'win32' && !config.publisherName?.length)
+    throw new Error('Windows updates require a signing publisher.');
+  const [feed, suffix] = {
+    darwin: ['latest-mac.yml', 'mac-universal.zip'],
+    linux: ['latest-linux.yml', 'linux-x86_64.AppImage'],
+    win32: ['latest.yml', 'win-x64.exe'],
+  }[process.platform];
+  const dir = join(desktopRoot, 'dist-packaged');
+  const manifest = parse(readFileSync(join(dir, feed), 'utf8'));
+  const name = `TeXRA-${version}-${suffix}`;
+  const file = join(dir, name);
+  const [entry] = manifest.files;
+  if (
+    manifest.version !== version ||
+    manifest.files.length !== 1 ||
+    manifest.packages != null ||
+    entry.url !== name ||
+    entry.size !== statSync(file).size
+  )
+    throw new Error(`${feed} does not describe ${name}`);
+  const hash = createHash('sha512');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  if (entry.sha512 !== hash.digest('base64'))
+    throw new Error(`${name} does not match the checksum in ${feed}`);
+}
+
 const root = mkdtempSync(join(tmpdir(), 'texra-package-smoke-'));
 const profile = join(root, 'profile');
 const dataRoot = join(profile, '.texra');
@@ -67,7 +108,10 @@ try {
     executablePath,
     args: [`--user-data-dir=${join(profile, 'user-data')}`],
     cwd: workspace,
-    env: buildDesktopSmokeEnvironment(process.env, { profile }),
+    env: {
+      ...buildDesktopSmokeEnvironment(process.env, { profile }),
+      TEXRA_DESKTOP_HEADLESS: '1',
+    },
     timeout: READY_TIMEOUT_MS,
   });
   app.process().stdout.on('data', record);
@@ -87,6 +131,12 @@ try {
     );
     if (absent.length > 0)
       throw new Error(`Not packaged: ${absent.join(', ')}`);
+
+    if (process.env.VERIFY_DESKTOP_UPDATE === 'true')
+      await verifyUpdate(
+        resources,
+        await app.evaluate(({ app }) => app.getVersion()),
+      );
 
     const page = await app.firstWindow({ timeout: READY_TIMEOUT_MS });
     page.on('pageerror', failed.reject);

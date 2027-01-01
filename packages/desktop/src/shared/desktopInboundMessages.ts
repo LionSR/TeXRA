@@ -22,6 +22,7 @@ import { DesktopSettingsRequestSchema } from './desktopSettingsMessages.js';
 import {
   DesktopOpenLinkMessageSchema,
   DesktopSetThemeMessageSchema,
+  DesktopSetUpdateModeMessageSchema,
 } from './desktopShellMessages.js';
 import { SlackCommand } from './desktopSlackMessages.js';
 import { DesktopWorkspaceInboundMessageSchema } from './desktopWorkspaceMessages.js';
@@ -47,5 +48,6 @@ export const DesktopRequestSchema = Schema.Union([
   SlackCommand,
   DesktopOpenLinkMessageSchema,
   DesktopSetThemeMessageSchema,
+  DesktopSetUpdateModeMessageSchema,
   DesktopWorkspaceInboundMessageSchema,
 ]);

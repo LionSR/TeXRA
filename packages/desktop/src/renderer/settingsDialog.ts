@@ -1,13 +1,24 @@
 import '@ui/progress/components/ProjectFinder';
 import type { SessionSurface } from '@ui/progress/sessionSurfaces';
 import type { SettingsApp } from '@ui/settings/SettingsApp';
-import { render } from 'lit';
+import { html, render } from 'lit';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
-import { renderSettingsChoiceRow } from '@ui/wa/settingsSection';
-import type { DesktopThemePreference } from '../shared/desktopShellMessages';
+import {
+  renderSettingsChoiceRow,
+  renderSettingsRow,
+} from '@ui/wa/settingsSection';
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { DESKTOP_LOCAL_COMMANDS } from '../shared/desktopCommandSurface';
+import {
+  DESKTOP_SHELL_COMMANDS,
+  type DesktopUpdateMode,
+  type DesktopUpdateStatus,
+  type DesktopThemePreference,
+} from '../shared/desktopShellMessages';
 import { DESKTOP_SETTINGS_COMMAND } from '../shared/desktopSettingsMessages';
 
 import { postToMain } from './messageRoutes';
+import { desktopUpdateText } from './desktopUpdate';
 import { createOverlayDialog } from './overlayDialog';
 import { slackPrivacy } from './SlackTab';
 import type { SlackPage } from '../shared/desktopSlackMessages';
@@ -15,9 +26,63 @@ import type { SlackPage } from '../shared/desktopSlackMessages';
 interface DesktopSettingsDialog {
   open(tab?: SettingsTarget): void;
   receive(message: unknown): void;
+  showUpdates(status: DesktopUpdateStatus): void;
   showSlack(page: typeof SlackPage.Type): void;
   /** Forget the old project's view, replacing it only if visible. */
   remount(): void;
+}
+
+function updateSettings({
+  currentVersion,
+  mode,
+  canInstall,
+  unavailable,
+  update,
+}: DesktopUpdateStatus) {
+  const text = update && desktopUpdateText(update);
+  return html`
+    ${renderSettingsRow({
+      label: `TeXRA ${currentVersion}`,
+      help: text?.help,
+      control: renderLabeledActionButton({
+        text: text?.action ?? 'Check for Updates…',
+        kind: 'secondary',
+        disabled: !!unavailable || update?.state === 'downloading',
+        onClick: () =>
+          postToMain({ command: DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES }),
+      }),
+    })}
+    ${renderSettingsChoiceRow<DesktopUpdateMode>({
+      label: 'Future updates',
+      value: mode,
+      unavailable,
+      choices: [
+        ...(canInstall
+          ? [
+              {
+                value: 'auto' as const,
+                label: 'Automatic',
+                description:
+                  'Check GitHub at startup and every six hours. Download updates in the background and install when you quit.',
+              },
+            ]
+          : []),
+        {
+          value: 'notify',
+          label: 'Notify only',
+          description:
+            'Check GitHub at startup and every six hours. Show available updates without downloading them.',
+        },
+        {
+          value: 'off',
+          label: 'Off',
+          description: 'Check for updates only when you ask.',
+        },
+      ],
+      onChange: (mode) =>
+        postToMain({ command: DESKTOP_SHELL_COMMANDS.SET_UPDATE_MODE, mode }),
+    })}
+  `;
 }
 
 /**
@@ -38,6 +103,8 @@ export function createDesktopSettingsDialog(
     setTheme(theme: DesktopThemePreference): void;
   },
 ): DesktopSettingsDialog {
+  const updates = document.createElement('section');
+  updates.slot = 'updates';
   const content = document.createElement('div');
   content.classList.add('desktop-settings-content');
   let mounted: SettingsApp | undefined;
@@ -59,7 +126,7 @@ export function createDesktopSettingsDialog(
       }),
       appearance,
     );
-    view.append(appearance);
+    view.append(appearance, updates);
     const slack = document.createElement('slack-tab');
     slack.slot = 'slack';
     const privacy = document.createElement('section');
@@ -104,6 +171,9 @@ export function createDesktopSettingsDialog(
       if (tab != null) mounted.show(tab);
     },
     receive: (message) => mounted?.receive(message),
+    showUpdates: (status) => {
+      render(updateSettings(status), updates);
+    },
     showSlack: (page) => {
       const tab = mounted?.querySelector('slack-tab');
       if (tab) tab.page = page;

@@ -14,7 +14,7 @@ on:
         default: false
         type: boolean
       publish_desktop_release_artifacts:
-        description: 'Publish generated desktop installers to the public release repository'
+        description: 'Publish installers and automatic updates under desktop-v… in LionSR/TeXRA'
         required: false
         default: false
         type: boolean
@@ -65,6 +65,8 @@ jobs:
             installers: |
               packages/desktop/dist-packaged/*.dmg
               packages/desktop/dist-packaged/*.zip
+              packages/desktop/dist-packaged/*.zip.blockmap
+              packages/desktop/dist-packaged/latest-mac.yml
           - platform: Linux
             runner: ubuntu-latest
             timeout: 45
@@ -73,12 +75,15 @@ jobs:
             installers: |
               packages/desktop/dist-packaged/*.AppImage
               packages/desktop/dist-packaged/*.deb
+              packages/desktop/dist-packaged/latest-linux.yml
           - platform: Windows
             runner: windows-latest
             timeout: 30
             signing: win
             installers: |
               packages/desktop/dist-packaged/*.exe
+              packages/desktop/dist-packaged/*.exe.blockmap
+              packages/desktop/dist-packaged/latest.yml
     # Each platform's signing credentials reach only that platform's row.
     env:
       CSC_LINK: ${{ matrix.signing == 'mac' && secrets.DESKTOP_MACOS_CSC_LINK || '' }}
@@ -125,7 +130,7 @@ jobs:
         id: desktop-signing
         if: matrix.signing
         env:
-          TEXRA_REQUIRE_DESKTOP_SIGNING: ${{ inputs.require_desktop_signing && '1' || '0' }}
+          TEXRA_REQUIRE_DESKTOP_SIGNING: ${{ (inputs.require_desktop_signing || (inputs.publish_desktop_release_artifacts && matrix.signing == 'mac')) && '1' || '0' }}
         run: node packages/desktop/scripts/signing-config.mjs ${{ matrix.signing }}
 
       # An unsigned build (Linux, or a platform whose signing secrets are
@@ -152,9 +157,14 @@ jobs:
           done
 
       - name: Smoke-test the packaged desktop app
+        env:
+          VERIFY_DESKTOP_UPDATE: ${{ matrix.platform == 'Linux' || steps.desktop-signing.outputs.signed == 'true' }}
         run: ${{ matrix.smoke-wrapper }} node scripts/smoke-desktop-package.mjs
 
+      # An unsigned Windows test build stays out of public releases. A
+      # partial signing configuration still fails the signing check above.
       - name: Upload desktop installers
+        if: ${{ !inputs.publish_desktop_release_artifacts || matrix.signing != 'win' || steps.desktop-signing.outputs.signed == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: texra-desktop-installers-${{ matrix.platform }}
@@ -169,10 +179,9 @@ jobs:
     timeout-minutes: 15
     needs: desktop-installer
     permissions:
-      contents: read
+      contents: write
     env:
-      DESKTOP_RELEASE_REPO: texra-ai/texra-desktop-releases
-      GH_TOKEN: ${{ secrets.DESKTOP_RELEASES_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
 
     steps:
       - name: Require desktop artifacts
@@ -190,14 +199,17 @@ jobs:
       - name: Read the release's pre-release flag
         id: release
         env:
-          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           if [ -z "$RELEASE_TAG" ]; then
             echo '::error::release_tag is required to publish: the vX.Y.Z or vX.Y.Z-preview.N release these installers belong to.'
             exit 1
           fi
-          prerelease="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)"
+          prerelease="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft --jq 'select(.isDraft | not) | .isPrerelease')"
+          if [[ -z "$prerelease" ]]; then
+            echo '::error::Publish the source release before its desktop installers.'
+            exit 1
+          fi
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
       - name: Resolve release channel
@@ -216,64 +228,45 @@ jobs:
           path: artifacts/desktop-release
           merge-multiple: true
 
-      - name: Publish desktop artifacts to public release repository
+      - name: Publish desktop installers and update manifests
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
           PRERELEASE: ${{ steps.channel.outputs.channel == 'preview' }}
-        # Installers land in the public releases repo under the same tag the
-        # extension/CLI shipped with. A preview (`vX.Y.Z-preview.N`) is
-        # created there as a pre-release, and an existing release under that
-        # tag must already be a pre-release, so a preview installer can never
-        # be attached to a stable release, nor a stable installer to a
-        # preview. A missing token fails the job instead of publishing.
         run: |
           set -euo pipefail
-
-          if [ -z "${GH_TOKEN:-}" ]; then
-            echo '::error::publish_desktop_release_artifacts was requested but DESKTOP_RELEASES_TOKEN is not configured.'
+          if [[ "$GITHUB_REPOSITORY" != LionSR/TeXRA || "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" != PUBLIC ]]; then
+            echo '::error::The desktop updater reads the public LionSR/TeXRA repository.'
+            exit 1
+          fi
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo '::error::Dispatch on the commit of the selected release.'
             exit 1
           fi
 
           version="${RELEASE_TAG#v}"
-          actual_repo="$(gh repo view "$DESKTOP_RELEASE_REPO" --json nameWithOwner --jq .nameWithOwner)"
-          visibility="$(gh repo view "$DESKTOP_RELEASE_REPO" --json visibility --jq .visibility)"
-
-          if [ "$actual_repo" != "$DESKTOP_RELEASE_REPO" ]; then
-            echo "Desktop release repo target mismatch: expected $DESKTOP_RELEASE_REPO, got $actual_repo"
+          tag="desktop-$RELEASE_TAG"
+          # Clients and caches identify the payload by version. Replacing
+          # files in a live release would mix old manifests and new bytes.
+          existing="$(git ls-remote --refs origin "refs/tags/$tag")"
+          if [[ -n "$existing" ]]; then
+            echo "::error::$tag already exists. Publish a new version for a new build."
             exit 1
           fi
 
-          if [ "$visibility" != 'PUBLIC' ]; then
-            echo "Desktop release repo must be public for token-free clients; got visibility $visibility"
-            exit 1
+          cd artifacts/desktop-release
+          mac="TeXRA-$version-mac-universal"
+          win="TeXRA-$version-win-x64.exe"
+          assets=(
+            "$mac.dmg" "$mac.zip" "$mac.zip.blockmap" latest-mac.yml
+            "TeXRA-$version-linux-x86_64.AppImage" "TeXRA-$version-linux-amd64.deb" latest-linux.yml
+          )
+          if [[ -e "$win" || -e latest.yml ]]; then
+            assets+=("$win" "$win.blockmap" latest.yml)
           fi
-
-          notes_file="$(mktemp)"
-          printf 'TeXRA desktop %s installers.\n\nSource run: %s/%s/actions/runs/%s\nSource commit: %s\n' \
-            "$version" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" \
-            > "$notes_file"
-
-          shopt -s nullglob
-          assets=(artifacts/desktop-release/*)
-          if [ "${#assets[@]}" -eq 0 ]; then
-            echo 'No downloaded desktop release assets found.'
-            exit 1
-          fi
-
-          if existing="$(gh release view "$RELEASE_TAG" --repo "$DESKTOP_RELEASE_REPO" --json isPrerelease --jq .isPrerelease 2>/dev/null)"; then
-            if [ "$existing" != "$PRERELEASE" ]; then
-              echo "::error::Release '$RELEASE_TAG' in $DESKTOP_RELEASE_REPO has isPrerelease=$existing but version '$version' requires isPrerelease=$PRERELEASE; refusing to attach installers to the wrong channel."
-              exit 1
-            fi
-            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$DESKTOP_RELEASE_REPO" --clobber
-          else
-            prerelease_flag=''
-            if [ "$PRERELEASE" = true ]; then
-              prerelease_flag=--prerelease
-            fi
-            gh release create "$RELEASE_TAG" "${assets[@]}" \
-              --repo "$DESKTOP_RELEASE_REPO" \
-              --title "TeXRA Desktop ${version}" \
-              --notes-file "$notes_file" \
-              ${prerelease_flag:+"$prerelease_flag"}
-          fi
+          for file in "${assets[@]}"; do
+            test -s "$file" || { echo "::error::Missing $file"; exit 1; }
+          done
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease="$PRERELEASE" --latest=false \
+            --title "TeXRA Desktop $version" \
+            --notes "Desktop installers for [$RELEASE_TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG). [Build log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
