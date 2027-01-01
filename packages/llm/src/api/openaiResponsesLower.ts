@@ -369,7 +369,7 @@ export function finishResponsesTurn(
               summary: [],
               evidence: {
                 kind: 'openai-responses-reasoning-setting',
-                setting: { ...settings.current },
+                setting: settings.current,
               },
             },
             ...completed.content,

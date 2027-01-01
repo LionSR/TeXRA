@@ -127,11 +127,11 @@ function events(output: object[], final: object = snapshot(output)): object[] {
     { type: 'response.completed', response: final },
   ];
 }
-function sse(frames: object[], startingAt = 0): string {
+function sse(frames: object[]): string {
   return frames
     .map(
       (frame, sequence_number) =>
-        `data: ${JSON.stringify({ ...frame, sequence_number: startingAt + sequence_number })}\n\n`,
+        `data: ${JSON.stringify({ ...frame, sequence_number })}\n\n`,
     )
     .join('');
 }

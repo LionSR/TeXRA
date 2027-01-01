@@ -185,12 +185,7 @@ class ChildNotKilled extends Schema.TaggedError<ChildNotKilled>()(
  *  a reap by milliseconds (see `killLive`). Without a handle (a spawn that failed
  *  or was interrupted after upstream acquired a stage) there is no pid to
  *  signal, only the warning. */
-const stopWaiting: (
-  handle: ChildProcessHandle | undefined,
-  command: ChildProcess.Command,
-  budgetMs: number,
-  via: 'scope close' | 'kill',
-) => Effect.Effect<void> = Effect.fn('stopWaiting')(function* (
+const stopWaiting = Effect.fn('stopWaiting')(function* (
   handle: ChildProcessHandle | undefined,
   command: ChildProcess.Command,
   budgetMs: number,

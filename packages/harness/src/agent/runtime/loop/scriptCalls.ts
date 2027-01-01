@@ -66,7 +66,6 @@ export const openScript = Effect.fn('toolUse.scriptDoor')(function* (
   });
   const scope: ScriptScope = {
     ...source,
-    callId: fact.callId,
     calls: Effect.map(cell.current, (state) =>
       issuedBy(state, fact.callId)
         .map(({ call }) => call)

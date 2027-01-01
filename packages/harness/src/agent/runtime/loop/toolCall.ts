@@ -241,7 +241,6 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
     // This call's place in its run, including the card a child names.
     const placed: RunCallShape = {
       run,
-      responseId,
       logId: fact.logId,
       state: cell.current,
       ...place,

@@ -59,7 +59,6 @@ export const makeRunTrace = Effect.fnUntraced(function* (
             ),
           ),
         ),
-        Effect.asVoid,
       ),
     lost: (runId) =>
       Ref.modify(lost, (held) => {

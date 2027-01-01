@@ -54,11 +54,9 @@ const setUp = (
     const workspaceRoot = host.path('workspace');
     const api = yield* TestSession.open(host.roots, { answeredFromView: true });
     const session = yield* sessionHandleOf(api);
-    const approvalPolicy = (
-      policy: Parameters<typeof setTestApprovalPolicy>[0],
-    ) =>
-      setTestApprovalPolicy(policy).pipe(Effect.provideService(FakeHost, host));
-    yield* approvalPolicy('ask');
+    yield* setTestApprovalPolicy('ask').pipe(
+      Effect.provideService(FakeHost, host),
+    );
     const runId = yield* publishTestRunStart(session);
     const decisions = yield* autoDecideRequests(session, decide);
 
@@ -67,7 +65,6 @@ const setUp = (
       api,
       session,
       runId,
-      approvalPolicy,
       // The tool edits the run asked, as the session view listed them.
       openedEdits: () =>
         decisions.opened.filter((event) => event.payload.kind === 'toolEdit'),
@@ -163,7 +160,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           requestId: opened.requestId,
         });
         assert.strictEqual(preview?.originalContent, 'alpha\n');
-        assert.strictEqual(preview?.proposedContent, 'beta\n');
+        assert.strictEqual(preview.proposedContent, 'beta\n');
         yield* decideRequest(
           session,
           { runId, requestId: opened.requestId },
