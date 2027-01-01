@@ -25,7 +25,7 @@ catalog:
   diff: '^10.0.1'
   effect: '4.2.2'
   esbuild: '^0.28.2'
-  glob: '^15.0.17'
+  glob: '^15.0.19'
   html-encoding-sniffer: '^7.0.0'
   http-status-codes: '^2.3.0'
   image-size: '^2.4.0'
