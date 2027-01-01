@@ -19,7 +19,7 @@
   /* High-contrast label color over solid --vp-c-brand-1 surfaces. */
   --tx-on-brand: #ffffff;
 
-  /* Motion tokens for surfaces outside `.mockup` (landing hero, launch page).  */
+  /* Motion tokens. */
   --tx-ease: cubic-bezier(0.2, 0, 0, 1);
   --tx-dur-fast: 120ms;
   --tx-dur: 180ms;
@@ -56,19 +56,9 @@
 
 /* Raster screenshots in prose get a 1px low-opacity outline so light images
    don't bleed into the page (pure black on light, pure white on dark). SVG
-   logos and the inline shields.io badges are excluded. */
-.vp-doc img:not([src$='.svg']):not([src*='shields.io']) {
+   logos are excluded. */
+.vp-doc img:not([src$='.svg']) {
   box-shadow: var(--tx-image-outline);
-}
-
-/* Shields.io badge rows (e.g. on the Open Source page) must sit on one line.
-   The global reset sets `img { display: block }`, which would otherwise stack
-   each badge vertically; restoring inline flow on the badge images is enough
-   (their anchors are already inline). */
-.vp-doc img[src*='shields.io'] {
-  display: inline-block;
-  vertical-align: middle;
-  margin: 0 0.25rem 0.35rem 0;
 }
 
 /* Every page opens with one large sentence that says what the reader can do. */

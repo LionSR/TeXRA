@@ -68,7 +68,7 @@ return { proof, search };
 
 Only what the script returns goes back into the conversation:
 
-<div class="sheet pad"><ContextFigure /></div>
+<ContextFigure />
 
 ## What comes built in {#built-in-plugins-harnessbuiltins}
 

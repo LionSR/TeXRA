@@ -9,10 +9,11 @@ repository uses `@texra-ai/worldline` through `Sessions.layer`; see
 `processLayer(options)` (`packages/harness/src/effect/processLayer.ts`, exported
 from `/host`) builds the process services; each option is documented where
 `ProcessLayerOptions` declares it. Only a composition root calls it:
-`Sessions.layer` for embedders, `packages/texra/src/controllers/texraProcessLayer.ts`
-for the three hosts, and the test kernel. It does two things `Sessions.layer` does
-not: it installs the model transport's dispatcher as the process's global HTTP
-dispatcher, and it titles every root run with one extra helper-model request.
+`packages/texra/src/controllers/texraProcessLayer.ts` for the three hosts, and the
+test kernel. Embedders use `Sessions.layer`, which builds the same services.
+`processLayer` does two things `Sessions.layer` does not: it installs the model
+transport's dispatcher as the process's global HTTP dispatcher, and it titles every
+root run with one extra helper-model request.
 
 What differs per folder is a `WorkspaceRoots`, made with `nodeWorkspaceRoots` and
 carried by each session, so one process can hold several projects.
@@ -28,8 +29,8 @@ started, flushes artifacts and closes the project store; dispose the runtime aft
 ## When nobody can answer
 
 Each step asks whether the attached host can answer under the session's policy
-(`liveToolGates`, `packages/harness/src/agent/runtime/requests.ts`), and
-`resolveStepTools` drops every tool that would ask before the model sees it. So
+(`approvalPromptsUnavailable`, `packages/harness/src/agent/runtime/requests.ts`),
+and `resolveStepTools` drops every tool that would ask before the model sees it. So
 attaching a host mid-run, or changing the policy, takes effect at the next step, for
 children too. Under Auto-approve those tools are offered and the policy approves
 them. A run's own `runTools` are refused at the start instead (`ToolsRefused`).
