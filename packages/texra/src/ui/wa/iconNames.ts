@@ -99,5 +99,6 @@ export type IconName =
   | 'user'
   | 'video'
   | 'wand-magic-sparkles'
+  | 'window-maximize'
   | 'wrench'
   | 'xmark';

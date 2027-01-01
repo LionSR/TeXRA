@@ -84,6 +84,7 @@ import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTrian
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faVideo } from '@fortawesome/free-solid-svg-icons/faVideo';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
+import { faWindowMaximize } from '@fortawesome/free-solid-svg-icons/faWindowMaximize';
 import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { registerIconLibrary } from '@awesome.me/webawesome/dist/components/icon/library.js';
@@ -194,6 +195,7 @@ const icons = {
   video: faVideo,
   'wand-magic-sparkles': faWandMagicSparkles,
   'table-columns': faTableColumns,
+  'window-maximize': faWindowMaximize,
   wrench: faWrench,
   xmark: faXmark,
 } as const satisfies Record<

@@ -138,6 +138,10 @@ export const conversationContentStyles: CSSResult = css`
     flex: 1 1 0;
   }
 
+  .conversation-page:not([fills]) {
+    display: none;
+  }
+
   .conversation-composer-dock.is-under-page {
     --conversation-width: 100%;
     --conversation-gutter: var(--wa-space-m);

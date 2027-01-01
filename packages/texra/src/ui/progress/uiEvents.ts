@@ -88,7 +88,7 @@ export interface PageSession {
   /** Send `text` as the person's next message. Their draft stays. */
   readonly send: (text: string) => void;
   /** The person points at `what` in `page`, which their next message says;
-   *  at nothing in one that has just come up. */
+   *  undefined once they point at nothing in it. */
   readonly point: (page: ShownPage, what: string | undefined) => void;
 }
 

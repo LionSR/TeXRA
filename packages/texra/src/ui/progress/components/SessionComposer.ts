@@ -917,8 +917,7 @@ export class SessionComposer extends TexraSignalElement {
     const steps = line ? [] : this.steps;
     let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
     if (steps.length > 0) placeholder = 'Or write your own';
-    const pointing =
-      line && run ? this.surface.runs.get(run.id)?.pointing : undefined;
+    const { pointing } = this.surface;
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
@@ -964,7 +963,7 @@ export class SessionComposer extends TexraSignalElement {
           ${compact && steps.length > 0 ? 'Press Down Arrow to step through the next steps.' : nothing}
         </div>
         ${
-          pointing === undefined
+          !line || pointing === undefined
             ? nothing
             : html`<span class="pointing"
                 >${waIcon('arrow-pointer')} ${pointing}</span

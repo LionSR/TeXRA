@@ -233,9 +233,6 @@ export interface RunSurface {
   /** The error the runtime answered this surface's last request on the run
    *  with, until the next request on it. Never persisted. */
   readonly rejected: SurfaceRejection | undefined;
-  /** What the person points at in the page that fills the conversation, as
-   *  the page words it, which their next message says. Never persisted. */
-  readonly pointing: string | undefined;
 }
 
 type TaskCommand = Extract<RuntimeCommand, { kind: 'run.stop' | 'run.delete' }>;
@@ -360,6 +357,10 @@ export interface Surface {
   readonly drawerOpen: boolean;
   /** The drawer's filter. Never persisted. */
   readonly search: string;
+  /** What the person points at in the page that fills the conversation on
+   *  screen, as the page words it, which their next message says. Never
+   *  persisted. */
+  readonly pointing: string | undefined;
 }
 
 function entries<K extends Schema.Top, V extends Schema.Top>(key: K, value: V) {
@@ -436,7 +437,6 @@ export function loadSurface(
       disclosures: new Map(run.groups),
       seen: run.seen,
       rejected: undefined,
-      pointing: undefined,
     });
   }
   for (const [id, run] of persisted.runs) {
@@ -456,6 +456,7 @@ export function loadSurface(
     launchImages: [],
     requestDrafts: new Map(persisted.requestDrafts),
     drawerOpen: persisted.drawerOpen,
+    pointing: undefined,
     search: '',
   };
 }
@@ -792,7 +793,6 @@ export function updateRun(
     disclosures: new Map(),
     seen: undefined,
     rejected: undefined,
-    pointing: undefined,
   };
   return { ...surface, runs: withEntry(surface.runs, runId, change(run)) };
 }

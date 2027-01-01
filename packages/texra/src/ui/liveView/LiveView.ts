@@ -203,6 +203,7 @@ export class LiveView extends TexraElement implements ShownPage {
         }),
       );
     window.addEventListener('message', this.receive);
+    window.addEventListener('pointermove', this.pointerPassed);
     this.stopFollowingTheme = onWaColorSchemeChange(() =>
       this.send({ kind: 'theme', css: themeStyles(this) }),
     );
@@ -214,6 +215,7 @@ export class LiveView extends TexraElement implements ShownPage {
 
   protected override updated(changed: PropertyValues<this>): void {
     if (changed.has('source') || changed.has('arriving')) this.giveMore();
+    if (changed.get('fills') === true) this.session?.point(this, undefined);
   }
 
   /** Hand the frame what `source` gained, up to its last whole tag. */
@@ -261,7 +263,6 @@ export class LiveView extends TexraElement implements ShownPage {
   private readonly frameLoaded = (): void => {
     // Opening the empty document for its parts is reported as a load too.
     if (typeof this.given === 'number') return;
-    if (this.fills) this.session?.point(this, undefined);
     if (this.given === 'whole') {
       this.answerable();
       return;
@@ -280,8 +281,10 @@ export class LiveView extends TexraElement implements ShownPage {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('message', this.receive);
+    window.removeEventListener('pointermove', this.pointerPassed);
     this.stopFollowingTheme?.();
     this.session?.pages.delete(this);
+    if (this.fills) this.session?.point(this, undefined);
     this.loaded = false;
     this.answerLooks(this.unfinished(['The page was closed.']));
   }
@@ -356,6 +359,13 @@ export class LiveView extends TexraElement implements ShownPage {
     return { errors, said: [] };
   }
 
+  /** The pointer moves over the app, so it does not rest in the page. Neither
+   *  the page nor the app is told when it crosses from one to the other. */
+  private readonly pointerPassed = (event: PointerEvent): void => {
+    if (this.fills && !event.composedPath().includes(this))
+      this.send({ kind: 'passed' });
+  };
+
   private send(message: object): void {
     this.frame?.contentWindow?.postMessage(message, '*');
   }
@@ -403,7 +413,7 @@ export class LiveView extends TexraElement implements ShownPage {
         if (event.userActivation?.isActive) session.used(this);
         break;
       case 'point':
-        if (this.fills) session.point(this, message.at);
+        if (this.fills) session.point(this, message.at || undefined);
         break;
       case 'left':
         if (this.fills && event.userActivation?.isActive)

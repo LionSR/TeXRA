@@ -139,21 +139,24 @@ export class RunConversation extends SignalWatcher(LitElement) {
             : nothing
         }
         ${
-          shown
+          // Kept while the conversation is read: the page holds what the
+          // person did in it.
+          page
             ? keyed(
-                shown.rowId,
+                page.rowId,
                 html`<live-view
                   class="conversation-page"
-                  fills
-                  .source=${shown.source}
-                  .path=${shown.path}
-                  .alt=${shown.alt}
-                  .arriving=${shown.arriving}
+                  ?fills=${!this.reading}
+                  .source=${page.source}
+                  .path=${page.path}
+                  .alt=${page.alt}
+                  .arriving=${page.arriving}
                   @page-left=${() => this.composer?.focus()}
                 ></live-view>`,
               )
-            : this.renderLog()
+            : nothing
         }
+        ${shown ? nothing : this.renderLog()}
         ${
           process
             ? nothing

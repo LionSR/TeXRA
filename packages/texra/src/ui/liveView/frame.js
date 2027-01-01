@@ -41,6 +41,8 @@
       dispatchEvent(new Event('themechange'));
     } else if (data.kind === 'draw') {
       void draw(data);
+    } else if (data.kind === 'passed') {
+      clearTimeout(resting);
     } else if (data.kind === 'answer') {
       const { resolve, reject } = waiting.get(data.id);
       waiting.delete(data.id);
@@ -177,12 +179,8 @@
     'pointermove',
     (event) => {
       clearTimeout(resting);
-      const at = pointedAt(event);
-      if (at !== '')
-        resting = setTimeout(
-          () => post({ kind: 'point', at: at.slice(0, 200) }),
-          300,
-        );
+      const at = pointedAt(event).slice(0, 200);
+      resting = setTimeout(() => post({ kind: 'point', at }), 300);
     },
     true,
   );

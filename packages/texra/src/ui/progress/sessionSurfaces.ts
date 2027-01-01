@@ -634,16 +634,10 @@ export function createSessionSurfaces(
     );
   }
 
-  function setPointing(
-    entry: Held,
-    runId: RunId,
-    pointing: RunSurface['pointing'],
-  ): void {
-    if (entry.surface$.get().runs.get(runId)?.pointing === pointing) return;
-    setSurface(
-      entry,
-      updateRun(entry.surface$.get(), runId, (run) => ({ ...run, pointing })),
-    );
+  function setPointing(entry: Held, pointing: Surface['pointing']): void {
+    const surface = entry.surface$.get();
+    if (surface.pointing !== pointing)
+      setSurface(entry, { ...surface, pointing });
   }
 
   /** `draft` is what a follow-up sends, which its acceptance clears. */
@@ -787,13 +781,13 @@ export function createSessionSurfaces(
             pagesUsed(
               entry.pagesUsed.get(runId)?.values() ?? [],
               // A step was chosen by a click, which says itself what on.
-              step === null ? surface.runs.get(runId)?.pointing : undefined,
+              step === null ? surface.pointing : undefined,
             ),
           ...(media.length > 0 && { media }),
         },
         draft,
       );
-      setPointing(entry, runId, undefined);
+      setPointing(entry, undefined);
       return;
     }
     if (step !== null) {
@@ -891,17 +885,16 @@ export function createSessionSurfaces(
     });
   }
 
-  /** Name `page` in the next message to the run on screen, which is returned. */
-  function markUsed(entry: Held, page: ShownPage): RunId | null {
+  /** Name `page` in the next message to the run on screen. */
+  function markUsed(entry: Held, page: ShownPage): void {
     const runId = shownRun(entry.surface$.get());
-    if (runId === null) return null;
+    if (runId === null) return;
     const used: PagesUsed = entry.pagesUsed.get(runId) ?? new Map();
     // The page used last is named last. One still being written has another
     // key at each use.
     for (const [key, use] of used)
       if (key === page.key || use.page === page) used.delete(key);
     entry.pagesUsed.set(runId, used.set(page.key, { page }));
-    return runId;
   }
 
   /** The conversation `entry` shows, as a live view in it reaches it. */
@@ -910,11 +903,8 @@ export function createSessionSurfaces(
     used: (page) => markUsed(entry, page),
     send: (text) => submit(entry, text),
     point(page, what) {
-      const runId =
-        what === undefined
-          ? shownRun(entry.surface$.get())
-          : markUsed(entry, page);
-      if (runId !== null) setPointing(entry, runId, what);
+      if (what !== undefined) markUsed(entry, page);
+      setPointing(entry, what);
     },
     run: (program) => entry.run(program),
     readFile: (path) =>

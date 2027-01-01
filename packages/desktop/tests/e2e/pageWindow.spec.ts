@@ -17,6 +17,7 @@ const FIRST = page(
 <h1>One step is left</h1>
 <p id="bound">The error is at most 1/m.</p>
 <button>Try m = 12</button>
+<label>Largest m <input id="most"></label>
 <script>
   tell({ m: 3 });
   document.querySelector('button').addEventListener('click', () => reply('Try m = 12.'));
@@ -94,7 +95,14 @@ test('gives the window to an answer that is one page', async ({
     expect(frame?.width).toBe(pane?.width);
     expect(frame?.height).toBeGreaterThan(0.85 * (pane?.height ?? 0));
 
-    // What lies under the pointer goes with the few words typed about it.
+    // What lies under the pointer goes with the few words typed about it, and
+    // the space between says nothing.
+    await shown.locator('h1').dispatchEvent('pointermove');
+    await expect(conversation.locator('.pointing')).toHaveText(
+      'One step is left',
+    );
+    await shown.locator('body').dispatchEvent('pointermove');
+    await expect(conversation.locator('.pointing')).toHaveCount(0);
     await shown.locator('#bound').dispatchEvent('pointermove');
     await expect(conversation.locator('.pointing')).toHaveText(
       'The error is at most 1/m.',
@@ -106,7 +114,9 @@ test('gives the window to an answer that is one page', async ({
     });
 
     // A click on what the page offers is sent as it is. The draft stays the
-    // person's, and the page stands until the next answer does.
+    // person's, and the page stands until the next answer does, as they left
+    // it.
+    await shown.getByLabel('Largest m').fill('40');
     await shown.getByRole('button', { name: 'Try m = 12' }).press('Enter');
     await conversation
       .getByRole('button', { name: 'Show the conversation' })
@@ -117,6 +127,7 @@ test('gives the window to an answer that is one page', async ({
     await expect(field).toHaveValue('why?');
     await conversation.getByRole('button', { name: 'Show the page' }).click();
     await expect(shown.getByText('One step is left')).toBeVisible();
+    await expect(shown.getByLabel('Largest m')).toHaveValue('40');
     startToAnswer();
     await expect(shown.getByText('It holds for m = 12')).toBeVisible();
     await expect(shown.locator('#count')).toHaveText('');
