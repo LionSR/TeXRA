@@ -5,17 +5,8 @@ import { Cause, Effect } from 'effect';
 import { formatError } from '@texra-ai/worldline/schemas';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
 
-/**
- * Present a notice and keep these helpers' own failure channel empty.
- *
- * Their contract is "log this line and tell the user"; VS Code's message
- * machinery refusing the toast is a fault worth its own log line, not a
- * reason for every call site to grow an error case for something it could
- * only log anyway.
- *
- * None of these helpers names a log channel: their lines take the channel
- * of the program that calls them (`withLogChannel` at its entry).
- */
+/** Present a notice; one VS Code cannot show is logged, on the caller's
+ *  channel. */
 export function announce<A>(
   notice: Effect.Effect<A, { readonly message: string }>,
 ): Effect.Effect<A | undefined> {
@@ -50,16 +41,11 @@ export const showLoggedErrorMessage = (
   err: unknown,
 ): Effect.Effect<void> => showLoggedMessage(formatError(prefix, err));
 
-// A notice with no action has nothing to answer, but VS Code finishes its
-// promise only when the user dismisses it; the two helpers below show it on
-// a fiber of its own, so the caller (a command an `executeCommand` caller
-// awaits) does not wait for the dismissal.
-
 /** Log a pre-formatted message and display it to the user as an error,
  *  without waiting for the notice to be dismissed. */
 export const showLoggedMessage = Effect.fn('showLoggedMessage')(function* (
   message: string,
-): Effect.fn.Return<void> {
+) {
   yield* Effect.logError(message);
   yield* vscodeUi.notify('error', message);
 });
@@ -67,7 +53,7 @@ export const showLoggedMessage = Effect.fn('showLoggedMessage')(function* (
 /** Log a message and display it to the user as an information notification,
  *  without waiting for the notice to be dismissed. */
 export const showLoggedInfoMessage = Effect.fn('showLoggedInfoMessage')(
-  function* (message: string): Effect.fn.Return<void> {
+  function* (message: string) {
     yield* Effect.logInfo(message);
     yield* vscodeUi.notify('info', message);
   },

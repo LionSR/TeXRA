@@ -22,24 +22,13 @@ import {
 } from '@texra/latex/arxivProcessor';
 import { LatexProgress } from '@texra/latex/progress';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import type { ProcessServices } from '@texra-ai/worldline/host';
 import { openDirectory } from '@progressView/openFile';
 
 const CHANNEL = 'arXivCommands';
 
-/**
- * Prompt for an arXiv ID and a destination, then download under a progress
- * notification that lives for exactly as long as the download.
- *
- * The prompts are the foreign edge; the download is a step of this program.
- * `reportingFailure` is the command's one terminal boundary: a typed failure
- * and a rejected prompt alike reach it as one error.
- */
-export const downloadArXivSource: (
-  roots: WorkspaceRoots,
-) => Effect.Effect<void, never, ProcessServices> = Effect.fn(
-  'downloadArXivSource',
-)(
+/** Prompt for an arXiv ID and a destination, then download under a progress
+ *  notification that lives for exactly as long as the download. */
+export const downloadArXivSource = Effect.fn('downloadArXivSource')(
   function* (roots: WorkspaceRoots) {
     const arxivId = yield* inputBox({
       placeHolder: 'e.g., 2404.12175 or https://arxiv.org/abs/2404.12175',
@@ -47,40 +36,22 @@ export const downloadArXivSource: (
       validateInput: validateArxivId,
     });
 
-    if (!arxivId) {
-      return;
-    }
+    if (!arxivId) return;
 
     const destinationPick = yield* quickPick<
       vscode.QuickPickItem & { value: ArxivDownloadDestination }
     >(
       [
-        {
-          label: arxivReferencesDir(arxivId),
-          value: 'references',
-        },
-        {
-          label: 'Project root',
-          value: 'root',
-        },
+        { label: arxivReferencesDir(arxivId), value: 'references' },
+        { label: 'Project root', value: 'root' },
       ],
-      {
-        placeHolder: 'Choose download destination',
-        canPickMany: false,
-      },
+      { placeHolder: 'Choose download destination', canPickMany: false },
     );
-
-    if (!destinationPick) {
-      return;
-    }
-
+    if (!destinationPick) return;
     const destination = destinationPick.value;
 
     const extractedPath = yield* withVSCodeProgress(
-      {
-        title: 'Downloading arXiv source…',
-        cancellable: true,
-      },
+      { title: 'Downloading arXiv source…', cancellable: true },
       (progress, token) =>
         Effect.raceFirst(
           downloadArxivSource(arxivId, { roots, destination }).pipe(
@@ -99,9 +70,7 @@ export const downloadArXivSource: (
         ),
     );
 
-    if (Option.isNone(extractedPath)) {
-      return;
-    }
+    if (Option.isNone(extractedPath)) return;
 
     const result = yield* vscodeUi.ask(
       'info',
@@ -117,9 +86,6 @@ export const downloadArXivSource: (
       );
     }
   },
-  // Shutdown interrupts this fiber while it waits on a host prompt or on
-  // the download. That is a cancellation, not a download failure, so it must
-  // not become a notification.
   reportingFailure((error) =>
     showLoggedErrorMessage('Could not download arXiv source', error),
   ),

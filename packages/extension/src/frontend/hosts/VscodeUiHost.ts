@@ -14,27 +14,11 @@ import {
   type NoticeLevel,
 } from '@texra/hosts/uiHosts';
 
-/**
- * Each entry calls through `vscode.window` at call time rather than holding
- * the function it read at import: the message keeps its receiver, and a host
- * that swaps the window surface (a test double, a reloaded API) is the one
- * that answers the call.
- */
-const SHOW_OF_LEVEL: Record<
-  NoticeLevel,
-  (
-    message: string,
-    options: vscode.MessageOptions,
-    ...items: vscode.MessageItem[]
-  ) => Thenable<vscode.MessageItem | undefined>
-> = {
-  info: (message, options, ...items) =>
-    vscode.window.showInformationMessage(message, options, ...items),
-  warning: (message, options, ...items) =>
-    vscode.window.showWarningMessage(message, options, ...items),
-  error: (message, options, ...items) =>
-    vscode.window.showErrorMessage(message, options, ...items),
-};
+const SHOW_OF_LEVEL = {
+  info: 'showInformationMessage',
+  warning: 'showWarningMessage',
+  error: 'showErrorMessage',
+} as const satisfies Record<NoticeLevel, keyof typeof vscode.window>;
 
 /**
  * A cancellable VS Code call the calling fiber owns — a quick pick, an input
@@ -80,7 +64,7 @@ const ask = <T extends string>(
   } = {},
 ): Effect.Effect<T | undefined, HostFailed> =>
   fromHost(`window.show ${level} message`, async () =>
-    SHOW_OF_LEVEL[level](
+    vscode.window[SHOW_OF_LEVEL[level]](
       message,
       { detail: box.detail, modal: box.modal },
       ...labels.map((title) => ({

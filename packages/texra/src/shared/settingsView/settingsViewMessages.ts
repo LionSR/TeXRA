@@ -19,6 +19,8 @@ import {
   DISABLED_SKILLS_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
   ToolDependencyStatusSchema,
+  KnownPlanUsageSchema,
+  PlanUsageSchema,
 } from '@texra-ai/worldline/schemas';
 
 import {
@@ -30,10 +32,6 @@ import {
   ModelOptionDataSchema,
 } from '@texra/shared/pickerOptions';
 import { SubscriptionAuthStatusSchema } from '@texra/shared/model/subscriptionAuthStatus';
-import {
-  KnownPlanUsageSchema,
-  PlanUsageSchema,
-} from '@texra-ai/worldline/schemas';
 import {
   RpcClientMessageSchema,
   RpcServerMessageSchema,
@@ -72,8 +70,6 @@ const SettingsValuesPageSchema = Schema.Struct({
   ),
 });
 
-// ==================== Model selection data schema ====================
-
 /** A Models tab row: the model's picker row as `modelOptionsFrom` resolved
  *  it, carried whole so the tab renders it as every picker does, and what
  *  the tab adds to it. */
@@ -108,20 +104,10 @@ const ModelSelectionPageSchema = Schema.Struct({
 });
 export type ModelSelectionPage = typeof ModelSelectionPageSchema.Type;
 
-// ============================================================
-// Tool dashboard data schemas
-// ============================================================
-
 /** One setup action exposed by a tool dashboard card. */
 const ToolInstallActionSchema = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal('guide'),
-    text: Schema.NonEmptyString,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal('url'),
-    url: UrlSchema,
-  }),
+  Schema.Struct({ kind: Schema.Literal('guide'), text: Schema.NonEmptyString }),
+  Schema.Struct({ kind: Schema.Literal('url'), url: UrlSchema }),
   Schema.Struct({
     kind: Schema.Literal('extension'),
     extensionId: Schema.NonEmptyString,
@@ -160,13 +146,7 @@ const ToolDashboardItemSchema = Schema.Struct({
 });
 export type ToolDashboardItem = typeof ToolDashboardItemSchema.Type;
 
-/**
- * One row of the Plugins page and the TUI's `/plugins`: everything that adds
- * tools or agents, built once (`@texra/controllers/settingsView/pluginRows`). A
- * TeXRA plugin carries its dashboard card, an installed Claude Code or Codex
- * plugin its listing, and an MCP server from the user's `mcp.json` its name
- * and command.
- */
+/** One row of the Plugins page and the TUI's `/plugins`. */
 const PluginRowSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('texra'),
@@ -191,18 +171,6 @@ const PluginsPageSchema = Schema.Struct({
   mcpWarnings: Schema.Array(Schema.String),
 });
 
-/** The Skills tab's skills and their issues. */
-const SkillsPageSchema = Schema.Struct({
-  skills: Schema.Array(SkillDisplayItemSchema),
-  issues: Schema.Array(SkillDisplayIssueSchema),
-});
-
-/** Each subscription's sign-in status, by provider. */
-const SubscriptionAuthPageSchema = Schema.Record(
-  Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
-  SubscriptionAuthStatusSchema,
-);
-
 /** Each coding plan's usage, and each signed-in account's by its provider and
  *  account key. */
 const SubscriptionUsagePageSchema = Schema.Struct({
@@ -213,13 +181,6 @@ const SubscriptionUsagePageSchema = Schema.Struct({
   ),
 });
 export type SubscriptionUsagePage = typeof SubscriptionUsagePageSchema.Type;
-
-/** The coding-agent CLIs found on this machine. */
-const CliAgentsPageSchema = Schema.Array(CliAgentSchema);
-
-// ============================================================
-// LaTeX settings data schemas
-// ============================================================
 
 /** The LaTeX page's status: the local tools, and the host editor's side. */
 const LatexSettingsStatusSchema = Schema.Struct({
@@ -264,19 +225,23 @@ export const DEFAULT_LATEX_SETTINGS_STATUS: LatexSettingsStatus = Object.freeze(
   },
 );
 
-// ============================================================
-// The host state and the procedures
-// ============================================================
-
 const SettingsHostStateSchema = Schema.Struct({
   settings: SettingsValuesPageSchema,
   profile: ProfilePageSchema,
   models: ModelSelectionPageSchema,
-  skills: SkillsPageSchema,
+  skills: Schema.Struct({
+    skills: Schema.Array(SkillDisplayItemSchema),
+    issues: Schema.Array(SkillDisplayIssueSchema),
+  }),
   plugins: PluginsPageSchema,
-  subscriptionAuth: SubscriptionAuthPageSchema,
+  /** Each subscription's sign-in status, by provider. */
+  subscriptionAuth: Schema.Record(
+    Schema.Literals(SUBSCRIPTION_AUTH_PROVIDERS),
+    SubscriptionAuthStatusSchema,
+  ),
   subscriptionUsage: SubscriptionUsagePageSchema,
-  cliAgents: CliAgentsPageSchema,
+  /** The coding-agent CLIs found on this machine. */
+  cliAgents: Schema.Array(CliAgentSchema),
   latex: LatexSettingsStatusSchema,
 }).mapFields(Struct.map(Schema.optionalKey));
 /** What the host knows for the view, one field per page. A field is absent

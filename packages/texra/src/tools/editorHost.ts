@@ -1,13 +1,10 @@
 /**
  * The host editor's capabilities TeXRA's tools use: a file's diagnostics, an
  * inline criticism, comment threads, a PDF in the host's viewer and a page
- * drawn, read by a session's storage root. A composition's reading is its
- * window table's
- * (`makeWindowTable`): what the project's attached windows offer, routed to
- * the one focused last. The same reading serves the harness's
- * `HostCapabilities`, one capability per offered member, so a tool that
- * declares a member is offered exactly while a window offers it: one owner
- * for the capability and its code.
+ * drawn, read by a session's storage root (`makeWindowTable`). The same
+ * reading serves the harness's `HostCapabilities`, one capability per offered
+ * member, so a tool that declares a member is offered exactly while a window
+ * offers it.
  */
 import { Context, type Effect, Layer, Schema } from 'effect';
 import { HostCapabilities } from '@texra-ai/worldline/plugins';
@@ -84,14 +81,12 @@ export const CommentRequestSchema = Schema.Union([
 ]);
 export type CommentRequest = typeof CommentRequestSchema.Type;
 
-type Coordinate = (
-  request: typeof CoordinateRequestSchema.Type,
-) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
-
 /** What a host's editor offers one session; a member left out is not offered. */
 export interface EditorCapabilities {
   /** Inspect or direct work in other projects of this window. */
-  readonly coordinate?: Coordinate;
+  readonly coordinate?: (
+    request: typeof CoordinateRequestSchema.Type,
+  ) => Effect.Effect<typeof CoordinateResultSchema.Type, Error>;
   /** Whether `coordinate` also takes requests that use the connected
    *  member's Slack access. */
   readonly slack?: true;

@@ -40,16 +40,9 @@ const DOWNLOAD_TIMEOUT = Duration.minutes(2);
 /** Retries after the first download attempt. */
 const DOWNLOAD_RETRIES = 2;
 
-/** How long a tar extraction may run before it is abandoned. */
 const EXTRACT_TIMEOUT = Duration.seconds(30);
 
-/**
- * A source-download failure that ends the retry loop immediately — a 404 or
- * another non-transient HTTP status: retrying cannot change the answer.
- * `downloadArxivSource` also fails with it for the non-download errors
- * (invalid input, no open workspace, a PDF-only submission, extraction or
- * placement failure), which no retry can fix either.
- */
+/** A failure no retry can fix. */
 class ArxivSourcePermanentError extends Schema.TaggedError<ArxivSourcePermanentError>()(
   'ArxivSourcePermanentError',
   {
@@ -57,12 +50,8 @@ class ArxivSourcePermanentError extends Schema.TaggedError<ArxivSourcePermanentE
   },
 ) {}
 
-/**
- * A failed download attempt worth retrying: a network-level failure, the
- * per-attempt deadline, or a transient HTTP status (408/429/5xx, see
- * {@link isTransientHttpStatus}). Once the retries are exhausted it is the
- * program's failure.
- */
+/** A failed download attempt worth retrying: a network failure, the
+ *  per-attempt deadline, or a transient HTTP status. */
 class ArxivSourceTransientError extends Schema.TaggedError<ArxivSourceTransientError>()(
   'ArxivSourceTransientError',
   {
@@ -71,21 +60,13 @@ class ArxivSourceTransientError extends Schema.TaggedError<ArxivSourceTransientE
   },
 ) {}
 
-/** The typed failures of an arXiv source download. */
 type ArxivSourceError = ArxivSourcePermanentError | ArxivSourceTransientError;
 
-/** What one download attempt reads: the file it writes and the client. */
 type DownloadServices = FileSystem.FileSystem | HttpClient.HttpClient;
 
-/**
- * A filesystem failure is permanent, inside the download attempt or outside
- * it: a failed read, write, rename or format run ends the run, in errno
- * words, since another attempt meets the same disk.
- */
+/** A filesystem failure is permanent: another attempt meets the same disk. */
 const permanentFsError = (error: PlatformError.PlatformError) =>
-  new ArxivSourcePermanentError({
-    message: toErrorMessage(error),
-  });
+  new ArxivSourcePermanentError({ message: toErrorMessage(error) });
 
 const permanentFs = <T, R>(
   effect: Effect.Effect<T, PlatformError.PlatformError, R>,
@@ -94,16 +75,8 @@ const permanentFs = <T, R>(
 
 export type ArxivDownloadDestination = 'root' | 'references';
 
-interface DownloadSourceOptions {
-  readonly roots: WorkspaceRoots;
-  readonly destination: ArxivDownloadDestination;
-}
-
 const INVALID_ARXIV_INPUT_ERROR =
   'Invalid arXiv ID or URL. Please provide a valid arXiv ID (e.g., 2404.12175) or URL (e.g., https://arxiv.org/abs/2404.12175)';
-
-const PDF_ONLY_SUBMISSION_ERROR =
-  'This arXiv paper only has a PDF submission — no LaTeX source is available for download';
 
 const ARXIV_CHANNEL = 'arxivProcessor';
 
@@ -153,13 +126,8 @@ const retryableDownloadFailure = (cause: Cause.Cause<ArxivSourceError>) => {
     : undefined;
 };
 
-/**
- * Download `url` to disk, retrying transient failures — network errors,
- * the per-attempt deadline, or 408/429/5xx (see
- * {@link isTransientHttpStatus}) — with exponential backoff. Permanent
- * failures — other 4xx statuses — end the retry loop immediately. Interruption stops both the active attempt and the
- * backoff sleep.
- */
+/** Download `url` to disk, retrying transient failures with exponential
+ *  backoff. */
 function downloadFile(
   url: string,
   destPath: string,
@@ -170,8 +138,6 @@ function downloadFile(
     Effect.sandbox,
     Effect.tapError(
       Effect.fnUntraced(function* (cause) {
-        // A permanent failure ends the retry unobserved, since it never had
-        // retries left to report.
         const error = retryableDownloadFailure(cause);
         if (error === undefined) return;
         const { attempt } = yield* Schedule.CurrentMetadata;
@@ -181,9 +147,6 @@ function downloadFile(
       }),
     ),
     Effect.retry({
-      // 1 s doubling, scaled by a uniform factor in [1, 2) so concurrent
-      // clients don't retry in lockstep: the window the download had under
-      // p-retry's `minTimeout: 1000, randomize: true`.
       schedule: randomizedExponentialBackoff(Duration.seconds(1)),
       times: DOWNLOAD_RETRIES,
       while: (cause) => retryableDownloadFailure(cause) !== undefined,
@@ -197,9 +160,6 @@ function downloadFileOnce(
   url: string,
   destPath: string,
 ): Effect.Effect<void, ArxivSourceError, DownloadServices> {
-  // The request and the deadline are worth another attempt. A failed write
-  // of the file (a full disk, a refused path) is not: the next attempt
-  // writes to the same place.
   const downloadError = (cause: Error) => {
     const timedOut = Cause.isTimeoutError(cause);
     return Effect.fail(
@@ -280,26 +240,17 @@ const firstBytes = <E, R>(
     ),
   );
 
-/** Where a tar header block names its format, and the name every tar since
- *  POSIX.1-1988 writes there (GNU tar's variant starts with it too). */
-const TAR_MAGIC = { offset: 257, text: 'ustar' };
-
 /**
  * Extract the tar archive `tar` into `destDir`, a directory made for
  * it. The archive is untrusted: only its files and directories are written,
- * each beneath `destDir`; a path named twice keeps its last entry. A link, or a path that
- * leaves the directory, is skipped and named in the log; with no link ever
- * made, a path inside the directory stays inside it. Interruption (the
- * deadline's included) stops the writes.
+ * each beneath `destDir`. A link, or a path that leaves the directory, is
+ * skipped and named in the log; with no link ever made, a path inside the
+ * directory stays inside it.
  */
 const extractTarFile = Effect.fn('arxivProcessor.extractTarFile')(function* (
   tar: Stream.Stream<Uint8Array, ArxivSourcePermanentError>,
   destDir: string,
-): Effect.fn.Return<
-  void,
-  ArxivSourcePermanentError,
-  FileSystem.FileSystem | Path.Path
-> {
+) {
   yield* Effect.logDebug(`Extracting tar archive to ${destDir}`);
   const fs = yield* FileSystem.FileSystem;
   const paths = yield* Path.Path;
@@ -344,11 +295,15 @@ const extractTarFile = Effect.fn('arxivProcessor.extractTarFile')(function* (
 /** Download the source of the paper `input` names into the project and
  *  succeed with the directory it is in. */
 export const downloadArxivSource = Effect.fn('arxivProcessor.downloadSource')(
-  function* (input: string, options: DownloadSourceOptions) {
-    const { roots, destination } = options;
-    const workspaceRoot = roots.workspace;
+  function* (
+    input: string,
+    options: {
+      readonly roots: WorkspaceRoots;
+      readonly destination: ArxivDownloadDestination;
+    },
+  ) {
+    const workspaceRoot = options.roots.workspace;
     const progress = yield* LatexProgress;
-    // Normalize input (URL or ID) to plain arXiv ID
     const id = normaliseArxivIdentifier(input);
     if (!id) {
       return yield* new ArxivSourcePermanentError({
@@ -364,13 +319,14 @@ export const downloadArxivSource = Effect.fn('arxivProcessor.downloadSource')(
       });
     }
 
-    const isRoot = destination === 'root';
+    const isRoot = options.destination === 'root';
     const paperDirFull = path.join(
       workspaceRoot,
       isRoot ? '.' : arxivReferencesDir(id),
     );
 
-    if (!(yield* hasExistingSource(isRoot, paperDirFull))) {
+    // The workspace root's own .tex files say nothing of this paper.
+    if (isRoot || !(yield* hasExistingSource(paperDirFull))) {
       yield* Effect.scoped(downloadAndPlaceSource(id, paperDirFull, isRoot));
     }
 
@@ -383,25 +339,10 @@ export const downloadArxivSource = Effect.fn('arxivProcessor.downloadSource')(
   withLogChannel(ARXIV_CHANNEL),
 );
 
-/**
- * Whether a previously-downloaded source already exists at the paper directory.
- * Skipped for the workspace root, where stray .tex files would be a false
- * positive.
- */
-const hasExistingSource: (
-  isRoot: boolean,
-  paperDirFull: string,
-) => Effect.Effect<
-  boolean,
-  ArxivSourceError,
-  FileSystem.FileSystem | Path.Path
-> = Effect.fn('hasExistingSource')(function* (
-  isRoot: boolean,
+/** Whether a source downloaded earlier is in the paper's own directory. */
+const hasExistingSource = Effect.fn('hasExistingSource')(function* (
   paperDirFull: string,
 ) {
-  if (isRoot) {
-    return false;
-  }
   const fs = yield* FileSystem.FileSystem;
   if ((yield* permanentFs(entryTypeIn(fs, paperDirFull))) === undefined) {
     return false;
@@ -476,16 +417,16 @@ const unpackSource = Effect.fn('arxivProcessor.unpackSource')(function* (
   const start = yield* firstBytes(downloaded, 4);
   if (start.toString('latin1') === '%PDF') {
     return yield* new ArxivSourcePermanentError({
-      message: PDF_ONLY_SUBMISSION_ERROR,
+      message:
+        'This arXiv paper only has a PDF submission — no LaTeX source is available for download',
     });
   }
   const gzipped = start[0] === 0x1f && start[1] === 0x8b;
   const source = gzipped ? downloaded.pipe(gunzip) : downloaded;
-  const end = TAR_MAGIC.offset + TAR_MAGIC.text.length;
+  // A tar header names its format at byte 257.
   const isArchive =
-    (yield* firstBytes(source, end))
-      .subarray(TAR_MAGIC.offset, end)
-      .toString('latin1') === TAR_MAGIC.text;
+    (yield* firstBytes(source, 262)).subarray(257).toString('latin1') ===
+    'ustar';
 
   progress('Extracting source files…', 40);
   if (isArchive) return yield* extractTarFile(source, sourceDir);
@@ -524,7 +465,7 @@ const placeSource = Effect.fn('arxivProcessor.placeSource')(function* (
         ),
       ),
     );
-    if (moved || (yield* hasExistingSource(isRoot, paperDirFull))) return;
+    if (moved || (yield* hasExistingSource(paperDirFull))) return;
   }
   const placed = (entry: string) => path.join(paperDirFull, entry);
   const entries = yield* permanentFs(fs.readDirectory(sourceDir));

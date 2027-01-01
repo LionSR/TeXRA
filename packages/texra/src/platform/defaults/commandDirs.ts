@@ -24,19 +24,10 @@ function warnSkippedDir(message: string): void {
   writeLogLine('platformPaths', message);
 }
 
-const DEFAULT_MSYS_ROOTS = ['C:\\msys64', 'C:\\msys32'];
-const MSYS_SUBDIRS = ['usr\\bin', 'mingw64\\bin', 'mingw32\\bin'];
-
 /**
- * An absolute root read from the environment, or null.
- *
- * `existsAtAbsolute` throws on a relative path on purpose, so that a
- * mistyped root is never silently dropped. But these roots come from user
- * environment variables, and this runs inside `commandDirs()`, which the
- * process layer runs as it is built. A throw there is not a loud failure for
- * one directory, it is the process failing to start with `Path must be
- * absolute`.
- * So a relative value is skipped and reported, never thrown.
+ * An absolute root read from the environment, or null. `existsAtAbsolute`
+ * throws on a relative path, which here would keep the process from
+ * starting, so a relative value is skipped and reported.
  */
 function absoluteEnvRoot(value: string, variable: string): string | null {
   if (path.isAbsolute(value)) return value;
@@ -61,18 +52,6 @@ function globDescending(pattern: string): string[] {
 }
 
 /**
- * `~/bin` plus Claude Code's native-installer `~/.local/bin` — the one its docs
- * recommend. A GUI-launched app does not inherit the shell profile that would
- * normally put these on PATH.
- */
-function pushHomeBinDirs(dirs: string[]): void {
-  const home = Result.getOrUndefined(readHomeDirectory());
-  if (home !== undefined) {
-    dirs.push(path.join(home, 'bin'), path.join(home, '.local', 'bin'));
-  }
-}
-
-/**
  * Compute the common tool directories for the current platform, expanding
  * the version-stamped install roots (TeX Live, Ghostscript, Scoop apps) as
  * they are now. The process layer computes them once and serves them as the
@@ -81,12 +60,21 @@ function pushHomeBinDirs(dirs: string[]): void {
 export function commandDirs(): readonly string[] {
   const dirs: string[] = [];
   const platform = process.platform;
+  const home = Result.getOrUndefined(readHomeDirectory());
+  // `~/bin`, and `~/.local/bin`, where Claude Code's installer writes.
+  const homeBins =
+    home === undefined
+      ? []
+      : [path.join(home, 'bin'), path.join(home, '.local', 'bin')];
 
   if (platform === 'darwin') {
-    dirs.push('/opt/homebrew/bin', '/usr/local/bin', '/Library/TeX/texbin');
-    // MiKTeX on macOS: app bundle and default symlink targets
-    dirs.push('/Applications/MiKTeX Console.app/Contents/bin');
-    pushHomeBinDirs(dirs);
+    dirs.push(
+      '/opt/homebrew/bin',
+      '/usr/local/bin',
+      '/Library/TeX/texbin',
+      '/Applications/MiKTeX Console.app/Contents/bin',
+      ...homeBins,
+    );
   } else if (platform === 'win32') {
     dirs.push(
       'C:\\Program Files\\MiKTeX\\miktex\\bin\\x64',
@@ -94,12 +82,9 @@ export function commandDirs(): readonly string[] {
       'C:\\Program Files (x86)\\MiKTeX\\miktex\\bin',
       // Strawberry Perl (recommended Perl distribution for Windows)
       'C:\\Strawberry\\perl\\bin',
-      // Git for Windows. Its installer offers "Use Git from Git Bash only",
-      // which installs git and deliberately leaves it off the system PATH —
-      // indistinguishable from "git is not installed" to anything that only
-      // consults PATH. Only `cmd`: it holds the wrappers meant for callers
-      // outside bash, so it alone resolves `git`, while `bin` would also put
-      // Git's MSYS `bash`/`sh` on every spawned command's PATH.
+      // Git for Windows, whose installer can leave it off PATH. Only `cmd`,
+      // the wrappers for callers outside bash: `bin` would also put Git's
+      // MSYS `bash`/`sh` on every spawned command's PATH.
       'C:\\Program Files\\Git\\cmd',
       'C:\\Program Files (x86)\\Git\\cmd',
     );
@@ -141,15 +126,13 @@ export function commandDirs(): readonly string[] {
       : scoopFallback;
     if (scoopDir && existsAtAbsolute(scoopDir)) {
       dirs.push(path.join(scoopDir, 'shims'));
-      // Forward slashes: `glob` reads a backslash as an escape unless
-      // `windowsPathsNoEscape` is set, so a path.join'd pattern matches
-      // nothing here. Every other Windows pattern in this file does the same.
+      // Forward slashes: `glob` reads a backslash as an escape.
       dirs.push(
         ...globDescending(`${normalizeFilePath(scoopDir)}/apps/*/current`),
       );
     }
 
-    const msysRoots = new Set<string>(DEFAULT_MSYS_ROOTS);
+    const msysRoots = new Set(['C:\\msys64', 'C:\\msys32']);
     const msysHome = process.env.MSYS2_HOME
       ? absoluteEnvRoot(process.env.MSYS2_HOME, 'MSYS2_HOME')
       : null;
@@ -159,17 +142,14 @@ export function commandDirs(): readonly string[] {
 
     for (const root of msysRoots) {
       dirs.push(
-        ...MSYS_SUBDIRS.map((sub) => path.join(root, sub)).filter(holdsPerl),
+        ...['usr\\bin', 'mingw64\\bin', 'mingw32\\bin']
+          .map((sub) => path.join(root, sub))
+          .filter(holdsPerl),
       );
     }
 
-    // TeX Live for Windows bundles its own Perl (tlperl) instead of putting one
-    // on PATH. latexdiff still works there because it resolves to the .exe
-    // wrapper under texlive/*/bin/*, which uses tlperl internally -- but a
-    // bare `perl` does not exist, so the probe reported Perl missing and
-    // told TeX Live users to install Strawberry Perl they do not need.
-    // Probed after the entries above so a user-installed Perl still wins;
-    // tlperl is the fallback.
+    // TeX Live for Windows bundles its own Perl (tlperl) without putting it
+    // on PATH. Last, so a user-installed Perl wins.
     const tlperlPatterns = ['C:/texlive/*/tlpkg/tlperl/bin'];
     if (process.env.USERPROFILE) {
       tlperlPatterns.push(
@@ -187,17 +167,16 @@ export function commandDirs(): readonly string[] {
       '/opt/miktex/bin', // MiKTeX installed via APT/AUR
       '/snap/bin', // Ubuntu snap packages
       '/home/linuxbrew/.linuxbrew/bin',
+      ...homeBins,
     );
-    pushHomeBinDirs(dirs);
   }
 
   const texBinPatterns =
     platform === 'win32'
       ? ['C:/texlive/*/bin/*']
       : ['/usr/local/texlive/*/bin/*'];
-  const homeDir = Result.getOrUndefined(readHomeDirectory());
-  if (homeDir !== undefined) {
-    const normalized = normalizeFilePath(homeDir);
+  if (home !== undefined) {
+    const normalized = normalizeFilePath(home);
     texBinPatterns.push(
       `${normalized}/texlive/*/bin/*`,
       `${normalized}/TinyTeX/bin/*`,

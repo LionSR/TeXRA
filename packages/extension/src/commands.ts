@@ -29,13 +29,6 @@ import type {
   TexraProcessServices,
 } from '@texra/controllers/texraProcessLayer';
 
-/** The log channel of the command registration's own failures. */
-const REGISTRY_CHANNEL = 'ExtensionCommandRegistry';
-
-/**
- * A command's program. The registration boundary below runs it once and
- * finishes `executeCommand` with its value.
- */
 type CommandProgram = Effect.Effect<unknown, Error, TexraProcessServices>;
 
 /**
@@ -76,9 +69,7 @@ function definedHandler<S extends Schema.Codec<readonly unknown[], unknown>>(
   };
 }
 
-/**
- * Register every catalog command a folder's window runs, and its views.
- */
+/** Register every catalog command a folder's window runs, and its views. */
 export function registerCommands(
   context: vscode.ExtensionContext,
   progressViewProvider: ProgressViewProvider,
@@ -88,13 +79,11 @@ export function registerCommands(
   fork: ScopedFork<ProcessServices | Sessions>,
   roots: WorkspaceRoots,
 ): void {
-  const settingsTabHandlers = EffectRecord.map(
-    settingsTabByCommand,
-    (tab) => (): CommandProgram => settingsViewProvider.showSettingsView(tab),
-  );
-
   const handlers = {
-    ...settingsTabHandlers,
+    ...EffectRecord.map(
+      settingsTabByCommand,
+      (tab) => (): CommandProgram => settingsViewProvider.showSettingsView(tab),
+    ),
     // An optional target (`'models/keys'`) lets a caller land on one section.
     'texra.showDashboard': definedHandler(
       Schema.Tuple([Schema.optional(SettingsTargetSchema)]),
@@ -128,11 +117,9 @@ export function registerCommands(
     ),
   } as const satisfies Record<RegisteredCommandId, CommandHandler>;
 
-  // A command's arguments are decoded first, and a bad payload is reported
-  // and answers `false`. The registered callback is the command's one
-  // execution boundary: it returns the program's promise, so VS Code
-  // forwards its value and rejection to `executeCommand` callers instead of
-  // swallowing a rejection.
+  // A bad payload is reported and answers `false`. The callback returns the
+  // program's promise, so VS Code forwards its value and rejection to
+  // `executeCommand` callers.
   for (const id of Struct.keys(handlers)) {
     const handler: CommandHandler = handlers[id];
     context.subscriptions.push(
@@ -145,7 +132,7 @@ export function registerCommands(
           fork(
             showLoggedMessage(
               `Invalid arguments for command ${id}: ${program.failure.message}`,
-            ).pipe(withLogChannel(REGISTRY_CHANNEL)),
+            ).pipe(withLogChannel('ExtensionCommandRegistry')),
           );
           return false;
         }
@@ -159,9 +146,7 @@ export function registerCommands(
       MAIN_VIEW_ID,
       progressViewProvider,
       {
-        webviewOptions: {
-          retainContextWhenHidden: true,
-        },
+        webviewOptions: { retainContextWhenHidden: true },
       },
     ),
   );

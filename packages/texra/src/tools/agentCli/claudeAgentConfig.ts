@@ -1,6 +1,5 @@
 // Third-party imports
 import { Duration, Effect, Schema } from 'effect';
-import type { AccountInfo } from '@anthropic-ai/claude-agent-sdk';
 
 // Local imports
 import {
@@ -25,10 +24,6 @@ class ClaudeAccountUnread extends Schema.TaggedError<ClaudeAccountUnread>()(
 /** How long Claude Code gets to start and answer. */
 const ACCOUNT_PROBE_TIMEOUT = Duration.seconds(20);
 
-// ============================================================================
-// Sign-in: asked of Claude Code itself
-// ============================================================================
-
 /**
  * What Claude Code reports of its own sign-in under `env`, the environment
  * its subprocess will get: the CLI is started on a prompt that never sends a
@@ -46,7 +41,7 @@ const ACCOUNT_PROBE_TIMEOUT = Duration.seconds(20);
 const readClaudeAccount = Effect.fn('readClaudeAccount')(function* (
   env: NodeJS.ProcessEnv,
   pathToClaudeCodeExecutable: string | undefined,
-): Effect.fn.Return<AccountInfo | undefined> {
+) {
   const unread = (cause: unknown) =>
     new ClaudeAccountUnread({ message: ensureError(cause).message, cause });
   return yield* Effect.gen(function* () {
@@ -119,18 +114,6 @@ const readClaudeAccount = Effect.fn('readClaudeAccount')(function* (
 });
 
 /**
- * Whether `account` holds a token sign-in: a `claude auth login` session
- * (Pro/Max subscription), `CLAUDE_CODE_OAUTH_TOKEN` from `claude
- * setup-token`, or a token another source supplies. Claude Code names the
- * token's source when it has one and leaves the field out when it has none;
- * an API key is `apiKeySource`, not this.
- */
-function hasClaudeTokenSignIn(account: AccountInfo | undefined) {
-  const source = account?.tokenSource;
-  return (source !== undefined && source !== 'none') || Boolean(account?.email);
-}
-
-/**
  * Build the env block passed to the Claude Code subprocess.
  *
  *   1. A `CLAUDE_CODE_OAUTH_TOKEN` or `claude auth login` session always wins
@@ -144,8 +127,6 @@ function hasClaudeTokenSignIn(account: AccountInfo | undefined) {
  *      environment passes through untouched and no stored key is added: a
  *      key put over a login nobody could see would bill the key instead of
  *      the subscription.
- *
- * The SDK identifies itself in the User-Agent via CLAUDE_AGENT_SDK_CLIENT_APP.
  */
 export const buildClaudeAgentEnv = Effect.fn('buildClaudeAgentEnv')(function* (
   /** The `claude` binary the launch runs, or none to let the SDK find its
@@ -165,21 +146,21 @@ export const buildClaudeAgentEnv = Effect.fn('buildClaudeAgentEnv')(function* (
     delete env.CLAUDE_CODE_OAUTH_TOKEN;
   }
 
-  // 1. OAuth wins: drop any inherited API key so it can't out-prioritize the
-  //    OAuth credential, and add no stored one.
   const account = oauthToken
     ? undefined
     : yield* readClaudeAccount(env, executable);
-  if (oauthToken || hasClaudeTokenSignIn(account)) {
+  // Claude Code names its token's source when it has one; an API key is
+  // `apiKeySource`, not this.
+  const source = account?.tokenSource ?? 'none';
+  if (oauthToken || source !== 'none' || account?.email) {
     delete env[apiKeyVar];
     return env;
   }
 
   if (account === undefined) return env;
 
-  // 2. An unreadable secret store fails as itself: launching with no
-  //    credential would surface it as an opaque "Invalid API key" from
-  //    Claude Code.
+  // An unreadable secret store fails as itself, not as the "Invalid API key"
+  // Claude Code would report.
   const { value } = yield* apiKey(yield* Secrets, 'anthropic');
   if (value) env[apiKeyVar] = exposeApiKey(value);
   return env;

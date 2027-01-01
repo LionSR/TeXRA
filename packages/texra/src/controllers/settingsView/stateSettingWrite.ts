@@ -1,10 +1,7 @@
 // The one write path every settings surface goes through: the extension and
 // desktop settings views and the CLI `/config` panel.
 //
-// `Settings` announces every write (`settingChanged`), and a coding plan's
-// switch announces `modelAccessChanged` too; a host owns only its own
-// feedback. `applyStateSettingUpdate` owns the subtle
-// boundary rules once:
+// `applyStateSettingUpdate` owns the boundary rules:
 //   - null explicitly resets a setting; every other value is decoded by
 //     its row's schema, and the type has no absent value, which a row's
 //     decoding default would silently turn into a written default,
@@ -12,9 +9,7 @@
 //     open folder,
 //   - a coding plan's switch is a model-access preference, written by its
 //     one operation, which turns it on only when the plan's key is set.
-// Which rows a surface may write is the caller's: a settings view looks the
-// webview's key up among the rows it renders, the CLI writes the rows its
-// `/config` panel lists.
+// Which rows a surface may write is the caller's.
 
 import {
   Settings,
@@ -64,12 +59,7 @@ const writeAlert = (sentence: string) => (cause: unknown) =>
     cause,
   });
 
-/**
- * Host-neutral write path for a catalog-backed setting: guard, then persist.
- * The extension and desktop `updateStateSetting` procedure and the CLI
- * `/config` panel call it, and each caller adds its UI feedback and its
- * repaint.
- */
+/** Write a catalog-backed setting. Each caller adds its UI feedback. */
 export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
   function* (
     entry: SettingRow,
@@ -124,11 +114,6 @@ export const applyStateSettingUpdate = Effect.fn('applyStateSettingUpdate')(
   },
 );
 
-/** A disabled-skills list: of skill names, or of skill source scopes. */
-type SkillListRow =
-  | typeof DISABLED_SKILLS_SETTING
-  | typeof DISABLED_SKILL_SOURCES_SETTING;
-
 /** The lists being written now. A lane leaves the map with its last
  *  writer, so the map is empty whenever no switch is in flight. */
 const skillListLanes = new Map<string, PerKeyLane>();
@@ -140,15 +125,11 @@ const skillListLanes = new Map<string, PerKeyLane>();
  * without the other's item, and the later write would drop the earlier one.
  */
 export function setSkillEnabled(
-  row: SkillListRow,
+  row: typeof DISABLED_SKILLS_SETTING | typeof DISABLED_SKILL_SOURCES_SETTING,
   item: string,
   enabled: boolean,
   roots: Pick<WorkspaceRoots, 'config' | 'workspace'>,
-): Effect.Effect<
-  void,
-  SettingWriteFailed,
-  AppSignals | FileSystem.FileSystem | Secrets
-> {
+) {
   return Effect.suspend(() => {
     const disabled: readonly string[] = Settings.get(roots.config, row);
     return applyStateSettingUpdate(

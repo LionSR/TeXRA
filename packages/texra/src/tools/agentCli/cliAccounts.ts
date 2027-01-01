@@ -9,7 +9,6 @@ import * as path from 'node:path';
 // Third-party imports
 import { Effect, FileSystem, Option, Result, Schema } from 'effect';
 import { Jwt } from 'effect/jose';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 // Local imports
 import { apiKeyEnvName, envVar } from '@texra-ai/llm';
@@ -93,7 +92,7 @@ const claudePlan = (
  *  read here. A key stored in TeXRA is out of a probe's reach. */
 export const claudeAccountLine = Effect.fn('cliAccounts.claude')(function* (
   binary: string,
-): Effect.fn.Return<string, never, ChildProcessSpawner> {
+) {
   if (yield* isSet('CLAUDE_CODE_OAUTH_TOKEN')) return 'Signed in with a token.';
   const result = yield* executeOutsideProject([binary, 'auth', 'status'], {
     quiet: true,
@@ -157,36 +156,34 @@ const emailFromIdToken = (
 
 /** The sign-in Codex's auth file holds. `codex login status` does not name
  *  the account. */
-const codexLoginLine = Effect.fn('cliAccounts.codexLogin')(
-  function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
-    const home = yield* homeDirectory;
-    if (home === undefined) return ACCOUNT_UNREAD;
-    const root = yield* agentHome('CODEX_HOME', '.codex', home);
-    const fs = yield* FileSystem.FileSystem;
-    const read = yield* Effect.result(
-      fs.readFileString(path.join(root, 'auth.json')),
+const codexLoginLine = Effect.fn('cliAccounts.codexLogin')(function* () {
+  const home = yield* homeDirectory;
+  if (home === undefined) return ACCOUNT_UNREAD;
+  const root = yield* agentHome('CODEX_HOME', '.codex', home);
+  const fs = yield* FileSystem.FileSystem;
+  const read = yield* Effect.result(
+    fs.readFileString(path.join(root, 'auth.json')),
+  );
+  if (Result.isFailure(read)) {
+    if (meansAbsent(read.failure)) return NOT_SIGNED_IN;
+    yield* warn(
+      `Codex auth file could not be read: ${toErrorMessage(read.failure)}`,
     );
-    if (Result.isFailure(read)) {
-      if (meansAbsent(read.failure)) return NOT_SIGNED_IN;
-      yield* warn(
-        `Codex auth file could not be read: ${toErrorMessage(read.failure)}`,
-      );
-      return ACCOUNT_UNREAD;
-    }
-    const file = Schema.decodeUnknownOption(CodexAuthFile)(read.success);
-    if (Option.isNone(file)) {
-      yield* warn('Codex auth file could not be read');
-      return ACCOUNT_UNREAD;
-    }
-    const via = file.value.auth_mode === 'chatgpt' ? 'ChatGPT' : undefined;
-    const email = yield* emailFromIdToken(file.value.tokens?.id_token);
-    if (email !== undefined) return signedInAs(email, via);
-    if (via !== undefined) return 'Signed in (ChatGPT).';
-    if (file.value.auth_mode === 'apikey') return SIGNED_IN_WITH_KEY;
-    yield* warn('Codex auth file names no sign-in this card knows');
     return ACCOUNT_UNREAD;
-  },
-);
+  }
+  const file = Schema.decodeUnknownOption(CodexAuthFile)(read.success);
+  if (Option.isNone(file)) {
+    yield* warn('Codex auth file could not be read');
+    return ACCOUNT_UNREAD;
+  }
+  const via = file.value.auth_mode === 'chatgpt' ? 'ChatGPT' : undefined;
+  const email = yield* emailFromIdToken(file.value.tokens?.id_token);
+  if (email !== undefined) return signedInAs(email, via);
+  if (via !== undefined) return 'Signed in (ChatGPT).';
+  if (file.value.auth_mode === 'apikey') return SIGNED_IN_WITH_KEY;
+  yield* warn('Codex auth file names no sign-in this card knows');
+  return ACCOUNT_UNREAD;
+});
 
 /** Whether a Codex launch runs on the key in `CODEX_API_KEY`, which
  *  `codex exec` puts before any login. */
@@ -194,18 +191,14 @@ export const codexRunsOnKey = isSet('CODEX_API_KEY');
 
 /** The credential a Codex launch uses: that key, else what its auth file
  *  holds. */
-export const codexAccountLine = Effect.fn('cliAccounts.codex')(
-  function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
-    return (yield* codexRunsOnKey)
-      ? SIGNED_IN_WITH_KEY
-      : yield* codexLoginLine();
-  },
-);
+export const codexAccountLine = Effect.fn('cliAccounts.codex')(function* () {
+  return (yield* codexRunsOnKey) ? SIGNED_IN_WITH_KEY : yield* codexLoginLine();
+});
 
 /** The sign-in a Codex Cloud launch uses. Only a ChatGPT one works there:
  *  `CODEX_API_KEY` neither replaces it nor hides it. */
 export const codexCloudAccountLine = Effect.fn('cliAccounts.codexCloud')(
-  function* (): Effect.fn.Return<string, never, FileSystem.FileSystem> {
+  function* () {
     const line = yield* codexLoginLine();
     return line === NOT_SIGNED_IN || line === SIGNED_IN_WITH_KEY
       ? `${line} Codex Cloud needs a ChatGPT sign-in: run \`codex login\`.`
@@ -216,13 +209,6 @@ export const codexCloudAccountLine = Effect.fn('cliAccounts.codexCloud')(
 // ============================================================================
 // Antigravity: `agy login --status`
 // ============================================================================
-
-/** `agy login --status` prints one line: `Signed in as <email> (<method>).` */
-const SIGNED_IN_LINE = /^Signed in as (\S+) \(([^)]+)\)\.$/;
-
-/** A method label short enough to show beside the address. */
-const methodLabel = (value: string): string | undefined =>
-  /^[\w .+-]{1,40}$/.test(value) ? value : undefined;
 
 /** One `agy` command to its end, kept from replacing the binary a session
  *  may be running with an update. */
@@ -240,9 +226,7 @@ export const runAgy = (
 /** Who `agy login --status` says is signed in. A non-zero exit is the
  *  CLI's own "not signed in". */
 export const antigravityAccountLine = Effect.fn('cliAccounts.antigravity')(
-  function* (
-    binary: string,
-  ): Effect.fn.Return<string, never, ChildProcessSpawner> {
+  function* (binary: string) {
     const result = yield* runAgy(
       binary,
       ['login', '--status'],
@@ -255,12 +239,17 @@ export const antigravityAccountLine = Effect.fn('cliAccounts.antigravity')(
       return ACCOUNT_UNREAD;
     }
     if (!result.success) return NOT_SIGNED_IN;
-    const [, address, method] = SIGNED_IN_LINE.exec(result.stdout.trim()) ?? [];
+    const [, address, method] =
+      /^Signed in as (\S+) \(([^)]+)\)\.$/.exec(result.stdout.trim()) ?? [];
     const email = accountEmail(address);
     if (email === undefined || method === undefined) {
       yield* warn('Antigravity account status could not be read');
       return ACCOUNT_UNREAD;
     }
-    return signedInAs(email, methodLabel(method));
+    // Only a method short enough to show beside the address.
+    return signedInAs(
+      email,
+      /^[\w .+-]{1,40}$/.test(method) ? method : undefined,
+    );
   },
 );

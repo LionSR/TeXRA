@@ -1,8 +1,4 @@
-/**
- * Loogle tool for searching Lean/Mathlib theorems by type signature.
- *
- * Uses the Loogle API at https://loogle.lean-lang.org/
- */
+/** Searches Lean/Mathlib theorems through https://loogle.lean-lang.org/. */
 
 import {
   truncateWithEllipsis,
@@ -50,8 +46,6 @@ const LeanLoogleInputSchema = Schema.Struct({
   ),
 });
 
-type LeanLoogleInput = typeof LeanLoogleInputSchema.Type;
-
 const LoogleHitSchema = Schema.Struct({
   name: Schema.String,
   type: Schema.String,
@@ -65,67 +59,37 @@ const LoogleHitSchema = Schema.Struct({
   // Loogle may omit, null, or empty `doc`; formatHit already guards on truthiness.
   doc: Schema.optional(Schema.NullOr(Schema.String)),
 });
-type LoogleHit = typeof LoogleHitSchema.Type;
 
-const LoogleSuccessSchema = Schema.Struct({
-  hits: Schema.Array(LoogleHitSchema),
-});
-
-const LoogleErrorSchema = Schema.Struct({
-  error: Schema.String,
-  suggestions: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
-});
-
-// Not a tagged union: success/error bodies share no tagged key. Try the
-// error case first so an `{ error }` body is never mis-read as an empty success.
+// The error case first, so an `{ error }` body is never read as an empty
+// success.
 const LoogleResponseSchema = Schema.Union([
-  LoogleErrorSchema,
-  LoogleSuccessSchema,
+  Schema.Struct({
+    error: Schema.String,
+    suggestions: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  }),
+  Schema.Struct({ hits: Schema.Array(LoogleHitSchema) }),
 ]);
-type LoogleResponse = typeof LoogleResponseSchema.Type;
 
-function isErrorResponse(
-  response: LoogleResponse,
-): response is typeof LoogleErrorSchema.Type {
-  return 'error' in response;
-}
-
-const MAX_DOC_LENGTH = 200;
-
-function formatHit(hit: LoogleHit, index: number): string {
-  const lines = [
-    `${index}. **${hit.name}**`,
+function formatHit(hit: typeof LoogleHitSchema.Type, index: number): string {
+  return [
+    `${index + 1}. **${hit.name}**`,
     `   Type: \`${hit.type}\``,
     `   Module: ${hit.module}`,
-  ];
-
-  if (hit.doc) {
-    lines.push(`   Doc: ${truncateWithEllipsis(hit.doc, MAX_DOC_LENGTH)}`);
-  }
-
-  return lines.join('\n');
+    ...(hit.doc ? [`   Doc: ${truncateWithEllipsis(hit.doc, 200)}`] : []),
+  ].join('\n');
 }
 
-const LOOGLE_API_URL = 'https://loogle.lean-lang.org/json';
-
-/**
- * Fetch one Loogle query, retrying transient failures (timeouts, 5xx,
- * 429 rate limits, dropped connections) with jittered backoff. Non-429
- * 4xx responses and non-network errors end the retry immediately.
- */
 const fetchLoogle = Effect.fn('LoogleTool.fetchLoogle')((query: string) =>
   retryTransientFetch(
     Effect.gen(function* () {
       const client = yield* scopedOkClient;
-      const response = yield* client.get(LOOGLE_API_URL, {
+      const response = yield* client.get('https://loogle.lean-lang.org/json', {
         urlParams: { q: query },
         // Every host asks as TeXRA, not only the editor extension.
         headers: { 'User-Agent': TEXRA_CLIENT.name },
         acceptJson: true,
       });
-      // Validate the body at the boundary. A malformed shape is not
-      // transient, so it is not retried; searchOne surfaces it as a tool
-      // error.
+      // A malformed shape is not transient, so it is not retried.
       return yield* HttpClientResponse.schemaBodyJson(LoogleResponseSchema)(
         response,
       ).pipe(
@@ -150,33 +114,25 @@ const fetchLoogle = Effect.fn('LoogleTool.fetchLoogle')((query: string) =>
   ),
 );
 
-/** One query's section of a batch: how many matches it found and the text
- *  shown under its heading, and whether it failed rather than found nothing. */
-interface QueryOutcome {
-  readonly query: string;
-  readonly hitCount: number;
-  readonly text: string;
-  readonly failed: boolean;
-}
-
 /**
- * Run a single Loogle query. Every failure is an outcome, never a program
- * failure, so a batch reports each query.
+ * One query's section of a batch: how many matches it found, the text shown
+ * under its heading, and whether it failed rather than found nothing. Every
+ * failure is an outcome, so a batch reports each query.
  */
 const searchOne = Effect.fn('LoogleTool.searchOne')((
   query: string,
   limit: number,
 ) => {
-  const outcome = (text: string, failed: boolean): QueryOutcome => ({
+  const outcome = (text: string, failed: boolean, hitCount = 0) => ({
     query,
-    hitCount: 0,
+    hitCount,
     text,
     failed,
   });
 
   return fetchLoogle(query).pipe(
     Effect.map((data) => {
-      if (isErrorResponse(data)) {
+      if ('error' in data) {
         const suggestions = data.suggestions ?? [];
         const suggestionText =
           suggestions.length > 0
@@ -192,13 +148,7 @@ const searchOne = Effect.fn('LoogleTool.searchOne')((
           false,
         );
       }
-      return {
-        ...outcome(
-          hits.map((hit, i) => formatHit(hit, i + 1)).join('\n\n'),
-          false,
-        ),
-        hitCount: hits.length,
-      };
+      return outcome(hits.map(formatHit).join('\n\n'), false, hits.length);
     }),
     Effect.catch((error) =>
       Effect.succeed(
@@ -218,17 +168,11 @@ const searchOne = Effect.fn('LoogleTool.searchOne')((
 const searchLoogle = Effect.fn('LoogleTool.execute')(function* ({
   query,
   limit,
-}: LeanLoogleInput) {
+}: typeof LeanLoogleInputSchema.Type) {
   const queries = Arr.ensure(query);
-
-  // Each query runs concurrently; the results are combined under headings.
   const results = yield* Effect.forEach(queries, (q) => searchOne(q, limit), {
     concurrency: 'unbounded',
   });
-
-  const sections = results.map(
-    ({ query: q, text }) => `## Query: \`${q}\`\n\n${text}`,
-  );
 
   const totalHits = Num.sumAll(results.map((r) => r.hitCount));
   const allFailed = results.every(({ failed }) => failed);
@@ -242,12 +186,12 @@ const searchLoogle = Effect.fn('LoogleTool.execute')(function* ({
     summary = `No results across ${counted}`;
   }
 
-  const output = sections.join('\n\n---\n\n');
-  if (allFailed) {
-    return errorResult(output, { summary });
-  }
-
-  return executed(output, summary);
+  const output = results
+    .map(({ query: q, text }) => `## Query: \`${q}\`\n\n${text}`)
+    .join('\n\n---\n\n');
+  return allFailed
+    ? errorResult(output, { summary })
+    : executed(output, summary);
 });
 
 export const LeanLoogleTool = defineTool({
@@ -267,8 +211,5 @@ Supports batched queries: pass an array of strings to search multiple identifier
 
 Returns: name, type signature, module (for imports), and documentation.`,
   schema: LeanLoogleInputSchema,
-  // The owning agent run's cancellation enters here as interruption —
-  // parallel batches must be able to abort in-flight Loogle requests and
-  // their retry backoff.
   execute: searchLoogle,
 });

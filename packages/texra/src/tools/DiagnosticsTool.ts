@@ -1,5 +1,5 @@
 // Third-party imports
-import { Effect, type FileSystem, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 import { ToolContext } from '@texra-ai/worldline/plugins';
 import {
   CriticismConfidenceSchema,
@@ -20,7 +20,6 @@ import {
   executed,
   ToolError,
   defineTool,
-  type ToolResult,
 } from '@texra-ai/worldline/plugins';
 
 // Local file imports
@@ -76,9 +75,8 @@ type DiagnosticsInput = typeof DiagnosticsInputSchema.Type;
 const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
   call: ToolPathCall,
   linter: EditorCapabilities['readDiagnostics'],
-  input: Extract<DiagnosticsInput, { command: 'list' | 'count' }>,
-): Effect.fn.Return<ToolResult, ToolError, FileSystem.FileSystem> {
-  const { command, path } = input;
+  { command, path }: Extract<DiagnosticsInput, { command: 'list' | 'count' }>,
+) {
   const { absolute: diagnosticsPath, display } = yield* resolveToolPath(
     call,
     path,
@@ -89,8 +87,6 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
     );
   }
 
-  // The host's message says whether the refresh build faulted or the
-  // collection itself threw, and the agent is told which.
   const report = yield* linter({ path: diagnosticsPath, command }).pipe(
     Effect.mapError(
       (error) =>
@@ -106,9 +102,12 @@ const readDiagnostics = Effect.fn('DiagnosticsTool.readDiagnostics')(function* (
 const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
   call: ToolPathCall,
   addCriticismSink: EditorCapabilities['addCriticism'],
-  input: Extract<DiagnosticsInput, { command: 'add' }>,
-): Effect.fn.Return<ToolResult, ToolError, FileSystem.FileSystem> {
-  const { path, line, message, severity, confidence } = input;
+  {
+    path,
+    command: _,
+    ...criticism
+  }: Extract<DiagnosticsInput, { command: 'add' }>,
+) {
   if (!addCriticismSink) {
     return yield* new ToolError(
       'Diagnostics add capability unavailable: this session has no criticism sink.',
@@ -121,10 +120,7 @@ const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
   );
   const accepted = yield* addCriticismSink({
     absolutePath,
-    line,
-    message,
-    severity,
-    confidence,
+    ...criticism,
   }).pipe(
     Effect.mapError(
       (error) =>
@@ -137,6 +133,7 @@ const addCriticism = Effect.fn('DiagnosticsTool.addCriticism')(function* (
       'Criticism not accepted',
     );
   }
+  const { line, severity, confidence } = criticism;
   const summary = `Added criticism for ${display}:${line} (S${severity}/C${confidence})`;
   return executed(summary, summary);
 });
@@ -153,9 +150,6 @@ const diagnose = Effect.fn('DiagnosticsTool.call')(function* (
 
 export const DiagnosticsTool = defineTool({
   name: 'diagnostics',
-  // Offered while an editor attached for the session reads diagnostics
-  // (`EditorHost`): the extension's own session, or a service task with
-  // one of its windows.
   hostCapability: 'readDiagnostics' satisfies EditorCapability,
   description: `Inspect or annotate diagnostics for a file. Use "list" for full linter diagnostics or "count" for a severity summary. Use "add" to push a critique annotation as an editor diagnostic (squiggle and Problems panel entry) without modifying the file. The "add" command requires the ${settingName(INLINE_CRITICISM_SETTING)} setting and reports "not accepted" when disabled. Criticisms added this way are returned by "list".`,
   schema: DiagnosticsInputSchema,

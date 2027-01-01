@@ -1,13 +1,7 @@
 /**
- * `host.request`: a capability the host performs on the surface's behalf,
- * over the process services and the verbs the host binds (`GuiWindowHost`).
+ * `host.request`: a capability the host performs on the surface's behalf.
  * Components dispatch one case as the detail of a `host-request` event
- * (`uiEvents.ts`); the root sends it as the session channel's `host.request`
- * call (`sessionFrames.ts`), which the window's body (`openGuiWindow`)
- * answers.
- *
- * Only the cases the shell components dispatch are declared; each new
- * component adds its case here with its first dispatch.
+ * (`uiEvents.ts`); the window's body (`openGuiWindow`) answers it.
  */
 import { Schema } from 'effect';
 import { ReasoningEffortSchema } from '@texra-ai/llm';

@@ -27,9 +27,6 @@ const WINDOWS_ALTERNATES: ReadonlyMap<string, readonly string[]> = new Map(
   ),
 );
 
-/** A `kpsewhich` lookup over the ls-R database answers in milliseconds. */
-const KPSEWHICH_TIMEOUT_MS = 3_000;
-
 /** A command found on this machine, and how to launch it. */
 export interface FoundCommand {
   /** The program to spawn: the tool itself, or `perl` for a Perl script. */
@@ -86,26 +83,19 @@ export const findCommand = Effect.fn('findCommand')(function* (
     );
     return null;
   }
-  // The PATH a command runs on, the app's directories after it: what a
-  // child started by this name runs.
   const appDirs = (yield* CommandDirs)();
   for (const name of toolCandidates(tool)) {
     const found = whichOnExtendedPath(name, appDirs);
     if (found) return launched(tool, found);
   }
   // A TeX Live script off PATH is found through the TeX database's scripts
-  // tree; no other name (`lake`, `codex`, `gs`, a binary the setup
-  // assistant asks about) reaches `kpsewhich`. A plain `kpsewhich <name>`
-  // searches TEXINPUTS for a `.tex` file instead: it never finds a script,
-  // and a recursive `//` entry there can walk a large tree for minutes.
+  // tree. Without the format, `kpsewhich` searches TEXINPUTS instead, where a
+  // recursive `//` entry can walk a large tree for minutes.
   const script = path.basename(tool, '.pl');
   if (TEX_LIVE_SCRIPTS.has(script)) {
     const result = yield* executeOutsideProject(
       ['kpsewhich', '-format=texmfscripts', `${script}.pl`],
-      {
-        timeout: KPSEWHICH_TIMEOUT_MS,
-        quiet: true,
-      },
+      { timeout: 3_000, quiet: true },
     );
     if (result.success && result.stdout) return launched(tool, result.stdout);
   }

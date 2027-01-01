@@ -31,17 +31,9 @@ import type {
 
 const CHANNEL = 'AudioUtils';
 
-const RECORDINGS_DIR = 'recordings';
-
-/**
- * Where this session's recordings live. The roots arrive as data from the
- * caller that owns the session, so a recording writes under that session's
- * storage root without the module entering (or reading) an ambient roots
- * scope — the desktop holds one session per open project.
- */
-export function recordingsDir(roots: WorkspaceRoots): string {
-  return path.join(roots.storage, RECORDINGS_DIR);
-}
+/** Where a session's recordings live. */
+export const recordingsDir = (roots: WorkspaceRoots): string =>
+  path.join(roots.storage, 'recordings');
 
 /** Resolve the sox executable command from config or auto-detection. */
 const resolveSoxCommand = Effect.fnUntraced(function* (
@@ -53,18 +45,13 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
 > {
   const configuredPath = Settings.get(roots.config, SOX_PATH_SETTING);
   if (configuredPath) {
-    // The path is validated before being probed, so a non-absolute
-    // `soxPath` fails "Path must be absolute: ..." and the recording
-    // fails loudly instead of quietly auto-detecting whatever
-    // `sox` is on PATH. A relative path still resolves against the process
-    // cwd, never the workspace, so it cannot be the configured binary.
+    // A configured path that is relative or missing fails: recording with
+    // whatever `sox` is on PATH is not what was configured.
     if (!path.isAbsolute(configuredPath)) {
       return yield* new Rejected({
         reason: `Path must be absolute: ${configuredPath}`,
       });
     }
-    // A configured binary that is missing fails loudly too: silently
-    // recording with whatever `sox` is on PATH is not what was configured.
     const fs = yield* FileSystem.FileSystem;
     const exists = yield* pathExists(fs, configuredPath).pipe(
       draftFailure('Error in startRecording'),
@@ -84,8 +71,7 @@ const resolveSoxCommand = Effect.fnUntraced(function* (
  * Start recording audio from the microphone under `roots`' storage: sox lives
  * exactly as long as the caller's scope, whose close is the whole stop:
  * SIGTERM so sox flushes the file, the spawner's SIGKILL for a wedged sox,
- * and a join on its exit, so the file is complete once the scope has closed. Answers with the file the take is captured into and the
- * process handle, whose exit the caller watches.
+ * and a join on its exit, so the file is complete once the scope has closed.
  */
 export const startRecording = Effect.fn('startRecording')(function* (
   roots: WorkspaceRoots,
@@ -101,8 +87,7 @@ export const startRecording = Effect.fn('startRecording')(function* (
     });
   }
   const directory = recordingsDir(roots);
-  const fs = yield* FileSystem.FileSystem;
-  yield* fs
+  yield* (yield* FileSystem.FileSystem)
     .makeDirectory(directory, { recursive: true })
     .pipe(draftFailure('Error in startRecording'));
   const absPath = path.join(
@@ -154,28 +139,17 @@ export const startRecording = Effect.fn('startRecording')(function* (
   return { path: absPath, handle };
 }, withLogChannel(CHANNEL));
 
-/**
- * Validate the file a stopped take captured. The recorder's scope has closed
- * by the time this runs, so sox has exited and the file is complete.
- */
+/** Validate the file a stopped take captured. */
 export const validateRecordingFile = Effect.fn('validateRecordingFile')(
-  function* (
-    recordingPath: string,
-  ): Effect.fn.Return<void, Rejected, FileSystem.FileSystem> {
+  function* (recordingPath: string) {
     const fs = yield* FileSystem.FileSystem;
     const info = yield* statIfPresent(fs, recordingPath).pipe(
       draftFailure('Error in validateRecordingFile'),
     );
-    if (info === undefined) {
-      return yield* new Rejected({
-        reason: 'Recording file not found',
-      });
-    }
-    if (Number(info.size) === 0) {
-      return yield* new Rejected({
-        reason: 'Recording file is empty',
-      });
-    }
+    if (info === undefined)
+      return yield* new Rejected({ reason: 'Recording file not found' });
+    if (Number(info.size) === 0)
+      return yield* new Rejected({ reason: 'Recording file is empty' });
   },
   withLogChannel(CHANNEL),
 );

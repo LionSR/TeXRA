@@ -11,13 +11,11 @@ import * as path from 'node:path';
 // Third-party imports
 import { glob, hasMagic } from 'glob';
 import {
+  Array as Arr,
   Effect,
   FileSystem,
-  type Path,
   Schema,
-  type PlatformError,
   Result,
-  Scope,
   Stream,
 } from 'effect';
 
@@ -57,8 +55,7 @@ export type TaskFileRole = typeof TaskFileRoleSchema.Type;
  * One thing a person named for a run: a path, a directory (its LaTeX
  * files) or a glob, as written; or text the host captured, which is
  * written to a file called `name` that lives as long as the caller's
- * scope. A text source's `text` is read once, after every named path has
- * been checked, so a bad path is reported before the host waits for text.
+ * scope, after every named path has been checked.
  */
 export type TaskFileSource =
   | { readonly role: TaskFileRole; readonly spec: string }
@@ -98,19 +95,13 @@ export type TaskKind = 'program' | 'agent';
 export interface TaskFiles {
   /** The inputs the run reads as text. */
   readonly inputFiles: string[];
-  /** The inputs that are binary media ({@link splitMediaFiles}). */
+  /** The inputs that are binary media, which a run names no output after. */
   readonly mediaFiles: string[];
   readonly contextFiles: string[];
   /** Whether every file outlasts the caller's scope: false when this
    *  resolution wrote one from captured text. */
   readonly durable: boolean;
 }
-
-type TaskFilesFailure =
-  | TaskFilesRejected
-  | GlobFailed
-  | HostFailed
-  | PlatformError.PlatformError;
 
 const reject = (reason: TaskFilesReason) => new TaskFilesRejected({ reason });
 
@@ -146,11 +137,7 @@ const expandSpec = Effect.fn('taskFiles.expandSpec')(function* (
   role: TaskFileRole,
   root: string,
   task: TaskKind,
-): Effect.fn.Return<
-  string[],
-  TaskFilesFailure,
-  FileSystem.FileSystem | Path.Path
-> {
+) {
   const trimmed = spec.trim();
   if (!trimmed) return [];
   const inProject = (matches: string[]) =>
@@ -236,11 +223,7 @@ export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* (
   sources: readonly TaskFileSource[],
   root: string,
   task: TaskKind,
-): Effect.fn.Return<
-  TaskFiles,
-  TaskFilesFailure,
-  Scope.Scope | FileSystem.FileSystem | Path.Path
-> {
+) {
   const expanded = yield* Effect.forEach(
     sources,
     Effect.fnUntraced(function* (source: TaskFileSource) {
@@ -280,23 +263,10 @@ export const resolveTaskFiles = Effect.fn('resolveTaskFiles')(function* (
     return [...files];
   });
 
-  const inputs = yield* filesOf('input');
+  const [inputFiles, mediaFiles] = Arr.partition(
+    yield* filesOf('input'),
+    (file) => (isMediaFile(file) ? Result.succeed(file) : Result.fail(file)),
+  );
   const contextFiles = yield* filesOf('context');
-  return { ...splitMediaFiles(inputs), contextFiles, durable };
+  return { inputFiles, mediaFiles, contextFiles, durable } satisfies TaskFiles;
 });
-
-/** Inputs split by what a run does with each: binary media travels as
- *  media, so it stays out of the text a run interpolates and names its
- *  outputs after. */
-function splitMediaFiles(files: readonly string[]): {
-  readonly inputFiles: string[];
-  readonly mediaFiles: string[];
-} {
-  const inputFiles: string[] = [];
-  const mediaFiles: string[] = [];
-  for (const file of files) {
-    if (isMediaFile(file)) mediaFiles.push(file);
-    else inputFiles.push(file);
-  }
-  return { inputFiles, mediaFiles };
-}

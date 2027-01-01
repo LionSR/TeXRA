@@ -25,21 +25,9 @@ export const LEAN_INSTALL_URL =
 export const LAKE_INSTALL_HINT = `Install elan so that \`lake\` is on PATH (${LEAN_INSTALL_URL}).`;
 
 /**
- * One `lean_project` command: `description` is both the line the tool prose
- * shows for the command and the summary on its executed result; `group` is
- * the prose section it lists under.
- */
-interface LeanProjectCommandSpec {
-  readonly group: string;
-  readonly description: string;
-}
-
-/**
- * Project-scope commands surfaced by `lean_project`, in declaration order.
- * Single source of truth: the tool's input enum, its prose, and its result
- * summaries all derive from this table (see `LspTools.ts`). Each spec is
- * frozen too: `Object.freeze` is shallow, and the table crosses a module
- * boundary.
+ * The commands of `lean_project`, in declaration order: `description` is both
+ * the line the tool prose shows and the summary on the command's result;
+ * `group` is the prose section it lists under.
  */
 export const LEAN_PROJECT_COMMANDS = Object.freeze({
   restart_server: Object.freeze({
@@ -62,10 +50,8 @@ export const LEAN_PROJECT_COMMANDS = Object.freeze({
     group: 'Project',
     description: 'Download Mathlib build cache for the project',
   }),
-} satisfies Record<string, LeanProjectCommandSpec>);
+});
 export type LeanProjectCommand = keyof typeof LEAN_PROJECT_COMMANDS;
-
-// LSP contracts
 
 const LspPositionSchema = Schema.Struct({
   line: Schema.Finite,
@@ -92,8 +78,6 @@ const LspHoverSchema = Schema.Struct({
   range: Schema.optional(LspRangeSchema),
 });
 
-// Lean tool contracts
-
 /** Response from $/lean/plainGoal LSP request */
 const PlainGoalSchema = Schema.Struct({
   goals: Schema.Array(Schema.String),
@@ -117,16 +101,9 @@ export const LEAN_INSPECTIONS = Object.freeze({
   hover: Object.freeze({ method: 'textDocument/hover', reply: LspHoverSchema }),
 });
 export type LeanInspection = keyof typeof LEAN_INSPECTIONS;
-/** Lean's answer to the inspection `K`. */
 export type LeanInspectionReply<K extends LeanInspection> =
   (typeof LEAN_INSPECTIONS)[K]['reply']['Type'];
 
-/**
- * A file's diagnostics, the answer of
- * {@link LeanLanguageServices.fetchDiagnosticsForFile}. A file that could not
- * be opened and a Lean that could not serve it are that call's failures, not
- * values here.
- */
 export interface FetchDiagnosticsResult {
   readonly diagnostics: GenericDiagnostic[];
   /**
@@ -149,9 +126,7 @@ export class LeanFailed extends Schema.TaggedError<LeanFailed>()('LeanFailed', {
   cause: Schema.optional(Schema.Defect()),
 }) {}
 
-// Helpers
-
-/** Extract text value from hover contents (handles all LSP content formats) */
+/** The text of hover contents, in any of LSP's formats. */
 export function extractHoverText(
   contents: LeanInspectionReply<'hover'>['contents'],
 ): string {
@@ -170,16 +145,13 @@ export function extractHoverText(
 
 /**
  * The axioms `source` declares with the `axiom` command, each as its name
- * and statement on one line (the declaration up to the next line that
- * starts a command), in order, so an axiom whose statement changed reads as
- * a different one: a scan of the text outside comments and string literals, since
- * Lean's server reports nothing about axioms on its own (only a
- * `#print axioms <name>` command in the file does, one declaration at a
- * time). So it sees neither an axiom a macro expands to, nor one declared
- * in a file this one imports, nor a proof that leans on the compiler
- * (`native_decide`) rather than on a declared axiom. An `axiom` inside a
+ * and statement on one line, so an axiom whose statement changed reads as a
+ * different one: a scan of the text outside comments and string literals,
+ * since Lean's server reports nothing about axioms on its own. So it sees
+ * neither an axiom a macro expands to, nor one in an imported file, nor a
+ * proof that leans on the compiler (`native_decide`). An `axiom` inside a
  * syntax quotation counts as one: a macro that writes axioms is as much a
- * way around a proof as an axiom is, so the scan errs towards naming it.
+ * way around a proof.
  */
 export function declaredAxioms(source: string): string[] {
   // Comments and strings leave a separator. Only a skipped character

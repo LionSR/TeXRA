@@ -46,11 +46,8 @@ function vscodePresenter(
     presentSignInUrl: Effect.fn('subscriptionSignIn.presentSignInUrl')(
       function* (url) {
         // `openExternal` always targets the system default browser. The
-        // loopback callback accepts the redirect from *any* browser, so ask up
-        // front instead of racing an auto-launched tab against a dismissible
-        // toast — users whose subscription lives in a different browser (e.g.
-        // default is Safari but the provider is signed in on Chrome) get a
-        // link they can paste there instead.
+        // loopback callback accepts the redirect from any browser, so a user
+        // signed in to the provider in another one gets a link to paste there.
         const choice = yield* vscodeUi.ask(
           'info',
           `${signInLabel}. ${SIGN_IN_PROMPT.otherBrowser(sessionName)}`,
@@ -62,11 +59,7 @@ function vscodePresenter(
           yield* showLoggedInfoMessage(SIGN_IN_PROMPT.linkCopied(copyTarget));
           return;
         }
-        // Dismissing the browser-choice dialog cancels the sign-in, as this
-        // host's other modals do.
-        if (choice !== OPEN_DEFAULT_BROWSER) {
-          return yield* new Cancelled();
-        }
+        if (choice !== OPEN_DEFAULT_BROWSER) return yield* new Cancelled();
         yield* vscodeOpener.openExternal(url);
       },
     ),

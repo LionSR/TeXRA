@@ -1,9 +1,4 @@
-/**
- * The Plugins and LaTeX pages of the settings body: the plugin rows
- * (`./pluginRows`), TeXRA's plugin switches and their terminal commands, the
- * LaTeX toolchain status with its install commands, and the host editor's
- * extensions and recommended settings where the host has an editor.
- */
+/** The Plugins and LaTeX pages of the settings body. */
 import {
   Cause,
   Effect,
@@ -105,10 +100,8 @@ function detectLatexSettingsStatus(
       ),
     } satisfies LatexSettingsStatus;
   }).pipe(
-    // Every tool then reports as not installed, so the failure must not be
-    // indistinguishable from a machine with no TeX: it is logged. An
-    // interrupted detection is not a detection failure, so it propagates
-    // instead of painting the view with an all-missing status.
+    // Every tool then reports as not installed, so the failure is logged. An
+    // interrupted detection is no failure and propagates.
     Effect.catchCause((cause) => {
       if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);
       return logFailure(
@@ -149,9 +142,7 @@ export function settingsToolCommands(ports: {
   );
 
   // Results no probe has produced yet are probed now, never coerced to
-  // `[]`, which would render "zero external tools"; the held ones are what a
-  // toggle repaints from at once. The view shows a spinner until data
-  // arrives, so a failed build still sends an empty page to end it.
+  // `[]`, which would render "zero external tools".
   const probeResults = Effect.gen(function* () {
     const availability = yield* ToolAvailability;
     const held = yield* SubscriptionRef.get(availability.results);
@@ -164,6 +155,8 @@ export function settingsToolCommands(ports: {
       build: Effect.gen(function* () {
         return yield* buildPluginRows(roots, yield* probeResults);
       }).pipe(
+        // The view shows a spinner until data arrives, so a failed build
+        // still sends an empty page to end it.
         Effect.catch((error) =>
           logFailure(
             SETTINGS_LOG_CHANNEL,
@@ -197,16 +190,12 @@ export function settingsToolCommands(ports: {
   ];
 
   /**
-   * The rows' input changes whenever this workspace's results change,
-   * whoever probed: a session opening or the Re-check button. It changes too with the plugin
-   * switches, whoever wrote them. Runs until interrupted.
+   * The rows' input changes whenever this workspace's results or the plugin
+   * switches change. Runs until interrupted.
    *
-   * The surface holds its workspace's results for as long as it follows
-   * them. Results are kept only while something holds their root, and a
-   * page that found none probes once: with no session open here and no
-   * hold, that probe's result was dropped as the probe returned, the
-   * follower had seen it and rebuilt the page, and the page, finding none
-   * again, probed again, without end.
+   * The surface holds its workspace's results while it follows them. Without
+   * a hold, a probe's result is dropped as the probe returns, so the page it
+   * rebuilds would find none and probe again, without end.
    */
   const followToolAvailability = Effect.flatMap(
     Effect.all([ToolAvailability, ToolCatalog]),
@@ -252,9 +241,6 @@ export function settingsToolCommands(ports: {
       ),
     // The rows follow the results the re-probe publishes.
     recheckToolStatus: () => run(refresh),
-    // The LaTeX page reads which extensions are installed; no plugin probe
-    // or row does, so only that page is rebuilt, once the install has
-    // waited for the editor to register the extension.
     installExtension: ({ extensionId }) =>
       run(
         reported(

@@ -1,16 +1,7 @@
 /**
  * A client's side of the service, for every host: connect over the socket,
- * say hello, and start the service when none answers. Starting is the
- * host's (each host runs the service entry with its own Node), so
- * {@link linkService} takes it as a program. No service is possible where
- * `TEXRA_NO_SERVICE` is set or on Windows, which the link answers as it
- * answers none running for a caller that starts none. One service serves a storage root at a time: a
- * service of an older build, or of another protocol and no newer build, is
- * retired on initial connection (it drains its running tasks and exits), and the caller waits
- * for its socket to close before starting its own; one already draining
- * is waited for the same way. One of a newer build speaking another
- * protocol is left running and refused. A reconnecting client leaves any
- * live service running and reattaches when a compatible one is ready.
+ * say hello, and start the service when none answers ({@link linkService}).
+ * One service serves a storage root at a time.
  */
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync } from 'node:fs';
@@ -77,10 +68,9 @@ export type ServiceClient = RpcClient.FromGroup<
 >;
 
 /**
- * The provider API keys this process's environment holds, as a start, a
- * resume or a message sends them to the service (`StartInput.apiKeys`): a
- * key a terminal or a window was given reaches the task it asks for,
- * wherever the task runs.
+ * The provider API keys this process's environment holds, which a start, a
+ * resume or a message sends to the service, so a key a terminal or a window
+ * was given reaches the task it asks for.
  */
 export const environmentApiKeys = (): Readonly<Record<string, string>> =>
   Object.fromEntries(
@@ -92,11 +82,9 @@ export const environmentApiKeys = (): Readonly<Record<string, string>> =>
 
 /**
  * `request` to the session of `workspace` the service holds: the outcome its
- * kind is answered with. A message carries this process's keys, which the
- * run resumes with if the message wakes it. An answer of another kind (a
- * service from another build) is `Rejected`, and so is a handler that died
- * in the service, worded for the user; a runtime rejection arrives as its
- * class.
+ * kind is answered with. An answer of another kind (a service from another
+ * build) is `Rejected`, and so is a handler that died in the service, worded
+ * for the user; a runtime rejection arrives as its class.
  */
 export const requestOnService = <R extends RuntimeCommand>(
   client: ServiceClient,
@@ -122,12 +110,6 @@ export const requestOnService = <R extends RuntimeCommand>(
     ),
   );
 
-/** A connected client and the service it reached. */
-interface ServiceConnection {
-  readonly client: ServiceClient;
-  readonly info: ServiceInfo;
-}
-
 /** Why no service could be reached, for the callers that act on it;
  *  `failed` for every other reason, which a caller only reports. */
 const ServiceFailureSchema = Schema.Union([
@@ -139,10 +121,9 @@ const ServiceFailureSchema = Schema.Union([
   /** The running service speaks another protocol and this client must leave it
    *  running. */
   Schema.Struct({ kind: Schema.Literal('incompatible') }),
-  /** The running service answered the hello with something this build
-   *  cannot read, or the hello failed otherwise (a reset connection, a
-   *  reply that does not decode). Its socket, for the one procedure every
-   *  build keeps, `service.stop`. */
+  /** The hello failed otherwise (a reset connection, a reply that does not
+   *  decode). Its socket, for the one procedure every build keeps,
+   *  `service.stop`. */
   Schema.Struct({
     kind: Schema.Literal('unreadable'),
     socket: Schema.String,
@@ -151,14 +132,12 @@ const ServiceFailureSchema = Schema.Union([
    *  hello within its deadline. */
   Schema.Struct({ kind: Schema.Literal('unanswered') }),
   /** A start that left no service: it could not be spawned, it exited
-   *  abnormally, nothing answered this protocol within the start window
-   *  (no record, or one naming a service still coming up or draining), or
-   *  one answered and went away again within that window. What the link's
-   *  restarts are limited by ({@link RESTARTS}). */
+   *  abnormally, nothing usable answered within the start window, or one
+   *  answered and went away again within it. What the link's restarts are
+   *  limited by ({@link RESTARTS}). */
   Schema.Struct({ kind: Schema.Literal('startFailed') }),
 ]);
 
-/** No service could be reached or started; the message says why. */
 export class ServiceUnavailable extends Schema.TaggedError<ServiceUnavailable>()(
   'ServiceUnavailable',
   {
@@ -173,8 +152,6 @@ export class ServiceUnavailable extends Schema.TaggedError<ServiceUnavailable>()
   }
 }
 
-/** The service record could not be read, for the client that looks for
- *  the service and the service that claims the record alike. */
 export const serviceRecordUnreadable = (error: DatabaseReadFailed) =>
   new ServiceUnavailable({
     reason: `The service record could not be read: ${error.message}`,
@@ -189,9 +166,6 @@ export const WINDOWS_UNSUPPORTED =
  *  runs its tasks itself, as where the service cannot run. */
 const NO_SERVICE = 'TEXRA_NO_SERVICE';
 
-/** Why a caller that starts no service holds none. */
-const NONE_RUNNING = 'no TeXRA service is running';
-
 /** How long a started service has to answer its first hello: it builds
  *  its process before it answers, which a loaded machine makes slow. */
 const START_TIMEOUT = '60 seconds';
@@ -203,8 +177,8 @@ const compatible = (info: ServiceInfo): boolean =>
   info.protocol === protocolDigest();
 
 /** Whether both builds are released ones, and `order` holds between the
- *  service's and this one ({@link BUILD_VERSION}; a development build,
- *  `unknown`, is neither older nor newer). */
+ *  service's and this one. A development build (`unknown`) is neither older
+ *  nor newer. */
 const builds = (
   info: ServiceInfo,
   order: (service: SemVer.SemVer, own: SemVer.SemVer) => boolean,
@@ -224,8 +198,7 @@ const isNewer = (info: ServiceInfo): boolean =>
   !compatible(info) && builds(info, SemVer.isGreaterThan);
 
 /** A service the caller should retire: an older build, or one of another
- *  protocol that is not a newer build (a development build restarts the
- *  service it cannot speak to). */
+ *  protocol that is not a newer build. */
 const isOlder = (info: ServiceInfo): boolean =>
   builds(info, SemVer.isLessThan) || (!compatible(info) && !isNewer(info));
 
@@ -262,10 +235,8 @@ const nobodyListens = (error: {
 
 /**
  * The hello of the service on `socket`, or null when nothing accepts the
- * connection (no socket, or a dead service's). A socket that accepts but
- * does not answer in time is a live service too busy or too wedged to say
- * hello: that fails, so no caller mistakes it for a dead one and takes its
- * socket over.
+ * connection. A socket that accepts but does not answer in time is a live
+ * service: that fails, so no caller takes its socket over.
  */
 export function probeService(
   socket: string,
@@ -297,11 +268,8 @@ export function probeService(
   );
 }
 
-/**
- * The hello of the service the storage root's record names, or null when
- * there is none: no record, or a socket nobody accepts on (a service that
- * died).
- */
+/** The hello of the service the storage root's record names, or null when
+ *  there is none. */
 export const probeRecordedService: Effect.Effect<
   ServiceInfo | null,
   ServiceUnavailable,
@@ -333,25 +301,17 @@ interface StartedService {
   readonly crashed: Effect.Effect<string>;
 }
 
-/**
- * How a host starts the service of a storage root: the root, whose
- * `serve.log` is where a service that never answers is explained, and the
- * start itself.
- */
+/** How a host starts the service of a storage root, whose `serve.log`
+ *  explains a service that never answers. */
 interface ServiceStart {
   readonly storageRoot: string;
-  /** Spawns the service detached and returns; the caller waits for its
-   *  hello. */
   readonly start: Effect.Effect<StartedService, Error>;
 }
 
 /**
- * The start of the service that runs detached, with its output appended to
- * its log, and returns at once: the caller waits for its hello. It is
- * detached in its own process group, so it outlives the window that started
- * it. `command` and `args` are the host's: its own Node and entry (the CLI),
- * or its runtime as Node and the shipped headless bundle (`env`
- * `ELECTRON_RUN_AS_NODE=1`).
+ * The start of the service, its output appended to its log: it returns at
+ * once, and the caller waits for the service's hello. The process is
+ * detached, so it outlives the window that started it.
  */
 export function spawnService(
   storageRoot: string,
@@ -427,10 +387,8 @@ export function spawnService(
 
 /**
  * Hold the service of `storageRoot` for the caller's scope, as
- * {@link linkService} does, starting it when none answers from the headless
- * bundle a GUI host ships under `resourcesRoot` (`serve/texra-serve.mjs`),
- * run with the host's own Electron as Node. A build without the bundle fails,
- * naming where it looked.
+ * {@link linkService} does, starting it from the headless bundle a GUI host
+ * ships under `resourcesRoot`, run with the host's own Electron as Node.
  */
 export const reachBundledService = (
   storageRoot: string,
@@ -460,13 +418,10 @@ export const reachBundledService = (
 
 /**
  * Ask the service on `socket` to stop (now, or once its running tasks end
- * with `drain`) and wait until it is gone. The answer is the socket closing
- * under this connection: the service exits ahead of any response, so the
- * ask is sent without awaiting one (`discard`: it completes as the handler
- * starts). The service closes its socket after it has released every
- * project store (`serve`), so its process may still be exiting, but the
- * next opener of a project is not refused. A socket nobody accepts on is a
- * service already gone. A failure names the service as `service` says.
+ * with `drain`) and wait until it is gone. The service exits ahead of any
+ * response, so the answer is the socket closing under this connection, which
+ * it does after it has released every project store. A socket nobody accepts
+ * on is a service already gone.
  */
 const stopService = (
   socket: string,
@@ -508,8 +463,6 @@ export const stopRunningService: Effect.Effect<
   ServiceUnavailable,
   GlobalValues
 > = Effect.gen(function* () {
-  // A service this build cannot speak to: its socket is all this build
-  // knows of it.
   const target:
     | (Pick<ServiceInfo, 'socket'> & { readonly pid?: number })
     | null = yield* probeRecordedService.pipe(
@@ -539,14 +492,6 @@ export const stopRunningService: Effect.Effect<
   return target.pid === undefined ? {} : { pid: target.pid };
 });
 
-/** The rejection of a running service of a newer build that speaks another
- *  protocol. */
-const newerService = (info: ServiceInfo) =>
-  new ServiceUnavailable({
-    reason: `The running TeXRA service (${info.version}, pid ${info.pid}) is newer than this TeXRA (${BUILD_VERSION}) and speaks another protocol. Update TeXRA, or stop the service with \`texra service stop\`.`,
-    failure: { kind: 'incompatible' },
-  });
-
 /** How a caller links: whether it starts a service when none runs (a
  *  window, or a command that runs or lists tasks), and how it tells its
  *  user that the link waits on an older or draining service. */
@@ -574,26 +519,21 @@ interface LinkPolicy {
 const ensureService = Effect.fn('server.ensureService')(function* (
   { storageRoot, start }: ServiceStart,
   startsService: boolean,
-  /** Runs whenever the connection ends (see {@link connectService}). */
   onDisconnect: Effect.Effect<void>,
   // Only a newly opened host may retire the running service.
   retirement?: Pick<LinkPolicy, 'waiting' | 'drainProgress'>,
-): Effect.fn.Return<
-  ServiceConnection,
-  ServiceUnavailable,
-  Scope.Scope | GlobalValues
-> {
-  // A service whose hello this build cannot read is retired through
-  // `service.stop`, the one procedure every build shares.
+) {
   const probe = probeRecordedService.pipe(
     Effect.tap((info) => {
       if (info === null || compatible(info)) return Effect.void;
-      if (isNewer(info)) return Effect.fail(newerService(info));
-      return retirement
+      const newer = isNewer(info);
+      return !newer && retirement
         ? Effect.void
         : Effect.fail(
             new ServiceUnavailable({
-              reason: WINDOW_OUTDATED,
+              reason: newer
+                ? `The running TeXRA service (${info.version}, pid ${info.pid}) is newer than this TeXRA (${BUILD_VERSION}) and speaks another protocol. Update TeXRA, or stop the service with \`texra service stop\`.`
+                : WINDOW_OUTDATED,
               failure: { kind: 'incompatible' },
             }),
           );
@@ -646,11 +586,8 @@ const ensureService = Effect.fn('server.ensureService')(function* (
       yield* report(
         leaving.draining || leaving.running === 0 ? leaving.running : null,
       );
-      // The hello is readable across versions and reports each predecessor's
-      // own `running` count (builds from this change on report tasks at work
-      // while draining; earlier builds report all held runs). The stop
-      // connection still decides when the old service has released its
-      // projects.
+      // The hello is readable across versions. The stop connection still
+      // decides when the old service has released its projects.
       const progress = Stream.fromEffectRepeat(
         probeService(leaving.socket).pipe(
           Effect.delay('2 seconds'),
@@ -674,7 +611,7 @@ const ensureService = Effect.fn('server.ensureService')(function* (
   }
   if (info === null && !replaced && !startsService)
     return yield* new ServiceUnavailable({
-      reason: NONE_RUNNING,
+      reason: 'no TeXRA service is running',
       failure: { kind: 'none' },
     });
   if (info === null) {
@@ -688,14 +625,11 @@ const ensureService = Effect.fn('server.ensureService')(function* (
           }),
       ),
     );
-    // The service claims the record once it listens, so the signals to
-    // probe on are the started process's own word and the record's changes,
-    // which also show a service another process started, a poll later: not
-    // claimed yet waits for the next signal, a claimed one whose hello is not answered in time (a
-    // service still coming up under load) is asked again while the start
-    // window lasts, and a newer build's service that came up meanwhile
-    // refuses this one at once. Past the deadline, the last probe's reason
-    // stands; only "not yet up" reads as the start having failed.
+    // Probe when the started process says it listens, and at each change of
+    // the record, which also shows a service another process started. A
+    // hello not answered in time is asked again while the start window
+    // lasts. Past it, the last probe's reason stands; only "not yet up"
+    // reads as the start having failed.
     const notYetUp = new ServiceUnavailable({
       reason: `TeXRA service did not respond within ${START_TIMEOUT} (log: ${log}).`,
       failure: { kind: 'startFailed' },
@@ -772,13 +706,10 @@ interface Connected {
   readonly lost: Effect.Effect<void>;
 }
 
-/** What a link holds: the client it is connected through, or none and
- *  why, as a window says it: reconnecting ({@link SERVICE_OFFLINE}),
- *  refused by a newer service ({@link WINDOW_OUTDATED}), or given up on a
- *  service that keeps failing to start. `lasting`: waiting on the link
- *  does not bring the service back, so whoever waits is told `away`
- *  instead (a newer service stays until it exits; a link that gave up
- *  starts no more). */
+/** What a link holds: the client it is connected through, or none and why,
+ *  as a window says it. `lasting`: waiting on the link does not bring the
+ *  service back (a newer service stays until it exits; a link that gave up
+ *  starts no more), so whoever waits is told `away` instead. */
 export type Linked =
   | Connected
   | {
@@ -787,9 +718,8 @@ export type Linked =
       readonly lasting: boolean;
     };
 
-/** A window's lasting hold on the service: one value, set by the link's
- *  holder alone, which goes away while the service is and comes back as
- *  the link reaches it again. */
+/** A window's lasting hold on the service, which goes away while the service
+ *  is and comes back as the link reaches it again. */
 export interface ServiceLink {
   readonly get: Effect.Effect<Linked>;
   readonly changes: Stream.Stream<Linked>;
@@ -797,7 +727,6 @@ export interface ServiceLink {
   readonly connections: Stream.Stream<Connected>;
 }
 
-/** A link over the one value its holder sets; its readers only follow it. */
 export function linkOver(
   state: SubscriptionRef.SubscriptionRef<Linked>,
 ): ServiceLink {
@@ -810,8 +739,7 @@ export function linkOver(
 }
 
 /** The service's client through `link` now; a link that holds none fails
- *  with why. A reconnect needs nothing of the caller: its next call takes
- *  it. */
+ *  with why. */
 export const linkedClient = (
   link: ServiceLink,
 ): Effect.Effect<ServiceClient, ServiceUnavailable> =>
@@ -845,21 +773,12 @@ const FAILED_STARTS = 3;
 const RESTARTS = RECONNECT.pipe(Schedule.upTo({ times: FAILED_STARTS - 1 }));
 
 /**
- * The one door to this storage root's service, for every host: held for
- * the caller's scope, as {@link ensureService} reaches it, or the
- * {@link ServiceUnavailable} that says why there is none. Where no service
- * is possible (`TEXRA_NO_SERVICE`, Windows), or none runs and the caller
- * starts none, it fails `none`: the caller works in process and has nothing
- * to report. When the service goes away (a newer build retired it, or it
- * died), the link goes null, which a window shows as offline, and reaches
- * the service again the same way until it is back. A service that fails
- * to start {@link FAILED_STARTS} times in a row (it cannot be spawned, it
- * exits or stays silent through its start window, or it answers and is
- * gone again within that window) is not started again: the link stays
- * away for good, saying what failed, where the service's log is and what
- * to do. One that ran longer than its start window and then went away is
- * restarted as ever. On startup, `waiting` reports a drain. On reconnect,
- * an incompatible service stays running and the link tells the user to reopen.
+ * This storage root's service, held for the caller's scope, as
+ * {@link ensureService} reaches it. When the service goes away (a newer
+ * build retired it, or it died), the link says so and reaches it again the
+ * same way, except that it leaves an incompatible service running and tells
+ * the user to reopen. A service that fails to start {@link FAILED_STARTS}
+ * times in a row is not started again.
  */
 export const linkService = Effect.fn('server.linkService')(function* (
   start: ServiceStart,
@@ -962,10 +881,9 @@ export const linkService = Effect.fn('server.linkService')(function* (
       ),
     );
   });
-  // One service, from reaching it until it goes away. It fails as a failed
-  // start when the service went within its start window (by its own start
-  // time, the hello's), and finishes when it had run longer: a service
-  // that ran for a while and died is restarted with nothing counted.
+  // One service, from reaching it until it goes away. One that went within
+  // its start window is a failed start; one that had run longer is restarted
+  // with nothing counted.
   const hold = Effect.gen(function* () {
     if ((yield* SubscriptionRef.get(state)).client === null) {
       current = yield* reconnect;

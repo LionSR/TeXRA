@@ -17,15 +17,10 @@ import {
  * the workspace, absolute outside it), or `null` when the launcher does not
  * take it.
  *
- * A path that does not name a regular file is not taken. Neither is one that
- * is no longer there: a drag whose source moved between the drop and this
- * probe is the user's own race, and
- * `meansAbsent`'s absence (nothing at the path, or a parent component that
- * is now a file) is the only failure this treats as one. Every other stat
- * failure (an unreadable folder, a symlink loop) fails the whole drop
- * instead of quietly shrinking it, because a path discarded in silence looks
- * to the user like a file the launcher refused. A `file:` URL that does not
- * decode is refused the same way.
+ * A path that names no regular file, or nothing any more, is not taken. Any
+ * other stat failure (an unreadable folder, a symlink loop), and a `file:`
+ * URL that does not decode, fails the whole drop instead of quietly
+ * shrinking it.
  */
 const droppedFile = Effect.fn('droppedFile')(function* (
   workspaceRoot: string,
@@ -48,12 +43,9 @@ const droppedFile = Effect.fn('droppedFile')(function* (
 });
 
 /**
- * A launcher drop onto one field: each dropped path probed (none is taken
- * without a workspace), then the files that field accepts,
- * deduplicated and in drop order. The one plan every host applies to
- * `attachDroppedFiles`. A drop that attached nothing but rejected something
- * is the user's to hear about, so it is a rejection rather than an empty
- * result.
+ * A launcher drop onto one field: the files that field accepts, deduplicated
+ * and in drop order (none without a workspace). A drop that attached nothing
+ * but rejected something is a rejection rather than an empty result.
  */
 export const attachDroppedFiles = Effect.fn('attachDroppedFiles')(function* (
   workspaceRoot: string | undefined,
@@ -83,10 +75,7 @@ export const attachDroppedFiles = Effect.fn('attachDroppedFiles')(function* (
       reason:
         'No dropped files were attached. Drop regular files with supported extensions.',
     });
-  return {
-    paths: [...attached],
-    rejectedCount,
-  };
+  return { paths: [...attached], rejectedCount };
 });
 
 /**

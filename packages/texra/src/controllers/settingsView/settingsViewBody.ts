@@ -1,18 +1,12 @@
 /**
- * The settings view's body, once for both GUI hosts. The extension and the
- * desktop each answered the same commands with the same controllers, the same
- * refresh tails and the same error sentences, drifting apart one case at a
- * time; the body lives here and a host binds a table of what it performs its
- * own way: how it asks and tells the user, and how it opens a file or picks a
- * folder. The launchers follow the app signals its writes announce.
+ * The settings view's body, once for both GUI hosts, each of which binds what
+ * it performs its own way (`settingsHostBindings.ts`).
  *
- * `serve` answers the procedures (`SettingsRpcs`) of one open view: one
- * `RpcServer` in the scope the host gives it, which is the view's lifetime.
- * The view's `state` call builds the pages and follows their inputs, so a
- * view that is not open costs no reads. A command runs on the host's `fork`
- * instead: closing the view leaves it running. The binding table is
- * `settingsHostBindings.ts`; what only some hosts have (an editor's
- * extensions and settings) is the `EditorIntegration` the process serves.
+ * `serve` answers the procedures (`SettingsRpcs`) of one open view in the
+ * scope the host gives it, which is the view's lifetime. The view's `state`
+ * call builds the pages and follows their inputs, so a view that is not open
+ * costs no reads. A command runs on the host's `fork` instead: closing the
+ * view leaves it running.
  */
 import { Effect, FileSystem, Stream, SubscriptionRef } from 'effect';
 import { RpcServer } from 'effect/rpc';
@@ -79,7 +73,6 @@ import {
   SettingsRpcs,
   type SettingsHostState,
   type SettingsServerEnvelope,
-  type StateSettingValue,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { ACCOUNT_OUTCOME, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import {
@@ -90,9 +83,8 @@ import type { ProcessServices } from '@texra-ai/worldline/host';
 
 /**
  * Build the settings body over one host's bindings. Each page is rebuilt
- * as the inputs it follows change, so a mutation writes and says
- * which input it changed, and the pages' dependencies are spelled once, at
- * the pages.
+ * as the inputs it follows change, so a mutation writes and says which input
+ * it changed.
  */
 export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
   function* (ports: SettingsViewBodyPorts) {
@@ -104,16 +96,7 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
 
     const withProjectKeys = underProjectEnv(roots.workspace);
 
-    // ── Controllers ──
-
     const toolsPage = settingsToolCommands({ roots, bindings, present });
-    const pluginProcedures = settingsPluginCommands({
-      roots,
-      bindings,
-      present,
-    });
-
-    // ── Pages ──
 
     let revision = 0;
     const pages: readonly SettingsPage[] = [
@@ -182,8 +165,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
       ...toolsPage.pages,
     ];
 
-    // ── What a change runs beyond this view ──
-
     /** Run a subscription mutation, report its failure, and show the page
      *  the subscription as it is, a refused change included. The mutation's
      *  own writes announce a change (`modelAccessChanged`) to every reader,
@@ -207,57 +188,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
           notice,
         ),
       );
-    const signOut = (providerId: SubscriptionProviderId, account: string) =>
-      subscriptionChange(
-        ACCOUNT_OUTCOME.signOutFailed(SUBSCRIPTION_AUTH_COPY[providerId].label),
-        // The page shows the account in use; one that took over is said.
-        Effect.flatMap(signOutSubscription(providerId, account), (result) => {
-          const report = signOutReport(providerId, result);
-          return notice(
-            result.nowUsing === undefined
-              ? report.signedOut
-              : `${report.signedOut} ${report.preference}`,
-          );
-        }),
-      );
-    const useSubscriptionAccount = (
-      providerId: SubscriptionProviderId,
-      account: string,
-    ) => {
-      const { label } = SUBSCRIPTION_AUTH_COPY[providerId];
-      return subscriptionChange(
-        `Could not switch the ${label} account`,
-        Effect.asVoid(switchSubscriptionAccount(providerId, account)),
-      );
-    };
-    const removeSubscriptionAccount = (
-      providerId: SubscriptionProviderId,
-      account: string,
-    ) =>
-      subscriptionChange(
-        `Could not remove the ${SUBSCRIPTION_AUTH_COPY[providerId].label} account`,
-        Effect.flatMap(subscriptionCoordinator(providerId), (coordinator) =>
-          coordinator.remove(account),
-        ),
-      );
-    /** A subscription switched on while signed out is not written: the
-     *  window's sign-in follows, which turns it on when it succeeds. */
-    const setSubscriptionPreference = (
-      providerId: SubscriptionProviderId,
-      enabled: boolean,
-    ) =>
-      subscriptionChange(
-        `Could not update the ${SUBSCRIPTION_AUTH_COPY[providerId].label} subscription preference`,
-        Effect.flatMap(
-          setModelAccessPreference(roots.config, providerId, enabled),
-          (outcome) =>
-            outcome === 'needs-sign-in'
-              ? signInSubscription(providerId)
-              : Effect.void,
-        ),
-      );
-
-    // ── Catalog-backed settings rows ──
 
     // Every outcome is sent back, so a rejected edit shows the stored value.
     const reportWrite = <R>(
@@ -275,29 +205,6 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         ),
         Effect.andThen(changed('settings')),
       );
-
-    const updateStateSetting = (key: string, value: StateSettingValue) => {
-      // The webview names the key: only a row this view renders is written.
-      const entry = TEXRA_SETTINGS.settingsViewByKey(key);
-      return entry === undefined
-        ? Effect.void
-        : reportWrite(entry, applyStateSettingUpdate(entry, value, roots));
-    };
-
-    const toggleSkill = (
-      key: (
-        | typeof DISABLED_SKILLS_SETTING
-        | typeof DISABLED_SKILL_SOURCES_SETTING
-      )['key'],
-      item: string,
-      enabled: boolean,
-    ) => {
-      const row =
-        key === DISABLED_SKILLS_SETTING.key
-          ? DISABLED_SKILLS_SETTING
-          : DISABLED_SKILL_SOURCES_SETTING;
-      return reportWrite(row, setSkillEnabled(row, item, enabled, roots));
-    };
 
     // A failed key write is reported, and the profile and the Models page
     // show the key as it is.
@@ -329,22 +236,75 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
             config: roots.config,
           }).pipe(Effect.tapError(() => changed('models'))),
         ),
-      updateStateSetting: ({ key, value }) =>
-        run(updateStateSetting(key, value)),
-      setSkillEnabled: ({ key, item, enabled }) =>
-        run(toggleSkill(key, item, enabled)),
+      updateStateSetting: ({ key, value }) => {
+        // The webview names the key: only a row this view renders is written.
+        const entry = TEXRA_SETTINGS.settingsViewByKey(key);
+        return entry === undefined
+          ? Effect.void
+          : run(
+              reportWrite(entry, applyStateSettingUpdate(entry, value, roots)),
+            );
+      },
+      setSkillEnabled: ({ key, item, enabled }) => {
+        const row =
+          key === DISABLED_SKILLS_SETTING.key
+            ? DISABLED_SKILLS_SETTING
+            : DISABLED_SKILL_SOURCES_SETTING;
+        return run(
+          reportWrite(row, setSkillEnabled(row, item, enabled, roots)),
+        );
+      },
 
-      // ── Subscriptions ──
       signInSubscription: ({ provider, account }) =>
         run(signInSubscription(provider, account)),
       signOutSubscription: ({ provider, account }) =>
-        run(signOut(provider, account)),
+        run(
+          subscriptionChange(
+            ACCOUNT_OUTCOME.signOutFailed(
+              SUBSCRIPTION_AUTH_COPY[provider].label,
+            ),
+            // The page shows the account in use; one that took over is said.
+            Effect.flatMap(signOutSubscription(provider, account), (result) => {
+              const report = signOutReport(provider, result);
+              return notice(
+                result.nowUsing === undefined
+                  ? report.signedOut
+                  : `${report.signedOut} ${report.preference}`,
+              );
+            }),
+          ),
+        ),
       useSubscriptionAccount: ({ provider, account }) =>
-        run(useSubscriptionAccount(provider, account)),
+        run(
+          subscriptionChange(
+            `Could not switch the ${SUBSCRIPTION_AUTH_COPY[provider].label} account`,
+            Effect.asVoid(switchSubscriptionAccount(provider, account)),
+          ),
+        ),
       removeSubscriptionAccount: ({ provider, account }) =>
-        run(removeSubscriptionAccount(provider, account)),
+        run(
+          subscriptionChange(
+            `Could not remove the ${SUBSCRIPTION_AUTH_COPY[provider].label} account`,
+            Effect.flatMap(subscriptionCoordinator(provider), (coordinator) =>
+              coordinator.remove(account),
+            ),
+          ),
+        ),
+      // A subscription switched on while signed out is not written: the
+      // window's sign-in follows, which turns it on when it succeeds.
       setSubscriptionPreference: ({ provider, enabled }) =>
-        run(setSubscriptionPreference(provider, enabled)),
+        run(
+          subscriptionChange(
+            `Could not update the ${SUBSCRIPTION_AUTH_COPY[provider].label} subscription preference`,
+            Effect.flatMap(
+              setModelAccessPreference(roots.config, provider, enabled),
+              (outcome) =>
+                outcome === 'needs-sign-in'
+                  ? signInSubscription(provider)
+                  : Effect.void,
+            ),
+          ),
+        ),
       refreshSubscriptionUsage: () =>
         run(
           Effect.andThen(
@@ -369,10 +329,8 @@ export const makeSettingsViewBody = Effect.fn('makeSettingsViewBody')(
         );
       },
       ...toolsPage.procedures,
-      ...pluginProcedures,
+      ...settingsPluginCommands({ roots, bindings, present }),
     } satisfies Omit<SettingsProcedures, 'state' | 'targets'>;
-
-    // ── The state one open view is sent ──
 
     /** Now, and each time the view is shown again or an input in `follows`
      *  changes. Inputs that arrive while a reader works are answered once

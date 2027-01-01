@@ -1,36 +1,9 @@
 /**
  * The TeXRA service protocol: one `RpcGroup`, served over the per-user
  * socket by `texra service run`. It names no transport, so the same handlers
- * also serve an in-memory client (`RpcTest.makeClient`) for a host that
- * embeds the engine. Every window is a client of it; the service owns
- * every task it starts.
- *
- * The procedures use the runtime's schemas. A client receives the error
- * class its handler failed with.
- *
- * - `service.hello`: the handshake; a client compares `protocol` (the
- *   digest of the procedure shapes and project store format,
- *   {@link protocolDigest})
- *   with its own.
- * - `service.stop`: stop now (`drain: false`), or stop taking new work and
- *   exit once the running tasks end (`drain: true`, the upgrade path).
- * - `tasks.list`: recent tasks across projects, or tasks matching an id prefix.
- * - `task.watch`: a project's listing and transcripts in groups of inputs.
- * - `task.request`: one `RuntimeCommand` (send, answer, stop, fork, a
- *   model switch, …).
- * - `task.start` / `task.resume`: launch or continue a task in the service,
- *   answered with the run and the activation the window's handle is for;
- *   `task.result`: that activation's stored end (`Run.result`).
- * - `session.listRuns` / `records.readMessages` / `session.deleteRuns` and the
- *   `records.*` procedures ({@link RUN_RECORDS}): `Session`'s store reads and
- *   deletion, one procedure per member, answered from the service's own
- *   session.
- * - `host.attach` / `host.focus` / `host.answer`: a window offering its host
- *   capabilities to its project's tasks, which the service calls over the
- *   attachment's stream and the window answers (see `hostCalls.ts`).
- * - `file.write`: a window's write of a project file on a person's word
- *   (the editor's save, the accept of a task's output), which the service
- *   runs so it takes the write lane its tasks' edits take.
+ * also serve an in-memory client (`RpcTest.makeClient`). Every window is a
+ * client of it; the service owns every task it starts. A client receives the
+ * error class its handler failed with.
  */
 import { hash } from 'node:crypto';
 
@@ -76,13 +49,10 @@ import {
 import type { ValueFamily } from '@texra-ai/worldline/plugins';
 
 /**
- * The build every TeXRA bundle carries: the workspace version, stamped by
- * each bundler (`process.env.TEXRA_BUILD_VERSION`, replaced at build time).
- * The service reports it and a client retires an older one by it. It is not
- * a host product's own version: a preview VSIX is renumbered for the
- * Marketplace while the CLI and the desktop app of the same build are not,
- * so comparing those would retire a service of the very same build. An
- * unbundled run (tests, `tsx`) is `unknown`, which retires nothing.
+ * The workspace version, stamped by each bundler, by which a client retires
+ * an older service. It is not a host product's own version: a preview VSIX
+ * is renumbered for the Marketplace while the CLI and the desktop app of the
+ * same build are not. An unbundled run (tests, `tsx`) is `unknown`.
  */
 export const BUILD_VERSION: string =
   process.env.TEXRA_BUILD_VERSION || 'unknown';
@@ -94,9 +64,9 @@ export const WATCH_END_DEADLINE = '5 seconds';
 
 /** What `service.hello` and `texra service status` report. */
 export const ServiceInfoSchema = Schema.Struct({
-  /** The protocol the service speaks: {@link protocolDigest}. */
+  /** {@link protocolDigest}. */
   protocol: Schema.NonEmptyString,
-  /** The build that is serving: the package version. */
+  /** {@link BUILD_VERSION}. */
   version: Schema.String,
   pid: PositiveIntSchema,
   /** Where clients connect: the Unix socket path. */
@@ -111,8 +81,7 @@ export const ServiceInfoSchema = Schema.Struct({
 export type ServiceInfo = typeof ServiceInfoSchema.Type;
 
 /** The record a storage root's service claims once it listens, where a
- *  client finds it: a pointer to its socket.
- *  Its protocol and build are the hello's, read from the socket. */
+ *  client finds its socket. */
 const ServiceRecordSchema = ServiceInfoSchema.mapFields(
   Struct.pick(['pid', 'startedAt']),
 ).mapFields(Struct.assign({ socket: Schema.NonEmptyString }));
@@ -133,7 +102,6 @@ const TaskStarted = Schema.Struct({
   runId: RunIdSchema,
   activation: CommitOrdinalSchema,
 });
-/** The address of an activation across service connections. */
 export type TaskStarted = typeof TaskStarted.Type;
 
 /** A stored result and the watch confirming it must name the same history. */
@@ -142,23 +110,12 @@ export const HISTORY_REPLACED =
 
 /** Why the service could not answer about a task for a reason of its own:
  *  it is shutting down, could not open the project, or its store refused a
- *  read or a write (a `task.start`/`task.resume` that reached no run, a
- *  watch, a listing, a deletion or a run's records). The service shows it
- *  nowhere: the window that asked presents it. */
+ *  read or a write. The window that asked presents it. */
 export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
   message: Schema.String,
 }) {}
 
-/** What `task.start` fails with: the service's own reason, or what the
- *  session's start failed with, as the class it is, so a window presents
- *  it as it would its own session's. */
 const TaskStartFailed = Schema.Union([TaskFailed, LaunchRefused, RunFailure]);
-/** What `task.resume` fails with: a start's failures, and the run that
- *  will not continue. */
-const TaskResumeFailed = Schema.Union([
-  ...TaskStartFailed.members,
-  ResumeRefused,
-]);
 
 /** The project a call addresses: its folder, as the client spells it. */
 const workspace = Schema.String;
@@ -204,7 +161,6 @@ export const TexraRpcs = RpcGroup.make(
     success: Schema.Array(ProjectRunSchema),
   }),
   Rpc.make('task.watch', {
-    // `workspace` names the project.
     payload: { workspace, subscribe: SessionSubscriptionSchema },
     success: RelayedViewInputSchema,
     error: TaskFailed,
@@ -220,20 +176,17 @@ export const TexraRpcs = RpcGroup.make(
   }),
   Rpc.make('task.start', {
     payload: { workspace, start: ServiceStartSchema },
-    /** The run that started: the asked id, or the one the launch resolved. */
     success: TaskStarted,
     error: TaskStartFailed,
   }),
   Rpc.make('task.resume', {
-    /** `apiKeys`: as a start carries them. */
     payload: {
       workspace,
       runId: RunIdSchema,
       apiKeys: ServiceStartSchema.fields.apiKeys,
     },
-    /** The run that resumed: the requested id and its activation. */
     success: TaskStarted,
-    error: TaskResumeFailed,
+    error: Schema.Union([...TaskStartFailed.members, ResumeRefused]),
   }),
   /** What the task's activation at `activation` ends with, once it ends:
    *  its stored end (`Run.result`, which fails when none was stored or it
@@ -244,8 +197,6 @@ export const TexraRpcs = RpcGroup.make(
     success: RunEndSchema.mapFields(Struct.assign({ at: CommitOrdinalSchema })),
     error: TaskFailed,
   }),
-  /** `Session.listRuns`: the runs a person started in the project, newest
-   *  first. */
   Rpc.make('session.listRuns', {
     payload: { workspace, query: AgentRunQuerySchema },
     success: Schema.Array(AgentRunListingEntrySchema),
@@ -339,13 +290,9 @@ let digest: string | undefined;
 
 /**
  * The protocol's identity: the digest of {@link procedureShapes}, the view
- * inputs `task.watch` relays unread and the project store format. A client
- * and a service
- * with one digest speak the same protocol; with two, the newer build
- * retires the older (`isOlder`, `client.ts`), and a build that is neither
- * (a development build) restarts the service. `service.hello` and
- * `service.stop` keep their shapes across versions, so an older client can
- * still stop a newer service (`protocolStability.vitest.ts` pins them).
+ * inputs `task.watch` relays unread and the project store format.
+ * `service.hello` and `service.stop` keep their shapes across versions, so an
+ * older client can still stop a newer service.
  *
  * Computed by the first hello, not at import: it walks every schema of the
  * protocol, and most commands never reach the service.

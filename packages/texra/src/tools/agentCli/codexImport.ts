@@ -1,21 +1,8 @@
-/**
- * Helpers for the Codex tool.
- *
- * 1. `findCodexBinaryPath()` — locate the native Codex CLI binary. The SDK
- *    bundles its own `findCodexPath()` but it resolves `@openai/codex`
- *    relative to the SDK itself (inside the VSIX). Since we don't ship the
- *    130 MB platform binaries in the VSIX, we probe Electron's unpacked app
- *    resources, local node_modules, the global npm prefix, and PATH (in that
- *    priority order), then return the path for `codexPathOverride`. A found
- *    path is kept while the plugin's process layer is up.
- *
- * 2. `openCodexClient()` — a client over that binary, with the environment
- *    the CLI may see.
- */
+/** The native Codex CLI binary, and a client over it. */
 
 import * as path from 'node:path';
 
-import { Duration, Effect, type FileSystem } from 'effect';
+import { Duration, Effect } from 'effect';
 
 import { inheritedProjectEnv } from '@texra-ai/worldline/node';
 import { asToolError, ToolError } from '@texra-ai/worldline/plugins';
@@ -28,10 +15,6 @@ import { BOT_REQUEST_WITHIN } from '@texra/shared/session/botRequest';
 import type { AgentMcp } from './agentMcp';
 
 type PlatformInfo = { pkg: string; triple: string };
-
-// ---------------------------------------------------------------------------
-// Binary resolution
-// ---------------------------------------------------------------------------
 
 /** Platform key → npm package name and target triple for the native binary. */
 const PLATFORM_INFO: Record<string, PlatformInfo> = {
@@ -61,32 +44,6 @@ const PLATFORM_INFO: Record<string, PlatformInfo> = {
   },
 };
 
-/**
- * Locate the native Codex binary inside a resolved package directory.
- * It is `vendor/<triple>/bin/<binaryFile>`. When `platformPkgDir` is the
- * `@openai/codex` meta-package, follow its nested platform package.
- */
-const codexBinaryInPlatformPackage = Effect.fn(
-  'codexImport.codexBinaryInPlatformPackage',
-)(function* (
-  platformPkgDir: string,
-  binaryFile: string,
-  platformInfo: PlatformInfo,
-): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem> {
-  const findInPlatformPackage = (packageDir: string) =>
-    binaryIfPresent(
-      path.join(packageDir, 'vendor', platformInfo.triple, 'bin', binaryFile),
-    );
-
-  const direct = yield* findInPlatformPackage(platformPkgDir);
-  if (direct) return direct;
-
-  const nested = yield* resolvePackageDir(platformPkgDir, platformInfo.pkg);
-  return nested === undefined
-    ? undefined
-    : yield* findInPlatformPackage(nested);
-});
-
 const platformInfo = PLATFORM_INFO[`${process.platform}-${process.arch}`];
 
 /** How the `codex` binary is looked up on this platform: the key its found
@@ -96,21 +53,24 @@ const CODEX_BINARY =
     ? undefined
     : Object.freeze({
         platformPackages: Object.freeze([platformInfo.pkg, '@openai/codex']),
-        binaryInPlatformPackage: (dir: string, binaryFile: string) =>
-          codexBinaryInPlatformPackage(dir, binaryFile, platformInfo),
-        // The `@openai/codex` meta-package depends on the platform package.
+        binaryInPlatformPackage: Effect.fnUntraced(function* (
+          packageDir: string,
+          binaryFile: string,
+        ) {
+          const inPackage = (dir: string) =>
+            binaryIfPresent(
+              path.join(dir, 'vendor', platformInfo.triple, 'bin', binaryFile),
+            );
+          const direct = yield* inPackage(packageDir);
+          if (direct) return direct;
+          // The `@openai/codex` meta-package depends on the platform package.
+          const nested = yield* resolvePackageDir(packageDir, platformInfo.pkg);
+          return nested === undefined ? undefined : yield* inPackage(nested);
+        }),
         globalPackage: '@openai/codex',
         command: 'codex',
       });
 
-/**
- * Locate the native Codex CLI binary. A found path is kept while the
- * plugin's process layer is up and its file is there; a miss is retried, so
- * an install made meanwhile is picked up.
- *
- * The caller should pass the result as `codexPathOverride` to the Codex
- * constructor.
- */
 export function findCodexBinaryPath() {
   return CODEX_BINARY === undefined
     ? Effect.undefined
@@ -130,10 +90,6 @@ const TOOL_TIMEOUT_SECONDS = Duration.toSeconds(
  * `process.env`, other providers' keys included, and what its commands print
  * comes back as a tool result. OPENAI_API_KEY stays for a model provider the
  * user's Codex config reads it for; the CLI's own sign-in is CODEX_API_KEY.
- *
- * An SDK that will not import, a binary lookup that fails, or a client the
- * SDK refuses to build (with no binary found it looks for its own, and
- * throws when there is none) is the call's error, as Claude Code's are.
  */
 export const openCodexClient = Effect.fn('codex.openClient')(function* (
   mcp?: AgentMcp,

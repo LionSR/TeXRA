@@ -12,11 +12,8 @@ import { PASTED_DIR, isPastedImage } from '@texra/shared/utils/pastedImageName';
 
 const CHANNEL = 'pastedImage';
 
-/**
- * Validate a pasted-image filename received at a trust boundary. Webviews send
- * filenames over IPC, so reject path separators, absolute paths, empty names,
- * and non-TeXRA pasted-image names instead of silently normalizing them.
- */
+/** Check a pasted-image filename a webview sent: a bare name of TeXRA's own
+ *  form, never normalized. */
 function pastedImageFileName(fileName: string): string {
   if (
     !fileName ||
@@ -94,10 +91,8 @@ const saveFailed = (cause: unknown): PastedImageSaveFailed =>
   });
 
 /**
- * Persist pasted image bytes into the shared `pasted/` directory under the
- * session's storage root and return the absolute path. Shared by the extension
- * webview host and the CLI so both produce identical on-disk media files that
- * flow through the same `run/mediaInput` path — no duplicated encoding.
+ * Persist pasted image bytes into the `pasted/` directory under the session's
+ * storage root and return the absolute path.
  */
 export const savePastedImageBuffer = Effect.fn(
   'pastedImage.savePastedImageBuffer',

@@ -28,7 +28,6 @@ import {
   AppState,
   withLogChannel,
   Settings,
-  type GlobalValues,
 } from '@texra-ai/worldline/plugins';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import {
@@ -91,34 +90,15 @@ const WELCOME_SHOWN_KEY = {
 let activationScope: Scope.Closeable | undefined;
 
 /**
- * The process runtime and the process roots, wired once for
- * both activation paths: the welcome view's path without a folder and the
- * workspace path, which adds the ports only a folder can answer.
- *
- * Registered surfaces receive the ports and roots this entry owns. The
- * process's shutdown drain is a finalizer of the activation scope, added the
- * moment the runtime it releases exists.
+ * The process runtime and the process roots, wired once for both activation
+ * paths. The process's shutdown drain is a finalizer of the activation scope.
  */
 const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
   context: vscode.ExtensionContext,
   /** The folder this window opened, or `undefined` for a window with none,
    *  which uses no service. */
-  project:
-    | {
-        readonly workspaceRoot: string;
-        /** The background service this window is a client of: reached once
-         *  the runtime that serves its record exists. A window that reaches
-         *  it reads the project's state there and opens no project store. */
-        readonly service: Effect.Effect<
-          ServiceLink,
-          Error,
-          Scope.Scope | GlobalValues
-        >;
-      }
-    | undefined,
+  workspaceRoot: string | undefined,
 ) {
-  const workspaceRoot = project?.workspaceRoot;
-  // Usage logging is anonymous: a runtime service with no account behind it.
   // VS Code types its own copy of this extension's manifest as `any`.
   const { version }: { readonly version: string } =
     context.extension.packageJSON;
@@ -159,11 +139,8 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
   const runtime: TexraProcessRuntime = managed;
   // The activation scope's finalizers are this host's shutdown, run in the
   // reverse of their registration: every session closes first (registered
-  // at the end of activation), then the host's own resources, then the
-  // project scope, and the runtime last of all. The status-bar refresh and
-  // the app-signal listeners are fibers of this scope, so they end before
-  // any of those; the task pill's item is owned solely by
-  // `context.subscriptions` (`taskStatusBar`), matching the setup pill.
+  // at the end of activation), then the host's own resources, and the
+  // runtime last of all.
   yield* Effect.addFinalizer(() => runtime.disposeEffect);
   // Every VS Code callback of the activation starts its work here: the
   // activation scope's close ends it before the runtime goes, and a
@@ -187,16 +164,21 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
     managed,
     Effect.gen(function* () {
       const reached: Result.Result<ServiceLink, Error> =
-        project === undefined
+        workspaceRoot === undefined
           ? Result.fail(
               new ServiceUnavailable({
                 reason: 'a window with no folder uses no service',
               }),
             )
-          : // Closed after the sessions that read through it, before the
-            // runtime its reconnects use.
+          : // A folder's window is a client of the one background service, so
+            // its tasks keep running when it closes and other windows and
+            // terminals see them. Started, when none answers, from the bundle
+            // the extension ships.
             yield* Effect.result(
-              project.service.pipe(Scope.provide(linkScope)),
+              reachBundledService(
+                defaultNodeStorageRoot(),
+                context.extensionPath,
+              ).pipe(Scope.provide(linkScope)),
             );
       // VS Code restarts the extension host when the first workspace folder
       // changes, so the configuration stores stay pinned for this process.
@@ -220,10 +202,8 @@ const initVscodePlatform = Effect.fn('initVscodePlatform')(function* (
 });
 
 export async function activate(context: vscode.ExtensionContext) {
-  // This host's one root program, from `activate` to the last
-  // registration, on the context-free runner because it is what installs the
-  // process runtime. A failed activation closes its scope, which runs the
-  // same shutdown drain deactivation does, and re-fails with the same cause.
+  // A failed activation closes its scope, which runs the same shutdown drain
+  // deactivation does, and re-fails with the same cause.
   const scope = Scope.makeUnsafe();
   activationScope = scope;
   const activation = await Effect.runPromiseExit(
@@ -254,14 +234,13 @@ export async function activate(context: vscode.ExtensionContext) {
 const activateExtension = Effect.fn('activateExtension')(function* (
   context: vscode.ExtensionContext,
 ) {
-  // Before the folder branch: a window with no folder logs its startup work
-  // and unhandled rejections to the same Output channel, not the console.
   setLogSink(createVsCodeLogSink());
   // Deactivation releases the output channels with the sink, so a reload does
   // not leave a disposed host surface installed.
   context.subscriptions.push({ dispose: () => setLogSink(null) });
   yield* installUnhandledRejectionSurface(context.extensionPath);
-  if (vscode.workspace.workspaceFolders?.length !== 1) {
+  const [folder, ...others] = vscode.workspace.workspaceFolders ?? [];
+  if (folder === undefined || others.length > 0) {
     // The welcome view asks for a folder; opening one reloads the window
     // into the workspace path below (welcomeView.ts), where the TeXRA panel
     // and its settings ask for a credential. No command is registered here.
@@ -269,30 +248,10 @@ const activateExtension = Effect.fn('activateExtension')(function* (
     registerWelcomeView(context, fork);
     return;
   }
-  const rawWorkspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (!rawWorkspacePath) return;
-  const workspaceRoot = canonicalizeWorkspaceRoot(rawWorkspacePath);
-
-  // A folder's window is a client of the one background service, so its
-  // tasks keep running when it closes and other windows and terminals see
-  // them. Decided once: a reconnect never re-enters it.
   const { runtime, fork, roots, hosts, reached } = yield* initVscodePlatform(
     context,
-    {
-      workspaceRoot,
-      // Started, when none answers, from the bundle the extension ships,
-      // with VS Code's own runtime as Node.
-      service: reachBundledService(
-        defaultNodeStorageRoot(),
-        context.extensionPath,
-      ),
-    },
+    canonicalizeWorkspaceRoot(folder.uri.fsPath),
   );
-  // The host entry holds the process runtime in a local and threads it to the
-  // surfaces registered below, so code under `activate` runs its Effects on
-  // the runtime it was handed instead of reading the global back.
-  // The activation scope carries the shutdown: the workspace activation
-  // registers its own finalizers there.
   const activationScope = yield* Scope.Scope;
   yield* withProcessServices(
     runtime,
@@ -307,7 +266,6 @@ const activateExtension = Effect.fn('activateExtension')(function* (
   );
 });
 
-/** The workspace path's activation, over the process runtime it just built. */
 const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   context: vscode.ExtensionContext,
   runtime: TexraProcessRuntime,
@@ -329,10 +287,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   ).pipe(Effect.provideService(HostWindows, hosts));
   const { session } = windowSession;
 
-  // The setup pill: shown only while no credential is usable, the one
-  // credential answer the welcome page also reads (a ChatGPT
-  // subscription and a direct API key count alike). It runs setup, which
-  // brings that page, the one home for the choice, into view first.
+  // The setup pill, shown only while no credential is usable.
   const setupPill = vscode.window.createStatusBarItem(
     'texra.setupStatus',
     vscode.StatusBarAlignment.Left,
@@ -389,11 +344,8 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
 
   yield* taskStatusBar(context, session);
 
-  // Gating commandPalette / keybindings / menus / views on `texra.activated`
-  // keeps them hidden until every command handler is registered. This must run
-  // after ALL `registerCommand` calls in this function, otherwise palette
-  // entries can fire before their handlers exist and produce "command not
-  // found" errors.
+  // The command palette, keybindings, menus and views are hidden until
+  // `texra.activated`, so this runs after every `registerCommand`.
   yield* executeVscodeCommand('setContext', 'texra.activated', true);
   if (!(yield* Settings.state(appState, WELCOME_SHOWN_KEY))) {
     // First-run welcome card; a failure leaves the flag unset, so it repeats.

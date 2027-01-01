@@ -1,12 +1,6 @@
 /**
- * Read and update TeXRA's `texra.*` configuration during onboarding.
- *
- * Two narrow tools: `read_config` (read-only) and `update_config` (writes,
- * gated by a strict per-key allowlist). Together they let the setup
- * assistant teach the user about a setting, show its current value, and
- * change it transparently — without giving an LLM unfettered write access
- * to arbitrary configuration. Anything outside the allowlist must still be
- * edited through the regular host settings surface.
+ * Read and update TeXRA's `texra.*` configuration during onboarding. Any key
+ * can be read; only the allowlisted ones can be written.
  */
 
 import { Effect, Schema } from 'effect';
@@ -30,11 +24,8 @@ import {
 } from '@texra/shared/settings/texraSettings';
 
 /**
- * The rows `update_config` may write, by the key the model names
- * (`texra.bib.defaultPath`). Read access (`read_config`) is open across all
- * `texra.*` keys, but writes are limited to these rows so a hallucinated
- * payload cannot flip an arbitrary setting; each row's schema validates the
- * value and its description explains it.
+ * The rows `update_config` may write, so a hallucinated payload cannot flip
+ * an arbitrary setting.
  */
 const ROWS = [
   BIB_DEFAULT_PATH_SETTING,
@@ -78,8 +69,6 @@ const ReadConfigInputSchema = Schema.Struct({
     }),
 });
 
-type ReadConfigInput = typeof ReadConfigInputSchema.Type;
-
 export const ReadConfigTool = defineTool({
   name: 'read_config',
   // A function of scripts: offered with the script tool, never sent.
@@ -88,7 +77,9 @@ export const ReadConfigTool = defineTool({
 
 Accepts any key starting with \`texra.\`. Returns the current resolved value (workspace value if set, else user, else default).`,
   schema: ReadConfigInputSchema,
-  execute: Effect.fn('ConfigTools.execute')(function* (input: ReadConfigInput) {
+  execute: Effect.fn('ConfigTools.execute')(function* (
+    input: typeof ReadConfigInputSchema.Type,
+  ) {
     const { config } = (yield* ToolContext).env.roots;
     const key = input.key.slice(`${config.catalog.namespace}.`.length);
     const json =
@@ -116,10 +107,8 @@ const UpdateConfigInputSchema = Schema.Struct({
   ),
 });
 
-type UpdateConfigInput = typeof UpdateConfigInputSchema.Type;
-
 const updateConfig = Effect.fn('UpdateConfigTool.execute')(function* (
-  input: UpdateConfigInput,
+  input: typeof UpdateConfigInputSchema.Type,
 ) {
   const { roots } = (yield* ToolContext).env;
   // The input's key literals are this map's keys, so every decoded key has
@@ -127,7 +116,7 @@ const updateConfig = Effect.fn('UpdateConfigTool.execute')(function* (
   const row = UPDATABLE_ROWS.get(input.key);
   if (row === undefined)
     return yield* new ToolError(`${input.key} is not on the allowlist.`);
-  // The value as given, without the row's decoding default to stand in.
+  // The value as given: the row's decoding default must not stand in.
   const value = yield* Schema.decodeUnknownEffect(Schema.toType(row.schema))(
     input.value,
   ).pipe(

@@ -1,11 +1,13 @@
-/**
- * LaTeX toolchain constants: the recommended LaTeX Workshop settings, the
- * dependency catalog with each tool's install record, the dependencies the
- * LaTeX tab reports, and the one renderer of install advice.
- */
-
 import { LATEX_BUILD_DIRECTORY } from '@texra/common/files/fileHandlingRules';
 import type { OsPlatform } from '@texra/shared/osPlatform';
+
+/** Freeze `value` and everything in it: these tables cross module
+ *  boundaries. */
+const deepFreeze = <const T extends object>(value: T): T => {
+  for (const part of Object.values(value))
+    if (typeof part === 'object' && part !== null) deepFreeze(part);
+  return Object.freeze(value);
+};
 
 /** Extension ID for the LaTeX Workshop VS Code extension. */
 export const LATEX_WORKSHOP_EXT_ID = 'James-Yu.latex-workshop';
@@ -37,30 +39,26 @@ export type LatexRecommendedSetting = {
  * order. The extension's editor integration writes and inspects them; the
  * LaTeX tab renders them.
  */
-export const LATEX_RECOMMENDED_SETTINGS = Object.freeze({
-  outDir: Object.freeze({
+export const LATEX_RECOMMENDED_SETTINGS = deepFreeze({
+  outDir: {
     kind: 'scalar',
     key: 'latex-workshop.latex.outDir',
     value: `%DIR%/${LATEX_BUILD_DIRECTORY}/`,
     name: 'LaTeX output directory',
     description: 'Keeps compiled files out of the project root.',
-  } as const),
-  autoRevealExclude: Object.freeze({
+  },
+  autoRevealExclude: {
     kind: 'object',
     key: 'explorer.autoRevealExclude',
-    value: Object.freeze({ [`**/${LATEX_BUILD_DIRECTORY}/`]: true }),
+    value: { [`**/${LATEX_BUILD_DIRECTORY}/`]: true },
     name: 'Explorer auto-reveal exclude',
     description: `Keeps the Explorer from opening ${LATEX_BUILD_DIRECTORY}/.`,
-  } as const),
+  },
 } as const satisfies Readonly<Record<string, LatexRecommendedSetting>>);
 
 /** The key of one recommended setting. */
 export type LatexRecommendedSettingField =
   keyof typeof LATEX_RECOMMENDED_SETTINGS;
-
-// ============================================================
-// Install records
-// ============================================================
 
 /**
  * How to install one tool, as data: its package for each package manager,
@@ -114,22 +112,12 @@ const LATEXDIFF_INSTALL: InstallRecord = {
   },
 };
 
-// ============================================================
-// Dependency catalog
-// ============================================================
-
 /**
- * What the toolchain health report (`latexToolchainHealth`, which
- * `texra doctor` prints) makes of one dependency. A missing `required` tool
- * fails the report, which is what sets the CLI's nonzero exit code; any other
- * missing one only warns. The report has no row for a tool without a role.
- *
- * Known residual, stated rather than hidden: `latexmk` is `required` even
- * though a pdflatex-only machine counts as having a compiler (the settings
- * view's TeX distribution row says the same). So such a machine passes
- * the compiler check and still fails on the latexmk row. Demoting latexmk to
- * a warning changes the doctor's exit code for a real machine configuration,
- * which is a product decision, not a consolidation.
+ * What the toolchain health report (`texra doctor`) makes of one dependency.
+ * A missing `required` tool fails the report, and so the CLI's exit code; any
+ * other missing one only warns. `latexmk` is `required` although a machine
+ * with pdflatex alone counts as having a compiler: a single pdflatex pass can
+ * leave the bibliography, cross-references and index incomplete.
  */
 interface HealthRole {
   readonly required: boolean;
@@ -146,49 +134,29 @@ interface HealthRole {
 type ProbeRole = 'required' | 'image';
 
 interface LatexToolEntry {
-  /** The binary name, probed as `<name> --version` or on PATH. */
   readonly name: string;
-  /** How to install it, rendered by {@link installAdvice}. */
   readonly install: InstallRecord;
   /** The version arguments, when not `--version` (GraphicsMagick has none). */
   readonly versionArgs?: readonly string[];
-  /**
-   * Other names the binary ships as, probed in turn when `name` does not
-   * answer and searched for on Windows (`findCommand`): Ghostscript's
-   * Windows builds are `gswin64c` and `gswin32c`.
-   */
+  /** Other names the binary ships as, probed in turn when `name` does not
+   *  answer and searched for on Windows. */
   readonly alternates?: readonly string[];
   /** Display name for missing-dependency lists; defaults to the name. */
   readonly label?: string;
-  /**
-   * A TeX Live Perl script, installed under `texmf-dist/scripts/<name>`: the
-   * TeX database locates it (`kpsewhich`), and a copy without an extension
-   * on Windows runs through `perl`.
-   */
+  /** A TeX Live Perl script: the TeX database locates it (`kpsewhich`), and a
+   *  copy without an extension on Windows runs through `perl`. */
   readonly texLiveScript?: true;
   readonly health?: HealthRole;
   readonly probe?: ProbeRole;
-  /**
-   * True when having this tool counts as having a TeX distribution: `latexmk`
-   * or `pdflatex`.
-   */
+  /** Having this tool counts as having a TeX distribution: `latexmk` or
+   *  `pdflatex`. */
   readonly drivesCompile?: true;
 }
 
 /**
- * The one catalog of external LaTeX and image dependencies TeXRA runs, how
- * each is probed and installed, and what each one means to each consumer that
- * probes it. The runner and `probeTool` in `@texra/utils/system/toolChecks`
- * use this catalog for the health report, the setup assistant, the settings
- * view and the dependency banner.
- *
- * The order is the health report's row order, which `texra doctor` prints.
- *
- * Lives in `shared` rather than `tools` or `latex` because all three
- * subsystems consume it — and `tools` already depends on `latex`, so a
- * `latex`-side or `tools`-side home would create a cross-subsystem import
- * cycle (nothing checks that edge). `probe_environment`'s description lists
- * the probed entries from here.
+ * The external LaTeX and image dependencies TeXRA runs, how each is probed
+ * and installed, and what each one means to each consumer that probes it, in
+ * the health report's row order.
  */
 const LATEX_TOOLS = [
   {
@@ -334,30 +302,19 @@ type ResolvedLatexToolEntry = LatexToolEntry &
 
 /** Each catalog entry by its name: how the runner probes and installs it. */
 // cast: the entries are keyed by every catalog name, one each.
-export const LATEX_TOOL_ENTRIES = Object.freeze(
+export const LATEX_TOOL_ENTRIES = deepFreeze(
   Object.fromEntries(
-    // Frozen through: the entries cross module boundaries, and an edited
-    // install record would change what every later missing tool reports.
-    // The records are frozen in place, so tools that share one still do.
     LATEX_TOOLS.map((tool: LatexToolEntry) => [
       tool.name,
-      Object.freeze({
+      {
         ...tool,
         label: tool.label ?? tool.name,
-        install: freezeInstall(tool.install),
-        ...(tool.health && { health: Object.freeze({ ...tool.health }) }),
-        versionArgs: Object.freeze([...(tool.versionArgs ?? ['--version'])]),
-        alternates: Object.freeze([...(tool.alternates ?? [])]),
-      }),
+        versionArgs: tool.versionArgs ?? ['--version'],
+        alternates: tool.alternates ?? [],
+      },
     ]),
   ),
 ) as Readonly<Record<LatexToolName, ResolvedLatexToolEntry>>;
-
-function freezeInstall(record: InstallRecord): InstallRecord {
-  if (record.url) Object.freeze(record.url);
-  if (record.notes) Object.freeze(record.notes);
-  return Object.freeze(record);
-}
 
 /** The names of the catalog tools `has` picks, in catalog order. */
 const toolsThat = <Entry extends CatalogEntry>(
@@ -378,25 +335,18 @@ export const IMAGE_TOOL_LABEL = IMAGE_LATEX_TOOLS.join('/');
 
 /**
  * What the setup assistant checks, each need met by any one of its tools:
- * every `required` tool alone, then the image tools together. Wider than the
- * dependency banner's (`missingDependencyTools`) on purpose: setup installs a
- * whole toolchain, while the banner names only what TeXRA's own features run.
+ * every `required` tool alone, then the image tools together.
  */
-export const SETUP_NEEDS: readonly (readonly LatexToolName[])[] = Object.freeze(
-  [
-    ...toolsThat((tool) => 'probe' in tool && tool.probe === 'required').map(
-      (name) => Object.freeze([name]),
-    ),
-    IMAGE_LATEX_TOOLS,
-  ],
-);
+export const SETUP_NEEDS: readonly (readonly LatexToolName[])[] = deepFreeze([
+  ...toolsThat((tool) => 'probe' in tool && tool.probe === 'required').map(
+    (name) => [name],
+  ),
+  IMAGE_LATEX_TOOLS,
+]);
 
 /**
  * The needs among `needs` that no tool `probed` found installed meets, in
- * their order, each as the tools any one of which would meet it. Every
- * surface that says what is missing reads this rule: the settings view's
- * dependencies, the toolchain health report's compiler, the dependency
- * banner and the setup assistant's report.
+ * their order, each as the tools any one of which would meet it.
  */
 export function unmetNeeds<T extends string>(
   needs: readonly (readonly T[])[],
@@ -415,25 +365,17 @@ export interface HealthLatexTool extends HealthRole {
 }
 
 /** The dependencies the toolchain health report lists, in row order. */
-export const HEALTH_LATEX_TOOLS: readonly HealthLatexTool[] = Object.freeze(
+export const HEALTH_LATEX_TOOLS: readonly HealthLatexTool[] = deepFreeze(
   LATEX_TOOLS.flatMap((tool) =>
-    'health' in tool
-      ? [Object.freeze({ name: tool.name, ...tool.health })]
-      : [],
+    'health' in tool ? [{ name: tool.name, ...tool.health }] : [],
   ),
 );
 
-/**
- * The LaTeX-to-PDF compilers the health report and the settings view's
- * TeX-distribution row look for ({@link LATEX_DEPENDENCIES}).
- */
+/** The compilers the health report and the settings view's TeX-distribution
+ *  row look for. */
 export const SUPPORTED_LATEX_COMPILERS = toolsThat(
   (tool) => 'drivesCompile' in tool,
 );
-
-// ============================================================
-// Install advice
-// ============================================================
 
 /** Official Homebrew one-liner install script. */
 export const HOMEBREW_INSTALL_COMMAND =
@@ -449,25 +391,22 @@ export const SCOOP_INSTALL_COMMAND =
  * every group, by any one tool of the group. `installs` is what its install
  * advice installs.
  */
-export const LATEX_DEPENDENCIES = Object.freeze({
-  compiler: Object.freeze({
+export const LATEX_DEPENDENCIES = deepFreeze({
+  compiler: {
     label: 'TeX distribution',
-    needs: Object.freeze([SUPPORTED_LATEX_COMPILERS] as const),
-    installs: Object.freeze(['pdflatex'] as const),
-  } as const),
-  latexdiff: Object.freeze({
+    needs: [SUPPORTED_LATEX_COMPILERS],
+    installs: ['pdflatex'],
+  },
+  latexdiff: {
     label: 'latexdiff',
-    needs: Object.freeze([Object.freeze(['latexdiff'] as const)] as const),
-    installs: Object.freeze(['latexdiff'] as const),
-  } as const),
-  image: Object.freeze({
+    needs: [['latexdiff']],
+    installs: ['latexdiff'],
+  },
+  image: {
     label: 'Image processing',
-    needs: Object.freeze([
-      Object.freeze(['gs'] as const),
-      IMAGE_LATEX_TOOLS,
-    ] as const),
-    installs: Object.freeze(['gs', 'gm'] as const),
-  } as const),
+    needs: [['gs'], IMAGE_LATEX_TOOLS],
+    installs: ['gs', 'gm'],
+  },
 } as const satisfies Readonly<
   Record<
     string,
@@ -479,11 +418,7 @@ export const LATEX_DEPENDENCIES = Object.freeze({
   >
 >);
 
-/** A dependency the LaTeX tab reports. */
 export type LatexDependency = keyof typeof LATEX_DEPENDENCIES;
-
-/** Where `brew install` comes from, said once per guide. */
-const HOMEBREW_NOTE = '"brew" requires Homebrew (https://brew.sh).';
 
 /** The package manager each platform's commands use: the one the install
  *  advice names, the one detection looks for first, and the one the LaTeX
@@ -548,7 +483,8 @@ export function installAdvice(
       ? null
       : `${MANAGER_INSTALL[manager]} ${packages.join(' ')}`;
   const sections = command ? [`Install ${label}:\n  ${command}`] : [];
-  if (command && manager === 'brew') sections.push(HOMEBREW_NOTE);
+  if (command && manager === 'brew')
+    sections.push('"brew" requires Homebrew (https://brew.sh).');
   for (const [record, name] of records) {
     if (platform === 'win32' && record.tex) {
       sections.push(

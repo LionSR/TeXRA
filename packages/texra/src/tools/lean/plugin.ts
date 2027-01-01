@@ -25,14 +25,6 @@ import {
   LeanInspectTool,
 } from './LspTools';
 
-/**
- * Lean 4 over the `lake env lean --server` pool, in every host; its probe
- * reports the tools runnable exactly when `lake` is found, the one thing the
- * pool needs. Its programs (`./programs`) check their
- * child's work with its tools, or, `lean-search`, answer with what a child
- * found. The settings switch starts on. Off, agents are not offered its
- * tools or programs, and its language servers stop.
- */
 export const lean4 = texraPlugin<LeanLanguageServices>({
   id: 'lean4',
   toggle: 'on',
@@ -51,23 +43,16 @@ export const lean4 = texraPlugin<LeanLanguageServices>({
     const servers = Option.isSome(lean) ? yield* lean.value.listServers : [];
     const available = (yield* findCommand('lake')) !== null;
     const activeCount = servers.filter(isLeanServerActive).length;
-    // A missing `lake` reads as every unavailable plugin does
-    // (`toolDependencyStatusLabel`); a ready one names its servers.
-    const statusLabel =
-      available && activeCount > 0
-        ? `${formatResultCount(activeCount, 'server')} active`
-        : undefined;
-    const lines = [
-      available
-        ? '`lake` found on PATH: each Lake project gets its own Lean language server.'
-        : `No \`lake\` binary was detected. ${LAKE_INSTALL_HINT}`,
-      '',
-      summarizeLeanServers(servers, yield* Clock.currentTimeMillis),
-    ];
+    const found = available
+      ? '`lake` found on PATH: each Lake project gets its own Lean language server.'
+      : `No \`lake\` binary was detected. ${LAKE_INSTALL_HINT}`;
     return {
       available,
-      statusLabel,
-      statusDetail: lines.join('\n'),
+      statusLabel:
+        available && activeCount > 0
+          ? `${formatResultCount(activeCount, 'server')} active`
+          : undefined,
+      statusDetail: `${found}\n\n${summarizeLeanServers(servers, yield* Clock.currentTimeMillis)}`,
     };
   }),
   processLayer: directLeanLanguageServices,
