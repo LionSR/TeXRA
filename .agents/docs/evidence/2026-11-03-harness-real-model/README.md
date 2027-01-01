@@ -62,9 +62,9 @@ artifacts, never exact text or request counts.
 
 ```bash
 TEXRA_EXAMPLE_MODEL=deepseek/deepseek-flash \
-  corepack pnpm --filter @texra-ai/harness run example:acceptance
+  corepack pnpm --filter @texra-ai/worldline run example:acceptance
 TEXRA_EXAMPLE_MODEL=anthropic/claude-haiku-5-5 \
-  corepack pnpm --filter @texra-ai/harness run example:acceptance
+  corepack pnpm --filter @texra-ai/worldline run example:acceptance
 ```
 
 Each run writes `<provider>-<model>-<HHMM>/` here: `summary.md`, `run.json`,
@@ -93,7 +93,7 @@ From the attempts and from checking the runner on the in-memory model:
    task again, `self()` rounds included, four levels deep, and one called the
    parent's `await_signoff` itself. Fixed in #14623: the child reads its
    prompt inside `<task>` under a note that a script of its own started it for
-   one part of the work (`selfTask`, `packages/harness/src/tools/codemode/SelfTool.ts`).
+   one part of the work (`selfTask`, `packages/harness/src/builtins/codemode/SelfTool.ts`).
 5. **A plugin's script module was named nowhere the model reads.** The `script`
    description said a module is imported by "the specifier a description
    names", and nothing named `builtIn:notes`; a run passed only when the model

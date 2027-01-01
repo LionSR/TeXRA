@@ -5,9 +5,8 @@ Status: proposed (the first seven fixes are built in the PR that adds this
 note; the findings under "Open" are not)
 
 Origin: the owner's comments on the desktop app's conversation view over one
-afternoon, generalized, and one pass over every kind of run in the golden
-store (`src/test-kernel/fixtures/storage/golden-1.0.sql`) rendered in the
-real Electron app in both themes. The visual reference the owner named is
+afternoon, generalized, and one pass over every kind of run in a recorded
+store (since deleted) rendered in the real Electron app in both themes. The visual reference the owner named is
 Orca (github.com/stablyai/orca), whose transcript rows are flat lines: an
 icon, a quiet verb, the target in the reading colour, quiet facts at the end,
 one disclosure, no separators and no frame around a row.
@@ -48,7 +47,7 @@ Each is an instance of a rule above, seen in the pass and not changed.
 
 - **Rule 2. A command's pane is still under the "Agent" tab.** Its command is
   now the first line of its session, on the output's surface with no frame
-  (`packages/texra/src/ui/progress/components/ProcessRunContent.ts`), but the
+  (`packages/texra/src/ui/progress/components/RunConversation.ts`), but the
   pane opens under the "Agent" tab with a conversation header
   (`packages/texra/src/ui/progress/components/RunHeader.ts`) and shows no
   exit line when the command ends.
