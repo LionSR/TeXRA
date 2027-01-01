@@ -8,8 +8,9 @@ import { Effect, Layer, type Scope } from 'effect';
 import { expect } from 'vitest';
 
 // Package imports
-import { ModelFetch, type Session, Sessions } from '@texra-ai/worldline';
+import { ModelFetch, type LocalSession, Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
+import { runViewOf } from '@texra-ai/worldline/schemas';
 
 // Local imports
 import {
@@ -22,7 +23,10 @@ import {
 /** `use` a session whose model answers each request from its body. */
 const withModel = <A, E>(
   answer: (body: string, signal: AbortSignal) => Promise<ScriptedTurn>,
-  use: (session: Session, model: string) => Effect.Effect<A, E, Scope.Scope>,
+  use: (
+    session: LocalSession,
+    model: string,
+  ) => Effect.Effect<A, E, Scope.Scope>,
 ) =>
   Effect.gen(function* () {
     const { platform, route } = yield* Effect.promise(() =>
@@ -97,3 +101,35 @@ it.live('a run its launcher killed answers the launcher’s next message', () =>
       }),
   );
 });
+
+// A message to a run at its cap once woke it, and the cap stopped it again,
+// without end.
+it.live('a run at its spend cap rejects a message and is not opened', () =>
+  withModel(
+    async () => ({ text: 'priced' }),
+    (session, model) =>
+      Effect.gen(function* () {
+        const run = yield* session.start({
+          label: 'capped',
+          system: 'Answer.',
+          tools: [],
+          instruction: 'Go.',
+          model,
+          interactive: true,
+          maxCostUsd: 0.0001,
+        });
+        expect((yield* run.result).outcome).toBe('cancelled');
+        const rejected = yield* session
+          .request({ kind: 'followUp.send', runId: run.runId, text: 'More.' })
+          .pipe(Effect.flip);
+        expect(rejected).toMatchObject({
+          reason: expect.stringContaining('spend cap'),
+        });
+        const resumed = yield* session.resume(run.runId).pipe(Effect.flip);
+        expect(resumed.message).toContain('spend cap');
+        expect(
+          runViewOf(session.view.current().listing, run.runId),
+        ).toMatchObject({ activation: run.activation, queuedFollowUps: [] });
+      }),
+  ),
+);

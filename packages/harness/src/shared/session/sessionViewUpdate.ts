@@ -70,6 +70,7 @@ import {
   atTurnEnd,
   emptySessionView,
   hasOpenWork,
+  isAtCap,
   isHeld,
   isInterrupted,
   isLive,
@@ -515,12 +516,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
         else if (isHeld(next) || next.rollup.open > 0) u.liveActivity = true;
       }
     }
-    setCap(
-      id,
-      next.maxCostUsd !== null &&
-        hasOpenWork(next) &&
-        next.treeUsage.cost >= next.maxCostUsd,
-    );
+    setCap(id, hasOpenWork(next) && isAtCap(next));
     if (next !== run) setRun(u, next);
   }
   if (!Equal.equals(rollup, view.listing.rollup))

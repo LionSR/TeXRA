@@ -8,6 +8,7 @@
 import { Schema, Struct } from 'effect';
 
 import { DELIVERY_FAMILY_PATTERN } from '@shared/deliveryTags';
+import { formatSpendUsd } from '@utils/text/stringUtils';
 import { ActivatedSkillsSchema } from './activeSkills';
 import { MessageSourceSchema } from './agentConfig';
 import { RunIdSchema } from './identifiers';
@@ -237,7 +238,8 @@ export type FollowUpDisposition = typeof FollowUpDispositionSchema.Type;
  * there but cannot be continued: never `finished`, which would say it ended
  * normally), `pluginUnavailable` (no loaded plugin registers a fact kind
  * the run holds, and `cause` names its plugin, kind and stored version),
- * or `notResumable` (e.g. its input is closed).
+ * `capReached` (a spend cap it runs under is spent), or `notResumable` (e.g.
+ * its input is closed).
  */
 export const ResumeRejectionSchema = Schema.Union([
   Schema.Struct({
@@ -250,6 +252,11 @@ export const ResumeRejectionSchema = Schema.Union([
     kind: Schema.Literal('pluginUnavailable'),
     plugin: Schema.String,
     cause: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('capReached'),
+    maxCostUsd: Schema.Finite,
+    spentUsd: Schema.Finite,
   }),
   Schema.Struct({ kind: Schema.Literal('notResumable') }),
 ]);
@@ -269,6 +276,8 @@ export function describeRejection(reason: ResumeRejection): string {
       return "This run's saved state could not be loaded, so it cannot be continued. Delete it from history and start a new agent task.";
     case 'pluginUnavailable':
       return `${reason.cause} Load a compatible plugin to resume this run.`;
+    case 'capReached':
+      return `This run cannot continue: the spend cap it runs under, ${formatSpendUsd(reason.maxCostUsd)}, is reached (${formatSpendUsd(reason.spentUsd)} spent). Fork it or start a new agent task.`;
     case 'notResumable':
       return 'This run cannot accept messages right now. Resume it, or start a new agent task.';
   }

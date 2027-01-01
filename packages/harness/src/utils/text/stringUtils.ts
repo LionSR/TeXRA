@@ -351,3 +351,8 @@ export function previewLabel(text: string): string {
 export function formatCostUsd(cost: number): string {
   return `$${cost.toFixed(3)}`;
 }
+
+/** A spend or a spend cap, which can be far below a cent, in dollars to four
+ *  significant digits. */
+export const formatSpendUsd = (usd: number): string =>
+  `$${Number(usd.toPrecision(4))}`;
