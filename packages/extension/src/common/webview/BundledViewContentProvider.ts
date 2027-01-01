@@ -37,21 +37,11 @@ function loadFailurePage(message: string): string {
 /** A view's HTML template has no `<body>` to install the host bridge into. */
 class WebviewTemplateMissingBody extends Schema.TaggedError<WebviewTemplateMissingBody>()(
   'WebviewTemplateMissingBody',
-  {
-    htmlPath: Schema.String,
-  },
+  { htmlPath: Schema.String },
 ) {
   override get message(): string {
     return `Webview template is missing a <body> tag: ${this.htmlPath}`;
   }
-}
-
-/**
- * Install the host bridge before loading the webview, as the desktop
- * preload does. Only this bootstrap needs the VS Code API.
- */
-function buildHostBridgeBootstrapScript(nonce: string): string {
-  return `<script nonce="${nonce}">window.${HOST_BRIDGE_API_KEY} = acquireVsCodeApi();</script>`;
 }
 
 const buildWebviewHtml = Effect.fnUntraced(function* (
@@ -88,9 +78,12 @@ const buildWebviewHtml = Effect.fnUntraced(function* (
   if (!bodyTag.test(result)) {
     return yield* new WebviewTemplateMissingBody({ htmlPath: htmlPath.fsPath });
   }
+  // The host bridge is installed before the bundle loads, as the desktop
+  // preload does.
   return result.replace(
     bodyTag,
-    (tag) => `${tag}\n    ${buildHostBridgeBootstrapScript(nonce)}`,
+    (tag) =>
+      `${tag}\n    <script nonce="${nonce}">window.${HOST_BRIDGE_API_KEY} = acquireVsCodeApi();</script>`,
   );
 });
 

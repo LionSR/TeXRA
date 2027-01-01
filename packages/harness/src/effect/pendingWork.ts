@@ -1,8 +1,3 @@
-/**
- * What a project still has to do with nobody asking, read from its listing:
- * the runs {@link LocalSession.resumePending} and
- * {@link LocalSession.continueWaiting} resume, and what they answer.
- */
 import { HashMap } from 'effect';
 
 import { isLoopDriven, type RunId } from '@shared/schemas';
@@ -33,13 +28,12 @@ const oldestFirst = (runs: Iterable<RunView>): readonly RunId[] =>
   [...runs].toSorted((a, b) => a.createdAt - b.createdAt).map(({ id }) => id);
 
 /**
- * What the project's runs need at `now` (`unattendedWork`), for the runs no
- * process drives, oldest first. `resumable` has something to do now: each
- * was cut while it worked, has a message to read, or has reached the time it
- * goes on by itself. A run cut under a conversation still open is resumed
- * through that conversation, which reads what became of it. `waiting` are
- * the conversations between turns that go on by themselves at a time still
- * to come, which a process that stays up keeps waiting for it.
+ * What the project's runs need at `now` with nobody asking, for the runs no
+ * process drives, oldest first. `resumable` has something to do now: each was
+ * cut while it worked, has a message to read, or has reached the time it goes
+ * on by itself. A run cut under a conversation still open is resumed through
+ * that conversation. `waiting` are the conversations between turns that go on
+ * by themselves at a time still to come.
  *
  * What waits for a person is not counted: a run they stopped, a message held
  * back by that stop, and a conversation idle between turns. A request a run
@@ -57,7 +51,6 @@ export function pendingWork(
   let working = false;
   let nextAt: number | undefined;
   for (const run of HashMap.values(listing.runs)) {
-    if (run.controlledElsewhere) continue;
     const work = unattendedWork(run, now);
     if (typeof work === 'number' && (nextAt === undefined || work < nextAt))
       nextAt = work;

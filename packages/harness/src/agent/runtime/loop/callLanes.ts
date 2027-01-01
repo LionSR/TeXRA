@@ -1,13 +1,11 @@
 /**
- * The order the calls of one response, or of one script, run in, decided
- * from their lanes as they arrive. A call takes its place in issue order
- * (`seq`), whatever order its fiber arrives in. A barrier then waits for
- * every call placed before it and holds back every call after it; a
- * parallel or own call waits for the last barrier only; parallel calls
- * share a window of {@link MAX_PARALLEL_TOOL_CALLS}, own calls take none.
- * A call that does not finish (a stop, a durable write that failed) lets
- * nothing after it run: what waits on it waits until its owner, the
- * response's dispatch or the script, is interrupted.
+ * The order the calls of one response, or of one script, run in, decided from
+ * their lanes. A call takes its place in issue order (`seq`), whatever order
+ * its fiber arrives in. A barrier waits for every call placed before it and
+ * holds back every call after it; a parallel or own call waits for the last
+ * barrier only; parallel calls share a window of {@link
+ * MAX_PARALLEL_TOOL_CALLS}, own calls take none. What waits on a call that does
+ * not finish waits until the response's dispatch or the script is interrupted.
  */
 import { Deferred, Effect, Exit, Semaphore } from 'effect';
 
@@ -32,15 +30,13 @@ export const callLanes = Effect.gen(function* () {
   const take = (seq: number) =>
     seq > 0 ? Deferred.await(place(seq - 1)) : Effect.void;
   return {
-    /** Take `seq`'s place and nothing else: a call that runs no tool (a
-     *  script's host function), which no later call waits for. */
+    /** Take `seq`'s place for a call that runs no tool, which no later call
+     *  waits for. */
     pass: (seq: number) =>
       Effect.andThen(take(seq), Deferred.succeed(place(seq), undefined)),
     /**
-     * Run `body` in `seq`'s place and `lane`. `follows` is how many calls,
-     * in issue order, this one follows: each of them that holds a lane has
-     * finished when the body starts (for a barrier every call before it,
-     * else every call up to the last barrier).
+     * Run `body` in `seq`'s place and `lane`. `follows` is how many calls, in
+     * issue order, have finished when the body starts.
      */
     run: Effect.fn('callLanes.run')(function* <E, R>(
       seq: number,

@@ -79,16 +79,6 @@ export const sessionGraphLayer = <E, R>(
     Layer.provideMerge(sessionEventsLayer.pipe(Layer.provideMerge(database))),
   );
 
-/** The database a session of `key` is over: the root's store, which the
- *  session holds from its open to its close and records as that root's, or
- *  a fresh one in memory. */
-const sessionDatabase = (key: SessionKey) =>
-  key.open.persistent === true
-    ? databaseLayer('persistent', key.storage).pipe(
-        Layer.tap(() => recordProjectStore(key.open.roots)),
-      )
-    : databaseLayer('ephemeral');
-
 /**
  * A session belongs to its storage root until an explicit close or process
  * shutdown. The cache owns its scope, including the services the session
@@ -136,9 +126,15 @@ const make = (others: (key: SessionKey) => PeerSessions['Service']) =>
   ScopedCache.make({
     capacity: Infinity,
     lookup: (key: SessionKey) => {
-      // One layer, built once: the graph runs on the connection the entry
-      // holds.
-      const database = sessionDatabase(key);
+      // The root's store, held from open to close and recorded as that
+      // root's, or a fresh one in memory. One layer, built once: the graph
+      // runs on the connection the entry holds.
+      const database =
+        key.open.persistent === true
+          ? databaseLayer('persistent', key.storage).pipe(
+              Layer.tap(() => recordProjectStore(key.open.roots)),
+            )
+          : databaseLayer('ephemeral');
       return Layer.build(
         sessionOwnersLayer(key.open).pipe(
           // The session's runs alone: its store stays on this machine.

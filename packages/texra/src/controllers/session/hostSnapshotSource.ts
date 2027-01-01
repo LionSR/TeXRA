@@ -155,8 +155,6 @@ interface HostSnapshotSourceOptions {
   roots: WorkspaceRoots;
   /** The launcher's root picker; empty where a session has exactly one. */
   workspaceRoots(): HostSnapshot['workspaceRoots'];
-  /** Whether the host can list the files its code editor has open. */
-  hasEditor: boolean;
   /** Emits when the host's other folders change. The project root stays fixed. */
   workspaceRootsChanged: Stream.Stream<unknown>;
   /** Emits when the project's files change on disk outside TeXRA. TeXRA's
@@ -591,7 +589,6 @@ export const openHostSnapshotSource = Effect.fn('openHostSnapshotSource')(
       ...Struct.pick(s, SHOWN),
       project,
       tools,
-      hasEditor: options.hasEditor,
       banners: {
         // A credential that worked stopped working: raised only once a task
         // has finished; before that the welcome page is the prompt.

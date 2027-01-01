@@ -36,9 +36,8 @@ const WorkbenchTabSchema = Schema.Union([
     kind: Schema.Literal('editor'),
     target: Schema.NonEmptyString,
   }),
-  /** `target` is the PDF's `file:` URL, held to the rule a `desktop:showPdf`
-   *  message is, so a damaged one resets the layout as any bad field does;
-   *  `build` reloads the frame when a rebuild changes it. */
+  /** `target` is the PDF's `file:` URL; `build` reloads the frame when a
+   *  rebuild changes it. */
   Schema.Struct({
     ...TAB_FIELDS,
     kind: Schema.Literal('pdf'),
@@ -52,8 +51,7 @@ export type WorkbenchTabOf<K extends WorkbenchKind> = WorkbenchTab & {
   readonly kind: K;
 };
 
-// Dockview validates the complete grid when restoring it. Keep its interchange
-// format intact instead of maintaining a competing tree schema.
+// Dockview's own format: it validates the complete grid when restoring it.
 const DockLayoutSchema = Schema.declare<SerializedDockview>(
   (value): value is SerializedDockview =>
     value !== null &&

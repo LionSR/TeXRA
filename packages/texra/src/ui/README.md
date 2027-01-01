@@ -20,14 +20,13 @@ The person follows the work and steps in. They do not supervise each step.
   the list misses.
 - **Answer a person's questions**: what is running, what needs me, what finished,
   what it costs, which plan pays. A failure they must act on is shown where it
-  happened. Autonomy has one vocabulary, Ask / Auto-approve, and the run header
-  shows a grant for as long as the run lives.
+  happened.
 
 ## Layers
 
 1. **Palette**, per host. Desktop and the trace viewer share `--desktop-*`
-   (`styles/standalonePalette.css`): cool neutral surfaces, neutral ink, blue as
-   the one accent. The extension maps the VS Code theme
+   (`styles/standalonePalette.css`): the brand's paper and night sky, ink text,
+   lapis as the one accent. The extension maps the VS Code theme
    (`packages/extension/src/common/styles/common.css`); inside someone's editor,
    native beats branded.
 2. **Bridge**, `--wa-*`, set once per host. A component never reads a palette

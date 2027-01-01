@@ -1,9 +1,10 @@
 // The Claude Code hooks protocol, typed at the harness's edge
 // (https://code.claude.com/docs/en/hooks): each event's JSON on stdin, and
-// each event's JSON or plain text on stdout with its exit code. Every event's
-// input and output schema lives here, and a hook's output is parsed here
+// each event's JSON or plain text on stdout with its exit code, parsed here
 // once. The harness defines no hook format of its own; the configuration
-// that names the hooks is `./hookConfig`'s.
+// that names the hooks is `./hookConfig`'s. It departs from the reference in
+// one answer: nobody is asked about a tool call, so a `PreToolUse` hook that
+// answers `ask` lets the call run, with a warning.
 
 // Third-party imports
 import { Predicate, Result, Schema, Struct } from 'effect';
@@ -11,70 +12,49 @@ import { Predicate, Result, Schema, Struct } from 'effect';
 // Local imports
 import { safeParseJson } from '@common/parsing/safeParseJson';
 import type { HookEvent, HookOutcome } from '@shared/schemas';
-import { NonNegativeIntSchema } from '@shared/schemas';
 import { headExcerpt } from '@utils/text/excerpt';
 import { firstLine } from '@utils/text/stringUtils';
 
-// --------------------------------------------------------------------- input
+/** One event's input, as the harness builds it and a hook reads it on stdin
+ *  as JSON, with the reference's field names. The harness keeps no
+ *  transcript file, so `transcript_path` is not sent. */
+export type HookInput = {
+  readonly session_id: string;
+  readonly cwd: string;
+  readonly permission_mode: 'bypassPermissions';
+  readonly agent_id?: string;
+  readonly agent_type?: string;
+} & (
+  | {
+      readonly hook_event_name: 'SessionStart';
+      readonly source: 'startup';
+      readonly model?: string;
+    }
+  | { readonly hook_event_name: 'UserPromptSubmit'; readonly prompt: string }
+  | ({ readonly hook_event_name: 'PreToolUse' } & HookedCall)
+  | ({
+      readonly hook_event_name: 'PostToolUse';
+      readonly tool_response: unknown;
+      readonly duration_ms?: number;
+    } & HookedCall)
+  | ({ readonly hook_event_name: 'Stop' } & HookedStop)
+  | ({
+      readonly hook_event_name: 'SubagentStop';
+      readonly agent_id: string;
+      readonly agent_type: string;
+    } & HookedStop)
+);
 
-const CommonInput = {
-  session_id: Schema.String,
-  cwd: Schema.String,
-  permission_mode: Schema.Literals(['default', 'bypassPermissions']),
-  agent_id: Schema.optional(Schema.String),
-  agent_type: Schema.optional(Schema.String),
-};
+interface HookedCall {
+  readonly tool_name: string;
+  readonly tool_input: unknown;
+  readonly tool_use_id: string;
+}
 
-/** Each event's stdin, as the reference names its fields. The harness keeps
- *  no transcript file, so `transcript_path` is not sent. */
-const HookInputSchema = Schema.Union([
-  Schema.Struct({
-    ...CommonInput,
-    hook_event_name: Schema.Literal('SessionStart'),
-    source: Schema.Literal('startup'),
-    model: Schema.optional(Schema.String),
-  }),
-  Schema.Struct({
-    ...CommonInput,
-    hook_event_name: Schema.Literal('UserPromptSubmit'),
-    prompt: Schema.String,
-  }),
-  Schema.Struct({
-    ...CommonInput,
-    hook_event_name: Schema.Literal('PreToolUse'),
-    tool_name: Schema.String,
-    tool_input: Schema.Unknown,
-    tool_use_id: Schema.String,
-  }),
-  Schema.Struct({
-    ...CommonInput,
-    hook_event_name: Schema.Literal('PostToolUse'),
-    tool_name: Schema.String,
-    tool_input: Schema.Unknown,
-    tool_response: Schema.Unknown,
-    tool_use_id: Schema.String,
-    duration_ms: Schema.optional(NonNegativeIntSchema),
-  }),
-  Schema.Struct({
-    ...CommonInput,
-    hook_event_name: Schema.Literal('Stop'),
-    stop_hook_active: Schema.Boolean,
-    last_assistant_message: Schema.String,
-  }),
-  Schema.Struct({
-    ...CommonInput,
-    hook_event_name: Schema.Literal('SubagentStop'),
-    stop_hook_active: Schema.Boolean,
-    agent_id: Schema.String,
-    agent_type: Schema.String,
-    last_assistant_message: Schema.String,
-  }),
-]);
-/** One event's input, as the harness builds it and a hook reads it on
- *  stdin as JSON. */
-export type HookInput = typeof HookInputSchema.Encoded;
-
-// -------------------------------------------------------------------- output
+interface HookedStop {
+  readonly stop_hook_active: boolean;
+  readonly last_assistant_message: string;
+}
 
 /**
  * The output fields the reference defines and this build does not act on,
@@ -156,7 +136,7 @@ const HookOutputSchemas = {
   ),
   PreToolUse: Schema.Struct({
     ...CommonOutput,
-    // Deprecated for this event; `approve`/`block` read as allow/deny.
+    // Deprecated for this event; `block` reads as deny.
     decision: Schema.optional(Schema.Literals(['approve', 'block'])),
     reason: Schema.optional(Schema.String),
     hookSpecificOutput: specific('PreToolUse', {
@@ -210,7 +190,7 @@ type HookAsked = Pick<HookInput, 'hook_event_name'> & {
  *  `HookOutcome`'s). */
 interface HookVerdict extends Pick<
   HookOutcome,
-  'decision' | 'reason' | 'updatedInput' | 'context'
+  'denied' | 'reason' | 'updatedInput' | 'context'
 > {
   /** A message the hook shows the user. */
   readonly systemMessage: string | null;
@@ -226,12 +206,9 @@ interface HookEffect extends Omit<HookVerdict, 'warning'> {
   readonly ignored: readonly string[];
 }
 
-/** `PreToolUse`'s deprecated top-level decisions, as the reference maps them. */
-const DEPRECATED_DECISIONS = { approve: 'allow', block: 'deny' } as const;
-
 /** The answer of a hook that said nothing about a call. */
-const NO_ANSWER: Pick<HookVerdict, 'decision' | 'reason' | 'updatedInput'> =
-  Object.freeze({ decision: null, reason: null, updatedInput: null });
+const NO_ANSWER: Pick<HookVerdict, 'denied' | 'reason' | 'updatedInput'> =
+  Object.freeze({ denied: false, reason: null, updatedInput: null });
 
 /** The reference's cap on what one hook adds to the model's context. */
 const CONTEXT_MAX = 10_000;
@@ -287,20 +264,20 @@ const effectOf = (
         const hso = pre.hookSpecificOutput;
         const said =
           hso?.permissionDecision ??
-          (pre.decision && DEPRECATED_DECISIONS[pre.decision]);
-        // `defer` leaves the call to the approval policy, as no answer does.
-        const decision = said === undefined || said === 'defer' ? null : said;
+          (pre.decision === 'block' ? 'deny' : undefined);
+        // A call runs unasked, so `allow` says what no answer does.
+        const denied = said === 'deny';
         answer = {
-          decision,
+          denied,
           reason:
             hso?.permissionDecisionReason ??
             pre.reason ??
-            (decision === 'deny' ? 'Denied by a PreToolUse hook.' : null),
+            (denied ? 'Denied by a PreToolUse hook.' : null),
           updatedInput: hso?.updatedInput ?? null,
         };
-        if (said === 'defer')
+        if (said === 'ask' || said === 'defer')
           ignored.push(
-            'permissionDecision: "defer" (the approval policy decides)',
+            `permissionDecision: "${said}" (the call runs without asking)`,
           );
         context = joined([hso?.additionalContext]);
         break;
@@ -376,7 +353,7 @@ const effectOf = (
 const ignoredWarning = (event: HookEvent, ignored: readonly string[]) =>
   ignored.length === 0
     ? null
-    : `A ${event} hook asked for ${ignored.join(', ')}, which this build does not act on yet.`;
+    : `A ${event} hook asked for ${ignored.join(', ')}, which has no effect here.`;
 
 /**
  * Read one hook run the way the reference does, for the v1 events, against
@@ -399,21 +376,16 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
     systemMessage: null,
     warning: null,
   };
+  const failed = (how: string): HookVerdict => ({
+    ...none,
+    warning: `A ${event} hook ${how}`,
+  });
   if (run.kind === 'unstartable')
-    return {
-      ...none,
-      warning: `A ${event} hook could not start: ${run.message}`,
-    };
+    return failed(`could not start: ${run.message}`);
   if (run.kind === 'timeout')
-    return {
-      ...none,
-      warning: `A ${event} hook timed out and was killed; its output was discarded.`,
-    };
+    return failed('timed out and was killed; its output was discarded.');
   if (run.kind === 'unread')
-    return {
-      ...none,
-      warning: `A ${event} hook had no effect: its output was not read to its end.`,
-    };
+    return failed('had no effect: its output was not read to its end.');
   const text = run.stdout.trim();
   const stderr = run.stderr.trim();
   let effect: HookEffect | null = null;
@@ -430,7 +402,7 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
     const ignored = [...(effect?.ignored ?? [])];
     let context = effect?.context ?? null;
     const reason =
-      (effect?.decision === 'deny' ? effect.reason : null) ??
+      (effect?.denied ? effect.reason : null) ??
       (stderr || `A ${event} hook exited with code 2.`);
     if (event === 'PostToolUse')
       context = joined([context ?? undefined, stderr]);
@@ -453,20 +425,14 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
     ].filter(Predicate.isNotNull);
     return {
       // On `PreToolUse`, exit 2 denies whatever the output said.
-      ...(event === 'PreToolUse'
-        ? { decision: 'deny' as const, reason }
-        : NO_ANSWER),
+      ...(event === 'PreToolUse' ? { denied: true, reason } : NO_ANSWER),
       updatedInput: effect?.updatedInput ?? null,
       context: capped(context),
       systemMessage: effect?.systemMessage ?? null,
       warning: warnings.length === 0 ? null : warnings.join(' '),
     };
   }
-  if (malformed !== undefined)
-    return {
-      ...none,
-      warning: `A ${event} hook had no effect: ${malformed}.`,
-    };
+  if (malformed !== undefined) return failed(`had no effect: ${malformed}.`);
   if (effect !== null) {
     const { ignored, ...said } = effect;
     return {
@@ -476,16 +442,14 @@ export function interpretHookRun(asked: HookAsked, run: HookRun): HookVerdict {
     };
   }
   if (run.exitCode !== 0)
-    return {
-      ...none,
-      warning: `A ${event} hook ${run.exitCode === null ? 'was killed by a signal' : `failed with exit code ${run.exitCode}`}${stderr ? `: ${firstLine(stderr)}` : ''}; it had no effect.`,
-    };
+    return failed(
+      `${run.exitCode === null ? 'was killed by a signal' : `failed with exit code ${run.exitCode}`}${stderr ? `: ${firstLine(stderr)}` : ''}; it had no effect.`,
+    );
   return {
     ...none,
     context:
       (event === 'SessionStart' || event === 'UserPromptSubmit') && text !== ''
         ? capped(text)
         : null,
-    warning: null,
   };
 }

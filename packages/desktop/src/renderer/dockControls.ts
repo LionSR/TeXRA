@@ -16,14 +16,6 @@ import {
 } from '../shared/desktopShellState';
 import type { DockviewApi, DockviewGroupPanel, ITabRenderer } from 'dockview';
 
-/** The kinds a group's menu opens beside its tabs. */
-const GROUP_OPEN_KINDS = [
-  'agent',
-  'files',
-  'terminal',
-  'logs',
-] as const satisfies readonly BareWorkbenchKind[];
-
 interface DockActions {
   api(): DockviewApi;
   tab(id: string): WorkbenchTab | undefined;
@@ -32,7 +24,6 @@ interface DockActions {
   close(id: string): void;
 }
 
-/** What closing a pane reads, in its menu and on an empty pane. */
 export const CLOSE_PANE_LABEL = 'Close pane';
 
 /** Close every tab of `group`, each asking about unsaved changes, then the
@@ -43,7 +34,6 @@ export function closePane(group: DockviewGroupPanel, actions: DockActions) {
     actions.api().removeGroup(group);
 }
 
-/** Group operations use the same menu and control skin as the rest of the app. */
 export function dockGroupActions(
   group: DockviewGroupPanel,
   actions: DockActions,
@@ -52,18 +42,16 @@ export function dockGroupActions(
   element.className = 'shell-dock-actions';
   function split(direction: 'right' | 'below') {
     const active = group.activePanel;
-    if (active && group.panels.length > 1) {
+    if (active && group.panels.length > 1)
       active.api.moveTo({
         group,
         position: direction === 'below' ? 'bottom' : 'right',
       });
-    } else {
-      actions.api().addGroup({ referenceGroup: group, direction });
-    }
+    else actions.api().addGroup({ referenceGroup: group, direction });
   }
   const draw = () => {
     const items: readonly ActionMenuItem[] = [
-      ...GROUP_OPEN_KINDS.map((kind) => ({
+      ...(['agent', 'files', 'terminal', 'logs'] as const).map((kind) => ({
         icon: WORKBENCH_KIND_META[kind].icon,
         label: WORKBENCH_KIND_META[kind].label,
         activate: () => actions.open(kind, group),
@@ -112,7 +100,6 @@ export function dockGroupActions(
   };
 }
 
-/** The tab keeps title and close control in separate, non-overlapping columns. */
 export function dockTab(id: string, actions: DockActions): ITabRenderer {
   const element = document.createElement('div');
   element.className = 'shell-dock-tab';
@@ -164,26 +151,21 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
     const groups = actions
       .api()
       .groups.filter((group) => group !== panel?.group);
-    const alone = panel?.group.panels.length === 1;
-    const moveToNewGroup = (
-      position: 'left' | 'right' | 'top' | 'bottom',
-      label: string,
-    ) => ({
-      label,
-      activate: () => {
-        if (panel) panel.api.moveTo({ group: panel.group, position });
-      },
-    });
     const menu = actionMenu([
       // The only tab of its pane has nothing to split away from.
-      ...(alone
+      ...(panel?.group.panels.length === 1
         ? []
-        : [
-            moveToNewGroup('right', 'Move right'),
-            moveToNewGroup('bottom', 'Move down'),
-            moveToNewGroup('left', 'Move left'),
-            moveToNewGroup('top', 'Move up'),
-          ]),
+        : (
+            [
+              ['right', 'Move right'],
+              ['bottom', 'Move down'],
+              ['left', 'Move left'],
+              ['top', 'Move up'],
+            ] as const
+          ).map(([position, label]) => ({
+            label,
+            activate: () => panel?.api.moveTo({ group: panel.group, position }),
+          }))),
       ...groups.map((group, index) => ({
         label: `Move to ${group.activePanel?.title ?? `empty pane ${index + 1}`}`,
         dividerBefore: index === 0,

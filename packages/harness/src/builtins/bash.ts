@@ -1,7 +1,5 @@
-// Third-party imports
 import { Clock, Duration, Effect, Schema, type Scope } from 'effect';
 
-// Local imports
 import type { AgentTrace } from '@shared/session/agentTrace';
 import { TOOL_RESULT_TRUNCATION } from '@tools/core/toolResultText';
 import { ToolContext } from '@tools/core/ToolTypes';
@@ -10,7 +8,6 @@ import {
   BASH_BACKGROUND_LOG_CAP_CHARS,
   bashErrorDelivery,
   bashResultDelivery,
-  type BackgroundBashCall,
 } from '@builtins/bashDelivery';
 import { launchProcessChild } from '@agent/runtime/processRun';
 import type { ProcessTurn } from '@tools/externalAgent';
@@ -38,8 +35,6 @@ import {
 } from '@utils/text/stringUtils';
 import { executeCommand } from '@utils/system/execUtils';
 import { elidedNote, headTail } from '@utils/text/excerpt';
-
-// Local file imports
 import { defineTool } from '@tools/core/definition';
 import {
   nullishWithDefault,
@@ -49,13 +44,12 @@ import {
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /**
- * A foreground stream's first and last characters, kept as it arrives so a
- * long command needs no buffer of its whole output, and the text they show:
- * the whole stream when the two windows cover it, else both ends around a
- * note of how much was left out; `null` when nothing but whitespace arrived.
- * Whitespace at either end of the stream takes no room in either window:
- * leading whitespace is dropped, and trailing whitespace waits, in a window
- * of its own, until something else follows it.
+ * A foreground stream's first and last characters, kept as it arrives, and the
+ * text they show: the whole stream when the two windows cover it, else both
+ * ends around a note of how much was left out; `null` when nothing but
+ * whitespace arrived. Whitespace at either end takes no room in either window:
+ * trailing whitespace waits, in a window of its own, until something else
+ * follows it.
  */
 function boundedOutput(streamName: ProcessOutputStream) {
   const window = headTail(TOOL_RESULT_TRUNCATION);
@@ -112,11 +106,10 @@ const BashInputSchema = Schema.Struct({
 type BashInput = typeof BashInputSchema.Type;
 
 /**
- * The git identity a shell command runs with, so a `git commit` the agent
- * runs carries it. Read from the calling session's settings at each launch,
- * not once for the process: a process holding several projects attributes
- * each project's commits by that project's own setting. Empty when commit
- * marking is off or no identity is named, so git's own identity applies.
+ * The git identity a shell command runs with. Read from the calling session's
+ * settings at each launch: a process holding several projects attributes each
+ * project's commits by that project's own setting. Empty when commit marking is
+ * off or no identity is named, so git's own identity applies.
  */
 const gitAuthorEnv = (config: ConfigProvider): Record<string, string> => {
   if (!Settings.get(config, GIT_MARK_COMMITS_SETTING)) return {};
@@ -132,21 +125,17 @@ const gitAuthorEnv = (config: ConfigProvider): Record<string, string> => {
 };
 
 /**
- * A background command writes its live log and keeps the excerpt its
- * parent will read in one pass. The process run owns registration, the
- * final check for failed writes and delivery to the parent.
+ * A background command writes its live log and keeps the excerpt its parent
+ * will read in one pass.
  */
 function backgroundBashTurn(params: {
   runId: RunId;
-  call: BackgroundBashCall;
-  timeoutMs: number;
+  call: BashInput;
   cwd: string | undefined;
-  /** The project's agent-commit identity ({@link gitAuthorEnv}). */
   env: Record<string, string>;
   logger: AgentTrace;
 }): ProcessTurn {
   const { runId, call, logger } = params;
-  const { command } = call;
   const streams = {
     stdout: headTail(BACKGROUND_OUTPUT),
     stderr: headTail(BACKGROUND_OUTPUT),
@@ -194,13 +183,13 @@ function backgroundBashTurn(params: {
 
   const run = Effect.gen(function* () {
     const startedAt = yield* Clock.currentTimeMillis;
-    const result = yield* executeCommand(command, {
+    const result = yield* executeCommand(call.command, {
       cwd: params.cwd,
       env: params.env,
       projectEnv: true,
-      timeout: params.timeoutMs,
-      // A stop interrupts this call: its release signals the shell's whole
-      // process group, so no backgrounded job or piped child is left.
+      timeout: call.timeout,
+      // A stop interrupts this call, whose release signals the shell's whole
+      // process group.
       output: {
         stdout: (chunk) => record('stdout', chunk),
         stderr: (chunk) => record('stderr', chunk),
@@ -208,9 +197,8 @@ function backgroundBashTurn(params: {
       },
     }).pipe(Effect.ensuring(recordTails));
     const wallTimeMs = (yield* Clock.currentTimeMillis) - startedAt;
-    // `executeCommand` never fails on a non-zero exit: it answers how the
-    // command ended, which the run's end reads as its failure, its output
-    // still delivered. Only an exit has a code.
+    // `executeCommand` never fails on a non-zero exit: the run's end reads it
+    // as its failure, its output still delivered.
     const exit = processExit(result.end);
     return {
       report: bashResultDelivery(runId, call, wallTimeMs, exit, streams),
@@ -228,19 +216,11 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
   input: BashInput,
 ) {
   const toolCall = yield* ToolContext;
-
-  // A background shell delivers its result as a follow-up message; a
-  // one-shot run has no later turn to take it, so there the command runs in
-  // the foreground under the same `timeout`, as a script and an agent do.
-  if (input.run_in_background && toolCall.canReceiveReplies) {
+  // A one-shot run has no later turn to take a background command's result, so
+  // there it runs in the foreground under the same `timeout`.
+  if (input.run_in_background && toolCall.canReceiveReplies)
     return yield* executeBackground(toolCall, input);
-  }
-
-  const result = yield* executeForeground(
-    input.command,
-    input.timeout,
-    toolCall,
-  );
+  const result = yield* executeForeground(toolCall, input);
   return input.run_in_background && result.status === 'executed'
     ? {
         ...result,
@@ -250,9 +230,8 @@ const executeBashTool = Effect.fn('executeBashTool')(function* (
 });
 
 const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
-  command: string,
-  timeoutMs: number,
   toolCall: ToolContext['Service'],
+  { command, timeout }: BashInput,
 ): Effect.fn.Return<ToolResult, Error, Scope.Scope | ChildProcessSpawner> {
   const stdout = boundedOutput('stdout');
   const stderr = boundedOutput('stderr');
@@ -266,10 +245,7 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
     cwd: toolCall.env.cwd,
     env: gitAuthorEnv(toolCall.env.roots.config),
     projectEnv: true,
-    timeout: timeoutMs,
-    // The string command form gets shell teardown: interruption and
-    // timeout signal the whole process group so piped children and
-    // backgrounded jobs are torn down.
+    timeout,
     output: {
       stdout: shown(stdout),
       stderr: shown(stderr),
@@ -283,23 +259,19 @@ const executeForeground = Effect.fn('BashTool.executeForeground')(function* (
 
   if (result.end._tag === 'TimedOut') {
     const parts: string[] = [
-      `Foreground command timed out after ${Duration.format(Duration.millis(timeoutMs))}.`,
+      `Foreground command timed out after ${Duration.format(Duration.millis(timeout))}.`,
     ];
     if (retainedStdout) parts.push(`<stdout>${retainedStdout}</stdout>`);
     if (retainedStderr) parts.push(`<stderr>${retainedStderr}</stderr>`);
     return yield* new ToolError(parts.join('\n'));
   }
 
-  const elapsedMs = (yield* Clock.currentTimeMillis) - startedAt;
-  const duration = formatWallTime(elapsedMs);
-
-  if (result.success) {
-    const preview = previewLabel(command);
+  const duration = formatWallTime((yield* Clock.currentTimeMillis) - startedAt);
+  if (result.success)
     return executed(
       retainedStdout,
-      `Executed: ${preview} (exit 0, ${duration})`,
+      `Executed: ${previewLabel(command)} (exit 0, ${duration})`,
     );
-  }
   // Many CLI tools write errors to stdout, not stderr
   const errorOutput =
     [retainedStderr, retainedStdout].filter(Boolean).join('\n') ||
@@ -314,11 +286,8 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
   input: BashInput,
 ) {
   const { command } = input;
-  const preview = previewLabel(command);
   const env = gitAuthorEnv(call.env.roots.config);
-  // The durable record states only what a shell command has: no run mode,
-  // no model. The run's name reaches terminals (the task list): no control
-  // characters.
+  // The run's name reaches terminals (the task list): no control characters.
   const runId = yield* launchProcessChild({
     identity: { kind: 'process', tool: 'bash' },
     config: { name: 'bash', instruction: command },
@@ -330,7 +299,6 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
       backgroundBashTurn({
         runId,
         call: input,
-        timeoutMs: input.timeout,
         cwd: call.env.cwd,
         env,
         logger,
@@ -344,7 +312,7 @@ const executeBackground = Effect.fn('BashTool.executeBackground')(function* (
       `To read its output so far (works while it runs): executions tool with path=/executions/${runId}/output`,
       `To wait for it: executions tool with path=/executions/${runId} action=wait`,
     ].join('\n'),
-    `Launched background: ${preview}`,
+    `Launched background: ${previewLabel(command)}`,
   );
 });
 
@@ -352,7 +320,5 @@ export const BashTool = defineTool({
   name: 'bash',
   description: `Run a shell command with an optional \`timeout\` in milliseconds, including with \`run_in_background: true\`. The working directory is \`$PROJECT_DIR\` and its basename is \`$PROJECT_NAME\`. Foreground calls return stdout or fail with available stderr and stdout. Long output keeps the first ${formatCount(TOOL_RESULT_TRUNCATION.head)} and last ${formatCount(TOOL_RESULT_TRUNCATION.tail)} characters. Background output arrives as a follow-up. One-shot runs always wait.`,
   schema: BashInputSchema,
-  // The command this call runs; the loop gets it approved before the body.
-  command: (input: BashInput) => input.command,
   execute: executeBashTool,
 });

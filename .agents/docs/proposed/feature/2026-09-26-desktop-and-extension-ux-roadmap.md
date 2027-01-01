@@ -35,10 +35,9 @@ The UI should be quiet and should never mislead the user. In priority order:
 
 ## Decided
 
-- **The desktop has its own palette**: a cool neutral canvas, ink text and
-  one blue interaction accent in both themes, as tokens in
-  `packages/texra/src/ui/styles/standalonePalette.css`. #13895 replaced the brand
-  purple `#6f387a` this line used to record.
+- **The desktop uses the brand's palette**, as texra.ai does: warm paper in
+  light, night blue in dark, ink text and lapis as the one interaction accent,
+  as tokens in `packages/texra/src/ui/styles/standalonePalette.css`.
 - **The VS Code extension stays native** to the editor theme. A brand accent
   inside someone's editor theme is noise, not identity.
 - **The composer is the one home to attach files.** `<launch-attachments>`

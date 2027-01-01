@@ -1,10 +1,7 @@
 /**
- * Provider-neutral tool parameter schemas: a tool definition's Effect Schema
- * or pre-built JSON Schema, normalized to the object shape every
- * function-calling API accepts (top-level unions flattened, a fieldless
- * struct given an object root, the dialect URI stripped, every array given an
- * `items`). The tool catalog builds the package's uniform tool definitions
- * from it; the structured-output tool builder shares it.
+ * Provider-neutral tool parameter schemas: a tool definition's Effect Schema or
+ * pre-built JSON Schema, normalized to the object shape every function-calling
+ * API accepts.
  */
 import {
   Array as Arr,
@@ -39,9 +36,8 @@ export interface JSONSchemaObject {
   [key: string]: unknown;
 }
 
-/** The one value a schema accepts (`const`, a one-member `enum`), read
- *  through the `anyOf` a nullable optional field wraps it in: a branch's
- *  discriminator that takes a default is `Schema.optional(Schema.NullOr(L))`. */
+/** The one value a schema accepts (`const`, a one-member `enum`), read through
+ *  the `anyOf` a nullable optional field wraps it in. */
 function schemaLiteralValue(schema: JSONSchemaObject): unknown {
   if (schema.const !== undefined) return schema.const;
   if (Array.isArray(schema.enum) && schema.enum.length === 1) {
@@ -52,9 +48,9 @@ function schemaLiteralValue(schema: JSONSchemaObject): unknown {
   return member && others.length === 0 ? schemaLiteralValue(member) : undefined;
 }
 
-/** A field's description, its value schema and whether it accepts `null`:
- *  the schema with its description and its `null` member taken off, which is
- *  what one field's copies on different branches are compared by. */
+/** A field's description, whether it accepts `null`, and its schema without
+ *  both, which is what one field's copies on different branches are compared
+ *  by. */
 function splitField(schema: JSONSchemaObject): {
   readonly description: string | undefined;
   readonly shape: JSONSchemaObject;
@@ -119,22 +115,17 @@ function discriminatorOf(
 
 /**
  * Function-calling APIs reject a parameters schema whose top-level node is
- * `oneOf`/`anyOf` (HTTP 400: `schema must have type 'object' and not
- * contain 'oneOf'/'anyOf'/'allOf' at the top level`), and Effect Schema
- * emits a union of structs as a top-level `anyOf`. So a tool's input is
- * written as its natural union of tagged structs, dispatch decodes with that
- * union, and the model is shown one object built from it here:
+ * `oneOf`/`anyOf` (HTTP 400), and Effect Schema emits a union of structs as a
+ * top-level `anyOf`. Dispatch decodes with the union, and the model is shown
+ * one object built from it here:
  *
- * - the discriminator (the property every branch pins to a literal of its
- *   own) as an `enum` of those literals, each branch's description under its
- *   value;
- * - every other branch property once, a field two branches spell differently
- *   as the `anyOf` of their shapes, its description labelled with the
- *   discriminator values that take it unless every branch shares it;
- * - `required` only for a property every branch requires, and every other
- *   property nullable, since a field another branch requires is optional
- *   here and OpenAI-compatible APIs send an omitted field as `null` (a
- *   branch's struct ignores the keys it does not declare).
+ * - the discriminator as an `enum` of the branches' literals, each branch's
+ * description under its value; - every other branch property once, a field two
+ * branches spell differently as the `anyOf` of their shapes, its description
+ * labelled with the discriminator values that take it unless every branch
+ * shares it; - `required` only for a property every branch requires, and every
+ * other property nullable, since OpenAI-compatible APIs send an omitted field
+ * as `null` (a branch's struct ignores the keys it does not declare).
  */
 function flattenTopLevelUnion(schema: JSONSchemaObject): JSONSchemaObject {
   if (schema.type === 'object') return plainObjectRoot(schema);
@@ -260,11 +251,11 @@ export const fieldsOf = (schema: Readonly<Record<string, unknown>>) => ({
 });
 
 /**
- * An object root without the keywords those APIs reject beside it. A
- * pre-built document writes "give `id` or `text`" as `anyOf: [{ required:
- * ['id'] }, { required: ['text'] }]`: the fields its parts and branches add
- * join the object's own, and its description says what the branches require.
- * Its server validates the call against the whole schema.
+ * An object root without the keywords those APIs reject beside it. A pre-built
+ * document writes "give `id` or `text`" as `anyOf: [{ required: ['id'] }, {
+ * required: ['text'] }]`: the fields its parts and branches add join the
+ * object's own, and its description says what the branches require. Its server
+ * validates the call against the whole schema.
  */
 function plainObjectRoot(schema: JSONSchemaObject): JSONSchemaObject {
   const { anyOf, oneOf, allOf, not: _not, enum: _enum, ...own } = schema;
@@ -307,22 +298,9 @@ function plainObjectRoot(schema: JSONSchemaObject): JSONSchemaObject {
 }
 
 /**
- * OpenAI and Gemini both reject `$schema` at the top level of function
- * parameter schemas. Effect Schema keeps the dialect outside the schema, but
- * a pre-built `parameters` document (an MCP server's) may carry the URI.
- * Strip it for any provider.
- */
-function stripDollarSchema(schema: JSONSchemaObject): JSONSchemaObject {
-  if (!('$schema' in schema)) return schema;
-  const { $schema: _unused, ...rest } = schema;
-  return rest;
-}
-
-/**
- * The JSON Schema keywords whose values hold subschemas, by the value's
- * shape: one subschema (`items` also in its legacy list form), a list of
- * them, or a map of named ones. Every other keyword's value is data
- * (`enum`, `const`, `default`, `examples`, …).
+ * The JSON Schema keywords whose values hold subschemas, by the value's shape:
+ * one (`items` also in its legacy list form), a list, or a map of named ones.
+ * Every other keyword's value is data (`enum`, `const`, `default`, …).
  */
 const SUBSCHEMA_KEYWORDS = {
   one: new Set([
@@ -351,11 +329,10 @@ const SUBSCHEMA_KEYWORDS = {
 } as const;
 
 /**
- * `node` with each of its subschemas replaced by `f(subschema, keyword,
- * name)`, `name` being the entry's key under a map keyword (a property's
- * name, a definition's); every other value is kept as it is. A walker
- * recurses by calling it again from `f`, so a key under `properties` is
- * always a name and never read as a keyword.
+ * `node` with each of its subschemas replaced by `f(subschema, keyword, name)`,
+ * `name` being the entry's key under a map keyword. A walker recurses by
+ * calling it again from `f`, so a key under `properties` is never read as a
+ * keyword.
  */
 export function mapSubschemas(
   node: Readonly<Record<string, unknown>>,
@@ -377,22 +354,16 @@ export function mapSubschemas(
 }
 
 /**
- * OpenAI rejects an array schema without an `items` schema, strict mode or
- * not (HTTP 400: `array schema missing items`), and takes neither
- * `prefixItems` nor the legacy array form of `items`. Effect Schema emits a
- * tuple (a line range's array form) as `prefixItems` with `minItems`/`maxItems`, and
- * `Schema.Array(Schema.Unknown)` as a bare `{ type: 'array' }`. Every array
- * therefore names one `items` schema: a tuple's element schemas (one, or
- * `anyOf` the distinct ones) with its length as the bounds it does not
- * declare, and an untyped array `{}`. Dispatch still validates the call
- * against the tool's own schema.
+ * OpenAI rejects an array schema without an `items` schema (HTTP 400), and
+ * takes neither `prefixItems` nor the legacy array form of `items`, which is
+ * how a tuple is written. Every array therefore names one `items` schema: a
+ * tuple's element schemas (one, or `anyOf` the distinct ones) with its length
+ * as the bounds it does not declare, and an untyped array `{}`. Dispatch still
+ * validates the call against the tool's own schema.
  *
- * The same walk drops two things Effect Schema emits that no provider saw
- * before: `additionalProperties: true` on every struct (the JSON Schema
- * default, so dropping it changes nothing for a validator; the harness
- * never tells a model an object is closed) and the duplicate `null` member
- * of `Schema.optional(Schema.NullOr(S))`, which encodes both the absent and
- * the null case as `{ type: 'null' }`.
+ * The same walk drops two things Effect Schema emits: `additionalProperties:
+ * true`, the JSON Schema default, and the duplicate `null` member of
+ * `Schema.optional(Schema.NullOr(S))`.
  */
 function withArrayItems(node: JSONSchemaObject): JSONSchemaObject;
 function withArrayItems(node: unknown): unknown;
@@ -448,26 +419,25 @@ export const inputSchema = (
 };
 
 /**
- * Converts an Effect Schema to JSON Schema, or returns the pre-converted
- * parameters: top-level unions are flattened, a fieldless struct is an
- * empty object, every array names its `items`, and `$schema` is stripped so
- * the output passes every provider's schema validator.
+ * A tool's parameters as every provider's schema validator takes them, or null
+ * for a tool with neither schema nor parameters.
  */
 export function convertToolSchema(
   def: Pick<ToolDefinition, 'schema' | 'parameters'>,
 ): JSONSchemaObject | null {
   const schema: JSONSchemaObject | undefined = inputSchema(def);
   if (!schema) return null;
-  return withArrayItems(stripDollarSchema(flattenTopLevelUnion(schema)));
+  // OpenAI and Gemini reject the dialect URI an MCP server's document may
+  // carry.
+  const { $schema: _dialect, ...rest } = flattenTopLevelUnion(schema);
+  const shown: JSONSchemaObject = rest;
+  return withArrayItems(shown);
 }
 
 /**
- * Every function-calling API takes only an object as a tool's parameters,
- * and Effect Schema emits a struct with no fields as `{ not: { type: 'null' } }`
- * (it decodes any value but null). A tool whose schema is a struct declared
- * an object, so its parameters are one, on the wire and in the script's
- * declarations alike; any other root stays as it is, for the provider to
- * reject by the tool's name.
+ * Every function-calling API takes only an object as a tool's parameters, and
+ * Effect Schema emits a struct with no fields as `{ not: { type: 'null' } }`.
+ * Any other root stays as it is, for the provider to reject by the tool's name.
  */
 function withObjectRoot(
   def: Pick<ToolDefinition, 'schema'>,

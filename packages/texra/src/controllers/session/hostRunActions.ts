@@ -1,10 +1,7 @@
-/** The run actions every host binds: launch, resume and Run again…, for
- *  the GUI windows and the terminal chat. A fork is a request of the
- *  session's (`forkRun`): the new task waits for its next message, which
- *  the session continues it for, as it does a conversation reopened. */
+/** The run actions every host binds: launch, resume and Run again…. */
 
 import type {
-  LaunchError,
+  LaunchRefused,
   RunHandle,
   RunFailure,
   Session,
@@ -40,21 +37,10 @@ import {
 
 const CHANNEL = 'HostRunActions';
 
-/** The launch facts an action adds to a validated request, as the
- *  session's `start` takes them: the run's id when the host minted it, the
- *  run a chat's new round continues, the round's approval, and the coding
- *  agent that answers it in place of TeXRA's own. */
-type RunValidatedOptions = Pick<
-  StartInput,
-  'approval' | 'runId' | 'continues' | 'externalAgent'
->;
-
 interface HostRunActionPorts {
   /** Where a failure before a run opens is presented. */
   readonly present: Notices;
-  /** Where this window's run actions land: its own session, or the
-   *  background service's. Run state is read from its view, a run's saved
-   *  setup from its records. */
+  /** This window's own session, or the background service's. */
   readonly session: Session;
   /** The window's follow-up for a run it started, once started: show the
    *  run once its surfaces hold it. */
@@ -65,17 +51,15 @@ interface HostRunActionPorts {
  *  bound that host's session and notices. */
 export interface HostRunActions {
   /**
-   * The window's launcher: start a fresh run of an already decoded
-   * configuration (`decodeLaunchConfig`) on its session, answering once it
-   * is started; it decodes nothing itself. A failure before the run opens is
-   * logged and presented here, once, and fails with the launch's own error,
-   * which the caller does not present again (a request answers `Cancelled`);
-   * the launched run is the window's to show (`launched`).
+   * Start a fresh run of an already decoded configuration
+   * (`decodeLaunchConfig`), answering once it is started. A failure before
+   * the run opens is logged and presented here, and fails with the launch's
+   * own error, which the caller does not present again.
    */
   runValidated(
     config: AgentConfig,
-    options?: RunValidatedOptions,
-  ): Effect.Effect<RunHandle, LaunchError | RunFailure, ProcessServices>;
+    options?: Pick<StartInput, 'runId' | 'externalAgent'>,
+  ): Effect.Effect<RunHandle, LaunchRefused | RunFailure, ProcessServices>;
   resume(runId: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
   /** The saved setup Run again… opens the launch form on. */
   runAgain(runId: RunId): Effect.Effect<AgentConfig, RequestRejection>;
@@ -89,10 +73,7 @@ export function createHostRunActions(
    *  handled, not only as it was rendered; a run the view no longer holds
    *  is left to the action's own read. A second Resume joins the first in
    *  the session. */
-  const requireAction = (
-    runId: RunId,
-    action: RunAction,
-  ): Effect.Effect<void, Rejected> =>
+  const requireAction = (runId: RunId, action: RunAction) =>
     Effect.suspend(() => {
       const run = runViewOf(session.view.current().listing, runId);
       return run === undefined || run.actions.includes(action)
@@ -102,15 +83,11 @@ export function createHostRunActions(
           );
     });
   /**
-   * Every run this window starts, resumes or forks: a launch that fails
-   * before its run opens has no row to show it, so it is logged and shown
-   * here, once, by the notice it carries; a request rejection (a resume the
-   * run does not take) is the surface's to word, so it passes through. The
-   * failed launch still fails the action, which no caller presents again.
+   * A launch that fails before its run opens has no row to show it, so it is
+   * logged and shown here; a request rejection (a resume the run does not
+   * take) is the surface's to word, so it passes through.
    */
-  const launch = <E>(
-    start: Effect.Effect<RunHandle, E, ProcessServices>,
-  ): Effect.Effect<RunHandle, E, ProcessServices> =>
+  const launch = <E>(start: Effect.Effect<RunHandle, E, ProcessServices>) =>
     start.pipe(
       Effect.tapError((error) =>
         isRequestRejection(error)
@@ -122,24 +99,15 @@ export function createHostRunActions(
               Effect.andThen(presentRunFailure(ports.present, error)),
             ),
       ),
-    );
-  const runValidated: HostRunActions['runValidated'] = (config, options) =>
-    launch(session.start({ config, ...options, interactive: true })).pipe(
       Effect.tap(ports.launched),
     );
 
   return {
-    /**
-     * Resume a finished run, of either category, on the session that holds
-     * it: it continues the run's own rows (a child's, with the parent
-     * that owns it). A run that does not take it refuses the request with
-     * its reason, a missing agent or plugin included; one whose launch
-     * fails is told by {@link launch}, so the request answers `Cancelled`.
-     */
+    /** A launch that fails is told by {@link launch}, so the request
+     *  answers `Cancelled`. */
     resume: Effect.fn('HostRunActions.resume')(function* (runId) {
       yield* requireAction(runId, 'resume');
       yield* launch(resumeRun(session, runId)).pipe(
-        Effect.tap(ports.launched),
         Effect.catchTag(['RunFailure', 'LaunchRefused'], () =>
           Effect.fail(new Cancelled()),
         ),
@@ -154,6 +122,7 @@ export function createHostRunActions(
         });
       return setup.config;
     }),
-    runValidated,
+    runValidated: (config, options) =>
+      launch(session.start({ config, ...options, interactive: true })),
   };
 }

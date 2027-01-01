@@ -1,7 +1,6 @@
 import '@awesome.me/webawesome/dist/components/tree/tree.js';
 import '@awesome.me/webawesome/dist/components/tree-item/tree-item.js';
 import './TexraDiffView';
-import { Iterable } from 'effect';
 import { html, type TemplateResult } from 'lit';
 import { formatResultCount } from '@texra-ai/worldline/schemas';
 
@@ -18,11 +17,9 @@ import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
 import type { DesktopShowDiffMessage } from '../shared/desktopDiffMessages';
 import './reviewPane.css';
 
-/** Keep pending edits for the project. Only a visible pane builds the tree and editor. */
+/** Keep the finished edits opened in the project. Only a visible pane builds the tree and editor. */
 export function createReviewPane(changed: () => void) {
-  // Keyed by `previewId`, the diff a close names, in the order they opened:
-  // two pending edits of one file (parallel subagents) are two reviews, and
-  // answering one never drops the other. The tree shows each path's newest.
+  // Keyed by `previewId`, in the order they opened.
   const entries = new Map<string, DesktopShowDiffMessage>();
   let selectedPath: string | undefined;
   let filter = '';
@@ -32,9 +29,7 @@ export function createReviewPane(changed: () => void) {
     changed();
   }
 
-  // Every folder opens expanded; Web Awesome owns it after that. The tree
-  // selects leaves only, so a folder row toggles and a file row picks its
-  // path's review.
+  // Every folder opens expanded; Web Awesome owns it after that.
   function renderTree(
     nodes: readonly EditorTreeNode[],
     current: string,
@@ -71,8 +66,7 @@ export function createReviewPane(changed: () => void) {
     const shown = new Map<string, DesktopShowDiffMessage>();
     for (const entry of entries.values()) shown.set(entry.displayPath, entry);
     const selected =
-      (selectedPath === undefined ? undefined : shown.get(selectedPath)) ??
-      shown.values().next().value;
+      shown.get(selectedPath ?? '') ?? shown.values().next().value;
     if (!selected)
       return renderEmptyState({
         icon: WORKBENCH_KIND_META.review.icon,
@@ -150,23 +144,6 @@ export function createReviewPane(changed: () => void) {
 
   return {
     content,
-    /** Close the tab only when its last preview has gone. */
-    close(previewId: string) {
-      const closed = entries.get(previewId);
-      if (!closed) return entries.size === 0;
-      entries.delete(previewId);
-      if (
-        closed.displayPath === selectedPath &&
-        !Iterable.some(
-          entries.values(),
-          (edit) => edit.displayPath === selectedPath,
-        )
-      )
-        selectedPath = entries.values().next().value?.displayPath;
-      if (entries.size === 0) return true;
-      changed();
-      return false;
-    },
     open(payload: DesktopShowDiffMessage) {
       // Re-inserted, so a preview opened again is its path's newest.
       entries.delete(payload.previewId);

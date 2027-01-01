@@ -1,4 +1,4 @@
-// Ink root: conversation and optional panels above stable status, approval, and input chrome.
+// Ink root: conversation and optional panels above stable status, question, and input chrome.
 
 // Third-party imports
 import { computed } from '@lit-labs/signals';
@@ -31,14 +31,13 @@ import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { defaultShortcutModifierLabel } from '@cli/runtime/terminal/shortcutLabels';
 import { AGENT_LIST } from '@ui/copy/nestedRuns';
 import {
-  APPROVAL_FOREGROUND_MAX_ROWS,
   chordTextInput,
   ESC_CHORD_WINDOW_MS,
   FORM_FOREGROUND_MAX_ROWS,
   foregroundSurfaceKind,
   type ForegroundSurfaceKind,
 } from './appInteractionPolicy';
-import { ApprovalModal } from './modals/ApprovalModal';
+import { UserQuestion } from './modals/UserQuestion';
 import { InfoPane } from './panes/InfoPane';
 import { TranscriptReader } from './panes/ReaderPane';
 import { ScriptStagePopup } from './panes/ScriptStagePopup';
@@ -55,9 +54,9 @@ import type { ChatScrollback } from './panes/staticTranscriptRing';
 import { useMountScope } from './state/useMountScope';
 import { StatusBar } from './panes/StatusBar';
 import {
-  foregroundApproval,
-  promoteApprovalsForRun,
-} from './state/approvalQueue';
+  foregroundQuestion,
+  promoteQuestionsForRun,
+} from './state/questionQueue';
 import {
   ActiveDraftScope,
   createActiveDraftRegistry,
@@ -115,11 +114,11 @@ const readerLabel = computed(() => {
   return run && runLabelOf(run);
 });
 
-// Jump-to-waiting: surface the newly focused run's pending approval right
+// Jump-to-waiting: surface the newly focused run's pending question right
 // away instead of leaving it queued behind other runs' items.
-function focusRunAndPromoteApprovals(runId: RunId | null): void {
+function focusRunAndPromoteQuestions(runId: RunId | null): void {
   focusRun(runId);
-  if (runId !== null) promoteApprovalsForRun(runId);
+  if (runId !== null) promoteQuestionsForRun(runId);
 }
 
 /** Where Escape leads from the run on screen: an agent's parent, or from
@@ -131,7 +130,7 @@ function wayBack(): RunId | null | undefined {
 }
 
 interface AppProps {
-  /** The chat's session, here or in the service: approval decisions and
+  /** The chat's session, here or in the service: answers and
    *  run requests land on it,
    *  threaded from the chat surface that opened it. */
   readonly session: Session;
@@ -155,7 +154,7 @@ export function App(props: AppProps): React.JSX.Element {
   const { chat } = useChatProcess();
   const requests = props.session;
   // The root owns shortcuts and selection. The transcript panes follow live text.
-  const pending = useSignal(foregroundApproval);
+  const pending = useSignal(foregroundQuestion);
   const readerName = useSignal(readerLabel);
   // The selection and the reader arrive already resolved against the view
   // (their signals own that rule), so render derives from finished values.
@@ -181,7 +180,7 @@ export function App(props: AppProps): React.JSX.Element {
     activeFormOpen: foregroundForm !== undefined,
     formBusy,
     infoPaneOpen: infoPane !== undefined,
-    pendingApproval: pending !== undefined,
+    pendingQuestion: pending !== undefined,
     readerOpen: foregroundReader !== undefined,
   });
   const foregroundOpen = foregroundKind !== undefined;
@@ -235,7 +234,7 @@ export function App(props: AppProps): React.JSX.Element {
         resolveDraft({ ...EMPTY_DRAFT, text: `/resume ${runId}` }).message,
       );
     } else {
-      focusRunAndPromoteApprovals(runId);
+      focusRunAndPromoteQuestions(runId);
     }
   };
   const archiveInfoPane = useCallback((lines: readonly string[]) => {
@@ -265,7 +264,7 @@ export function App(props: AppProps): React.JSX.Element {
             onClose={closeForegroundReader}
             onFocusRun={(runId) => {
               closeForegroundReader();
-              focusRunAndPromoteApprovals(runId);
+              focusRunAndPromoteQuestions(runId);
             }}
             onOpenTranscript={openTranscriptReader}
             onStop={stopChild}
@@ -312,8 +311,9 @@ export function App(props: AppProps): React.JSX.Element {
           />
         ) : null,
     },
-    approval: {
-      maxRows: pending && APPROVAL_FOREGROUND_MAX_ROWS[pending.payload.kind],
+    question: {
+      // Its height is its own: it budgets its rows itself.
+      maxRows: undefined,
       render: (availableRows) =>
         pending ? (
           <Fragment key={pending.requestId}>
@@ -327,10 +327,9 @@ export function App(props: AppProps): React.JSX.Element {
                 )}
               </Text>
             )}
-            <ApprovalModal
+            <UserQuestion
               availableRows={availableRows - (pending.project ? 1 : 0)}
-              payload={pending.payload}
-              grant={pending.grant}
+              payload={pending}
               // A word the request interrupted goes on in the draft.
               onTypedAhead={(input, key) => {
                 if (
@@ -392,7 +391,7 @@ export function App(props: AppProps): React.JSX.Element {
     if (!/^[1-9]$/.test(value)) return false;
     const target = sessionShortcut(Number(value));
     if (!target) return false;
-    focusRunAndPromoteApprovals(target);
+    focusRunAndPromoteQuestions(target);
     return true;
   };
 
@@ -412,7 +411,7 @@ export function App(props: AppProps): React.JSX.Element {
     ) {
       return false;
     }
-    focusRunAndPromoteApprovals(back);
+    focusRunAndPromoteQuestions(back);
     return true;
   };
 

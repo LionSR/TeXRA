@@ -69,7 +69,6 @@ The companion projects have their own repositories, under the MIT license:
 | [texra-scientific-skills](https://github.com/texra-ai/texra-scientific-skills) | Skills for scientific writing, peer review and figures                      |
 | [texra-lean-skills](https://github.com/texra-ai/texra-lean-skills)             | Skills for Lean 4 and Mathlib                                               |
 | [zotero-cleanup-skills](https://github.com/texra-ai/zotero-cleanup-skills)     | A skill and scripts that correct Zotero metadata                            |
-| [mcp-server-mathematica](https://github.com/texra-ai/mcp-server-mathematica)   | An MCP server for a local Mathematica installation                          |
 | [llm-zoo](https://github.com/texra-ai/llm-zoo)                                 | Prices, context windows and capabilities of models, as a TypeScript package |
 | [texra-action](https://github.com/texra-ai/texra-action)                       | The action behind [GitHub code review](./guide/code-review.md)              |
 

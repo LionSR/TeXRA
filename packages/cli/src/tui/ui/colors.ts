@@ -8,14 +8,14 @@ import { cliEnvValue } from '@cli/runtime/platform/cliContext';
 // Ink's `color`/`borderColor` props accept any chalk color name typed as
 // `LiteralUnion<ForegroundColorName, string>`. These constants are typed as
 // plain string literals (not chalk's own `ForegroundColorName`) to match the
-// existing `BorderedPanel`/`ConfirmCard` `color: string` props —
+// existing `BorderedPanel` `color: string` props —
 // chalk is only a transitive dependency of `ink` here, not one the CLI
 // declares directly.
 
 // A named ANSI colour carries no lightness guarantee — the terminal owns the
 // value, and the sixteen are tuned for dark backgrounds. Which roles need a
 // light-background substitute is measured, not assumed: against white, red,
-// blue, magenta and gray hold Lc 66-91 on the xterm, macOS Basic and VS Code
+// blue and gray hold Lc 66-91 on the xterm, macOS Basic and VS Code
 // Light+ palettes and are left alone, while green, yellow and cyan collapse to
 // Lc 30-47 (WCAG 1.70-2.56:1), under the Lc 60 floor for non-body text.
 //
@@ -43,26 +43,23 @@ const LIGHT_TERMINAL_BACKGROUND = ((): boolean => {
 /** Positive/affirmative state: completed tool runs. */
 export const COLOR_SUCCESS = LIGHT_TERMINAL_BACKGROUND ? '#007132' : 'green';
 
-/** Caution: every request card's frame, retryable failures, bash/edit
- *  auto-approval, queued/empty states. */
+/** Caution: every request card's frame, retryable failures,
+ *  queued/empty states. */
 export const COLOR_WARNING = LIGHT_TERMINAL_BACKGROUND ? '#7f5400' : 'yellow';
 
-/** Failure/destructive state: errors, non-zero exit codes, the yolo policy. */
+/** Failure/destructive state: errors, non-zero exit codes. */
 export const COLOR_ERROR = 'red';
 
 /** Default informational emphasis: form/panel borders, headings, previews. */
 export const COLOR_HINT = LIGHT_TERMINAL_BACKGROUND ? '#006980' : 'cyan';
 
 /** Distinctive one-off highlight: reverse-search mode. */
-export const COLOR_ACCENT = 'magenta';
+export const COLOR_ACCENT = LIGHT_TERMINAL_BACKGROUND ? 'blue' : 'blueBright';
 
 /** Neutral chrome with no semantic weight: the idle input box border and
  *  the neutral cancelled/stopped subagent status marker (a user stop is
  *  neither success nor failure). */
 export const COLOR_BORDER = 'gray';
-
-/** Text on a filled status-bar badge, whatever the badge's own color. */
-export const COLOR_BADGE_TEXT = 'black';
 
 // Not on this palette, by design:
 //  - `render/DiffView.tsx`'s hex constants are paired background+foreground

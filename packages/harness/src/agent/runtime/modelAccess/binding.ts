@@ -1,11 +1,6 @@
 /**
  * A request's route, decided over one settings read and made into a
- * `BoundModel`:
- * a wire model `@texra-ai/llm` binds
- * with the route's one credential and the vendor knobs the settings hold.
- * Also the facts the run reads beside the `Model`: the config it runs and
- * bills with (the media its route carries included), and how each turn is
- * delivered.
+ * `BoundModel`.
  */
 
 import { Effect, type Scope } from 'effect';
@@ -15,7 +10,7 @@ import {
   SubscriptionAccounts,
 } from '@texra-ai/llm/node';
 
-import { RouteUnavailable } from '@common/errors/agentErrors';
+import type { CallFailure, RouteUnavailable } from '@common/errors/agentErrors';
 import type { ModelSettings } from '@model/modelSettings';
 import { runModelFetch } from '@platform/defaults/longRunningModelTransport';
 import type { AppState } from '@shared/config/settings';
@@ -23,7 +18,6 @@ import type { Secrets } from '@platform/secrets';
 
 import { routeCredential } from './credentials';
 import { PlanQuotas } from '@model/planQuotas';
-import type { CallFailure } from '@common/errors/agentErrors';
 import { decideReasoning, decideRoute } from './routeDecision';
 import type { BindRequest, BoundModel } from './ModelAccess';
 import type { HttpClient } from 'effect/http';
@@ -82,13 +76,11 @@ export const bindRoute = Effect.fn('ModelAccess.bind')(function* (
       }),
       reasoning,
       ...settings.wire,
-      // A text-only binding gives up the persistent WebSocket where its
-      // route takes background work. This decides nothing else: `packages/llm`
-      // sends every turn of such a route as background work
-      // (`backgroundCapable`), a tool-use turn included.
+      // A text-only binding gives up the persistent WebSocket where its route
+      // takes background work. `packages/llm` sends every turn of such a route
+      // as background work, a tool-use turn included.
       background: request.textOnly,
-      // A plan whose replies state its quota has each one recorded, for the
-      // account that sent it.
+      // Records the quota a plan's replies state, for the account that sent it.
       fetch: (yield* PlanQuotas).observing(
         route.plan,
         account,

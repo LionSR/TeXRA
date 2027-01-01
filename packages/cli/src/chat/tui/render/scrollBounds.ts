@@ -11,33 +11,10 @@ import {
 /**
  * Below this many content rows, a scrollable region degrades to a single
  * status/overflow row instead of scrolling (a compact layout). The single
- * threshold every scroll-bounds function applies: the modal text body and the
- * approval diff share this one concept.
+ * threshold every scroll-bounds function applies: the modal text body and a
+ * tool card's diff share this one concept.
  */
 export const COMPACT_SCROLLABLE_CONTENT_ROWS = 3;
-
-/**
- * How many lines a scrolled card body shows in `rows`: `spaciousRows` are
- * the rows its spacious layout draws besides its lines (blank margins, a
- * hint row), `compactRows` its compact layout's. Spacious while that leaves
- * more than the compact threshold, else one to three lines.
- */
-export function scrolledBodyLines({
-  compactRows,
-  rows,
-  spaciousRows,
-}: {
-  readonly compactRows: number;
-  readonly rows: number;
-  readonly spaciousRows: number;
-}): number {
-  const spacious = rows - spaciousRows;
-  if (spacious > COMPACT_SCROLLABLE_CONTENT_ROWS) return spacious;
-  return Num.clamp(rows - compactRows, {
-    minimum: 1,
-    maximum: COMPACT_SCROLLABLE_CONTENT_ROWS,
-  });
-}
 
 interface OverflowLine {
   readonly kind: 'overflow';
@@ -51,48 +28,19 @@ export type ScrollableDisplayLine<K extends string> =
 
 /** At the bottom, one row reports how much came before the visible
  * content. A one-row pane shares that row with the content itself. */
-export function compactAwareMaxScrollOffset({
-  maxDisplayLines,
-  totalLines,
-}: {
-  readonly maxDisplayLines: number;
-  readonly totalLines: number;
-}): number {
+export function compactAwareMaxScrollOffset(
+  maxDisplayLines: number,
+  totalLines: number,
+): number {
   if (maxDisplayLines <= 0 || totalLines <= maxDisplayLines) return 0;
   return totalLines - Math.max(1, maxDisplayLines - 1);
 }
 
 /** Rows advanced by PgUp/PgDn, leaving a row of context where space allows. */
-export function scrollPageRows({
-  maxDisplayLines,
-}: {
-  readonly maxDisplayLines: number;
-}): number {
+export function scrollPageRows(maxDisplayLines: number): number {
   return maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS
     ? Math.max(1, maxDisplayLines - 1)
     : Math.max(1, maxDisplayLines - 2);
-}
-
-function compactHiddenLineText({
-  firstLine,
-  hiddenNoun,
-  hiddenLines,
-  width,
-}: {
-  readonly firstLine: string;
-  readonly hiddenNoun: string | undefined;
-  readonly hiddenLines: number;
-  readonly width: number;
-}): string {
-  const hiddenText = hiddenRowsText(hiddenLines, hiddenNoun);
-  const suffix = ` ${hiddenText}`;
-  const prefixWidth = width - stringWidth(suffix);
-  if (prefixWidth <= 0) return clipToWidth(hiddenText, width);
-
-  const prefix = clipToWidth(firstLine, prefixWidth).trimEnd();
-  if (prefix.length === 0) return clipToWidth(hiddenText, width);
-
-  return `${prefix}${suffix}`;
 }
 
 /**
@@ -121,11 +69,7 @@ export function boundedScrollableLines<
     return Chunk.toReadonlyArray(lines);
   }
 
-  const maxOffset = compactAwareMaxScrollOffset({
-    maxDisplayLines,
-    totalLines: lines.length,
-  });
-
+  const maxOffset = compactAwareMaxScrollOffset(maxDisplayLines, lines.length);
   const offset = Num.clamp(scrollOffset, { minimum: 0, maximum: maxOffset });
   const marker = (text: string): OverflowLine => ({
     kind: 'overflow',
@@ -136,17 +80,16 @@ export function boundedScrollableLines<
   if (maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS) {
     if (maxDisplayLines === 1) {
       const first = Chunk.getUnsafe(lines, offset);
-      return [
-        {
-          kind: 'overflow',
-          text: compactHiddenLineText({
-            firstLine: typeof first === 'string' ? first : first.text,
-            hiddenNoun,
-            hiddenLines: lines.length - 1,
-            width,
-          }),
-        },
-      ];
+      const hidden = hiddenRowsText(lines.length - 1, hiddenNoun);
+      const room = width - stringWidth(hidden) - 1;
+      const shown =
+        room > 0
+          ? clipToWidth(
+              typeof first === 'string' ? first : first.text,
+              room,
+            ).trimEnd()
+          : '';
+      return [marker(shown ? `${shown} ${hidden}` : hidden)];
     }
 
     const visible = windowLines(maxDisplayLines - 1);

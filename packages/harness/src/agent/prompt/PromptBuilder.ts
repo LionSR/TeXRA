@@ -1,26 +1,20 @@
-// Node imports
 import { isPromise } from 'node:util/types';
 
-// Third-party imports
 import { Effect, Equal, FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-// Local imports - agent
 import { failPlugin, PluginError } from '@common/plugins/pluginManifest';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type { PromptSections } from '@shared/schemas';
 import type { Plugin } from '@tools/plugins';
 import type { PromptSection } from '@tools/toolTable';
-
-// Local imports - utilities
 import { type AgentsMdUnread, loadAgentsMd } from '@agent/prompt/agentsMd';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { buildWorkspaceInfoBlock } from './workspaceInfo';
 
 /**
  * The section each plugin's prompt adds to a step's system text, by the name
- * the step records. Each step reads the prompts again, so a changed setting or
- * plugin reaches the next request.
+ * the step records. Read again at each step.
  */
 export const pluginSections = Effect.fn('prompt.pluginSections')(function* (
   plugins: readonly Pick<Plugin, 'id' | 'prompt'>[],
@@ -184,24 +178,17 @@ export function promptLines(
 }
 
 /**
- * The system text a conversation opens with: its run's own system text,
- * then the user's and project's `AGENTS.md`, and the workspace facts, which
- * a text-only run (one that declares no tools) goes without. Every part
- * reaches the model as written: a run's system text may be a model's (a
- * `subagent` call's) or an installed plugin's, so none of it is a template.
- * What a step adds after it is rendered per request (`OpenStep.sections`).
+ * The system text a conversation opens with: its run's own system text, then
+ * the user's and project's `AGENTS.md`, and the workspace facts. Every part
+ * reaches the model as written: a run's system text may be a model's or an
+ * installed plugin's, so none of it is a template.
  */
 export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
   function* (
     system: string,
     options: {
-      /** The directory the run works in, which `<workspace_info>` states
-       *  when it is not the workspace folder. */
+      /** Stated by `<workspace_info>` when it is not the workspace folder. */
       cwd: string | undefined;
-      /** The run's session roots: the workspace whose `AGENTS.md` and
-       *  `<workspace_info>` it reads, the storage root whose `AGENTS.md`
-       *  is the person's own, and the settings the `<workspace_info>`
-       *  git reads take. */
       roots: WorkspaceRoots;
       /** A run that declares no tools: no workspace facts. */
       textOnly: boolean;
@@ -214,7 +201,6 @@ export const buildOpeningSystemPrompt = Effect.fn('prompt.openingSystem')(
     FileSystem.FileSystem | ChildProcessSpawner
   > {
     const { roots } = options;
-    // The two workspace reads are independent; run them together.
     const [agentsMd, workspaceInfo] = yield* Effect.all(
       [
         loadAgentsMd(roots.workspace, roots.storageRoot),

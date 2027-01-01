@@ -1,14 +1,10 @@
 /**
  * One child-run concurrency budget per session: the cap on concurrently live
- * native child model conversations, one semaphore the session layer
- * provides ({@link ChildRunBudget}).
+ * native child model conversations ({@link ChildRunBudget}).
  *
  * Root runs, process children, and awaited children (which run while their
- * parent is blocked awaiting them, so physical concurrency is unchanged)
- * never acquire; a run's awaited calls are bounded by its own semaphore of
- * the same size (`AgentRun.awaitedCalls`). Acquisition queues rather than
- * rejects: a launch beyond the budget starts as soon as a slot frees, and a
- * queued run cancelled before its slot never starts model work.
+ * parent is blocked awaiting them) never acquire; a run's awaited calls are
+ * bounded by its own semaphore of the same size (`AgentRun.awaitedCalls`).
  */
 
 import * as os from 'node:os';
@@ -23,20 +19,14 @@ import {
 
 /**
  * The configured budget with the `auto` sentinel resolved to this machine's
- * core count, clamped to the schema range. Model conversations are network
- * bound, so the core count is a floor for useful parallelism rather than a
- * ceiling, which is why the setting stays overridable up to `max`. This is
- * the one host-side owner of the number: the session layer sizes its
- * semaphore here. Resolved host-side because `shared/` is loaded by the
- * settings webview and must stay free of `node:os`.
+ * core count. Not in `shared/`, which the settings webview loads and so must
+ * stay free of `node:os`.
  */
 export function resolveChildRunConcurrencyBudget(
   config: ConfigProvider,
 ): number {
   const configured = Settings.get(config, CHILD_RUN_CONCURRENCY_BUDGET_SETTING);
-  if (configured !== CHILD_RUN_CONCURRENCY_BUDGET_RANGE.auto) {
-    return configured;
-  }
+  if (configured !== CHILD_RUN_CONCURRENCY_BUDGET_RANGE.auto) return configured;
   return Num.clamp(os.availableParallelism(), {
     minimum: 1,
     maximum: CHILD_RUN_CONCURRENCY_BUDGET_RANGE.max,
@@ -44,12 +34,8 @@ export function resolveChildRunConcurrencyBudget(
 }
 
 /**
- * The session's child-run budget: the permits background children of the
- * session's runs take around their loops, one each, so a swarm of
- * delegations runs at most this many model conversations at once. The
- * session layer sizes it from the setting at open
- * (`resolveChildRunConcurrencyBudget`); with none provided, it is
- * unlimited.
+ * One permit per background child, held around its loop. The session layer
+ * sizes it at open; with none provided, it is unlimited.
  */
 export const ChildRunBudget = Context.Reference<Semaphore.Semaphore>(
   '@texra-ai/worldline/session/ChildRunBudget',

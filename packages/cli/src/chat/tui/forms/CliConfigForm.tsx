@@ -1,11 +1,7 @@
 // `/config` and `texra config` — view and edit host-neutral settings.
 //
-// Unlike the single-Select pickers (`/approval`, `/login`), this is a list +
-// drill-in: the outer list shows every catalog entry the CLI consumes with its
-// current value and store; selecting a boolean toggles it inline, an enum opens
-// an inner value picker, and a string/number opens an inline text editor.
-// Reads/writes go through the host-aware `Settings` accessor so the same
-// catalog drives the extension settings view and this panel without drift.
+// A list and a drill-in: selecting a boolean toggles it inline, an enum opens a
+// value picker, and a string or number opens a text editor.
 
 import { Settings } from '@texra-ai/worldline/plugins';
 import { type ConfigTarget, joinFacts } from '@texra-ai/worldline/schemas';
@@ -16,7 +12,7 @@ import { useState } from 'react';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
-import { tuiNotices } from '@cli/chat/tui/hosts/tuiUiHost';
+import { tuiNotices } from '@cli/chat/tui/hosts/tuiNotices';
 import { CLI_PLAN_SWITCH_PLACE } from '@cli/chat/tui/commands/handlers/modelAccessCommands';
 import {
   commitProviderKey,
@@ -59,12 +55,7 @@ type SettingEditKind =
   | 'number'
   | 'readonly';
 
-/**
- * How a setting is edited in `/config`, derived from its schema: enums drill
- * into a value picker, booleans toggle inline, strings/numbers open a text
- * editor, the skill rows open the skills form; anything
- * else (e.g. a record) is read-only.
- */
+/** How a setting is edited in `/config`, derived from its schema. */
 function settingEditKind(entry: TexraSettingRow): SettingEditKind {
   if (entry.skillsForm) return 'skills';
   if (settingEnumOptions(entry)) return 'enum';
@@ -109,10 +100,6 @@ function buildConfigListItems(
   });
 }
 
-function buildEnumItems(entry: TexraSettingRow): Array<SelectItem<string>> {
-  return [...(settingEnumChoices(entry) ?? [])];
-}
-
 /** The value of the action row that leads the category list. */
 const API_KEYS_ROW = 'api-keys';
 /** The value of the row that opens the model list. */
@@ -126,22 +113,8 @@ const CONFIG_CATEGORY_LABELS: Readonly<Record<CliConfigGroup, string>> = {
   // What a task's agents may do, and the external coding agents' options.
   agents: 'Tasks and agents',
   model: 'Models and providers',
-  latexdiff: 'latexdiff',
   tools: 'Tools',
 };
-
-/** One row per group some catalog entry is listed under. */
-function buildConfigCategoryItems(
-  entries: readonly TexraSettingRow[],
-): Array<SelectItem<string>> {
-  const groups = new Set(
-    entries.flatMap(({ surfaces }) => surfaces.cliConfig ?? []),
-  );
-  return Array.from(groups, (category) => ({
-    value: category,
-    label: CONFIG_CATEGORY_LABELS[category],
-  }));
-}
 
 type ConfigFormMode =
   | { readonly kind: 'categories' | 'api-keys' | 'model-list' | 'skills' }
@@ -158,10 +131,7 @@ export interface CliConfigFormProps {
   readonly onError: (error: unknown) => void;
 }
 
-/**
- * Canonical CLI configuration form. Both `texra config` and `/config` mount
- * it, so persistence and runtime side effects cannot diverge between them.
- */
+/** The form both `texra config` and `/config` mount. */
 export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const { chat, roots } = useChatProcess();
   const apiKeys = useAsyncResource({
@@ -189,11 +159,7 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
       : shown.value;
   };
 
-  // The one CLI write path for a `/config` row: the same
-  // `applyStateSettingUpdate` the extension and desktop settings views call.
-  // The write announces what it changed to the process, which is how the
-  // chat repaints its policy line. `null` is the shared reset convention
-  // (delete the key so the schema default reappears).
+  // `null` deletes the key, so the setting's default reappears.
   const commit = (entry: TexraSettingRow, value: StateSettingValue): void => {
     const shown = {
       value: value ?? TEXRA_SETTINGS.catalog.defaultOf(entry.key),
@@ -222,17 +188,11 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
     );
   };
 
-  // Clearing a text field resets the setting (deletes the key) so its default
-  // reappears — otherwise a stored empty string can read back as "(empty)" while
-  // a consumer that coalesces empty→default (e.g. the git-author reader) quietly
-  // uses the default, leaving the panel and the effect out of sync.
-  const resetEntry = (entry: TexraSettingRow): void => commit(entry, null);
-
   // Ctrl-R resets the setting open in the enum picker or the text editor.
   useInput((input, key) => {
     if (mode.kind !== 'list' || !mode.editing) return;
     if (isCtrlInput(input, key, 'r')) {
-      resetEntry(mode.editing);
+      commit(mode.editing, null);
       setMode({ kind: 'list', category: mode.category });
     }
   });
@@ -300,25 +260,26 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
         label: MODEL_LIST_LABEL,
         description: 'Choose the models /model offers',
       },
-      ...buildConfigCategoryItems(TEXRA_SETTINGS.cliRows),
+      // One row per group some setting is listed under.
+      ...Array.from(
+        new Set(
+          TEXRA_SETTINGS.cliRows.flatMap(
+            ({ surfaces }) => surfaces.cliConfig ?? [],
+          ),
+        ),
+        (group) => ({ value: group, label: CONFIG_CATEGORY_LABELS[group] }),
+      ),
     ];
     return (
       <ListForm
         title="/config"
         availableRows={props.availableRows}
         items={categories}
-        emptyMessage="No configurable settings are available here yet."
         action="open"
         onSelect={(category) => {
-          if (category === API_KEYS_ROW) {
-            setMode({ kind: 'api-keys' });
-            return;
-          }
-          if (category === MODEL_LIST_ROW) {
-            setMode({ kind: 'model-list' });
-            return;
-          }
-          if (isConfigGroup(category)) setMode({ kind: 'list', category });
+          if (category === API_KEYS_ROW || category === MODEL_LIST_ROW)
+            setMode({ kind: category });
+          else if (isConfigGroup(category)) setMode({ kind: 'list', category });
         }}
         onCancel={props.onClose}
       />
@@ -334,7 +295,7 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
       <ListForm
         title={joinFacts(['/config', entry.title])}
         availableRows={props.availableRows}
-        items={buildEnumItems(entry)}
+        items={settingEnumChoices(entry) ?? []}
         activeValue={typeof current === 'string' ? current : undefined}
         action="select"
         extraHints={RESET_HINTS}
@@ -363,13 +324,12 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
         extraHints={RESET_HINTS}
         onSubmit={(raw) => {
           const value = settingTextValue(entry, raw);
-          if (value === null) resetEntry(entry);
-          else {
+          if (value !== null) {
             // A value the setting refuses keeps the editor open, saying why.
             const parsed = Schema.decodeUnknownResult(entry.schema)(value);
             if (Result.isFailure(parsed)) return parsed.failure.message;
-            commit(entry, value);
           }
+          commit(entry, value);
           backToList();
           return undefined;
         }}
@@ -381,9 +341,6 @@ export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
   const categoryEntries = TEXRA_SETTINGS.cliRows.filter(
     (entry) => entry.surfaces.cliConfig === category,
   );
-  // `mode.category` always comes from `buildConfigCategoryItems`, so a
-  // selected category always has at least one entry — no empty-list guard
-  // needed here (the categories view above handles an empty catalog).
   const items = buildConfigListItems(categoryEntries, effective);
 
   const handleSelect = (key: string): void => {

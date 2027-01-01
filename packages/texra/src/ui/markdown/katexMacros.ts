@@ -3,6 +3,17 @@
  * (progress view, HTML chat export).
  */
 
+/** `\<prefix><name>` for `\<command>{<name>}`, for each of `names`. */
+const wrapped = (command: string, names: readonly string[], prefix = '') =>
+  Object.fromEntries(
+    names.map((name) => [`\\${prefix}${name}`, `\\${command}{${name}}`]),
+  );
+
+const SUBSCRIPTS =
+  'tot sys bath const data model prior target aux eq st exc hkp nadi adi accept class decoder discrete diss encoder FFN full head irr Ito mar nc observed Output PE pool pos rev Strat window';
+const OPERATORS =
+  'tr Tr sign Cov Unif Bern ReLU Concat Skip Upsample Softmax Conv BatchNorm LayerNorm MaxPool AdaLN Attention Cat Dropout MultiHead TransformerEncoder argmax argmin argsort sort';
+
 export const katexMacros = Object.freeze({
   // A reference inside math reads as its label; KaTeX numbers nothing.
   '\\ref': '\\text{#1}',
@@ -94,123 +105,27 @@ export const katexMacros = Object.freeze({
   '\\bLa': '\\boldsymbol{\\Lambda}',
   '\\bta': '\\boldsymbol{\\theta}',
 
-  // Mathcal shortcuts
-  '\\cH': '\\mathcal{H}',
-  '\\cL': '\\mathcal{L}',
-  '\\cO': '\\mathcal{O}',
-  '\\cN': '\\mathcal{N}',
-  '\\cP': '\\mathcal{P}',
-  '\\cS': '\\mathcal{S}',
-  '\\cF': '\\mathcal{F}',
-  '\\cM': '\\mathcal{M}',
-  '\\cT': '\\mathcal{T}',
-  '\\cW': '\\mathcal{W}',
-  '\\cA': '\\mathcal{A}',
-  '\\cB': '\\mathcal{B}',
-  '\\cC': '\\mathcal{C}',
-  '\\cD': '\\mathcal{D}',
-  '\\cE': '\\mathcal{E}',
-  '\\cG': '\\mathcal{G}',
-  '\\cI': '\\mathcal{I}',
-  '\\cJ': '\\mathcal{J}',
-  '\\cK': '\\mathcal{K}',
-  '\\cQ': '\\mathcal{Q}',
-  '\\cR': '\\mathcal{R}',
-  '\\cU': '\\mathcal{U}',
-  '\\cV': '\\mathcal{V}',
-  '\\cX': '\\mathcal{X}',
-  '\\cY': '\\mathcal{Y}',
-  '\\cZ': '\\mathcal{Z}',
-
-  // Mathbb shortcuts
-  '\\eR': '\\mathbb{R}',
-  '\\eC': '\\mathbb{C}',
-  '\\eN': '\\mathbb{N}',
-  '\\eZ': '\\mathbb{Z}',
-  '\\eQ': '\\mathbb{Q}',
-  '\\eE': '\\mathbb{E}',
-  '\\eP': '\\mathbb{P}',
-  '\\eI': '\\mathbb{I}',
-  '\\eT': '\\mathbb{T}',
-  '\\eV': '\\mathbb{V}',
-
-  // Mathbf shortcuts (lowercase vectors)
-  '\\bx': '\\mathbf{x}',
-  '\\by': '\\mathbf{y}',
-  '\\bz': '\\mathbf{z}',
-  '\\ba': '\\mathbf{a}',
-  '\\bb': '\\mathbf{b}',
-  '\\bc': '\\mathbf{c}',
-  '\\bd': '\\mathbf{d}',
-  '\\be': '\\mathbf{e}',
-  // Keep '\bf' off: as a settings macro it overrides KaTeX's legacy bold
-  // switch globally (`{\bf x}` would expand to `\mathbf{f}x`). Max-style
-  // never emits '\bf'; bold f goes through '\bbf' below.
-  // '\\bf': '\\mathbf{f}',
-  '\\bg': '\\mathbf{g}',
-  '\\bh': '\\mathbf{h}',
-  '\\bj': '\\mathbf{j}',
-  '\\bn': '\\mathbf{n}',
-  '\\bp': '\\mathbf{p}',
-  '\\bq': '\\mathbf{q}',
-  '\\br': '\\mathbf{r}',
-  '\\bs': '\\mathbf{s}',
-  '\\bv': '\\mathbf{v}',
-  '\\bw': '\\mathbf{w}',
-  '\\bu': '\\mathbf{u}',
-
-  // Mathbf shortcuts (uppercase)
-  '\\bA': '\\mathbf{A}',
-  '\\bB': '\\mathbf{B}',
-  '\\bC': '\\mathbf{C}',
-  '\\bD': '\\mathbf{D}',
-  '\\bE': '\\mathbf{E}',
-  '\\bF': '\\mathbf{F}',
-  '\\bG': '\\mathbf{G}',
-  '\\bI': '\\mathbf{I}',
-  '\\bJ': '\\mathbf{J}',
-  '\\bK': '\\mathbf{K}',
-  '\\bM': '\\mathbf{M}',
-  '\\bQ': '\\mathbf{Q}',
-  '\\bR': '\\mathbf{R}',
-  '\\bU': '\\mathbf{U}',
-  '\\bV': '\\mathbf{V}',
-  '\\bW': '\\mathbf{W}',
-  '\\bX': '\\mathbf{X}',
-  '\\bY': '\\mathbf{Y}',
-  '\\bZ': '\\mathbf{Z}',
-
-  // Vector shortcuts
-  '\\vx': '\\vec{x}',
-  '\\vy': '\\vec{y}',
-  '\\vz': '\\vec{z}',
-  '\\vp': '\\vec{p}',
-  '\\vq': '\\vec{q}',
-  '\\vv': '\\vec{v}',
+  // Letters in a font or under an accent. '\bf' is not among them: as a
+  // settings macro it overrides KaTeX's legacy bold switch globally
+  // (`{\bf x}` would expand to `\mathbf{f}x`), so bold f is '\bbf'.
+  ...wrapped('mathcal', [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], 'c'),
+  ...wrapped('mathbb', [...'CEINPQRTVZ'], 'e'),
+  ...wrapped('mathbf', [...'abcdeghjnpqrsuvwxyzABCDEFGIJKMQRUVWXYZ'], 'b'),
+  ...wrapped('vec', [...'pqvxyz'], 'v'),
+  ...wrapped('tilde', [...'pqvxzBFJMPTZ'], 't'),
+  ...wrapped('hat', [...'FHP'], 'h'),
+  '\\bbf': '\\mathbf{f}',
 
   // Tilde shortcuts
-  '\\tx': '\\tilde{x}',
-  '\\tz': '\\tilde{z}',
-  '\\tB': '\\tilde{B}',
-  '\\tF': '\\tilde{F}',
   '\\tga': '\\tilde{\\gamma}',
   '\\tphi': '\\tilde{\\phi}',
   '\\tpsi': '\\tilde{\\psi}',
   '\\tSig': '\\tilde{\\Sigma}',
-  '\\tJ': '\\tilde{J}',
-  '\\tM': '\\tilde{M}',
-  '\\tP': '\\tilde{P}',
-  '\\tT': '\\tilde{T}',
-  '\\tZ': '\\tilde{Z}',
   '\\tla': '\\tilde{\\lambda}',
   '\\tmu': '\\tilde{\\mu}',
-  '\\tq': '\\tilde{q}',
   '\\tze': '\\tilde{\\zeta}',
 
   // Hat shortcuts
-  '\\hH': '\\hat{H}',
-  '\\hF': '\\hat{F}',
-  '\\hP': '\\hat{P}',
   '\\hsg': '\\hat{\\sigma}',
   '\\hSig': '\\hat{\\Sigma}',
   '\\hrho': '\\hat{\\rho}',
@@ -242,48 +157,8 @@ export const katexMacros = Object.freeze({
   '\\rhoeq': '\\rho^{\\text{eq}}',
   '\\rhost': '\\rho^{\\text{st}}',
 
-  // Common subscripts
-  '\\tot': '\\text{tot}',
-  '\\sys': '\\text{sys}',
-  '\\bath': '\\text{bath}',
-  '\\const': '\\text{const}',
-  '\\data': '\\text{data}',
-  '\\model': '\\text{model}',
-  '\\prior': '\\text{prior}',
-  '\\target': '\\text{target}',
-  '\\aux': '\\text{aux}',
-  '\\eq': '\\text{eq}',
-  '\\st': '\\text{st}',
-  '\\exc': '\\text{exc}',
-  '\\hkp': '\\text{hkp}',
-  '\\nadi': '\\text{nadi}',
-  '\\adi': '\\text{adi}',
-  '\\accept': '\\text{accept}',
-  '\\class': '\\text{class}',
-  '\\decoder': '\\text{decoder}',
-  '\\discrete': '\\text{discrete}',
-  '\\diss': '\\text{diss}',
-  '\\encoder': '\\text{encoder}',
-  '\\FFN': '\\text{FFN}',
-  '\\full': '\\text{full}',
-  '\\head': '\\text{head}',
-  '\\irr': '\\text{irr}',
-  '\\Ito': '\\text{Ito}',
-  '\\mar': '\\text{mar}',
-  '\\nc': '\\text{nc}',
-  '\\observed': '\\text{observed}',
-  '\\Output': '\\text{Output}',
-  '\\PE': '\\text{PE}',
-  '\\pool': '\\text{pool}',
-  '\\pos': '\\text{pos}',
-  '\\rev': '\\text{rev}',
-  '\\Strat': '\\text{Strat}',
-  '\\window': '\\text{window}',
-
   // Tilde
   '\\ttau': '\\tilde{\\tau}',
-  '\\tp': '\\tilde{p}',
-  '\\tv': '\\tilde{v}',
   '\\trho': '\\tilde{\\rho}',
   '\\ttf': '\\tilde{t}_f',
   '\\ttauf': '\\tilde{\\tau}_f',
@@ -318,43 +193,15 @@ export const katexMacros = Object.freeze({
   '\\hbv': '\\hat{\\mathbf{v}}',
   '\\hbze': '\\hat{\\boldsymbol{\\zeta}}',
 
-  // Special mathbf case
-  '\\bbf': '\\mathbf{f}',
-
   // Tilde mathcal
   '\\tcH': '\\tilde{\\mathcal{H}}',
   '\\tcS': '\\tilde{\\mathcal{S}}',
   '\\tcW': '\\tilde{\\mathcal{W}}',
   '\\tcQ': '\\tilde{\\mathcal{Q}}',
 
-  // Common operators (that aren't built-in)
-  '\\tr': '\\operatorname{tr}',
-  '\\Tr': '\\operatorname{Tr}',
-  '\\sign': '\\operatorname{sign}',
-  '\\Cov': '\\operatorname{Cov}',
-  '\\Unif': '\\operatorname{Unif}',
-  '\\Bern': '\\operatorname{Bern}',
-  '\\ReLU': '\\operatorname{ReLU}',
-  '\\Concat': '\\operatorname{Concat}',
-  '\\Skip': '\\operatorname{Skip}',
-  '\\Upsample': '\\operatorname{Upsample}',
-  '\\Softmax': '\\operatorname{Softmax}',
-  '\\Conv': '\\operatorname{Conv}',
-  '\\BatchNorm': '\\operatorname{BatchNorm}',
-  '\\LayerNorm': '\\operatorname{LayerNorm}',
-  '\\MaxPool': '\\operatorname{MaxPool}',
-  '\\AdaLN': '\\operatorname{AdaLN}',
-  '\\Attention': '\\operatorname{Attention}',
-  '\\Cat': '\\operatorname{Cat}',
-  '\\Dropout': '\\operatorname{Dropout}',
-  '\\MultiHead': '\\operatorname{MultiHead}',
-  '\\TransformerEncoder': '\\operatorname{TransformerEncoder}',
-  '\\argmax': '\\operatorname{argmax}',
-  '\\argmin': '\\operatorname{argmin}',
-  '\\argsort': '\\operatorname{argsort}',
-  '\\sort': '\\operatorname{sort}',
+  ...wrapped('text', SUBSCRIPTS.split(' ')),
+  ...wrapped('operatorname', OPERATORS.split(' ')),
 
-  // Manuscript structure
   // KaTeX has no '\label' function; consume the argument and emit nothing
   // so the max-style '\label{eqn:}' destination renders like LaTeX (labels
   // produce no visible output) instead of erroring as an unknown command.

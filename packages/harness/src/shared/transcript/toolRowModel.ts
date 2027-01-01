@@ -8,7 +8,7 @@ import {
   TOOL_CALL_STATUS,
   type DiffHunk,
   type LineChanges,
-  type ProposalFileGroup,
+  type FileGroup,
   type ToolCallLog,
   type ToolCallStatus,
 } from '@shared/schemas';
@@ -49,10 +49,6 @@ import {
   type PayloadLanguage,
   type TranscriptText,
 } from './transcriptText';
-
-// ---------------------------------------------------------------------------
-// Sections
-// ---------------------------------------------------------------------------
 
 /** One file row inside a {@link ToolFileListSection}. */
 export interface ToolSectionFile {
@@ -106,11 +102,11 @@ export interface ToolFileSection extends ToolSectionBase {
   readonly hunks?: readonly DiffHunk[];
 }
 
-/** A section of files in labeled groups (a proposal's input, context and
+/** A section of files in labeled groups (a launch's input, context and
  *  media files). */
 export interface ToolFileGroupsSection extends ToolSectionBase {
   readonly kind: 'fileGroups';
-  readonly groups: readonly ProposalFileGroup[];
+  readonly groups: readonly FileGroup[];
 }
 
 /** A section listing files, each with its note and line changes. */
@@ -152,10 +148,6 @@ export type ToolSection =
   | ToolDiffSection
   | ToolBadgesSection
   | ToolStatusSection;
-
-// ---------------------------------------------------------------------------
-// Model
-// ---------------------------------------------------------------------------
 
 /**
  * A call's output as the generic output block carries it: shown; absent;
@@ -201,9 +193,6 @@ export interface ToolRowModel {
   /** Untruncated error text, or the note of a call the run's end cut
    *  short (`ToolRow.cutByRunEnd`). Named `preview` because hosts cut it. */
   readonly errorPreview?: TranscriptText;
-  /** The instruction a user typed when rejecting or redirecting the call:
-   *  present exactly when the card reads as the user's feedback. */
-  readonly userInstruction?: TranscriptText;
   /** A completed shell or MCP call that printed nothing: "it ran and printed
    *  nothing" is a result for a call whose output is the point. */
   readonly showsNoOutputMarker: boolean;
@@ -227,10 +216,6 @@ interface ToolRowModelContext {
 /** Entire output of a `write`-kind tool that wrote a file and said so. */
 export const TRIVIAL_WRITE_OUTPUT = 'written';
 
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
-
 /** Cut a header summary at the point it starts quoting streamed output, so a
  *  tool that folds stdout into its summary does not push the actual summary
  *  off the row. No length cut — that belongs to the painter. */
@@ -238,10 +223,6 @@ function headerSummaryText(summary: string): string {
   const marker = summary.search(/\s<(?:stdout|stderr)>/i);
   return collapseWhitespace(marker < 0 ? summary : summary.slice(0, marker));
 }
-
-// ---------------------------------------------------------------------------
-// Output suppression — the one ruleset
-// ---------------------------------------------------------------------------
 
 type OutputComparison = 'header' | 'error' | 'confirmation';
 
@@ -319,10 +300,6 @@ function rowOutput(
   return { kind: 'shown', text };
 }
 
-// ---------------------------------------------------------------------------
-// Timeout
-// ---------------------------------------------------------------------------
-
 /**
  * Per-tool default timeouts. Every entry is a timeout the tool actually
  * enforces: a tool with no timeout has no entry, so its row carries no limit
@@ -352,10 +329,6 @@ function toolTimeoutMs(toolName: string, input: unknown): number | undefined {
   }
   return typeof input.timeout === 'number' ? input.timeout : spec.ms;
 }
-
-// ---------------------------------------------------------------------------
-// Projection
-// ---------------------------------------------------------------------------
 
 /** An open tool retains the sections its input describes. A later event
  * that states a new input, name or card discards them. */
@@ -429,7 +402,6 @@ export function toolRow(
     body,
     output,
     failed,
-    texts.userInstructionText !== '',
     prepared.mcp,
   );
   const shownOutput = rowOutput(
@@ -439,14 +411,8 @@ export function toolRow(
     sectionsOutput,
     live,
   );
-  // A user-feedback row shows the instruction, not the tool's error text: the
-  // "error" is the user's own rejection.
-  const errorPreview =
-    texts.errorText && !texts.userInstructionText
-      ? transcriptText(texts.errorText)
-      : undefined;
-  const userInstruction = texts.userInstructionText
-    ? transcriptText(texts.userInstructionText)
+  const errorPreview = texts.errorText
+    ? transcriptText(texts.errorText)
     : undefined;
   const status: ToolRowStatus =
     log.status === TOOL_CALL_STATUS.IN_PROGRESS && ctx.interrupted === true
@@ -464,7 +430,6 @@ export function toolRow(
     output: shownOutput,
     ...(body.kind === 'message' ? { sent: body.sent } : {}),
     ...(errorPreview ? { errorPreview } : {}),
-    ...(userInstruction ? { userInstruction } : {}),
     showsNoOutputMarker:
       shownOutput.kind === 'empty' &&
       log.status === TOOL_CALL_STATUS.COMPLETED &&

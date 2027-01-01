@@ -7,11 +7,7 @@ import { Schema, Struct } from 'effect';
 
 import { FollowUpSenderSchema } from './followUp';
 import { StoredMediaSchema } from './historyMessage';
-import type { FinishedToolResult } from './toolResult';
-
-// ============================================================
-// Shared Field Schemas
-// ============================================================
+import type { EditRecord, FinishedToolResult } from './toolResult';
 
 /** Coarse media-attachment classification: `image` vs everything else. */
 export const MediaAttachmentKindSchema = Schema.Literals(['image', 'document']);
@@ -129,8 +125,11 @@ const ToolUseLogSchema = Schema.Struct({
   status: Schema.optional(ToolCallStatusSchema),
   card: Schema.optional(ToolCardSchema),
 });
-/** A tool call's card as its rows state it. */
-export type ToolUseLog = typeof ToolUseLogSchema.Type;
+/** A tool call's card as its rows state it. `edits` names the files the call
+ *  changes: recorded once it completes, and never for one that failed. */
+export type ToolUseLog = typeof ToolUseLogSchema.Type & {
+  readonly edits?: readonly EditRecord[];
+};
 
 /**
  * A card a run without a run history (an agent-CLI child's) closes or

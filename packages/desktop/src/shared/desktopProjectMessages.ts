@@ -1,8 +1,5 @@
-// Wire contract for the open projects: the main process tells the renderer
-// which projects are open and which one the window shows; the renderer asks to
-// show another one, or to close one. A project is named on the wire by its
-// session key (the project's storage root, `roots.storage`), so
-// the rail row, the frames, and the requests of one project all share it.
+// The open projects, main to renderer, and the renderer's requests about them.
+// A project is named by its session key, its storage root (`roots.storage`).
 
 import { Schema } from 'effect';
 import { NonNegativeIntSchema } from '@texra-ai/worldline/schemas';
@@ -22,9 +19,7 @@ export const DESKTOP_PROJECT_COMMANDS = Object.freeze({
 export const DesktopStartupMessageSchema = Schema.Struct({
   command: Schema.Literal(DESKTOP_PROJECT_COMMANDS.STARTUP),
   draining: Schema.NullOr(
-    Schema.Struct({
-      remainingTasks: Schema.NullOr(NonNegativeIntSchema),
-    }),
+    Schema.Struct({ remainingTasks: Schema.NullOr(NonNegativeIntSchema) }),
   ),
 });
 
@@ -33,16 +28,12 @@ export type DesktopDrainProgress =
 
 export const DesktopProjectsMessageSchema = Schema.Struct({
   command: Schema.Literal(DESKTOP_PROJECT_COMMANDS.PROJECTS),
-  /** The open projects' session keys, in rail order. What a rail row,
-   *  switcher entry, or project chip prints for one is the `project` display
-   *  record of its host snapshot, which rides the session's frames
-   *  and is not repeated here. */
+  /** The open projects' session keys, in rail order. */
   open: Schema.Array(Schema.String),
   /** Key of the session this window shows: an open project's, or the
    *  no-workspace session's, which is never listed in `open`. */
   activeKey: Schema.String,
-  /** The closed projects' folders File › Open Recent offers, the most
-   *  recently closed first: the no-project screen lists them too. */
+  /** The closed projects' folders, the most recently closed first. */
   recent: Schema.Array(Schema.String),
 });
 

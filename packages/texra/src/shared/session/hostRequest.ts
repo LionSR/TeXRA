@@ -1,19 +1,12 @@
 /**
- * `host.request`: a capability the host performs on the surface's behalf,
- * over the process services and the verbs the host binds (`GuiWindowHost`).
+ * `host.request`: a capability the host performs on the surface's behalf.
  * Components dispatch one case as the detail of a `host-request` event
- * (`uiEvents.ts`); the root sends it as the session channel's `host.request`
- * call (`sessionFrames.ts`), which the window's body (`openGuiWindow`)
- * answers.
- *
- * Only the cases the shell components dispatch are declared; each new
- * component adds its case here with its first dispatch.
+ * (`uiEvents.ts`); the window's body (`openGuiWindow`) answers it.
  */
-import { Schema, Struct } from 'effect';
+import { Schema } from 'effect';
 import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
-  APPROVAL_BYPASS_KINDS,
   DiffHunkSchema,
   SUBSCRIPTION_AUTH_PROVIDERS,
   RunIdSchema,
@@ -21,7 +14,6 @@ import {
   StoredMediaSchema,
   PositiveIntSchema,
 } from '@texra-ai/worldline/schemas';
-import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { SettingsTargetSchema } from '@texra/shared/settingsView/settingsTarget';
 
 import { PageReportSchema } from './livePage';
@@ -136,27 +128,16 @@ export const HostCommandSchema = Schema.Union([
    *  `Surface.launch` field the paths return to. */
   Schema.Struct({
     kind: Schema.Literal('pickFiles'),
-    fileType: DocumentFileTypeSchema,
-  }),
-  /** The editor's open files into a launcher field. */
-  Schema.Struct({
-    kind: Schema.Literal('addOpenedFiles'),
-    fileType: DocumentFileTypeSchema,
   }),
   Schema.Struct({
     kind: Schema.Literal('attachDroppedFiles'),
     paths: Schema.Array(Schema.String),
-    fileType: DocumentFileTypeSchema,
   }),
   /** The launcher's Send: the surface's selections, the composer's
    *  instruction among them; the host validates them and runs. */
   Schema.Struct({
     kind: Schema.Literal('launch'),
-    // The form starts chats only; it shows its file lists only while open
-    // on a program's proposal, so a launch carries none of them.
-    launch: LaunchSurfaceSchema.mapFields(
-      Struct.omit(['inputFiles', 'contextFiles']),
-    ),
+    launch: LaunchSurfaceSchema,
   }),
   Schema.Struct({ kind: Schema.Literal('polish'), text: Schema.String }),
   /** A pasted image, stored host-side; the outcome names the file the
@@ -204,23 +185,6 @@ export const HostCommandSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('readMedia'),
     media: StoredMediaSchema,
-  }),
-  /** A tool-edit prompt's verbs over the preview the host staged: the
-   *  approval applies the proposed file as the user left it, so the host
-   *  reads the edit back and sends the `request.decide` itself; the others
-   *  open editors and leave the approval pending. A reject reads nothing off
-   *  the preview, so it is a plain `request.decide` on every host. `grant`
-   *  is an approval's session bypass, sent with its `request.decide`. */
-  Schema.Struct({
-    kind: Schema.Literal('toolEdit'),
-    requestId: Schema.NonEmptyString,
-    action: Schema.Literals([
-      'approve',
-      'openDiff',
-      'previewProposed',
-      'showLatexdiff',
-    ]),
-    grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   }),
   // The New-task state's banners and the welcome page (host-owned state,
   // HostSnapshot.banners, .onboarding, .setup and .foundProjects).

@@ -13,7 +13,7 @@ const apiSidebar = [
     items: [
       { text: 'Overview', link: '/worldline' },
       { text: 'Get started', link: '/api/' },
-      { text: 'Saved runs and approvals', link: '/api/durable-protocol' },
+      { text: 'Saved runs and questions', link: '/api/durable-protocol' },
       { text: 'Live views', link: '/api/views-and-transcripts' },
       { text: 'Tools and scripts', link: '/api/plugins-and-codemode' },
       { text: 'Models', link: '/api/model-layer' },
@@ -85,10 +85,10 @@ export default {
   title: 'TeXRA',
   base,
   description:
-    'Open a new research direction. TeXRA puts the AI subscriptions you already have on one hard problem.',
+    'Open a direction. Grow a civilization. TeXRA puts the AI subscriptions you already have to work on a whole research direction.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
-    logo: '/favicon.svg',
+    logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
     nav: [
       {
         text: 'Download',
@@ -114,7 +114,7 @@ export default {
       provider: 'local',
     },
     footer: {
-      message: `<a href="${base}changelog">Changelog</a> · <a href="${base}terms">Terms of Service</a> · <a href="${base}providers">Providers</a> · <a href="${base}work-using-texra#open-source">Open Source</a>`,
+      message: `<a href="${base}changelog">Changelog</a> · <a href="${base}terms">Terms of Service</a> · <a href="${base}providers">Providers</a> · <a href="${base}work-using-texra#open-source">Open Source</a> · <a href="${base}guide/#the-name">Tex, the craft. Ra, the sun.</a>`,
       copyright:
         'Copyright © 2024-2026 TeXRA Team. Code licensed under Apache-2.0.',
     },

@@ -4,7 +4,8 @@ import * as vscode from 'vscode';
 
 // Local imports - common
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { invokeLatexWorkshopBuild } from '@frontend/latex/openBuild';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 import { firstEventOrTimeout } from '@frontend/vscode/vscodeEvents';
 import { isLatexFile } from '@texra/common/files/fileHandlingRules';
@@ -30,16 +31,9 @@ class DiagnosticsReadFailed extends Schema.TaggedError<DiagnosticsReadFailed>()(
 /**
  * Prepare the requested report here so a count never sends messages or
  * source ranges to the service. For LaTeX, build first to refresh diagnostics.
- *
- * Each of the two stages fails as a `DiagnosticsReadFailed` worded for that
- * stage, so the diagnostics tool can tell the agent which one gave out
- * instead of reporting an unknown rejection.
  */
 export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
-  function* ({
-    path: filePath,
-    command,
-  }: DiagnosticRead): Effect.fn.Return<string, DiagnosticsReadFailed> {
+  function* ({ path: filePath, command }: DiagnosticRead) {
     const fileUri = vscode.Uri.file(filePath);
 
     if (isLatexFile(filePath)) {
@@ -76,18 +70,8 @@ export const getLinterMessages = Effect.fn('linter.getLinterMessages')(
   },
 );
 
-/**
- * Wait for diagnostics to change for a specific file, giving up after
- * `timeoutMs`.
- *
- * Nothing subscribes until this effect runs, so a caller that must not miss
- * an update its own next action triggers forks it with `startImmediately`
- * before taking that action and joins the fiber afterwards.
- */
-function waitForDiagnosticsChange(
-  uri: vscode.Uri,
-  timeoutMs: number,
-): Effect.Effect<void> {
+/** Wait for a file's diagnostics to change, or for the timeout. */
+function waitForDiagnosticsChange(uri: vscode.Uri): Effect.Effect<void> {
   const targetKey = uri.toString().toLowerCase();
 
   return firstEventOrTimeout<void>(
@@ -98,7 +82,7 @@ function waitForDiagnosticsChange(
         );
         if (hasMatch) report();
       }),
-    timeoutMs,
+    DIAGNOSTIC_UPDATE_TIMEOUT_MS,
   ).pipe(
     Effect.tap((observed) =>
       Option.isNone(observed)
@@ -109,16 +93,8 @@ function waitForDiagnosticsChange(
   );
 }
 
-/**
- * Trigger a LaTeX build and wait for diagnostics to update.
- *
- * Every stage fails with the same build message: the caller cannot act
- * differently on a file that would not open than on a build that would not
- * start, and both leave the diagnostics just as stale.
- */
-const triggerLaTeXBuild = (
-  fileUri: vscode.Uri,
-): Effect.Effect<void, DiagnosticsReadFailed> => {
+/** Trigger a LaTeX build and wait for diagnostics to update. */
+const triggerLaTeXBuild = (fileUri: vscode.Uri) => {
   const buildFailed = (cause: unknown) =>
     new DiagnosticsReadFailed({
       message: 'The LaTeX build that refreshes diagnostics failed.',
@@ -137,17 +113,20 @@ const triggerLaTeXBuild = (
       });
     }
 
-    // Subscribed on this frame, before the build is triggered, so an update
-    // the build produces is not missed. The wait is the `finally` of the
-    // build attempt: the build command never fails on its own — it warn-logs
-    // — so sequencing the two is what makes the wait run however the build
-    // went.
+    // Subscribed before the build is triggered, so an update the build
+    // produces is not missed.
     const diagnosticsWait = yield* Effect.forkChild(
-      waitForDiagnosticsChange(fileUri, DIAGNOSTIC_UPDATE_TIMEOUT_MS),
+      waitForDiagnosticsChange(fileUri),
       { startImmediately: true },
     );
 
-    yield* invokeLatexWorkshopBuild(fileUri, 'Failed to trigger LaTeX build');
+    yield* executeVscodeCommand('latex-workshop.build', fileUri).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(
+          `Failed to trigger LaTeX build: ${toErrorMessage(error)}`,
+        ),
+      ),
+    );
     yield* Fiber.join(diagnosticsWait);
   }).pipe(withLogChannel(CHANNEL));
 };

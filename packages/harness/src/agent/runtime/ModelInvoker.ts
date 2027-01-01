@@ -1,8 +1,7 @@
 /**
- * The one service that touches the llm `Model` for a run: `invoke`, a turn
- * on the run's rows, and `call`, a side request on the same binding and
- * pricing (a compaction summary, a follow-up suggestion) that writes no row:
- * its usage rides the row its caller commits.
+ * The one service that touches the llm `Model` for a run: `invoke`, a turn on
+ * the run's rows, and `call`, a side request on the same binding and pricing
+ * that writes no row: its usage rides the row its caller commits.
  */
 
 import {
@@ -85,9 +84,9 @@ import type { SessionServices } from './rootLaunch';
 const EMPTY_RESPONSE_ERROR_MESSAGE =
   'Model response was empty or aborted; this may indicate a server issue or network problem.';
 
-// Between edits a cell only appends, so the model's immutable messages
-// remain a prefix. A run waiting for input need not retain the media bytes.
-// If the prefix was collected, the next request rebuilds it from the rows.
+// Between edits a cell only appends, so the model's immutable messages remain a
+// prefix. Held weakly: a waiting run need not retain the media bytes, which the
+// next request rebuilds from the rows.
 interface PreparedMessages {
   readonly editedAt: RunState['messagesEditedAt'];
   readonly count: number;
@@ -112,9 +111,8 @@ type InvocationOutcome =
     };
 
 /**
- * The run history failures `invoke` can hand back: a write or read of the
- * run's rows, or of its settings. The dispatch (`loop/toolUseDispatch`) and
- * a background attempt fail with the same union.
+ * What `invoke`, a call's dispatch and a background attempt fail with: a write
+ * or read of the run's rows, or of its settings.
  */
 export type InvokeError = CellError | StateReadFailed | DatabaseReadFailed;
 
@@ -125,15 +123,12 @@ export class ModelInvoker extends Context.Service<
   ModelInvoker,
   {
     /**
-     * One turn. It answers with the turn's `response`, already committed
-     * with its dispatch facts and priced usage before any tool runs, or
-     * with the failure of a send (`failed`) or observation (`retired`).
-     * A failed attempt is resent automatically, under a backoff the turn
-     * counts for itself, while its budget lasts, then the turn ends;
-     * the attempts and their failures are kept in memory, as Codex and
-     * opencode keep them, so a resume sends the turn anew unless the
-     * provider accepted a background operation. A resume observes that
-     * operation, never resubmits it.
+     * One turn. It answers with the turn's `response`, already committed with
+     * its dispatch facts and priced usage before any tool runs, or with the
+     * failure of a send (`failed`) or observation (`retired`). Failed attempts
+     * are resent while the turn's budget lasts and kept in memory alone, so a
+     * resume sends the turn anew unless the provider accepted a background
+     * operation, which it observes and never resubmits.
      */
     readonly invoke: (
       cell: RunCell,
@@ -150,9 +145,7 @@ export class ModelInvoker extends Context.Service<
   }
 >()('@texra-ai/worldline/agent/ModelInvoker') {
   /**
-   * Build a request service for one run; its model is run-owned, and every row
-   * it writes goes through the run cell the loop hands each invocation. A
-   * function, so each run builds a layer of its own: a memo map shares one
+   * A function, so each run builds a layer of its own: a memo map shares one
    * layer value with every build that inherits it.
    */
   static readonly layer = (): Layer.Layer<
@@ -171,8 +164,8 @@ export class ModelInvoker extends Context.Service<
         let cacheKey = parent?.id ?? provenance?.from.id ?? runId;
         if (parent || provenance) {
           // The current run need not be registered yet. Each source's root
-          // skips all intermediate children (including background scripts).
-          // Follow forks of roots, stopping at a removed source or a cycle.
+          // skips all intermediate children. Follow forks of roots, stopping at
+          // a removed source or a cycle.
           const listing = (yield* SessionViewAccess).reader.current().listing;
           for (let left = HashMap.size(listing.runs); left > 0; left--) {
             const root = rootRunOf(listing, runViewOf(listing, cacheKey));
@@ -186,7 +179,6 @@ export class ModelInvoker extends Context.Service<
         const roots = yield* SessionRoots;
         const runs = yield* RunRegistry;
         const access = yield* ModelAccess;
-        const aggregateId = runId;
         const usageLog = yield* UsageLog;
         const attribution = {
           agentName: usageAgentName(run.config),
@@ -210,12 +202,10 @@ export class ModelInvoker extends Context.Service<
           });
 
         /**
-         * One attempt from its first event to its `response` row. Deltas
-         * stream live into the transcript rows the response fills once
-         * committed (`responseStreamId`), and the completed result is kept.
-         * A failed or empty stream leaves no response. A completed turn is
-         * priced and committed before any local tool runs. Time the stream
-         * here so a resumed retrieval can report its own usage and duration.
+         * One attempt from its first event to its `response` row. Deltas stream
+         * live into the transcript rows the response fills once committed
+         * (`responseStreamId`). A failed or empty stream leaves no response.
+         * Timed here so a resumed retrieval reports its own usage and duration.
          */
         const consume = Effect.fn('ModelInvoker.consume')(function* (
           cell: RunCell,
@@ -231,7 +221,6 @@ export class ModelInvoker extends Context.Service<
           ModelError | InvokeError,
           FileSystem.FileSystem | SessionLog
         > {
-          const log = yield* SessionLog;
           const responseId = crypto.randomUUID();
           /** No response fills what the attempt streamed: it was only shown. */
           const endStreams = Effect.forEach(
@@ -298,7 +287,7 @@ export class ModelInvoker extends Context.Service<
           const next = yield* cell.append([
             {
               type: 'model.message',
-              aggregateId,
+              aggregateId: runId,
               payload: {
                 kind: 'response',
                 responseId,
@@ -322,10 +311,8 @@ export class ModelInvoker extends Context.Service<
         });
 
         /**
-         * One billed attempt: prepare, stream or submit-and-observe, commit
-         * the `response` row. A resend after a lost chain omits its continuation.
-         * Preparation and the events run interruptible. The cell masks
-         * every append.
+         * One billed attempt: prepare, stream or submit-and-observe, commit the
+         * `response` row. A resend after a lost chain omits its continuation.
          */
         const attemptOnce = Effect.fn('ModelInvoker.attempt')(function* (
           cell: RunCell,
@@ -347,8 +334,7 @@ export class ModelInvoker extends Context.Service<
             return yield* persistentDeadlineExpired();
           const mode = bound.model.background ? 'background' : 'foreground';
           yield* saveDebug(state.messages, 'messages', invocation, bound);
-          // What the window leaves a foreground request (`outputBudget`); a
-          // background one is the provider's to size.
+          // A background request is the provider's to size.
           const { contextWindow } = bound.config;
           const budget =
             mode === 'background'
@@ -375,11 +361,6 @@ export class ModelInvoker extends Context.Service<
                 reducedMaxTokens: budget.maxOutputTokens,
               },
             );
-          // The request an attempt accepts: the applied history with its media
-          // resolved (the one read of media bytes), the caller's system and
-          // tools, the cache key, and the last response's
-          // continuation when its origin matches and the route accepts it.
-          // A resume rebuilds the request from the same inputs.
           const previous = prepared.get(cell);
           const history = previous?.messages.deref();
           const prefix =
@@ -417,8 +398,8 @@ export class ModelInvoker extends Context.Service<
         });
 
         /**
-         * A resumed attempt whose background operation the rows hold: observe
-         * the turn they recorded under its recorded deadline, never resubmit.
+         * Observe the background operation the rows hold, under its recorded
+         * deadline, never resubmit it.
          */
         const observeAccepted = Effect.fn('ModelInvoker.observeAccepted')(
           function* (
@@ -479,9 +460,9 @@ export class ModelInvoker extends Context.Service<
 
         /**
          * What a failed attempt means for its turn. One whose operation the
-         * provider had accepted ends it and retires the operation: the work it
-         * watched was billed, so it is not resubmitted unasked. Any other is
-         * the attempt's failure, which may be resent.
+         * provider had accepted ends the turn and retires the operation: the
+         * work was billed, so it is not resubmitted unasked. Any other may be
+         * resent.
          */
         const failedAttempt = Effect.fnUntraced(function* (
           cell: RunCell,
@@ -546,9 +527,8 @@ export class ModelInvoker extends Context.Service<
             );
           });
           // A lost chain is sent once more without its continuation, at once
-          // and outside the budget. For this turn only: a turn that fails after
-          // it leaves the lost continuation on the rows, and the next turn's
-          // first send finds it gone again and unchains, as this one did.
+          // and outside the budget. The lost continuation stays on the rows, so
+          // each later turn unchains as this one did.
           const sendUnchained = Effect.catch(send, (error) => {
             if (
               !(error instanceof ModelError) ||

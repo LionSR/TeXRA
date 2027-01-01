@@ -3,43 +3,58 @@
 import { Array as Arr } from 'effect';
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { cache } from 'lit/directives/cache.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/scroller/scroller.js';
 
 // Local imports - shared schemas and constants
-import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
+import {
+  CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
+  MEMORY_ENABLED_SETTING,
+  MODEL_COMPACTION_THRESHOLD_SETTING,
+  MODEL_RETRY_AT_RESET_SETTING,
+  MODEL_RETRY_MAX_ATTEMPTS_SETTING,
+  SUGGEST_FOLLOW_UPS_SETTING,
+} from '@texra-ai/worldline/schemas';
 import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 import type {
   SettingsSectionName,
   SettingsTabPanelName,
   SettingsTarget,
 } from '@texra/shared/settingsView/settingsTarget';
-import type { SettingsClientEnvelope } from '@texra/shared/settingsView/settingsViewMessages';
+import type {
+  MemoryFolderScope,
+  SettingsClientEnvelope,
+} from '@texra/shared/settingsView/settingsViewMessages';
+import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { TexraSignalElement } from '@ui/litBase';
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { listMoveOfKey, nextListIndex } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - settings view
 import {
-  renderStateSettingChoiceRow,
+  renderStateSettingNumberRow,
   renderStateSettingToggleRow,
 } from './components/shared/stateSettingRows';
 import { SETTINGS_NAV_ENTRIES, type SettingsNavEntry } from './settingsNav';
 import { settingsViewStyles } from './styles';
 
 // Side-effect: register tab components
-import './tabs/MemoryTab';
+import './components/profile/ProviderKeyList';
+import './components/profile/ModelSelectionList';
 import './tabs/SubscriptionsTab';
-import './tabs/ModelsTab';
-import './tabs/AgentsTab';
 import './tabs/PluginsTab';
 import './tabs/SkillsTab';
 import './tabs/GitTab';
 import './tabs/LaTeXTab';
 
 // Local imports - the host's client and what it last said
-import { connectSettings, type SettingsConnection } from './settingsHost';
+import {
+  askHost,
+  connectSettings,
+  type SettingsConnection,
+} from './settingsHost';
 import {
   hostState,
   selectedPanel,
@@ -54,6 +69,19 @@ const oneRowSection = (row: TemplateResult): TemplateResult => html`
     <div class="settings-section">${row}</div>
   </div>
 `;
+
+/** A section whose element keeps its selection and search while another
+ *  section of its page shows. */
+const kept = (section: TemplateResult | false) => cache(section || nothing);
+
+/** A button that opens one memory folder in the system's file manager. */
+const openFolderButton = (folder: MemoryFolderScope, text: string) =>
+  renderLabeledActionButton({
+    icon: ACTION_ICON.openExternal,
+    text,
+    kind: 'secondary',
+    onClick: () => askHost((host) => host.openMemoryFolder({ folder })),
+  });
 
 @customElement('settings-app')
 export class SettingsApp extends TexraSignalElement {
@@ -243,17 +271,38 @@ export class SettingsApp extends TexraSignalElement {
       case 'projects':
         return html`<slot name="projects"></slot>`;
       case 'models':
-        return html`
-          <models-tab .section=${section}>
-            <subscriptions-tab slot="subscriptions"></subscriptions-tab>
-          </models-tab>
-        `;
+        return html`<div class="tab-content-container">
+          ${kept(
+            section === 'subscriptions' &&
+              html`<subscriptions-tab></subscriptions-tab>`,
+          )}
+          ${section === 'keys' ? html`<provider-key-list></provider-key-list>` : nothing}
+          ${section === 'models' ? html`<model-selection-list></model-selection-list>` : nothing}
+        </div>`;
       case 'agents':
-        return html`
-          <agents-tab .section=${section}>
-            <skills-tab slot="skills"></skills-tab>
-          </agents-tab>
-        `;
+        return html`<div class="tab-content-container">
+          ${kept(section === 'skills' && html`<skills-tab></skills-tab>`)}
+          ${
+            section === 'advanced'
+              ? html`<div class="settings-section">
+                  ${renderStateSettingNumberRow(
+                    MODEL_COMPACTION_THRESHOLD_SETTING,
+                    { unit: '%' },
+                  )}
+                  ${renderStateSettingNumberRow(
+                    MODEL_RETRY_MAX_ATTEMPTS_SETTING,
+                    { step: 1 },
+                  )}
+                  ${renderStateSettingToggleRow(MODEL_RETRY_AT_RESET_SETTING)}
+                  ${renderStateSettingNumberRow(
+                    CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
+                    { step: 1 },
+                  )}
+                  ${renderStateSettingToggleRow(SUGGEST_FOLLOW_UPS_SETTING)}
+                </div>`
+              : nothing
+          }
+        </div>`;
       case 'plugins':
         return html`<plugins-tab></plugins-tab>`;
       case 'slack':
@@ -261,16 +310,24 @@ export class SettingsApp extends TexraSignalElement {
       case 'latex':
         return html` <latex-tab .section=${section}></latex-tab> `;
       case 'memory':
-        return html`<memory-tab></memory-tab>`;
+        return html`
+          <div class="memory-page tab-content-container">
+            ${renderStateSettingToggleRow(MEMORY_ENABLED_SETTING)}
+            <div
+              class="memory-actions"
+              role="group"
+              aria-label="Memory folders"
+            >
+              ${openFolderButton('user', 'Open your memory folder')}
+              ${openFolderButton('project', "Open this project's memory folder")}
+            </div>
+          </div>
+        `;
       case 'general':
         if (desktopHost && section === 'appearance')
           return html`<slot name="appearance"></slot>`;
         if (desktopHost && section === 'updates')
           return html`<slot name="updates"></slot>`;
-        if (section === 'approval')
-          return oneRowSection(
-            renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING),
-          );
         return section === 'git'
           ? html`<git-tab></git-tab>`
           : html`${oneRowSection(renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING))}<slot

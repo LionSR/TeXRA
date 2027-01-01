@@ -13,13 +13,8 @@ import {
   type RunId,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
-import { vscodeToolEditApprovalHost } from '@frontend/approval/VscodeToolEditApprovalHost';
-import { finishedEditDiff } from '@frontend/approval/finishedEditDiff';
+import { finishedEditDiff } from '@frontend/finishedEditDiff';
 import { makeInlineComments } from '@frontend/comments/inlineComments';
-import {
-  openBuilt,
-  resolveLatexWorkshopOutDir,
-} from '@frontend/latex/openBuild';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
@@ -88,7 +83,6 @@ const badgeOf = (count: number): vscode.ViewBadge | undefined =>
         ),
       };
 
-/** Focus the sidebar view. */
 const showInSidebar: Effect.Effect<void, HostFailed> = executeVscodeCommand(
   `${MAIN_VIEW_ID}.focus`,
 ).pipe(
@@ -96,7 +90,6 @@ const showInSidebar: Effect.Effect<void, HostFailed> = executeVscodeCommand(
   Effect.mapError((cause) => hostFailed('showInSidebar', cause)),
 );
 
-/** One surface: a VS Code webview attached to the bridge as a port. */
 interface Surface<View extends vscode.WebviewView | vscode.WebviewPanel> {
   readonly view: View;
   attached?: AttachedPort;
@@ -114,8 +107,6 @@ interface Surfaces {
 /** The window a view is opened on, as `openGuiWindow` answers it. */
 type GuiWindow = Effect.Success<ReturnType<typeof openGuiWindow>>;
 
-/** What the view is built over: its window's parts and the scope it lives
- *  in. */
 interface ViewParts {
   readonly window: GuiWindow;
   /** Where this window's runs run: the service's session, or this one. */
@@ -132,19 +123,11 @@ interface ViewParts {
 }
 
 export class ProgressViewProvider implements vscode.WebviewViewProvider {
-  /**
-   * Build the view in a child of the caller's scope, which owns all of it:
-   * the recorder, the window (bridge, snapshot, tool-edit previews), the
-   * followers and the workspace watchers. It closes where the caller's
-   * scope reaches the point this was built at: the surfaces first, then
-   * everything built here, last-in first-out.
-   */
+  /** Build the view in a child of the caller's scope, which owns all of it. */
   static readonly make = Effect.fn('ProgressViewProvider.make')(
     function* (
       context: vscode.ExtensionContext,
-      /** Process runtime shared with every extension surface. */
       runtime: ProcessRuntime,
-      /** The window's roots: its workspace, storage and settings stores. */
       roots: WorkspaceRoots,
       /** Where this window's runs run: the service's session, or this
        *  process's own with the handle that owns it. */
@@ -172,9 +155,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         act: (view: ProgressViewProvider) => Effect.Effect<A, E, R>,
       ) => Effect.flatMap(Deferred.await(built), act);
       // What this window does for a run, whether it runs here or in the
-      // service: notices, and the editor's diagnostics, inline criticism,
-      // comment threads and PDF viewer, which the editor tools read through
-      // the registry.
+      // service.
       const editor: EditorCapabilities = {
         readDiagnostics: getLinterMessages,
         addCriticism: (payload) => Effect.sync(() => addCriticism(payload)),
@@ -210,8 +191,7 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
         workspaceRootsChanged: eventStream(
           vscode.workspace.onDidChangeWorkspaceFolders,
         ),
-        // One listing per burst of creates and deletes: a checkout that adds
-        // a thousand files lists the workspace once, not a thousand times.
+        // One listing per burst of creates and deletes, as a checkout makes.
         filesChanged: Stream.unwrap(
           scopedDisposable(() =>
             vscode.workspace.createFileSystemWatcher(filePattern),
@@ -224,15 +204,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             ),
           ),
         ).pipe(Stream.debounce('300 millis')),
-        // The tool-edit preview: staged copies of the original and proposed
-        // content the diff editor shows, for each tool edit the session
-        // where the runs run lists, until the view drops it or the window
-        // goes.
-        toolEdits: vscodeToolEditApprovalHost({
-          folderOf: (file) => resolveLatexWorkshopOutDir(file, roots.workspace),
-          show: (location, folder) =>
-            openBuilt(roots, location, folder).pipe(Scope.provide(scope)),
-        }),
         focus: {
           now: () => vscode.window.state.focused,
           gained: eventStream(vscode.window.onDidChangeWindowState).pipe(
@@ -247,7 +218,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
             settings,
           }),
           showEdit,
-          // The placement commands the sidebar and the editor tab share.
           placement: {
             popOut: onView((view) => view.popOutToEditor()),
             popBack: showInSidebar,
@@ -307,8 +277,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     this.runtime = parts.runtime;
     this.fork = parts.fork;
   }
-
-  // --- Ports ---
 
   /** The sidebar slot: VS Code resolves it once per document. */
   resolveWebviewView(
@@ -452,11 +420,9 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
 
   /**
    * The one rule for which surface a host action lands on: the one the user
-   * is looking at, the editor tab first while it is the active panel, then a
-   * visible sidebar, then a visible tab. Attachment is not visibility here:
-   * the sidebar keeps its port and its own webview state while hidden
-   * (`retainContextWhenHidden`), so a hidden sidebar must not outrank the
-   * tab on screen. `undefined` when no surface is showing.
+   * is looking at. Attachment is not visibility: the sidebar keeps its port
+   * while hidden (`retainContextWhenHidden`), and must not outrank the tab on
+   * screen.
    */
   private visibleSurface(): AttachedPort | undefined {
     const { sidebar, editor } = this.surfaces;
@@ -551,17 +517,12 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     );
   }
 
-  /**
-   * Bring the progress view into view for a run this window just started
-   * (the run actions' `revealProgress`), or name the run in a toast when it
-   * cannot be made visible.
-   */
+  /** Bring the progress view into view for a run this window just started,
+   *  or name the run in a toast when it cannot be made visible. */
   public readonly revealProgress = Effect.fn(
     'ProgressViewProvider.revealProgress',
   )({ self: this }, function* (config: AgentConfig) {
     if (this.visibleSurface() !== undefined) return;
-    // A failed reveal is a diagnostic, not non-delivery: fall through to the
-    // visibility re-check and the toast.
     yield* this.showProgressView().pipe(
       Effect.ignore({
         log: 'Warn',
@@ -571,8 +532,6 @@ export class ProgressViewProvider implements vscode.WebviewViewProvider {
     // Delivery is the reveal actually becoming visible, not the reveal
     // command resolving.
     if (this.visibleSurface() !== undefined) return;
-    // The toast is the delivered surface when the view cannot be made
-    // visible, even if the user dismisses it without retrying the reveal.
     const selection = yield* vscodeUi.ask('info', launchNotice(config), [
       commandCatalogById['texra.showProgressView'].title,
     ]);

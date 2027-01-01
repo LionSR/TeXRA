@@ -1,22 +1,16 @@
-/** A tool, its call, and the requests it can make of a host. */
+/** A tool, its call, and what it can ask of a host. */
 
 import { Context, type Effect, type Scope } from 'effect';
 
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import type {
   DispatchFacts,
-  DecisionOf,
+  RequestDecision,
   RunId,
   ToolDefinition,
   UserQuestionRequest,
   ToolResult,
 } from '@shared/schemas';
-
-/** Who asks a person about a call; see {@link ITool.requiresApproval}. */
-export type RequiresApproval<T> =
-  | true
-  | 'inBody'
-  | { readonly inBody: (input: T) => boolean };
 
 /**
  * Contract for tool implementations.
@@ -36,10 +30,10 @@ export interface ITool<E = Error, R = never> {
    * Declared on the tool, never in a run's configuration, so a launch
    * cannot move an arbitrary tool out of order.
    *
-   * - `'parallel'`: side-effect-free AND approval-free, so calls of one
+   * - `'parallel'`: side-effect-free AND asking nobody, so calls of one
    *   response (or one script) run concurrently within the parallel window. A
-   *   read-only tool that prompts for approval is not parallel: it needs an
-   *   approval round-trip first, so it stays a barrier.
+   *   read-only tool that asks a person is not parallel: it waits for the
+   *   answer, so it stays a barrier.
    * - `'barrier'`: waits for every call issued before it and holds back
    *   every call after it until it finishes.
    * - `'own'`: in a script, its calls neither wait for the calls issued
@@ -60,26 +54,8 @@ export interface ITool<E = Error, R = never> {
     readonly positional: string;
     readonly withScript?: true;
   };
-  /**
-   * Whether a call needs a person's approval, and who asks. `true`: the run
-   * loop, before the body runs, with a request that names the tool and its
-   * input (`toolCall`), which only the grant for all of a run's work
-   * answers unasked. `'inBody'`: the body's own request (an edit's review, a
-   * delegation proposal, a question), which answers what the call's hooks
-   * said. A tool whose body asks about some calls only says which
-   * (`inBody`): the loop asks about any other that a hook wants a person to
-   * see. A run that cannot present a prompt is not offered such a tool
-   * (`asksApproval`).
-   */
-  readonly requiresApproval?: RequiresApproval<never>;
-  /**
-   * The shell command a call runs, in the call's working directory. The run
-   * loop gets it approved before the body, as a `bash` request, which the
-   * run's command grant ("approve all commands in this task") answers too.
-   * Only for a tool that runs what it shows: any other that needs approval
-   * declares `requiresApproval`, and never inherits shell permission.
-   */
-  readonly command?: (input: never) => string;
+  /** Its calls wait for a person: a question. An external agent is not offered it while nobody can answer. */
+  readonly asksPerson?: true;
   /**
    * A description rendered from the other tools the run declares, the
    * modules its scripts may import and the programs they may start, in
@@ -144,13 +120,10 @@ export interface ToolContextShape {
   readonly canReceiveReplies: boolean;
   /** Where the call works. */
   readonly env: ToolEnv;
-  /** Whether the run's policy or its `all` grant lets its work run
-   *  without asking. Read this when choosing a child process's permissions. */
-  readonly autoApproved: Effect.Effect<boolean>;
-  /** Ask a person for input. A grant cannot answer a question. */
+  /** Ask a person for input. Denied where nobody can answer. */
   readonly askUser: (
     question: UserQuestionRequest,
-  ) => Effect.Effect<DecisionOf<'userQuestion'>>;
+  ) => Effect.Effect<RequestDecision>;
   /** Transient output for the call's card while it runs, never a row. */
   readonly emit: (text: string) => Effect.Effect<void>;
 }

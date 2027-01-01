@@ -80,28 +80,8 @@ export function nearestEffort(
     : undefined;
 }
 
-function snapped(
-  accepted: readonly ReasoningEffort[],
-  wanted: ReasoningEffort,
-  label: string,
-): Result.Result<
-  { effort: ReasoningEffort; note?: string },
-  ReasoningChoiceError
-> {
-  if (accepted.includes(wanted)) return Result.succeed({ effort: wanted });
-  const effort = nearestEffort(accepted, wanted);
-  if (effort === undefined) {
-    return Result.fail(
-      new ReasoningChoiceError({
-        message: `${label} does not accept effort ${wanted} (accepts ${accepted.join(', ') || 'no effort level'}).`,
-      }),
-    );
-  }
-  return Result.succeed({
-    effort,
-    note: `${label} has no ${wanted} effort; using ${effort} (accepts ${accepted.join(', ')}).`,
-  });
-}
+const cannot = (message: string) =>
+  Result.fail(new ReasoningChoiceError({ message }));
 
 /**
  * How long a persistent turn may run: the deadline a direct API request
@@ -167,21 +147,14 @@ export function chooseReasoning(
     request.mode !== undefined &&
     !(config.modes ?? []).includes(request.mode)
   ) {
-    return Result.fail(
-      new ReasoningChoiceError({
-        message: `${label} has no ${request.mode} mode.`,
-      }),
-    );
+    return cannot(`${label} has no ${request.mode} mode.`);
   }
   const mode = request.mode ?? null;
   const explicit = request.effort;
   if (mode === 'persistent') {
     if (explicit !== undefined)
-      return Result.fail(
-        new ReasoningChoiceError({
-          message:
-            'Persistent reasoning cannot be combined with a fixed effort.',
-        }),
+      return cannot(
+        'Persistent reasoning cannot be combined with a fixed effort.',
       );
     return Result.succeed({
       thinking: true,
@@ -193,10 +166,8 @@ export function chooseReasoning(
 
   if (reasoning === undefined) {
     if (explicit !== undefined && explicit !== ReasoningEffort.NONE) {
-      return Result.fail(
-        new ReasoningChoiceError({
-          message: `${label} does not reason; it cannot take effort ${explicit}.`,
-        }),
+      return cannot(
+        `${label} does not reason; it cannot take effort ${explicit}.`,
       );
     }
     return Result.succeed({ thinking: false, effort: null, mode });
@@ -219,31 +190,32 @@ export function chooseReasoning(
           }),
         );
       }
-      return Result.fail(
-        new ReasoningChoiceError({
-          message: `${label} cannot turn thinking off.`,
-        }),
-      );
+      return cannot(`${label} cannot turn thinking off.`);
     }
     return Result.succeed({ thinking: false, effort: null, mode });
   }
 
+  const effort = nearestEffort(reasoning.efforts, wanted);
   // A model with no levels of its own thinks without one.
-  if (reasoning.efforts.length === 0) {
-    if (explicit === undefined && options.userEffort === undefined)
-      return Result.succeed({ thinking: true, effort: null, mode });
+  if (effort === undefined)
     return Result.succeed({
       thinking: true,
       effort: null,
       mode,
-      note: `${label} has no effort levels; ignoring ${wanted}.`,
+      note:
+        explicit === undefined && options.userEffort === undefined
+          ? undefined
+          : `${label} has no effort levels; ignoring ${wanted}.`,
     });
-  }
-  return Result.map(snapped(reasoning.efforts, wanted, label), (effort) => ({
+  return Result.succeed({
     thinking: true,
+    effort,
     mode,
-    ...effort,
-  }));
+    note:
+      effort === wanted
+        ? undefined
+        : `${label} has no ${wanted} effort; using ${effort} (accepts ${reasoning.efforts.join(', ')}).`,
+  });
 }
 
 /**

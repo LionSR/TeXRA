@@ -3,23 +3,14 @@
  * a stop does with them.
  *
  * The registry's state is one entry per run id it knows (`RunEntry`), held
- * in transactional references. "Does this process run it" is one question,
- * is it live here ({@link SessionRuns.get}), which a launch, a stop, a
- * deletion and follow-up routing all ask, and which the session's view reads
- * as `runsHere`. Whoever must wait for an id (a launch behind a file
- * operation, a stop behind the stop before it) retries its transaction when
- * the entry it read changes.
+ * in transactional references. Whoever must wait for an id (a launch behind
+ * a file operation, a stop behind the stop before it) retries its transaction
+ * when the entry it read changes.
  *
  * A run is its fiber from the launch's first step
- * ({@link SessionRuns.register}): the fiber opens the run (acquiring its
- * resources in a scope of its own and committing its first rows), then runs
- * it, then ends it, and gives the id up as its last step. A launcher
- * awaiting its child can release that fiber. A stop commits the run's
- * `run.stop` row when it has rows, then the stops of every run held here
- * under it (by the stored parent edges, through an ended run between them),
- * then interrupts its fiber, whose end reads the reason from that row; a run
- * whose opening the stop cut ends on the rows that opening committed, and a
- * run no fiber here drives ends in the batch that records the stop.
+ * ({@link SessionRuns.register}): the fiber opens the run, runs it, ends it,
+ * and gives the id up as its last step. What a stop does is stated on
+ * {@link SessionRuns.stop}.
  */
 
 import {
@@ -29,6 +20,7 @@ import {
   Effect,
   Exit,
   type Fiber,
+  type FileSystem,
   Layer,
   Option,
   Schema,
@@ -43,7 +35,11 @@ import { type EndError, stopRun } from '@agent/storage/runLifecycle';
 import { readActivationResult } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import { SessionRoots } from '@platform/workspaceRoots';
-import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
+import {
+  type ProjectEnvUnreadable,
+  workspaceEnvironment,
+  workspaceEnvironmentLayer,
+} from '@platform/defaults/nodeServices';
 import {
   type CommitOrdinal,
   type ModelRetry,
@@ -83,24 +79,6 @@ export class RunLive extends Schema.TaggedError<RunLive>()('RunLive', {
   runId: Schema.String,
 }) {
   override readonly message = `Run is already running: ${this.runId}`;
-}
-
-/**
- * The provider API-key variables a launch brought, by variable name
- * (`StartInput.apiKeys`), provided where the session starts or resumes
- * the run. A child it starts inherits those keys. A message that resumes
- * another run supplies only the keys from that message's client.
- */
-export const LaunchKeys = Context.Reference<Readonly<Record<string, string>>>(
-  '@texra-ai/worldline/LaunchKeys',
-  { defaultValue: () => ({}) },
-);
-
-/** The keys a user's message brought. They serve only a resume that finds
- *  the message still queued. */
-export interface MessageKeys {
-  readonly followUpId: string;
-  readonly values: Readonly<Record<string, string>>;
 }
 
 /** A stop reached the run before its opening answered: the launch is
@@ -160,7 +138,7 @@ export const openedRun = <A, B, E, F>(
 /** What a live run is doing, which its fiber and the stops of it change. */
 interface LiveState {
   /** `failed`: the opening did, and its resources are closing. */
-  readonly phase: 'opening' | 'failed' | 'running' | 'ending';
+  readonly phase: 'opening' | 'failed' | 'opened';
   readonly controls: RunControls | undefined;
   /** The first reason stands. */
   readonly stop: RunStopReason | null;
@@ -229,14 +207,6 @@ interface Claim<A, O> {
   readonly release: Effect.Effect<void>;
 }
 
-/** A wake as the session's resumes take it up. */
-export interface Woken {
-  readonly id: RunId;
-  readonly keys: MessageKeys | undefined;
-  /** Whether another client's message arrived since: its keys go first. */
-  readonly superseded: Effect.Effect<boolean>;
-}
-
 /** What the session hands its registry. */
 interface RunRegistryInit {
   /** What every run started here reads. Read when a run starts: the
@@ -278,13 +248,10 @@ interface SessionRuns {
   /**
    * Claim the id and start the fiber in the session's context. A file
    * operation can delay the claim. Another holder or a stop still being
-   * written rejects it with RunLive. A stop that arrived before the
-   * launch rejects it with RunStopped.
-   *
-   * The fiber owns its resources, answers the launcher, and runs to its
-   * end. The launcher can release this exact fiber even if another run
-   * has since taken the id. A fresh child names its parent here so a stop
-   * can reach it before the store records that edge.
+   * written rejects it with RunLive, and a stop that arrived before the
+   * launch with RunStopped. The launcher can release this exact fiber even if
+   * another run has since taken the id. A fresh child names its parent here so
+   * a stop can reach it before the store records that edge.
    */
   readonly register: <A, O, E>(
     runId: RunId,
@@ -342,10 +309,28 @@ interface SessionRuns {
     never,
     Scope.Scope
   >;
-  /** `id`'s queue received a message, with the keys its client sent. Once
-   *  nothing here holds the run, it is opened for what its queue still has
-   *  ({@link openWoken}). */
-  readonly wake: (id: RunId, keys?: MessageKeys) => Effect.Effect<void>;
+  /** `id`'s queue received a message. Once nothing here holds the run, it is
+   *  opened for what its queue still has ({@link openWoken}). */
+  readonly wake: (id: RunId) => Effect.Effect<void>;
+  /** A client started or continued `id`, bringing the provider API-key
+   *  variables of its environment (`StartInput.apiKeys`): they replace the
+   *  ones the run had. A client whose environment holds none, or a caller
+   *  that gives none, leaves those. */
+  readonly useKeys: (
+    id: RunId,
+    keys: Readonly<Record<string, string>> | undefined,
+  ) => void;
+  /** The environment of `id` as it stands now, read anew: the project's
+   *  `.env`, over the keys of the client that last started or continued the
+   *  run (of the nearest run above it that has any, for a child no client
+   *  has), over this process's. */
+  readonly environment: (
+    id: RunId,
+  ) => Effect.Effect<
+    Context.Context<never>,
+    ProjectEnvUnreadable,
+    FileSystem.FileSystem | SessionRoots
+  >;
   /** Wait out `pause` before a run's failed model call is sent again, the
    *  view showing `retry` meanwhile. */
   readonly retrying: (
@@ -363,7 +348,7 @@ interface SessionRuns {
    *  It answers whether another launch took the id first: a wake that launch
    *  does not serve is then asked again. */
   readonly openWoken: <R>(
-    open: (woken: Woken) => Effect.Effect<boolean, never, R>,
+    open: (id: RunId) => Effect.Effect<boolean, never, R>,
   ) => Effect.Effect<never, never, R | Scope.Scope>;
   /** Take the first name `nameAt` gives, counting from 0, that no run of
    *  `root`'s conversation is called. `listed` reads the names of its stored runs, once: a name is
@@ -400,13 +385,15 @@ const makeRuns = Effect.fnUntraced(function* ({
   /** The callers waiting to resume a run, each until it leaves or a stop
    *  withdraws it. */
   const requests = yield* TxHashMap.empty<symbol, RunId>();
-  /** The runs whose queue may hold what starts their reader, each with the
-   *  keys of the newest user message that asked. */
-  const wakes = yield* TxHashMap.empty<RunId, MessageKeys | undefined>();
+  /** The runs whose queue may hold what starts their reader. */
+  const wakes = yield* TxHashSet.empty<RunId>();
   /** The runs a wake is resuming, one resume at a time each. */
   const waking = yield* TxHashSet.empty<RunId>();
   /** The names taken in each conversation, by its root's id. */
   const names = yield* TxHashMap.empty<RunId, ReadonlySet<string>>();
+  /** The keys of the client that last started or continued each run. Held in
+   *  memory alone: no row names them. */
+  const clientKeys = new Map<RunId, Readonly<Record<string, string>>>();
   /** The process services a run reads, and the scope its fiber lives in. */
   const process = yield* Effect.context<RunServices>();
   const fibers = yield* Scope.fork(yield* Scope.Scope, 'parallel');
@@ -495,9 +482,7 @@ const makeRuns = Effect.fnUntraced(function* ({
     // launcher's branch stands for it.
     const branches = yield* Effect.forEach(held, (live) =>
       Effect.map(TxRef.get(live.state), ({ phase }) =>
-        phase === 'opening' || phase === 'failed'
-          ? (live.parent ?? live.runId)
-          : live.runId,
+        phase === 'opened' ? live.runId : (live.parent ?? live.runId),
       ),
     );
     const candidates = [...new Set(branches)].filter((id) => id !== runId);
@@ -513,49 +498,38 @@ const makeRuns = Effect.fnUntraced(function* ({
 
   // ----------------------------------------------------------------- wakes
 
-  const wake: SessionRuns['wake'] = Effect.fnUntraced(function* (id, keys) {
+  const wake: SessionRuns['wake'] = Effect.fnUntraced(function* (id) {
     if ((yield* TxRef.get(session)) !== 'open') return;
-    yield* TxHashMap.modifyAt(wakes, id, (asked) =>
-      Option.some(keys ?? Option.getOrUndefined(asked)),
-    );
+    yield* TxHashSet.add(wakes, id);
   }, Effect.tx);
 
   /** The next run asked for that nothing here holds or already resumes. */
   const nextWoken = Effect.gen(function* () {
-    for (const [id, keys] of yield* TxHashMap.entries(wakes)) {
+    for (const id of yield* TxHashSet.toHashSet(wakes)) {
       if (!isFree(yield* entryOf(id)) || (yield* TxHashSet.has(waking, id)))
         continue;
-      yield* TxHashMap.remove(wakes, id);
+      yield* TxHashSet.remove(wakes, id);
       yield* TxHashSet.add(waking, id);
-      return {
-        id,
-        keys,
-        superseded: Effect.map(
-          TxHashMap.get(wakes, id),
-          (asked) => Option.getOrUndefined(asked) !== undefined,
-        ),
-      } satisfies Woken;
+      return id;
     }
     return yield* Effect.txRetry;
   }).pipe(Effect.tx);
 
-  /** The resume of `woken` is over, or gave way to another launch. */
+  /** The resume of the woken `id` is over, or gave way to another launch. */
   const finishWoken = Effect.fnUntraced(function* (
-    { id, keys }: Woken,
+    id: RunId,
     gaveWay: boolean,
   ) {
     yield* TxHashSet.remove(waking, id);
-    if (!gaveWay) return;
-    const asked = yield* TxHashMap.get(wakes, id);
-    yield* wake(id, Option.getOrUndefined(asked) ?? keys);
+    if (gaveWay) yield* wake(id);
   }, Effect.tx);
 
   const openWoken: SessionRuns['openWoken'] = (open) =>
     nextWoken.pipe(
-      Effect.flatMap((woken) =>
-        open(woken).pipe(
+      Effect.flatMap((id) =>
+        open(id).pipe(
           Effect.onExit((exit) =>
-            finishWoken(woken, Exit.isSuccess(exit) && exit.value),
+            finishWoken(id, Exit.isSuccess(exit) && exit.value),
           ),
           Effect.forkScoped,
         ),
@@ -594,12 +568,9 @@ const makeRuns = Effect.fnUntraced(function* ({
     );
 
   /**
-   * The run's fiber: the opening, once this process has the person's
-   * environment and the project's `.env` is read, interruptible, in the
-   * fiber's own scope; then the answer to its launcher and the run,
-   * interruptible, whose every exit reaches the run's end. A stop interrupts
-   * either: one that cuts the opening, or meets one that failed, ends the run
-   * on the rows the opening committed. An opening that did not succeed is this
+   * The run's fiber: the opening, in the person's environment with the
+   * project's `.env`; then the answer to its launcher and the run, whose
+   * every exit reaches the run's end. An opening that did not succeed is this
    * program's value, for {@link leave} to report once its resources close.
    */
   const drive = <A, O, E>(
@@ -635,10 +606,10 @@ const makeRuns = Effect.fnUntraced(function* ({
         return opened;
       }
       const { controls, run, answer: value, environment } = opened.value;
-      yield* Effect.tx(change(live, { phase: 'running', controls }));
+      yield* Effect.tx(change(live, { phase: 'opened', controls }));
       // A caller can issue a command as soon as the answer wakes it.
       yield* Deferred.succeed(answer, value);
-      yield* run(change(live, { phase: 'ending', controls: undefined })).pipe(
+      yield* run(change(live, { controls: undefined })).pipe(
         Effect.provide(environment),
       );
       return Exit.void;
@@ -647,11 +618,8 @@ const makeRuns = Effect.fnUntraced(function* ({
   /**
    * The end of a run whose opening a stop cut, or which failed with a stop
    * asked: its `run.stop` and CANCELLED end, if it has rows and no end. The
-   * stop wrote its row first when the run had rows then, and stopped the
-   * runs under it; an opening it cut may have committed rows after that
-   * (its batch is uninterruptible), which end here with the stop's reason.
-   * One the store refused is said: the run reads as interrupted at its
-   * next open.
+   * opening may have committed its uninterruptible batch after the stop wrote
+   * its row.
    */
   const endUnopened = Effect.fnUntraced(
     function* (runId: RunId, reason: RunStopReason) {
@@ -707,7 +675,7 @@ const makeRuns = Effect.fnUntraced(function* ({
     const { phase, recording, reportedTo } = yield* TxRef.get(live.state);
     if (recording) return yield* Effect.txRetry;
     yield* setEntry(runId, undefined);
-    if (phase === 'opening' || phase === 'failed') return;
+    if (phase !== 'opened') return;
     const parent = view.record(runId)?.start?.parent?.id;
     yield* Effect.forEach(
       new Set([
@@ -715,7 +683,7 @@ const makeRuns = Effect.fnUntraced(function* ({
         ...(parent === undefined ? [] : [parent]),
         ...reportedTo,
       ]),
-      (id) => wake(id),
+      wake,
       { discard: true },
     );
   }, Effect.tx);
@@ -787,16 +755,12 @@ const makeRuns = Effect.fnUntraced(function* ({
         }
         if (claimed === 'stopped') return yield* new RunStopped({ runId });
         yield* publishHeld;
-        const keys = yield* LaunchKeys;
         const fiber = yield* Effect.flatMap(services, (context) =>
-          drive(live, launch, answer).pipe(
-            Effect.provideContext(context),
-            Effect.provideService(LaunchKeys, keys),
-          ),
+          Effect.provideContext(drive(live, launch, answer), context),
         ).pipe(
           Effect.onExit((exit) => leave(live, answer, drained, exit)),
           // The run belongs to the session: nothing of its caller's context
-          // but the keys reaches it.
+          // reaches it.
           Effect.updateContext((_: Context.Context<never>) => process),
           // A stop before the first step must still reach the run's end.
           Effect.forkIn(fibers, {
@@ -884,7 +848,7 @@ const makeRuns = Effect.fnUntraced(function* ({
   /** The runs asked for here that no fiber drives yet, `runId` aside. */
   const askedElsewhere = Effect.fnUntraced(function* (runId: RunId) {
     const asked = new Set([
-      ...(yield* TxHashMap.keys(wakes)),
+      ...(yield* TxHashSet.toHashSet(wakes)),
       ...(yield* TxHashSet.toHashSet(waking)),
       ...(yield* TxHashMap.values(requests)),
     ]);
@@ -1021,6 +985,7 @@ const makeRuns = Effect.fnUntraced(function* ({
     );
     yield* withdraw(runIds);
     yield* TxHashMap.remove(names, run.id);
+    for (const id of runIds) clientKeys.delete(id);
     return runIds;
   });
 
@@ -1070,10 +1035,27 @@ const makeRuns = Effect.fnUntraced(function* ({
       };
     }),
     wake,
+    useKeys: (id, keys) => {
+      if (keys !== undefined && Object.keys(keys).length > 0)
+        clientKeys.set(id, keys);
+    },
+    environment: Effect.fnUntraced(function* (id) {
+      const { workspace } = yield* SessionRoots;
+      let from: RunId | undefined = id;
+      // A child still opening is in no listing: its launcher named its parent.
+      while (from !== undefined && !clientKeys.has(from))
+        from =
+          view.record(from)?.start?.parent?.id ??
+          liveIn(entries.value.get(from))?.parent;
+      return yield* workspaceEnvironment(
+        workspace,
+        from === undefined ? undefined : clientKeys.get(from),
+      );
+    }),
     reported: Effect.fnUntraced(function* (sender, recipients) {
       const live = yield* liveOf(sender);
       if (live) yield* change(live, { reportedTo: recipients });
-      else yield* Effect.forEach(recipients, (id) => wake(id));
+      else yield* Effect.forEach(recipients, wake);
     }, Effect.tx),
     openWoken,
     takeName: Effect.fnUntraced(function* (root, nameAt, listed) {
@@ -1115,11 +1097,9 @@ const changedBeforeStop = Effect.fail(
 );
 
 /**
- * A session's run registry: the launch door, the stops and the steps on an
- * inactive run, a loop's controls. Built by the session layer, for the
- * session's scope (`sessionOwners.ts`); the session's runs, its requests and
- * the SDK's reads of it take it from context. It never leaves the harness. A
- * host holds a `LocalSession`.
+ * A session's run registry, built by the session layer for the session's
+ * scope (`sessionOwners.ts`). It never leaves the harness: a host holds a
+ * `LocalSession`.
  */
 export class RunRegistry extends Context.Service<RunRegistry, SessionRuns>()(
   '@texra-ai/worldline/session/RunRegistry',

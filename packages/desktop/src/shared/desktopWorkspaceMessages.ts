@@ -1,20 +1,11 @@
-// Wire contract for the workspace shell surfaces: editor file I/O and
-// terminal pty runs.
-//
-// These cross the renderer/main IPC boundary, so unlike the in-memory tab model
-// they are schemas: the renderer's requests are validated in the main
-// process before touching the filesystem or spawning a shell.
+// Wire contract for a project's terminals, and the notice that its files
+// changed. Each message names, as `session`, the project it belongs to.
 
-import { Schema, Struct } from 'effect';
+import { Schema } from 'effect';
 import { PositiveIntSchema } from '@texra-ai/worldline/schemas';
 
-/** Auxiliary resources and replies belong to the project that opened them. */
-const DesktopWorkspaceMessageSchema = Schema.Struct({ session: Schema.String });
-
 export const DESKTOP_WORKSPACE_COMMANDS = Object.freeze({
-  // Editor
   FILES_CHANGED: 'desktop:workspace:filesChanged',
-  // Terminal
   TERMINAL_START: 'desktop:terminal:start',
   TERMINAL_INPUT: 'desktop:terminal:input',
   TERMINAL_RESIZE: 'desktop:terminal:resize',
@@ -25,128 +16,57 @@ export const DESKTOP_WORKSPACE_COMMANDS = Object.freeze({
   TERMINAL_OPEN_COMMAND: 'desktop:terminal:openCommand',
 } as const);
 
-// ── Editor ──
-//
-// The editor's file I/O is `host.request` (`workspaceFile`), answered like any
-// other host request; only the change notice below is a desktop command.
-
-/**
- * Something outside the editor wrote into the workspace — an accepted run
- * output, an accepted LaTeX diff — so the file tree's cached listing is out of
- * date. Carries no paths: the tree re-lists from the main process anyway, and
- * a path list would only tempt the renderer into a partial update it has no
- * way to keep consistent with the directories it has not loaded.
- */
-export const DesktopWorkspaceFilesChangedMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.FILES_CHANGED),
-    }),
-  );
-
-// ── Terminal ──
-
-const DesktopTerminalStartMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START),
-      sessionId: Schema.String,
-      cols: PositiveIntSchema,
-      rows: PositiveIntSchema,
-    }),
-  );
-
-const DesktopTerminalInputMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT),
-      sessionId: Schema.String,
-      data: Schema.String,
-    }),
-  );
-
-const DesktopTerminalResizeMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_RESIZE),
-      sessionId: Schema.String,
-      cols: PositiveIntSchema,
-      rows: PositiveIntSchema,
-    }),
-  );
-
-const DesktopTerminalCloseMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_CLOSE),
-      sessionId: Schema.String,
-    }),
-  );
-
-export const DesktopTerminalDataMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_DATA),
-      sessionId: Schema.String,
-      data: Schema.String,
-    }),
-  );
-
-export const DesktopTerminalExitMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_EXIT),
-      sessionId: Schema.String,
-      exitCode: Schema.Int,
-    }),
-  );
-
-export const DesktopTerminalErrorMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_ERROR),
-      sessionId: Schema.String,
-      message: Schema.String,
-    }),
-  );
-
-export const DesktopTerminalOpenCommandMessageSchema =
-  DesktopWorkspaceMessageSchema.mapFields(
-    Struct.assign({
-      command: Schema.Literal(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_OPEN_COMMAND),
-      initialCommand: Schema.NonEmptyString,
-    }),
-  );
+const message = <C extends string, F extends Schema.Struct.Fields>(
+  command: C,
+  fields: F,
+) =>
+  Schema.Struct({
+    session: Schema.String,
+    command: Schema.Literal(command),
+    ...fields,
+  });
+const TERMINAL = { sessionId: Schema.String };
+const GRID = { cols: PositiveIntSchema, rows: PositiveIntSchema };
 
 /** A request to a project's terminals. */
 export const DesktopWorkspaceInboundMessageSchema = Schema.Union([
-  DesktopTerminalStartMessageSchema,
-  DesktopTerminalInputMessageSchema,
-  DesktopTerminalResizeMessageSchema,
-  DesktopTerminalCloseMessageSchema,
+  message(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START, { ...TERMINAL, ...GRID }),
+  message(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT, {
+    ...TERMINAL,
+    data: Schema.String,
+  }),
+  message(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_RESIZE, { ...TERMINAL, ...GRID }),
+  message(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_CLOSE, TERMINAL),
+]);
+
+export const DesktopWorkspaceOutboundMessageSchema = Schema.Union([
+  // Something outside the editor wrote into the project, so the file tree
+  // lists it again. It carries no paths: the tree re-lists anyway.
+  message(DESKTOP_WORKSPACE_COMMANDS.FILES_CHANGED, {}),
+  message(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_DATA, {
+    ...TERMINAL,
+    data: Schema.String,
+  }),
+  message(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_EXIT, {
+    ...TERMINAL,
+    exitCode: Schema.Int,
+  }),
+  message(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_ERROR, {
+    ...TERMINAL,
+    message: Schema.String,
+  }),
+  message(DESKTOP_WORKSPACE_COMMANDS.TERMINAL_OPEN_COMMAND, {
+    initialCommand: Schema.NonEmptyString,
+  }),
 ]);
 
 export type DesktopWorkspaceInboundMessage =
-  (typeof DesktopWorkspaceInboundMessageSchema)['Type'];
+  typeof DesktopWorkspaceInboundMessageSchema.Type;
 
-/** A workspace request before the project transport stamps its `session`. */
+/** Each message of a union before the project adds its `session`. */
+type WithoutSession<M> = M extends unknown ? Omit<M, 'session'> : never;
 export type DesktopWorkspaceRequest =
-  DesktopWorkspaceInboundMessage extends infer M
-    ? M extends DesktopWorkspaceInboundMessage
-      ? Omit<M, 'session'>
-      : never
-    : never;
-
-type WorkspaceOutbound =
-  | typeof DesktopWorkspaceFilesChangedMessageSchema.Type
-  | typeof DesktopTerminalDataMessageSchema.Type
-  | typeof DesktopTerminalExitMessageSchema.Type
-  | typeof DesktopTerminalErrorMessageSchema.Type
-  | typeof DesktopTerminalOpenCommandMessageSchema.Type;
-
-/** A workspace reply before the project transport stamps its `session`. */
-export type DesktopWorkspaceReply = WorkspaceOutbound extends infer M
-  ? M extends WorkspaceOutbound
-    ? Omit<M, 'session'>
-    : never
-  : never;
+  WithoutSession<DesktopWorkspaceInboundMessage>;
+export type DesktopWorkspaceReply = WithoutSession<
+  typeof DesktopWorkspaceOutboundMessageSchema.Type
+>;

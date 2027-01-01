@@ -1,6 +1,6 @@
 # TeXRA
 
-TeXRA puts the AI subscriptions you already have on one hard problem, in your own files. ChatGPT, Grok, Claude Code and the rest can each take a part and read each other's work.
+TeXRA puts the AI subscriptions you already have to work on a whole research direction, in your own files. ChatGPT, Grok, Claude Code and the rest can each take a part and read each other's work.
 
 1. [**Install**](./installation.md) the desktop app, the VS Code extension or the terminal app.
 2. [**Connect a model**](./installation.md#setting-up-api-keys) with a subscription or an API key. Connect several to use them together.
@@ -52,14 +52,14 @@ Name a file and say what must not change:
 Check every derivation in main.tex. Fix sign errors, and keep the notation and citations as they are. List what you changed.
 ```
 
-By default the assistant edits files and runs commands without asking. To approve each one, set **Settings → General → Approval** to **Ask**. Commit your files first, so that `git diff` shows every change and you can undo it.
+The assistant edits files and runs commands without asking. Commit your files first, so that `git diff` shows every change and you can undo it.
 
 ## What do you want to do?
 
 | I want to                             | Read                                       |
 | ------------------------------------- | ------------------------------------------ |
 | Use my subscriptions together         | [Models](./models.md)                      |
-| Put many agents on one hard problem   | [Agents](./agents.md#large-teams)          |
+| Put many agents to work at once       | [Agents](./agents.md#large-teams)          |
 | Keep working until a condition is met | [Long tasks](./agents.md#long-tasks)       |
 | Check a derivation or find papers     | [Research](./research-tools.md)            |
 | Prove a theorem in Lean               | [Lean 4](./lean.md)                        |
@@ -75,6 +75,18 @@ Requests go straight from your computer to the model provider you chose. They do
 Keys are kept in `~/.texra/secrets/`. Only your user account can read the files, but they are not encrypted.
 
 Three things do reach a server of ours: [Slack messages](./desktop.md#slack-privacy), if you connect Slack, [the assistant's paper searches on Delphi.science](./research-tools.md#find-papers), and [anonymous usage counts](./configuration.md#usage-logging). You can turn off the last two. Usage counts never include your prompts or documents.
+
+## The name
+
+**Tex, the craft. Ra, the sun.**
+
+_Tex_ is the Greek _technē_, craft, the word behind _technology_ and the typesetting system TeX.
+
+_Ra_ is the sun god of ancient Egypt. Every night he sailed through the dark with a crew, past a serpent that tried to stop the sunrise.
+
+Our logo is Ra as the Egyptians drew him: a falcon's head with the sun above it.
+
+Opening a new direction is a long voyage too. You should not have to make it alone.
 
 ## Get help
 

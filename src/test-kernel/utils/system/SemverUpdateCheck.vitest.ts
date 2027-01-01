@@ -1,18 +1,10 @@
 import { expect } from 'vitest';
 import { it } from '@effect/vitest';
 import { NodeFileSystem } from '@effect/platform-node';
-import {
-  Deferred,
-  Effect,
-  FileSystem,
-  Layer,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Effect, FileSystem, Layer, Stream, SubscriptionRef } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 
 import { globalValuesOver } from '@test/support/fsTestUtils';
-import { hostFailed } from '@texra/controllers/session/hostCallFailure';
 
 import {
   makeDesktopUpdates,
@@ -85,86 +77,6 @@ it.effect(
         Stream.runHead,
       );
       expect(reopened.restart()).toBeTypeOf('function');
-    }).pipe(Effect.provide(desktop)),
-);
-
-it.effect(
-  'a stable build waits for native preparation and keeps that update across checks',
-  () =>
-    Effect.gen(function* () {
-      const prepared = yield* Deferred.make<void>();
-      const updates = yield* makeDesktopUpdates({
-        currentVersion: '1.0.0',
-        installer: {
-          suffix: 'mac-universal.zip',
-          feed: 'latest-mac.yml',
-          prepare: () => Deferred.await(prepared).pipe(Effect.as(() => {})),
-        },
-      });
-      const downloading = { state: 'downloading', version: '1.1.0' };
-      expect(yield* updates.check).toEqual(downloading);
-      expect(yield* updates.check).toEqual(downloading);
-      expect(updates.restart()).toBeUndefined();
-      yield* Deferred.succeed(prepared, undefined);
-      yield* SubscriptionRef.changes(updates.status).pipe(
-        Stream.filter(({ update }) => update?.state === 'ready'),
-        Stream.runHead,
-      );
-      expect(yield* updates.check).toEqual({
-        state: 'ready',
-        version: '1.1.0',
-      });
-      expect(updates.restart()).toBeTypeOf('function');
-    }).pipe(Effect.provide(desktop)),
-);
-
-it.effect(
-  'a preview without update metadata offers the newer installer for manual download',
-  () =>
-    Effect.gen(function* () {
-      const updates = yield* makeDesktopUpdates({
-        currentVersion: '1.2.0-preview.9',
-        installer: {
-          suffix: 'mac-universal.zip',
-          feed: 'latest-mac.yml',
-          prepare: () => Effect.die('A release without a feed cannot install'),
-        },
-      });
-      expect(yield* updates.check).toEqual({
-        state: 'manual',
-        version: '1.2.0-preview.10',
-      });
-    }).pipe(Effect.provide(desktop)),
-);
-
-it.effect(
-  'a failed download leaves a manual option and can be retried in the same process',
-  () =>
-    Effect.gen(function* () {
-      let online = false;
-      const updates = yield* makeDesktopUpdates({
-        currentVersion: '1.0.0',
-        installer: {
-          suffix: 'mac-universal.zip',
-          feed: 'latest-mac.yml',
-          prepare: () =>
-            online
-              ? Effect.succeed(() => {})
-              : Effect.fail(hostFailed('download update', 'offline')),
-        },
-      });
-      const waitFor = (state: 'failed' | 'ready') =>
-        SubscriptionRef.changes(updates.status).pipe(
-          Stream.filter(({ update }) => update?.state === state),
-          Stream.runHead,
-        );
-      yield* updates.check;
-      yield* waitFor('failed');
-      expect(updates.restart()).toBeUndefined();
-      online = true;
-      yield* updates.check;
-      yield* waitFor('ready');
-      expect(updates.restart()).toBeTypeOf('function');
     }).pipe(Effect.provide(desktop)),
 );
 

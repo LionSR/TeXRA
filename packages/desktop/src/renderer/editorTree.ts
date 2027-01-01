@@ -25,41 +25,22 @@ export type EditorTreeNode =
       readonly children: readonly EditorTreeNode[];
     });
 
-/**
- * Split a workspace-relative path into its directory/file segments, normalizing
- * separators and dropping empty and `.` segments, so `./a/b`, `a//b`, `a/b/`,
- * and `a\b` all parse to `['a', 'b']`.
- */
-function workspacePathSegments(path: string): string[] {
-  return normalizeFilePath(path)
-    .split('/')
-    .filter((segment) => segment.length > 0 && segment !== '.');
-}
-
 /** File-manager order: `file2` before `file10`, case and accents ignored. */
 const byName = new Intl.Collator(undefined, {
   numeric: true,
   sensitivity: 'base',
 });
 
-function compareTreeNodes(
-  left: EditorTreeEntry,
-  right: EditorTreeEntry,
-): number {
-  if (left.kind !== right.kind) {
-    return left.kind === 'directory' ? -1 : 1;
-  }
-  return byName.compare(left.name, right.name);
-}
+/** Folders first. */
+const compareTreeNodes = (left: EditorTreeEntry, right: EditorTreeEntry) =>
+  left.kind === right.kind
+    ? byName.compare(left.name, right.name)
+    : left.kind === 'directory'
+      ? -1
+      : 1;
 
-/**
- * Converts a flat list of file paths into a nested tree, each path's leading
- * segments becoming its directories.
- *
- * Review surfaces receive an already-complete changed-file list, so they keep
- * this full-tree representation. The workspace explorer uses
- * {@link buildEditorDirectoryEntries} instead and never calls this recursively.
- */
+/** A flat list of file paths as a nested tree, each path's leading segments
+ *  becoming its directories. */
 export function buildEditorTree(
   paths: readonly string[],
 ): readonly EditorTreeNode[] {
@@ -69,7 +50,9 @@ export function buildEditorTree(
   const childrenOf = new Map<string, EditorTreeNode[]>();
 
   for (const filePath of paths) {
-    const segments = workspacePathSegments(filePath);
+    const segments = normalizeFilePath(filePath)
+      .split('/')
+      .filter((segment) => segment && segment !== '.');
     let siblings = root;
     for (const [index, name] of segments.entries()) {
       if (index === segments.length - 1) {
@@ -87,19 +70,12 @@ export function buildEditorTree(
     }
   }
 
-  for (const nodes of [root, ...childrenOf.values()]) {
+  for (const nodes of [root, ...childrenOf.values()])
     nodes.sort(compareTreeNodes);
-  }
   return root;
 }
 
-/**
- * Converts one direct directory listing into sorted tree rows.
- *
- * The main process returns direct children only. Keeping this boundary flat is
- * what lets the renderer request each directory lazily instead of crawling the
- * entire workspace before showing the first row.
- */
+/** One directory's listing as sorted tree rows. */
 export function buildEditorDirectoryEntries(
   entries: readonly EditorFileEntry[],
 ): readonly EditorTreeEntry[] {

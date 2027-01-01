@@ -1,20 +1,19 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-mark-reversed.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/public/logo-mark.svg" />
-  <img src="docs/public/logo-mark.svg" alt="TeXRA" width="96" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg" />
+  <img src="docs/public/logo.svg" alt="TeXRA" width="112" />
 </picture>
 
 # TeXRA
 
-**Open a new research direction.**<br />
-Put the AI subscriptions you already have on one hard problem. Open source, on the desktop, in VS Code and in the terminal.
+**Open a direction. Grow a civilization.**<br />
+Put the AI subscriptions you already have to work on a whole research direction: definitions, proofs, code and papers. Open source, on the desktop, in VS Code and in the terminal.
 
-[![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=6F387A&logo=github)](https://github.com/LionSR/TeXRA)
+[![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=1B3F94&logo=github)](https://github.com/LionSR/TeXRA)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-[![CLI downloads](https://img.shields.io/npm/dm/@texra-ai/cli?label=CLI%20downloads&color=6F387A)](https://www.npmjs.com/package/@texra-ai/cli)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](LICENSE)
+[![CLI downloads](https://img.shields.io/npm/dm/@texra-ai/cli?label=CLI%20downloads&color=1B3F94)](https://www.npmjs.com/package/@texra-ai/cli)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-1B3F94?style=flat)](LICENSE)
 
 [Website](https://texra.ai) · [Docs](https://texra.ai/guide/) · [Install](#install) · [Made with TeXRA](#made-with-texra) · [Worldline SDK](https://texra.ai/worldline)
 
@@ -31,16 +30,16 @@ Put the AI subscriptions you already have on one hard problem. Open source, on t
 You may pay for ChatGPT, Grok and Claude, and use each in its own window. None of
 them knows what the others found.
 
-TeXRA puts them on one problem, in one folder. GPT works on the proof with your
+TeXRA puts them to work together, in one folder. GPT works on the proof with your
 ChatGPT plan, Grok looks for a counterexample with your Grok plan, and Claude
 Code runs the numerics with its own sign-in. They read each other's results, and
-you get one answer.
+what holds up goes into files the next task builds on.
 
 - **Use what you already pay for.** Sign in to ChatGPT or Grok, add a Kimi Code or
   GLM plan, or use API keys. Codex, Claude Code and Antigravity join with their
   own sign-in. There is no TeXRA account, and requests go straight from your
   machine to the provider.
-- **Go as big as the problem.** Agents start agents of their own, up to 1,000 from
+- **Go as big as you need.** Agents start agents of their own, up to 1,000 from
   one script. Every task is saved: leave it running, come back after a crash, or
   fork it to try another route.
 - **Keep your tools.** Lean 4, Python, Wolfram, Zotero and LaTeX, on files that

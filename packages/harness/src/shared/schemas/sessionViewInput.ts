@@ -90,7 +90,7 @@ export type ModelRetry = typeof ModelRetrySchema.Type;
 /**
  * The history this process opened and the live facts absent from its rows.
  * The registry names the runs a launch here holds. An unfinished run
- * outside that set is interrupted. Approvals name requests awaiting a person.
+ * outside that set is interrupted. The requests are the questions awaiting a person.
  */
 const LocalInputSchema = Schema.TaggedStruct('local', {
   /** A repair changes the revision, preserving the history. */
@@ -100,8 +100,6 @@ const LocalInputSchema = Schema.TaggedStruct('local', {
   requests: Schema.Array(PendingRequestSchema),
   /** The model calls waiting to be sent again, one per run. */
   retrying: Schema.optionalKey(Schema.Array(ModelRetrySchema)),
-  /** Roots whose conversations another connected client controls. */
-  controlledElsewhere: Schema.optionalKey(Schema.Array(RunIdSchema)),
 });
 /** The local snapshot ({@link LocalInputSchema}) without its tag. */
 export type LocalSnapshot = Omit<typeof LocalInputSchema.Type, '_tag'>;

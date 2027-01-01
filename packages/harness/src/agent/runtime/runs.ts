@@ -1,14 +1,10 @@
 /** What the session can observe or control on a run's fiber. */
-// Third-party imports
 import type { Effect } from 'effect';
 
 /**
- * What a host can ask of a running tool-use loop: the members something
- * reads, and nothing else. The loop attaches them to its run while it can
- * act on them; a stop is the run fiber's interruption, not a control. A
- * switch, a `/compact` or a retry is held in the loop's memory until the
- * loop takes it, as Codex holds them: a process that exits first drops it. A
- * run that ends first commits the switch with its end.
+ * What a host can ask of a running loop, which holds it in memory until the
+ * loop takes it: a process that exits first drops it. A run that ends first
+ * commits the switch with its end.
  */
 export interface RunControls {
   /** Switch to `model` at the next model call, or at once while the loop

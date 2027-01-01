@@ -3,22 +3,10 @@ import { Cause, Effect } from 'effect';
 
 // Local imports
 import { formatError } from '@texra-ai/worldline/schemas';
-import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { vscodeUi } from '@frontend/hosts/VscodeUiHost';
-import { ToolMissing } from '@texra/utils/system/toolChecks';
-import { texraGuideUrl } from '@ui/copy/guide';
 
-/**
- * Present a notice and keep these helpers' own failure channel empty.
- *
- * Their contract is "log this line and tell the user"; VS Code's message
- * machinery refusing the toast is a fault worth its own log line, not a
- * reason for every call site to grow an error case for something it could
- * only log anyway.
- *
- * None of these helpers names a log channel: their lines take the channel
- * of the program that calls them (`withLogChannel` at its entry).
- */
+/** Present a notice; one VS Code cannot show is logged, on the caller's
+ *  channel. */
 export function announce<A>(
   notice: Effect.Effect<A, { readonly message: string }>,
 ): Effect.Effect<A | undefined> {
@@ -47,50 +35,17 @@ export const reportingFailure =
         : Effect.asVoid(report(Cause.squash(cause))),
     );
 
-const INSTALL_GUIDE_ACTION = 'View Installation Guide';
-
-/**
- * Log a formatted error message and display it to the user. A missing tool's
- * message carries its install steps, and the notice offers the installation
- * guide: this is where the editor shows every `ToolMissing`.
- */
-export function showLoggedErrorMessage(
+/** Log a formatted error message and display it to the user. */
+export const showLoggedErrorMessage = (
   prefix: string,
   err: unknown,
-): Effect.Effect<void> {
-  if (!(err instanceof ToolMissing))
-    return showLoggedMessage(formatError(prefix, err));
-  // Whole, not truncated as `formatError` would: the install steps are the
-  // point of the notice.
-  const message = `${prefix}: ${err.message}`;
-  return Effect.gen(function* () {
-    yield* Effect.logError(message);
-    const choice = yield* announce(
-      vscodeUi.ask('error', message, [INSTALL_GUIDE_ACTION]),
-    );
-    if (choice === INSTALL_GUIDE_ACTION)
-      yield* vscodeOpener
-        .openExternal(texraGuideUrl('installation'))
-        .pipe(
-          Effect.catch((error) =>
-            Effect.logError('Could not open the installation guide').pipe(
-              Effect.annotateLogs({ data: error }),
-            ),
-          ),
-        );
-  });
-}
-
-// A notice with no action has nothing to answer, but VS Code finishes its
-// promise only when the user dismisses it; the two helpers below show it on
-// a fiber of its own, so the caller (a command an `executeCommand` caller
-// awaits) does not wait for the dismissal.
+): Effect.Effect<void> => showLoggedMessage(formatError(prefix, err));
 
 /** Log a pre-formatted message and display it to the user as an error,
  *  without waiting for the notice to be dismissed. */
 export const showLoggedMessage = Effect.fn('showLoggedMessage')(function* (
   message: string,
-): Effect.fn.Return<void> {
+) {
   yield* Effect.logError(message);
   yield* vscodeUi.notify('error', message);
 });
@@ -98,7 +53,7 @@ export const showLoggedMessage = Effect.fn('showLoggedMessage')(function* (
 /** Log a message and display it to the user as an information notification,
  *  without waiting for the notice to be dismissed. */
 export const showLoggedInfoMessage = Effect.fn('showLoggedInfoMessage')(
-  function* (message: string): Effect.fn.Return<void> {
+  function* (message: string) {
     yield* Effect.logInfo(message);
     yield* vscodeUi.notify('info', message);
   },

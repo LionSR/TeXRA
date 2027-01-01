@@ -3,7 +3,6 @@
 // renamed in one fixture.
 
 // Local imports - harness
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { type RunId, type SessionRowDraft } from '@shared/schemas';
 import type { RunHistoryDraft } from '@shared/session/runState';
 
@@ -28,7 +27,6 @@ export const runStart = (
   parent: null,
   provenance: null,
   ...over,
-  grants: NO_APPROVAL_GRANTS,
 });
 
 /**

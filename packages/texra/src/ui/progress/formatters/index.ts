@@ -9,16 +9,16 @@
  */
 
 // Third-party imports
-import type { TemplateResult } from 'lit';
+import { html, type TemplateResult } from 'lit';
 
 // Local imports - shared transcript model
 import type { RunId } from '@texra-ai/worldline/schemas';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 
 // Local imports - formatter helpers
+import '@ui/progress/components/CompactionActivity';
 import { formatRenderError } from './htmlBuilders';
 import { formatBannerContentTemplate } from './logFormatters/bannerFormatters';
-import { formatCompactionActivityTemplate } from './logFormatters/compactionActivityFormatter';
 import { formatContextManagementTemplate } from './logFormatters/contextManagementFormatters';
 import {
   formatDefaultLogMessageTemplate,
@@ -55,7 +55,11 @@ const ROW_FORMATTERS: RowFormatters = {
   tool: formatToolUseTemplate,
   webSearch: formatToolUseTemplate,
   contextManagement: formatContextManagementTemplate,
-  compactionActivity: formatCompactionActivityTemplate,
+  compactionActivity: ({ status, label }) =>
+    html`<compaction-activity
+      .status=${status}
+      .label=${label}
+    ></compaction-activity>`,
   log: formatDefaultLogMessageTemplate,
 };
 

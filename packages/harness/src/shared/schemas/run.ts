@@ -40,8 +40,6 @@ export type RunPosition = typeof RunPositionSchema.Type;
 const RUN_ACTIONS = [
   /** Stop a live run. */
   'stop',
-  /** Grant the run an approval bypass while it works (a live agent's run). */
-  'grant',
   /** Compact a live conversation (not a program). */
   'compact',
   /** Continue the run where it stopped. */

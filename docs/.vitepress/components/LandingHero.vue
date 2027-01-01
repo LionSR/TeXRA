@@ -9,10 +9,10 @@ import AppShot from './AppShot.vue';
   <div class="lh">
     <SocietyField />
     <div class="lh-text">
-      <h1 class="lh-headline">Open a new research direction.</h1>
+      <h1 class="lh-headline">Open a direction.<br />Grow a civilization.</h1>
       <p class="lh-tagline">
-        TeXRA puts the AI subscriptions you already have on one hard problem,
-        and they read each other's work.
+        The AI subscriptions you already have explore it, argue over it and
+        build it up: definitions, proofs, code and papers.
       </p>
 
       <div class="lh-actions">
@@ -69,15 +69,15 @@ import AppShot from './AppShot.vue';
   margin-left: calc(50% - 50vw);
   min-height: 52rem;
   overflow: hidden;
-  padding: 4rem 1.5rem 0;
+  padding: 3.25rem 1.5rem 0;
   text-align: center;
   background: var(--sky);
 
   --sky: var(--vp-c-bg);
-  --new: #b0186a;
+  --new: #96660f;
 }
 .dark .lh {
-  --new: #ffc4e0;
+  --new: #eec068;
 }
 .lh-text {
   position: relative;

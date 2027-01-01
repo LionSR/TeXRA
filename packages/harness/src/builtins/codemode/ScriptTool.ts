@@ -1,11 +1,10 @@
 /**
  * The `script` tool: one JavaScript program that calls the run's tools as
- * `await tools.<name>(args)`. The program runs in the code sandbox
- * (`@agent/codeSandbox/codeSandbox`); every call it issues goes through the
- * run loop's per-call program, reached through the door on the call's
- * `RunCall` (`scriptCalls`), which commits its rows. A script a process
- * that exited cut short settles as outcome unknown: it does not run again.
- * This tool names no other tool and writes no row.
+ * `await tools.<name>(args)`. It runs in the code sandbox, and every call it
+ * issues goes through the run loop's per-call program, reached through the door
+ * on the call's `RunCall` (`scriptCalls`), which commits its rows. A script a
+ * process that exited cut short ends with its outcome unknown: it does not run
+ * again.
  */
 import { Effect, Result, Schema } from 'effect';
 
@@ -33,7 +32,6 @@ import {
 } from '@shared/schemas';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 import { errorResult, executed } from '@tools/core/result';
-import { userFeedbackText } from '@tools/core/toolResultText';
 import { WAKE_TOOL_NAME } from '@builtins/WakeTool';
 import { fencedBlock, formatResultCount } from '@utils/text/stringUtils';
 
@@ -89,17 +87,16 @@ const SearchArgsSchema = Schema.Tuple([
 ]);
 const DescribeArgsSchema = Schema.Tuple([Schema.NonEmptyString]);
 
-/** A host function's answer to its argument list, as a finished call whose
- *  `value` is what the guest's `await` gets. */
+/** A host function's answer to its argument list, as a finished call. */
 type HostFunction = (
   args: unknown,
   door: Pick<ScriptDoor, 'catalog' | 'modules'>,
 ) => ToolResultPayload['result'];
 
 /**
- * The script's own host functions, by name, which read the pinned catalog
- * and modules and run no tool: `name(...args)` issues an op named
- * `name()`, which no tool name can be.
+ * The script's own host functions, by name, which read the pinned catalog and
+ * modules and run no tool: `name(...args)` issues an op named `name()`, which
+ * no tool name can be.
  */
 const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
   searchTools: (input, { catalog }) => {
@@ -125,8 +122,7 @@ const HOST_FUNCTIONS: Readonly<Record<string, HostFunction>> = Object.freeze({
     });
     if (!Result.isSuccess(args)) return errorResult(args.failure.message);
     const [name] = args.success;
-    // A tool's declaration, or the source of a module the script may import
-    // (a program's included), by its specifier or its bare name.
+    // A module by its specifier or its bare name, a program's included.
     const specifier = [name, scriptModuleSpecifier(name)].find((key) =>
       Object.hasOwn(modules, key),
     );
@@ -148,15 +144,13 @@ const hostFunctionOf = new Map(
 
 /** A call's result ended the turn: the script ends with it. */
 class EndedTurn extends Schema.TaggedError<EndedTurn>()('EndedTurn', {
-  // The executed member of a finished result: only an executed result ends
-  // the turn.
+  // The executed member: only an executed result ends the turn.
   result: FinishedToolResultSchema.members[0],
 }) {}
 
-/** What the guest's `await` gets from a finished call: its `value` (a host
- *  function's answer, a tool whose answer is data), else `{ output,
- *  summary }`; a failure rejects it, with the note of a person who declined
- *  the call. */
+/** What the guest's `await` gets from a finished call: its `value`, else `{
+ *  output, summary }`; a failure rejects it, with the note of a person who
+ *  declined the call. */
 const guestAnswerOf = (
   result: ToolResultPayload['result'],
 ): Effect.Effect<ScriptOpResult, EndedTurn> => {
@@ -164,17 +158,15 @@ const guestAnswerOf = (
     return Effect.succeed({
       _tag: 'Failure',
       name: result.name ?? 'ToolFailed',
-      message: result.userInstruction
-        ? `${result.error}\n\n${userFeedbackText(result.userInstruction)}`
-        : result.error,
+      message: result.error,
     });
   if (result.endTurn === true) return Effect.fail(new EndedTurn({ result }));
   return Effect.succeed({
     _tag: 'Value',
     value:
-      result.value !== undefined
-        ? result.value
-        : { output: result.output, summary: result.summary },
+      result.value === undefined
+        ? { output: result.output, summary: result.summary }
+        : result.value,
   });
 };
 
@@ -202,16 +194,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       ? Effect.fail(
           new ToolError('A script runs only as a call of an agent run.'),
         )
-      : open({
-          // What a person approving the script's agents reads: all of it.
-          source: [
-            input.code,
-            ...Object.entries(input.inputs ?? {}).map(
-              ([name, text]) => `// inputs.${name}\n${text}`,
-            ),
-          ].join('\n\n'),
-          title: title ?? null,
-        }),
+      : open,
   );
   // A launch that checked the program's revision holds it to that code
   // through the child's own read of the catalog.
@@ -237,9 +220,8 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
           `Log (last ${formatResultCount(tail.length, 'line')}${tailOmitted > 0 ? `, ${tailOmitted} earlier omitted` : ''}):`,
           ...tail,
         ];
-  // The files its calls attached, in the order their results committed:
-  // they reach the model on the script's own result as their rows recorded
-  // them.
+  // The files its calls attached, in the order their results committed, which
+  // reach the model on the script's own result.
   const files: ToolFileAttachment[] = [];
   const issue = (op: ScriptOp, answer?: () => ToolResultPayload['result']) =>
     Effect.flatMap(scriptCalls.call(op, answer), (finished) => {
@@ -250,7 +232,6 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
     .run({
       source: input.code,
       tools: scriptCalls.catalog.map(({ definition }) => definition.name),
-      // A tool's global issues the tool's own call, recorded as the tool's.
       toolGlobals: Object.fromEntries(
         scriptCalls.catalog.flatMap(({ definition: { name }, positional }) =>
           positional === undefined ? [] : [[name, positional]],
@@ -279,14 +260,11 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
     .pipe(
       Effect.map((value) => ({ _tag: 'Returned' as const, value })),
       Effect.catchTag('EndedTurn', (ended) => Effect.succeed(ended)),
-      // A script that ends in failure still returns its log tail: the lines
-      // before the failure are most of what explains it.
       Effect.catchTag('ScriptFailed', (error) =>
         Effect.fail(new ToolError([error.message, ...logTail()].join('\n'))),
       ),
     );
-  // A call that ended the turn answers for the script, with what its
-  // calls attached until then.
+  // A call that ended the turn answers for the script.
   if (outcome._tag === 'EndedTurn')
     return { ...outcome.result, ...(files.length > 0 && { files }) };
   const { value } = outcome;
@@ -305,8 +283,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       title === undefined ? 'Script finished' : `Script finished: ${title}`,
     ),
     ...(files.length > 0 && { files }),
-    // Its return as data: what a script's run ends with (a program's
-    // value), journaled with the call.
+    // Its return as data: what a script's run ends with.
     ...(Result.isSuccess(returned) && { value: returned.success }),
   };
 });
@@ -326,8 +303,7 @@ export const ScriptTool = defineTool({
   name: SCRIPT_TOOL_NAME,
   description: SURFACE,
   describe: (declared, modules, programs, offered) => {
-    // The declared tools whose calls run alongside others: the rest wait
-    // their turn.
+    // The declared tools whose calls run alongside others.
     const together: string[] = [];
     const methods: string[] = [];
     const globals: string[] = [];

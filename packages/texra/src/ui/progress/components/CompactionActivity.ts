@@ -1,4 +1,3 @@
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { css, html, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 

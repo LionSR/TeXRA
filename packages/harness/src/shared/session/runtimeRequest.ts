@@ -15,11 +15,6 @@
 import { Schema, Struct } from 'effect';
 
 import {
-  APPROVAL_BYPASS_KINDS,
-  ApprovalPolicyLimitSchema,
-  LaunchApprovalSchema,
-} from '@shared/approvalBypassKind';
-import {
   ActivatedSkillsSchema,
   CommitOrdinalSchema,
   AgentConfigSchema,
@@ -29,7 +24,6 @@ import {
   RunEndSchema,
   StoredMediaSchema,
   RunStopReasonSchema,
-  ToolEditContentSchema,
   PositiveIntSchema,
   SpendCapUsdSchema,
 } from '@shared/schemas';
@@ -72,7 +66,14 @@ export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('run.compact'), ...runScoped }),
   /** Send the turn a failed model call ended again, on the model, account
    *  and key the settings name now. A run nobody runs here resumes first. */
-  Schema.Struct({ kind: Schema.Literal('run.retry'), ...runScoped }),
+  Schema.Struct({
+    kind: Schema.Literal('run.retry'),
+    ...runScoped,
+    /** The provider API-key variables of the asking client's environment,
+     *  which replace the ones the run had (`StartInput.apiKeys`). Empty or
+     *  absent leaves those. Never stored. */
+    apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  }),
   /** The user's title for the run: a `run.description` row by the user,
    *  which a later model title does not replace. */
   Schema.Struct({
@@ -133,9 +134,7 @@ export const RuntimeCommandSchema = Schema.Union([
     /** `turn`: the run reads the message when its current turn ends, not
      *  at the turn's next model request. Absent: at the next request. */
     holdUntil: Schema.optional(Schema.Literal('turn')),
-    /** The provider API-key variables of the sender's environment, as a
-     *  start carries them (`StartInput.apiKeys`): what the run resumes
-     *  with if this message wakes it. Never stored. */
+    /** As `run.retry` carries them. */
     apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   }),
   /** Take the message `id` out of the run's queue, unread: one a person
@@ -151,45 +150,13 @@ export const RuntimeCommandSchema = Schema.Union([
    * the decision goes to the call that waits on it in the process that runs
    * the call, and reaches the model as that call's result; nothing of it is
    * stored. A request of a run not running there has nothing to answer and
-   * is rejected. `grant` approves for the session: the run's bypass of that
-   * kind turns on with the decision, recorded as its `approval.policy` row,
-   * never in the decision.
+   * is rejected.
    */
   Schema.Struct({
     kind: Schema.Literal('request.decide'),
     ...runScoped,
     requestId: PendingRequestSchema.fields.requestId,
     decision: RequestDecisionSchema,
-    grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
-  }),
-  /** A pending tool edit's content, held with its request while it waits:
-   *  answered `preview`, null once the request is no longer pending. */
-  Schema.Struct({
-    kind: Schema.Literal('request.preview'),
-    ...runScoped,
-    requestId: PendingRequestSchema.fields.requestId,
-  }),
-  /** The field-level mutation, not a snapshot: the authority applies it and
-   *  publishes the resulting `approval.policy`. */
-  Schema.Struct({
-    kind: Schema.Literal('policy.set'),
-    change: Schema.Union([
-      Schema.Struct({
-        field: Schema.Literal('bypass'),
-        ...runScoped,
-        bypass: Schema.Literals(APPROVAL_BYPASS_KINDS),
-        /** Turning a bypass on also approves the run's requests already
-         *  pending under it. */
-        enabled: Schema.Boolean,
-      }),
-      /** Narrow the run's limit at once (a chat's `/approval`): it only
-       *  ever lowers, never raises, the run's own limit. */
-      Schema.Struct({
-        field: Schema.Literal('limit'),
-        ...runScoped,
-        limit: ApprovalPolicyLimitSchema,
-      }),
-    ]),
   }),
 ]);
 /** One command a surface issues to its session's runtime. */
@@ -213,10 +180,6 @@ export const OutcomeSchema = Schema.Union([
     runId: RunIdSchema,
     cursor: CommitOrdinalSchema,
   }),
-  Schema.Struct({
-    kind: Schema.Literal('preview'),
-    preview: Schema.NullOr(ToolEditContentSchema),
-  }),
   /** The models a `run.modelCheck` asked about that the run would refuse,
    *  each with the sentence a `run.model` for it would fail with now. */
   Schema.Struct({
@@ -232,7 +195,6 @@ const OUTCOME_KIND = {
   'run.fork': 'forked',
   'followUp.send': 'followUp',
   'followUp.report': 'followUp',
-  'request.preview': 'preview',
   'run.modelCheck': 'modelCheck',
 } as const satisfies Partial<Record<RuntimeCommand['kind'], Outcome['kind']>>;
 
@@ -323,12 +285,6 @@ export type RequestError = typeof RequestErrorSchema.Type;
 export const StartOptionsSchema = Schema.Struct({
   /** The run's id. Absent, one is generated. */
   runId: Schema.optional(RunIdSchema),
-  /** The earlier run this one continues in a chat: the new run starts with
-   *  the approvals the person granted there. */
-  continues: Schema.optional(RunIdSchema),
-  /** Auto-approve this run's work (its grants start on), or narrow its
-   *  policy to Ask. Absent, it follows the project's. */
-  approval: Schema.optional(LaunchApprovalSchema),
   /** Keep the run open for follow-up messages after each answer, as a chat
    *  window does. Absent, the run ends after its first answer. */
   interactive: Schema.optional(Schema.Boolean),
@@ -336,8 +292,9 @@ export const StartOptionsSchema = Schema.Struct({
    *  from (`OPENAI_API_KEY`, …), by variable name: a key a terminal set for
    *  this invocation, which a task running in another process would not
    *  see. The run reads them after its project's `.env` and before that
-   *  process's environment, when its model binds and in what it hands a
-   *  child agent CLI. Never stored: a resume passes them again. */
+   *  process's environment, each time its model binds and in what it hands a
+   *  child agent CLI. The next client to continue the run (a message, a
+   *  resume, a retry) replaces them with its own. Never stored. */
   apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   /** The agent outside the harness that answers this task in place of the
    *  harness's loop, by the name a plugin registers it under

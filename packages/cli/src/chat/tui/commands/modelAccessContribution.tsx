@@ -17,7 +17,7 @@ import { ProviderApiKeyForm } from '../forms/ProviderApiKeyForm';
 import { useAsyncResource } from '../forms/_shared/useAsyncListForm';
 import { modelConnectionNeeded } from '../modelConnection';
 import { setTransientNotice } from '../state/cliState';
-import { tuiNotices } from '../hosts/tuiUiHost';
+import { tuiNotices } from '../hosts/tuiNotices';
 import {
   applyCliModelAccessSelection,
   CLI_PLAN_SWITCH_PLACE,
@@ -30,7 +30,7 @@ import {
   useAccountFromChat,
 } from './handlers/loginCommands';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
-import { bindSelection, reportFormError } from './formSelection';
+import { bindBusySelection, reportFormError } from './formSelection';
 import { openRegisteredCliSlashForm } from './slashForms';
 import {
   useSlashContext,
@@ -47,10 +47,28 @@ export function modelAccessContribution(): {
   function AccountAccessFormAdapter(props: SlashFormProps): React.JSX.Element {
     const context = useSlashContext();
     const { config } = context.cliContext;
-    const bound = bindSelection<AccountAction>(
+    const bound = bindBusySelection<AccountAction>(
       context,
-      props,
-      (value, _context, output) => {
+      props.onDone,
+      (value) => {
+        switch (value.kind) {
+          case 'access':
+            return modelConnectionNeeded.get()
+              ? 'Connecting your subscription'
+              : 'Updating model access';
+          case 'login':
+            return SIGN_IN_PROMPT.inProgress(
+              SUBSCRIPTION_AUTH_COPY[value.target].label,
+            );
+          case 'logout':
+            return 'Signing out';
+          case 'use':
+            return 'Switching account';
+          default:
+            return value satisfies never;
+        }
+      },
+      (value, output) => {
         switch (value.kind) {
           case 'access':
             return applyCliModelAccessSelection(
@@ -68,26 +86,6 @@ export function modelAccessContribution(): {
             return value satisfies never;
         }
       },
-      {
-        busyTitle: (value) => {
-          switch (value.kind) {
-            case 'access':
-              return modelConnectionNeeded.get()
-                ? 'Connecting your subscription'
-                : 'Updating model access';
-            case 'login':
-              return SIGN_IN_PROMPT.inProgress(
-                SUBSCRIPTION_AUTH_COPY[value.target].label,
-              );
-            case 'logout':
-              return 'Signing out';
-            case 'use':
-              return 'Switching account';
-            default:
-              return value satisfies never;
-          }
-        },
-      },
     );
     return (
       <AccountAccessForm
@@ -103,7 +101,7 @@ export function modelAccessContribution(): {
           props.onDone();
           openRegisteredCliSlashForm(key);
         }}
-        onCancel={() => props.onDone()}
+        onCancel={props.onDone}
       />
     );
   }
@@ -114,7 +112,7 @@ export function modelAccessContribution(): {
     // "Status unavailable".
     const apiKeys = useAsyncResource({
       load: () => providerKeyRows(context.cliContext.config),
-      onError: (error) => reportFormError(error),
+      onError: reportFormError,
     });
     return (
       <ProviderApiKeyForm

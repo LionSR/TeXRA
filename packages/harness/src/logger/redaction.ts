@@ -125,61 +125,39 @@ export function redactDiagnostics(
   );
 }
 
-/** Scrub a constructed JSON-shaped display value without changing its field structure.
- * Persisted execution records and provider inputs must retain their original values.
+/**
+ * Scrub a JSON-shaped display value without changing its field structure.
+ * Persisted execution records and provider inputs must keep their original
+ * values.
  *
- * A log payload reaches the write path rendered, but this walk's other
- * callers hand it raw values, so it is built for both. An `Error` in a raw
- * payload is flattened exactly as a render would (its fields are
- * non-enumerable, so the plain walk below would collapse it to `{}`),
- * through one `errors` map per call so a `cause` cycle terminates. An object
- * cycle meets `seen` and keeps the reference it already carries, so a later
- * render's `safe-stable-stringify` still reports it as `"[Circular]"`
- * instead of this walk recursing to a stack overflow.
+ * A log message can hold raw values. An `Error` in one is flattened exactly
+ * as a render would (its fields are non-enumerable, so the plain walk would
+ * collapse it to `{}`), through one `errors` map per call so a `cause` cycle
+ * terminates. An object cycle meets `seen` and keeps the reference it
+ * already carries.
  */
-export function redactDisplayValue(value: unknown): unknown {
-  return redactValue(value, new WeakMap(), new WeakSet());
-}
-
-/** {@link redactDisplayValue} over a record of fields, which stays a record. */
-export function redactDisplayFields(
-  fields: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-  return redactFields(fields, new WeakMap(), new WeakSet([fields]));
-}
-
-function redactValue(
+export function redactDisplayValue(
   value: unknown,
-  errors: WeakMap<Error, Record<string, unknown>>,
-  seen: WeakSet<object>,
+  errors = new WeakMap<Error, Record<string, unknown>>(),
+  seen = new WeakSet<object>(),
 ): unknown {
   if (typeof value === 'string') return redactSecrets(value);
   if (value instanceof Error)
-    return redactValue(flattenError(value, errors), errors, seen);
-  if (Array.isArray(value)) {
-    if (seen.has(value)) return value;
-    seen.add(value);
-    return value.map((field: unknown) => redactValue(field, errors, seen));
-  }
-  if (value === null || typeof value !== 'object') return value;
-  if (seen.has(value)) return value;
+    return redactDisplayValue(flattenError(value, errors), errors, seen);
+  if (value === null || typeof value !== 'object' || seen.has(value))
+    return value;
   seen.add(value);
-  return redactFields(value, errors, seen);
-}
-
-/** An object's own fields, each redacted, a secret-named string field
- *  replaced whole. `seen` already holds `value`. */
-function redactFields(
-  value: object,
-  errors: WeakMap<Error, Record<string, unknown>>,
-  seen: WeakSet<object>,
-): Record<string, unknown> {
+  if (Array.isArray(value))
+    return value.map((field: unknown) =>
+      redactDisplayValue(field, errors, seen),
+    );
+  // A secret-named string field is replaced whole.
   return Object.fromEntries(
     Object.entries(value).map(([key, field]: [string, unknown]) => [
       key,
       typeof field === 'string' && SECRET_FIELD_NAME_PATTERN.test(key)
         ? REDACTED
-        : redactValue(field, errors, seen),
+        : redactDisplayValue(field, errors, seen),
     ]),
   );
 }

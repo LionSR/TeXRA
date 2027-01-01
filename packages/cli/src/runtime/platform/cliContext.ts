@@ -6,18 +6,11 @@ import { Context, Effect, FileSystem, Schema, type LogLevel } from 'effect';
 import { Settings, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   meansAbsent,
-  approvalPolicyEnv,
   canonicalizeWorkspaceRoot,
   envFlag,
 } from '@texra-ai/worldline/node';
 import { envVar } from '@texra-ai/llm';
-import {
-  APPROVAL_POLICY_SETTING,
-  parseApprovalPolicy,
-  type ApprovalPolicy,
-  type LaunchApproval,
-  toErrorMessage,
-} from '@texra-ai/worldline/schemas';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { checkResourcesPath } from '@texra/controllers/texraProcessLayer';
 import { defaultNodeStorageRoot } from '@texra/platform/defaults/nodeStorage';
 import {
@@ -28,10 +21,7 @@ import {
 import { readCliVersion } from './cliManifest';
 import { loadCliStartupConfig, resolveKnownCliModelId } from './cliConfig';
 import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
-import {
-  CLI_OUTPUT_FORMAT_SETTING,
-  TEXRA_SETTINGS,
-} from '@texra/shared/settings/texraSettings';
+import { CLI_OUTPUT_FORMAT_SETTING } from '@texra/shared/settings/texraSettings';
 
 type CliMode = 'headless' | 'interactive';
 
@@ -42,16 +32,6 @@ export interface CliContext {
   readonly cwd: string;
   readonly mode: CliMode;
   readonly outputFormat: CliOutputFormat;
-  /** The policy asked for, else the project's, as read when this context was
-   *  built: what `texra resume` carries into the commands it prints. A chat
-   *  reads the setting live; a headless `texra run` approves every request
-   *  whatever it says. */
-  readonly approvalPolicy: ApprovalPolicy;
-  /** The policy this invocation asked for itself (`--approval-policy` on
-   *  the commands that take it, `TEXRA_APPROVAL_POLICY`), absent when it
-   *  follows the config: what a chat or service launch sends to narrow its
-   *  own task. */
-  readonly requestedApprovalPolicy?: ApprovalPolicy;
   /**
    * The diagnostics emission threshold this process's runtime builds with,
    * decided once from argv — `--quiet` is `None`, `--verbose` is `Debug`,
@@ -78,7 +58,7 @@ export interface CliContext {
    */
   readonly config: ConfigProvider;
   readonly configWarnings: readonly string[];
-  /** The config problems `--quiet` does not hide; see `CliStartupConfig`. */
+  /** The config problems `--quiet` does not hide. */
   readonly configDegradations: readonly string[];
   readonly envModel?: string;
   readonly skillSourcePaths: readonly string[];
@@ -185,34 +165,12 @@ export function readCliEntrypointPath(): string {
   return process.argv[1] ?? '';
 }
 
-/**
- * This build's resources directory. Every bundle `scripts/build-bundle.mjs`
- * writes sits one directory below its `resources/` (`dist/bin/` beside
- * `dist/resources/`, the service's `serve/` beside the extension's and the
- * desktop app's `resources/`), and the build stamps that location; a source
- * run reads the extension package's own tree, four directories above this
- * module. Fails by its path when it holds no bundled plugin resources
- * ({@link checkResourcesPath}).
- */
-const resolveCliResourcesPath = Effect.fn('cliContext.resolveCliResourcesPath')(
-  function* () {
-    const resources = path.resolve(
-      path.dirname(fileURLToPath(import.meta.url)),
-      process.env.TEXRA_CLI_RESOURCES ?? '../../../../extension/resources',
-    );
-    return yield* checkResourcesPath(resources);
-  },
-);
-
 export interface CliGlobalArgs {
   readonly print?: boolean;
   readonly quiet?: boolean;
   readonly verbose?: boolean;
   readonly cwd?: string;
   readonly outputFormat?: CliOutputFormat;
-  /** `--approval-policy`, which only the commands that start a chat or a
-   *  service task take. */
-  readonly approvalPolicy?: ApprovalPolicy;
   /** `--no-color`: force-disable ANSI color on every stream. */
   readonly noColor?: boolean;
   readonly skillSourcePaths?: readonly string[];
@@ -282,25 +240,21 @@ const pickEnv = <T extends string>(
 const resolveCliCwd = Effect.fn('cliContext.resolveCliCwd')(function* (
   cwdFlag: string | undefined,
 ): Effect.fn.Return<string, CliUsageError, FileSystem.FileSystem> {
-  // When the user did not pass `--cwd`, `process.cwd()` is correct by
-  // construction (the shell can't put us in a directory that doesn't exist).
-  // When `--cwd` IS passed, validate it explicitly: a typo or stale path
-  // should fail loudly instead of silently falling back to the resolved-but-
-  // nonexistent string and running the agent against the wrong workspace.
   if (!cwdFlag?.trim()) {
     return canonicalizeWorkspaceRoot(readCliCwd());
   }
+  // A typo or a stale path fails here, never running the agent against the
+  // wrong project.
   const requested = path.resolve(cwdFlag);
   const fs = yield* FileSystem.FileSystem;
   const info = yield* fs.stat(requested).pipe(
-    Effect.mapError((error) =>
-      meansAbsent(error)
-        ? new CliUsageError({
-            message: `--cwd: path does not exist: ${requested}`,
-          })
-        : new CliUsageError({
-            message: `--cwd: cannot access ${requested}: ${toErrorMessage(error)}`,
-          }),
+    Effect.mapError(
+      (error) =>
+        new CliUsageError({
+          message: meansAbsent(error)
+            ? `--cwd: path does not exist: ${requested}`
+            : `--cwd: cannot access ${requested}: ${toErrorMessage(error)}`,
+        }),
     ),
   );
   if (info.type !== 'Directory') {
@@ -322,11 +276,6 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
     const ambient = init.ambient ?? readCliAmbientState();
     const cwd = yield* resolveCliCwd(init.globalArgs.cwd);
     const storageRoot = init.storageRoot ?? defaultNodeStorageRoot();
-    // The project file over the user file, resolved by the same
-    // `JsonConfigProvider` that `roots.config` gives the extension and desktop
-    // hosts — and, from `CliPlatform` on, this host too. This is the
-    // pre-runtime open, which is why it goes through `loadCliStartupConfig`
-    // rather than the process runtime.
     const { config, warnings, degradations } = yield* loadCliStartupConfig(
       cwd,
       storageRoot,
@@ -338,25 +287,9 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
       resolveKnownCliModelId,
       configWarnings,
     );
-    // `--no-color` is an explicit force-disable: layer it onto the ambient
-    // per-stream gates rather than recomputing them, so `NO_COLOR`/
-    // `FORCE_COLOR`/TTY precedence stays in one place (`resolveStreamColor`).
     const noColor = init.globalArgs.noColor === true;
     const stdoutColorEnabled = !noColor && ambient.stdoutColorEnabled;
     const stderrColorEnabled = !noColor && ambient.stderrColorEnabled;
-    // The flag is validated by its parse (`Flag.Literals`) and the config tiers by
-    // the catalog row's own schema, which also supplies the value when no tier
-    // set one — the environment is the only tier that can still carry an
-    // unvalidated string.
-    const requestedApprovalPolicy: ApprovalPolicy | undefined =
-      init.globalArgs.approvalPolicy ??
-      (yield* pickEnv(
-        approvalPolicyEnv(TEXRA_SETTINGS.catalog.namespace),
-        parseApprovalPolicy,
-        configWarnings,
-      ));
-    const approvalPolicy =
-      requestedApprovalPolicy ?? Settings.get(config, APPROVAL_POLICY_SETTING);
     const outputFormat: CliOutputFormat =
       init.globalArgs.outputFormat ??
       (yield* pickEnv(
@@ -374,8 +307,6 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
       cwd,
       mode: cliMode(init.globalArgs, ambient),
       outputFormat,
-      approvalPolicy,
-      ...(requestedApprovalPolicy !== undefined && { requestedApprovalPolicy }),
       minimumLogLevel,
       stdoutIsTty: ambient.stdoutIsTty,
       termIsDumb: ambient.termIsDumb,
@@ -387,7 +318,14 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
           ? 'texra-local'
           : 'texra',
       version: readCliVersion(),
-      resourcesPath: yield* resolveCliResourcesPath(),
+      // The build stamps where its `resources/` sits; a source run reads the
+      // extension package's own tree.
+      resourcesPath: yield* checkResourcesPath(
+        path.resolve(
+          path.dirname(fileURLToPath(import.meta.url)),
+          process.env.TEXRA_CLI_RESOURCES ?? '../../../../extension/resources',
+        ),
+      ),
       config,
       configWarnings,
       configDegradations: degradations,
@@ -396,16 +334,3 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
     };
   },
 );
-
-/**
- * What a launch asks for with the policy this invocation requested
- * explicitly (its flag, `TEXRA_APPROVAL_POLICY`, a chat's `/approval`); none
- * follows the project's. An explicit Auto-approve is an
- * Auto-approve launch; any other policy is the limit the launch narrows its
- * run to. Local and service launches alike.
- */
-export function launchApproval(
-  requested: ApprovalPolicy | undefined,
-): LaunchApproval | undefined {
-  return requested === 'yolo' ? 'autoApprove' : requested;
-}

@@ -7,13 +7,11 @@ import { CommandDirs } from '@texra-ai/worldline/node';
 import { vscodeOpener } from '@frontend/hosts/VscodeExternalOpener';
 import { copyText, inputBox, vscodeUi } from '@frontend/hosts/VscodeUiHost';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import type { HostFailed } from '@texra/hosts/uiHosts';
 import { announce, showLoggedMessage } from '@frontend/ui/errorHandlingUtils';
 import { withVSCodeProgress } from '@frontend/ui/progress';
 import {
   cloneOverleafProject as runOverleafClone,
   type OverleafCloneOutcome,
-  type OverleafCloneWorkflowPorts,
 } from '@texra/latex/overleafClone';
 import {
   parseLatexGitUrl,
@@ -32,7 +30,6 @@ import {
   overleafCloneNotice,
 } from '@ui/copy/clone';
 import { platformManagerInstalled } from '@texra/utils/system/toolChecks';
-import type { CredentialStore } from '@texra-ai/llm';
 import { Secrets, withLogChannel } from '@texra-ai/worldline/plugins';
 
 const CHANNEL = 'gitCommands';
@@ -53,8 +50,8 @@ const openUrl = (url: string) =>
 const promptInput = Effect.fn('promptInput')(function* (
   title: string,
   prompt: string,
-  password: boolean = false,
-): Effect.fn.Return<string | null, HostFailed> {
+  password = false,
+) {
   const val = yield* inputBox({
     title,
     prompt,
@@ -105,34 +102,6 @@ const promptGitMissing = Effect.fnUntraced(function* () {
   }
 });
 
-/** Wire the shared Overleaf/ShareLaTeX clone workflow to the secret store
- *  and VS Code's input prompts and progress UI. All decision logic (token
- *  validation, precondition checks, auth-failure handling) lives in
- *  `@texra/latex/overleafClone`. */
-function buildOverleafClonePorts(
-  secrets: CredentialStore,
-  remote: OverleafRemote,
-): OverleafCloneWorkflowPorts {
-  return {
-    // A credential store this host cannot reach fails the clone with its
-    // `SecretsFailed`, which the workflow's `Error` channel carries.
-    secrets,
-    promptToken: () =>
-      promptInput(
-        CLONE_COPY.tokenTitle(remote),
-        CLONE_COPY.tokenPrompt(remote),
-        true,
-      ),
-    showProgress: (clone) =>
-      withVSCodeProgress(
-        {
-          title: `Cloning ${cloneProviderLabel(remote)}…`,
-        },
-        () => clone,
-      ),
-  };
-}
-
 /** Show the clone's outcome, its links as buttons. A cancelled prompt has
  *  already said so, and a missing git offers this editor's own steps. */
 const presentCloneOutcome = Effect.fn('gitCommands.presentCloneOutcome')(
@@ -175,21 +144,24 @@ export const cloneOverleafProject = Effect.fn('cloneOverleafProject')(
     if (!input) return;
 
     const remote = parseLatexGitUrl(input);
-    if (typeof remote === 'string') {
-      yield* showLoggedMessage(CLONE_COPY[remote]);
-      return;
-    }
-
-    const workspaceRoot = roots.workspace;
-    if (!workspaceRoot) {
-      yield* showLoggedMessage('Open a project folder first.');
-      return;
-    }
-    const outcome = yield* runOverleafClone(
-      remote,
-      workspaceRoot,
-      buildOverleafClonePorts(yield* Secrets, remote),
-    );
+    if (typeof remote === 'string')
+      return yield* showLoggedMessage(CLONE_COPY[remote]);
+    if (!roots.workspace)
+      return yield* showLoggedMessage('Open a project folder first.');
+    const outcome = yield* runOverleafClone(remote, roots.workspace, {
+      secrets: yield* Secrets,
+      promptToken: () =>
+        promptInput(
+          CLONE_COPY.tokenTitle(remote),
+          CLONE_COPY.tokenPrompt(remote),
+          true,
+        ),
+      showProgress: (clone) =>
+        withVSCodeProgress(
+          { title: `Cloning ${cloneProviderLabel(remote)}…` },
+          () => clone,
+        ),
+    });
     yield* presentCloneOutcome(remote, outcome);
   },
   withLogChannel(CHANNEL),

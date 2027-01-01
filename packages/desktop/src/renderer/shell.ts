@@ -1,12 +1,5 @@
-/**
- * The Shell: one record per view
- * instance, above the per-session `Surface`. It is what lets a rail row
- * choose a project: a `Surface` is per session and cannot say which session,
- * a `SessionListing` is a fact about one session, and the layer map is a
- * cache, not a selection. Search has one home, the command
- * palette, so the record carries no needle of its own.
- */
-
+/** What the rail shows: one record for the window, above each session's own
+ *  `Surface`. */
 export interface Shell {
   /** Which project the view is showing. */
   readonly active: string;

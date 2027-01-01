@@ -12,6 +12,7 @@ import { osc } from '@cli/runtime/terminal/ansiEscapes';
 import { TITLE_SPINNER_FRAMES } from '@cli/tui/ui/glyphs';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
+import { TEXRA_SUN } from '@cli/tui/ui/glyphs';
 import { subscribeToClock } from '@cli/tui/useLiveNowMs';
 import {
   formatSessionTitle,
@@ -22,7 +23,7 @@ import { projectName } from '@texra/shared/session/hostSnapshot';
 
 import { rootRunId } from './state/cliState';
 import { listing } from './state/sessionView';
-import { attentionRequests } from './state/approvalQueue';
+import { attentionRequests } from './state/questionQueue';
 import { writeOsc } from './notifications/terminalNotifier';
 import { canStopRootRun } from './state/sessionRunState';
 import type { SessionTitleState } from '@texra-ai/worldline/schemas';
@@ -30,7 +31,7 @@ import type { SessionTitleState } from '@texra-ai/worldline/schemas';
 /** A terminal tab is a few characters wide beside its siblings, so it takes
  *  the brand mark. */
 const TERMINAL_TAB_TITLE: SessionTitleStyle = Object.freeze({
-  brand: '{T}',
+  brand: TEXRA_SUN,
   separator: '·',
   markerSeparator: ' ',
 });
@@ -51,7 +52,7 @@ function terminalTitleText(cwd: string, marker?: string): string {
 }
 
 const terminalTitleState = computed((): SessionTitleState => {
-  if (attentionRequests.get().length > 0) return 'approval';
+  if (attentionRequests.get().length > 0) return 'question';
   if (canStopRootRun.get()) return 'running';
   const view = listing.get();
   const root = rootRunId.get();
@@ -112,7 +113,7 @@ export function installTerminalTitleUpdates(
     updateTitle(
       terminalTitleText(
         cwd,
-        state === 'approval' ? TONE_PAINT.warning.marker : undefined,
+        state === 'question' ? TONE_PAINT.warning.marker : undefined,
       ),
     );
   };

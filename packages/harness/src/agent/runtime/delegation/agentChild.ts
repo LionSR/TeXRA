@@ -1,24 +1,10 @@
 /**
  * What a `subagent`, `program` or `self()` call resolves to, and what a
- * script's calls share: the count of the children it launched and the
- * completed calls a later one is answered by.
- *
- * The child's own aggregate says what became of it: `run.start` is the
- * launch, and its `run.end` is its durable answer, which the model reads
- * and decides on (`awaitChild`, `childLaunch.ts`). A call a process that
- * exited cut short is not finished from its child: its outcome is unknown,
- * and the child is ended with the same notice when its parent resumes
- * (`leftoverChildren.ts`).
- *
- * A script's awaited call may also be answered by a completed call before
- * it with the same prompt, options and file bytes, and for a program or
- * plugin agent the same revision (`reusable`).
+ * script's calls share: the count of the children it launched and the completed
+ * calls a later one is answered by (`reusable`).
  */
-
-// Node imports
 import { createHash } from 'node:crypto';
 
-// Third-party imports
 import {
   Context,
   type Deferred,
@@ -29,7 +15,6 @@ import {
   Stream,
 } from 'effect';
 
-// Local imports
 import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
 import {
   RUN_OUTCOME,
@@ -116,21 +101,20 @@ const fingerprint = Effect.fn('agent.fingerprint')(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const hash = createHash('sha256');
-  // Up to 8 files read at once, hashed in the original order as each
-  // arrives, so only those few are held in memory, never the whole set.
+  // Up to 8 files are held in memory, hashed in the original order.
   yield* Stream.fromIterable(
     paths.flatMap((files, group) =>
-      files.map((file, index) => ({ group, index, file })),
+      files.map((file, index) => ({ at: `${group}\0${index}`, file })),
     ),
   ).pipe(
     Stream.mapEffect(
-      ({ group, index, file }) =>
-        Effect.map(fs.readFile(file), (bytes) => ({ group, index, bytes })),
+      ({ at, file }) =>
+        Effect.map(fs.readFile(file), (bytes) => ({ at, bytes })),
       { concurrency: 8 },
     ),
-    Stream.runForEach(({ group, index, bytes }) =>
+    Stream.runForEach(({ at, bytes }) =>
       Effect.sync(() => {
-        hash.update(`${group}\0${index}\0${bytes.length}\0`);
+        hash.update(`${at}\0${bytes.length}\0`);
         hash.update(bytes);
       }),
     ),
@@ -159,11 +143,10 @@ const AgentKeys = Context.Service<
 
 /**
  * A completed call in the reuse scope whose key is `key`, or a rejection when
- * one of this same script holds it: two calls of one script that would
- * answer the same must say how they differ (`id`). Read from the runs'
- * `tool.result` rows; only an executed result carries a key. Reject a
- * program or plugin agent result from a different revision. Running the
- * child again unasked could repeat its writes.
+ * one of this same script holds it: two calls of one script that would answer
+ * the same must say how they differ (`id`). A program or plugin agent result of
+ * a different revision is rejected: running the child again unasked could
+ * repeat its writes.
  */
 export const reusable = Effect.fn('agent.reusable')(function* <E, R>(
   call: RunToolCall,

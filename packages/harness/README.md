@@ -6,8 +6,8 @@
 
 A TypeScript library in which every agent step is saved, so a run resumes after a crash and forks to try another route.
 
-[![npm](https://img.shields.io/npm/v/@texra-ai/worldline?label=npm&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/worldline)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](./LICENSE.txt)
+[![npm](https://img.shields.io/npm/v/@texra-ai/worldline?label=npm&color=1B3F94&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/worldline)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-1B3F94?style=flat)](./LICENSE.txt)
 
 [Website](https://texra.ai/worldline) · [Get started](https://texra.ai/api/) · [Examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) · [Reference](https://texra.ai/api/harness/)
 
@@ -96,7 +96,7 @@ const judge = await self(`Which of these holds?\n${all}`, {
 return judge.response;
 ```
 
-> **Agents act without asking.** If you give them tools that run commands or edit files, they use them. To review each one, set `approval: 'ask'` and [attach a handler](https://texra.ai/api/durable-protocol#approvals-commands-and-resume-in-code).
+> **Agents act without asking.** If you give them tools that run commands or edit files, they use them. Give an agent only the tools it may use.
 
 ## What you get
 

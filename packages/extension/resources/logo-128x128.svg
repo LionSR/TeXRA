@@ -1,26 +1,15 @@
 <svg
   xmlns="http://www.w3.org/2000/svg"
-  viewBox="0 0 64 64"
+  viewBox="-2 0 100 100"
   width="128"
   height="128"
   role="img"
   aria-label="TeXRA"
 >
+  <circle cx="50" cy="20.5" r="18" fill="#1B3F94" />
   <path
-    d="M22 10c-5.2 0-8 3.4-8 8.5v5.3c0 3-1.5 4.8-4.7 5.7 3.2.9 4.7 2.7 4.7 5.7v5.3c0 5.1 2.8 8.5 8 8.5"
-    fill="none"
-    stroke="#270939"
-    stroke-width="4.4"
-    stroke-linecap="round"
-    stroke-linejoin="round"
+    d="M15.5 98C21 89 24 81 24 69C24 52 36 42 52 42C63 42 71.5 45 76.5 51C80 55.3 81.2 60.2 79.8 66C77.8 61.3 74.3 59.6 71.3 61.3C68.3 63.2 67.6 67 67.6 72C67.6 82 70 91 73.5 98zM58 54.3a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0z"
+    fill="#1B3F94"
+    fill-rule="evenodd"
   />
-  <path
-    d="M42 10c5.2 0 8 3.4 8 8.5v5.3c0 3 1.5 4.8 4.7 5.7-3.2.9-4.7 2.7-4.7 5.7v5.3c0 5.1-2.8 8.5-8 8.5"
-    fill="none"
-    stroke="#270939"
-    stroke-width="4.4"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <path d="M25 17.5h14v5.6h-4.1V47h-5.8V23.1H25z" fill="#270939" />
 </svg>

@@ -2,7 +2,6 @@ import { css } from 'lit';
 
 import { captionDeclarations } from './commonViewStyles';
 import { smallIconBoxDeclarations } from './controlStyles';
-import { panelHeaderStyles, panelContentStyles } from './surfaceStyles';
 
 /** Author and time form one reading group; actions share the trailing edge. */
 export const messageHeaderStyles = css`
@@ -96,7 +95,9 @@ export const messageDisclosureStyles = css`
     padding: 0;
   }
   wa-details.message-disclosure::part(header) {
-    ${panelHeaderStyles}
+    box-sizing: border-box;
+    min-height: var(--height-control);
+    padding: var(--panel-padding-block) var(--panel-padding-inline);
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--height-control-compact);
     gap: var(--wa-space-3xs);
@@ -115,6 +116,6 @@ export const messageDisclosureStyles = css`
     background: var(--surface-hover);
   }
   wa-details.message-disclosure::part(content) {
-    ${panelContentStyles}
+    padding: 0 var(--panel-padding-inline) var(--panel-padding-block);
   }
 `;

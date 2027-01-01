@@ -1,8 +1,6 @@
 // What the desktop tells the user about projects they are not looking at: the
-// dock badge counts the requests this window can answer across the open
-// projects, and a new one, or a top-level run whose turn finishes,
-// where the user cannot see it raises one OS notification that leads back to
-// its run.
+// dock badge counts the requests open across them, and a new request or a
+// finished top-level run raises an OS notification that leads to its run.
 
 import { app, Notification } from 'electron';
 import { Effect, FiberMap, Stream, SubscriptionRef } from 'effect';
@@ -22,37 +20,21 @@ import type {
 import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
-/** The host's attention surfaces. */
-interface DesktopAttentionPort {
-  /** The count on the app icon; 0 clears it. */
-  setBadgeCount(count: number): void;
-  /** Project `key`'s OS notification, replacing its last; clicking it shows
-   *  `runId` there. */
-  notify(notification: {
-    readonly title: string;
-    readonly body: string;
-    readonly key: string;
-    readonly runId: RunId;
-  }): void;
-  /** Close project `key`'s notification: the user is looking at it. */
-  dismiss(key: string): void;
-}
-
-/** The port over Electron: the app icon's badge and the OS notification
- *  centre, clicks leading back through `reveal`. */
+/** The app icon's badge and the OS notification centre. */
 export function electronAttentionPort(
   reveal: (key: string, runId: RunId) => void,
-): DesktopAttentionPort {
-  // Each project's one live notification, held so its click can still be
-  // delivered (one the collector reclaims cannot deliver it). A newer one for
-  // the project replaces it, and looking at the project dismisses it: the OS
-  // does not promise a `close`, so at most one per open project is ever held.
+) {
+  // Each project's one live notification, held because one the collector
+  // reclaims delivers no click.
   const liveNotifications = new Map<string, Notification>();
   return {
-    setBadgeCount: (count) => {
+    /** The count on the app icon; 0 clears it. */
+    setBadgeCount: (count: number) => {
       if (!DESKTOP_HEADLESS) app.setBadgeCount(count);
     },
-    notify: ({ title, body, key, runId }) => {
+    /** Project `key`'s notification, replacing its last; clicking it shows
+     *  `runId` there. */
+    notify: (key: string, title: string, body: string, runId: RunId) => {
       if (DESKTOP_HEADLESS || !Notification.isSupported()) return;
       const notification = new Notification({ title, body });
       const release = () => {
@@ -70,7 +52,7 @@ export function electronAttentionPort(
       superseded?.close();
       notification.show();
     },
-    dismiss: (key) => {
+    dismiss: (key: string) => {
       const shown = liveNotifications.get(key);
       liveNotifications.delete(key);
       shown?.close();
@@ -78,14 +60,11 @@ export function electronAttentionPort(
   };
 }
 
-/**
- * Follow every open project's view for the process lifetime. The first view
- * of a project only records it, so reopening projects at launch or a project
- * opening later notifies nothing.
- */
+/** Follow every open project's view for the process lifetime. The first view
+ *  of a project only records it, so opening one notifies nothing. */
 export const followDesktopAttention = Effect.fnUntraced(function* (
   projects: DesktopProjectRegistry,
-  port: DesktopAttentionPort,
+  port: ReturnType<typeof electronAttentionPort>,
   /** The project in front of the user, which the window writes. */
   inFront: SubscriptionRef.SubscriptionRef<DesktopProject | null>,
 ) {
@@ -97,9 +76,8 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
     if (badge !== pending) port.setBadgeCount(pending);
     badge = pending;
   };
-  /** One notification per view that brings news the user cannot see,
-   *  replacing the project's last: its lines are every run that view asks
-   *  about, its click the first. */
+  /** One notification per view that brings news the user cannot see: a line
+   *  for every run, its click leading to the first. */
   const announce = Effect.fnUntraced(function* (project: DesktopProject) {
     let count = project.session.view.current().listing.requests.length;
     pending += count;
@@ -112,34 +90,22 @@ export const followDesktopAttention = Effect.fnUntraced(function* (
             updateBadge();
           }
           if (SubscriptionRef.getUnsafe(inFront) === project) return;
-          const notices: { readonly runId: RunId; readonly line: string }[] =
-            [];
-          for (const { runId } of arrived) {
-            const run = runViewOf(view, runId);
-            if (run === undefined || notices.some((n) => n.runId === runId))
-              continue;
-            notices.push({
-              runId,
-              line: runAttentionLine(run, 'waitingOnUser'),
-            });
-          }
+          const asking = [...new Set(arrived.map(({ runId }) => runId))]
+            .map((runId) => runViewOf(view, runId))
+            .filter((run) => run !== undefined);
           // A child's ending is its parent's news.
-          for (const run of finished) {
-            if (isChildRun(run)) continue;
-            notices.push({
-              runId: run.id,
-              line: runAttentionLine(run, runStatusKey(run)),
-            });
-          }
-          const first = notices[0];
-          if (first !== undefined) {
-            port.notify({
-              title: project.display.name,
-              body: notices.map((notice) => notice.line).join('\n'),
-              key: project.key,
-              runId: first.runId,
-            });
-          }
+          const ended = finished.filter((run) => !isChildRun(run));
+          const first = asking[0] ?? ended[0];
+          if (first)
+            port.notify(
+              project.key,
+              project.display.name,
+              [
+                ...asking.map((run) => runAttentionLine(run, 'waitingOnUser')),
+                ...ended.map((run) => runAttentionLine(run, runStatusKey(run))),
+              ].join('\n'),
+              first.id,
+            );
         }),
       ),
       Effect.ensuring(

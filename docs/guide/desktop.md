@@ -57,7 +57,7 @@ One conversation for all your projects:
 Which of my projects are waiting for me? In the tensor-notes project, start a task that checks the signs in Appendix B.
 ```
 
-Bot shows you the project and the text first. Nothing happens until you confirm.
+Bot starts the task, or sends the message, at once. It does not show you the text first or ask you to confirm.
 
 ## Slack
 
@@ -67,14 +67,13 @@ Talk to Bot from your phone. The work runs on your computer, so keep TeXRA open.
 2. Approve the request in your browser, on the same computer.
 3. Send **@texra** a direct message, or invite it to a channel and mention it.
 
-Everyone in a channel sees Bot's replies there. Only you can give it work or approve something.
+Everyone in a channel sees Bot's replies there. Only you can give it work or answer it.
 
 ::: details What Bot can read and send
 
 - **From a direct message or the app,** it can search every channel and conversation your account can access. **From a channel,** it can read only that channel.
-- **It sends as you** only after you see the text and choose **Send**.
-- **Files:** attach PNG, JPEG, WebP or GIF images up to 8 MB. It can post files up to 8 MiB after you choose **Send**.
-- **Buttons** work for 24 hours, until you quit TeXRA.
+- **It sends messages as you,** at once and without showing you the text first. It can do this only from a direct message or the app, and is told to send only what you ask for. Text it reads in Slack or in a file could still mislead it, so check what it sent.
+- **Files:** attach PNG, JPEG, WebP or GIF images up to 8 MB. The files it writes in its own folder while it answers, up to 8 MiB each, are posted to the thread at once. In a channel, everyone there can open them.
 - **If your computer is offline,** Bot says so after about five minutes. Requests wait up to 24 hours.
 
 :::
@@ -93,7 +92,7 @@ Each Slack account connects to one computer at a time. **Disconnect** in **Setti
 
 ## Background service
 
-On macOS and Linux, tasks continue after you quit the app. You can watch them from the desktop app, VS Code or the terminal. To continue one elsewhere, quit the app that started it.
+On macOS and Linux, tasks continue after you quit the app. You can watch them from the desktop app, VS Code or the terminal. You can continue or stop one from any of them.
 
 ## Updates and logs
 

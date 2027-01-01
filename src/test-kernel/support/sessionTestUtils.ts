@@ -18,15 +18,9 @@ import {
   coldTranscriptWork,
 } from '@shared/session/transcriptUpdate';
 import { emptyTranscript } from '@shared/session/transcriptState';
-import { type ApprovalPolicy } from '@shared/approvalPolicy';
 import { generateRunId } from '@shared/schemas';
-import { FakeHost } from '@test/support/testKernel';
 import { runStart } from '@test/support/sessionRows';
-import {
-  isHeld,
-  runViewOf,
-  APPROVAL_POLICY_SETTING,
-} from '@texra-ai/worldline/schemas';
+import { isHeld, runViewOf } from '@texra-ai/worldline/schemas';
 
 /**
  * Commit rows on the session's log, in the caller's fiber, and return once
@@ -97,7 +91,7 @@ export const holdTestRun = (
   });
 
 /** Render the trace rows of one run, without a session. */
-export function buildRunTranscript(events: readonly SessionRow[]) {
+function buildRunTranscript(events: readonly SessionRow[]) {
   const work = coldTranscriptWork();
   return events.reduce(
     (view, event) => applyTranscriptEvent(view, work, event),
@@ -138,12 +132,3 @@ export function createTestRunTrace(runId: RunId) {
     rows: () => transcript().rows,
   };
 }
-
-/** Set the approval policy, in the `local` scope its row is written to: the
- *  setting every session over the fake host's roots decides by. */
-export const setTestApprovalPolicy = (
-  policy: ApprovalPolicy,
-): Effect.Effect<void, never, FakeHost> =>
-  Effect.flatMap(FakeHost, ({ roots }) =>
-    roots.config.update(APPROVAL_POLICY_SETTING.key, policy, 'local'),
-  ).pipe(Effect.orDie);

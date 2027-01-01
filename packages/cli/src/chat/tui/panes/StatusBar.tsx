@@ -11,14 +11,12 @@ import {
   toErrorMessage,
   turnStartedAt,
 } from '@texra-ai/worldline/schemas';
-import { COLOR_BADGE_TEXT } from '@cli/tui/ui/colors';
 import { KeyHints } from '@cli/tui/ui/KeyHints';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
 import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
-import { TASK_VIEW_ONLY } from '@ui/copy/nestedRuns';
 import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {
@@ -37,7 +35,7 @@ import {
   runLabelOf,
   visitedRun,
 } from '../state/sessionRunState';
-import { attentionRequests as attentionRequestsSignal } from '../state/approvalQueue';
+import { attentionRequests as attentionRequestsSignal } from '../state/questionQueue';
 import { modelConnectionNeeded as modelConnectionNeededSignal } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
 import { buildStatusBarDisplay } from './statusBarDisplay';
@@ -192,7 +190,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
       ? quota
       : { ...quota, windows: currentUsageWindows(quota, now) };
 
-  // Every request awaiting the user: the session view's pending approvals, the
+  // Every question awaiting the user: the session view's pending ones, the
   // same list the modal and the title read.
   const attention = useSignal(attentionRequestsSignal);
 
@@ -209,7 +207,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
               text: joinFacts(['No model connected', '/login']),
             }
           : undefined),
-    approvalKinds: attention.map((request) => request.payload.kind),
+    questions: attention.length,
     modelChip,
     modelAccess:
       modelAccess === undefined &&
@@ -220,12 +218,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     subscriptionQuota,
     width: columns,
     canStop,
-    visiting:
-      visited &&
-      joinFacts([
-        runLabelOf(visited),
-        visited.controlledElsewhere && TASK_VIEW_ONLY,
-      ]),
+    visiting: visited && runLabelOf(visited),
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,
@@ -248,27 +241,15 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
           screen to hide it). */}
       <Box paddingX={1} height={1} overflow="hidden">
         <Box gap={1}>
-          {display.left.map((segment, index) =>
-            segment.badgeColor ? (
-              <Text
-                key={`${segment.text}-${index}`}
-                backgroundColor={segment.badgeColor}
-              >
-                {' '}
-                <Text color={COLOR_BADGE_TEXT}>
-                  {segment.text.toUpperCase()}
-                </Text>{' '}
-              </Text>
-            ) : (
-              <Text
-                key={`${segment.text}-${index}`}
-                color={segment.color}
-                dimColor={segment.color === undefined}
-              >
-                {segment.text}
-              </Text>
-            ),
-          )}
+          {display.left.map((segment, index) => (
+            <Text
+              key={`${segment.text}-${index}`}
+              color={segment.color}
+              dimColor={segment.color === undefined}
+            >
+              {segment.text}
+            </Text>
+          ))}
         </Box>
       </Box>
       <Box paddingX={1}>

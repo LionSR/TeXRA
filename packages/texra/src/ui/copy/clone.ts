@@ -55,39 +55,13 @@ export const CLONE_COPY = Object.freeze({
   /** The project's server is reached over plain `http:`. */
   unencryptedProject:
     'This project URL uses http, which would send your Git token unencrypted. Use the https URL of the server.',
-  /** `InvalidToken`. */
-  invalidToken: (remote: Pick<OverleafRemote, 'isOverleaf'>): string =>
-    ['Invalid token format.', tokenHint(remote)]
-      .filter((part) => part !== undefined)
-      .join(' '),
-  /** `Cloned`. */
-  cloned: (
-    remote: Pick<OverleafRemote, 'isOverleaf'>,
-    destination: string,
-  ): string =>
-    `${cloneProviderLabel(remote)} project cloned into ${destination}.`,
   /** `GitMissing`, with the platform's install guide. */
   gitMissing: (platform: OsPlatform): string =>
     `Git is not installed or is not on PATH.\n\n${
       installAdvice('Git', ['git'], platform).guide
     }`,
-  /** `WorkspaceUnreadable`, with the operating system's message. */
-  unreadable: (message: string): string =>
-    `Could not read the destination folder: ${message}`,
-  /** `WorkspaceNotEmpty`, before the host's next step. */
-  notEmpty: (destination: string): string =>
-    `The destination folder ${destination} is not empty.`,
-  /** `AuthFailure`: which credential to check, after `authFailed`. */
-  authDetail: (remote: Pick<OverleafRemote, 'isOverleaf'>): string =>
-    remote.isOverleaf
-      ? 'The Overleaf git token may be invalid or expired.'
-      : 'Check the ShareLaTeX credentials for this host.',
   /** The token prompt was dismissed. */
   cancelled: 'Clone cancelled.',
-  /** `CloneFailed`: git or the destination failed, not the credential. */
-  failed: 'Clone failed. Check credentials and connection.',
-  /** `AuthFailure`, before the host's next step for its credential. */
-  authFailed: 'Clone failed: authentication error.',
 });
 
 /**
@@ -123,7 +97,7 @@ export function overleafCloneNotice(
     case 'Cloned':
       return {
         level: 'info',
-        message: CLONE_COPY.cloned(remote, outcome.destination),
+        message: `${cloneProviderLabel(remote)} project cloned into ${outcome.destination}.`,
         links: [],
       };
     case 'Cancelled':
@@ -131,19 +105,25 @@ export function overleafCloneNotice(
     case 'InvalidToken':
       // The token guide is Overleaf's; a ShareLaTeX host has its own.
       return error(
-        CLONE_COPY.invalidToken(remote),
+        ['Invalid token format.', tokenHint(remote)].filter(Boolean).join(' '),
         remote.isOverleaf ? [TOKEN_GUIDE_LINK] : [],
       );
     case 'GitMissing':
       return error(CLONE_COPY.gitMissing(platform));
     case 'WorkspaceUnreadable':
-      return error(CLONE_COPY.unreadable(outcome.message));
+      return error(`Could not read the destination folder: ${outcome.message}`);
     case 'WorkspaceNotEmpty':
-      return error(CLONE_COPY.notEmpty(outcome.destination));
+      return error(
+        `The destination folder ${outcome.destination} is not empty.`,
+      );
     case 'AuthFailure':
       return {
         ...error(
-          `${CLONE_COPY.authFailed} ${CLONE_COPY.authDetail(remote)}`,
+          `Clone failed: authentication error. ${
+            remote.isOverleaf
+              ? 'The Overleaf git token may be invalid or expired.'
+              : 'Check the ShareLaTeX credentials for this host.'
+          }`,
           remote.isOverleaf
             ? [
                 { label: 'Get new token', url: OVERLEAF_GIT_TOKEN_URL },
@@ -154,6 +134,9 @@ export function overleafCloneNotice(
         gitError: outcome.error,
       };
     case 'CloneFailed':
-      return { ...error(CLONE_COPY.failed), gitError: outcome.error };
+      return {
+        ...error('Clone failed. Check credentials and connection.'),
+        gitError: outcome.error,
+      };
   }
 }

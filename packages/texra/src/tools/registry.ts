@@ -113,9 +113,9 @@ const core = (editors: EditorRegistry): TexraPlugin =>
   });
 
 /** The setup functions every script has, one concern each. Shell-rc
- *  writes go through the regular `bash` tool and its approval dialog: a
+ *  writes go through the regular `bash` tool and its hooks: a
  *  dedicated rc-writing tool with a validator over the shell would be a
- *  second, weaker approval surface. */
+ *  second, weaker way to write them. */
 const setup = (
   host: SetupHost['Service'],
   editor: EditorIntegrationShape | undefined,

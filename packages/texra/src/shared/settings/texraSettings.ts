@@ -1,7 +1,6 @@
 /**
  * TeXRA's own setting rows, and the static catalog its settings surfaces
- * read: the harness's rows (`@shared/state/stateSettings`), these, and the
- * rows its plugins declare (`./latexdiffSettings`).
+ * read: the harness's rows (`@shared/state/stateSettings`) and these.
  * Every host's config carries the catalog ({@link TEXRA_SETTINGS}`.catalog`,
  * `ConfigProvider.catalog`); the settings surfaces read the placed rows
  * beside it, where each row's placement is the row's own or, for a harness
@@ -9,7 +8,7 @@
  *
  * Owner by key: the CLI's startup rows (`model`, `chat`, `run`,
  * `outputFormat`), the bibliography
- * (`bib.*`), LaTeX (`latex.*`), inline criticism and telemetry.
+ * (`bib.*`), inline criticism and telemetry.
  */
 
 // Third-party imports
@@ -29,7 +28,6 @@ import {
 import type { UsageLogEntry } from '@texra/telemetry/UsageLogService';
 import { CliOutputFormatSchema } from '@texra/shared/cliOutputFormat';
 import { CURATED_MODELS } from '@texra/model/curatedModels';
-import { LATEXDIFF_SETTINGS } from '@texra/shared/settings/latexdiffSettings';
 import {
   HARNESS_ROW_SURFACES,
   type SettingsViewRow,
@@ -87,22 +85,6 @@ export const BIB_DEFAULT_PATH_SETTING = Object.freeze({
   description:
     'Default .bib file path for citation search (supports Zotero auto-export).',
 } as const satisfies SettingRow<string>);
-
-export const TIKZ_INPUT_DIRECTORY_SETTING = Object.freeze({
-  key: 'latex.tikzInputDirectory',
-  schema: decodingDefault(Schema.String, ''),
-  title: 'TikZ input directory',
-  description:
-    'Extra absolute directory added to TEXINPUTS for the LaTeX compiles TeXRA runs: the PDF previews of an edit awaiting approval.',
-} as const satisfies SettingRow<string>);
-
-export const INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING = Object.freeze({
-  key: 'latex.includeWorkspaceInTexinputs',
-  schema: decodingDefault(Schema.Boolean, true),
-  title: 'Project root in TEXINPUTS',
-  description:
-    'Include the project root in TEXINPUTS for the LaTeX compiles TeXRA runs: the PDF previews of an edit awaiting approval.',
-} as const satisfies SettingRow<boolean>);
 
 /**
  * What each field of a usage record is, in the words every surface uses, in
@@ -185,15 +167,12 @@ const TEXRA_UNSHOWN_ROWS: readonly SettingRow[] = [
   CLI_RUN_SETTING,
   CLI_OUTPUT_FORMAT_SETTING,
   BIB_DEFAULT_PATH_SETTING,
-  TIKZ_INPUT_DIRECTORY_SETTING,
-  INCLUDE_WORKSPACE_IN_TEXINPUTS_SETTING,
 ];
 
 /** TeXRA's rows a TeXRA UI shows, its plugins' last, in catalog order. */
 const TEXRA_PLACED_ROWS: readonly TexraSettingRow[] = [
   TELEMETRY_ENABLED_SETTING,
   INLINE_CRITICISM_SETTING,
-  ...LATEXDIFF_SETTINGS,
 ];
 
 /**

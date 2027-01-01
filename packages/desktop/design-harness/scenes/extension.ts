@@ -1,18 +1,16 @@
 // Extension scenes: the real `<progress-app>` shell over folded SessionViews
 // and a Surface, never hand-built stream fixtures. Screenshots of these are
 // the verification for the extension boards (Real-ExtensionNew, -Session,
-// -Drawer, -Wide, -Tools, -Proposal, -Inline).
-import { HashMap, Schema } from 'effect';
+// -Drawer, -Wide, -Tools, -Inline).
+import { Schema } from 'effect';
 import { html, type TemplateResult } from 'lit';
 
 import { ReasoningEffort as E } from '@texra-ai/llm';
 
 import {
-  runViewOf,
   transcriptOf,
   MESSAGE_TYPES,
   RunIdSchema,
-  type ApprovalGrants,
   type FinishedToolResult,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
@@ -32,8 +30,7 @@ import {
   T,
   tail,
   withInterruptedChild,
-  withoutApproval,
-  withProposal,
+  withoutQuestion,
   withWaitingGrandchild,
 } from '@test/shared/session/fanOutScenario';
 import {
@@ -54,15 +51,9 @@ import {
 
 const PROJECT_KEY = '/paper';
 
-/** A run that skips no approval, its own or inherited. */
-const NO_GRANTS: ApprovalGrants = Object.freeze({
-  own: Object.freeze({}),
-});
-
 function host(): HostSnapshot {
   return {
     ...emptyHostSnapshot({ name: 'LDT-Lean-Paper' }),
-    hasEditor: true,
     // The file tools' icons, as their plugin names them.
     tools: {
       icons: {
@@ -125,8 +116,6 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
     {
       kind: 'launch',
       patch: {
-        inputFiles: ['main.tex'],
-        contextFiles: ['library.bib'],
         model: 'gemini-3.8-flash',
       },
     },
@@ -144,22 +133,6 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
 }
 
 // ── frames ──────────────────────────────────────────────────────────────
-
-/** The view with two run grants on the child: the header's read-only chips. */
-function withChildGrants(view: SessionView): SessionView {
-  const child = runViewOf(view.listing, CHILD);
-  if (!child) return view;
-  return {
-    ...view,
-    listing: {
-      ...view.listing,
-      runs: HashMap.set(view.listing.runs, CHILD, {
-        ...child,
-        grants: { own: { toolEdit: 'on', bash: 'on' } },
-      }),
-    },
-  };
-}
 
 function sidebar(
   view: SessionView,
@@ -352,7 +325,6 @@ function interruptedTasksView(): SessionView {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: NO_GRANTS,
     });
     log.emit(id, at, { type: 'run.activate' });
     log.emit(id, at + 1, {
@@ -371,7 +343,6 @@ function interruptedTasksView(): SessionView {
       parent: log.parent(REVIEW_TASK),
       provenance: null,
       takesFollowUps: true,
-      grants: NO_GRANTS,
     });
     log.emit(id, T.childProgress, { type: 'run.activate' });
   }
@@ -408,7 +379,6 @@ function forkView(): SessionView {
       parent: null,
       provenance,
       takesFollowUps: true,
-      grants: NO_GRANTS,
     });
     log.emit(id, at, { type: 'run.activate' });
   };
@@ -477,7 +447,6 @@ function conversationView({ waiting = false } = {}): SessionView {
     parent: null,
     provenance: null,
     takesFollowUps: true,
-    grants: NO_GRANTS,
   });
   log.emit(TALK, T.root, { type: 'run.activate' });
   log.emit(TALK, T.root, {
@@ -719,7 +688,6 @@ function reportView(): SessionView {
     parent: null,
     provenance: null,
     takesFollowUps: true,
-    grants: NO_GRANTS,
   });
   log.emit(REPORT_RUN, T.root, { type: 'run.activate' });
   log.emit(REPORT_RUN, T.root, {
@@ -841,16 +809,6 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
       ),
     );
   },
-  // Two run grants on: the header's read-only chips, each revocable.
-  'ext-auto-approve': () => {
-    const view = withChildGrants(fanOutView());
-    return sidebar(view, surface(view, { kind: 'select', runId: CHILD }));
-  },
-  // The same grants in the desktop's wide column.
-  'desktop-auto-approve': () => {
-    const view = withChildGrants(fanOutView());
-    return desktopColumn(view, surface(view, { kind: 'select', runId: CHILD }));
-  },
   // Real-ExtensionSession: inside the child, with the ancestor path (its
   // workflow parent takes no replies, so no goes-to line).
   'ext-session': () => {
@@ -860,7 +818,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   // ExtE-Tree: the drawer with the root collapsed under its rollup pill,
   // nothing pending to force the path open (the surface says collapsed).
   'ext-tree': () => {
-    const view = withoutApproval();
+    const view = withoutQuestion();
     return sidebar(
       view,
       surface(
@@ -962,40 +920,6 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
     const view = fanOutView();
     return editorTab(view, surface(view, { kind: 'select', runId: CHILD }));
   },
-  // Real-ExtensionProposal: the script's agent request on the root.
-  'ext-proposal': () => {
-    const view = withProposal();
-    return sidebar(view, surface(view, { kind: 'select', runId: ROOT }));
-  },
-  // A proposed `annotate` program on the child, in place of its bash request:
-  // the card's model menu over the host's models.
-  'ext-proposal-pickers': () => {
-    const view = viewOf([
-      ...buildScenario().pending,
-      local(ALL_RUNS, [
-        {
-          runId: CHILD,
-          requestId: 'req-task',
-          payload: {
-            kind: 'proposal',
-            data: {
-              task: true,
-              label: 'annotate',
-              system: '',
-              tools: [],
-              model: 'gemini-3.8-flash',
-              instruction: 'Referee the argument of Section 2.',
-              inputFiles: ['/paper/section2.tex'],
-              contextFiles: [],
-              mediaFiles: [],
-            },
-          },
-          answeredBy: 'all',
-        },
-      ]),
-    ]);
-    return sidebar(view, surface(view, { kind: 'select', runId: CHILD }));
-  },
   // Real-ExtensionInline: the dispatch card inside the child that fanned
   // out (the root is a background script, whose calls its stage lists).
   'ext-inline': () => {
@@ -1004,7 +928,7 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
   },
   // The running script on its root: the card's one agent at work.
   'ext-script-running': () => {
-    const view = withoutApproval();
+    const view = withoutQuestion();
     return sidebar(view, surface(view, { kind: 'select', runId: ROOT }));
   },
   // The finished script with priced turns on the root, its agent and that

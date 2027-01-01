@@ -1,11 +1,8 @@
 /**
  * Finding the native binaries of the Claude Code and Codex CLIs, which ship
  * as npm platform packages (e.g. @anthropic-ai/claude-agent-sdk-*,
- * @openai/codex-*). Both are found the same way:
- * - `resolveBinary()` — the 4-strategy native-binary probe, plus the identical
- *   Electron-detection and path-existence helpers it needs.
- * - `findCliBinary()` — `resolveBinary` with a found path kept while the
- *   plugin's process layer is up (`CliBinaries`).
+ * @openai/codex-*). The SDKs resolve those relative to themselves, which
+ * finds nothing in a packaged Electron app or VSIX.
  */
 
 import { createRequire } from 'node:module';
@@ -21,7 +18,6 @@ import {
   Layer,
   Option,
   Predicate,
-  Result,
   Schema,
 } from 'effect';
 
@@ -34,7 +30,6 @@ import {
   whichOnExtendedPath,
 } from '@texra-ai/worldline/node';
 import { ensureError } from '@texra-ai/worldline/schemas';
-import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 const CHANNEL = 'VendorPackages';
 
@@ -66,17 +61,6 @@ function packagedElectronResourcesPath(): string | undefined {
     : undefined;
 }
 
-// ---------------------------------------------------------------------------
-// 4-stage binary resolution
-//
-// The Claude Code and Codex tools both locate a native CLI binary shipped as
-// npm platform packages via the same 4-stage probe: packaged Electron
-// resources → local node_modules → global npm prefix → PATH. They differ only
-// in package names, where the binary sits inside a resolved package, and the
-// command name. `resolveBinary(config)` captures the shared skeleton and
-// defers those specifics to the config.
-// ---------------------------------------------------------------------------
-
 interface ResolveBinaryConfig {
   /**
    * npm platform package names to probe for the current platform/arch (e.g.
@@ -107,83 +91,67 @@ interface ResolveBinaryConfig {
   readonly command: string;
 }
 
-/** The CLI's file inside a platform package on this platform. */
-const binaryFile = ({ command }: ResolveBinaryConfig): string =>
-  IS_WINDOWS ? `${command}.exe` : command;
-
-/**
- * Resolve a native CLI binary via the shared 4-stage probe. Returns the
- * resolved path, or `undefined` to let the caller fall back to its own
- * resolution. {@link CliBinaries} keeps a found path.
- */
+/** The native binary of `config`'s CLI, or `undefined` to let the caller
+ *  fall back to its own resolution. {@link CliBinaries} keeps a found path. */
 const resolveBinary = Effect.fn('vendorPackages.resolveBinary')(function* (
   config: ResolveBinaryConfig,
-): Effect.fn.Return<
-  string | undefined,
-  never,
-  ChildProcessSpawner | FileSystem.FileSystem
-> {
-  // Strategy 1: packaged Electron app.asar.unpacked resources
-  // Highest priority when present — packaged apps cannot execute binaries
-  // from inside app.asar.
+) {
+  const binaryFile = IS_WINDOWS ? `${config.command}.exe` : config.command;
+  /** The binary in the first platform package `directoryOf` has one in. */
+  const inPackages = Effect.fnUntraced(function* (
+    directoryOf: (pkg: string) => Effect.Effect<string | undefined>,
+  ) {
+    for (const pkg of config.platformPackages) {
+      const directory = yield* directoryOf(pkg);
+      const binary =
+        directory &&
+        (yield* config.binaryInPlatformPackage(directory, binaryFile));
+      if (binary) return binary;
+    }
+    return undefined;
+  });
+  const from = (baseDir: string) =>
+    inPackages((pkg) => resolvePackageDir(baseDir, pkg));
+
+  // A packaged app cannot execute binaries from inside app.asar.
   const resourcesPath = packagedElectronResourcesPath();
-  if (resourcesPath != null) {
-    const found = yield* Effect.findFirstFilter(
-      config.platformPackages,
-      (pkg) =>
-        config
-          .binaryInPlatformPackage(
-            path.join(
-              resourcesPath,
-              'app.asar.unpacked',
-              'node_modules',
-              ...pkg.split('/'),
-            ),
-            binaryFile(config),
-          )
-          .pipe(Effect.map(Result.fromNullishOr(() => undefined))),
+  if (resourcesPath !== undefined) {
+    const unpacked = path.join(
+      resourcesPath,
+      'app.asar.unpacked',
+      'node_modules',
     );
-    if (Option.isSome(found)) return found.value;
+    const binary = yield* inPackages((pkg) =>
+      Effect.succeed(path.join(unpacked, ...pkg.split('/'))),
+    );
+    if (binary) return binary;
   }
 
-  // Strategy 2: resolve from local project's node_modules
-  // Preferred in VS Code extension development — matches package.json. The
-  // agent package is an ES-module bundle with no `__dirname`: it has no local
-  // tree of its own and goes on to the strategies below.
-  const local =
-    typeof __dirname === 'string'
-      ? yield* resolveBinaryFromBase(path.join(__dirname, '..'), config)
-      : undefined;
-  if (local) return local;
+  // The local node_modules, in extension development. The agent package is an
+  // ES-module bundle with no `__dirname` and no local tree of its own.
+  if (typeof __dirname === 'string') {
+    const binary = yield* from(path.join(__dirname, '..'));
+    if (binary) return binary;
+  }
 
-  // Strategy 3: resolve from global npm prefix
-  // Preferred over PATH because the npm-installed binary matches the SDK.
-  //
-  // `npm prefix -g` reports the global prefix, which belongs to no project.
-  // It does depend on the environment the lookup runs with
-  // (`NPM_CONFIG_PREFIX`), so it is asked on every lookup that misses and
-  // never kept.
-  const prefixResult = yield* executeOutsideProject(['npm', 'prefix', '-g'], {
+  // The global npm prefix before PATH, as its binary matches the SDK. The
+  // prefix depends on the environment (`NPM_CONFIG_PREFIX`), so it is asked
+  // on every lookup that misses.
+  const npm = yield* executeOutsideProject(['npm', 'prefix', '-g'], {
     timeout: 5000,
   });
-  const prefix = prefixResult.success ? prefixResult.stdout : undefined;
-  if (prefix) {
-    const packagePath = config.globalPackage.split('/');
-    const found = yield* Effect.findFirstFilter(
-      [
-        path.join(prefix, 'lib', 'node_modules', ...packagePath),
-        path.join(prefix, 'node_modules', ...packagePath),
-      ],
-      (root) =>
-        resolveBinaryFromBase(root, config).pipe(
-          Effect.map(Result.fromNullishOr(() => undefined)),
-        ),
+  if (npm.success && npm.stdout) {
+    const modules = path.join(
+      'node_modules',
+      ...config.globalPackage.split('/'),
     );
-    if (Option.isSome(found)) return found.value;
+    for (const root of [path.join('lib', modules), modules]) {
+      const binary = yield* from(path.join(npm.stdout, root));
+      if (binary) return binary;
+    }
   }
 
-  // Strategy 4: PATH lookup (native installer, Homebrew, manual install)
-  // Fallback — may find an older version that doesn't match the SDK.
+  // A native installer's or Homebrew's, which may not match the SDK.
   return yield* executableOnPath(config.command);
 });
 
@@ -226,19 +194,11 @@ export class CliBinaries extends Context.Service<
 /**
  * The binary {@link resolveBinary} finds for `config`, through the plugin's
  * {@link CliBinaries} while its layer is up. A kept path is served only while
- * its file is there: one removed or moved since is looked up again, so an
- * uninstalled CLI reads as missing. An availability probe of a plugin
- * switched off runs outside its layer and never brings it up, so it looks
- * the binary up afresh.
+ * its file is there. An availability probe of a plugin switched off runs
+ * outside its layer, so it looks the binary up afresh.
  */
 export const findCliBinary = Effect.fn('vendorPackages.findCliBinary')(
-  function* (
-    config: ResolveBinaryConfig,
-  ): Effect.fn.Return<
-    string | undefined,
-    VendorPackageLookupFailed,
-    ChildProcessSpawner | FileSystem.FileSystem
-  > {
+  function* (config: ResolveBinaryConfig) {
     const binaries = yield* Effect.serviceOption(CliBinaries);
     if (Option.isNone(binaries)) return yield* resolved(resolveBinary(config));
     const kept = yield* resolved(Cache.get(binaries.value, config));
@@ -257,14 +217,8 @@ const resolved = <R>(lookup: Effect.Effect<string | undefined, never, R>) =>
 
 /**
  * Directory of `pkg` as Node module resolution finds it from `baseDir`, or
- * `undefined` when the package is not installed there.
- *
- * Node reports "not installed" by throwing `MODULE_NOT_FOUND`, and that throw
- * is the answer, not a failure — every probe stage asks about packages that
- * are legitimately absent. Anything else (an unreadable or malformed
- * `package.json`, a permission error) is a real failure the probe would
- * otherwise report as a plain "not found", so it is logged before the probe
- * moves on.
+ * `undefined` when the package is not installed there, which Node reports by
+ * throwing `MODULE_NOT_FOUND`. Any other failure is logged.
  */
 export function resolvePackageDir(
   baseDir: string,
@@ -289,35 +243,9 @@ export function resolvePackageDir(
 }
 
 /**
- * Resolve the platform package from `baseDir` via Node module resolution, then
- * locate the binary inside it. Returns the binary path if found.
- */
-const resolveBinaryFromBase = Effect.fn('vendorPackages.resolveBinaryFromBase')(
-  function* (
-    baseDir: string,
-    config: ResolveBinaryConfig,
-  ): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem> {
-    const found = yield* Effect.findFirstFilter(
-      config.platformPackages,
-      Effect.fnUntraced(function* (pkg) {
-        const platformPkgDir = yield* resolvePackageDir(baseDir, pkg);
-        if (platformPkgDir === undefined) return Result.failVoid;
-        const binary = yield* config.binaryInPlatformPackage(
-          platformPkgDir,
-          binaryFile(config),
-        );
-        return binary ? Result.succeed(binary) : Result.failVoid;
-      }),
-    );
-    return Option.getOrUndefined(found);
-  },
-);
-
-/**
- * `binary` when a file is there, else `undefined`: how a platform package's
- * binary is found. The check follows symlinks, so a dangling link counts as
- * absent, as no executable can run through it; a check that cannot answer
- * is logged and read as absent, like a package Node cannot resolve.
+ * `binary` when a file is there, else `undefined`. The check follows
+ * symlinks, so a dangling link counts as absent; a check that cannot answer
+ * is logged and read as absent.
  */
 export function binaryIfPresent(
   binary: string,

@@ -19,29 +19,27 @@ import {
 /** Opening the run's folder, exporting its conversation, copying its
  *  diagnostics: what any run offers, a fresh list per run so no two views
  *  share one array. */
-const inspectActions = (): RunAction[] => ['openRunStorage', 'export', 'copy'];
+const INSPECT_ACTIONS = ['openRunStorage', 'export', 'copy'] as const;
 
 /**
  * The one rule for which actions a run's state licenses, applied by the session
  * view into `RunView.actions`. A run this process
  * holds (working, waiting, or spawned and not started yet) can be stopped, an
  * idle one too (stopping is how a person ends a conversation that waits for its
- * next message); an agent's run takes approval grants, and a conversation (not
- * a program) its compaction, unless it is still starting (no loop step and no
- * finished point yet). Nothing that rewrites or removes a run's files or
- * history is offered while it is live. Any run this process can act on can be
- * renamed, and a conversation whose first turn has ended forked (at its latest
- * finished point, before any turn it is in now). After, a run can be deleted; a
- * plain agent's conversation run again from the launch form. Resume is offered
- * where it is the way to continue: on an interrupted conversation. A
- * finished one continues through its composer, and one waiting after a
- * failed turn can also send that turn again (`retry`), held here or not.
- * Whether a resume can proceed is `continuationOf`'s.
+ * next message); a conversation (not a program) takes its compaction, unless it
+ * is still starting (no loop step and no finished point yet). Nothing that
+ * rewrites or removes a run's files or history is offered while it is live. Any
+ * run this process can act on can be renamed, and a conversation whose first
+ * turn has ended forked (at its latest finished point, before any turn it is in
+ * now). After, a run can be deleted; a plain agent's conversation run again
+ * from the launch form. Resume is offered where it is the way to continue: on
+ * an interrupted conversation. A finished one continues through its composer,
+ * and one waiting after a failed turn can also send that turn again (`retry`),
+ * held here or not. Whether a resume can proceed is `continuationOf`'s.
  */
 export function runActions(
   run: Pick<
     RunView,
-    | 'controlledElsewhere'
     | 'standing'
     | 'turn'
     | 'identity'
@@ -50,19 +48,17 @@ export function runActions(
     | 'takesFollowUps'
   >,
 ): RunAction[] {
-  if (run.controlledElsewhere) return inspectActions();
   if (isHeld(run)) {
-    const agent = run.identity.kind === 'agent';
     // Nothing to compact while its first activation has taken no loop step.
-    const compact = agent && !run.program && hasSavedSteps(run);
+    const compact =
+      run.identity.kind === 'agent' && !run.program && hasSavedSteps(run);
     return [
       'stop',
       ...(canRetry(run) ? (['retry'] as const) : []),
-      ...(agent ? (['grant'] as const) : []),
       ...(compact ? (['compact'] as const) : []),
       'rename',
       ...(forkable(run) ? (['fork'] as const) : []),
-      ...inspectActions(),
+      ...INSPECT_ACTIONS,
     ];
   }
   const actions: RunAction[] = ['delete', 'rename'];
@@ -80,7 +76,7 @@ export function runActions(
     if (!run.program) actions.push('runAgain');
     if (forkable(run)) actions.push('fork');
   }
-  return [...actions, ...inspectActions()];
+  return [...actions, ...INSPECT_ACTIONS];
 }
 
 /**
@@ -134,7 +130,6 @@ export function runActionRejection(
 
 const ACTION_LABEL: Record<RunAction, string> = {
   stop: 'Stop',
-  grant: 'An approval grant',
   compact: 'Compaction',
   resume: 'Resume',
   retry: 'Trying again',

@@ -13,27 +13,10 @@
  *
  * The flags are user-scoped (global state), so a fresh workspace never
  * demotes a veteran back to State 0/1: `firstRunDone` wins. The credential
- * is the shown project's: each window (extension, desktop) computes
- * `hasCredential` under that project's `.env` over the process environment,
- * the key a run of that project would use, and reads and writes the flags
- * below through its `AppState` store. The terminal has no funnel: its chat
- * opens on the "Connect a model" panel when no credential is usable and
- * otherwise on the assistant. Every process that opens a session still
- * records the first completed turn ({@link recordFirstCompletedRun}).
- *
- * The derivation is {@link deriveOnboardingFunnelState}; each window's host
- * snapshot (`hostSnapshotSource.ts`) holds its inputs and follows them.
+ * is the shown project's. The terminal has no funnel.
  */
 
-import {
-  Effect,
-  HashMap,
-  Iterable,
-  Option,
-  Schema,
-  type Scope,
-  Stream,
-} from 'effect';
+import { Effect, HashMap, Iterable, Option, Schema, Stream } from 'effect';
 import {
   decodingDefault,
   outcomeOf,
@@ -89,9 +72,7 @@ export function setFirstRunDone(
  * failed read or write is logged and never reaches the session.
  */
 export const recordFirstCompletedRun = Effect.fn('recordFirstCompletedRun')(
-  function* (
-    session: Session,
-  ): Effect.fn.Return<void, never, Scope.Scope | AppState> {
+  function* (session: Session) {
     const state = yield* AppState;
     const done = Settings.state(state, FIRST_RUN_DONE_KEY);
     const failed = logFailure(
@@ -147,23 +128,17 @@ export const readOnboardingFlags = (state: StateStore) =>
     firstRunDone: Settings.state(state, FIRST_RUN_DONE_KEY),
   });
 
-interface OnboardingFunnelInputs {
-  /** A usable credential exists (a subscription or any provider API key). */
-  hasCredential: boolean;
-  /** The user saw the welcome page in State 0 and chose "Skip for now". */
-  declined: boolean;
-  /** An agent finished a turn or the user skipped setup. */
-  firstRunDone: boolean;
-}
-
 /**
  * The funnel state from its three inputs. Entering State 1 never starts the
  * setup conversation, whose environment probe may install tools: the user
  * starts it from the welcome page.
  */
-export function deriveOnboardingFunnelState(
-  inputs: OnboardingFunnelInputs,
-): OnboardingFunnelState {
+export function deriveOnboardingFunnelState(inputs: {
+  /** A usable credential exists (a subscription or any provider API key). */
+  hasCredential: boolean;
+  declined: boolean;
+  firstRunDone: boolean;
+}): OnboardingFunnelState {
   if (inputs.firstRunDone) return 'done';
   if (inputs.hasCredential) return 'setup';
   // A deliberate skip suppresses State 0 on subsequent launches; the user

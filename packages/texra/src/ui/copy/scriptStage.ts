@@ -54,7 +54,7 @@ const SCRIPT_CALL_STATUS_LOOK: Readonly<Record<ScriptCallStatus, StatusLook>> =
 /** How a call's row is painted: its status's look, except that a call
  *  waiting on the user reads as a run waiting on the user does. */
 export function scriptCallLook(call: ScriptCallView): StatusLook {
-  return call.detail?.kind === 'request'
+  return call.detail?.kind === 'question'
     ? WAITING_ON_USER
     : SCRIPT_CALL_STATUS_LOOK[call.status];
 }
@@ -62,7 +62,7 @@ export function scriptCallLook(call: ScriptCallView): StatusLook {
 /** What a row says before its answer, in one line. */
 function detailText(detail: NonNullable<ScriptCallView['detail']>): string {
   if (detail.kind === 'error') return detail.text;
-  if (detail.kind === 'request') return requestAsk(detail.payload);
+  if (detail.kind === 'question') return requestAsk(detail.request);
   return detail.kind === 'notRun'
     ? 'The task ended before this call started.'
     : 'Stopped with the task.';
@@ -73,7 +73,7 @@ export function scriptCallSummary(call: ScriptCallView): string | undefined {
   return call.detail === undefined ? call.summary : detailText(call.detail);
 }
 
-/** A call's one line: `Running: drafter · gpt-5 — Run a command: make`. */
+/** A call's one line: `Running: drafter · gpt-5 — Which bound?`. */
 export function scriptCallLine(call: ScriptCallView): string {
   const detail = call.detail
     ? `${DETAIL_SEPARATOR}${detailText(call.detail)}`

@@ -74,8 +74,7 @@ const MCP_REVISION_KEY = {
  * against a guessed value. A stored key is only read; an absent one is
  * created once (`Settings.stateOrCreate`, so a concurrent creator's key
  * wins). A stored value that is not a key is replaced, loudly: every server
- * then records a new revision once, and every plugin with a server asks for
- * trust again.
+ * then records a new revision once.
  */
 export const revisionKey = Effect.flatMap(AppState, (state) =>
   Settings.stateOrCreate(state, MCP_REVISION_KEY, () =>

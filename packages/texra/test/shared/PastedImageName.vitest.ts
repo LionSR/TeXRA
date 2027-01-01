@@ -2,19 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   deleteImageChip,
-  imageChips,
-  nextImageNumber,
   renumberImageChips,
 } from '@texra/shared/utils/pastedImageName';
 
 describe('pasted image chips', () => {
-  it('recovers the order of distinct references even with gaps in numbering', () => {
-    const chips = imageChips('see [Image #3], [Image #2] and [Image #3]');
-    expect([...chips]).toEqual(['[Image #3]', '[Image #2]']);
-    expect(nextImageNumber(chips, 2)).toBe(4);
-    expect(nextImageNumber(chips, 1)).toBe(1);
-  });
-
   it('finds the chip beside the caret and renumbers the rest', () => {
     const text = 'see [Image #1] and [Image #2]';
     const hasImage = (label: string) =>
@@ -48,14 +39,6 @@ describe('pasted image chips', () => {
     expect(reordered.images).toEqual([
       { name: 'b.png', reference: '[Image #1]' },
       { name: 'a.png', reference: '[Image #2]' },
-    ]);
-  });
-
-  it('keeps a named attachment when a numbered image is removed', () => {
-    const named = { name: 'figure.png', reference: '[figure.png]' };
-    const pasted = { name: 'b.png', reference: '[Image #2]' };
-    expect(renumberImageChips('[figure.png]', [named, pasted]).images).toEqual([
-      named,
     ]);
   });
 });

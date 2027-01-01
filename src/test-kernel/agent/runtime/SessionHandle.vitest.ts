@@ -1,25 +1,11 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-
 import { layer } from '@effect/vitest';
 import { Effect, Context, Schema } from 'effect';
 import { expect } from 'vitest';
 
 import { Sessions } from '@texra-ai/worldline';
-import {
-  AgentConfigSchema,
-  APPROVAL_POLICY_SETTING,
-  generateRunId,
-} from '@texra-ai/worldline/schemas';
-import {
-  JsonConfigProvider,
-  JsonStore,
-  nodeFileServices,
-} from '@texra-ai/worldline/node';
+import { AgentConfigSchema, generateRunId } from '@texra-ai/worldline/schemas';
 import { openedRun, RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionRoots } from '@platform/workspaceRoots';
-import { Approvals } from '@shared/session/runHistory';
 import { configRow } from '@shared/session/runFacts';
 import { runStart } from '@test/support/sessionRows';
 import { publishTestRows } from '@test/support/sessionTestUtils';
@@ -30,58 +16,10 @@ import {
   sessionHandleOf,
   TestSession,
 } from '@test/support/testKernel';
-import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';
 
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'Context.Context<SessionServices>',
   (it) => {
-    it.effect(
-      "follows the project's persisted policy, which a reconnecting window cannot replace",
-      () =>
-        Effect.gen(function* () {
-          // The service's config stores follow the user's local config file;
-          // window B's settings view writes that file through its own store.
-          const file = path.join(
-            mkdtempSync(path.join(tmpdir(), 'policy-')),
-            'c.json',
-          );
-          const service = yield* JsonStore.open(file);
-          const windowB = yield* JsonStore.open(file);
-          // The file holds the key as stored, under the catalog's namespace.
-          const STORED_POLICY_KEY = `${TEXRA_SETTINGS.catalog.namespace}.${APPROVAL_POLICY_SETTING.key}`;
-          const config = new JsonConfigProvider({
-            workspace: yield* JsonStore.open(`${file}.workspace`),
-            global: yield* JsonStore.open(`${file}.global`),
-            local: service,
-            catalog: TEXRA_SETTINGS.catalog,
-          });
-          yield* windowB.set(STORED_POLICY_KEY, 'yolo');
-          const roots = { ...(yield* FakeHost).roots, config };
-          const before = yield* Effect.flatMap(
-            TestSession.open({
-              ...roots,
-              storage: `${roots.storage}/policy-before`,
-            }),
-            sessionHandleOf,
-          );
-          expect(Context.get(before, Approvals).policy()).toBe('yolo');
-          // Window B sets Ask; the service restarts (a fresh session over the
-          // same file) while window A still shows Auto-approve. A window has
-          // no door to tell the service a policy, so A's reconnect changes
-          // nothing: both sessions answer with the file's value.
-          yield* windowB.set(STORED_POLICY_KEY, 'ask');
-          expect(Context.get(before, Approvals).policy()).toBe('ask');
-          const after = yield* Effect.flatMap(
-            TestSession.open({
-              ...roots,
-              storage: `${roots.storage}/policy-after`,
-            }),
-            sessionHandleOf,
-          );
-          expect(Context.get(after, Approvals).policy()).toBe('ask');
-        }).pipe(Effect.provide(nodeFileServices)),
-    );
-
     it.effect(
       'refuses a switch of an idle conversation to a model its stored backend cannot carry',
       () =>

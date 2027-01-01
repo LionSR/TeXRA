@@ -1,14 +1,8 @@
 /**
  * Tools as TypeScript, the way a `script` sees them: `name(args: T):
- * Promise<ToolOutput>` (or the type of the value the tool declares it
- * resolves to, rendered from its `returns` schema), with `T` rendered from
- * the JSON Schema the tool's
- * input schema converts to (`convertToolSchema` before the flattening a wire
- * declaration needs, so a discriminated union stays a union of its
- * branches, and a field with a default is an optional input). The short
- * form is the one the `script` description inlines: the description's first
- * sentence as a doc comment and no field descriptions. The full form is what
- * `describeTool` returns: the whole description, a doc comment per field.
+ * Promise<ToolOutput>` (or the type rendered from the tool's `returns` schema),
+ * with `T` rendered from the tool's input schema before the flattening a wire
+ * declaration needs, so a discriminated union stays a union of its branches.
  */
 import {
   Array as Arr,
@@ -178,9 +172,8 @@ function typeOf(
     : `{ ${fields.join('; ')} }`;
 }
 
-// A schema fixes its encoded input and return type, so those are memoized
-// by the schema. A definition's name, wording, positional argument and raw
-// JSON parameters are its own, and are read from the definition given.
+// A schema fixes its encoded input and return type, so those are memoized by
+// the schema. The rest is read from the definition given.
 const parametersOf = Function.memoize(
   (schema: NonNullable<ToolDefinition['schema']>) =>
     inputSchema({ schema }) ?? {},
@@ -226,9 +219,9 @@ export const parameterText = ({ schema, parameters }: ToolDefinition) =>
     : indexedFields(schema);
 
 /**
- * One tool as a member of `tools`. The short form leads with the
- * description's first sentence; the full form with all of it, and documents
- * each field.
+ * One tool as a member of `tools`. The short form, which the `script`
+ * description inlines, leads with the description's first sentence; the full
+ * form, which `describeTool` returns, has all of it and documents each field.
  */
 export function declarationOf(
   definition: ToolDefinition,

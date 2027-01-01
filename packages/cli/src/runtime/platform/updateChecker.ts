@@ -6,7 +6,6 @@ import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   fetchUpdateSource,
   runDailyUpdateCheck,
-  type UpdateCheckFetchResult,
 } from '@texra/utils/system/updateCheck';
 
 import { isQuiet, readCliEntrypointPath, type CliContext } from './cliContext';
@@ -38,49 +37,29 @@ type InstallMethod = 'npm' | 'pnpm' | 'yarn' | 'bun' | 'brew';
 
 /**
  * Guess the package manager from the path the binary runs out of, or
- * `undefined` when the binary was not installed by one at all.
+ * `undefined` when it was not installed by one: a source checkout or an
+ * `npm link` build runs straight from `packages/cli/dist`, which an
+ * `npm install -g` cannot update.
  *
- * Two layouts mark a managed install: a `node_modules` segment (npm/pnpm/yarn/
- * bun globals install the package under `node_modules/@texra-ai/cli`) and a
- * `cellar` segment (Homebrew's tap formula installs the bundled binary under
- * `Cellar/texra/<version>/…`, which need not contain `node_modules`). A source
- * checkout or `npm link` build runs straight from `packages/cli/dist` and
- * matches neither, so an "update with `npm install -g …`" prompt would be
- * misleading — {@link notifyCliUpdate} skips the check for those.
- *
- * Within a managed install, Homebrew and global pnpm/yarn/bun each leave a
- * recognizable segment; npm's global layout has none, so it is the fallback.
- * Homebrew's Tier-1 formula installs the npm package into the Cellar, so a brew
- * install must NOT be treated as a plain npm global — `npm install -g` would
- * shadow or clash with the brew-managed copy. Only the `Cellar` segment marks a
- * brew formula install; broader `homebrew` / `linuxbrew` prefixes also contain
- * npm globals when Node itself was installed by Homebrew.
+ * Only the `Cellar` segment marks the brew formula; broader `homebrew`
+ * prefixes also hold npm globals when Node itself came from Homebrew. Global
+ * bun, pnpm and yarn each leave a recognizable segment (dotted for a default
+ * home directory); npm's layout has none, so it is the fallback.
  */
 function detectInstallMethod(): InstallMethod | undefined {
-  const segments = currentModulePath()
-    .toLowerCase()
-    .split(/[\\/]+/);
-  if (segments.includes('cellar')) return 'brew';
-  if (!segments.includes('node_modules')) return undefined;
-  if (segments.some((part) => part === 'bun' || part === '.bun')) return 'bun';
-  if (segments.some((part) => part === 'pnpm' || part === '.pnpm'))
-    return 'pnpm';
-  // Yarn Classic's global bin lives under `~/.yarn/bin`, so match the
-  // dotted variant too — same as bun/pnpm above.
-  if (segments.some((part) => part === 'yarn' || part === '.yarn'))
-    return 'yarn';
-  return 'npm';
-}
-
-function currentModulePath(): string {
-  // A bundled or otherwise non-file module has no `file:` URL to convert.
-  // `fileURLToPath` can still fail on a `file:` URL with a non-local host
-  // or a malformed path; fall back to the entrypoint path for that so this
-  // check stays best-effort and never blocks `chat` startup.
-  if (!import.meta.url.startsWith('file:')) return readCliEntrypointPath();
-  return Result.getOrElse(
+  // A `file:` URL with a non-local host has no path, and a bundled module may
+  // have no `file:` URL.
+  const modulePath = Result.getOrElse(
     Result.try(() => fileURLToPath(import.meta.url)),
-    () => readCliEntrypointPath(),
+    readCliEntrypointPath,
+  );
+  const segments = new Set(modulePath.toLowerCase().split(/[\\/]+/));
+  if (segments.has('cellar')) return 'brew';
+  if (!segments.has('node_modules')) return undefined;
+  return (
+    (['bun', 'pnpm', 'yarn'] as const).find(
+      (name) => segments.has(name) || segments.has(`.${name}`),
+    ) ?? 'npm'
   );
 }
 
@@ -105,20 +84,18 @@ function updateCommandLine(method: InstallMethod, version: string): string {
   }
 }
 
-/** Fetch the version under each npm dist-tag (`latest`, `preview`), or
- *  undefined. */
-function fetchCliDistTagVersions(): Effect.Effect<
-  readonly string[] | undefined,
-  never,
-  HttpClient.HttpClient
-> {
-  return fetchUpdateSource({
-    url: `${NPM_REGISTRY}/-/package/${CLI_PACKAGE_NAME}/dist-tags`,
-    schema: Schema.Record(Schema.String, Schema.String),
-    timeoutMs: REGISTRY_TIMEOUT_MS,
-    headers: { accept: 'application/json' },
-  }).pipe(Effect.map((tags) => tags && Object.values(tags)));
-}
+/** The version under each npm dist-tag (`latest`, `preview`). */
+const fetchCliDistTagVersions = fetchUpdateSource({
+  url: `${NPM_REGISTRY}/-/package/${CLI_PACKAGE_NAME}/dist-tags`,
+  schema: Schema.Record(Schema.String, Schema.String),
+  timeoutMs: REGISTRY_TIMEOUT_MS,
+  headers: { accept: 'application/json' },
+}).pipe(
+  Effect.map((tags) => ({
+    versions: tags && Object.values(tags),
+    refreshed: tags !== undefined,
+  })),
+);
 
 const readBrewStdout = Effect.fn('readBrewStdout')(function* (
   args: readonly string[],
@@ -132,13 +109,8 @@ const readBrewStdout = Effect.fn('readBrewStdout')(function* (
   return result.success ? result.stdout : undefined;
 });
 
-/**
- * Shape of `brew info --json=v2` that we read. Tolerant by design: a single
- * malformed formula entry degrades to `null` (skipped) rather than failing the
- * whole parse, so one odd entry cannot hide an available upgrade. The per-entry
- * recovery is the element schema's own decoding fallback, not a `.catch`, so
- * this `effect`-importing file keeps no raw catch.
- */
+/** What `brew info --json=v2` is read for. A malformed entry decodes to null:
+ *  one odd formula must not hide an available upgrade. */
 const HomebrewFormulaEntrySchema = Schema.Struct({
   name: Schema.String,
   versions: Schema.optional(
@@ -151,8 +123,6 @@ const HomebrewInfoSchema = Schema.Struct({
   formulae: Schema.optional(
     Schema.NullOr(
       Schema.Array(
-        // A malformed entry decodes to null by policy: one odd formula must
-        // not hide an available upgrade.
         Schema.NullOr(HomebrewFormulaEntrySchema).pipe(
           Schema.catchDecoding(() => Effect.succeed(Option.some(null))),
         ),
@@ -161,46 +131,26 @@ const HomebrewInfoSchema = Schema.Struct({
   ),
 });
 
-function parseHomebrewFormulaVersion(
-  stdout: string,
-  formula: string,
-): string | undefined {
-  const parsed = Schema.decodeUnknownResult(
-    Schema.fromJsonString(HomebrewInfoSchema),
-  )(stdout);
-  if (Result.isFailure(parsed)) return undefined;
-  const entry = parsed.success.formulae?.find((f) => f?.name === formula);
-  return entry?.versions?.stable ?? undefined;
-}
-
 /**
- * Attempt to refresh Homebrew tap metadata and fetch the latest formula
- * version. Without the explicit update, `brew info` can report stale local
- * metadata and hide an available upgrade until the user runs `brew update`
- * manually. If the refresh fails, still read `brew info` — local metadata may
- * already be fresh enough to offer the right prompt — but report
- * `refreshed: false` so the caller knows the version may be stale.
+ * The latest formula version. `brew info` reads local tap metadata, so it is
+ * refreshed first; a failed refresh still reads it, and says it may be stale.
  */
-const fetchLatestHomebrewFormulaVersion = Effect.fn(
-  'fetchLatestHomebrewFormulaVersion',
-)(function* (): Effect.fn.Return<
-  UpdateCheckFetchResult,
-  Error,
-  ChildProcessSpawner
-> {
+const fetchLatestHomebrewFormulaVersion = Effect.gen(function* () {
   const refreshStdout = yield* readBrewStdout(['update', '--quiet']);
-  const stdout = yield* readBrewStdout([
+  const info = yield* readBrewStdout([
     'info',
     '--json=v2',
     CLI_HOMEBREW_FORMULA,
   ]);
-  const version =
-    stdout == null
-      ? undefined
-      : parseHomebrewFormulaVersion(stdout, CLI_HOMEBREW_FORMULA);
+  const parsed = Schema.decodeUnknownOption(
+    Schema.fromJsonString(HomebrewInfoSchema),
+  )(info);
+  const version = Option.getOrUndefined(parsed)?.formulae?.find(
+    (formula) => formula?.name === CLI_HOMEBREW_FORMULA,
+  )?.versions?.stable;
   return {
-    versions: version === undefined ? undefined : [version],
-    refreshed: refreshStdout != null,
+    versions: version == null ? undefined : [version],
+    refreshed: refreshStdout !== undefined,
   };
 });
 
@@ -255,13 +205,8 @@ export function notifyCliUpdate(
       currentVersion: context.version,
       fetchLatest:
         method === 'brew'
-          ? fetchLatestHomebrewFormulaVersion()
-          : fetchCliDistTagVersions().pipe(
-              Effect.map((versions) => ({
-                versions,
-                refreshed: versions !== undefined,
-              })),
-            ),
+          ? fetchLatestHomebrewFormulaVersion
+          : fetchCliDistTagVersions,
     }).pipe(
       Effect.flatMap(
         Effect.fnUntraced(function* (found) {
@@ -335,11 +280,8 @@ export function notifyCliUpdate(
       return;
     }
 
-    // The new version is on disk, but THIS process is still the old code. We
-    // intentionally do NOT re-exec the freshly installed binary: silently
-    // swapping the running program mid-session is more surprising than a
-    // one-line hand-off, and the next `texra` invocation runs the new version from a
-    // fresh process.
+    // This process is still the old code. Swapping the running program would
+    // surprise more than a one-line hand-off.
     writeTextStderr(
       style.success(`Updated to ${latest}.`) +
         style.muted(' Run ') +

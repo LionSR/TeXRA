@@ -55,9 +55,7 @@ export class HostDraftRequests {
     (active) => new HostDraftRequests(active),
   );
 
-  private readonly active: SubscriptionRef.SubscriptionRef<
-    ActiveTake | undefined
-  >;
+  private readonly active;
   private constructor(
     active: SubscriptionRef.SubscriptionRef<ActiveTake | undefined>,
   ) {
@@ -91,10 +89,11 @@ export class HostDraftRequests {
     | Effect.Services<ReturnType<typeof polishTextWithAI>>
   > {
     switch (request.kind) {
-      case 'polish': {
-        const text = yield* polishTextWithAI(request.text, roots);
-        return { kind: 'text', text };
-      }
+      case 'polish':
+        return {
+          kind: 'text',
+          text: yield* polishTextWithAI(request.text, roots),
+        };
       case 'savePastedImage':
         return {
           kind: 'savedImage',

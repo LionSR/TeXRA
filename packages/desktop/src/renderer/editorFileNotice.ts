@@ -1,8 +1,5 @@
-// The editor pane's notice: a failed editor load, open, reload, or save is
-// reported above the editor, not only to the log. A save that fails silently
-// leaves the user believing the file is on disk, and a reload that fails
-// silently leaves them editing a version that is no longer on disk: both can
-// cost them work.
+// The editor pane's notice: a failed load, open, reload or save, or a file that
+// changed on disk, said above the editor because it can cost the user work.
 
 import { getBasename, toErrorMessage } from '@texra-ai/worldline/schemas';
 import { nothing, render } from 'lit';

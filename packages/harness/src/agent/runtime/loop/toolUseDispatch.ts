@@ -12,10 +12,17 @@
  */
 import { Effect, ScopedRef } from 'effect';
 
-import { callRequests } from '@agent/runtime/requests';
-import type { IssuedCall, StoredMediaPart } from '@shared/schemas';
+import type {
+  IssuedCall,
+  StoredMediaPart,
+  UserQuestionRequest,
+} from '@shared/schemas';
 import type { StoredBlobs } from '@shared/session/database';
-import { SessionLog, type RunCell } from '@shared/session/runHistory';
+import {
+  Questions,
+  SessionLog,
+  type RunCell,
+} from '@shared/session/runHistory';
 import { type RunState } from '@shared/session/runState';
 import {
   callResultOf,
@@ -230,6 +237,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
   const pending = initial.pendingResponse;
   if (pending === null) return initial;
   const { responseId, calls } = pending;
+  const questions = yield* Questions;
   const response = {
     run,
     cell,
@@ -240,7 +248,8 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
       runScope: run.scope,
       canReceiveReplies: takesReplies(run),
       env: run.env,
-      ...(yield* callRequests(run.runId)),
+      askUser: (request: UserQuestionRequest) =>
+        questions.ask(run.runId, request),
     },
   };
   // The response was pending when the cell opened and has a model to
@@ -250,8 +259,8 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
     pending.assistant.origin !== null;
   /** Finish one call from where its rows left it, after the `follows`
    *  calls before it: a finished call keeps its result; one after a group
-   *  that ended the turn, and one unstarted in a recovered response (an
-   *  approval it waited on lives in memory, so the model asks again), are
+   *  that ended the turn, and one unstarted in a recovered response (a
+   *  question it waited on lives in memory, so the model asks again), are
    *  skipped, closing their cards; any other runs. */
   const finishCall = Effect.fn('toolUse.finishCall')(function* (
     fact: IssuedCall,
@@ -277,7 +286,7 @@ export const dispatchPendingResponse = Effect.fn('toolUse.dispatch')(function* (
     if (recovered) return yield* skipCall(call, SKIPPED_NOT_STARTED);
     return yield* runCall(call, {
       script: null,
-      scriptCalls: (source) => openScript(call, source),
+      scriptCalls: openScript(call),
     });
   });
   // Every call in its lane at once; a response's call of an `own` tool is

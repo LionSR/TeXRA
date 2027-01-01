@@ -7,7 +7,6 @@
 
 import { Schema } from 'effect';
 import {
-  type ApprovalGrants,
   type DisplayRow,
   MESSAGE_TYPES,
   type PendingRequest,
@@ -16,7 +15,6 @@ import {
   RunIdSchema,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import type { RunParent } from '@shared/schemas';
 import {
   makeSessionViewUpdater,
@@ -60,9 +58,6 @@ const GRANDCHILD_IDENTITY: RunIdentity = {
 /** The root script's `script` card, its stage: its calls' cards carry it
  *  as their group. */
 const SCRIPT_STAGE = 'script-card';
-const ROOT_POLICY: ApprovalGrants = {
-  own: { toolEdit: 'on' },
-};
 
 /** A durable row case without its envelope: what a publisher builds before the
  *  aggregate, seq, commit and clock are stamped on. */
@@ -143,47 +138,19 @@ export function local(
   return { _tag: 'local', runsHere, requests };
 }
 
-/** The child's bash approval, waiting while the scenario is mid-flight. */
-const CHILD_APPROVAL: PendingRequest = {
-  runId: CHILD,
-  requestId: 'req-1',
-  payload: { kind: 'bash', data: { command: 'ls' } },
-  answeredBy: 'bash',
-};
-
-/** The root script's agent request, waiting with `proposal`. */
-const ROOT_PROPOSAL: PendingRequest = {
-  runId: ROOT,
-  requestId: 'req-plan',
-  payload: {
-    kind: 'proposal',
-    data: {
-      task: true,
-      label: 'review',
-      system: '',
-      tools: [],
-      model: 'claude-sonnet-5-6',
-      instruction: 'Review the draft.',
-      inputFiles: ['draft.tex'],
-      contextFiles: ['refs.bib'],
-      mediaFiles: [],
-      script: {
-        title: 'review',
-        source: [
-          "section('Review')",
-          'const reviews = await Promise.all(',
-          "  ['agent', 'model'].map((part) =>",
-          "    subagent(`Review the ${part} section.`, { agentName: 'review', inputFiles: ['draft.tex'] }),",
-          '  ),',
-          ')',
-          'return reviews.map((review) => review.outputs)',
-        ].join('\n'),
-        calls: [],
-      },
+/** A question of `runId`, waiting under `requestId`. */
+const asking = (runId: RunId, requestId: string): PendingRequest => ({
+  runId,
+  requestId,
+  questions: [
+    {
+      question: 'Which bound?',
+      options: [{ label: 'Upper' }, { label: 'Lower' }],
+      multiSelect: false,
+      allowFreeText: false,
     },
-  },
-  answeredBy: 'all',
-};
+  ],
+});
 
 /** A session's view before any input. */
 export const emptyView = (): SessionView => makeSessionViewUpdater().current();
@@ -199,11 +166,9 @@ export function viewOf(
 }
 
 /**
- * The fan-out log, and the requests waiting at its pending prefix: the
- * child's bash approval and, with `proposal`, the root script's agent
- * request (`req-plan`).
+ * The fan-out log, and the child's question waiting at its pending prefix.
  */
-export function buildScenario({ proposal = false } = {}) {
+export function buildScenario() {
   const log = new Log();
 
   log.emit(ROOT, T.root, {
@@ -213,7 +178,6 @@ export function buildScenario({ proposal = false } = {}) {
     parent: null,
     provenance: null,
     takesFollowUps: false,
-    grants: ROOT_POLICY,
   });
   log.emit(ROOT, T.root, {
     type: 'run.activate',
@@ -258,7 +222,6 @@ export function buildScenario({ proposal = false } = {}) {
     stageId: SCRIPT_STAGE,
     provenance: null,
     takesFollowUps: true,
-    grants: NO_APPROVAL_GRANTS,
   });
   log.emit(CHILD, T.child, {
     type: 'run.config',
@@ -299,7 +262,6 @@ export function buildScenario({ proposal = false } = {}) {
     takesFollowUps: false,
     parent: log.parent(CHILD),
     provenance: null,
-    grants: NO_APPROVAL_GRANTS,
   });
   log.emit(GRANDCHILD, T.grandchild, {
     type: 'run.activate',
@@ -330,7 +292,6 @@ export function buildScenario({ proposal = false } = {}) {
     parent: null,
     provenance: null,
     takesFollowUps: false,
-    grants: NO_APPROVAL_GRANTS,
   });
   log.emit(PROCESS, T.process, {
     type: 'run.config',
@@ -388,14 +349,14 @@ export function buildScenario({ proposal = false } = {}) {
       ...events,
       log.drained(),
     ],
-    /** The prefix that ends with the child's approval still pending. */
+    /** The prefix that ends with the child's question still pending. */
     pending: [
       subscribe(ROOT, CHILD, GRANDCHILD, PROCESS),
       ...events.slice(0, pending),
       log.drained(pending),
     ],
     /** What waits on a person at the pending prefix. */
-    requests: proposal ? [CHILD_APPROVAL, ROOT_PROPOSAL] : [CHILD_APPROVAL],
+    requests: [asking(CHILD, 'req-1')],
   };
 }
 
@@ -405,7 +366,7 @@ export function buildScenario({ proposal = false } = {}) {
 
 /**
  * The fan-out mid-flight, owned by this process: `review` running with its
- * `inspect` call open, `search` waiting on the bash approval, `lint` done,
+ * `inspect` call open, `search` waiting on its question, `lint` done,
  * the `bash` process run leading the order.
  */
 export function fanOutView(): SessionView {
@@ -413,9 +374,9 @@ export function fanOutView(): SessionView {
   return viewOf([...pending, local(ALL_RUNS, requests)]);
 }
 
-/** `fanOutView` with no approval pending: the tree starts collapsed and the
+/** `fanOutView` with no question pending: the tree starts collapsed and the
  *  parent shows its rollup. */
-export function withoutApproval(): SessionView {
+export function withoutQuestion(): SessionView {
   return viewOf([...buildScenario().pending, local(ALL_RUNS)]);
 }
 
@@ -428,7 +389,7 @@ export function withInterruptedChild(): SessionView {
   ]);
 }
 
-/** `fanOutView` with the approval on `lint`, still running under `search`:
+/** `fanOutView` with the question on `lint`, still running under `search`:
  *  the waiting row is a grandchild of the root. */
 export function withWaitingGrandchild(): SessionView {
   const { pending } = buildScenario();
@@ -441,24 +402,5 @@ export function withWaitingGrandchild(): SessionView {
         input.event.at === T.grandchildDone
       ),
   );
-  return viewOf([
-    ...inputs,
-    local(ALL_RUNS, [
-      {
-        runId: GRANDCHILD,
-        requestId: 'req-lint',
-        payload: {
-          kind: 'bash',
-          data: { command: 'latexmk -pdf appendixB.tex' },
-        },
-        answeredBy: 'bash',
-      },
-    ]),
-  ]);
-}
-
-/** `fanOutView` plus its script's agent request pending on the root. */
-export function withProposal(): SessionView {
-  const { pending, requests } = buildScenario({ proposal: true });
-  return viewOf([...pending, local(ALL_RUNS, requests)]);
+  return viewOf([...inputs, local(ALL_RUNS, [asking(GRANDCHILD, 'req-lint')])]);
 }

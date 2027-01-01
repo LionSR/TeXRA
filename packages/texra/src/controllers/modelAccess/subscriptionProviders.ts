@@ -1,13 +1,7 @@
 /**
  * Accounts of the OAuth subscriptions: "Sign in with ChatGPT" (OpenAI's token
- * sharing) and "Sign in with Grok" (xAI). Each operation takes the provider's
- * id; its words are `SUBSCRIPTION_AUTH_COPY[id]`, and the host supplies how a
- * sign-in is shown as a {@link SubscriptionSignInPresenter}.
- *
- * Lives in the app rather than in `@texra-ai/llm` because a sign-in turns on
- * the provider's routing preference, a setting the llm package never reads;
- * {@link subscriptionAuthStatus} joins the same two facts for the settings
- * views.
+ * sharing) and "Sign in with Grok" (xAI), and the routing preference a
+ * sign-in turns on.
  */
 import { Deferred, Effect, Schema } from 'effect';
 
@@ -34,7 +28,6 @@ import {
   type SubscriptionAuthStatus,
 } from '@texra/shared/model/subscriptionAuthStatus';
 import type { SUBSCRIPTION_AUTH_PROVIDERS } from '@texra-ai/worldline/schemas';
-import type { HttpClient } from 'effect/http';
 import {
   ACCOUNT_OUTCOME,
   SIGN_IN_PROMPT,
@@ -51,14 +44,10 @@ import {
 
 const CHANNEL = 'subscriptionProviders';
 
-/** A subscription provider's id. */
 export type SubscriptionProviderId =
   (typeof SUBSCRIPTION_AUTH_PROVIDERS)[number];
 
-/**
- * The only host-specific half of a subscription sign-in: how this host shows
- * the user the two things an OAuth flow can ask of them.
- */
+/** How a host shows the user the two things an OAuth flow can ask of them. */
 export interface SubscriptionSignInPresenter {
   /**
    * Show the one-time code and where to enter it. Runs once, on a child fiber
@@ -151,26 +140,18 @@ interface SubscriptionSignOutResult {
   readonly nowUsing?: string;
 }
 
-/** A sign-in that could not finish: no transport this machine can use, a
- *  code that could not be shown, or
- *  an account signed in whose subscription could not be turned on. The
- *  message is the user-facing text. */
+/** A sign-in that could not finish. The message is the user-facing text. */
 class SubscriptionSignInFailed extends Schema.TaggedError<SubscriptionSignInFailed>()(
   'SubscriptionSignInFailed',
   { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
 /** The stored accounts of `id`, which sign-ins and sign-outs change. */
-export const subscriptionCoordinator = (
-  id: SubscriptionProviderId,
-): Effect.Effect<
-  SubscriptionCoordinator<SubscriptionSession>,
-  never,
-  SubscriptionAccounts
-> =>
+export const subscriptionCoordinator = (id: SubscriptionProviderId) =>
   Effect.map(
     SubscriptionAccounts,
-    (accounts) => accounts[SUBSCRIPTION_ROUTES[id]],
+    (accounts): SubscriptionCoordinator<SubscriptionSession> =>
+      accounts[SUBSCRIPTION_ROUTES[id]],
   );
 
 /** Write whether `plan` pays for its provider's models, or its default for
@@ -190,7 +171,6 @@ export const writePlanPreference = (
     Effect.uninterruptible,
   );
 
-/** `status` with its label. */
 const labelled = (
   id: SubscriptionProviderId,
   status: SubscriptionAccountStatus,
@@ -202,9 +182,7 @@ const labelled = (
 /**
  * Sign in to `id`: the OAuth flow, which makes the account it signs in to the
  * active one, then the provider's subscription preference turned on, so its
- * models route to that account. Failures are the transports' own, or the
- * preference write's after a sign-in that succeeded; their `message` is the
- * user-facing text.
+ * models route to that account. A failure's `message` is user-facing.
  */
 export const signInSubscription = Effect.fn('subscriptionProviders.signIn')(
   function* (id: SubscriptionProviderId, options: SubscriptionSignInOptions) {
@@ -275,14 +253,7 @@ export const signInSubscription = Effect.fn('subscriptionProviders.signIn')(
  * in use, so its models stop routing to the plan.
  */
 export const signOutSubscription = Effect.fn('subscriptionProviders.signOut')(
-  function* (
-    id: SubscriptionProviderId,
-    account: string,
-  ): Effect.fn.Return<
-    SubscriptionSignOutResult,
-    SubscriptionFailure,
-    SubscriptionAccounts | HttpClient.HttpClient
-  > {
+  function* (id: SubscriptionProviderId, account: string) {
     const coordinator = yield* subscriptionCoordinator(id);
     const signedOut = (yield* coordinator.getStatus()).accounts.find(
       (stored) => stored.key === account,
@@ -293,8 +264,6 @@ export const signOutSubscription = Effect.fn('subscriptionProviders.signOut')(
       account: signedOut
         ? subscriptionAccountLabel(id, signedOut)
         : SUBSCRIPTION_AUTH_COPY[id].label,
-      // Another account took over: the plan keeps paying for the models.
-      // With none, no account is in use and the plan is off.
       ...(active?.signedIn && {
         nowUsing: subscriptionAccountLabel(id, active),
       }),
@@ -313,11 +282,7 @@ export const switchSubscriptionAccount = Effect.fn(
   return labelled(id, active ?? { key: account, signedIn: true });
 });
 
-/**
- * What a finished sign-out reports, in the words every surface uses: that
- * the account is signed out, then which account took over, or that the plan
- * no longer pays for its models.
- */
+/** What a finished sign-out reports, in the words every surface uses. */
 export function signOutReport(
   providerId: SubscriptionProviderId,
   result: SubscriptionSignOutResult,
@@ -333,8 +298,7 @@ export function signOutReport(
   };
 }
 
-/** What a finished account switch reports, in the words every surface
- *  uses: the account `providerId`'s plan now bills. */
+/** What a finished account switch reports, in the words every surface uses. */
 export function switchReport(
   providerId: SubscriptionProviderId,
   used: { readonly label: string },
@@ -369,53 +333,34 @@ export function announceSignIn<E, R, R2>(
   );
 }
 
-/**
- * The subscription sign-in status as every host reports it: the accounts,
- * the active one, and the current routing preference. One composer, so the settings
- * views post, and `texra auth status` prints, the identical
- * payload (the wire shape is validated by `SubscriptionAuthStatusSchema` at
- * each view's boundary).
- */
-export function subscriptionAuthStatus(
+/** The accounts, the active one, and the current routing preference, as
+ *  every host reports them. */
+export const subscriptionAuthStatus = Effect.fnUntraced(function* (
   providerId: SubscriptionProviderId,
   config: ConfigProvider,
-): Effect.Effect<
+): Effect.fn.Return<
   SubscriptionAuthStatus,
   SubscriptionFailure,
   SubscriptionAccounts
 > {
-  return Effect.gen(function* () {
-    const coordinator = yield* subscriptionCoordinator(providerId);
-    const { accounts, active } = yield* coordinator.getStatus();
-    return {
-      accounts,
-      ...(active && { active }),
-      preferSubscription: Settings.get(
-        config,
-        PLAN_SETTINGS[SUBSCRIPTION_ROUTES[providerId]],
-      ),
-    };
-  });
-}
+  const coordinator = yield* subscriptionCoordinator(providerId);
+  const { accounts, active } = yield* coordinator.getStatus();
+  return {
+    accounts,
+    ...(active && { active }),
+    preferSubscription: Settings.get(
+      config,
+      PLAN_SETTINGS[SUBSCRIPTION_ROUTES[providerId]],
+    ),
+  };
+});
 
-/**
- * Every subscription's {@link subscriptionAuthStatus}, keyed by its
- * provider: the record the settings views and the terminal's account
- * surfaces read. One field per provider, so a provider added to the wire
- * set without a status here fails to compile.
- */
-export function subscriptionAuthStatuses(
-  config: ConfigProvider,
-): Effect.Effect<
-  Readonly<Record<SubscriptionProviderId, SubscriptionAuthStatus>>,
-  SubscriptionFailure,
-  SubscriptionAccounts
-> {
-  return Effect.all(
+/** Every subscription's {@link subscriptionAuthStatus}, by its provider. */
+export const subscriptionAuthStatuses = (config: ConfigProvider) =>
+  Effect.all(
     {
       chatgpt: subscriptionAuthStatus('chatgpt', config),
       grok: subscriptionAuthStatus('grok', config),
-    },
+    } satisfies Record<SubscriptionProviderId, unknown>,
     { concurrency: 'unbounded' },
   );
-}

@@ -1,7 +1,5 @@
-// Third-party imports
 import { Effect, type FileSystem, Schema, SchemaGetter } from 'effect';
 
-// Local imports
 import { OneBasedLineSchema } from '@shared/schemas';
 import { formatResultCount, splitContentLines } from '@utils/text/stringUtils';
 import { optionalInput } from '@tools/core/inputSchema';
@@ -27,9 +25,8 @@ const LineRangeObjectSchema = Schema.Struct({
 );
 
 /**
- * The line range a file-viewing tool takes (`range` on `read_file` and the
- * executions tool): `{start, end}`, or the `[start, end]`
- * array models also send, decoded to the same object.
+ * The line range a file-viewing tool takes: `{start, end}`, or the `[start,
+ * end]` array models also send, decoded to the same object.
  */
 export const LineRangeSchema = Schema.Union([
   LineRangeObjectSchema,
@@ -50,13 +47,6 @@ export type LineRange = typeof LineRangeSchema.Type;
 /** Maximum lines returned in a single file view before truncation. */
 export const READ_FILE_MAX_LINES = 2000;
 
-interface FileViewOptions {
-  path: string;
-  /** A text file, or the already decoded body of a multipart email. */
-  content: { fs: FileSystem.FileSystem; file: string } | string;
-  range: LineRange | null | undefined;
-}
-
 /**
  * Read bounded ranges in blocks. An open range needs the whole file for
  * the exact count of omitted lines. In either case, count LF bytes through
@@ -66,7 +56,12 @@ export const formatFileView = Effect.fn('formatFileView')(function* ({
   path,
   content,
   range,
-}: FileViewOptions) {
+}: {
+  path: string;
+  /** A text file, or the already decoded body of a multipart email. */
+  content: { fs: FileSystem.FileSystem; file: string } | string;
+  range: LineRange | null | undefined;
+}) {
   const start = range?.start ?? 1;
   const end = range?.end ?? Infinity;
   const last = Math.min(end, start + READ_FILE_MAX_LINES - 1);
@@ -103,8 +98,7 @@ export const formatFileView = Effect.fn('formatFileView')(function* ({
         text += decoder.decode(bytes.subarray(from, to), { stream: true });
       partial = bytes[n - 1] !== 10;
       if (!input) break;
-      // Use a small first read for short ranges, then reuse one buffer
-      // for the rest of the scan.
+      // A small first read serves a short range.
       if (breaks < end && buffer.length === block && n === block)
         buffer = Buffer.allocUnsafe(2 * 1024 * 1024);
     }

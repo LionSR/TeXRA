@@ -1,35 +1,18 @@
-// A renderer component's lifetime as one Effect scope: what it sets up and
-// every program it runs live in the scope, and disposing the component
-// interrupts whatever is still in flight.
+// A renderer component's lifetime as one Effect scope.
 
 // Third-party imports
 import { Effect, Exit, FiberSet, Scope, type ManagedRuntime } from 'effect';
 
-/** What {@link componentScope} hands its component. */
-interface ComponentScope<A> {
-  /** What `setup` returned, made in the component's scope. */
-  readonly value: A;
-  /** `program`, with a defect sent to `onError` instead of ending its fiber
-   *  unseen: nothing joins the component's fibers. */
-  readonly logDefect: (program: Effect.Effect<void>) => Effect.Effect<void>;
-  /** Run `program` in the component's scope; the promise resolves when it
-   *  ends, however it ends (each program reports its own failures), and at
-   *  once after disposal. */
-  readonly run: (program: Effect.Effect<void>) => Promise<void>;
-  /** Close the scope, interrupting every fiber still running in it. */
-  readonly dispose: () => void;
-}
-
-/**
- * Open a component's scope on the renderer's one runtime and run `setup` in
- * it.
- */
+/** Open a component's scope on the renderer's one runtime and run `setup`,
+ *  which makes `value`, in it. */
 export function componentScope<A>(
   runtime: ManagedRuntime.ManagedRuntime<never, never>,
   onError: (defect: unknown) => void,
   setup: Effect.Effect<A, never, Scope.Scope>,
-): ComponentScope<A> {
+) {
   let disposed = false;
+  /** `program`, with a defect sent to `onError` instead of ending its fiber
+   *  unseen: nothing joins the component's fibers. */
   const logDefect = (program: Effect.Effect<void>): Effect.Effect<void> =>
     Effect.catchDefect(program, (defect) => Effect.sync(() => onError(defect)));
   const scope = Scope.makeUnsafe();
@@ -44,11 +27,14 @@ export function componentScope<A>(
   return {
     value,
     logDefect,
-    run: (program) =>
+    /** Run `program` in the component's scope. The promise resolves however
+     *  it ends, and at once after disposal. */
+    run: (program: Effect.Effect<void>): Promise<void> =>
       disposed
         ? Promise.resolve()
         : runIn(logDefect(program)).catch(() => undefined),
-    dispose: () => {
+    /** Close the scope, interrupting every fiber still running in it. */
+    dispose: (): void => {
       disposed = true;
       runtime.runFork(Scope.close(scope, Exit.void));
     },

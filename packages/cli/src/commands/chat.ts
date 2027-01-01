@@ -11,7 +11,6 @@ import { notifyCliUpdate } from '../runtime/platform/updateChecker';
 import { chatSession } from './_helpers/chatSession';
 import {
   AGENT_CONFIG,
-  APPROVAL_POLICY_CONFIG,
   boolFlag,
   cliCommand,
   SKILL_SOURCES_CONFIG,
@@ -26,7 +25,6 @@ export const chatConfig = {
     'Manage tasks and open projects from this chat. Each change requires confirmation.',
   ),
   ...SKILL_SOURCES_CONFIG,
-  ...APPROVAL_POLICY_CONFIG,
   model: modelFlag('Model for the session'),
 };
 

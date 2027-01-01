@@ -21,7 +21,6 @@ import {
 import { RUN_SCRATCH, RUNS_DIR } from '@shared/schemas/scratchFiles';
 import { normalizeFilePath } from '@utils/core/pathBasics';
 import { getPathSegments, relativeWithin } from '@utils/core/pathCore';
-import { canonicalizePath } from '@utils/files/canonicalPath';
 import { entryTypeIn } from '@utils/files/fsEntryExists';
 
 import { pathToLocationIn } from './fileLocation';
@@ -49,24 +48,6 @@ export function runDirUnder(storageRoot: string, id: RunId): string {
  */
 export function scratchDirUnder(storageRoot: string, id: RunId): string {
   return path.join(runDirUnder(storageRoot, id), RUN_SCRATCH);
-}
-
-/**
- * The run whose scratch directory holds the file a write to `absolutePath`
- * reaches, links followed on the way, so a link out of the directory names
- * no run. Throws where the path cannot be resolved.
- */
-export function scratchOwnerUnder(
-  storageRoot: string,
-  absolutePath: string,
-): RunId | undefined {
-  const file = runStorageLocationUnder(
-    canonicalizePath(storageRoot),
-    canonicalizePath(absolutePath),
-  );
-  return file?.relativePath.startsWith(`${RUN_SCRATCH}/`)
-    ? file.runId
-    : undefined;
 }
 
 /**

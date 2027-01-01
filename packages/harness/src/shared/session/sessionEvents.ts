@@ -35,16 +35,8 @@ export function isListed(row: DisplayRow): boolean {
 export function noticeOf(row: DisplayRow) {
   if (row.type === 'run.end' && row.error)
     return { commit: row.commit, runId: row.aggregateId, error: row.error };
-  if (
-    row.type === 'tool.end' &&
-    row.result?.status === 'executed' &&
-    row.result.edits?.length
-  )
-    return {
-      commit: row.commit,
-      runId: row.aggregateId,
-      edits: row.result.edits,
-    };
+  if (row.type === 'tool.end' && row.edits)
+    return { commit: row.commit, runId: row.aggregateId, edits: row.edits };
   return undefined;
 }
 

@@ -1,6 +1,5 @@
 /** What a native plugin's entry module (`harness.mjs`, loaded by
  *  `@tools/nativePlugins`) is, and what this process calls it with. */
-// Third-party imports
 import {
   Array as Arr,
   Cause,
@@ -37,16 +36,13 @@ import {
   SubscriptionRef,
 } from 'effect';
 
-// Local imports
 import type { Plugin } from '@tools/plugins';
 
 import * as plugins from '../plugins.js';
 
 /**
- * The modules of `effect` a native entry is handed, as this process loaded
- * them: those a plugin's tools, layers and programs are written with. A
- * fixed list, not the whole package: handing every module would keep all
- * of `effect` in every host's bundle, most of it nothing else uses.
+ * The modules of `effect` a native entry is handed. A fixed list, not the whole
+ * package, which would keep all of `effect` in every host's bundle.
  */
 const EFFECT = Object.freeze({
   Array: Arr,

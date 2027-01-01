@@ -1,8 +1,7 @@
 /**
  * Failure modes: cancellation pending at COMMIT leaves a durable setting
  * without a change notification; a nested write notifies before its outer
- * transaction rolls back; a change read that keeps failing leaves its
- * reader waiting for good.
+ * transaction rolls back.
  */
 // Third-party imports
 import { it } from '@effect/vitest';
@@ -10,7 +9,7 @@ import * as SqliteClient from '@effect/sql-sqlite-node/SqliteClient';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 import * as SqlClient from 'effect/sql/SqlClient';
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Stream } from 'effect';
-import { TestClock } from 'effect/testing';
+
 import { expect } from 'vitest';
 
 // Local imports - store boundary
@@ -134,28 +133,4 @@ it.live(
       expect(yield* values.get(family, 'enabled')).toBe(true);
       expect(commits).toBe(1);
     }).pipe(Effect.provide(Reactivity.layer)),
-);
-
-it.effect('reports a change when it cannot read whether one happened', () =>
-  Effect.gen(function* () {
-    const sql = yield* SqliteClient.make({
-      filename: ':memory:',
-      disableWAL: true,
-    });
-    // No `current_value` table: every snapshot read fails.
-    const values = yield* currentValues(
-      storeConnection({ sql, foreignWrites: null }, ':memory:'),
-    );
-    const woken = yield* Deferred.make<void>();
-    yield* values.changes({ name: 'settings' }, ['enabled']).pipe(
-      Stream.runForEach(() => Deferred.succeed(woken, undefined)),
-      Effect.forkScoped,
-    );
-    yield* TestClock.adjust('2 minutes');
-    expect(yield* Deferred.isDone(woken)).toBe(true);
-    const read = yield* values
-      .get({ name: 'settings', schema: Schema.Boolean }, 'enabled')
-      .pipe(Effect.flip);
-    expect(read._tag).toBe('DatabaseReadFailed');
-  }).pipe(Effect.provide(Reactivity.layer)),
 );

@@ -1,7 +1,7 @@
 {
   "name": "texra",
   "displayName": "TeXRA",
-  "description": "Open a new research direction. Put ChatGPT, Grok, Claude Code and your other AI subscriptions on one hard problem, with Lean 4 and LaTeX.",
+  "description": "Put ChatGPT, Grok, Claude Code and your other AI subscriptions to work on a whole research direction, with Lean 4 and LaTeX.",
   "version": "1.0.0-preview.14",
   "publisher": "texra-ai",
   "engines": {
@@ -79,12 +79,6 @@
         "title": "Plugin Settings",
         "category": "TeXRA",
         "icon": "$(extensions)"
-      },
-      {
-        "command": "texra.showApprovalSettings",
-        "title": "Approval Settings",
-        "category": "TeXRA",
-        "icon": "$(shield)"
       },
       {
         "command": "texra.showGitSettings",
@@ -191,10 +185,6 @@
         },
         {
           "command": "texra.showTools",
-          "when": "false"
-        },
-        {
-          "command": "texra.showApprovalSettings",
           "when": "false"
         },
         {

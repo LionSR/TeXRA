@@ -90,7 +90,7 @@ They look like `\criticize{comment}{severity}{confidence}`. Severity runs from 0
 
 ## Scratch files
 
-Each agent has a folder of its own for scripts, intermediate results and test builds, so they do not end up in your project. **Open task folder** in the task's menu shows them, under `scratch`. Under **Ask**, TeXRA still asks before each command, but not before an edit there.
+Each agent has a folder of its own for scripts, intermediate results and test builds, so they do not end up in your project. **Open task folder** in the task's menu shows them, under `scratch`.
 
 The folder is deleted with the task. To keep a file from it, ask the assistant to move it into the project.
 
@@ -124,7 +124,7 @@ Codex, Claude Code and Antigravity can work in TeXRA with their own sign-in and 
 Then ask for it ("have Codex write the plotting script"), or choose it in the agent menu to give it the whole task.
 
 ::: warning
-Under **Auto-approve**, the default, Codex has full access to your machine and Antigravity gets every request granted. Claude Code runs in its auto mode, which refuses actions beyond the task. Choose **Ask** to limit them.
+Codex has full access to your machine and Antigravity gets every request granted. Claude Code runs in its auto mode, which refuses actions beyond the task.
 :::
 
 ::: details Install from the terminal
@@ -187,16 +187,6 @@ On Windows, use these commands and not npm, which leaves wrapper scripts that Te
 
 :::
 
-::: details What each one may do under Ask
-
-- **Codex** works in its workspace sandbox.
-- **Claude Code** edits files. Other actions that would ask are denied.
-- **Antigravity** edits files. Other requests are denied.
-
-The assistant also asks you before it delegates to one.
-
-:::
-
 ### Codex Cloud
 
 Codex can also work in OpenAI's cloud instead of on your computer. Turn on **Codex Cloud** under **Settings → Plugins**, then ask for it ("have Codex Cloud check the numerics") or choose it in the agent menu.
@@ -204,7 +194,7 @@ Codex can also work in OpenAI's cloud instead of on your computer. Turn on **Cod
 - **It works from GitHub.** It gets the repository your project's `origin` remote names, without changes you have not pushed. A project that is not on GitHub gives it no files.
 - **It can use a saved environment.** Give the assistant the ID of an environment you set up in Codex Cloud.
 - **Its files stay in the cloud.** Only the answer comes back, so ask for the result or a patch in it. TeXRA keeps the thread's ID, and your next message continues the same thread.
-- **Stop** also stops the agent in the cloud. If you stop its first turn, your next message starts a new thread.
+- **Stop** also stops the agent in the cloud. Your next message continues the same thread.
 - **If the connection drops**, it may keep working there. Send a message to continue the thread.
 
 It needs Codex CLI 0.175.0 or later, signed in with ChatGPT. An API key does not work. Codex Cloud chooses the reasoning effort, and it cannot use TeXRA's tools, so it cannot be Bot or message your other conversations itself.
@@ -213,6 +203,6 @@ It needs Codex CLI 0.175.0 or later, signed in with ChatGPT. An API key does not
 
 Any conversation can message another one, whichever agent runs each: ask Claude Code to "send this to the Codex session and use its answer". The message wakes an idle conversation, and a coding agent's answer comes back on its own.
 
-It works between all projects open in TeXRA. A conversation can see the titles and status of tasks in your other open projects, not their contents, and TeXRA asks you before each message to another project, also under **Auto-approve**. The answer comes back without asking again.
+It works between all projects open in TeXRA. A conversation can see the titles and status of tasks in your other open projects, not their contents. TeXRA sends messages to other projects without asking you.
 
 To let a coding agent manage all your projects, choose it in [Bot](./desktop.md#bot), or run `texra chat --bot --agent codex`.

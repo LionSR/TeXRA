@@ -10,10 +10,9 @@ import { meansAbsent } from '@utils/files/fsEntryExists';
 import { SessionLog } from '@shared/session/runHistory';
 import type { RunRows } from '@shared/session/runRowsShape';
 
-/** What a run's workspace files are read from: the directory they resolve
- *  under, the working directory its record names (an agent's config or a
- *  program's or background run's record alike) or else the session's
- *  workspace folder, and the paths its finished calls edited. */
+/** What a run's workspace files are read from: the directory they resolve under
+ *  (its record's, or else the session's workspace folder) and the paths its
+ *  finished calls edited. */
 export const readRecordedWorkspaceFiles = Effect.fn(
   'storage.readRecordedWorkspaceFiles',
 )(function* (runId: RunId, facts: RunRows | null) {
@@ -42,21 +41,18 @@ export function resolveRunWorkspaceFilePath(
 
 export const listRunWorkspaceFiles = Effect.fn('storage.listRunWorkspaceFiles')(
   function* (root: string | undefined, filePaths: readonly string[]) {
-    const resolvedByPath = new Map<
-      string,
-      { readonly absolutePath: string; readonly path: string }
-    >();
-    for (const filePath of filePaths) {
-      const resolved = resolveRunWorkspaceFilePath(root, filePath);
-      if (resolved && !resolvedByPath.has(resolved.path))
-        resolvedByPath.set(resolved.path, resolved);
-    }
+    // By path: two spellings of one file are listed once.
+    const resolvedByPath = new Map(
+      filePaths.flatMap((filePath) => {
+        const resolved = resolveRunWorkspaceFilePath(root, filePath);
+        return resolved ? [[resolved.path, resolved] as const] : [];
+      }),
+    );
 
-    // A path recorded for the run that is no longer there — or whose parent
-    // is not a directory any more — is simply not listed; every other failure
-    // propagates, so an unreadable entry is never reported as a missing one.
-    // A link that resolves reports its target's type and size; a dangling or
-    // circular one (ELOOP) has no target to describe and reports itself.
+    // A path no longer there is not listed; every other failure propagates, so
+    // an unreadable entry is never reported as a missing one. A link that
+    // resolves reports its target; a dangling or circular one (ELOOP) reports
+    // itself.
     const fs = yield* FileSystem.FileSystem;
     const entries = yield* Effect.forEach(
       resolvedByPath.values(),

@@ -1,8 +1,6 @@
 // One desktop window as a scoped program. Everything tied to the
-// BrowserWindow (its fibers, its subscriptions, its project bindings and IPC
-// listener) is a finalizer or a child of the scope it opens in; the scope's
-// close is the window's teardown, awaited by whoever closes it (see
-// `desktopWindows.ts`). Finalizers run in the reverse of their registration.
+// BrowserWindow is a finalizer or a child of the scope it opens in, whose close
+// is the window's teardown. Finalizers run in the reverse of registration.
 
 import { existsSync } from 'node:fs';
 
@@ -97,23 +95,18 @@ import type {
 
 interface DesktopWindowOptions {
   readonly quit: ReturnType<typeof installDesktopBeforeQuitWiring>;
-  /** The open projects, once they are: the launch's window loads its page
-   *  while the background service is reached and the folders reopen. */
+  /** The open projects, once they are. */
   readonly opened: Effect.Effect<{
     projects: DesktopProjectRegistry;
     updates: DesktopUpdates;
   }>;
   /** Updated by the service connection while its predecessor finishes. */
   readonly draining: SubscriptionRef.SubscriptionRef<DesktopDrainProgress>;
-  /** Recording has one process owner, shared by every project and window. */
   readonly draftRequests: HostDraftRequests;
   /** The project in front of the user: the one the window shows, while it
    *  has focus, else null. The window is its one writer. */
   readonly inFront: SubscriptionRef.SubscriptionRef<DesktopProject | null>;
-  /** This build's preload script. */
   readonly preload: DesktopLayout['preload'];
-  /** The process runtime the composition root built. Every Effect this window
-   *  runs runs on it. */
   readonly runtime: TexraProcessRuntime;
 }
 
@@ -148,8 +141,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     preload: options.preload,
   });
   // What the page posted before the surfaces below existed, in order; unset
-  // once they do. The routes and bindings a message is handed to are read
-  // as it is handled, which is never before then.
+  // once they do.
   let heldUntilWired: (() => void)[] | undefined = [];
   const whenWired = (handle: () => void): void => {
     if (heldUntilWired) heldUntilWired.push(handle);
@@ -160,8 +152,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   const bridge = yield* installDesktopHostBridge(window, {
     onCommand: (message) =>
       whenWired(() => {
-        // The one run site for every request's program, and its one
-        // report: a failure or defect reaches the window's error notice.
         spawn(host.reported(routeRequest(routes, message)));
       }),
     // A session message names its project: that project's port answers
@@ -171,16 +161,14 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
         const addressed = Schema.decodeUnknownResult(
           SessionMessageEnvelopeSchema,
         )(message);
-        if (!Result.isSuccess(addressed)) {
-          spawn(dropped('a session message with no session key'));
-          return;
-        }
         spawn(
-          toBinding(
-            addressed.success.session,
-            'a renderer message',
-            (binding) => binding.port.receive(message),
-          ),
+          Result.isSuccess(addressed)
+            ? toBinding(
+                addressed.success.session,
+                'a renderer message',
+                (binding) => binding.port.receive(message),
+              )
+            : dropped('a session message with no session key'),
         );
       }),
   });
@@ -191,15 +179,12 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     window.webContents,
     host.openExternalInBackground,
   );
-  // The renderer owns editor dirtiness. For the whole window, Chromium
-  // emits this event after the renderer's beforeunload handler
-  // observes a dirty Monaco buffer and refuses the unload, so every close path
-  // (quit, document reload, window close) asks here and nowhere else.
+  // The renderer refuses an unload while an editor has unsaved changes, so
+  // every close path (quit, reload, window close) asks here.
   bootstrapDesktopWindowLifecycle({
     webContents: window.webContents,
     onDocumentReloaded: () => {
-      // A page that reloads before the surfaces exist holds nothing in them
-      // yet, and what the replaced document posted has nobody to answer.
+      // What the replaced document posted has nobody to answer.
       if (heldUntilWired) heldUntilWired = [];
       else spawn(routing(resetForNewDocument));
     },
@@ -215,8 +200,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       command: DESKTOP_PROJECT_COMMANDS.STARTUP,
       draining: SubscriptionRef.getUnsafe(options.draining),
     });
-  // Deliver the current value on the first load and on a reload. The
-  // window can do both while it waits for the project routes.
   window.webContents.on('dom-ready', postStartup);
   yield* Effect.forkScoped(
     Stream.runForEach(SubscriptionRef.changes(options.draining), () =>
@@ -225,9 +208,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   );
   loadDesktopWindow(window);
 
-  // The menu's commands are this window's: on macOS, where the app outlives
-  // its window, the window's close leaves only the app menu, also when it
-  // closes while its projects still open.
+  // The menu's commands are this window's. macOS, where the app outlives it,
+  // is left with the app menu.
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       if (process.platform === 'darwin')
@@ -235,7 +217,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     }),
   );
   const { projects, updates } = yield* options.opened;
-  // Closed while the projects opened: nothing is left to wire.
   if (window.isDestroyed()) return { window, reveal: () => {} };
   const followTitle = yield* openDesktopWindowTitle(window);
   yield* followTitle(projects.state.active);
@@ -256,7 +237,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     else host.post({ command: DESKTOP_SHELL_COMMANDS.RUN_COMMAND, id });
   };
 
-  // The one writer of the project in front of the user.
   const { inFront } = options;
   const putInFront = (focused: boolean) =>
     SubscriptionRef.set(inFront, focused ? projects.state.active : null);
@@ -285,13 +265,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     draftRequests: options.draftRequests,
     inFront,
   });
-  /** What the project the window shows runs beside its binding: the title,
-   *  and its settings from the first time it is shown. */
-  const showProject = (project: DesktopProject) =>
-    Effect.andThen(
-      followTitle(project),
-      bindings.get(project.key)?.settings ?? Effect.void,
-    );
   const navigation = createProjectNavigation({ host, projects, bindings });
 
   // The page gets the list when it asks and on every change after that. A
@@ -299,11 +272,10 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
   let pageAskedForProjects = false;
   const postProjects = () => {
     const { open, active, recent } = projects.state;
-    const keys: string[] = [];
-    for (const { key, display } of open) {
-      if (display.bot) keys.unshift(key);
-      else keys.push(key);
-    }
+    // Bot leads the rail.
+    const keys = open
+      .toSorted((a, b) => Number(!!b.display.bot) - Number(!!a.display.bot))
+      .map(({ key }) => key);
     host.post({
       command: DESKTOP_PROJECT_COMMANDS.PROJECTS,
       open: keys,
@@ -322,10 +294,8 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       ),
     );
 
-  /** A document reload destroys its request correlations (an open prompt
-   *  answers undefined) and recording ownership: new ports, same sessions.
-   *  Its observation of the projects ends, releasing every binding, and a
-   *  new one binds them again. */
+  /** A reloaded document answers nothing the old one was asked and owns no
+   *  recording: every project is released and bound again. */
   const resetForNewDocument = Effect.andThen(
     // First: a project being closed holds the selection while it asks the
     // old document, which can no longer answer.
@@ -340,11 +310,9 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
 
   // Which binding answers a renderer message is read on this lane. A reload's
   // reset claims it in `did-navigate`'s own step, so the new document's first
-  // `subscribe` (or terminal) reaches the binding the reset makes, never the
-  // one it is about to close.
+  // message reaches the binding the reset makes.
   const routing = Semaphore.makeUnsafe(1).withPermit;
-  /** Run `use` with the binding of the project a renderer message names, on
-   *  the routing lane; a message for a project that is not open is dropped. */
+  /** Run `use` with the binding of the project a renderer message names. */
   const toBinding = <E, R>(
     session: string,
     what: string,
@@ -392,8 +360,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       following: logFollowing,
       pickLogPath: host.dialogs.pickLogPath,
     }),
-    // The commands that reach the OS, whether the page or the native menu
-    // asks.
     [DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES]: () =>
       showDesktopUpdate(host, updates, options.quit.restart),
     [DESKTOP_SHELL_COMMANDS.SET_UPDATE_MODE]: ({ mode }) =>
@@ -407,8 +373,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       previewHost.openPath(getDesktopLogDirectory()),
     [DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER]: () =>
       navigation.openFolder(),
-    // On the lane, so a reloaded page's view reaches the server its reset
-    // makes.
     [DESKTOP_SETTINGS_COMMAND]: ({ session, client, message }) =>
       toBinding(session, 'a settings message', (binding) =>
         Effect.flatMap(binding.settings, (settings) =>
@@ -419,7 +383,6 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT]: terminals,
     [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_RESIZE]: terminals,
     [DESKTOP_WORKSPACE_COMMANDS.TERMINAL_CLOSE]: terminals,
-    // The project list the renderer asks for once it boots.
     [DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS]: () =>
       routing(
         projects.withSelection(
@@ -435,8 +398,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
       navigation.select(key),
     [DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT]: ({ key }) =>
       navigation.close(key),
-    // The renderer names a folder, so only one the recent list holds opens:
-    // a stale or forged root is dropped, never opened.
+    // Only a folder the recent list holds: a forged root never opens.
     [DESKTOP_PROJECT_COMMANDS.OPEN_RECENT]: ({ root }) =>
       projects.state.recent.includes(root)
         ? projects.show(root)
@@ -459,19 +421,19 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           if (current.recent !== previous?.recent) setMenu(current.recent);
           if (current.active !== previous?.active) {
             yield* putInFront(window.isFocused());
-            yield* showProject(current.active);
+            yield* followTitle(current.active);
+            // A project's settings start the first time it is shown.
+            yield* bindings.get(current.active.key)?.settings ?? Effect.void;
           }
           if (pageAskedForProjects) postProjects();
         }),
       ),
   };
-  /** The current document's observation of the projects; a reload replaces
-   *  it, on the routing lane. */
+  /** The current document's observation of the projects. */
   const observeProjects = (into: Scope.Scope) =>
     projects.observe(observer).pipe(Scope.provide(into));
-  // Every document's observation is a child of one scope, registered
-  // before the programs' close below, which therefore runs first: the
-  // window's programs stop before any observation ends.
+  // Registered before the programs' close below, which therefore runs first:
+  // the window's programs stop before any observation ends.
   const observations = yield* Scope.fork(scope);
   let observing = yield* Scope.fork(observations);
   yield* observeProjects(observing);

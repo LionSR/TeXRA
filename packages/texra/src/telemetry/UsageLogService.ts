@@ -40,17 +40,10 @@ const CHANNEL = 'UsageLogService';
 const USAGE_LOG_ENDPOINT = `${CLOUD_FUNCTIONS}/log-usage-v2`;
 
 /**
- * One entry of the usage log's wire, a body of the `log-usage-v2` edge
- * function: the harness's record of a call, its run id under the wire's
- * `streamId` (stored in the `stream_id` column), and what this host stamps.
- * The sender checks each entry against it before queueing, so nothing goes
- * out that the edge would reject.
- *
- * The edge function decodes the same entry, and the two must match:
- * everything this schema accepts, that one accepts. There the counts are
- * non-negative ints, `listCost` a non-negative finite number, `timestamp` a
- * UTC ISO 8601 date-time and every string non-empty, `provider` and
- * `usageRoute` included.
+ * One entry of the `log-usage-v2` edge function's batch: the harness's record
+ * of a call, its run id as `streamId`, and what this host stamps. Each entry
+ * is checked against it before queueing, and the edge function must accept
+ * everything this schema accepts.
  */
 const UsageLogEntrySchema = UsageRecordSchema.mapFields(
   Struct.omit(['runId']),
@@ -67,14 +60,7 @@ const UsageLogEntrySchema = UsageRecordSchema.mapFields(
   }),
 );
 
-/** One entry the sender queues and ships ({@link UsageLogEntrySchema}). */
 export type UsageLogEntry = typeof UsageLogEntrySchema.Type;
-
-/** One request body of the `log-usage-v2` edge function. */
-interface UsageLogBatch {
-  readonly entries: readonly UsageLogEntry[];
-  readonly batchId: string;
-}
 
 /** The edge function's answer to a batch. */
 const UsageLogResponseSchema = Schema.Union([
@@ -106,8 +92,6 @@ type UsageLogRejection = Extract<
   { success: false }
 >;
 
-/** The endpoint's reason for refusing a batch: its code, its message and
- *  the fields it named. */
 const rejectionReason = (rejection: UsageLogRejection): string => {
   const cause =
     [rejection.errorCode, rejection.error]
@@ -132,12 +116,9 @@ const DISPOSE_WARNING_TIMEOUT_MS = 5000;
 const MAX_RETRY_DELAY = Duration.minutes(30);
 
 /**
- * Environment variables that switch usage logging off without editing config.
- * `TEXRA_NO_TELEMETRY` is ours; `DO_NOT_TRACK` is the cross-tool console
- * convention, honoured so a user who exports it once opts out of every tool
- * that respects it. Either one overrides {@link TELEMETRY_ENABLED_SETTING.key} — an
- * environment that says "do not send" wins over a stored `true`, never the
- * reverse, so neither can be used to force logging back on.
+ * Environment variables that switch usage logging off without editing config:
+ * ours, and the cross-tool console convention. Either one overrides a stored
+ * `true`, never the reverse, so neither can force logging back on.
  */
 const TELEMETRY_OPT_OUT_ENV_VARS = [
   'TEXRA_NO_TELEMETRY',
@@ -152,11 +133,10 @@ export const USAGE_LOGGING_ENV_OPT_OUT = formatWordList(
 );
 
 /** The variable that opts usage logging out, in the process's environment
- *  or in the project's (its `.env` over the process's): the recording run's
- *  `env`, or without one the environment the caller runs under. Either one
- *  opting out suffices, so a project can never turn it back on.
- *  The process's is read live from `process.env`, not through a
- *  `ConfigProvider`, so the kill switch holds before any runtime is built. */
+ *  or in the recording run's `env` (without one, the environment the caller
+ *  runs under). Either one suffices, so a project can never turn it back on.
+ *  The process's is read live from `process.env`, so the kill switch holds
+ *  before any runtime is built. */
 const telemetryOptOutEnvVar = Effect.fnUntraced(function* (
   env?: Readonly<Record<string, string | undefined>>,
 ) {
@@ -170,29 +150,17 @@ const telemetryOptOutEnvVar = Effect.fnUntraced(function* (
 });
 
 /**
- * The user's usage-logging opt-out, read live rather than snapshotted when
- * the service starts.
- *
- * Reading it on each queue and send is what makes turning the setting off take
- * effect immediately instead of at the next launch — and lets the flush path
- * drop rounds recorded before the opt-out rather than shipping one last
- * batch.
- *
- * `config` is the workspace's configuration the consent is read from: the
- * recording run's session roots, or the one captured with a queued entry.
+ * The user's consent in the workspace `config` is of, read live on each queue
+ * and send, so turning the setting off takes effect at once and also drops
+ * the rounds still queued.
  */
 const isTelemetryEnabledBySetting = Effect.fnUntraced(function* (
   config: ConfigProvider,
   env?: Readonly<Record<string, string | undefined>>,
 ): Effect.fn.Return<boolean> {
-  // Checked before the config read so the kill switch also holds on a host
-  // that has not initialized its platform yet. `env` is the recording
-  // run's, so a project's `.env` opt-out holds for its runs.
   if (yield* telemetryOptOutEnvVar(env)) return false;
-
-  // Which scope answers is the config store's rule (`projectValue`):
-  // a project file may opt out but never opt in. A value that is not a
-  // boolean reads as off by the row's own `invalidValue`.
+  // A project file may opt out but never opt in (the row's `projectValue`),
+  // and a value that is not a boolean reads as off (its `invalidValue`).
   return Settings.get(config, TELEMETRY_ENABLED_SETTING);
 });
 
@@ -202,11 +170,8 @@ export type UsageLoggingOptOut =
   | { readonly source: 'setting' }
   | null;
 
-/**
- * The opt-out as a user-facing fact, for surfaces that report what TeXRA is
- * doing (`texra doctor`). Derived from the same gate the send path uses, so a
- * report of "off" cannot drift from the behaviour.
- */
+/** The opt-out for surfaces that report what TeXRA is doing (`texra doctor`),
+ *  from the same gate the send path uses. */
 export const usageLoggingOptOut = Effect.fnUntraced(function* (
   config: ConfigProvider,
 ): Effect.fn.Return<UsageLoggingOptOut> {
@@ -217,11 +182,8 @@ export const usageLoggingOptOut = Effect.fnUntraced(function* (
 });
 
 /**
- * A queued entry with the configuration of the workspace it was recorded in.
- * The flush runs on a timer or at shutdown, outside any run: re-reading
- * consent from the ambient roots there would consult the process roots (on
- * the desktop, the no-workspace session) instead of the project that produced
- * the entry, and miss that project's opt-out.
+ * A queued entry with the configuration of the workspace it was recorded in:
+ * the flush runs outside any run, and must read that project's opt-out.
  */
 interface QueuedUsageEntry {
   readonly entry: UsageLogEntry;
@@ -236,11 +198,8 @@ interface RetryBatch {
 }
 
 /**
- * The batch could not be delivered or acknowledged and must be sent again:
- * the install-ID read, the request, its body, its parse, a refusal the
- * endpoint does not call permanent (a 5xx, a 401), or an acknowledgement
- * that does not cover the batch. The sender keeps the batch for the retry
- * (`retryBatch`) before failing with this.
+ * The batch could not be delivered or acknowledged and must be sent again.
+ * The sender keeps it (`retryBatch`) before failing with this.
  */
 class UsageBatchUndelivered extends Schema.TaggedError<UsageBatchUndelivered>()(
   'UsageBatchUndelivered',
@@ -258,17 +217,10 @@ const sendBatch = Effect.fn('UsageLogService.sendBatch')(function* (
   installId: string,
 ) {
   const undelivered = (reason: string) => new UsageBatchUndelivered({ reason });
-  const wire: UsageLogBatch = {
-    batchId: batch.batchId,
-    entries: batch.entries.map(({ entry }) => entry),
-  };
   const client = yield* HttpClient.HttpClient;
-  // One request is one fiber. The body read sits inside the same timed
-  // effect as the request, because a server that answers headers and then
-  // stalls mid-body would otherwise hang the read indefinitely, wedging
-  // the sender and dispose(). The timeout interrupts the effect, and
-  // `HttpClient.withScope` turns that interruption into an abort on the
-  // underlying fetch.
+  // The body read sits inside the same timed effect as the request, because
+  // a server that stalls mid-body would otherwise hang the sender and the
+  // close. `HttpClient.withScope` turns the interruption into an abort.
   // A non-2xx status is not a failure here: the endpoint answers a
   // rejection with a body the acknowledgement checks below read.
   const { status, data } = yield* Effect.gen(function* () {
@@ -276,7 +228,12 @@ const sendBatch = Effect.fn('UsageLogService.sendBatch')(function* (
     // Authorization: the endpoint keys anonymous usage on it.
     const request = yield* HttpClientRequest.post(USAGE_LOG_ENDPOINT, {
       headers: { 'X-TeXRA-Install-Id': installId },
-    }).pipe(HttpClientRequest.bodyJson(wire));
+    }).pipe(
+      HttpClientRequest.bodyJson({
+        batchId: batch.batchId,
+        entries: batch.entries.map(({ entry }) => entry),
+      }),
+    );
     const response = yield* HttpClient.withScope(client).execute(request);
     const data = yield* response.json;
     return { status: response.status, data };
@@ -322,9 +279,9 @@ const sendBatch = Effect.fn('UsageLogService.sendBatch')(function* (
       `Usage endpoint returned HTTP ${status} with a success acknowledgement`,
     );
   }
-  if (response.accepted !== wire.entries.length) {
+  if (response.accepted !== batch.entries.length) {
     return yield* undelivered(
-      `Usage batch acknowledgement accepted ${response.accepted} of ${wire.entries.length} entries`,
+      `Usage batch acknowledgement accepted ${response.accepted} of ${batch.entries.length} entries`,
     );
   }
   return response;
@@ -350,14 +307,11 @@ export interface UsageLogOptions {
 }
 
 /**
- * Allocate and drain one queue for this layer's lifetime.
- *
  * One sender fiber sends the queued entries when a trigger asks (the
- * batch-size trigger and the periodic one), in order, one batch at a time;
- * an undelivered batch is retried on an exponential backoff from the flush
- * interval, capped at {@link MAX_RETRY_DELAY}. The layer's close stops
- * accepting entries, stops the sender (cutting a backoff short, never a
- * send), then tries each batch still waiting once.
+ * batch-size trigger and the periodic one), in order, one batch at a time,
+ * retrying an undelivered one with backoff. The layer's close stops accepting
+ * entries, stops the sender (cutting a backoff short, never a send), then
+ * tries each batch still waiting once.
  */
 export const usageLogLayer = (
   options: UsageLogOptions,
@@ -387,10 +341,7 @@ export const usageLogLayer = (
           ? isTelemetryEnabledBySetting(config, env)
           : Effect.succeed(false);
 
-      /** Ask the sender for a flush, synchronously; the sender does the I/O. */
-      const requestFlush = (): void => {
-        Queue.offerUnsafe(triggers, undefined);
-      };
+      const requestFlush = Queue.offer(triggers, undefined);
 
       /** Finish the next batch: sent, dropped, or failed with it kept. */
       const sendNextBatch = Effect.fn('UsageLogService.sendNextBatch')(
@@ -402,18 +353,11 @@ export const usageLogLayer = (
             const entries = yield* Queue.clear(queue);
             if (entries.length === 0) return;
 
-            batch = {
-              entries,
-              batchId: crypto.randomUUID(),
-            };
+            batch = { entries, batchId: crypto.randomUUID() };
           }
 
-          // Re-read each entry's consent here rather than on entry, so a user who
-          // opts out after queueing never has the batch shipped. Applied after
-          // the batch is taken so it also drops rounds
-          // queued before the opt-out instead of leaving the timer to send them,
-          // and read from the workspace each entry was recorded in, since this
-          // flush runs outside any run.
+          // Each entry's consent again: a user who opted out after queueing
+          // never has it shipped.
           const kept = yield* Effect.filter(batch.entries, ({ config, env }) =>
             allowed(config, env),
           );
@@ -448,10 +392,8 @@ export const usageLogLayer = (
           // The endpoint answered: a run of delivery failures is over.
           warnedUndelivered = false;
           if (!response.success) {
-            // Every entry passed the endpoint's schema before it was
-            // queued, so a permanent rejection means the deployed endpoint
-            // and this build disagree. A retry cannot change that and would
-            // hold back every entry behind it, so the batch is dropped.
+            // The deployed endpoint and this build disagree. A retry cannot
+            // change that and would hold back every entry behind it.
             yield* Effect.logWarning(
               `Usage endpoint rejected batch ${pending.batchId} for good (${rejectionReason(response)}); dropped ${pending.entries.length} entries`,
             ).pipe(
@@ -509,12 +451,8 @@ export const usageLogLayer = (
         MAX_RETRY_DELAY,
       );
 
-      /**
-       * A flush nobody awaits: the periodic one and the batch-size trigger. An
-       * undelivered batch is retried on the backoff. The schedule never ends,
-       * so only a defect reaches the end, and it is reported by its owner
-       * instead of ending a fiber nobody observes.
-       */
+      /** A flush nobody awaits. The retry schedule never ends, so only a
+       *  defect reaches the end, reported here instead of ending the sender. */
       const backgroundFlush = Effect.fn('UsageLogService.backgroundFlush')(
         function* () {
           yield* drain().pipe(Effect.retry(backoff), Effect.orDie);
@@ -526,9 +464,7 @@ export const usageLogLayer = (
         ),
       );
 
-      /** Queue one entry; `config` is the configuration of the workspace that
-       *  recorded it (the run's session roots), read for consent now and again
-       *  at flush. */
+      /** Queue one entry of the workspace `config` is of. */
       const log = Effect.fn('UsageLogService.log')(function* (
         { runId, ...record }: Parameters<UsageLog['Service']['log']>[0],
         config: ConfigProvider,
@@ -567,22 +503,16 @@ export const usageLogLayer = (
         const size = yield* Queue.size(queue);
         yield* Effect.logDebug(`Queued usage entry (queue size: ${size})`);
 
-        if (size >= BATCH_SIZE) requestFlush();
+        if (size >= BATCH_SIZE) yield* requestFlush;
       }, withLogChannel(CHANNEL));
 
-      /**
-       * Stop accepting entries, stop the sender, then send what is already
-       * queued, each batch once.
-       */
       const drainAndStop = Effect.fn('UsageLogService.drainAndStop')(function* (
         sender: Fiber.Fiber<never>,
       ) {
         yield* Queue.end(queue);
 
         // The sender stops at once unless a send is in flight, which it
-        // finishes: waited for without bound, but past the deadline the
-        // wait is reported, not abandoned. The warning is withdrawn the
-        // moment the sender has stopped.
+        // finishes: past the deadline the wait is reported, not abandoned.
         const warning = yield* Effect.forkChild(
           Effect.sleep(DISPOSE_WARNING_TIMEOUT_MS).pipe(
             Effect.andThen(
@@ -613,13 +543,9 @@ export const usageLogLayer = (
       // close leaves this ticker to the scope: a request it makes then has
       // no sender.
       yield* Effect.forkScoped(
-        Effect.sync(requestFlush).pipe(
-          Effect.schedule(Schedule.spaced(FLUSH_INTERVAL)),
-        ),
+        Effect.schedule(requestFlush, Schedule.spaced(FLUSH_INTERVAL)),
         { startImmediately: true },
       );
-      // It carries this build's context, which is where its HTTP client and
-      // app state come from.
       yield* Effect.addFinalizer(() => drainAndStop(sender));
 
       if (yield* telemetryOptOutEnvVar()) {

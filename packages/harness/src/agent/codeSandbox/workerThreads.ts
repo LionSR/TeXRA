@@ -20,10 +20,8 @@ const HEAP_BYTES = 64 * 1024 * 1024;
 const make = Effect.gen(function* () {
   const platform = yield* Worker.WorkerPlatform;
   // Loaded and compiled on the first script and shared: a compiled module
-  // crosses to each worker without a copy, so a worker never compiles
-  // QuickJS itself. A process that runs no script never reads the megabyte
-  // the two take. A failure is kept for no time, so the next script tries
-  // again.
+  // crosses to each worker without a copy. After a failure the next script
+  // tries again.
   const engine = yield* Effect.tryPromise({
     try: async () => {
       const [quickJs, worker] = await Promise.all([
@@ -49,9 +47,7 @@ const make = Effect.gen(function* () {
         wasm,
         interrupt,
       };
-      // The worker reports once at the start and once per result it is sent,
-      // and each report is taken before the next result goes out, so one at
-      // most is ever waiting.
+      // One report per step, each taken before the next result goes out.
       const reports = yield* Queue.bounded<StepReport, SandboxUnavailable>(1);
       const worker = yield* platform.spawn<unknown, ResultMessage>(0).pipe(
         Effect.provideService(
@@ -67,8 +63,7 @@ const make = Effect.gen(function* () {
         ),
         Effect.mapError((cause) => new SandboxUnavailable({ cause })),
       );
-      // The worker lives as long as this fiber: closing the scope asks it to
-      // close and terminates it if it does not.
+      // The worker lives as long as this fiber.
       yield* worker
         .run((raw) =>
           Effect.flatMap(readReport(raw), (report) =>

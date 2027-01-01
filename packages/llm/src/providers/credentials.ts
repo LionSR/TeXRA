@@ -3,7 +3,7 @@
  * API keys (`apiKey.<provider>`) and the subscription sessions are entries of
  * it. The host serves it from its own store; the package never opens one.
  */
-import { Config, Effect, Option, Result, Schema } from 'effect';
+import { Config, Effect, Option, Schema } from 'effect';
 
 /**
  * The one failure of a credential store, so a caller sees a typed error
@@ -53,33 +53,3 @@ export const envVar = (name: string): Effect.Effect<string | undefined> =>
     Config.map(Option.getOrUndefined),
     Effect.orDie,
   );
-
-/**
- * The persisted secret under `name`, else the first of `envNames` set in the
- * environment, in order, each with where it came from. Both are trimmed and
- * a blank value reads as unset, so an empty variable does not mask anything.
- * The environment is Effect's ambient `ConfigProvider`, which the host
- * installs.
- */
-export const resolveCredential = Effect.fnUntraced(function* (
-  store: Pick<CredentialStore, 'get'>,
-  name: string,
-  envNames: readonly string[],
-): Effect.fn.Return<
-  { readonly value: string | undefined; readonly origin: CredentialOrigin },
-  SecretsFailed
-> {
-  const stored = (yield* store.get(name))?.trim();
-  if (stored) return { value: stored, origin: 'secret' as const };
-  const fromEnv = yield* Effect.findFirstFilter(envNames, (envName) =>
-    envVar(envName).pipe(
-      Effect.map((value) => {
-        const trimmed = value?.trim();
-        return trimmed ? Result.succeed(trimmed) : Result.failVoid;
-      }),
-    ),
-  );
-  return Option.isSome(fromEnv)
-    ? { value: fromEnv.value, origin: 'env' }
-    : { value: undefined, origin: 'none' };
-});

@@ -4,12 +4,12 @@
 
 # TeXRA
 
-**Open a new research direction.**<br />
-Put the AI subscriptions you already have on one hard problem. In VS Code, Cursor, Windsurf and Antigravity.
+**Open a direction. Grow a civilization.**<br />
+Put the AI subscriptions you already have to work on a whole research direction. In VS Code, Cursor, Windsurf and Antigravity.
 
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A)](https://github.com/LionSR/TeXRA/blob/main/LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-1B3F94)](https://github.com/LionSR/TeXRA/blob/main/LICENSE)
 
 [Website](https://texra.ai) · [Quick start](https://texra.ai/guide/) · [VS Code guide](https://texra.ai/guide/vscode) · [GitHub](https://github.com/LionSR/TeXRA)
 
@@ -27,7 +27,7 @@ Put the AI subscriptions you already have on one hard problem. In VS Code, Curso
 Is n² + n + 41 prime for every whole number n? Use three agents that do not see each other's work: one tries to prove it, one tries to refute it, and one computes. Then compare what they found.
 ```
 
-By default TeXRA edits files and runs commands without asking. To approve each one, set **Settings → General → Approval** to **Ask**.
+TeXRA edits files and runs commands without asking. Commit your files first, so you can undo its changes.
 
 ## What it does
 

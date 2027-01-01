@@ -313,18 +313,15 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         u.additions !== undefined ||
         state.runs.size !== HashMap.size(previous.runs);
       if (membershipChanged) ordered = undefined;
-      const controlledByPeer = (run: RunView) =>
-        state.controlledElsewhere.has(run.rootId);
-      // Requests can arrive before their runs. Publish the ones this client
-      // can answer once the batch has established each run's conversation.
+      // Requests can arrive before their runs. Publish each once the batch
+      // has established its run's conversation.
       if (
         (state.local.requests.length || previous.requests.length) &&
         (state.local !== previousLocal || membershipChanged)
       ) {
-        const requests = state.local.requests.filter(({ runId }) => {
-          const run = state.runs.get(runId)?.run;
-          return run && !controlledByPeer(run);
-        });
+        const requests = state.local.requests.filter(({ runId }) =>
+          state.runs.has(runId),
+        );
         const affected = indexRequests(previous.requests, requests);
         if (affected) {
           for (const id of affected) {
@@ -346,15 +343,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
               if (!work) {
                 HashMap.remove(runs, id);
                 continue;
-              }
-              const { run } = work;
-              const controlledElsewhere = controlledByPeer(run);
-              if (controlledElsewhere !== run.controlledElsewhere) {
-                const next = { ...run, controlledElsewhere };
-                work.run = { ...next, actions: runActions(next) };
-                // A Set iterator visits appended ids. Only a change of
-                // control needs to reach the rest of the conversation.
-                for (const child of run.childIds) u.changed.add(child);
               }
               HashMap.set(runs, id, work.run);
             }
@@ -471,7 +459,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
       counts.set(id, totals);
     }
     countChild(totals, run, delta);
-    if (run.approval !== 'none') parent.childApprovals += delta;
+    if (run.asking !== 'none') parent.childrenAsking += delta;
     activity.add(id);
   };
   const setCap = (id: RunId, reached: boolean) => {
@@ -563,7 +551,7 @@ interface RunWork {
    *  next charge reads the current amounts in the same order as a replay. */
   children?: RunWork[];
   /** The run's record (`recordAfter`): where its loop stands, its
-   *  configuration, title, grants and plugin facts, and what its end left
+   *  configuration, title and plugin facts, and what its end left
    *  are read off it (`readRecord`), so the view replays no record row into
    *  a copy of its own. */
   record: RunRows;
@@ -572,9 +560,9 @@ interface RunWork {
   queue?: PendingQueue;
   /** The next steps its agent offered last, until its loop goes on. */
   suggested?: Extract<DisplayRow, { type: 'followup.suggested' }>;
-  /** Number of children whose subtree has a pending approval. This
+  /** Number of children whose subtree waits on an answer. This
    *  survives a request on the parent that hides the child's request. */
-  childApprovals: number;
+  childrenAsking: number;
   /** The current turn's start as the rows record it: the `since` of a
    *  running standing, kept while the run's holder is not yet known. */
   turnStartedAt: number | null;
@@ -586,8 +574,6 @@ interface SessionState {
   local: LocalSnapshot;
   /** The model calls waiting to be sent again, by run. */
   retrying: ReadonlyMap<RunId, ModelRetry>;
-  /** The conversation roots another client controls. */
-  controlledElsewhere: ReadonlySet<RunId>;
   /** Runs and pending deliveries named by this listing. */
   readonly listed: Set<string>;
   /** Each run the view holds, from its `run.start` to its removal. */
@@ -608,7 +594,6 @@ function emptySessionState(): SessionState {
   return {
     local: { runsHere: [], requests: [] },
     retrying: new Map(),
-    controlledElsewhere: new Set(),
     listed: new Set(),
     transcripts: new Map(),
     runs,
@@ -746,7 +731,6 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     workingDirectory: null,
     standing: INTERRUPTED,
     retrying: u.state.retrying.get(id) ?? null,
-    controlledElsewhere: false,
     statusNotice: null,
     createdAt: event.commit,
     activation: null,
@@ -755,7 +739,6 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     turn: null,
     takesFollowUps: event.takesFollowUps,
     queuedFollowUps: [],
-    grants: event.grants,
     context: null,
     parentId: parent?.run.id ?? null,
     rootId: parent?.run.rootId ?? id,
@@ -773,7 +756,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     finishedTurn: null,
     childIds: [],
     rollup: emptyRollup(),
-    approval: 'none',
+    asking: 'none',
     actions: [],
     usage: EMPTY_USAGE,
     treeUsage: EMPTY_USAGE,
@@ -787,7 +770,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     run,
     depth: parent ? parent.depth + 1 : 0,
     record: NO_RUN_ROWS,
-    childApprovals: 0,
+    childrenAsking: 0,
     turnStartedAt: null,
   };
   u.state.runs.set(id, work);
@@ -904,17 +887,17 @@ function withActivity(
 ): RunView {
   const work = runWork(u, run.id);
   const waiting = isHeld(run) && u.view.listing.local.get(run.id) === true;
-  let approval: RunView['approval'] = 'none';
+  let asking: RunView['asking'] = 'none';
   if (waiting && requestsForRun(u.view.listing.requests, run.id).length)
-    approval = 'own';
-  else if (work.childApprovals > 0) approval = 'descendant';
+    asking = 'own';
+  else if (work.childrenAsking > 0) asking = 'descendant';
   // The result its end lost (a `result-lost` error), whatever its outcome:
   // its record holds no end once an activation started it over.
   const { end } = work.record;
   const statusNotice =
     end?.error?.kind === 'result-lost' ? end.error.message : null;
   const derived = {
-    approval,
+    asking,
     actions: runActions(run),
     rollup,
     statusNotice,
@@ -948,7 +931,6 @@ function applyRunEvent(
     case 'tool.end':
     case 'response':
     case 'run.start':
-    case 'approval.policy':
     case 'run.removed':
     case 'run.stop':
     case 'followup.paused':
@@ -1028,14 +1010,13 @@ function applyRunEvent(
 
 /** What the run's record (`recordAfter`) says of it, read off the record
  *  whenever a row changed it (from `before`): where its loop stepped, its
- *  grants, its plugin facts, its configuration and its title. */
+ *  plugin facts, its configuration and its title. */
 function readRecord(
   run: Types.Mutable<RunView>,
   record: RunRows,
   before: RunRows,
 ): void {
-  const { launch, title, grants, facts } = record;
-  if (grants !== null) run.grants = grants;
+  const { launch, title, facts } = record;
   if (facts !== before.facts)
     run.facts = Record.map(facts, ({ value }) => value);
   run.turn = positionSinceActivation(record)?.payload.turn ?? null;
@@ -1282,14 +1263,13 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
   }
 }
 
-/** Changes of holder and requests affect a run's ancestors. A change of
- *  control affects the root's descendants. */
+/** Changes of holder and requests affect a run's ancestors. */
 function applyLocal(u: Update, local: LocalSnapshot): boolean {
   const prior = u.state.local;
   if (Equal.equals(local, prior)) return false;
   u.state.local = local;
   u.view.historyId = local.historyId;
-  const { runsHere, requests, retrying = [], controlledElsewhere = [] } = local;
+  const { runsHere, requests, retrying = [] } = local;
   if (retrying.length || u.state.retrying.size) {
     const known = u.state.retrying;
     const next = new Map(retrying.map((retry) => [retry.runId, retry]));
@@ -1300,14 +1280,6 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
       if (run && !Equal.equals(run.retrying, retry))
         setRun(u, { ...run, retrying: retry });
     }
-  }
-  if (controlledElsewhere.length || u.state.controlledElsewhere.size) {
-    const next = new Set(controlledElsewhere);
-    for (const id of u.state.controlledElsewhere)
-      if (!next.has(id)) u.changed.add(id);
-    for (const id of next)
-      if (!u.state.controlledElsewhere.has(id)) u.changed.add(id);
-    u.state.controlledElsewhere = next;
   }
   const previous = u.view.listing.local;
   const asking = new Set(requests.map(({ runId }) => runId));

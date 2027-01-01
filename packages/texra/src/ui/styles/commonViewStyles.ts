@@ -6,10 +6,8 @@ import {
   buttonStyles,
   focusRingStyles,
   formControlStyles,
-  iconSurfaceStyles,
   buttonResetDeclarations,
   settingsRowStyles,
-  truncateDeclarations,
   visuallyHiddenDeclarations,
 } from './controlStyles';
 
@@ -30,8 +28,7 @@ export const visuallyHiddenStyles: CSSResult = css`
 /**
  * The small-caps label over a group of rows (a run-list section, a menu
  * group, a palette group): one type treatment wherever a list is grouped.
- * Interpolate it into the rule that places the label; the desktop's light
- * DOM uses {@link overlineStyles}.
+ * Interpolate it into the rule that places the label.
  */
 export const overlineDeclarations: CSSResult = css`
   font-size: var(--font-size-caption);
@@ -79,7 +76,7 @@ export const fillColumnDeclarations: CSSResult = css`
 /**
  * A page's one title: the welcome page, a new task, a Settings page, the
  * desktop's empty workspace. Interpolate it into the rule that places the
- * heading; the desktop's light DOM uses {@link pageTitleStyles}.
+ * heading.
  */
 export const pageTitleDeclarations: CSSResult = css`
   font-size: var(--font-size-title);
@@ -88,37 +85,12 @@ export const pageTitleDeclarations: CSSResult = css`
   line-height: var(--line-height-heading);
 `;
 
-/** {@link pageTitleDeclarations} as a class, for the desktop's light DOM. */
-export const pageTitleStyles: CSSResult = css`
-  .page-title {
-    ${pageTitleDeclarations}
-  }
-`;
-
-/** {@link overlineDeclarations} as a class, for a tree that adopts sheets
- *  rather than composing rules (the desktop's light DOM). */
-export const overlineStyles: CSSResult = css`
-  .overline {
-    ${overlineDeclarations}
-  }
-`;
-
-/** {@link truncateDeclarations} as a class, for the desktop's light DOM. */
-export const truncateStyles: CSSResult = css`
-  .truncate {
-    ${truncateDeclarations}
-  }
-`;
-
 /**
  * Busy state for an icon action button: a spinner overlays the button while
  * it works, instead of taking its own slot. The button stays in the flow
  * (so the toolbar never shifts when the busy flag toggles) and its glyph is
  * hidden under the spinner. Emitted by `renderIconActionButton({ busy })` —
  * the helper owns the markup, this sheet styles the class hooks.
- *
- * Interpolated into `commonViewStyles` below so the selectors have a single
- * source of truth.
  */
 const busyIconButtonStyles: CSSResult = css`
   .action-icon-busy {
@@ -214,12 +186,8 @@ export const commonViewStyles: CSSResult = css`
     border-block: var(--border-thin) solid var(--color-border);
   }
 
-  /* Single-open disclosure pattern: consumers (ModelSelectionList,
-     ProviderKeyList) keep exactly one item expanded at a time, closing the
-     previous one when a new summary opens. The toggling lives in each
-     component (it's a few lines of state, not worth a shared mixin), but new
-     surfaces should copy the same one-open invariant rather than allowing
-     independent <details>-style toggles. */
+  /* Its consumers (ModelSelectionList, ProviderKeyList) keep one item open
+     at a time; a new surface should too. */
   .settings-disclosure {
     overflow: hidden;
     border-block-end: var(--border-thin) solid var(--color-border);
@@ -324,7 +292,6 @@ export const commonViewStyles: CSSResult = css`
   }
 
   ${buttonStyles}
-  ${iconSurfaceStyles}
   ${busyIconButtonStyles}
   ${formControlStyles}
   ${focusRingStyles}
@@ -482,10 +449,6 @@ export const commonViewStyles: CSSResult = css`
     .settings-section-heading-actions {
       width: 100%;
       margin-inline-start: 0;
-    }
-
-    .settings-row-control {
-      justify-content: flex-start;
     }
   }
 `;

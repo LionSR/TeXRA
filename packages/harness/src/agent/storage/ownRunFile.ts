@@ -23,20 +23,16 @@ export const resolveOwnRunFile = Effect.fn('resolveOwnRunFile')(function* (
   ToolError | PlatformError.PlatformError,
   FileSystem.FileSystem | SessionRoots
 > {
-  const roots = yield* SessionRoots;
-  const storageRoot = roots.storage;
-  const reference = runStorageLocationUnder(storageRoot, absolutePath);
-  if (!reference) {
+  const { storage } = yield* SessionRoots;
+  const reference = runStorageLocationUnder(storage, absolutePath);
+  if (!reference)
     return yield* new ToolError('The file is not inside run storage.');
-  }
-
   if (reference.runId !== parentId)
     return yield* new ToolError(
       `${reference.relativePath} is in the storage of run ${reference.runId}, not this run's.`,
     );
-
   const entry = yield* runEntryUnder(
-    storageRoot,
+    storage,
     reference.runId,
     reference.relativePath,
   );

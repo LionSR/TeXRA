@@ -52,6 +52,7 @@ export {
 // a refused launch carries.
 export {
   presenterOn,
+  presentAgentFailure,
   presentRunFailure,
 } from '@agent/runtime/HostInteractions';
 // One program per pending request a host follows, while the view lists it.
@@ -120,7 +121,7 @@ export type {
   SkillLoadIssue,
 } from '@skills/skillLoader';
 // The Claude Code and Codex plugins installed under a storage root: their
-// operations (enable asks for trust), what loads now, and their errors.
+// operations, what loads now, and their errors.
 export {
   InstalledPlugins,
   type PluginInstall,
@@ -130,7 +131,7 @@ export {
   PluginError,
   PluginRequestError,
 } from '@common/plugins/pluginManifest';
-export type { PluginListing } from '@common/plugins/pluginTrust';
+export type { PluginListing } from '@common/plugins/pluginLoad';
 export type { NativeEntry } from '@common/plugins/nativeEntry';
 export type { ConfiguredHook } from '@common/plugins/hookConfig';
 export type { HookEvent, InstalledPlugin } from '@shared/schemas';

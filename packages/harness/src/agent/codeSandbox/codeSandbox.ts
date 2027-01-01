@@ -45,34 +45,29 @@ export type ScriptOpResult =
 
 interface ScriptRequest<E, R> {
   readonly source: string;
-  /**
-   * The names the realm installs as `tools.<name>`: data the caller takes
-   * from the step's pinned registry snapshot, never a live catalog.
-   */
+  /** The names the realm installs as `tools.<name>`. */
   readonly tools: ReadonlyArray<string>;
   /**
    * The tools that are also global functions, each with the field its first
-   * argument fills: `name(first, opts)` issues the op of
-   * `tools.name({ ...opts, [field]: first })`.
+   * argument fills.
    */
   readonly toolGlobals?: Readonly<Record<string, string>>;
   /**
-   * The host functions the realm installs as globals: `name(...args)` issues
-   * an op named `name()`, which no tool name can be, with the argument list
-   * as its input, and finishes as a tool call does.
+   * The host functions the realm installs as globals: `name(...args)` issues an
+   * op named `name()`, which no tool name can be, with the argument list as its
+   * input.
    */
   readonly globals?: ReadonlyArray<string>;
   /** Text the script reads as `inputs.<name>`, exactly as given. */
   readonly inputs?: Readonly<Record<string, string>>;
   /** The modules the script may `import()`, JavaScript module source by
-   *  specifier: data the caller pinned. */
+   *  specifier. */
   readonly modules?: Readonly<Record<string, string>>;
   /**
-   * Resolves one issued call. Each runs on its own fiber, and is interrupted
-   * if the script ends first (the caller then records it as stopped, once
-   * `run` has returned). Results reach the realm one at a time, in the order
-   * these effects complete. A failure is not the guest's to catch: it ends
-   * the script with it.
+   * Resolves one issued call. Each runs on its own fiber, and is interrupted if
+   * the script ends first. Results reach the realm one at a time, in the order
+   * these effects complete. A failure is not the guest's to catch: it ends the
+   * script with it.
    */
   readonly call: (op: ScriptOp) => Effect.Effect<ScriptOpResult, E, R>;
   /**
@@ -93,10 +88,8 @@ interface ScriptRequest<E, R> {
 /** How many guest stack frames a script's throw keeps. */
 const FAULT_FRAMES = 3;
 
-/** A throw out of the script, with the guest's own frames: those in the
- *  script (the realm evaluates it as `script.js`) or in a module it
- *  imported, by its specifier; the realm's bridge and natives locate
- *  nothing. */
+/** A throw out of the script, with the guest's own frames: those in the script
+ *  (the realm evaluates it as `script.js`) or in a module it imported. */
 const thrown = (
   name: string,
   message: string,
@@ -185,8 +178,7 @@ const make = Effect.gen(function* () {
         cpuBudgetMs: request.cpuBudgetMs ?? GUEST_CPU_BUDGET_MS,
       });
       const calls = yield* FiberSet.make<void, never>();
-      // Each call finishes once and the realm caps the calls outstanding at
-      // `MAX_FANOUT`, so no offer here ever waits.
+      // The realm caps the calls outstanding, so no offer here ever waits.
       const results = yield* Queue.bounded<ResultMessage, E>(MAX_FANOUT);
 
       let open = 0;
@@ -205,9 +197,8 @@ const make = Effect.gen(function* () {
               Effect.flatMap((result) =>
                 Queue.offer(results, toResultMessage(op.seq, result)),
               ),
-              // A call that fails, or dies (its value will not serialize,
-              // say), fails the queue the loop takes from, so the run ends
-              // with that cause rather than waiting out its deadline.
+              // A call that fails or dies ends the run with that cause rather
+              // than waiting out its deadline.
               Effect.catchCause((cause) =>
                 Cause.hasInterruptsOnly(cause)
                   ? Effect.void
@@ -252,10 +243,8 @@ const make = Effect.gen(function* () {
 });
 
 /**
- * Runs guest scripts. A script is the body of an async function; it calls
- * the host as `await tools.<name>(args)`, logs with `console.log`, loads
- * the modules it is given with `await import(specifier)`, and `return`s its
- * result. It has no timers: nothing finishes but a host delivery.
+ * Runs guest scripts. A script is the body of an async function. It has no
+ * timers: nothing finishes but a host delivery.
  */
 export class CodeSandbox extends Context.Service<
   CodeSandbox,

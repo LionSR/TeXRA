@@ -1,7 +1,7 @@
 /**
  * The copy of a plugin row (`PluginRow`), which the settings view's Plugins
  * page and the TUI's `/plugins` both print: where it comes from, what it
- * adds, whether it is on, whether it is trusted, whether it can run here,
+ * adds, whether it is on, whether it can run here,
  * and which agents use it. A renderer lays these out; it spells none of
  * them itself. The `/plugins` command's own sentences, which spell its
  * slash command and flag, are the terminal's.
@@ -10,8 +10,6 @@ import type { PluginRow } from '@texra/shared/settingsView/settingsViewMessages'
 import {
   formatResultCount,
   joinFacts,
-  shortPluginId,
-  type PluginTrustRequest,
   type ToolDependencyStatus,
 } from '@texra-ai/worldline/schemas';
 
@@ -40,7 +38,6 @@ export const PLUGINS_PAGE = Object.freeze({
   loading: 'Checking plugins…',
   empty: 'No plugins found.',
   availableToAgents: 'Available to agents',
-  review: 'Review',
   update: 'Update',
   remove: 'Remove',
   installInTerminal: 'Install in terminal',
@@ -52,20 +49,25 @@ export const PLUGINS_PAGE = Object.freeze({
   addPrompt:
     'Add a Claude Code or Codex plugin: github.com/<owner>/<repo>[@ref], a git URL, or a folder; end with --plugin <name> to pick one of a marketplace',
   addPlaceholder: 'github.com/owner/repo',
-  /** What an install reports; `where`: how to switch it on, for a host
-   *  that is not already showing the list ('in /plugins'). A source that
-   *  lists no plugins installs nothing, and says so. */
-  added: (names: readonly string[], where?: string) =>
-    names.length === 0
-      ? 'Nothing was installed: the source lists no plugins.'
-      : `Installed ${names.join(', ')}. Switch ${names.length === 1 ? 'it' : 'them'} on${where === undefined ? '' : ` ${where}`} to review and trust.`,
-  trustQuestion: ({
-    plugin,
-    version,
-  }: Pick<PluginTrustRequest, 'plugin' | 'version'>) =>
-    `Trust ${pluginNameWithVersion(plugin, version)} and switch it on?`,
-  trustAction: 'Trust and switch on',
-  declined: (name: string) => `${name} was not trusted, so it stays off.`,
+  /** What an install reports. A source that lists no plugins installs
+   *  nothing, and says so, as does a plugin TeXRA cannot run. */
+  added: (
+    plugins: readonly { readonly name: string; readonly enabled: boolean }[],
+  ) => {
+    if (plugins.length === 0)
+      return 'Nothing was installed: the source lists no plugins.';
+    const named = (on: boolean) =>
+      plugins.filter(({ enabled }) => enabled === on).map(({ name }) => name);
+    const off = named(false);
+    return [
+      ...(off.length < plugins.length
+        ? [`Installed ${named(true).join(', ')} and switched on.`]
+        : []),
+      ...(off.length > 0
+        ? [`Installed ${off.join(', ')}, which TeXRA cannot run yet.`]
+        : []),
+    ].join(' ');
+  },
   /** The MCP config file is edited by hand: a missing one is named. */
   noMcpConfig: (path: string) =>
     `No MCP servers configured yet. Create ${path} (same format as Claude Code's .mcp.json).`,
@@ -93,7 +95,7 @@ export function pluginRowKey(row: PluginRow): string {
 
 /** What flipping the row's switch does, or null when it cannot be flipped.
  *  An installed plugin that is on can always be switched off; switching one
- *  on takes one TeXRA can read and run, and asks to trust it first. An MCP
+ *  on takes one TeXRA can read and run. An MCP
  *  server is listed only. */
 export function pluginRowToggle(row: PluginRow): 'enable' | 'disable' | null {
   switch (row.kind) {
@@ -109,21 +111,13 @@ export function pluginRowToggle(row: PluginRow): 'enable' | 'disable' | null {
 }
 
 /** Whether TeXRA can read the installed plugin and run what it holds. */
-function pluginRunnable(
-  plugin: InstalledRow['plugin'],
-): plugin is Exclude<InstalledRow['plugin'], { readonly problem: string }> {
+function pluginRunnable(plugin: InstalledRow['plugin']): boolean {
   return !('problem' in plugin) && plugin.code.length === 0;
-}
-
-/** Whether an installed plugin is on but not loaded, because it changed since
- *  it was trusted: it waits for another review. */
-export function pluginNeedsReview(plugin: InstalledRow['plugin']): boolean {
-  return pluginRunnable(plugin) && plugin.enabled && !plugin.trusted;
 }
 
 /** A plugin's name with its version, when it states one: how every surface
  *  names an installed plugin (`notes 1.2.0`). */
-export function pluginNameWithVersion(
+function pluginNameWithVersion(
   name: string,
   version: string | undefined,
 ): string {
@@ -184,24 +178,6 @@ export function pluginRowState(row: PluginRow): string {
     case 'mcp':
       return 'listed';
   }
-}
-
-/**
- * Trust and the revision it holds, for an installed plugin only: a TeXRA
- * plugin ships with the app and an MCP server is the user's own file.
- */
-export function pluginRowTrust(row: PluginRow): string | null {
-  // One that cannot be switched on has no trust question to answer.
-  if (row.kind !== 'installed' || !pluginRunnable(row.plugin)) return null;
-  const { plugin } = row;
-  const revision =
-    plugin.origin.kind === 'git'
-      ? shortPluginId(plugin.origin.commit)
-      : plugin.version;
-  if (plugin.trusted) return revision ? `trusted at ${revision}` : 'trusted';
-  return pluginNeedsReview(plugin)
-    ? 'needs review after update before loading'
-    : 'not trusted yet, switch on to review';
 }
 
 /**

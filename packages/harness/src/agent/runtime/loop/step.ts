@@ -3,44 +3,32 @@
  * change, and where the change is recorded.
  *
  * Each model request opens a step, and so does a conversation's wait. It
- * applies the user's plugin switches, and the installed plugins enabled and
- * trusted from any host, to the live catalog (`ToolCatalog`), pins its
- * current generations, and resolves from them
- * the tools the run is offered (`resolveStepTools`) and the prompt
- * contribution of each plugin on that makes one, with the process and
- * session services of the plugins it pinned: the only way a tool call
- * reaches a plugin's services. The pin is held hand over hand: a
- * step's generation, and its plugins' layers, stay up until the run's next
- * step has pinned its own, so the calls a response makes run against the
- * tools its request offered, and a generation no step holds drains.
+ * pins the live catalog's current generations under the user's plugin
+ * switches and resolves from them the tools offered (`resolveStepTools`),
+ * the prompt sections and the plugins' services. The pin is held hand over
+ * hand until the run's next step has pinned its own, so the calls a response
+ * makes run against the tools its request offered.
  *
- * The step renders the run's context: the sections its system text adds and
- * the agents, modules and programs it lists. The first step and the first
- * after compaction freeze the prefix. A later change goes into the history
- * as a system message. A tool's description never carries live state, so a
- * new credential or agent does not rewrite the cached tools. When the offered set,
- * the hooks or that context differ from what the run last
- * recorded, the step returns a `tools.offered` row, preceded by the
- * `context.blob` rows of the content it names that the run has not stored
- * yet and followed by that message, which the loop appends before the
- * request (or the wait's decision) through the run's one run history writer. A
- * resumed run's first step is held to what it recorded: it offers the recorded tools that are still in
- * the catalog as the same tool (the digest of its name and input schema, and
- * its plugin's id and revision), and names each one that is gone or changed.
- * A description is not part of a tool's identity: a changed one is recorded
- * as a new offered set, and a call made before it still runs. So is a
- * section whose text an update changed: nothing a request sends differs
- * from the latest record unrecorded.
+ * The first step and the first after compaction freeze the prompt prefix; a
+ * later change goes into the history as a system message, and a tool's
+ * description never carries live state, so neither rewrites the cached
+ * prefix. What differs from the run's latest record is returned as rows the
+ * loop appends before the request. A resumed run's first step is held to
+ * what it recorded: it offers the recorded tools the catalog still has as
+ * the same tool, and names each one that is gone or changed. A description
+ * is not part of a tool's identity.
  */
 import {
   Context,
   Effect,
   Equivalence,
   FileSystem,
+  Option,
   Order,
   Record,
   Result,
   Schema,
+  Scope,
   ScopedRef,
   Struct,
 } from 'effect';
@@ -64,7 +52,7 @@ import type { ITool } from '@tools/core/ToolTypes';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginError } from '@common/plugins/pluginManifest';
 import type { PluginPrograms } from '@common/plugins/pluginPrograms';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { scratchDirUnder } from '@common/storage/storageLayout';
 import { withLogChannel } from '@logger/effectLog';
 import type { PluginContext } from '@platform/processRuntime';
@@ -94,8 +82,11 @@ import { switchedOff, ToolRegistry } from '@tools/toolTable';
 import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
-import { resolveStepTools, type StepTool } from '../agentToolResolution';
-import { approvalPromptsUnavailable, hostCapabilitiesOf } from '../requests';
+import {
+  HostCapabilities,
+  resolveStepTools,
+  type StepTool,
+} from '../agentToolResolution';
 import {
   contextBlobs,
   systemTextAt,
@@ -139,14 +130,12 @@ export interface StepTools {
   readonly modules: { readonly [specifier: string]: string };
 }
 
-/** The run's current step and the tools it withheld for approval. Its pin
- *  and services live in the scope `run.steps` holds it in, closed when the
- *  next step replaces it. `holding` while only waits
- *  have opened steps in a resumed activation: its hold on the record is not
- *  spent yet. */
+/** The run's current step. Its pin and services live in the scope
+ *  `run.steps` holds it in, closed when the next step replaces it.
+ *  `holding` while only waits have opened steps in a resumed activation: its
+ *  hold on the record is not spent yet. */
 export interface OpenStep {
   readonly tools: StepTools;
-  readonly withheld: readonly string[];
   /** The installed plugins it accepted and the plugins whose skills it
    *  draws on: what a skill the user activates meanwhile resolves against
    *  (`resolveActivations`). */
@@ -154,11 +143,13 @@ export interface OpenStep {
     readonly plugins: readonly LoadablePlugin[];
     readonly contributors: ReadonlySet<string>;
   };
-  /** The recorded skills it left out: named at the step that first does. */
-  readonly notOffered: readonly string[];
   readonly holding: boolean;
-  /** What opening it raised, reported once it replaced the previous step. */
+  /** What opening it raised, reported once it replaced the previous step:
+   *  again where the offer changes. */
   readonly warnings: readonly string[];
+  /** The skills it no longer offers, reported at the first step that does
+   *  not. */
+  readonly omissions: readonly string[];
   /** The agents this step offered, kept through dispatch even if a model
    *  switch clears the next request's context. Absent without `subagent`. */
   readonly agents: DelegationTargets['agents'] | undefined;
@@ -198,14 +189,14 @@ const NO_PROGRAMS: PluginPrograms = { loaded: [], refused: [] };
 
 /** The programs the project's agent wrote for itself, as their files read
  *  now: a file written during one step is a program at the next. The run
- *  of a program a plugin ships loads none: what it imports would run under
- *  the approval its launch gave it, which the agent's own text never gets.
+ *  of a program a plugin ships loads none: it imports only code that ships
+ *  with a plugin.
  *  It can still start one, as a run of its own. */
 const ownProgramsOf = (
   config: Pick<AgentConfig, 'script'>,
   roots: Pick<WorkspaceRoots, 'storage'>,
 ) =>
-  programGrants(config).startsApproved
+  programGrants(config).shipped
     ? Effect.succeed(NO_PROGRAMS)
     : readOwnPrograms(roots.storage);
 
@@ -235,7 +226,8 @@ export const programRevision = Effect.fn('Step.programRevision')(function* (
     switchesOf(config, yield* ToolRegistry, yield* AppState),
   );
   // Check the supplier on the same read as the child's code. The child
-  // has its own grants, so its full module set can differ from the parent's.
+  // may not import what the parent may, so its full module set can differ from
+  // the parent's.
   if (programOrigin(script.name) === 'installed') {
     const expected = offered?.revisions?.[script.name];
     if (
@@ -250,6 +242,34 @@ export const programRevision = Effect.fn('Step.programRevision')(function* (
     scriptModules(pinned.modules, yield* ownProgramsOf(config, roots)),
   );
 }, Effect.scoped);
+
+/** What the session's host serves now: the union of what each plugin of
+ *  the step's capability-gated tools says (`HostCapabilities`), each read
+ *  from its own services; none without one. */
+const hostCapabilitiesOf = (
+  step: ToolStep,
+  scope: Scope.Scope,
+): Effect.Effect<ReadonlySet<string>, never, SessionRoots> => {
+  const serving = new Set(
+    [...step.entries.values()].flatMap(({ tool, plugin }) =>
+      tool.hostCapability === undefined ? [] : [plugin],
+    ),
+  );
+  return Effect.gen(function* () {
+    const { storage } = yield* SessionRoots;
+    const served = yield* Effect.forEach(serving, (plugin) =>
+      Scope.provide(step.services(new Set([plugin])), scope).pipe(
+        Effect.map((services) =>
+          Option.match(Context.getOption(services, HostCapabilities), {
+            onNone: () => [],
+            onSome: ({ of }) => [...of(storage)],
+          }),
+        ),
+      ),
+    );
+    return new Set(served.flat());
+  });
+};
 
 /**
  * Open the run's next step: read the switches and pin the tools they give
@@ -275,26 +295,15 @@ const openStep = Effect.fn('Step.open')(function* (
   // in progress (a plugin's start).
   const acquire = Effect.gen(function* () {
     const scope = yield* Effect.scope;
-    // The runs a program a plugin ships starts, listed or installed, stand
-    // approved by its launch.
-    const grants = programGrants(run.config);
     const pinned = yield* (yield* ProjectTools).pin(
       switchesOf(run.config, yield* ToolRegistry, yield* AppState),
       run.toolInputs.held,
     );
-    const promptsUnavailable = yield* approvalPromptsUnavailable(run);
     const resolved = yield* resolveStepTools(
       pinned.entries,
       {
         ...run.toolInputs,
         hostCapabilities: yield* hostCapabilitiesOf(pinned, scope),
-        // A program a plugin ships is offered the tools that ask for
-        // approval, where no prompt can show too: its delegations stand
-        // approved by its launch, and any other call is still decided by the
-        // approval policy when made. One the agent wrote for itself is
-        // offered what the agent would be.
-        approvalPromptsUnavailable:
-          !grants.startsApproved && promptsUnavailable,
       },
       recorded,
     );
@@ -358,23 +367,17 @@ const openStep = Effect.fn('Step.open')(function* (
         pluginPrograms.map(({ name }) => programModule(name)),
       );
     const modules = scripts ? scriptModules(pluginModules, own) : {};
-    // The listing names at most OWN_PROGRAMS_LISTED of the agent's own.
-    const listedModules: string[] = [];
-    let ownModules = 0;
-    for (const name of Object.keys(modules)) {
-      if (programOrigin(name) === 'own') {
-        if (ownModules === OWN_PROGRAMS_LISTED) continue;
-        ownModules++;
-      }
-      listedModules.push(name);
-    }
+    const listedOwn = own.loaded.slice(0, OWN_PROGRAMS_LISTED);
     const script = {
-      modules: listedModules,
+      modules: scripts
+        ? [...Object.keys(pluginModules), ...listedOwn.map(({ name }) => name)]
+        : [],
       revisions: Record.map(pluginModules, ({ revision }) => revision),
       programs: programs
-        ? [...pluginPrograms, ...own.loaded.slice(0, OWN_PROGRAMS_LISTED)].map(
-            ({ name, description }) => ({ name, description }),
-          )
+        ? [...pluginPrograms, ...listedOwn].map(({ name, description }) => ({
+            name,
+            description,
+          }))
         : [],
     };
     const render = (describe: NonNullable<ITool['describe']>) => {
@@ -408,11 +411,7 @@ const openStep = Effect.fn('Step.open')(function* (
           : render(entry.tool.describe);
         declaration = { ...declaration, description };
         offer = { ...offer, shown: sha256(declaration) };
-        registry.set(name, {
-          tool: entry.tool,
-          declaration,
-          offer,
-        });
+        registry.set(name, { tool: entry.tool, declaration, offer });
       }
       offered.push(offer);
       if (offer.sent) sent.push(declaration);
@@ -430,12 +429,9 @@ const openStep = Effect.fn('Step.open')(function* (
       ...contributing.map(({ id }) => id),
     ]);
     const services = yield* pinned.services(used);
-    // The skills: the built-in plugins on and the installed ones the step
-    // accepted contribute, as it accepted them, so a plugin enabled or
-    // updated since reaches this step's text. A step held to the record
-    // lists what the record lists, whatever the toggle says now, as its
-    // tools are; otherwise the settings toggle turns the listing off. A
-    // skill the user activated is resolved either way.
+    // A step held to the record lists the skills the record lists, whatever
+    // the toggle says now, as its tools are; otherwise the settings toggle
+    // turns the listing off. A skill the user activated is resolved either way.
     const contributors = new Set([
       ...pinned.plugins.map(({ id }) => id),
       ...pinned.installed.keys(),
@@ -476,11 +472,8 @@ const openStep = Effect.fn('Step.open')(function* (
     // ones are.
     for (const name of names) if (!byName.has(name)) notOffered.add(name);
     const hooks = stepHooks(run, pinned.installed);
-    // Memory: its file tools read and write the folders, and their indexes
-    // are in its system text as they read now, so a note one step writes is
-    // listed to the next. A run that takes no injected tool (a program, a
-    // text-only run) has none, and neither has a step with nothing to read a
-    // note with.
+    // A run that takes no injected tool (a program, a text-only run) has no
+    // memory, and neither has a step with nothing to read a note with.
     const remembers =
       run.toolInputs.injectTools &&
       MEMORY_FILE_TOOLS.some((name) => registry.has(name)) &&
@@ -501,14 +494,7 @@ const openStep = Effect.fn('Step.open')(function* (
             .pipe(Effect.as(scratchDir), Effect.result)
         : Result.succeed(null);
     return {
-      tools: {
-        registry,
-        offered,
-        sent,
-        services,
-        hooks,
-        modules,
-      },
+      tools: { registry, offered, sent, services, hooks, modules },
       warnings: [
         ...pinned.warnings,
         ...own.refused,
@@ -523,7 +509,10 @@ const openStep = Effect.fn('Step.open')(function* (
             `Skill import ${severity}: ${message}${path ? ` (${path})` : ''}`,
         ),
       ],
-      withheld: resolved.withheldForApproval,
+      omissions: [...notOffered].map(
+        (name) =>
+          `Skill "${name}" was offered to this run but is no longer available; the run continues without it.`,
+      ),
       skills,
       agents,
       script: scripts || programs ? script : undefined,
@@ -546,7 +535,6 @@ A directory of your own, outside the project, for files that are steps toward a 
           )),
         };
       }),
-      notOffered: [...notOffered],
       holding,
     } satisfies OpenStep;
   });
@@ -559,39 +547,20 @@ A directory of your own, outside the project, for files that are steps toward a 
   const toolsChanged =
     state.offeredTools === null ||
     !equalTools(state.offeredTools, tools.offered);
-  const skillsChanged = !equalNames(skills, state.offeredSkills);
-  // What is withheld can change while the offered set does not (a plugin
-  // switched on whose tools all need approval): reported on its own.
-  const withheldChanged =
-    step.withheld.length > 0 &&
-    !equalNames(step.withheld, previous?.withheld ?? []);
+  const changed = toolsChanged || !equalNames(skills, state.offeredSkills);
   // Every warning where the offer changed; otherwise only those the last
   // step did not give (a plugin enabled that does not load changes no
   // offer, and says why once).
-  const warnings =
-    toolsChanged || skillsChanged
-      ? [...step.warnings]
-      : step.warnings.filter(
-          (warning) => previous?.warnings.includes(warning) !== true,
-        );
-  if (withheldChanged) {
-    warnings.push(
-      `Not offering ${step.withheld.join(', ')}: these tools need approval, and this run can neither show an approval prompt nor auto-approve under its approval policy. Use the yolo approval policy to allow them.`,
-    );
-  }
-  // A skill is named once, at the first step that no longer offers it.
-  for (const name of step.notOffered) {
-    if (previous?.notOffered.includes(name) === true) continue;
-    warnings.push(
-      `Skill "${name}" was offered to this run but is no longer available; the run continues without it.`,
-    );
-  }
-  // Reported where the change is recorded, not at every step.
-  for (const message of warnings) {
+  for (const message of [
+    ...step.warnings.filter(
+      (warning) => changed || !previous?.warnings.includes(warning),
+    ),
+    ...step.omissions.filter((text) => !previous?.omissions.includes(text)),
+  ]) {
     yield* Effect.logWarning(message).pipe(withLogChannel('Step'));
     yield* run.logger.warn(message);
   }
-  return { step, changed: toolsChanged || skillsChanged };
+  return { step, changed };
 });
 
 /**
@@ -655,7 +624,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
       ...sections,
       ...(deadline !== undefined && {
         'persistent mode':
-          'Work through the requested task and verify the result. If one approach fails, try another within the authorized scope. Respect approvals, user time limits and stop requests. Give brief progress updates during long work. Finish as soon as the goal is met or further progress needs the user. The turn deadline is an upper bound. Do not wait or invent extra work to fill it.',
+          'Work through the requested task and verify the result. If one approach fails, try another within the authorized scope. Respect user time limits and stop requests. Give brief progress updates during long work. Finish as soon as the goal is met or further progress needs the user. The turn deadline is an upper bound. Do not wait or invent extra work to fill it.',
       }),
     },
     ...(step.script && { script: step.script }),

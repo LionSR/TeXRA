@@ -1,10 +1,4 @@
-/**
- * The process every host and embedder runs on: {@link processLayer}
- * composes the process services and the {@link Sessions} service over the
- * process's internal session map, so a host and an embedder open a root's
- * session the same way. `Sessions.layer` is an embedder's
- * composition of that process from its platform and plugins.
- */
+/** The process every host and embedder runs on. */
 import {
   Context,
   Effect,
@@ -85,9 +79,7 @@ import type { Composition, LocalSession } from './sessions.js';
  */
 export type ProcessServices = RunServices | ToolCatalog;
 
-/** What a composition root composes its process from: the app's plugins and
- *  skill sources and the host's own ports; what every host builds the same
- *  way (the global root's database and state store) is this module's. */
+/** What a composition root composes its process from. */
 export interface ProcessLayerOptions {
   /** The storage root this process opened (`WorkspaceRoots.storageRoot`). */
   readonly storageRoot: string;
@@ -106,20 +98,17 @@ export interface ProcessLayerOptions {
     never,
     AppSignals
   >;
-  /** The host's usage layer owns its version-stamped sender and final drain,
-   *  so this composition does not reach into telemetry. Absent,
-   *  `UsageLog.disabled`: no usage is reported, as for an embedder, which
-   *  has no version or editor of its own to stamp entries with. */
+  /** The host's usage layer, which owns its version-stamped sender and final
+   *  drain. Absent, no usage is reported, as for an embedder, which has no
+   *  version or editor of its own to stamp entries with. */
   readonly usageLog?: Layer.Layer<
     UsageLog,
     never,
     HttpClient.HttpClient | AppState
   >;
-  /** The runtime's emission threshold for Effect diagnostics, from facts that
-   *  cannot change mid-process: the surface (the extension's channel filters
-   *  itself: `'Trace'`; the desktop's log file: `'Debug'`) or the CLI's
-   *  `--quiet` / `--verbose`; no live setting changes it. Absent (an
-   *  embedder), no logger, level or tracer is installed: its own decide. */
+  /** The runtime's emission threshold for Effect diagnostics; no live setting
+   *  changes it. Absent (an embedder), no logger, level or tracer is installed:
+   *  its own decide. */
   readonly minimumLogLevel?: LogLevel.LogLevel;
   /** A single-project host's folder, whose `.env` its own reads see. */
   readonly workspace?: string;
@@ -127,31 +116,26 @@ export interface ProcessLayerOptions {
   readonly skills?: HostSkillOptions;
 }
 
-/** The runtime services a process is built over
- *  (`nodePlatformServices` in a host; a suite may script the spawner). */
+/** The runtime services a process is built over. */
 type RuntimeServices =
   | FileSystem.FileSystem
   | Path.Path
   | ChildProcessSpawner
   | StoreDriver;
 
-/** The runtime a composition root makes over `processLayer`: the process
- *  services, and the `Sessions` that open and close its sessions. Its build
- *  cannot fail, so the root has already decided what a `PluginsRefused`
- *  means (a host with a fixed list, `Layer.orDie`). */
+/** The runtime a composition root makes over `processLayer`. Its build cannot
+ *  fail, so the root has already decided what a `PluginsRefused` means (a host
+ *  with a fixed list, `Layer.orDie`). */
 export type ProcessRuntime = ManagedRuntime.ManagedRuntime<
   ProcessServices | Sessions,
   never
 >;
 
 /**
- * `effect` over this runtime's services (a {@link ProcessRuntime}'s, or a
- * host runtime's that serves more), as a program rather than a run: a
- * composition root hands the process services to a program it must give away
- * (a shutdown handler, a host callback typed as an Effect) without
- * stepping through a Promise to get them. The services are the runtime's own
- * context, built once and cached there, so this is the same provision
- * `runPromise` would have made, minus the boundary.
+ * `effect` over this runtime's services, as a program rather than a run: a
+ * composition root hands the process services to a program it must give away (a
+ * shutdown handler, a host callback typed as an Effect) without stepping
+ * through a Promise to get them.
  */
 export function withProcessServices<A, E, R = ProcessServices | Sessions>(
   runtime: ManagedRuntime.ManagedRuntime<R, never>,
@@ -223,39 +207,29 @@ export class Sessions extends Context.Service<
       plugins,
       skills,
       secrets: Secrets.layer(platform.secrets, client),
-      // No logger of the harness's own: the embedder's logger layer,
-      // level and tracer decide where the harness's lines go.
     }).pipe(Layer.provide(platform.services));
   }
 }
 
 /**
- * The process services a composition root runs on and the {@link Sessions}
- * opening, listing and closing its sessions (one per storage root), for a
- * `ManagedRuntime` the host disposes on shutdown. Disposal closes every open
- * session; a host whose resources must outlive them runs `Sessions.closeAll`
- * first.
+ * The process services a composition root runs on and the {@link Sessions} over
+ * them, for a `ManagedRuntime` the host disposes on shutdown. Disposal closes
+ * every open session; a host whose resources must outlive them runs
+ * `Sessions.closeAll` first.
  *
- * The host owns its process, so the model transport's dispatcher also
- * becomes the process's global one, and the rest of its HTTP traffic follows
- * the same proxy policy. An embedder's process (`Sessions.layer`) keeps its
- * own global dispatcher: its model traffic carries the transport anyway.
+ * The host owns its process, so the model transport's dispatcher also becomes
+ * the process's global one, and the rest of its HTTP traffic follows the same
+ * proxy policy. An embedder's process (`Sessions.layer`) keeps its own.
  *
- * A plugin list the harness cannot compose (the defects `toolTable`
- * refuses: an id that is not lowercase letters, digits and dashes, an id or
- * tool name listed twice, a `requires` naming a plugin not listed, two script modules of one name,
- * a program that is not one of its plugin's script modules) fails the build with {@link PluginsRefused} before
- * anything is built, so the error names the plugin rather than failing
- * the first session open. The global store is seeded with the first-install
- * tool switches. Every root run is labelled with a short title from the
- * helper model (its `run.description`): an extra model request per root run,
- * counted in the run's usage, which every host's run list shows.
+ * A plugin list the harness cannot compose fails the build with {@link
+ * PluginsRefused} before anything is built. The global store is seeded with the
+ * first-install tool switches. Every root run is labelled with a short title
+ * from the helper model (its `run.description`): an extra model request per
+ * root run, counted in the run's usage.
  *
- * The filesystem, path, child-process spawner and store driver are a
- * requirement, as the model is: the root provides `nodePlatformServices`
- * (`@texra-ai/worldline/node`) once, and every session and run of the process
- * reads the files, starts the children and keeps its history with what that
- * layer gives it.
+ * The root provides the required services once (`nodePlatformServices`,
+ * `@texra-ai/worldline/node`), and every session and run of the process uses
+ * them.
  */
 export function processLayer(
   options: ProcessLayerOptions,
@@ -273,13 +247,8 @@ export function processLayer(
   );
 }
 
-/** The process services and the {@link SessionMap} (one session per storage
- *  root), which `processLayer` serves its `Sessions` over, with the
- *  catalog's owner its sessions take their tools from; `processLayer`'s
- *  type serves neither. The table
- *  is the one that composition validated. The filesystem, path,
- *  child-process spawner and store driver are whoever builds the layer's,
- *  served on to every session and run. */
+/** The process services, and the {@link SessionMap} and the catalog's owner
+ *  that the `Sessions` above them need. */
 function processServicesLayer(
   options: ProcessLayerOptions,
   table: ToolTable,
@@ -297,10 +266,9 @@ function processServicesLayer(
     workspace,
   } = options;
   const globalStorage = resolveGlobalStoragePath(storageRoot);
-  // Seeded with the first-install tool switches (opt-in plugins off) unless
-  // the user's list exists: as it is built, so before the tool catalog first
-  // reads the switches. A store that cannot be read or written is a platform
-  // defect.
+  // Seeded with the first-install tool switches as it is built, so before the
+  // tool catalog first reads them, unless the user's list exists. A store that
+  // cannot be read or written is a platform defect.
   const appState = globalAppStateLayer(globalStorage, settings).pipe(
     Layer.tap((context) =>
       seedDisabledToolDefaults(
@@ -329,22 +297,18 @@ function processServicesLayer(
         Effect.map(GlobalDatabase, ({ values }) => values),
       ),
     ),
-    // The usage log's own lifetime: its sender and ticker run with this
-    // runtime, its finalizer drains the queue while HTTP is up, and it is
-    // ahead of `services` so HTTP reaches it.
+    // Its finalizer drains the queue while HTTP is up.
     Layer.provideMerge(usageLog),
     // Its probes read the plugins' layers and the services below.
     Layer.provideMerge(ToolAvailability.layer),
     Layer.provideMerge(services),
-    // The records' handle on the global storage root: one connection and
-    // one change poll per process, outside the entry.
+    // One connection and one change poll per process, outside the entry.
     Layer.provideMerge(globalDatabase),
     Layer.provideMerge(
       Layer.mergeAll(
         minimumLogLevel ? effectDiagnosticsLayer(minimumLogLevel) : Layer.empty,
         FetchHttpClient.layer,
         Layer.succeed(HttpClient.TracerPropagationEnabled)(false), // no run trace ids to third parties
-        // The builder's runtime services, once per process.
         Layer.effectContext(
           Effect.map(
             Effect.context<RuntimeServices>(),
@@ -357,7 +321,6 @@ function processServicesLayer(
           ),
         ),
         workspaceEnvironmentLayer(workspace),
-        // The app's word for the store file and its variables.
         Layer.succeed(AppNamespace)(settings.namespace),
       ),
     ),

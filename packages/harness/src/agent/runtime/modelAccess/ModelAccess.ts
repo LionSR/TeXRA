@@ -1,46 +1,31 @@
 /**
- * Model access: which model, on which route, with which credential. A
- * binding reads the settings once (`modelSettings`), decides the route over
- * them (`routeDecision`), and makes that route a `Model` with the one
- * credential it bills (`binding`, `credentials`). Its failures are llm's
- * `ModelError` as raised, or `RouteUnavailable` when no route can carry the
- * call; a run records either as its verdict (`modelFailureOf`).
+ * Model access: which model, on which route, with which credential. A binding
+ * reads the settings once, decides the route over them (`routeDecision`), and
+ * makes that route a `Model` with the one credential it bills (`binding`,
+ * `credentials`).
  *
- * Built where a run's project environment is in force (its `.env` as the
- * `ConfigProvider`, its proxy as `ProjectEnvironment`): the layer captures
- * them, so every credential and every request of a binding follows the
- * project the run belongs to, whoever calls.
+ * Each binding reads the environment the layer is given anew (the project's
+ * `.env` and a client's keys as the `ConfigProvider`, its proxy as
+ * `ProjectEnvironment`), so a key that changed reaches the next binding.
  */
-import {
-  Clock,
-  ConfigProvider,
-  Context,
-  Effect,
-  Layer,
-  type Scope,
-} from 'effect';
+import { Clock, Context, Effect, Layer, type Scope } from 'effect';
 import { HttpClient } from 'effect/http';
 import type { CredentialRoute, ModelConfig, PlanRoute } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
-import { RouteUnavailable } from '@common/errors/agentErrors';
+import { RouteUnavailable, type CallFailure } from '@common/errors/agentErrors';
 import { readModelSettings } from '@model/modelSettings';
 import { Secrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { AppState } from '@shared/config/settings';
 import type { ModelBackend } from '@shared/schemas';
-import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { bindRoute } from './binding';
 import { PlanQuotas } from '@model/planQuotas';
 import type { Binding } from '@texra-ai/llm/node';
-import type { CallFailure } from '@common/errors/agentErrors';
 
 /**
- * One bound model: llm's `Binding` and the facts
- * of the run the binding serves. Everything else a binding needs (its
- * credential, its reasoning choice, the toggles it was bound under) stays
- * inside model access.
+ * One bound model: llm's `Binding` and the facts of the run the binding serves.
  */
 export interface BoundModel extends Binding {
   /** The run's model string (`provider/id[@effort][+mode]`), as its rows name it. */
@@ -67,18 +52,16 @@ export interface BoundModel extends Binding {
 }
 
 /**
- * When the turn that started at `startedAt` ends, on a route where the
- * agent keeps the deadline ({@link BoundModel.turnLimitMs}). A retry or a
- * restored turn uses the same start time, including time spent in tools.
+ * When the turn that started at `startedAt` ends, on a route where the agent
+ * keeps the deadline ({@link BoundModel.turnLimitMs}).
  */
 export function subscriptionDeadline(
   bound: Pick<BoundModel, 'turnLimitMs'>,
   startedAt: number | null,
 ): number | undefined {
-  const limit = bound.turnLimitMs;
-  return startedAt === null || limit === undefined
+  return startedAt === null || bound.turnLimitMs === undefined
     ? undefined
-    : startedAt + limit;
+    : startedAt + bound.turnLimitMs;
 }
 
 /** What a run asks to bind. */
@@ -89,14 +72,9 @@ export interface BindRequest {
    *  default route. Undefined for a call no row binds yet. */
   readonly backend: string | undefined;
   readonly textOnly: boolean;
-  /** The temperature of a call that must not be sampled (a helper's
-   *  one-shot text). A run names none: its model samples at its own. */
+  /** The temperature of a call that must not be sampled (a helper's). */
   readonly temperature?: number;
 }
-
-/** The settings one binding reads. */
-const settingsOf = (config: WorkspaceRoots['config']) =>
-  Effect.mapError(readModelSettings(config), RouteUnavailable.of);
 
 /** Model access for one project's runs. */
 export class ModelAccess extends Context.Service<
@@ -107,9 +85,8 @@ export class ModelAccess extends Context.Service<
       request: BindRequest,
     ) => Effect.Effect<BoundModel, CallFailure, Scope.Scope>;
     /** When `plan`, which a reply to `account` says ran out without saying
-     *  until when, resets, in epoch milliseconds: asked of the plan's quota
-     *  anew, the last of its used-up windows. Undefined when nothing states
-     *  it. */
+     *  until when, resets, in epoch milliseconds: the last of its used-up
+     *  windows, read anew. Undefined when nothing states it. */
     readonly planResetAt: (
       plan: PlanRoute,
       account: string | undefined,
@@ -118,12 +95,13 @@ export class ModelAccess extends Context.Service<
 >()('@texra-ai/worldline/ModelAccess') {
   /**
    * Model access over a session's `config`, the process's application state,
-   * {@link Secrets} and subscription accounts, for the project whose
-   * environment is in force where the layer is built. Its requests' replies
-   * tell the process's {@link PlanQuotas} what they say of a plan's quota.
+   * {@link Secrets} and subscription accounts, in `environment`, read at each
+   * binding. Its requests' replies tell the process's {@link PlanQuotas} what
+   * they say of a plan's quota.
    */
   static readonly layer = (
     config: WorkspaceRoots['config'],
+    environment: Effect.Effect<Context.Context<never>, Error>,
   ): Layer.Layer<
     ModelAccess,
     never,
@@ -137,39 +115,58 @@ export class ModelAccess extends Context.Service<
       ModelAccess,
       Effect.gen(function* () {
         const http = yield* HttpClient.HttpClient;
-        const env = yield* ConfigProvider.ConfigProvider;
-        const project = yield* ProjectEnvironment;
+        const readEnvironment = Effect.mapError(
+          environment,
+          RouteUnavailable.of,
+        );
         const state = yield* AppState;
         const secrets = yield* Secrets;
         const accounts = yield* SubscriptionAccounts;
         const quotas = yield* PlanQuotas;
-        const inProject = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          effect.pipe(
+        const inProject = Effect.fnUntraced(function* <A, E, R>(
+          effect: Effect.Effect<A, E, R>,
+        ) {
+          const variables = yield* readEnvironment;
+          return yield* effect.pipe(
             Effect.provideService(HttpClient.HttpClient, http),
-            Effect.provideService(ConfigProvider.ConfigProvider, env),
-            Effect.provideService(ProjectEnvironment, project),
+            Effect.provideContext(variables),
             Effect.provideService(AppState, state),
             Effect.provideService(Secrets, secrets),
             Effect.provideService(SubscriptionAccounts, accounts),
             Effect.provideService(PlanQuotas, quotas),
           );
+        });
         return {
-          bind: (request) => inProject(bindRoute(request, settingsOf(config))),
-          planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
-            plan,
-            account,
-          ) {
-            yield* quotas.invalidate;
-            const usage = yield* quotas.read(plan, config, account);
-            if (usage === undefined || 'unknown' in usage) return undefined;
-            const now = yield* Clock.currentTimeMillis;
-            const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
-              percentUsed >= 100 && resetAt !== undefined && resetAt > now
-                ? [resetAt]
-                : [],
-            );
-            return resets.length > 0 ? Math.max(...resets) : undefined;
-          }, inProject),
+          bind: (request) =>
+            inProject(
+              bindRoute(
+                request,
+                Effect.mapError(readModelSettings(config), RouteUnavailable.of),
+              ),
+            ),
+          planResetAt: Effect.fn('ModelAccess.planResetAt')(
+            function* (plan, account) {
+              yield* quotas.invalidate;
+              const usage = yield* quotas.read(plan, config, account);
+              if (usage === undefined || 'unknown' in usage) return undefined;
+              const now = yield* Clock.currentTimeMillis;
+              const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
+                percentUsed >= 100 && resetAt !== undefined && resetAt > now
+                  ? [resetAt]
+                  : [],
+              );
+              return resets.length > 0 ? Math.max(...resets) : undefined;
+            },
+            (reading) =>
+              Effect.catchTag(inProject(reading), 'RouteUnavailable', (error) =>
+                Effect.as(
+                  Effect.logWarning(
+                    `The plan's reset time could not be read: ${error.message}`,
+                  ),
+                  undefined,
+                ),
+              ),
+          ),
         };
       }),
     );

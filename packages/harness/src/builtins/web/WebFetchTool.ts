@@ -52,15 +52,10 @@ const PRIVATE_ADDRESS_REJECTION =
 
 /**
  * Default-deny, not a denylist: `ipaddr.js` classifies every address into a
- * named range (`private`, `loopback`, `carrierGradeNat`, `reserved`, …) with
- * `unicast` as the single fallback for none-of-the-above. Blocking everything
- * but `unicast` avoids the incomplete-range-list bypasses that hit hand-rolled
- * checks and even the `ip`/`private-ip` packages (e.g. missing the CGNAT
- * range, or an IPv4-mapped IPv6 literal like `::ffff:127.0.0.1` slipping past
- * an IPv6-only prefix check) — `ipaddr.process` normalizes that mapped form to
- * plain IPv4 before classification, so it is covered too. The NAT64 (DNS64
- * synthesizes `64:ff9b::/96` for an IPv4-only host) and 6to4 ranges carry an
- * IPv4 address, which is what decides them.
+ * named range with `unicast` as the single fallback. `ipaddr.process`
+ * normalizes an IPv4-mapped IPv6 literal (`::ffff:127.0.0.1`) to plain IPv4
+ * first. The NAT64 (DNS64 synthesizes `64:ff9b::/96` for an IPv4-only host) and
+ * 6to4 ranges carry an IPv4 address, which is what decides them.
  */
 function isRestrictedIp(address: string): boolean {
   if (!ipaddr.isValid(address)) return false;
@@ -104,10 +99,8 @@ const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
  * undici's own `fetch` through the `web` agent under the work's proxy policy
  * ({@link proxyAgent}); the global `fetch` is the runtime's bundled undici,
  * which rejects a dispatcher built by this package's undici. Every direct
- * connection resolves through {@link publicOnlyLookup}: with no proxy
- * configured, for a host `NO_PROXY` exempts, and for a scheme no `*_PROXY`
- * variable covers. A proxied request connects to the proxy, whose connector
- * ignores this `lookup`, so there the proxy resolves the name and only
+ * connection resolves through {@link publicOnlyLookup}. A proxied request
+ * connects to the proxy, whose connector ignores this `lookup`, so there only
  * {@link assertPublicHost} applies.
  */
 const publicFetch = Effect.map(
@@ -148,9 +141,7 @@ function resolverRejectionOf(
 
 /**
  * GET `start`, following redirects by hand so every hop's host is checked
- * ({@link publicOnlyLookup}, {@link assertPublicHost}): the fetch runs with
- * `redirect: 'manual'`, and a redirect to a private address is the same
- * rejection as asking for it.
+ * ({@link publicOnlyLookup}, {@link assertPublicHost}).
  */
 const getPublic = Effect.fn('WebFetchTool.getPublic')(function* (
   start: string,
@@ -200,21 +191,16 @@ const isMarkup = (mediaType: string): boolean =>
 const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
   retryTransientFetch(
     Effect.gen(function* () {
-      // One attempt owns headers and body together: the request scope stays
-      // open through the body read.
       const response = yield* getPublic(url);
 
       const lengthHeader = response.headers['content-length'];
       if (lengthHeader && Number(lengthHeader) > MAX_CONTENT_BYTES) {
-        // Permanent: not retried.
         return yield* new ToolError(
           `Failed to fetch ${url}: Response too large (${formatBytes(Number(lengthHeader))}); the maximum is ${formatBytes(MAX_CONTENT_BYTES)}.`,
         );
       }
 
-      // The header as the Fetch standard reads it: the type lower-cased and
-      // without its parameters, the charset unquoted. Absent or malformed
-      // is no type.
+      // Absent or malformed is no type.
       const parsed = parseMIMEType(response.headers['content-type'] ?? '');
       const mediaType = parsed === 'failure' ? null : parsed.essence;
       const charset =
@@ -241,8 +227,7 @@ const fetchPage = Effect.fn('WebFetchTool.fetchPage')((url: string) =>
         Stream.runCollect,
       );
       const body = Buffer.concat(chunks);
-      // Markup, and a body of no stated type, may name its own encoding; any
-      // other text is read by the header alone.
+      // Markup, and a body of no stated type, may name its own encoding.
       const declared =
         mediaType === null || isMarkup(mediaType)
           ? sniffEncoding(body, {
@@ -324,8 +309,5 @@ export const WebFetchTool = defineTool({
   description:
     'Fetch a public HTTP or HTTPS web page or text file and return clean text. HTML is converted to Markdown locally. Non-text responses are rejected.',
   schema: WebFetchInputSchema,
-  // The owning agent run's cancellation enters here as interruption —
-  // without it, a cancelled run would wait out fetches (and their retries)
-  // that only observe the internal timeout.
   execute: fetchAsMarkdown,
 });

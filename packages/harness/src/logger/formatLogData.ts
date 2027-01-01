@@ -9,7 +9,10 @@
 import { Cause, Predicate } from 'effect';
 import { configure } from 'safe-stable-stringify';
 
-const safeStringify = configure({ circularValue: '[Circular]' });
+const safeStringify = configure({
+  circularValue: '[Circular]',
+  deterministic: false,
+});
 
 /**
  * Flatten an `Error` into the plain object `JSON.stringify` would otherwise
@@ -71,11 +74,6 @@ function capStack(stack: string | undefined): string | undefined {
   ].join('\n');
 }
 
-function isPlainObject(value: object): value is Record<string, unknown> {
-  const proto: unknown = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
 /** A failed Effect's `Cause` as the error it raised, so a producer attaches
  * the cause it caught and this module decides how a failure reads. A run's
  * trace stores its log payloads through the same reading. */
@@ -88,44 +86,36 @@ export const raisedBy = (value: unknown): unknown =>
  * `safe-stable-stringify` still renders a cycle as `"[Circular]"`. A `Cause`,
  * as the payload or any field of it, renders as the error it raised.
  *
- * A plain payload's `Error`-valued fields render after its other fields, each
- * group in sorted key order. The sink bounds the rendered string, and a stack
- * sorted ahead of `runId` or `key` would otherwise spend that budget and cut
- * the fields that identify what failed.
+ * A plain payload's `Error`-valued fields render after its other fields: the
+ * sink bounds the rendered string, and a stack ahead of `runId` or `key`
+ * would spend that budget and cut the fields that identify what failed.
  */
 export function formatLogData(payload: unknown): string {
   const data = raisedBy(payload);
   if (!Predicate.isObjectOrArray(data)) return String(data);
   const flattened = new WeakMap<Error, Record<string, unknown>>();
-  // `splitRoot` is the payload a split render copied its fields out of. Each
-  // half is a fresh object, so the payload itself is never on the
-  // stringifier's stack; a field that reaches it again is a cycle, rendered
-  // as `"[Circular]"` exactly as an unsplit render would.
-  const render = (value: unknown, splitRoot?: object): string =>
+  // One object for every visit of the payload, so a field that reaches it
+  // again is a cycle.
+  const ordered =
+    Array.isArray(data) || data instanceof Error
+      ? data
+      : Object.fromEntries(
+          Object.entries(data)
+            .map(([key, field]) => [key, raisedBy(field)] as const)
+            .toSorted(
+              ([, a], [, b]) =>
+                Number(a instanceof Error) - Number(b instanceof Error),
+            ),
+        );
+  return (
     safeStringify(
-      value,
+      data,
       (_key, field) => {
-        if (field === splitRoot) return '[Circular]';
         const raised = raisedBy(field);
-        return raised instanceof Error
-          ? flattenError(raised, flattened)
-          : raised;
+        if (raised instanceof Error) return flattenError(raised, flattened);
+        return raised === data ? ordered : raised;
       },
       2,
-    ) ?? String(value);
-  if (!isPlainObject(data)) return render(data);
-  const fields = Object.entries(data).map(
-    ([key, field]) => [key, raisedBy(field)] as const,
+    ) ?? String(data)
   );
-  const errorFields = fields.filter(([, field]) => field instanceof Error);
-  if (errorFields.length === 0) return render(data);
-  const head = render(
-    Object.fromEntries(fields.filter(([, field]) => !(field instanceof Error))),
-    data,
-  );
-  const tail = render(Object.fromEntries(errorFields), data);
-  if (head === '{}') return tail;
-  // Both halves are indented objects at the same depth: drop the head's
-  // closing `\n}` and the tail's opening `{\n`, and join the field lists.
-  return `${head.slice(0, -2)},\n${tail.slice(2)}`;
 }

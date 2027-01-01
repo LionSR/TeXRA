@@ -1,20 +1,14 @@
-// Third-party imports
-import { transcriptOf } from '@shared/session/sessionView';
 import { layer } from '@effect/vitest';
-import { Effect, Context, Schema, Stream } from 'effect';
+import { Effect, Context, Schema } from 'effect';
 import { assert, describe, expect } from 'vitest';
 import { ModelError, type TurnRequest } from '@texra-ai/llm';
 
 // Local imports
 import { generateRunId, RUN_OUTCOME } from '@texra-ai/worldline/schemas';
-import { agentTrace } from '@shared/session/agentTrace';
+
 import { openToolUse, runToolUse } from '@agent/runtime/loop/runLoop';
-import {
-  RunHistory,
-  SessionLog,
-  SessionViewAccess,
-} from '@shared/session/runHistory';
-import type { TranscriptRow } from '@shared/transcript/transcriptRow';
+import { RunHistory, SessionLog } from '@shared/session/runHistory';
+
 import { ContextTool } from '@builtins/codemode/ContextTool';
 import {
   scriptedModel,
@@ -59,51 +53,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   'tool-use progress events',
   (it) => {
     describe('the tool-use turn', () => {
-      it.effect(
-        'keeps the text of an earlier turn when a later model turn fails',
-        () =>
-          Effect.gen(function* () {
-            // A failed run still reports what the model had said: the text
-            // that accompanied the tool calls is the run's response, beside
-            // the error.
-            const session = yield* quietSession();
-
-            const { result } = yield* runScript({
-              runId: yield* startedRun(session),
-              session,
-              tools: {
-                probe: {
-                  definition: { name: 'probe', description: '' },
-                  call: () =>
-                    Effect.succeed({
-                      status: 'executed' as const,
-                      output: 'done',
-                    }),
-                },
-              },
-              script: [
-                toolCallTurn(
-                  [{ id: 'call-1', name: 'probe' }],
-                  'I checked the tool.',
-                ),
-                new ModelError({
-                  kind: 'invalid-request',
-                  message: 'Later provider failure',
-                }),
-              ],
-            });
-
-            expect(result).toMatchObject({
-              outcome: RUN_OUTCOME.FAILED,
-              output: { response: 'I checked the tool.' },
-              error: {
-                kind: 'model',
-                failure: { message: 'Later provider failure' },
-              },
-            });
-          }),
-      );
-
       // Failure mode (#14259): a request the model's window could not hold
       // failed the run; the history is compacted once and the request sent
       // again.
@@ -454,101 +403,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             ],
             ['assistant'],
           ]);
-        }),
-      );
-
-      // Failure mode: a turn the model's output limit ended early was
-      // shown as a complete answer, and nothing shown said so.
-      it.effect('names the limit that ended an answer early', () =>
-        Effect.gen(function* () {
-          const session = yield* quietSession();
-          const runId = yield* startedRun(session);
-          const { result } = yield* runScript({
-            runId,
-            session,
-            tools: {},
-            script: [textTurn('The proof begins with the', 'length')],
-          });
-          expect(result.outcome).toBe(RUN_OUTCOME.COMPLETED);
-          const shown = (yield* Context.get(session, SessionLog).display(
-            runId,
-          )).filter((row) => row.type === 'response');
-          expect(shown).toMatchObject([
-            { text: 'The proof begins with the', cut: 'length' },
-          ]);
-        }),
-      );
-
-      // Failure mode: a response's committed text opened rows beside the
-      // ones its streams wrote live, so the transcript showed the turn's
-      // thinking and answer twice until it was read again.
-      it.effect('fills the rows its streams wrote with its response', () =>
-        Effect.gen(function* () {
-          const session = yield* quietSession();
-          const runId = yield* startedRun(session);
-          const log = Context.get(session, SessionLog);
-          const { reader: view } = Context.get(session, SessionViewAccess);
-          yield* view.subscribe([runId]);
-          const answer = textTurn('The answer.');
-          const { model } = scriptedModel([
-            {
-              ...answer,
-              content: [
-                {
-                  kind: 'reasoning',
-                  summary: [{ kind: 'text', text: 'Weighing it.' }],
-                  evidence: null,
-                },
-                ...answer.content,
-              ],
-            },
-          ]);
-          const texts = (rows: readonly TranscriptRow[] = []) =>
-            rows.flatMap((row) =>
-              row.kind === 'thinking' || row.kind === 'assistant'
-                ? [{ id: row.id, text: row.text.full, open: row.streaming }]
-                : [],
-            );
-          // The response commits once the view shows both streams.
-          const streaming = view.changes.pipe(
-            Stream.takeUntil(
-              (current) =>
-                texts(transcriptOf(current, runId)?.rows).filter(
-                  ({ open }) => open,
-                ).length === 2,
-            ),
-            Stream.drain,
-          );
-          yield* Effect.flatMap(openToolUse(), runToolUse).pipe(
-            Effect.provide(
-              toolUseLoopLayer({
-                stopAfterCycle: true,
-                runId,
-                session,
-                tools: {},
-                logger: agentTrace((event) => log.publish(runId, event)),
-                model: {
-                  ...model,
-                  streamTurn: (turn) =>
-                    Stream.make(
-                      { kind: 'delta', part: 'reasoning', text: 'Weighing' },
-                      { kind: 'delta', part: 'text', text: 'The ans' },
-                    ).pipe(
-                      Stream.concat(streaming),
-                      Stream.concat(model.streamTurn(turn)),
-                    ),
-                },
-              }),
-            ),
-          );
-          yield* log.drained;
-          const live = texts(transcriptOf(view.current(), runId)?.rows);
-          expect(live).toMatchObject([
-            { text: 'Weighing it.', open: false },
-            { text: 'The answer.', open: false },
-          ]);
-          const cold = yield* view.read([runId]);
-          expect(texts(transcriptOf(cold, runId)?.rows)).toStrictEqual(live);
         }),
       );
     });

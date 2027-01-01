@@ -1,7 +1,5 @@
-// Third-party imports
 import { Effect, FileSystem, Option, Schema } from 'effect';
 
-// Local imports
 import { ToolContext } from '@tools/core/ToolTypes';
 import { ToolError, type ToolResult } from '@shared/schemas';
 import { fileReadFailure, resolveToolPath } from '@tools/pathResolution';
@@ -20,8 +18,6 @@ import {
   mediumOf,
   type Medium,
 } from '@utils/files/mimeUtils';
-
-// Local file imports
 import { defineTool } from '@tools/core/definition';
 import type { ToolAnswer } from '@tools/core/result';
 import { optionalInput, toolPathField } from '@tools/core/inputSchema';
@@ -33,8 +29,6 @@ const ReadInputSchema = Schema.Struct({
     'Optional inclusive line range to read. Supported for text files only.',
   ),
 });
-
-type ReadInput = typeof ReadInputSchema.Type;
 
 const ATTACHMENT_COPY: Record<
   Medium,
@@ -68,15 +62,14 @@ const ATTACHMENT_COPY: Record<
 /** The largest file read as an attachment or parsed as an email. */
 const MAX_READ_BYTES = 15 * 1024 * 1024;
 
-/** A file as a tool reads it: the path its filesystem opens, and the path
- *  its result and errors name. */
+/** A file as a tool reads it: the path its filesystem opens, and the path its
+ *  result and errors name. */
 interface ViewedFile {
   readonly path: string;
   readonly display: string;
 }
 
-/** The bytes of a file read whole, as an attachment or an email: one over
- *  {@link MAX_READ_BYTES} is refused before it is read. */
+/** The bytes of a file read whole, if within {@link MAX_READ_BYTES}. */
 const boundedBytes = Effect.fn('viewFile.boundedBytes')(function* (
   fs: FileSystem.FileSystem,
   file: ViewedFile,
@@ -91,10 +84,10 @@ const boundedBytes = Effect.fn('viewFile.boundedBytes')(function* (
 });
 
 /**
- * What reading a file gives a model, for every tool that shows one (read_file
- * and the executions tool's run and workspace files): an office document is
- * refused, a PDF, image or audio file is attached whole, an email is its
- * decoded text with its images attached, and any other file is its lines.
+ * What reading a file gives a model, for read_file and the executions tool: an
+ * office document is refused, a PDF, image or audio file is attached whole, an
+ * email is its decoded text with its images attached, and any other file is its
+ * lines.
  */
 export const viewFile = Effect.fn('viewFile')(function* (
   fs: FileSystem.FileSystem,
@@ -102,11 +95,9 @@ export const viewFile = Effect.fn('viewFile')(function* (
   range: LineRange | null | undefined,
 ): Effect.fn.Return<ToolAnswer<never>, Error> {
   const { path, display } = file;
-  // No model takes an office document as an attachment (the stored media
-  // routes deliver PDFs, images and audio), so it is refused here rather
-  // than attached and dropped. An office extension names a container
-  // format, but `.key` is also a PEM or GPG key: a file whose first bytes
-  // open no office container is read as the text it is.
+  // An office extension names a container format, but `.key` is also a PEM or
+  // GPG key: a file whose first bytes open no office container is read as the
+  // text it is.
   if (isOfficeDocument(path) && (yield* startsAsOfficeContainer(fs, path)))
     return yield* new ToolError(
       `${display} is an office document, which cannot be given to a model; convert it to text or PDF first (for example with pandoc or LibreOffice through bash).`,
@@ -142,7 +133,6 @@ export const viewFile = Effect.fn('viewFile')(function* (
       range,
     }).pipe(Effect.mapError(fileReadFailure(display)));
 
-  // Each MIME part names its own charset. Decode it before selecting lines.
   const { text, images } = yield* parseEml(yield* boundedBytes(fs, file));
   const result = yield* formatFileView({ path: display, content: text, range });
   if (images.length === 0) return result;
@@ -158,7 +148,7 @@ export const viewFile = Effect.fn('viewFile')(function* (
 });
 
 const read = Effect.fn('ReadFileTool.execute')(function* (
-  input: ReadInput,
+  input: typeof ReadInputSchema.Type,
 ): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
   const resolved = yield* resolveToolPath((yield* ToolContext).env, input.path);
   return yield* viewFile(
@@ -178,21 +168,18 @@ const OFFICE_SIGNATURES = [
   [0xef, 0xbb, 0xbf, 0x7b, 0x5c, 0x72, 0x74, 0x66],
 ] as const;
 
-/** Whether the file's first bytes are an office container's. Only the
- *  signature's bytes are read. A file that cannot be opened counts as
- *  none, so the text read reports why it is missing or unreadable. */
+/** Whether the file's first bytes are an office container's. A file that cannot
+ *  be opened counts as none, so the text read reports why. */
 const startsAsOfficeContainer = (fs: FileSystem.FileSystem, path: string) =>
   Effect.scoped(
     Effect.flatMap(fs.open(path), (file) => file.readAlloc(8)),
   ).pipe(
-    Effect.map((head) =>
-      Option.match(head, {
-        onNone: () => false,
-        onSome: (bytes) =>
-          OFFICE_SIGNATURES.some((signature) =>
-            signature.every((byte, index) => bytes[index] === byte),
-          ),
-      }),
+    Effect.map(
+      Option.exists((bytes) =>
+        OFFICE_SIGNATURES.some((signature) =>
+          signature.every((byte, index) => bytes[index] === byte),
+        ),
+      ),
     ),
     Effect.orElseSucceed(() => false),
   );

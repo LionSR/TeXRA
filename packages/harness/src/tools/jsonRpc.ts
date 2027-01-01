@@ -1,26 +1,14 @@
 /**
  * JSON-RPC 2.0 over a byte stream and a byte sink, in the framing the peer's
- * protocol names: LSP's `Content-Length: <n>\r\n\r\n<json>` (a language
- * server) or one message a line (an Agent Client Protocol agent).
- *
- * Inbound bytes run through the frame decoder (`Stream.mapAccumEffect` over a
- * byte buffer) and are routed: responses complete the `Deferred` registered
- * per request id, notifications go to the owner's handler, and a request the
- * peer sends us is answered by the owner's `onRequest`, or refused with
- * JSON-RPC's method-not-found error when the owner answers none. A request
- * whose caller is interrupted before its answer is cancelled on the peer
- * with LSP's `$/cancelRequest`. Outbound frames are queued to the sink by a
- * writer fiber. Both fibers live in the connection's scope.
+ * protocol names: LSP's `Content-Length: <n>\r\n\r\n<json>` (a language server)
+ * or one message a line (an Agent Client Protocol agent).
  *
  * The connection has one terminal state: `close(reason)` fails every pending
  * request with {@link JsonRpcConnectionDisposed} carrying that reason, drops
- * later notifications, and refuses later requests. The scope's finalizer
- * closes with a generic reason; the owner with the peer's end when it knows
- * it; a writer failure (stdin gone) with the failure. Ending of the input
- * stream alone does not close: a child process's exit can precede the end of
- * its output, so {@link connectJsonRpcProcess} closes on the exit once every
- * answer written was read, and a writer failure waits for the same (2s at
- * most).
+ * later notifications and refuses later requests. The end of the input stream
+ * alone does not close it: a child process's exit can precede the end of its
+ * output, so {@link connectJsonRpcProcess} closes on the exit once every answer
+ * written was read, and a writer failure waits for the same (2s at most).
  */
 
 import { Buffer } from 'node:buffer';
@@ -31,11 +19,9 @@ import {
   type Duration,
   Effect,
   Exit,
-  HashMap,
   Option,
   type PlatformError,
   Queue,
-  Ref,
   type Result,
   Schema,
   type Sink,
@@ -58,10 +44,7 @@ export class JsonRpcConnectionDisposed extends Schema.TaggedError<JsonRpcConnect
   { message: Schema.String },
 ) {}
 
-/**
- * The peer answered a request with a JSON-RPC error. `code` is the JSON-RPC
- * error code the peer sent.
- */
+/** The peer answered a request with a JSON-RPC error, of the peer's `code`. */
 export class JsonRpcRequestError extends Schema.TaggedError<JsonRpcRequestError>()(
   'JsonRpcRequestError',
   {
@@ -72,8 +55,8 @@ export class JsonRpcRequestError extends Schema.TaggedError<JsonRpcRequestError>
   },
 ) {}
 
-/** The peer's bytes are not a JSON-RPC message in the connection's framing,
- *  or end inside one. Ends the reader. */
+/** The peer's bytes are not a JSON-RPC message in the connection's framing, or
+ *  end inside one. Ends the reader. */
 class JsonRpcFrameError extends Schema.TaggedError<JsonRpcFrameError>()(
   'JsonRpcFrameError',
   { message: Schema.String },
@@ -93,8 +76,6 @@ export interface JsonRpcConnection {
   readonly close: (reason: string) => Effect.Effect<void>;
 }
 
-/** What `makeJsonRpcConnection` connects: the peer's byte streams
- *  and the owner's notification handler. */
 export interface JsonRpcConnectionOptions {
   /** The peer's output: bytes we decode. */
   readonly input: Stream.Stream<Uint8Array, Error>;
@@ -116,27 +97,12 @@ export interface JsonRpcConnectionOptions {
   ) => Effect.Effect<Option.Option<unknown>>;
 }
 
-type PendingError = JsonRpcRequestError | JsonRpcConnectionDisposed;
-
-/** The reason the connection closed with, and the requests awaiting an
- *  answer by id. */
-interface ConnectionState {
-  readonly closed: string | undefined;
-  readonly lastId: number;
-  readonly pending: HashMap.HashMap<number, PendingRequest>;
-}
-
-/** A request's place in the table, or the reason the connection closed with. */
-type Registered =
-  | {
-      readonly id: number;
-      readonly deferred: Deferred.Deferred<unknown, PendingError>;
-    }
-  | { readonly closed: string };
-
 interface PendingRequest {
   readonly method: string;
-  readonly deferred: Deferred.Deferred<unknown, PendingError>;
+  readonly deferred: Deferred.Deferred<
+    unknown,
+    JsonRpcRequestError | JsonRpcConnectionDisposed
+  >;
 }
 
 const JsonRpcBodySchema = Schema.fromJsonString(
@@ -177,10 +143,9 @@ function encodeFrame(
   ]);
 }
 
-/** The input not yet split into frames: its chunks as they came, their
- *  size, and the size its first frame needs once that frame's header has
- *  been read (0 before), so a long body is joined once, when it is whole,
- *  and not again with every chunk that brings more of it. */
+/** The input not yet split into frames: its chunks as they came, their size,
+ *  and the size its first frame needs once that frame's header was read (0
+ *  before), so a long body is joined once, when it is whole. */
 interface PendingInput {
   readonly chunks: Uint8Array[];
   readonly size: number;
@@ -247,70 +212,42 @@ const parseBody = (
 export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
   options: JsonRpcConnectionOptions,
 ) {
-  // One state, so a request registers and a close drains in one step each:
-  // no request can be inserted behind a close that already drained.
-  const state = yield* Ref.make<ConnectionState>({
-    closed: undefined,
-    lastId: 0,
-    pending: HashMap.empty(),
-  });
-  const closedReason = Effect.map(Ref.get(state), ({ closed }) => closed);
+  /** The requests awaiting an answer, by id, in the order they were sent. */
+  const pending = new Map<number, PendingRequest>();
+  let lastId = 0;
+  let closed: string | undefined;
   const outbound = yield* Queue.make<Uint8Array, Cause.Done>();
   const inputDone = yield* Deferred.make<void>();
+  const debug = (message: string) =>
+    Effect.logDebug(message).pipe(withLogChannel(CHANNEL));
 
   const close = Effect.fn('JsonRpc.close')(function* (reason: string) {
-    const waiting = yield* Ref.modify(state, (current) =>
-      current.closed === undefined
-        ? [
-            current.pending,
-            { ...current, closed: reason, pending: HashMap.empty() },
-          ]
-        : [undefined, current],
-    );
-    if (waiting === undefined) return;
+    if (closed !== undefined) return;
+    closed = reason;
+    const waiting = [...pending.values()];
+    pending.clear();
     yield* Queue.end(outbound);
-    // Fail requests in registration order, which is the order of their ids.
-    for (const [, { deferred }] of Array.from(waiting).toSorted(
-      ([first], [second]) => first - second,
-    )) {
+    for (const { deferred } of waiting)
       yield* Deferred.fail(
         deferred,
         new JsonRpcConnectionDisposed({ message: reason }),
       );
-    }
   });
 
   /** Queue a frame; a frame offered after the queue ended is dropped. */
   const send = (message: object): Effect.Effect<void> =>
     Effect.asVoid(Queue.offer(outbound, encodeFrame(message, options.framing)));
 
-  const takePending = (id: number) =>
-    Ref.modify(state, (current) => {
-      const entry = Option.getOrUndefined(HashMap.get(current.pending, id));
-      if (!entry) return [undefined, current];
-      return [
-        entry,
-        { ...current, pending: HashMap.remove(current.pending, id) },
-      ];
-    });
-
   const dispatch = Effect.fn('JsonRpc.dispatch')(function* (
     message: JsonRpcMessage,
   ) {
     if (message.method === undefined) {
-      if (typeof message.id !== 'number') {
-        yield* Effect.logDebug(
-          `Ignoring message without method or numeric id`,
-        ).pipe(withLogChannel(CHANNEL));
-        return;
-      }
-      const entry = yield* takePending(message.id);
-      if (!entry) {
-        yield* Effect.logDebug(
-          `Response for unknown request id ${message.id}`,
-        ).pipe(withLogChannel(CHANNEL));
-        return;
-      }
+      if (typeof message.id !== 'number')
+        return yield* debug('Ignoring message without method or numeric id');
+      const entry = pending.get(message.id);
+      if (!entry)
+        return yield* debug(`Response for unknown request id ${message.id}`);
+      pending.delete(message.id);
       yield* message.error
         ? Deferred.fail(
             entry.deferred,
@@ -350,11 +287,8 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
       Stream.run(options.output),
       Effect.catch(
         Effect.fnUntraced(function* (error) {
-          if ((yield* closedReason) === undefined) {
-            yield* Effect.logDebug(
-              `stdin write failed: ${toErrorMessage(error)}`,
-            ).pipe(withLogChannel(CHANNEL));
-          }
+          if (closed === undefined)
+            yield* debug(`stdin write failed: ${toErrorMessage(error)}`);
           yield* Effect.timeoutOption(Deferred.await(inputDone), '2 seconds');
           yield* close(`JSON-RPC output failed: ${toErrorMessage(error)}`);
         }),
@@ -391,80 +325,56 @@ export const makeJsonRpcConnection = Effect.fn('JsonRpc.make')(function* (
       Stream.runForEach(dispatch),
       Effect.catch(
         Effect.fnUntraced(function* (error) {
-          if ((yield* closedReason) === undefined) {
-            yield* Effect.logDebug(
-              `connection error: ${toErrorMessage(error)}`,
-            ).pipe(withLogChannel(CHANNEL));
-          }
+          if (closed === undefined)
+            yield* debug(`connection error: ${toErrorMessage(error)}`);
           yield* close(`JSON-RPC input failed: ${toErrorMessage(error)}`);
         }),
       ),
       Effect.ensuring(Deferred.succeed(inputDone, undefined)),
     ),
   );
-  // Registered after the fibers, so it runs before they are interrupted:
-  // every pending request is failed with a reason, never left to the
-  // interruption of its reader.
+  // Registered after the fibers, so it runs before they are interrupted: every
+  // pending request fails with a reason.
   yield* Effect.addFinalizer(() => close('JsonRpcConnection disposed'));
 
   const notify = Effect.fn('JsonRpc.notify')(function* (
     method: string,
     params?: unknown,
   ) {
-    if ((yield* closedReason) !== undefined) return;
-    yield* send({
-      jsonrpc: '2.0',
-      method,
-      ...(params !== undefined && { params }),
-    });
+    if (closed === undefined) yield* send({ jsonrpc: '2.0', method, params });
   });
 
   const request = Effect.fn('JsonRpc.request')(function* (
     method: string,
     params?: unknown,
   ) {
-    // The entry is in the table from here until the request ends, however
-    // it ends: an answer or `close` takes it, and any other exit takes it
-    // here, telling the peer a call it interrupted (a timeout too) is no
-    // longer wanted.
+    const deferred = yield* Deferred.make<
+      unknown,
+      JsonRpcRequestError | JsonRpcConnectionDisposed
+    >();
     return yield* Effect.acquireUseRelease(
-      Effect.flatMap(Deferred.make<unknown, PendingError>(), (deferred) =>
-        Ref.modify(state, (current): readonly [Registered, ConnectionState] => {
-          if (current.closed !== undefined)
-            return [{ closed: current.closed }, current];
-          const id = current.lastId + 1;
-          const pending = HashMap.set(current.pending, id, {
-            method,
-            deferred,
-          });
-          return [
-            { id, deferred },
-            { ...current, lastId: id, pending },
-          ];
-        }),
-      ),
-      (entry) =>
-        'closed' in entry
-          ? Effect.fail(
-              new JsonRpcConnectionDisposed({ message: entry.closed }),
-            )
-          : Effect.andThen(
-              send({
-                jsonrpc: '2.0',
-                id: entry.id,
-                method,
-                ...(params !== undefined && { params }),
-              }),
-              Deferred.await(entry.deferred),
-            ),
-      (entry, exit) =>
-        'closed' in entry
-          ? Effect.void
-          : Effect.flatMap(takePending(entry.id), (waiting) =>
-              waiting && Exit.hasInterrupts(exit)
-                ? notify('$/cancelRequest', { id: entry.id })
-                : Effect.void,
-            ),
+      Effect.suspend(() => {
+        if (closed !== undefined)
+          return Effect.fail(
+            new JsonRpcConnectionDisposed({ message: closed }),
+          );
+        lastId += 1;
+        pending.set(lastId, { method, deferred });
+        return Effect.succeed(lastId);
+      }),
+      (id) =>
+        Effect.andThen(
+          send({ jsonrpc: '2.0', id, method, params }),
+          Deferred.await(deferred),
+        ),
+      // An answer or `close` took the entry. Any other end takes it here,
+      // and tells the peer that a call it interrupted is no longer wanted.
+      (id, exit) =>
+        Effect.suspend(() =>
+          pending.delete(id) && Exit.hasInterrupts(exit)
+            ? notify('$/cancelRequest', { id })
+            : Effect.void,
+        ),
     );
   });
 
@@ -496,11 +406,9 @@ export interface JsonRpcProcessOptions extends Omit<
 }
 
 /**
- * A JSON-RPC connection over a child process's stdio, closed with the
- * owner's reason once the process has exited. The exit can precede the end
- * of its output, so the close waits for stdout and stderr to be read: a
- * reply already written still reaches its request instead of failing as
- * disposed. `exited` holds the exit from then on.
+ * A JSON-RPC connection over a child process's stdio, closed with the owner's
+ * reason once the process has exited and its output was read: a reply already
+ * written still reaches its request. `exited` holds the exit from then on.
  */
 export const connectJsonRpcProcess = Effect.fn('JsonRpc.process')(function* (
   handle: ChildProcessSpawner.ChildProcessHandle,

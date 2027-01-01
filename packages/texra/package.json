@@ -27,11 +27,9 @@
     "lit": "catalog:",
     "lru-cache": "catalog:",
     "markdown-it": "catalog:",
-    "markdown-it-texmath": "^1.0.0",
-    "sortablejs": "^1.15.7"
+    "markdown-it-texmath": "^1.0.0"
   },
   "devDependencies": {
-    "@types/sortablejs": "^1.15.9",
     "undici": "catalog:"
   }
 }

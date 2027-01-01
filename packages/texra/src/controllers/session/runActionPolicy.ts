@@ -71,8 +71,6 @@ export const resumeRun = (
             ? new Rejected({ reason: message })
             : new Unavailable({ reason: message }),
         ),
-      ToolsRefused: (rejection) =>
-        Effect.fail(new Unavailable({ reason: rejection.message })),
     }),
   );
 

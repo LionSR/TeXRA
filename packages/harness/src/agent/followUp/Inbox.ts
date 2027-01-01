@@ -2,10 +2,7 @@
  * The inbox commits each run's messages in order. The session decides
  * when a recipient needs a reader.
  */
-// Third-party imports
 import { Context, Effect } from 'effect';
-
-// Local imports
 import type { RunRegistry } from '@agent/runtime/runRegistry';
 import { continuationOf } from '@agent/storage/continuation';
 import { type PerKeyLane, withPerKeyLane } from '@utils/core/perKeyQueue';
@@ -64,13 +61,10 @@ type InboxItem = (
 };
 
 /**
- * Three outcomes: the input reached a running loop, it waits in the run's
- * queue for its next turn (the resume the send started, or an explicit
- * one), or it was not accepted, with the words that say why. A delivery the
- * acceptance boundary had already accepted is `sent`. A resume the input
- * started that the run refused is told by the resume itself. An accepted
- * message carries the id a removal names, unless it was a repeat, and the
- * log's head once it had committed.
+ * The input reached a running loop (`sent`, as is a delivery accepted before),
+ * waits for the run's next turn (`queued`), or was not accepted. An accepted
+ * message carries the id a removal names, unless it was a repeat, and the log's
+ * head once it had committed.
  */
 type SubmitFollowUpResult =
   | { status: 'sent' | 'queued'; followUpId?: string; cursor: CommitOrdinal }
@@ -155,12 +149,11 @@ export function runMessages(
           // A message arriving during a stop must see the committed end.
           yield* live.drained;
         }
-        const { prepare, holdUntil, skills, apiKeys = {} } = options;
-        // A send may wait for another send or an attachment. Only a run
-        // that already existed at submission can be the sender.
+        const { prepare, holdUntil, skills, apiKeys } = options;
+        // A send may wait, so only a run that already existed at submission can
+        // be the sender. A report naming a run of a different project must not
+        // link to a matching local id.
         let { from } = item;
-        // A host-delivered report can name a run from a different
-        // project. A matching local id would link to the wrong task.
         if (from.kind === 'run' && !from.elsewhere && !('delivery' in item)) {
           const sender = view.record(from.runId)?.start;
           from = {
@@ -178,7 +171,12 @@ export function runMessages(
         const commit = log.transact((append) =>
           Effect.gen(function* () {
             const rows = yield* message;
-            if (rows.length) yield* append(rows);
+            if (rows.length) {
+              yield* append(rows);
+              // Before the run can read the message: the model it binds for
+              // it takes them.
+              if (item.from.kind === 'user') runs.useKeys(runId, apiKeys);
+            }
             // The holder may have left during a wait above, and nothing
             // opens the run for this message before it commits.
             return { row: rows[0], held: runs.get(runId) !== undefined };
@@ -187,14 +185,7 @@ export function runMessages(
         return yield* commit.pipe(
           // Ask for the wake before releasing the sender, without waiting
           // for the new run.
-          Effect.tap(({ row }) =>
-            runs.wake(
-              runId,
-              row && item.from.kind === 'user'
-                ? { followUpId: row.followUpId, values: apiKeys }
-                : undefined,
-            ),
-          ),
+          Effect.tap(runs.wake(runId)),
           Effect.map(
             ({ row, held }) =>
               ({

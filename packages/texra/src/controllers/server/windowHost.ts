@@ -1,10 +1,6 @@
 /**
  * A window's side of the host calls: what the window can do for its
- * project's tasks, offered when it attaches and answered call by call. A
- * window of the service (the extension, the desktop app, the terminal chat
- * of a service session) attaches through {@link attachWindowHost}; a window
- * of a session its own process opened serves the same handlers to that
- * process's windows directly (`HostWindows.attachLocal`).
+ * project's tasks, offered when it attaches and answered call by call.
  */
 import { Cause, Deferred, Effect, type Scope, Stream } from 'effect';
 import { RpcServer } from 'effect/rpc';
@@ -29,9 +25,7 @@ const CHANNEL = 'WindowHost';
  *  is one it does not offer. */
 export interface WindowHost
   extends Pick<HostInteractions, 'emit'>, EditorCapabilities {
-  /** Files a task of the project wrote past the editor's own write path,
-   *  as the service's announcer heard them: the host tells its own
-   *  listeners (a file tree, decorations), as a task here would. */
+  /** Files a task of the project wrote past the editor's own write path. */
   readonly filesWritten?: (
     absolutePaths: readonly string[],
   ) => Effect.Effect<void>;
@@ -44,13 +38,6 @@ export const capabilitiesOf = (host: WindowHost): HostCapability[] =>
     (kind) => host[kind === 'notices' ? 'emit' : kind] !== undefined,
   );
 
-/** A call `host` was asked but does not offer: the service routes a call
- *  only to a window that offers it, so this is a service of another mind. */
-const unoffered = (kind: HostCapability) =>
-  Effect.fail(
-    new HostCallFailed({ message: `This window does not support ${kind}.` }),
-  );
-
 /** A call a run waits on, answered however it ends, a defect included, so
  *  the service never waits on a call that died here. */
 const asked = <A>(
@@ -58,7 +45,11 @@ const asked = <A>(
   call: Effect.Effect<A, Error> | undefined,
 ): Effect.Effect<A, HostCallFailed> =>
   call === undefined
-    ? unoffered(kind)
+    ? Effect.fail(
+        new HostCallFailed({
+          message: `This window does not support ${kind}.`,
+        }),
+      )
     : call.pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
@@ -102,11 +93,11 @@ export const windowHandlers = (host: WindowHost) =>
     notices: ({ notice }) =>
       told(
         'notices',
-        host.emit === undefined
-          ? unoffered('notices')
-          : Effect.suspend(
-              () => host.emit?.(notice.event, notice.payload) ?? Effect.void,
-            ),
+        // A window is sent only what it offers, so one with no `emit` has
+        // nothing to do here.
+        Effect.suspend(
+          () => host.emit?.(notice.event, notice.payload) ?? Effect.void,
+        ),
       ),
     filesWritten: ({ absolutePaths }) =>
       told('filesWritten', host.filesWritten?.(absolutePaths)),
@@ -116,9 +107,8 @@ export const windowHandlers = (host: WindowHost) =>
  * Attach `host` through `link` as a window of `workspace`, for the scope's
  * life; returns once the service holds the attachment. `focused` emits when
  * the window gains focus, so the project's calls come here first. When the
- * link loses the service, the attachment ends and the window waits: no call
- * reaches it, its session refuses with the link's offline reason, and it
- * attaches again to the service the link reaches next.
+ * link loses the service, the window attaches again to the one it reaches
+ * next.
  */
 export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* (
   link: ServiceLink,
@@ -126,9 +116,7 @@ export const attachWindowHost = Effect.fn('server.attachWindowHost')(function* (
   host: WindowHost,
   focused: Stream.Stream<void> = Stream.empty,
 ): Effect.fn.Return<void, never, Scope.Scope> {
-  // Finished once the first service holds the attachment, or once it
-  // refused or ended it: the caller goes on either way, and the logs say
-  // which.
+  // Finished once the first service holds, refused or ended the attachment.
   const attached = yield* Deferred.make<void>();
   yield* Effect.forkScoped(
     Stream.runForEach(link.connections, ({ client, lost }) =>
@@ -208,8 +196,6 @@ function attachTo(
     );
   }).pipe(
     Effect.matchCauseEffect({
-      // The service stopped or restarted: the attachment ended, and the
-      // window waits for the link's next client to attach it again.
       onSuccess: () =>
         Effect.logWarning(
           `The TeXRA service ended this window's attachment to ${workspace}`,

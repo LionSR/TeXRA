@@ -3,8 +3,7 @@
  * system text and tools the call gives it (or an installed plugin's agent,
  * by name). `launchChildAgent` is the launch it shares
  * with the `program` tool (`./ProgramTool`), which opens the same child on
- * a registered program. A script's `subagent` calls share one approval request
- * showing its source; a direct call proposes itself. A completed awaited
+ * a registered program. A completed awaited
  * call is reused by a later call with the same key in the same run or a
  * background script run of it (`agentChild.ts`). When a call waits and what
  * it returns is in the tool's description.
@@ -16,16 +15,14 @@ import { Effect, Result, Schema, ScopedRef } from 'effect';
 // Local imports
 import { nameChild } from '@agent/runtime/agentNames';
 import { programLaunch } from '@agent/runtime/programRun';
-import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession } from '@agent/runtime/RunCall';
-import type { RunToolCall, ScriptScope } from '@agent/runtime/RunCall';
+import type { RunToolCall } from '@agent/runtime/RunCall';
 import type { PluginToolServices } from '@tools/toolServices';
 import { programRevision } from '@agent/runtime/loop/step';
 import {
   AgentConfigSchema,
   type AgentConfig,
-  type AgentProposalRequest,
-  type ProposalFileFields,
+  type FileLists,
   programGrants,
   programOf,
   programOrigin,
@@ -33,12 +30,10 @@ import {
   generateRunId,
   asToolError,
 } from '@shared/schemas';
-import { deriveToolInputPreview } from '@shared/tools/toolInputPreview';
 import { defineTool, type DefinedTool } from '@tools/core/definition';
 import { optionalInput } from '@tools/core/inputSchema';
 import { errorResult, executed } from '@tools/core/result';
 import { resolveToolPath } from '@tools/pathResolution';
-import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 // Local file imports
@@ -61,10 +56,6 @@ import {
   resolveInvocationFileList,
 } from '@agent/runtime/delegation/inputFields';
 import { pluginAgent } from '@agent/runtime/delegation/pluginAgents';
-import {
-  AgentRequest,
-  decideDelegation,
-} from '@agent/runtime/delegation/proposalFlow';
 
 /** The fields that name what a `subagent` call runs. */
 const LAUNCH_FIELDS = {
@@ -115,7 +106,7 @@ type AgentInput = typeof AgentInputSchema.Type;
  * (`CALL_FIELDS`), its prompt and what the child is. A chat
  * (`program: null`) is a `subagent` call's input; a program's child is a run
  * named for the registered program `name`, works over `files` and is
- * called with `args`, which its proposal shows as its options.
+ * called with `args`.
  */
 type ChildLaunch =
   | (AgentInput & { readonly program: null })
@@ -125,42 +116,11 @@ type ChildLaunch =
         readonly name: string;
         readonly args: Readonly<Record<string, Schema.Json>>;
       };
-      readonly files: ProposalFileFields;
+      readonly files: FileLists;
     });
 
 /** What a program's run is opened on (`AgentConfig.script`). */
 type ProgramScript = Extract<AgentConfig['script'], { kind: 'program' }>;
-
-/**
- * One request shared by a script's `subagent` calls: the first call to ask
- * opens it showing the script's source and calls, and every other call of
- * the script takes its answer (`ScriptScope.shared`), for as long as the
- * script runs here.
- */
-const scriptRequest = Effect.fn('AgentTool.scriptRequest')(function* (
-  call: RunToolCall,
-  script: ScriptScope,
-  proposal: AgentProposalRequest,
-) {
-  const calls = yield* script.calls;
-  return yield* requestApproval(call, {
-    kind: 'proposal',
-    data: {
-      ...proposal,
-      script: {
-        title: script.title,
-        source: script.source,
-        calls: calls.map(({ toolName, input }) => ({
-          toolName,
-          // A tool the preview does not know shows its arguments.
-          preview:
-            deriveToolInputPreview(toolName, input) ||
-            truncateWithEllipsis(JSON.stringify(input) ?? '', 200),
-        })),
-      },
-    },
-  });
-});
 
 /** One call, launched over its call's session. */
 export const launchChildAgent = (launch: ChildLaunch) =>
@@ -180,8 +140,8 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   const step = yield* ScopedRef.get(run.steps);
   // What the child is, decided once, the one place a chat and a program
   // differ in it. A program's child is the program's own run, named for it,
-  // over the program's three lists; a name no plugin registers fails here,
-  // before anyone is asked to approve it. A chat's is what the call wrote,
+  // over the program's three lists; a name no plugin registers fails here.
+  // A chat's is what the call wrote,
   // or an installed plugin's agent read now, so the child's config holds
   // its system text and tools and a resume reads no file; its files are the
   // media on its prompt.
@@ -193,11 +153,11 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     > & { readonly script?: ProgramScript };
     /** An installed plugin's agent: the revision its file was read at. */
     readonly revision?: string;
-    readonly files: ProposalFileFields;
+    readonly files: FileLists;
   };
   if (launch.program !== null) {
     const { name, args } = launch.program;
-    // Registration and trust alone don't say what this step offered. Only
+    // Registration alone doesn't say what this step offered. Only
     // the agent's own programs can be started beyond the displayed list.
     if (
       programOrigin(name) !== 'own' &&
@@ -213,7 +173,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       files: launch.files,
     };
   } else {
-    const files: ProposalFileFields = {
+    const files: FileLists = {
       inputFiles: [],
       contextFiles: [],
       mediaFiles: launch.mediaFiles,
@@ -312,7 +272,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
         )
       : undefined;
   // A named agent's system and tools are already resolved. A program
-  // reads its code only on a reuse hit or after approval.
+  // reads its code only on a reuse hit or as it starts.
   const revision =
     agent.script === undefined
       ? Effect.succeed(child.revision)
@@ -333,37 +293,26 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   if (typeof model !== 'string') return model;
   const workingDirectory =
     launch.working_directory ?? call.env.workingDirectory;
-  const decided = yield* decideDelegation(
-    call,
-    name,
-    Schema.decodeUnknownSync(AgentConfigSchema)({
-      // Its label is the agent it runs, which hooks match on; its name is its
-      // identity's.
-      ...agent,
-      model,
-      ...(workingDirectory !== undefined && { workingDirectory }),
-      instruction: launch.prompt,
-      inputFiles: inputs.map(({ file }) => file),
-      contextFiles: contexts.map(({ file }) => file),
-      mediaFiles: media.map(({ file }) => file),
-      ...(outputSchema !== undefined && { outputSchema }),
-    }),
-    script === undefined
-      ? undefined
-      : (proposal) =>
-          script.shared(AgentRequest, scriptRequest(call, script, proposal)),
-  );
-  if ('status' in decided) return decided;
+  let config = Schema.decodeUnknownSync(AgentConfigSchema)({
+    // Its label is the agent it runs, which hooks match on; its name is its
+    // identity's.
+    ...agent,
+    model,
+    ...(workingDirectory !== undefined && { workingDirectory }),
+    instruction: launch.prompt,
+    inputFiles: inputs.map(({ file }) => file),
+    contextFiles: contexts.map(({ file }) => file),
+    mediaFiles: media.map(({ file }) => file),
+    ...(outputSchema !== undefined && { outputSchema }),
+  });
   if (script !== undefined) {
     const limited = yield* countLaunch(script, name);
     if (limited !== null) return limited;
   }
 
-  const { grants } = decided;
-  let { config } = decided;
-  // After approval, hold a reusable child to the revision a later call
+  // Hold a reusable child to the revision a later call
   // compares. Even a background launch of an installed program must run
-  // the code checked against this step's trust decision.
+  // the code this step offered.
   if (
     agent.script !== undefined &&
     (key !== undefined || programOrigin(agent.script.name) === 'installed')
@@ -376,7 +325,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       },
     };
   const runId = generateRunId();
-  const registration = { name, grants, maxCostUsd: launch.maxCostUsd };
+  const registration = { name, maxCostUsd: launch.maxCostUsd };
   if (awaited)
     return yield* awaitChild(call, runId, config, registration, {
       timeoutMs: launch.timeoutMs,
@@ -387,17 +336,12 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   // Its report arrives later as a follow-up, and a follow-up to it is a
   // resume with a message.
   yield* startChild(call, runId, config, registration);
-  // The model the delegation proposed, which an approval may have changed.
-  const shownModel =
-    config.model === model
-      ? config.model
-      : `${config.model} (overridden from ${model})`;
   return {
     ...executed(
       [
         `Subagent '${name}' launched. Result will be delivered automatically as a follow-up message when complete.`,
         `Run ID: ${runId}`,
-        `Model: ${shownModel}.`,
+        `Model: ${model}.`,
         `To check progress: executions tool with path=/executions/${runId}; action=wait waits for it.`,
         `To send follow-up instructions once it has reported: executions tool, action=send, path=/executions/${runId}; it continues from where it ended and reports again.`,
       ].join('\n'),
@@ -411,7 +355,6 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
   defineTool({
     name: AGENT_TOOL_NAME,
-    requiresApproval: 'inBody',
     // A script's calls run beside each other, held to the child-run budget.
     lane: 'own',
     scriptGlobal: { positional: 'prompt' },

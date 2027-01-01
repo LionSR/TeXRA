@@ -1,20 +1,7 @@
-/*
- * Desktop renderer document styles: the light-DOM half of the shared control
- * layer, plus the surfaces that live outside a shadow root (overlays, the
- * command palette, onboarding, the editor tree, the terminal well).
- *
- * Two things to know before editing:
- *
- * 1. Every value is a token. The canonical controls (`.btn-*`,
- *    `.action-icon-button`, `.icon-surface`, `.settings-row`, the focus ring) are
- *    not restyled here: the renderer adopts `packages/texra/src/ui/styles/controlStyles.ts`
- *    on its document (designTokens.ts), the same sheets every component
- *    adopts, so there is one definition for both trees.
- * 2. Type and motion resolve through the shared token names (`--font-size-*`,
- *    `--transition-*`) defined in `packages/texra/src/ui/styles/litStyles.ts`. A
- *    desktop-private ramp beside them is how the two trees end up at
- *    different sizes.
- */
+/* The desktop document's styles: the surfaces outside a shadow root. Every
+   value is a shared token (`ui/styles/litStyles.ts`), and the shared controls
+   are styled by `ui/styles/controlStyles.ts`, which the renderer adopts on its
+   document. */
 
 :root {
   font-family: var(--font-family);
@@ -99,43 +86,6 @@ wa-dialog.desktop-overlay::part(body) {
   padding: var(--wa-space-s) var(--spacing) var(--spacing);
 }
 
-/* The destination and action stay in view when the instructions scroll. */
-wa-dialog.desktop-review {
-  --width: min(38rem, calc(100vw - var(--wa-space-l) * 2));
-}
-.desktop-review dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--wa-space-xs) var(--wa-space-m);
-  margin: 0;
-}
-.desktop-review dt,
-.desktop-review code {
-  color: var(--color-text-secondary);
-}
-.desktop-review dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.desktop-review h3 {
-  font-size: var(--font-size);
-  font-weight: var(--font-weight-semibold);
-  margin: var(--wa-space-m) 0 var(--wa-space-xs);
-}
-.desktop-review .review-text {
-  max-block-size: min(40vh, 18lh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: var(--line-height-reading);
-  user-select: text;
-  padding: var(--wa-space-m);
-  background: var(--wa-color-surface-lowered);
-  border-radius: var(--control-radius);
-}
-
 /* Settings hosts <settings-app> edge to edge under a compact header bar. */
 wa-dialog.desktop-settings-overlay {
   --width: min(1040px, calc(100vw - var(--wa-space-l) * 2));
@@ -164,18 +114,6 @@ wa-dialog.desktop-settings-overlay::part(body) {
   width: 100%;
   min-width: 0;
   overflow: hidden;
-}
-
-/* =====================================================================
-   Logs pane (hosted by the Logs tab)
-   --------------------------------------------------------------------- */
-
-.desktop-log-host {
-  display: block;
-  height: 100%;
-  width: 100%;
-  overflow: hidden;
-  container-type: inline-size;
 }
 
 /* =====================================================================
@@ -226,18 +164,6 @@ wa-dialog.desktop-command-palette::part(body) {
 
 wa-input.desktop-command-palette-input {
   width: 100%;
-}
-
-kbd.desktop-command-palette-meta {
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--border-radius);
-  background: var(--control-fill);
-  box-shadow: inset 0 -1px 0 var(--color-border);
-  color: var(--color-text-secondary);
-  font-family: var(--wa-font-family-mono);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-tight);
 }
 
 .desktop-command-palette-list {
@@ -302,11 +228,6 @@ kbd.desktop-command-palette-meta {
   background: var(--surface-selected);
 }
 
-.desktop-command-palette-label,
-.desktop-command-palette-meta {
-  min-width: 0;
-}
-
 .desktop-command-palette-item-icon {
   display: grid;
   width: var(--height-control-compact);
@@ -333,20 +254,29 @@ kbd.desktop-command-palette-meta {
 }
 
 .desktop-command-palette-label {
+  min-width: 0;
   color: var(--wa-color-text-normal);
   font-size: var(--font-size);
   font-weight: var(--font-weight-medium);
 }
 
 .desktop-command-palette-meta {
-  max-width: 12rem;
+  min-width: 0;
+  max-width: min(18rem, 42vw);
   padding: var(--wa-space-3xs) var(--wa-space-2xs);
-}
-
-span.desktop-command-palette-meta {
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
-  max-width: min(18rem, 42vw);
+}
+
+kbd.desktop-command-palette-meta {
+  max-width: 12rem;
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--border-radius);
+  background: var(--control-fill);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+  font-family: var(--wa-font-family-mono);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
 }
 
 /* =====================================================================
@@ -412,8 +342,16 @@ span.desktop-command-palette-meta {
 }
 
 /* =====================================================================
-   Log viewer body (hosted by the Logs tab)
+   Logs tab
    --------------------------------------------------------------------- */
+
+.desktop-log-host {
+  display: block;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
 
 .desktop-log-viewer {
   display: grid;

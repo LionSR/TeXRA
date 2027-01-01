@@ -10,24 +10,24 @@ corepack pnpm --filter @texra-ai/worldline run example:packed
 
 This runs every example but `16`; add `--runtimes` to run them again under Bun, and `16` in Cloudflare's `workerd`. To use one in your own project, copy the file and replace `makeExampleWorkspace` with your own [`nodePlatform`](https://texra.ai/api/).
 
-| I want to                                  | Read                                                                   |
-| ------------------------------------------ | ---------------------------------------------------------------------- |
-| Call a model without an agent              | [`01-llm-turn.ts`](./01-llm-turn.ts)                                   |
-| Start an agent and print its answer        | [`02-session-and-events.ts`](./02-session-and-events.ts)               |
-| Give it my own tool                        | [`03-custom-tools-and-plugins.ts`](./03-custom-tools-and-plugins.ts)   |
-| Approve what it does and send it a message | [`04-approvals-and-requests.ts`](./04-approvals-and-requests.ts)       |
-| Continue a saved run, or fork it           | [`05-durable-resume-and-fork.ts`](./05-durable-resume-and-fork.ts)     |
-| Show a conversation                        | [`06-views-and-transcript.ts`](./06-views-and-transcript.ts)           |
-| Let an agent start agents from a script    | [`07-programmed-path.ts`](./07-programmed-path.ts)                     |
-| See what survives a real crash             | [`08-crash-and-resume.ts`](./08-crash-and-resume.ts)                   |
-| Use a plugin from an npm package           | [`10-external-plugin.ts`](./10-external-plugin.ts)                     |
-| Resume from two places at once             | [`11-resume-ownership.ts`](./11-resume-ownership.ts)                   |
-| Change the model of a run, or shorten it   | [`12-controls-on-a-resumed-run.ts`](./12-controls-on-a-resumed-run.ts) |
-| Handle a request the provider refuses      | [`13-failed-turn.ts`](./13-failed-turn.ts)                             |
-| Let an agent edit its own context          | [`14-context-edit.ts`](./14-context-edit.ts)                           |
-| Keep the stores somewhere else             | [`15-store-drivers.ts`](./15-store-drivers.ts)                         |
-| Run it in a Cloudflare Durable Object      | [`16-durable-object.ts`](./16-durable-object.ts)                       |
-| Keep a project in a container              | [`17-project-machine.ts`](./17-project-machine.ts)                     |
+| I want to                                 | Read                                                                   |
+| ----------------------------------------- | ---------------------------------------------------------------------- |
+| Call a model without an agent             | [`01-llm-turn.ts`](./01-llm-turn.ts)                                   |
+| Start an agent and print its answer       | [`02-session-and-events.ts`](./02-session-and-events.ts)               |
+| Give it my own tool                       | [`03-custom-tools-and-plugins.ts`](./03-custom-tools-and-plugins.ts)   |
+| Answer what it asks and send it a message | [`04-questions-and-requests.ts`](./04-questions-and-requests.ts)       |
+| Continue a saved run, or fork it          | [`05-durable-resume-and-fork.ts`](./05-durable-resume-and-fork.ts)     |
+| Show a conversation                       | [`06-views-and-transcript.ts`](./06-views-and-transcript.ts)           |
+| Let an agent start agents from a script   | [`07-programmed-path.ts`](./07-programmed-path.ts)                     |
+| See what survives a real crash            | [`08-crash-and-resume.ts`](./08-crash-and-resume.ts)                   |
+| Use a plugin from an npm package          | [`10-external-plugin.ts`](./10-external-plugin.ts)                     |
+| Resume from two places at once            | [`11-resume-ownership.ts`](./11-resume-ownership.ts)                   |
+| Change the model of a run, or shorten it  | [`12-controls-on-a-resumed-run.ts`](./12-controls-on-a-resumed-run.ts) |
+| Handle a request the provider refuses     | [`13-failed-turn.ts`](./13-failed-turn.ts)                             |
+| Let an agent edit its own context         | [`14-context-edit.ts`](./14-context-edit.ts)                           |
+| Keep the stores somewhere else            | [`15-store-drivers.ts`](./15-store-drivers.ts)                         |
+| Run it in a Cloudflare Durable Object     | [`16-durable-object.ts`](./16-durable-object.ts)                       |
+| Keep a project in a container             | [`17-project-machine.ts`](./17-project-machine.ts)                     |
 
 To run `02` to `14` against a real model, set `TEXRA_EXAMPLE_MODEL`, for example to `anthropic/claude-sonnet-5-6`, and that provider's key. This costs money, and the checks on exact replies then fail.
 
@@ -52,7 +52,7 @@ TEXRA_EXAMPLE_MODEL=anthropic/claude-haiku-5-5 \
   corepack pnpm --filter @texra-ai/worldline run example:acceptance
 ```
 
-Each run writes its evidence (`_evidence.ts`) to a new directory, `.agents/docs/evidence/<date>-harness-real-model/<provider>-<model>-<HHMM>/` (`TEXRA_ACCEPTANCE_OUT` names another): `summary.md` and `run.json` (route, model, harness version and commit, each scenario's result, failed checks, tokens and the spend the runs report), and per scenario `config.json`, `scripts/` (every program the model wrote), `conversation.json`, `children.json`, `runs.json`, `calls.json` (each tool call with how it ended), `outputs/` (script returns, run end, reply, facts) and `result.json`. Each scenario's session database is copied to `store/`, which git ignores.
+Each run writes its evidence to a new directory, `.agents/docs/evidence/<date>-harness-real-model/<provider>-<model>-<HHMM>/` (`TEXRA_ACCEPTANCE_OUT` names another): `summary.md` and `run.json` with the route, model, harness version and commit, and each scenario's checks, tokens and spend, and per scenario a copy of its session database. Git ignores the directory.
 
 ## How `scripts/example-packed.mjs` runs
 

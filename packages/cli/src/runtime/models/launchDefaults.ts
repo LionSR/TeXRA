@@ -52,12 +52,6 @@ export const cliAgent = Effect.fn('cliAgent')(function* (name?: string) {
   return plugin;
 });
 
-/** The last tier: the model a launch takes when nothing names one. */
-const CLI_DEFAULT_MODEL_CANDIDATE = Object.freeze({
-  model: CLI_CHEAP_START_MODEL,
-  reason: 'builtin-default',
-} as const satisfies RunModelCandidate);
-
 /**
  * The one four-tier model lookup every `texra` command starts from:
  * `--model` → `TEXRA_MODEL` → the command's `texra.<role>` section over the
@@ -74,7 +68,7 @@ function cliModelCandidates(
     { model: explicit, reason: 'explicit-override' },
     { model: envModel, reason: 'environment' },
     { model: cliCommandModel(config, role), reason: 'command-config' },
-    CLI_DEFAULT_MODEL_CANDIDATE,
+    { model: CLI_CHEAP_START_MODEL, reason: 'builtin-default' },
   ];
 }
 
@@ -87,9 +81,8 @@ export const selectCliRunModel = Effect.fn('selectCliRunModel')(function* (
   modelOverride: string | undefined,
   role: 'chat' | 'run',
 ) {
-  // One failure channel for the whole resolution: an unknown `--model` and
-  // an unavailable choice both reach the caller as the `CliUsageError` the
-  // command surfaces.
+  // An unknown `--model` and an unavailable choice both reach the caller as
+  // the usage error the command reports.
   const usageError = (error: unknown) =>
     new CliUsageError({ message: toErrorMessage(error) });
   const resolution = yield* Effect.try({
@@ -114,29 +107,25 @@ export const selectCliRunModel = Effect.fn('selectCliRunModel')(function* (
   return resolution.model;
 });
 
-interface ResolveChatDefaultsInit {
-  readonly config: ConfigProvider;
-  /** `--model` (checked by the chat command), the resumed run's model or a
-   *  setup conversation's. */
-  readonly modelOverride: string | undefined;
-  readonly envModel: string | undefined;
-}
-
 /**
  * The chat's model before availability is known: the same tiers as a
  * headless command (`--model` → environment → `texra.chat` → the cheap-start
  * model). The chat opens without
  * a credential, so whether the model can run is checked by its caller.
  */
-export function resolveChatDefaults(
-  init: ResolveChatDefaultsInit,
-): RunModelDecision {
-  const modelDecision = decideRunModel(
+export function resolveChatDefaults(init: {
+  readonly config: ConfigProvider;
+  /** `--model` (checked by the chat command), the resumed run's model or a
+   *  setup conversation's. */
+  readonly modelOverride: string | undefined;
+  readonly envModel: string | undefined;
+}): RunModelDecision {
+  const decision = decideRunModel(
     cliModelCandidates(init.config, 'chat', init.modelOverride, init.envModel),
   );
   // The built-in default is always a candidate and every candidate is
   // runnable here, so the decision always names one.
-  if (modelDecision === null)
+  if (decision === null)
     throw new Error('The chat model decision named no model');
-  return modelDecision;
+  return decision;
 }

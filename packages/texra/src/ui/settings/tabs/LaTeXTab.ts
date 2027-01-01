@@ -3,7 +3,6 @@
 
 import { Struct } from 'effect';
 import '@awesome.me/webawesome/dist/components/details/details.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
@@ -29,7 +28,6 @@ import {
   type LatexDependency,
   type LatexRecommendedSettingField,
   SCOOP_INSTALL_COMMAND,
-  type InstallAdvice,
 } from '@texra/shared/constants/latexToolchain';
 
 // Local imports - shared webview toolkit
@@ -46,31 +44,18 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 import '@ui/wa/CopyButton';
 
 // Local imports - catalog-driven settings rows
-import {
-  renderStateSettingChoiceRow,
-  renderStateSettingToggleRow,
-} from '../components/shared/stateSettingRows';
+import { renderStateSettingToggleRow } from '../components/shared/stateSettingRows';
 import { hostState } from '../settingsState';
 import { latexTabStyles } from './LaTeXTab.styles';
 import { INLINE_CRITICISM_SETTING } from '@texra/shared/settings/texraSettings';
-import {
-  LATEXDIFF_CHANGES_ONLY_SETTING,
-  LATEXDIFF_MATH_MARKUP_SETTING,
-} from '@texra/shared/settings/latexdiffSettings';
-
-/** The Copy action beside an install command, wherever one is shown; the
- *  action that runs it is worded as the Plugins page words its own. */
-const COPY_INSTALL_COMMAND = 'Copy install command';
 
 /** What the Dependencies section says of one dependency: the toolchain's
  *  dependencies, and LaTeX Workshop, which installs through a VS Code
  *  command instead. */
-interface DependencyInfo {
+const DEPENDENCIES: readonly {
   readonly key: LatexDependency | 'latexWorkshop';
   readonly missingDesc: string;
-}
-
-const DEPENDENCIES: DependencyInfo[] = [
+}[] = [
   {
     key: 'compiler',
     missingDesc: 'TeX Live, MacTeX or MiKTeX. Needed to compile.',
@@ -116,18 +101,10 @@ export class LaTeXTab extends TexraSignalElement {
     askHost((host) => host.applyLatexSettings({ field, reset }));
   }
 
-  /** How to install `key` on this machine's platform. */
-  private adviceFor(key: LatexDependency): InstallAdvice {
-    const { label, installs } = LATEX_DEPENDENCIES[key];
-    return installAdvice(label, installs, this.settings.platform);
-  }
-
-  private handleRunInTerminal(command: string): void {
-    askHost((host) => host.runInstallCommand({ installCommand: command }));
-  }
-
-  private renderDependencyCard(dep: DependencyInfo): TemplateResult {
-    const { key } = dep;
+  private renderDependencyCard({
+    key,
+    missingDesc,
+  }: (typeof DEPENDENCIES)[number]): TemplateResult {
     const workshop = key === 'latexWorkshop';
     const { installed, paths } = workshop
       ? {
@@ -136,8 +113,14 @@ export class LaTeXTab extends TexraSignalElement {
         }
       : this.settings.dependencies[key];
     const name = workshop ? 'LaTeX Workshop' : LATEX_DEPENDENCIES[key].label;
-    const advice = workshop || installed ? null : this.adviceFor(key);
-    const guideText = advice?.guide;
+    const advice =
+      workshop || installed
+        ? null
+        : installAdvice(
+            name,
+            LATEX_DEPENDENCIES[key].installs,
+            this.settings.platform,
+          );
     const look: StatusLook = { tone: installed ? 'success' : 'danger' };
     const installCmd = offeredInstallCommand(
       advice,
@@ -170,9 +153,7 @@ export class LaTeXTab extends TexraSignalElement {
             ${
               installed
                 ? nothing
-                : html`<div class="dependency-description">
-                    ${dep.missingDesc}
-                  </div>`
+                : html`<div class="dependency-description">${missingDesc}</div>`
             }
             ${paths.map(
               (p) =>
@@ -190,14 +171,14 @@ export class LaTeXTab extends TexraSignalElement {
                 : nothing
             }
             ${
-              guideText
+              advice?.guide
                 ? html`
                     <wa-details
                       appearance="plain"
                       class="collapsible-quiet dependency-guide-details"
                       summary=${PLUGINS_PAGE.setUp(name)}
                     >
-                      <div class="dependency-guide">${guideText}</div>
+                      <div class="dependency-guide">${advice.guide}</div>
                     </wa-details>
                   `
                 : nothing
@@ -216,41 +197,11 @@ export class LaTeXTab extends TexraSignalElement {
   private renderPrerequisiteHint(): TemplateResult | typeof nothing {
     if (this.settings.platformManagerInstalled) return nothing;
     const wanted = PLATFORM_PACKAGE_MANAGER[this.settings.platform];
-
-    // macOS without Homebrew — installing it unlocks every brew command
-    if (wanted === 'brew') {
-      return this.renderPmHint('Homebrew', HOMEBREW_INSTALL_COMMAND);
-    }
-
-    // Windows without Scoop — installing it unlocks scoop commands
-    if (wanted === 'scoop') {
-      return this.renderPmHint('Scoop', SCOOP_INSTALL_COMMAND);
-    }
-
-    return nothing;
-  }
-
-  /** Copy an install command, or run it in a terminal. The run button's
-   *  hint is the command it runs, as a plugin's install button's is. */
-  private renderInstallActions(command: string, id: string): TemplateResult {
-    return html`
-      ${renderLabeledActionButton({
-        icon: ACTION_ICON.runInTerminal,
-        text: PLUGINS_PAGE.installInTerminal,
-        kind: 'secondary',
-        id,
-        tooltip: command,
-        onClick: () => this.handleRunInTerminal(command),
-      })}
-      <copy-button
-        .text=${command}
-        .label=${COPY_INSTALL_COMMAND}
-      ></copy-button>
-    `;
-  }
-
-  /** The notice of a package manager to install first. */
-  private renderPmHint(pmName: string, installCommand: string): TemplateResult {
+    if (wanted !== 'brew' && wanted !== 'scoop') return nothing;
+    const [pmName, installCommand] =
+      wanted === 'brew'
+        ? ['Homebrew', HOMEBREW_INSTALL_COMMAND]
+        : ['Scoop', SCOOP_INSTALL_COMMAND];
     return renderNotice({
       tone: 'neutral',
       glyph: 'circle-info',
@@ -266,6 +217,28 @@ export class LaTeXTab extends TexraSignalElement {
         `latex-install-${pmName.toLowerCase()}`,
       ),
     });
+  }
+
+  /** Copy an install command, or run it in a terminal. The run button's
+   *  hint is the command it runs, as a plugin's install button's is. */
+  private renderInstallActions(command: string, id: string): TemplateResult {
+    return html`
+      ${renderLabeledActionButton({
+        icon: ACTION_ICON.runInTerminal,
+        text: PLUGINS_PAGE.installInTerminal,
+        kind: 'secondary',
+        id,
+        tooltip: command,
+        onClick: () =>
+          askHost((host) =>
+            host.runInstallCommand({ installCommand: command }),
+          ),
+      })}
+      <copy-button
+        .text=${command}
+        .label=${'Copy install command'}
+      ></copy-button>
+    `;
   }
 
   private renderDependencies(): TemplateResult {
@@ -298,27 +271,13 @@ export class LaTeXTab extends TexraSignalElement {
           <div class="setting-config">${info.key}: ${value}</div>
         </div>
         <div class="settings-row-control">
-          ${renderSetStatusIcon({
-            status: isSet ? 'set' : 'not-set',
-            success: 'set',
-            title: 'Set',
-            fallbacks: { 'not-set': 'Not set' },
+          ${renderSetStatusIcon(isSet, isSet ? 'Set' : 'Not set')}
+          ${renderLabeledActionButton({
+            icon: isSet ? ACTION_ICON.reset : 'check',
+            text: isSet ? 'Reset' : 'Apply',
+            kind: 'secondary',
+            onClick: () => this.handleApply(field, isSet),
           })}
-          ${
-            isSet
-              ? renderLabeledActionButton({
-                  icon: ACTION_ICON.reset,
-                  text: 'Reset',
-                  kind: 'secondary',
-                  onClick: () => this.handleApply(field, true),
-                })
-              : renderLabeledActionButton({
-                  icon: 'check',
-                  text: 'Apply',
-                  kind: 'secondary',
-                  onClick: () => this.handleApply(field),
-                })
-          }
         </div>
       </div>
     `;
@@ -335,7 +294,6 @@ export class LaTeXTab extends TexraSignalElement {
 
     const sections = {
       dependencies: () => this.renderDependencies(),
-      compile: () => this.renderCompileDiffSettings(),
       vscode: () =>
         this.settings.editor
           ? html`${this.renderRecommendedSettings(
@@ -367,18 +325,6 @@ export class LaTeXTab extends TexraSignalElement {
         ${Struct.keys(LATEX_RECOMMENDED_SETTINGS).map((field) =>
           this.renderSettingCard(field, recommended[field]),
         )}
-      </div>
-    `;
-  }
-
-  private renderCompileDiffSettings(): TemplateResult {
-    return html`
-      <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Edit previews',
-        })}
-        ${renderStateSettingToggleRow(LATEXDIFF_CHANGES_ONLY_SETTING)}
-        ${renderStateSettingChoiceRow(LATEXDIFF_MATH_MARKUP_SETTING)}
       </div>
     `;
   }

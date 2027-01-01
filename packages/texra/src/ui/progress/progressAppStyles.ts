@@ -3,17 +3,18 @@ import { css } from 'lit';
 
 // Shared styles
 import { visuallyHiddenStyles } from '@ui/styles';
-import { buttonStyles, formControlStyles } from '@ui/styles/controlStyles';
+import {
+  buttonStyles,
+  formControlStyles,
+  truncateDeclarations,
+} from '@ui/styles/controlStyles';
 import {
   overlineDeclarations,
   panelCollapsibleStyles,
 } from '@ui/styles/commonViewStyles';
-import { truncateDeclarations } from '@ui/styles/controlStyles';
 import { noticeStyles, readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 import { placeholderStyles } from '@ui/wa/emptyState';
-
-import { heroStyles } from './components/NewTaskHero';
 
 /**
  * Layout for the `<progress-app>` shell: the header, the body, the
@@ -214,9 +215,6 @@ export const progressAppStyles = css`
   .shell.is-docked .header-main-title {
     display: none;
   }
-  .shell.is-docked .reading {
-    align-items: stretch;
-  }
   .shell.is-docked .reading > .empty {
     width: min(var(--conversation-width), 100%);
     margin: 0 auto;
@@ -231,7 +229,7 @@ export const progressAppStyles = css`
     overflow: auto;
   }
 
-  /* Hero, context, and Active now stack at the top; the free space sits
+  /* The hero and Active now stack at the top; the free space sits
      below them and the composer alone is at the bottom. */
   .hero-wrap {
     display: flex;
@@ -239,28 +237,6 @@ export const progressAppStyles = css`
     flex: 0 0 auto;
     gap: var(--wa-space-s);
     padding: var(--wa-space-m) var(--wa-space-xs);
-  }
-
-  ${heroStyles}
-
-  .context-summary {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-    min-width: 0;
-    font-size: var(--font-size);
-  }
-
-  .context-files {
-    min-width: 0;
-    ${truncateDeclarations}
-    color: var(--color-text-secondary);
-  }
-
-  .context-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-xs);
   }
 
   .active-now {

@@ -68,7 +68,7 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
       await Promise.resolve();
       expect(writeSync).toHaveBeenLastCalledWith(
         1,
-        '\x1b]0;{T}·evil]0;pwned\x07',
+        '\x1b]0;☉·evil]0;pwned\x07',
       );
       capableUpdates.suspend();
     });

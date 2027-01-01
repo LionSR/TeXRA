@@ -19,9 +19,12 @@ export const TOKENS_GENERATED = '↓';
 /** Status dot for tool rows and subagent rows. */
 export const STATUS_DOT = '●';
 
-/** The TeXRA mark (a T between braces) and name, as the session header
- *  prints them; the web views draw the mark as `TEXRA_MARK_SVG`. */
-export const TEXRA_WORDMARK = '{ T } TeXRA';
+/** The TeXRA mark in one character: the sun, the sign that writes the name
+ *  Ra. The web views draw the falcon as `TEXRA_MARK_SVG`. */
+export const TEXRA_SUN = '☉';
+
+/** The mark and the name, as the session header prints them. */
+export const TEXRA_WORDMARK = `${TEXRA_SUN} TeXRA`;
 
 /** Heads a script's section, in the call list and the headless output. */
 export const SECTION_MARK = '◆';

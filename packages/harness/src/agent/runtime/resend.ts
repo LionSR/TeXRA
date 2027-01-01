@@ -1,7 +1,6 @@
 /**
  * The one automatic resend of a model call, a turn's (`ModelInvoker`) or one
- * off the rows (`run/modelCall`), as Codex does it: each call counts its own
- * failures, and no state is shared between calls, runs or projects.
+ * off the rows (`run/modelCall`). Each call counts its own failures.
  */
 import { Clock, Effect, Random, Result } from 'effect';
 import { ModelError } from '@texra-ai/llm';
@@ -16,20 +15,14 @@ const RESEND_BASE_MS = 1000;
 const RESEND_MAX_MS = 5 * 60 * 1000;
 
 /**
- * The symmetric jitter on either side of the exponential delay: the scaling
- * factor lands in [0.8, 1.2). The math stays inline rather than using
- * `Schedule.jittered` (whose default factor is the same range):
- * {@link resendDelayMs} re-caps the jittered value at {@link RESEND_MAX_MS},
- * so a large delay plus jitter can never exceed the cap, which the `Schedule`
- * transform would not.
+ * The backoff is scaled by a factor in [0.8, 1.2). `Schedule.jittered` would
+ * not cap the jittered value at {@link RESEND_MAX_MS}.
  */
 const JITTER_FRACTION = 0.2;
 
 /**
- * The pause before resending a call after its `failures`-th failure: as
- * long as the provider asked (`retryAfterMs`), else a jittered
- * exponential backoff from one second. The uniform draw is Effect's
- * `Random`, so a test fixes the jitter through that reference.
+ * The pause before resending a call after its `failures`-th failure: as long as
+ * the provider asked, else a jittered exponential backoff.
  */
 const resendDelayMs = (
   { retryAfterMs }: ModelError,

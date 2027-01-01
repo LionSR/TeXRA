@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { rememberOpenProject } from '../../../../scripts/desktop-package-smoke-environment.mjs';
@@ -7,11 +7,10 @@ import { dismissOnboarding, expect, test } from './electronApp.js';
 import { serveModel, startTask, useModelAt } from './modelEndpoint.js';
 
 /**
- * An agent's scratch directory, as a person who reviews every edit meets it:
- * its working files go to the directory its instructions name without a
- * question, a file of the project still asks, and deleting the task deletes
- * the directory. The model is a local endpoint; the app, its service, the
- * script sandbox and the run history are the real ones.
+ * An agent's scratch directory: its working files go to the directory its
+ * instructions name, its result goes to the project, and deleting the task
+ * deletes the directory. The model is a local endpoint; the app, its service,
+ * the script sandbox and the run history are the real ones.
  */
 
 const CHECK = 'print(all(n * n + n + 41 for n in range(40)))\n';
@@ -47,43 +46,17 @@ return await tools.executions({ path: '/executions/current/files' });`,
   try {
     await rememberOpenProject(profile.dataRoot, profile.workspaceRoot);
     useModelAt(url, profile.dataRoot);
-    const config = join(
-      profile.dataRoot,
-      'v1',
-      'global-storage',
-      'config.json',
-    );
-    writeFileSync(
-      config,
-      JSON.stringify({
-        ...JSON.parse(readFileSync(config, 'utf8')),
-        'texra.approvalPolicy': 'ask',
-      }),
-    );
     const launched = await launch();
     const { page } = launched;
     await dismissOnboarding(page);
     await startTask(launched, 'Check the bound');
 
-    // The first question is about the project's file: the working file is
-    // written already, and nobody was asked.
-    const question = page.locator('tool-edit-request-panel');
-    await expect(question).toContainText('result.md');
-    const check = join(scratch, 'bound-check', 'check.py');
-    expect(readFileSync(check, 'utf8')).toBe(CHECK);
-    const result = join(profile.workspaceRoot, 'result.md');
-    expect(existsSync(result)).toBe(false);
-    await page.screenshot({
-      path: test.info().outputPath('only-the-project-file-asks.png'),
-      animations: 'disabled',
-    });
-    await question
-      .getByRole('button', { name: /^Approve/ })
-      .first()
-      .click();
     await expect(page.locator('run-conversation')).toContainText(
       'The bound holds.',
     );
+    const check = join(scratch, 'bound-check', 'check.py');
+    expect(readFileSync(check, 'utf8')).toBe(CHECK);
+    const result = join(profile.workspaceRoot, 'result.md');
     expect(readFileSync(result, 'utf8')).toBe(RESULT);
     // The run lists the file among those it made.
     expect(listed).toContain('scratch/bound-check/check.py');

@@ -73,15 +73,14 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   const { getState, updateShell, isActive, panes, terminalPane } = deps;
   const element = document.createElement('div');
   element.className = 'shell-dock';
-  // Shift+F10 opens a tab's menu wherever focus sits in the tab: on
-  // dockview's tab itself or on a control inside ours.
+  // Shift+F10 opens a tab's menu wherever focus sits in the tab.
   element.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.key !== 'F10' || !event.shiftKey)
       return;
     if (!(event.target instanceof Element)) return;
     const tab = event.target
       .closest('.dv-tab')
-      ?.querySelector<HTMLElement>('.shell-dock-tab');
+      ?.querySelector('.shell-dock-tab');
     if (!tab) return;
     event.preventDefault();
     const bounds = tab.getBoundingClientRect();
@@ -107,7 +106,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       needsUpdate: boolean;
     }
   >();
-  const subscriptions: { dispose(): void }[] = [];
   /** A tab's pane, typed for the tab's kind. */
   const paneOf = <K extends WorkbenchKind>(
     kind: K,
@@ -118,9 +116,9 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     const tab = tabFor(id);
     return tab !== undefined && (paneOf(tab.kind).isDirty?.(tab) ?? false);
   };
-  const zoneOf = (id: string) => {
+  const isDocument = (id: string) => {
     const tab = tabFor(id);
-    return tab && paneOf(tab.kind).zone;
+    return tab !== undefined && paneOf(tab.kind).zone === 'document';
   };
 
   function persist() {
@@ -179,8 +177,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
     });
   }
 
-  // Monaco and xterm can resize their containers. Queue their measurements
-  // with the dock's other layout work, outside ResizeObserver delivery.
   const observer = new ResizeObserver(layoutVisibleSurfaces);
   observer.observe(element);
 
@@ -235,9 +231,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       (panel) => tabFor(panel.id)?.kind === tab.kind,
     );
     if (sameKind) return { referencePanel: sameKind };
-    const document = dock.panels.find(
-      (panel) => zoneOf(panel.id) === 'document',
-    );
+    const document = dock.panels.find((panel) => isDocument(panel.id));
     const fallback = dock.activePanel ?? firstPanel;
     switch (paneOf(tab.kind).zone) {
       case 'edge':
@@ -275,20 +269,17 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       },
       disableFloatingGroups: true,
       defaultRenderer: 'always',
-      // Keep a single scroll position. The custom scrollbar can restore
-      // an older offset after the browser has revealed the selected tab.
+      // The custom scrollbar can restore an older offset after the browser
+      // has revealed the selected tab.
       scrollbars: 'native',
       dndStrategy: 'pointer',
-      // Outer-edge drops make a column/row beside the entire workspace.
-      // Give that target a usable hit area and preview its resulting size.
+      // Outer-edge drops make a column or row beside the whole workspace.
       dndEdges: {
         activationSize: { type: 'pixels', value: 24 },
         size: { type: 'percentage', value: 100 / 3 },
         smallWidthBoundary: 0,
         smallHeightBoundary: 0,
       },
-      // Preview the resulting group, including its tab strip, even when the
-      // destination is compact. Tab-strip drops keep the insertion marker.
       dropOverlayModel: ({ location }) =>
         location === 'content'
           ? { smallWidthBoundary: 0, smallHeightBoundary: 0 }
@@ -296,8 +287,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       createComponent: ({ id }) => {
         const tab = tabFor(id);
         if (!tab) throw new Error(`Unknown saved workspace tab: ${id}`);
-        // Dockview restores hidden tabs too. Allocate their containers
-        // here and keep the same elements across moves between groups.
+        // The same element is kept across moves between groups.
         let surface = panels.get(id);
         if (!surface) {
           const element = document.createElement('section');
@@ -374,49 +364,42 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       }
     }
     reconciling = false;
-    subscriptions.push(
-      dock.onDidLayoutChange(() => {
-        persist();
-        layoutVisibleSurfaces();
-      }),
-    );
-    subscriptions.push(
-      dock.onDidActivePanelChange(() => {
-        const tab = dock?.activePanel && tabFor(dock.activePanel.id);
-        if (tab && isActive()) {
-          const surface = panels.get(tab.id);
-          const activate = paneOf(tab.kind).activate;
-          if (surface?.rendered && activate) {
-            surface.needsUpdate = false;
-            activate(tab);
-          }
+    dock.onDidLayoutChange(() => {
+      persist();
+      layoutVisibleSurfaces();
+    });
+    dock.onDidActivePanelChange(() => {
+      if (disposed) return;
+      const tab = dock?.activePanel && tabFor(dock.activePanel.id);
+      if (tab && isActive()) {
+        const surface = panels.get(tab.id);
+        const activate = paneOf(tab.kind).activate;
+        if (surface?.rendered && activate) {
+          surface.needsUpdate = false;
+          activate(tab);
         }
-        persist();
-        layoutVisibleSurfaces();
-      }),
-    );
-    subscriptions.push(
-      dock.onWillDrop((event) => {
-        if (event.kind !== 'edge' || event.position === 'center') return;
-        const data = event.getData();
-        const id =
-          data?.panelId ??
-          dock?.groups.find((group) => group.id === data?.groupId)?.activePanel
-            ?.id;
-        if (!id || !dock) return;
-        const horizontal =
-          event.position === 'left' || event.position === 'right';
-        const size = horizontal
+      }
+      persist();
+      layoutVisibleSurfaces();
+    });
+    dock.onWillDrop((event) => {
+      if (event.kind !== 'edge' || event.position === 'center') return;
+      const data = event.getData();
+      const id =
+        data?.panelId ??
+        dock?.groups.find((group) => group.id === data?.groupId)?.activePanel
+          ?.id;
+      if (!id || !dock) return;
+      const size =
+        event.position === 'left' || event.position === 'right'
           ? { width: Math.round(dock.width / 3) }
           : { height: Math.round(dock.height / 3) };
-        // Dockview completes the move synchronously. Resize the resulting
-        // group before paint; its default equal redistribution would disagree
-        // with the preview whenever the root already has several children.
-        queueMicrotask(() => {
-          if (!disposed) dock?.getPanel(id)?.group.api.setSize(size);
-        });
-      }),
-    );
+      // Dockview completes the move synchronously and shares the room equally.
+      // Resize the group to what the preview showed, before paint.
+      queueMicrotask(() => {
+        if (!disposed) dock?.getPanel(id)?.group.api.setSize(size);
+      });
+    });
   }
 
   const actions = {
@@ -456,7 +439,7 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
           if (
             pane.zone === 'document' &&
             !dock.panels.some(
-              (other) => other.id !== tab.id && zoneOf(other.id) === 'document',
+              (other) => other.id !== tab.id && isDocument(other.id),
             )
           ) {
             dock.getPanel(workbenchTabId('agent'))?.api.setSize({
@@ -523,7 +506,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
       disposed = true;
       if (persistFrame !== undefined) cancelAnimationFrame(persistFrame);
       if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);
-      for (const subscription of subscriptions) subscription.dispose();
       dock?.dispose();
       // An offscreen terminal command can own a shell before its panel
       // mounts. Release every tab through the same path as an explicit close.

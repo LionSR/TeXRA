@@ -31,7 +31,6 @@ import type { AgentTrace } from '@shared/session/agentTrace';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { SessionRoots } from '@platform/workspaceRoots';
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import { RunHistory } from '@shared/session/runHistory';
 import type { RunState } from '@shared/session/runState';
 import { AgentConfigSchema, type RunId } from '@shared/schemas';
@@ -233,7 +232,6 @@ const testEntry = (
         ? null
         : { id: parentId, uid: crypto.randomUUID(), call: null },
     provenance: null,
-    grants: NO_APPROVAL_GRANTS,
   },
   opening: resume ? { kind: 'activate' } : { kind: 'register', rows: [] },
   enter: (commit) => Effect.uninterruptible(commit(Effect.succeed([]))),

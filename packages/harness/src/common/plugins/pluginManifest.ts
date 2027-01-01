@@ -118,7 +118,7 @@ type PluginManifest = typeof PluginManifestSchema.Type;
 /** The name the plugin `plugin`'s MCP server `server` runs under, so its
  *  tools read `mcp__plugin_<plugin>_<server>__<tool>` and never meet a
  *  server of the user's own config or of another plugin. */
-export const pluginServerName = (plugin: string, server: string): string =>
+const pluginServerName = (plugin: string, server: string): string =>
   `plugin_${plugin}_${server}`;
 
 export const PLUGIN_MANIFEST_FILES = Object.freeze([
@@ -202,7 +202,7 @@ export const readJsonFile = Effect.fn('readJsonFile')(function* <T>(
  * covers it: it lies inside `root` and in no `.git` directory, whose name
  * some file systems find in any case. Both are real paths.
  */
-export const shipsPath = (root: string, target: string): boolean =>
+const shipsPath = (root: string, target: string): boolean =>
   relativeWithin(root, target)
     ?.split('/')
     .every((segment) => segment.toLowerCase() !== '.git') ?? false;
@@ -258,7 +258,7 @@ export interface ResolvedPlugin {
    *  run, and one line for each program file that is not loaded. */
   readonly programs: PluginPrograms;
   /** Its native entry (`harness.mjs`), read from its text and never run
-   *  here: the code that, once trusted, runs inside the process. A file
+   *  here: the code that runs inside the process once loaded. A file
    *  that declares nothing readable is not loaded, and said in
    *  `warnings`. */
   readonly native: NativeEntry | null;
@@ -361,13 +361,10 @@ const markdownFiles = Effect.fn('markdownFiles')(function* (
               .toSorted()
               .map((name) => path.join(resolved, name))
           : [resolved];
-      // Every entry is checked together; the first failure in listing order
-      // is the one reported.
-      const checked = yield* Effect.all(
-        entries.map((entry) => containedPath(dir, path.relative(dir, entry))),
-        { concurrency: 16, mode: 'result' },
+      const checked = yield* Effect.forEach(entries, (entry) =>
+        containedPath(dir, path.relative(dir, entry)),
       );
-      return (yield* Effect.fromResult(Result.all(checked))).flatMap((file) =>
+      return checked.flatMap((file) =>
         file === undefined ? [] : [path.relative(dir, file)],
       );
     }),
@@ -479,7 +476,7 @@ const hooksOf = Effect.fn('hooksOf')(function* (
   const hooks: ConfiguredHook[] = [];
   const unsupported: string[] = [];
   // Handlers whose `if` the harness does not evaluate: they run on every
-  // call their matcher matches (which the trust listing describes), and
+  // call their matcher matches (which a listing describes), and
   // the departure from the plugin's own configuration is warned once.
   const unevaluated: string[] = [];
   const add = (source: string, config: typeof HooksConfigSchema.Type) => {
@@ -581,52 +578,36 @@ export const readPlugin = Effect.fn('readPlugin')(function* (
       `Plugin name "${name.success}" is too long: use at most 32 characters.`,
     );
   }
-  // The components are read at once and taken in order, so the failure
-  // reported is the first a sequential read would meet. Hooks, which
-  // warn, are read only once the parts before them have succeeded.
-  const parts = yield* Effect.all(
-    {
-      skills: readComponent(
-        dir,
-        'skills',
-        manifests.flatMap((source) => source.skills ?? []),
-        (candidate) =>
-          `Plugin ${name.success} declares skills at "${candidate}", which does not exist.`,
-        (resolved) => Effect.succeed(path.relative(dir, resolved) || '.'),
-      ),
-      mcp: mcpServersOf(dir, name.success, found),
-      commands: markdownFiles(
-        dir,
-        'commands',
-        found.flatMap((manifest) => manifest.commands ?? []),
-      ),
-      agents: markdownFiles(
-        dir,
-        'agents',
-        found.flatMap((manifest) => manifest.agents ?? []),
-      ),
-      programs: readPluginPrograms(dir, name.success),
-      native: readNativeEntry(dir, name.success),
-      code: presentComponents(dir, found, CODE_COMPONENTS),
-      ignored: presentComponents(dir, found, IGNORED_COMPONENTS),
-    },
-    { concurrency: 'unbounded', mode: 'result' },
-  );
-  const mcp = yield* Effect.fromResult(parts.mcp);
-  const native = yield* Effect.fromResult(parts.native);
+  const mcp = yield* mcpServersOf(dir, name.success, found);
+  const native = yield* readNativeEntry(dir, name.success);
   return {
     name: name.success,
     version: primary.version,
     description: primary.description,
-    skills: yield* Effect.fromResult(parts.skills),
-    commands: yield* Effect.fromResult(parts.commands),
-    agents: yield* Effect.fromResult(parts.agents),
-    programs: yield* Effect.fromResult(parts.programs),
+    skills: yield* readComponent(
+      dir,
+      'skills',
+      manifests.flatMap((source) => source.skills ?? []),
+      (candidate) =>
+        `Plugin ${name.success} declares skills at "${candidate}", which does not exist.`,
+      (resolved) => Effect.succeed(path.relative(dir, resolved) || '.'),
+    ),
+    commands: yield* markdownFiles(
+      dir,
+      'commands',
+      found.flatMap((manifest) => manifest.commands ?? []),
+    ),
+    agents: yield* markdownFiles(
+      dir,
+      'agents',
+      found.flatMap((manifest) => manifest.agents ?? []),
+    ),
+    programs: yield* readPluginPrograms(dir, name.success),
     native: native.entry,
     mcpServers: mcp.servers,
     hooks: yield* hooksOf(dir, name.success, found),
-    code: yield* Effect.fromResult(parts.code),
-    ignored: yield* Effect.fromResult(parts.ignored),
+    code: yield* presentComponents(dir, found, CODE_COMPONENTS),
+    ignored: yield* presentComponents(dir, found, IGNORED_COMPONENTS),
     warnings: [...mcp.warnings, ...native.warnings],
   } satisfies ResolvedPlugin;
 });

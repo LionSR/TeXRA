@@ -27,10 +27,8 @@ import {
 } from './staticTranscriptRing';
 import { TranscriptEntry } from './TranscriptEntry';
 import { transcriptColumns } from './transcriptEntryLayout';
-import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 import {
   isChildRun,
-  type ApprovalPolicy,
   type RunView,
   type RunId,
 } from '@texra-ai/worldline/schemas';
@@ -54,16 +52,14 @@ function shortenCwd(cwd: string): string {
 }
 
 /** The header's identity line for the run the scrollback shows: the
- *  session's model (and coding agent, when one answers) and whether it asks
- *  before acting, or a visited run's name, parent and model. A visited
- *  agent whose model the session view has not applied yet has none: only an
- *  agent identity carries a model (the view's `run.config` rule), so a
- *  process or workflow child paints at once. */
+ *  session's model (and coding agent, when one answers), or a visited run's
+ *  name, parent and model. A visited agent whose model the session view has not
+ *  applied yet has none: only an agent identity carries a model (the view's
+ *  `run.config` rule), so a process or workflow child paints at once. */
 function headerIdentityLine(
   visited: RunView | undefined,
   parent: RunView | undefined,
   meta: SessionMeta,
-  approvalPolicy: ApprovalPolicy,
 ): string | undefined {
   if (visited === undefined) {
     // The default model answers nothing until a model is connected.
@@ -74,7 +70,6 @@ function headerIdentityLine(
     return joinFacts([
       meta.externalAgent !== undefined && `agent: ${meta.chat.label}`,
       `model: ${model}`,
-      `approval: ${approvalPolicyLabel(approvalPolicy)}`,
     ]);
   }
   if (visited.identity.kind === 'agent' && visited.model === null)
@@ -152,12 +147,7 @@ export function StaticConversationTranscript({
   const next = advanceScrollback(current, {
     maxRows,
     source: transcript,
-    identityLine: headerIdentityLine(
-      run,
-      parent,
-      sessionMeta,
-      processFacts.approvalPolicy(),
-    ),
+    identityLine: headerIdentityLine(run, parent, sessionMeta),
     width: normalizedWidth,
   });
   // Ink must see only the new rows. Adjust state before React commits the

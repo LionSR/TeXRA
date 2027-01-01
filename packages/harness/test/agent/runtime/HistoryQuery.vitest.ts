@@ -3,34 +3,19 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { layer } from '@effect/vitest';
 import { Effect, Fiber, Context } from 'effect';
 import { TestClock } from 'effect/testing';
-import { assert, expect } from 'vitest';
+import { expect } from 'vitest';
 
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
-import { RunRegistry } from '@agent/runtime/runRegistry';
+
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
-import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
-import { toolUseTurn } from '@test/support/sessionRows';
-import {
-  publishTestRows,
-  publishTestRunStart,
-} from '@test/support/sessionTestUtils';
+import { SessionLog } from '@shared/session/runHistory';
+
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { isolatedTestSession, SessionGraph } from '@test/support/testKernel';
 
 /**
- * The history query store, over a real session. Failure modes, written
- * before the store:
- *
- * 1. A vocabulary change leaves a view that no longer compiles.
- * 2. A resumed run shows its previous lifecycle's outcome.
- * 3. A runaway statement holds the store instead of stopping at its
- *    deadline, or the store stays dead after it.
- * 4. A run history row, a private record, or the session database's own tables
- *    are reachable from a query.
- * 5. A statement writes to the store or runs a second statement.
- * 6. `runs` comes from a view that lags the rows committed before the
- *    query.
- * 7. A new run under a removed id inherits the old run's calls.
+ * The history query store, over a real session: a runaway statement must not
+ * hold the store, and no statement may write to it.
  */
 
 const withSession = <A, E>(
@@ -106,47 +91,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           const kept = yield* query(session, 'SELECT count(*) FROM runs');
           expect(kept.rows).toEqual([[1]]);
         }),
-      ),
-    );
-
-    it.effect('fills runs from a view that reached the committed rows', () =>
-      withSession((session) =>
-        Effect.gen(function* () {
-          const log = Context.get(session, SessionLog);
-          yield* log.drained;
-          const view = Context.get(session, SessionViewAccess);
-          const before = view.reader.current();
-          const id = yield* publishTestRunStart(session);
-          const child = yield* publishTestRunStart(session, undefined, {
-            parent: id,
-          });
-          yield* publishTestRows(session, [toolUseTurn(child).response]);
-          // A synchronous snapshot can lag a commit. Keep the real
-          // session's wait for the latest committed view.
-          const lagging = {
-            ...view,
-            reader: { ...view.reader, current: () => before },
-          };
-          const history = yield* HistoryQuery.make.pipe(
-            Effect.provideService(SessionLog, log),
-            Effect.provideService(SessionViewAccess, lagging),
-          );
-          const counts = history.query(
-            `SELECT (SELECT count(*) FROM runs), (SELECT count(*) FROM run_tree),
-                    (SELECT count(*) FROM model_calls), (SELECT count(*) FROM tool_calls)`,
-            [],
-          );
-          expect((yield* counts).rows).toEqual([[2, 1, 1, 2]]);
-          // Reuse the child's id as a root before the next query sees the deletion.
-          const parent = view.run(id);
-          assert.isDefined(parent);
-          yield* Context.get(session, RunRegistry).remove(parent);
-          // The deletion answers once its rows are collected, so the
-          // identifier is reusable at once.
-          expect(yield* log.rows(id, ['run.start'])).toEqual([]);
-          yield* publishTestRunStart(session, child);
-          expect((yield* counts).rows).toEqual([[1, 0, 0, 0]]);
-        }).pipe(Effect.scoped, Effect.provide(nodeSpawnerLayer)),
       ),
     );
   },

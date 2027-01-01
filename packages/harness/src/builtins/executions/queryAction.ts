@@ -1,14 +1,11 @@
 /**
  * `executions query`: one read-only SQL statement over the session's run
- * history (`HistoryQuery`), answered as a bounded page. A statement the store
- * refuses comes back as a `ToolError` in SQLite's own words, so the model can
- * correct it; a page that stops at the row cap says so.
+ * history, answered as a bounded page. A statement the store refuses comes back
+ * as a `ToolError` in SQLite's own words, so the model can correct it.
  */
 
-// Third-party imports
 import { Effect } from 'effect';
 
-// Local imports
 import { ToolError, type ToolResult } from '@shared/schemas';
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
 import type {
@@ -30,17 +27,16 @@ function formatCell(cell: HistoryCell): string {
 }
 
 function formatPage(page: HistoryPage): string {
-  const lines = [
+  return [
     page.columns.join(' | '),
     ...page.rows.map((row) => row.map(formatCell).join(' | ')),
-  ];
-  if (page.rows.length === 0) lines.push('(no rows)');
-  if (page.more) {
-    lines.push(
-      `More rows exist past these ${page.rows.length}; add LIMIT/OFFSET or a narrower WHERE to page.`,
-    );
-  }
-  return lines.join('\n');
+    ...(page.rows.length === 0 ? ['(no rows)'] : []),
+    ...(page.more
+      ? [
+          `More rows exist past these ${page.rows.length}; add LIMIT/OFFSET or a narrower WHERE to page.`,
+        ]
+      : []),
+  ].join('\n');
 }
 
 export const queryHistory = Effect.fn('ExecutionsTool.query')(function* (

@@ -7,7 +7,6 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import type { Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { makerIcon } from '@ui/copy/makerIcons';
-import { WORKING_DIRECTORY_LABEL } from '@ui/copy/requestCards';
 import { actionMenu } from '@ui/wa/actionMenu';
 import type { IconName } from '@ui/wa/iconNames';
 
@@ -75,7 +74,7 @@ export function launcherChipMenus(
       id: 'composer-root',
       icon: 'folder',
       label: root.label,
-      title: WORKING_DIRECTORY_LABEL,
+      title: 'Working directory',
       ...actionMenu(
         host.workspaceRoots.map((option) => ({
           label: option.label,

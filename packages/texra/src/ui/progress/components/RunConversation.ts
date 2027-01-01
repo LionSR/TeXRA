@@ -21,7 +21,7 @@ import {
   outcomeOf,
   runNoun,
 } from '@texra-ai/worldline/schemas';
-import { TASK_ACTIONS, TASK_OPEN_ELSEWHERE } from '@ui/copy/nestedRuns';
+import { TASK_ACTIONS } from '@ui/copy/nestedRuns';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
@@ -66,9 +66,8 @@ export class RunConversation extends LitElement {
     const process = run.identity.kind === 'process';
     const command = process ? run.command?.trim() : undefined;
     const chat = !process && !run.program;
-    // A program in progress has no reply line. A blocked one still
-    // explains who can continue it, as a chat would.
-    const dock = !process && (chat || !isHeld(run) || run.controlledElsewhere);
+    // A program in progress has no reply line.
+    const dock = !process && (chat || !isHeld(run));
 
     return html`
       <div class="conversation-content">
@@ -116,11 +115,10 @@ export class RunConversation extends LitElement {
         }
         ${
           !process && this.requests.length
-            ? html`<div class="conversation-column conversation-approval-dock">
+            ? html`<div class="conversation-column conversation-question-dock">
                 <request-panels
                   .requests=${this.requests}
                   .drafts=${surface.requestDrafts}
-                  .run=${run}
                 ></request-panels>
               </div>`
             : nothing
@@ -196,9 +194,6 @@ export class RunConversation extends LitElement {
    * holds it.
    */
   private renderEndedLine(run: RunView): TemplateResult {
-    if (run.controlledElsewhere)
-      // prettier-ignore
-      return html`<div class="conversation-ended" role="status">This task is ${TASK_OPEN_ELSEWHERE}. Close it there to continue here.</div>`;
     let explanation = `${runStatusLabel(outcomeOf(run) ?? 'waiting')}.`;
     if (isHeld(run))
       explanation = `You cannot send follow-up messages to this ${runNoun(run)}.`;

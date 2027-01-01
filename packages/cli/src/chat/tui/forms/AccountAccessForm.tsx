@@ -37,7 +37,7 @@ import {
 import { ACCOUNT_LIST, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import {
   ONBOARDING_CARD_TITLE,
-  ONBOARDING_CHOICE_API_KEY,
+  API_KEY_CHOICE_DESCRIPTION,
   ONBOARDING_WAYS,
   TEXRA_TAGLINE,
   WELCOME_TITLE,
@@ -177,7 +177,7 @@ function buildAccountAccessFormItems(
 const API_KEY_ITEM: SelectItem<AccountAccessFormValue> = {
   value: { kind: 'key' },
   label: PROVIDER_KEY_COPY.add,
-  description: ONBOARDING_CHOICE_API_KEY.description,
+  description: API_KEY_CHOICE_DESCRIPTION,
 };
 
 /**

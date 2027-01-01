@@ -3,12 +3,6 @@ import { Effect, Result, Schema } from 'effect';
 
 import type { CurrentValues, ValueFamily } from '@texra-ai/worldline/plugins';
 
-/** How many closed projects File > Open Recent offers. */
-const RECENT_PROJECT_LIMIT = 10;
-
-/** The one profile value's key. */
-const PROFILE = 'profile';
-
 const ProjectListsSchema = Schema.Struct({
   remembered: Schema.Array(Schema.NonEmptyString),
   recent: Schema.Array(Schema.NonEmptyString),
@@ -32,24 +26,15 @@ const DESKTOP_PROJECTS: ValueFamily<ProjectLists> = Object.freeze({
 });
 
 /**
- * The remembered projects, on the process's handle on the global root.
- *
- * That root is the shared `~/.texra` this process already keeps its sessions
- * in, not the Electron profile directory:
- * one handle per process, since a second root would mean a second connection
- * and a second change poll for one list.
- *
- * Two lists in one current value: `remembered` is what reopens at launch,
- * the one shown last; `recent` is the closed projects File > Open Recent
- * offers, the most recently closed first.
- *
- * A function of the global values the caller holds (`GlobalValues`), not a
- * read of the service: this module takes only types from the harness, so the
- * e2e seed can bundle it without the harness runtime.
+ * The project lists in the process's global values: `remembered` is what
+ * reopens at launch, the one shown last; `recent` is the closed projects
+ * File > Open Recent offers, the most recently closed first. It takes the
+ * values, not the service, so the e2e seed can bundle this module without the
+ * harness runtime.
  */
 export const openDesktopProjectRecords = (values: CurrentValues) => {
   const update = (change: (lists: ProjectLists) => ProjectLists) =>
-    values.modify(DESKTOP_PROJECTS, [PROFILE], ({ profile }) => {
+    values.modify(DESKTOP_PROJECTS, ['profile'], ({ profile }) => {
       const next = change(profile ?? { remembered: [], recent: [] });
       return Result.succeed([next, { profile: next }] as const);
     });
@@ -57,7 +42,7 @@ export const openDesktopProjectRecords = (values: CurrentValues) => {
     recent.filter((entry) => entry !== root);
   return {
     read: Effect.map(
-      values.get(DESKTOP_PROJECTS, PROFILE),
+      values.get(DESKTOP_PROJECTS, 'profile'),
       (stored) => stored ?? { remembered: [], recent: [] },
     ),
     // A restore only writes if checking the folders changed the selection.
@@ -102,10 +87,7 @@ export const openDesktopProjectRecords = (values: CurrentValues) => {
           ),
           recent: pinned
             ? withoutRecent(recent, root)
-            : [root, ...withoutRecent(recent, root)].slice(
-                0,
-                RECENT_PROJECT_LIMIT,
-              ),
+            : [root, ...withoutRecent(recent, root)].slice(0, 10),
         };
       }),
     clearRecent: update(({ remembered }) => ({ remembered, recent: [] })),

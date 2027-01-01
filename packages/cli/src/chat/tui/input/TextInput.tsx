@@ -381,20 +381,12 @@ export function TextInput(props: TextInputProps): React.JSX.Element {
   const after = shownValue.slice(cell?.end ?? shownValue.length);
   // Inverse-on-newline collapses to nothing visible; render the caret as a
   // leading space and let the literal newline carry the line break.
-  if (ch?.endsWith('\n')) {
-    return (
-      <Text>
-        {before}
-        {caretCell()}
-        {'\n'}
-        {after}
-      </Text>
-    );
-  }
+  const newline = ch?.endsWith('\n') === true;
   return (
     <Text>
       {before}
-      {caretCell(ch ?? ' ')}
+      {caretCell(newline ? undefined : ch)}
+      {newline && '\n'}
       {after}
     </Text>
   );

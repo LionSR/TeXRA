@@ -1,7 +1,6 @@
-// The built-in tools as Claude Code names them: the tool names a plugin's
-// hook matcher and a plugin agent's `tools` list use, and each call's input
-// under Claude Code's field names. It sits beside the tools whose input
-// fields it spells.
+// The built-in tools as Claude Code names them: the tool names a plugin's hook
+// matcher and a plugin agent's `tools` list use, and each call's input under
+// Claude Code's field names.
 
 // Third-party imports
 import { Predicate, Record as EffectRecord } from 'effect';
@@ -9,10 +8,8 @@ import { Predicate, Record as EffectRecord } from 'effect';
 // Local imports
 import { lineRangeOf } from '@shared/toolUse';
 
-/** A tool input, field by field. */
 type Fields = Readonly<Record<string, unknown>>;
 
-/** A file path made absolute against the run's working directory; absent stays absent. */
 type Absolute = (path: unknown) => unknown;
 
 /** A harness tool's input both ways: `input` is what a hook sees; `back`
@@ -36,16 +33,14 @@ const renamed = (fields: Readonly<Record<string, string>>): Translation => ({
   }),
 });
 
-/** The translation of fields that keep their names. */
 const same = (...keys: readonly string[]): Translation =>
   renamed(Object.fromEntries(keys.map((key) => [key, key])));
 
 /**
- * The harness's tools that have a Claude Code counterpart, by harness name:
- * the name a plugin's matcher and `tool_name` see, and the call's input under
- * the field names and meanings the Claude Code hooks reference documents for
- * that tool, file paths absolute. A harness-only field (`literal`,
- * `max_results`) has no counterpart: it is not sent, and a rewrite keeps it.
+ * The harness's tools that have a Claude Code counterpart, by harness name,
+ * with the field names and meanings the Claude Code hooks reference documents,
+ * file paths absolute. A harness-only field (`literal`, `max_results`) is not
+ * sent, and a rewrite keeps it.
  */
 const CLAUDE_TOOLS: Readonly<
   Record<string, Translation & { readonly name: string }>
@@ -114,8 +109,7 @@ const HARNESS_TOOL_OF_CLAUDE_TOOL: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** The harness tool that does what one of Claude Code's tools does (a
- *  `MultiEdit` is an `edit_file`), for a plugin agent's `tools` list. A
- *  function, so the table itself never leaves this module to be changed. */
+ *  `MultiEdit` is an `edit_file`), for a plugin agent's `tools` list. */
 export const harnessToolOfClaudeTool = (name: string): string | undefined =>
   HARNESS_TOOL_OF_CLAUDE_TOOL.get(name);
 
@@ -125,11 +119,10 @@ export const CLAUDE_COUNTERPART_TOOLS: readonly string[] = Object.freeze(
 );
 
 /**
- * A call as a Claude Code hook sees it: for a tool with a Claude Code
- * counterpart, that tool's name and its input translated (absent fields
- * dropped); any other tool, or an input that is not an object, keeps its
- * harness name and input unchanged. `fromHook` reads an input a hook
- * rewrote, in the shape the hook saw, as the harness tool's.
+ * A call as a Claude Code hook sees it: a tool with no Claude Code counterpart,
+ * or an input that is not an object, keeps its harness name and input.
+ * `fromHook` reads an input a hook rewrote, in the shape the hook saw, as the
+ * harness tool's.
  */
 export function claudeToolCall(
   name: string,

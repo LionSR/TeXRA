@@ -1,7 +1,7 @@
 {
   "name": "@texra/desktop",
   "version": "1.0.0-preview.14",
-  "description": "The TeXRA desktop app: put the AI subscriptions you already have on one hard problem, in your own files.",
+  "description": "The TeXRA desktop app: put the AI subscriptions you already have to work on a whole research direction, in your own files.",
   "author": "TeXRA.ai <contact@texra.ai>",
   "homepage": "https://texra.ai",
   "repository": {
@@ -21,7 +21,6 @@
     "build": "corepack pnpm run build:main && corepack pnpm run build:preload && corepack pnpm run build:renderer && node ../extension/scripts/build-serve.mjs",
     "package:dist": "corepack pnpm exec electron-builder --config electron-builder.yml --publish never",
     "test:e2e": "playwright test --project=desktop",
-    "test:dev": "playwright test --project=development",
     "test:appearance": "playwright test --project=appearance"
   },
   "devDependencies": {

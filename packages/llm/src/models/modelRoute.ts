@@ -10,19 +10,8 @@
  *
  * The decision names the route's endpoint too, as an explicit URL: the
  * package binds a model to a stated deployment, never an SDK default. A
- * subscription token is accepted only at its own surface, so the ChatGPT
- * plan goes to the public Responses API its token is issued for and the Grok
- * plan to xAI's API, never to the user's endpoint. A key route
- * takes the coding endpoint when Kimi Code pays, else the user's endpoint
- * for the provider, else the provider plugin's default
- * (`../providers/providerPlugins.ts`): for a regional one, the platform the
- * facts pick, else its international one. A GLM Coding Plan key takes its
- * region's Responses endpoint, the same one an API key does, and gives way
- * to a user endpoint, which the plan's key is not issued for.
- *
- * The Moonshot models llm-zoo flags `kimiSubscription` take the Kimi Code
- * endpoint while that plan is on; their wire ID differs there
- * (`kimi-k3.1-pro` becomes `k3.1-pro`).
+ * subscription token is accepted only at its own surface, never at the
+ * user's endpoint.
  */
 import { Array as Arr, Option, absurd } from 'effect';
 import { ModelProvider, type ModelConfig, type ReasoningMode } from 'llm-zoo';
@@ -89,7 +78,7 @@ export type ModelRoute =
       readonly kind: 'session';
       readonly plan: 'chatgpt-subscription';
       readonly endpoint: string;
-      /** The input window: the user's override, else what the Codex backend grants. */
+      /** The most input tokens the plan's backend accepts. */
       readonly contextWindow: number;
     }
   | {
@@ -110,11 +99,9 @@ export type ModelRoute =
 export type CredentialRoute = Exclude<ModelRoute, { kind: 'no-api-key' }>;
 
 /**
- * Baseline input window, in tokens, granted to an OpenAI Responses
- * model on a ChatGPT subscription when llm-zoo has not recorded a
- * model-specific `codexSubscription` entry yet. Matches the Codex backend's
- * conservative 272K floor so compaction never overstates the budget; a
- * model-specific llm-zoo entry overrides it.
+ * The most input tokens a ChatGPT plan accepts for a model llm-zoo records
+ * no `codexSubscription` limit for: the lowest limit the Codex backend
+ * gives any model, so compaction never overstates the budget.
  */
 const DEFAULT_CHATGPT_SUBSCRIPTION_CONTEXT_WINDOW = 272_000;
 
@@ -128,28 +115,6 @@ export function isCodexModel(config: ModelConfig): boolean {
  *  Claude Code CLI's model choices are these. */
 export function isClaudeCodeModel(config: ModelConfig): boolean {
   return config.provider === ModelProvider.ANTHROPIC;
-}
-
-/**
- * The config fields of a route billed by subscription, not per token, over
- * the context window the caller resolved for that route. A covered route
- * bills no tier either: a long-prompt or fast-tier rate left on the config
- * would price a request the subscription paid for.
- */
-function zeroCostAccessOverrides(contextWindow: number): {
-  readonly inputPrice: 0;
-  readonly outputPrice: 0;
-  readonly contextWindow: number;
-  readonly longContextPricing: undefined;
-  readonly tiers: undefined;
-} {
-  return {
-    inputPrice: 0,
-    outputPrice: 0,
-    contextWindow,
-    longContextPricing: undefined,
-    tiers: undefined,
-  };
 }
 
 /**
@@ -275,9 +240,10 @@ const KIMI_CODE_WIRE_MODEL_IDS: Readonly<Record<string, string>> = {
 const KIMI_CODE_SUBSCRIPTION_CONTEXT_WINDOW = 262_144;
 
 /**
- * The config `config` runs with on `route`. Every route with a plan is paid
- * by its subscription, so its per-token prices are zero; the ChatGPT plan
- * also takes its granted context window, and a Kimi model on
+ * The config `config` runs with on `route`. A route with a plan is paid by
+ * its subscription, so its per-token prices are zero, and no tier is left
+ * that would price it: not a long-prompt rate nor a fast one. The ChatGPT
+ * plan also takes its input limit as the context window, and a Kimi model on
  * Kimi Code its coding wire id and tier window. The endpoint is not part of
  * it: the route itself names it.
  */
@@ -286,36 +252,31 @@ export function routeConfig(
   route: ModelRoute,
 ): ModelConfig {
   if (!('plan' in route) || route.plan === null) return config;
+  let { id, contextWindow } = config;
   switch (route.plan) {
-    case 'chatgpt-subscription': {
-      const inputTokenLimit = Math.min(
-        route.contextWindow,
-        config.contextWindow,
+    case 'chatgpt-subscription':
+      contextWindow = Math.min(route.contextWindow, contextWindow);
+      break;
+    case 'kimi-code-subscription':
+      id = KIMI_CODE_WIRE_MODEL_IDS[id] ?? id;
+      contextWindow = Math.min(
+        KIMI_CODE_SUBSCRIPTION_CONTEXT_WINDOW,
+        contextWindow,
       );
-      return {
-        ...config,
-        ...zeroCostAccessOverrides(
-          Math.min(
-            inputTokenLimit + config.maxOutputTokens,
-            config.contextWindow,
-          ),
-        ),
-      };
-    }
-    case 'kimi-code-subscription': {
-      const wireId = KIMI_CODE_WIRE_MODEL_IDS[config.id] ?? config.id;
-      return {
-        ...config,
-        id: wireId,
-        ...zeroCostAccessOverrides(
-          Math.min(KIMI_CODE_SUBSCRIPTION_CONTEXT_WINDOW, config.contextWindow),
-        ),
-      };
-    }
+      break;
     case 'xai-subscription':
     case 'glm-coding-plan-subscription':
-      return { ...config, ...zeroCostAccessOverrides(config.contextWindow) };
+      break;
     default:
       return absurd(route.plan);
   }
+  return {
+    ...config,
+    id,
+    contextWindow,
+    inputPrice: 0,
+    outputPrice: 0,
+    longContextPricing: undefined,
+    tiers: undefined,
+  };
 }

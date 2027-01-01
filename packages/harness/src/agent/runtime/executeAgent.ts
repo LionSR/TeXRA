@@ -1,17 +1,14 @@
 /**
  * The run program, fresh or resumed, as one fiber runs it under the run's
- * id (`RunRegistry.start`): the opening (the run's resources, in the
- * fiber's scope, and its entry rows, its trace held until then), which
- * answers the commit of that batch to the launcher; the loop with the
- * per-run layer; and the one terminal (`endRun`, `AgentRunLifecycle`). A
- * root launch reaches it through `rootRun` (`session.start`), a resume
- * through `resumeRun`, and a child through `startChild` or `awaitChild`
- * (`delegation/childLaunch.ts`).
+ * id (`RunRegistry.start`): the opening, which answers the commit of its
+ * entry batch to the launcher; the loop with the per-run layer; and the one
+ * terminal (`endRun`, `AgentRunLifecycle`).
  */
-import { Clock, ConfigProvider, Effect, Layer, Record, Ref } from 'effect';
+import { Clock, Effect, Layer, Ref } from 'effect';
 
 import { registrationRows, type EndError } from '@agent/storage/runLifecycle';
 import { openTrace, runEventDraft } from '@shared/session/agentTrace';
+import { RouteUnavailable } from '@common/errors/agentErrors';
 import { withLogChannel } from '@logger/effectLog';
 import type { StoredAgentEvent } from '@shared/session/agentEvent';
 import {
@@ -30,7 +27,6 @@ import {
 } from '@shared/session/runRowsShape';
 import { SessionLog } from '@shared/session/runHistory';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
-import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { endRun } from './AgentRunLifecycle';
 import { ChildRunBudget } from './childRunBudget';
@@ -44,7 +40,7 @@ import {
   type RunLaunch,
 } from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
-import { type Launch, LaunchKeys, openedRun } from './runRegistry';
+import { type Launch, openedRun, RunRegistry } from './runRegistry';
 import { launchEnv, validateLaunch } from './AgentLaunchContext';
 
 const CHANNEL = 'executeAgent';
@@ -90,33 +86,6 @@ const identityOf = (
     : { kind: 'script', title: script.title };
 };
 
-/**
- * `effect` in the run's environment with the launch's keys in it
- * (`LaunchKeys`, which the registry carries onto the run's fiber): the
- * project's `.env` first, then the keys, then this process's, for the
- * model binding (`ModelAccess`, which captures the config provider where
- * its layer is built) and for what a child process inherits
- * (`ProjectEnvironment`). Without keys, the environment as it is.
- */
-const withLaunchKeys = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.flatMap(Effect.service(LaunchKeys), (apiKeys) => {
-    if (Record.isEmptyRecord(apiKeys)) return effect;
-    return Effect.flatMap(ProjectEnvironment, (project) => {
-      const variables = { ...apiKeys, ...project };
-      return effect.pipe(
-        Effect.provideService(ProjectEnvironment, variables),
-        Effect.updateService(ConfigProvider.ConfigProvider, (ambient) =>
-          ConfigProvider.orElse(
-            ConfigProvider.fromEnvRecord(variables),
-            ambient,
-          ),
-        ),
-      );
-    });
-  });
-
 /** A resumed run's start: the call that awaited its first activation has
  *  answered, so this one takes a permit and can receive replies. */
 const notAwaited = (
@@ -133,18 +102,11 @@ const notAwaited = (
       };
 
 /**
- * The opening of an agent run, on the run's own fiber: its launch
- * (`RunLaunch`), fresh (its opening registers it; a run that exists is
- * refused) or resumed, its per-run layer (its `AgentRun` and the invoker,
- * over the session's services the fiber carries) built into the fiber's
- * scope, and the commit of its entry, so a launch that fails before the
- * run exists fails here with no run behind it. Its trace is held until
- * the run enters: the opening's batch carries it up to its first stream
- * (the prompt line and the run's stage commit with the opening), the rest
- * is published once that finished; one that never enters drops it.
- * Interruptible: every acquisition finishes atomically inside its own
- * `acquireRelease`, so an interruption lands between steps and the scope's
- * finalizers release whatever was acquired.
+ * The opening of an agent run, on the run's own fiber: its launch, its
+ * per-run layer built into the fiber's scope, and the commit of its entry,
+ * so a launch that fails before the run exists fails here with no run
+ * behind it. Its trace is held until the run enters: the opening's batch
+ * carries it, and one that never enters drops it.
  */
 const openAgent = Effect.fn('executeAgent.open')(function* (
   runId: RunId,
@@ -155,11 +117,9 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   const log = yield* SessionLog;
   const env = yield* launchEnv(config);
   const { entry } = options;
-  // A script's run (its call is its only turn) and a root its caller asks
-  // to end after one cycle.
-  const oneShot = runsScript(config) || options.stopAfterCycle === true;
   // A child agent can resume for a message. A script has no turn to read
   // one, even when it runs on behalf of a parent.
+  const oneShot = runsScript(config) || options.stopAfterCycle === true;
   const entered: Pick<RunLaunch['entry'], 'start' | 'opening'> =
     entry.kind === 'resume'
       ? { start: notAwaited(entry.start), opening: { kind: 'activate' } }
@@ -174,8 +134,6 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
             opening: { kind: 'register', rows, seed: entry.registration.seed },
           }),
         );
-  // Whether the run ends after one cycle: as its start says
-  // (`endsAfterCycle`), and when its caller asks.
   const stopAfterCycle =
     options.stopAfterCycle === true || endsAfterCycle(entered.start);
   // What the run says before its opening commits, held for that batch; null
@@ -237,45 +195,32 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
   return { launch, services, opening };
 });
 
-/** What an agent run's opening answered: the commit of its entry batch
- *  (`opening.activation`), which its launcher holds, and what the run goes
- *  on with. */
-type OpenedAgent = Effect.Success<ReturnType<typeof openAgent>>;
-
 /**
  * The run over its opening: the loop with the per-run layer. A root run of
- * a session that labels its runs and has no title yet gets its
- * description beside the run (`withSessionDescription`). A background child runs under the
- * session's child-run budget; an awaited one rides its parent's turn, a
- * root takes none. The permit is taken inside the run, whose every exit
- * reaches the terminal: a stop that lands while the run waits for one
- * still ends it. The host's stop is this fiber's interruption
- * (`RunRegistry.stop`), which reaches the loop's provider work directly
- * and the calls waiting on a person, whose requests leave the view with
- * them.
+ * a session that labels its runs gets its description beside the run
+ * (`withSessionDescription`). A background child runs under the session's
+ * child-run budget; an awaited one rides its parent's turn, a root takes
+ * none. The permit is taken inside the run, so a stop that lands while the
+ * run waits for one still ends it.
  */
 const runAgent = Effect.fn('executeAgent.run')(function* ({
   launch,
   services,
   opening,
-}: OpenedAgent) {
+}: Effect.Success<ReturnType<typeof openAgent>>) {
   const { runId, config } = launch;
   const { start, opening: entered } = launch.entry;
-  const { parent } = start;
-  const labelled = parent === null && (yield* LabelsRootRuns);
   const loop = runToolUse(opening);
   const flow = (
     entered.kind === 'activate'
       ? Effect.andThen(endLeftoverChildren(), loop)
       : loop
   ).pipe(Effect.provide(services));
-  const budgeted = isBackgroundChild(parent)
-    ? Effect.flatMap(ChildRunBudget, (budget) => budget.withPermits(1)(flow))
+  if (isBackgroundChild(start.parent))
+    return yield* (yield* ChildRunBudget).withPermits(1)(flow);
+  return yield* start.parent === null && (yield* LabelsRootRuns)
+    ? flow.pipe(withSessionDescription(runId, config))
     : flow;
-  // A labelled run is a root, so its flow takes no budget permit.
-  return yield* labelled
-    ? budgeted.pipe(withSessionDescription(runId, config))
-    : budgeted;
 });
 
 /** `effect` with `table` as its `ToolRegistry`. */
@@ -299,21 +244,27 @@ export const executeAgent = (
 ): Launch<CommitOrdinal, AgentOpeningError, LoopError | EndError> =>
   Effect.gen(function* () {
     const table = yield* (yield* ProjectTools).table;
-    const opened = yield* withLaunchKeys(
-      openAgent(runId, config, options),
-    ).pipe(onTable(table));
+    // What the run's tools and the processes it starts read, as the run
+    // launches. Its model bindings read it anew (`AgentRun.layer`).
+    const environment = yield* Effect.mapError(
+      (yield* RunRegistry).environment(runId),
+      RouteUnavailable.of,
+    );
+    const inRun = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(onTable(table), Effect.provideContext(environment));
+    const opened = yield* inRun(openAgent(runId, config, options));
     const { activation, followUps } = opened.opening;
     return openedRun(
       activation,
-      withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
+      inRun(runAgent(opened)),
       // The loop has gone, and its controls with it: nobody asks a switch of
       // its reader any more.
       (exit) =>
-        withLaunchKeys(
+        inRun(
           Effect.flatMap(followUps.reader.askedModel, (model) =>
             endRun(opened.launch, exit, model),
           ),
-        ).pipe(onTable(table)),
-      followUps.controls,
+        ),
+      followUps.reader,
     );
   });

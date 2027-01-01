@@ -80,7 +80,6 @@ const SETTINGS_TAB_METADATA: {
     label: 'LaTeX',
     sections: {
       dependencies: 'Dependencies',
-      compile: 'Compile & diff',
       vscode: 'VS Code settings',
     },
   },
@@ -96,7 +95,6 @@ const SETTINGS_TAB_METADATA: {
     label: 'General',
     sections: {
       appearance: 'Appearance',
-      approval: 'Approval',
       privacy: 'Privacy',
       updates: 'Updates',
       git: 'Git',

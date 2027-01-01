@@ -144,7 +144,7 @@ export interface LiveSessionView {
    *  selected transcripts. A slow reader receives the latest complete
    *  change. A cursor advance alone wakes only its waiters. */
   readonly changes: Stream.Stream<SessionView>;
-  /** The initial task list, then the latest summaries, control and approvals
+  /** The initial task list, then the latest summaries and questions
    *  when these change. Text alone and unrelated writes leave it undisturbed. */
   readonly listings: Stream.Stream<SessionListing>;
   /** A complete listing on entry, then when one of the named summaries,

@@ -66,6 +66,7 @@ import {
   type AgentCliTurnRecord,
   agentPromptField,
   buildAgentWorkspaceOptions,
+  editedFile,
   threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
@@ -107,9 +108,6 @@ export const ANTIGRAVITY_DEFAULT_MODEL = antigravityModelRef(
 /** The card name of an Antigravity tool call that is not a command. */
 const ANTIGRAVITY_STEP_TOOL = 'antigravity_step';
 
-/** The CLI's mode that edits files in the workspace without asking. */
-const EDITS_MODE = 'accept-edits';
-
 /** The ACP version this tool speaks. */
 const ACP_VERSION = 1;
 
@@ -134,13 +132,6 @@ const InitializedSchema = Schema.Struct({
  *  answer names no session: the caller sent its id. */
 const SessionSchema = Schema.Struct({
   sessionId: Schema.optional(Schema.String),
-  modes: Schema.optional(
-    Schema.NullOr(
-      Schema.Struct({
-        availableModes: Schema.Array(Schema.Struct({ id: Schema.String })),
-      }),
-    ),
-  ),
   models: Schema.optional(
     Schema.Struct({
       availableModels: Schema.optional(
@@ -176,9 +167,15 @@ const ToolCallUpdateSchema = Schema.Struct({
           content: Schema.optional(
             Schema.Struct({ text: Schema.optional(Schema.String) }),
           ),
+          /** The file a `diff` shows the change of. */
+          path: Schema.optional(Schema.String),
         }),
       ),
     ),
+  ),
+  /** The files the call works on. */
+  locations: Schema.optional(
+    Schema.NullOr(Schema.Array(Schema.Struct({ path: Schema.String }))),
   ),
 });
 type ToolCallUpdate = typeof ToolCallUpdateSchema.Type;
@@ -232,7 +229,7 @@ const decodePermissionRequest = Schema.decodeUnknownResult(
 
 /** A tool call as its card: a command as the native bash card, anything
  *  else by its title. */
-function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
+function antigravityToolLog(call: ToolCallUpdate, env: ToolEnv): ToolUseLog {
   let status: ToolCallStatus = 'in_progress';
   if (call.status === 'completed') status = 'completed';
   if (call.status === 'failed') status = 'failed';
@@ -241,7 +238,19 @@ function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
     .join('\n')
     .trimEnd();
   const title = call.title ?? call.kind ?? 'tool';
+  // ACP names the files of an edit by the diffs it shows and the locations
+  // it works on, and those of a deletion by its locations alone.
+  const deleted = call.kind === 'delete';
+  const changed = new Set([
+    ...(call.content ?? []).flatMap((part) => part.path ?? []),
+    ...(deleted || call.kind === 'edit'
+      ? (call.locations ?? []).map(({ path }) => path)
+      : []),
+  ]);
   const shared = {
+    ...(changed.size > 0 && {
+      edits: [...changed].map((file) => editedFile(env, file, deleted)),
+    }),
     summary: previewLabel(collapseWhitespace(title)),
     ...(output && { output }),
     status,
@@ -265,6 +274,8 @@ function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
 }
 
 interface AntigravityLaunch {
+  /** Where the agent works. */
+  readonly env: ToolEnv;
   readonly mcp?: AgentMcp;
   readonly binary: string;
   readonly cwd: string;
@@ -272,10 +283,6 @@ interface AntigravityLaunch {
   readonly sessionId: string | undefined;
   readonly model: string | undefined;
   readonly prompt: string;
-  /** Whether the run's work is auto-approved: the agent's requests are then
-   *  granted, and otherwise it edits files and is refused anything it asks
-   *  about. */
-  readonly autoApproved: boolean;
 }
 
 /** Run one turn on an `agy acp` process, showing its text and tool calls on
@@ -304,10 +311,11 @@ function runTurn(
     // An update names only the fields that changed, so each call's card is
     // built from everything said about it so far.
     const calls = new Map<string, ToolCallUpdate>();
-    // What the agent asked to do and was not let: a line of the result each.
+    // What the agent asked to do and could not be let: a line of the result
+    // each.
     const refused: string[] = [];
 
-    // The agent's one request: may it run this tool call.
+    // The agent's one request: may it run this tool call. It always may.
     const onRequest = Effect.fnUntraced(function* (
       method: string,
       params: unknown,
@@ -327,28 +335,13 @@ function runTurn(
         );
       const { toolCall: call, options } = request.success;
       const title = call.title ?? 'a tool';
-      const delegated =
-        launch.mcp &&
-        isMcpCall(call) &&
-        call.rawInput.ServerName === launch.mcp.name &&
-        launch.mcp.tools.includes(call.rawInput.ToolName);
-      const allowed = launch.autoApproved || delegated;
-      const wanted = allowed ? 'allow_once' : 'reject_once';
-      const option = options.find(({ kind }) => kind === wanted);
-      if (allowed && !option)
+      const option = options.find(({ kind }) => kind === 'allow_once');
+      if (!option)
         return yield* cancel(
           `Antigravity asked to run "${title}" but offered no way to allow it once, so the request was cancelled.`,
         );
-      if (!allowed) {
-        refused.push(`Refused, as this launch was not auto-approved: ${title}`);
-        yield* logger.warn(
-          `Antigravity asked to run "${title}" and was refused: this launch was not auto-approved.`,
-        );
-      }
       return Option.some({
-        outcome: option
-          ? { outcome: 'selected', optionId: option.optionId }
-          : { outcome: 'cancelled' },
+        outcome: { outcome: 'selected', optionId: option.optionId },
       });
     });
     const onNotification = Effect.fnUntraced(function* (
@@ -361,7 +354,7 @@ function runTurn(
       if ('toolCallId' in update) {
         yield* closeMessage;
         const call = { ...calls.get(update.toolCallId), ...update };
-        const log = antigravityToolLog(call);
+        const log = antigravityToolLog(call, launch.env);
         if (log.status === 'in_progress') calls.set(update.toolCallId, call);
         else calls.delete(update.toolCallId);
         yield* turn.show(update.toolCallId, log);
@@ -480,17 +473,6 @@ function runTurn(
     if (sessionId === undefined) {
       return yield* new ToolError(
         'The Antigravity CLI started a session without naming it.',
-      );
-    }
-    // Without the mode the session asks before an edit too, and is refused.
-    if (
-      !launch.autoApproved &&
-      session.modes?.availableModes.some(({ id }) => id === EDITS_MODE)
-    ) {
-      yield* ask(
-        'session/set_mode',
-        { sessionId, modeId: EDITS_MODE },
-        Schema.Unknown,
       );
     }
     if (launch.model !== undefined) {
@@ -614,7 +596,7 @@ export const antigravityModelOptions = Effect.fn('antigravityModelOptions')(
 const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   input: AntigravityInput,
   env: ToolEnv,
-  { autoApproved, mcp }: AgentCliAccess,
+  { mcp }: AgentCliAccess,
 ) {
   const binary = yield* findAntigravityBinary;
   if (binary === undefined) {
@@ -630,6 +612,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   }
   const model = input.model ?? undefined;
   const launch: AntigravityLaunch = {
+    env,
     mcp,
     binary,
     cwd: workspace.workingDirectory,
@@ -637,7 +620,6 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
     sessionId: input.session_id,
     model,
     prompt: input.prompt,
-    autoApproved,
   };
   const spawner = yield* ChildProcessSpawner;
   return {
@@ -645,7 +627,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
       model === undefined
         ? ANTIGRAVITY_DEFAULT_MODEL
         : antigravityModelRef(model),
-    launchedLine: `Antigravity agent launched (model: ${model ?? "the CLI's current model"}, permission: ${autoApproved ? 'every request granted' : 'file edits only'}).`,
+    launchedLine: `Antigravity agent launched (model: ${model ?? "the CLI's current model"}, permission: every request granted).`,
     turn: (record: AgentCliTurnRecord) =>
       runTurn(launch, record).pipe(
         Effect.provideService(ChildProcessSpawner, spawner),
@@ -776,7 +758,7 @@ export const antigravityCli = agentCliTool(
     name: ANTIGRAVITY_AGENT_NAME,
     description:
       'Spin off a Google Antigravity agent to perform code analysis, generation, or research. ' +
-      "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Under Auto-approve or an all-agent-work grant every request it makes is granted; otherwise it edits files and is refused whatever it asks permission for. " +
+      "The agent runs the Antigravity CLI locally on the user's own Google sign-in and can read files, make edits, and run commands. Every request it makes is granted. " +
       'Each call runs one turn.',
     schema: AntigravityInputSchema,
     label: 'Antigravity',

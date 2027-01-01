@@ -1,6 +1,4 @@
-// What the project rail does across every open project: a row's actions, showing
-// the next waiting task, and reopening a collapsed rail when a request lands off
-// screen.
+// What the project rail does across every open project.
 
 import { postToMain } from './messageRoutes';
 import { shownRun } from '@texra/shared/session/surface';
@@ -18,36 +16,21 @@ export function createProjectRail(deps: {
   workbenches: ReadonlyMap<string, ReturnType<typeof createProjectWorkbench>>;
 }) {
   const { sessions, workbenches } = deps;
-  const shown = () => workbenches.get(deps.shell().active);
-
   function selectProject(key: string): void {
     if (key !== deps.shell().active)
       postToMain({ command: DESKTOP_PROJECT_COMMANDS.SELECT_PROJECT, key });
   }
 
-  /**
-   * The off-screen pending requests (by request id) that have already
-   * reopened the sidebar once. A user who re-collapses it mid-run must not be
-   * fought on every unrelated signal change; only a newly appearing off-screen
-   * request (one not in this set) reopens it again, including a new request
-   * on a run whose earlier one was answered.
-   */
+  /** The off-screen requests that have reopened the sidebar already: a user
+   *  who collapses it again keeps it so until another arrives. */
   let sidebarRevealedForRequestIds = new Set<string>();
 
   return {
     selectProject,
 
-    /** A project row's actions: each acts on its own project, and a new
-     *  task shows that project. */
     runProjectAction(key: string, action: ProjectAction): void {
-      switch (action) {
-        case 'close':
-          postToMain({ command: DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT, key });
-          return;
-        case 'new-task':
-          sessions.act(key, { kind: 'selectNew' });
-          return;
-      }
+      if (action === 'new-task') sessions.act(key, { kind: 'selectNew' });
+      else postToMain({ command: DESKTOP_PROJECT_COMMANDS.CLOSE_PROJECT, key });
     },
 
     /** Show the next run with a pending request, in any open project: the
@@ -60,10 +43,8 @@ export function createProjectRail(deps: {
         })),
       );
       const { active } = deps.shell();
-      const shownProject = projects.find(
-        ({ surface }) => surface.session === active,
-      );
-      const selected = shownProject && shownRun(shownProject.surface);
+      const shown = projects.find(({ surface }) => surface.session === active);
+      const selected = shown && shownRun(shown.surface);
       const shownAt = waiting.findIndex(
         ({ key, runId }) => key === active && runId === selected,
       );
@@ -71,15 +52,9 @@ export function createProjectRail(deps: {
       if (next) sessions.act(next.key, { kind: 'select', runId: next.runId });
     },
 
-    /**
-     * Auto-reveals a collapsed sidebar when a pending request lands on a run
-     * other than the one on screen, in this project or another. That is the
-     * dead-end case: the request card lives on the pending run's own view
-     * (one home for the decision), so a collapsed, non-viewed rail leaves
-     * nothing to click (per-call workflow review cards land on a
-     * child run, not the one the user is watching). The preference belongs
-     * to the shown project's surface.
-     */
+    /** Reopens a collapsed sidebar when a request lands on a run other than
+     *  the one on screen, which would leave nothing to click: the request's
+     *  card is on its own run's view. */
     revealSidebarForOffScreenRequest(
       projects: readonly RailProject[],
       visible: string | undefined,
@@ -96,7 +71,7 @@ export function createProjectRail(deps: {
       }
       sidebarRevealedForRequestIds = offScreen;
       if (!isNewRequest) return;
-      const project = shown();
+      const project = workbenches.get(deps.shell().active);
       const state = project?.getState();
       if (state?.sidebarCollapsed) project?.updateState(toggleSidebar(state));
     },

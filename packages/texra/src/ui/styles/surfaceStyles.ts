@@ -30,16 +30,6 @@ export const panelFrameStyles = css`
   color: var(--wa-color-text-normal);
 `;
 
-export const panelHeaderStyles = css`
-  box-sizing: border-box;
-  min-height: var(--height-control);
-  padding: var(--panel-padding-block) var(--panel-padding-inline);
-`;
-
-export const panelContentStyles = css`
-  padding: 0 var(--panel-padding-inline) var(--panel-padding-block);
-`;
-
 /** One reading measure for transcript-adjacent panels and notices. */
 export const readingColumnStyles = css`
   width: min(

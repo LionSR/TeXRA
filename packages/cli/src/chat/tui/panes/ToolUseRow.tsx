@@ -27,10 +27,7 @@ function PatchPreview({
   readonly maxRows: number | undefined;
   readonly width: number;
 }): React.JSX.Element {
-  // The diff sits under two nested `paddingLeft={2}` boxes; derive its width
-  // from the real terminal so the full-row bands fill exactly the available
-  // columns instead of padding to a fixed default and wrapping on narrow
-  // terminals. `DiffView` floors this at its own minimum.
+  // Under the two nested `paddingLeft={2}` boxes the bands fill the row.
   const diffWidth = width - PATCH_PREVIEW_INDENT;
   const labelWidth = width - 2;
   return (
@@ -58,24 +55,6 @@ function PatchPreview({
       ))}
     </Box>
   );
-}
-
-type ToolDisplaySpan = Extract<
-  ToolDisplayLine,
-  { kind: 'row' }
->['spans'][number];
-
-/** Translate semantic span styles to Ink's Text properties. */
-function toolDisplaySpanTextProps(span: ToolDisplaySpan): {
-  readonly bold: boolean | undefined;
-  readonly color: string | undefined;
-  readonly dimColor: boolean;
-} {
-  return {
-    bold: span.bold,
-    color: span.color,
-    dimColor: span.dim === true && span.color === undefined,
-  };
 }
 
 interface ToolDisplayViewportLine {
@@ -110,9 +89,8 @@ function toolDisplayViewport(
   return visible;
 }
 
-// Memoized: tool-use objects stay reference-identical across stream-sync
-// ticks unless their status/result changed, so streaming text deltas skip
-// re-rendering every finished tool row in the live region.
+// Memoized: a tool row keeps its identity until it changes, so streamed text
+// does not repaint the finished ones.
 export const ToolUseRow = memo(function ToolUseRow({
   maxRows,
   toolRow,
@@ -169,7 +147,12 @@ export const ToolUseRow = memo(function ToolUseRow({
                 width; sibling Text boxes wrap and shrink independently. */}
             <Text wrap="truncate-end">
               {line.spans.map((span, spanIndex) => (
-                <Text key={spanIndex} {...toolDisplaySpanTextProps(span)}>
+                <Text
+                  key={spanIndex}
+                  bold={span.bold}
+                  color={span.color}
+                  dimColor={span.dim === true && span.color === undefined}
+                >
                   {span.text}
                 </Text>
               ))}

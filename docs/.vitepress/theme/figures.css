@@ -1,13 +1,13 @@
 /* Line figures: agents as lines over time. A narrow screen scrolls them. */
 .fig {
-  --fig-c: #2f6fd0;
+  --fig-c: #96660f;
   --fig-line: #b9b9c0;
   --fig-fail: #c8372d;
   margin: 1.5rem 0;
   overflow-x: auto;
 }
 .dark .fig {
-  --fig-c: #7eabf5;
+  --fig-c: #eec068;
   --fig-line: #5c5c66;
   --fig-fail: #f0766c;
 }

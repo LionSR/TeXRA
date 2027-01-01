@@ -5,7 +5,6 @@
 // Components get the sheet through commonViewStyles; the desktop adopts it
 // for its light DOM. A consumer adds only where the placeholder sits.
 
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { css, html, nothing, type CSSResult, type TemplateResult } from 'lit';
 import { html as staticHtml, literal } from 'lit/static-html.js';
 

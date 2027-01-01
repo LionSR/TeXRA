@@ -1,9 +1,12 @@
 // Failure mode: cancelling a host call as the window receives it leaves the
 // call open on either side, so the window's work runs on for nobody or the
 // next call through the attachment waits behind a dead one.
+//
+// Failure mode: the client that drove a Bot chat leaves while its run goes
+// on, and the window of the client that stays is refused every request.
 
 // Third-party imports
-import { it } from '@effect/vitest';
+import { it, layer } from '@effect/vitest';
 import {
   Cause,
   Context,
@@ -12,17 +15,21 @@ import {
   Exit,
   Fiber,
   Layer,
+  Queue,
   Scheduler,
+  Stream,
 } from 'effect';
 import { assert, expect } from 'vitest';
 
 // Local imports
 import type { Session } from '@texra-ai/worldline';
+import { generateRunId } from '@texra-ai/worldline/schemas';
 import {
   HostWindows,
   makeWindowTable,
 } from '@texra/controllers/server/hostWindows';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
+import { SessionGraph, TestSession } from '@test/support/testKernel';
 
 it.effect(
   'a cancelled call ends at the window and frees the attachment',
@@ -107,5 +114,58 @@ it.effect(
         );
       }
     });
+  },
+);
+
+layer(SessionGraph.hosted, { excludeTestServices: true })(
+  'a Bot chat whose client left',
+  (it) => {
+    it.effect(
+      'asks the window that stays, until a client drives the chat',
+      () =>
+        Effect.gen(function* () {
+          const session = yield* TestSession.open();
+          const runId = generateRunId();
+          const table = makeWindowTable();
+          const hosts = Context.get(
+            yield* Layer.build(HostWindows.layer(table)),
+            HostWindows,
+          );
+          const asked = yield* Queue.unbounded<number>();
+          /** Attach a window of `client`, and say when a call reaches it. */
+          const open = Effect.fnUntraced(function* (client: number) {
+            const attached = yield* Deferred.make<void>();
+            yield* hosts.attach(session, ['coordinate'], client).pipe(
+              Stream.runForEach(({ kind }) =>
+                kind === 'attached'
+                  ? Deferred.succeed(attached, undefined)
+                  : Queue.offer(asked, client),
+              ),
+              Effect.forkScoped,
+            );
+            yield* Deferred.await(attached);
+          });
+          yield* open(2);
+          const { coordinate } = table.editors.at(session.roots.storage);
+          assert(coordinate !== undefined);
+          const ask = coordinate({
+            runId,
+            input: { tool: 'projects', request: { action: 'list' } },
+          });
+          // Raced so a refusal fails the test rather than leaving it waiting.
+          const reached = Effect.race(
+            Queue.take(asked),
+            Effect.as(Effect.exit(ask), 'refused'),
+          );
+
+          yield* hosts.drive(1, runId);
+          expect(yield* reached).toBe(2);
+          yield* hosts.drive(2, runId);
+          yield* open(3);
+          expect(yield* reached).toBe(2);
+          yield* hosts.drive(3, runId);
+          expect(yield* reached).toBe(3);
+        }),
+    );
   },
 );

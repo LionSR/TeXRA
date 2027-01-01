@@ -222,14 +222,14 @@ function follow(event) {
   height: 840px;
   margin: 0 auto;
 
-  --ink: #7a2f86;
-  --warm: #c4623f;
+  --ink: #1d4796;
+  --warm: #b07d1c;
   --sheet: #fff;
 }
 .dark .adrift {
-  --ink: #d9a5e3;
-  --warm: #f0a07e;
-  --sheet: #1b1822;
+  --ink: #9cbcf2;
+  --warm: #e5b45a;
+  --sheet: #151a30;
 }
 .centre {
   position: absolute;
@@ -261,7 +261,7 @@ function follow(event) {
   border-radius: 6px;
   outline: 1px solid rgb(120 110 130 / 18%);
   box-shadow: 0 calc(8px + var(--near) * 26px) calc(20px + var(--near) * 44px)
-    calc(-8px - var(--near) * 6px) rgb(30 10 40 / 32%);
+    calc(-8px - var(--near) * 6px) rgb(16 20 45 / 32%);
   transform: rotate(calc(var(--tilt) * 1deg));
   transition: transform 0.35s ease;
   animation: drift calc(9s + var(--n) * 1.3s) ease-in-out calc(var(--n) * -2.1s)

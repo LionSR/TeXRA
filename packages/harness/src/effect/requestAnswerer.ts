@@ -1,8 +1,8 @@
 /**
  * A host attached to one session of `@texra-ai/worldline`: its presentation
- * surface, and its approval handler at work, which requests it is asked
+ * surface, and its answer handler at work, which questions it is asked
  * (once each) and what is given when it does not answer. A handler that
- * fails or throws denies the request, with the cause logged; one that has not
+ * fails or throws denies the question, with the cause logged; one that has not
  * answered yet is waited for, with no deadline.
  */
 import {
@@ -11,63 +11,45 @@ import {
   Fiber,
   FiberMap,
   Option,
-  Schema,
   type Scope,
   Stream,
   SubscriptionRef,
 } from 'effect';
 
-import {
-  Interactions,
-  type HostInteractions,
-} from '@agent/runtime/HostInteractions';
+import { Interactions } from '@agent/runtime/HostInteractions';
 import { SessionRequests } from '@controllers/session/SessionRequests';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import { SessionViewAccess } from '@shared/session/runHistory';
-import { answerMismatch, type RequestDecision } from '@shared/schemas';
+import type { RequestDecision } from '@shared/schemas';
 import type { PendingRequest } from '@shared/session/sessionView';
 import type { LiveSessionView } from '@shared/session/sessionViews';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
-import type { ApprovalHandler, SessionHost } from './sessions.js';
+import type { AnswerHandler, SessionHost } from './sessions.js';
 
 const CHANNEL = 'agentPackage';
 
-/** The approval handler answered with a decision the request's kind does
- *  not take. */
-class DecisionMismatch extends Schema.TaggedError<DecisionMismatch>()(
-  'DecisionMismatch',
-  { message: Schema.String },
-) {}
-
 /** The handler's decision on `pending`, or a denial naming why it gave
- *  none it can use: a failure, a throw, or a decision the request's kind
- *  does not take. It waits as long as the handler does: a person's prompt
- *  carries its own deadline, or none. A withdrawal (the prompt
- *  interrupted, and nothing else) stays one: it is no decision at all; a
- *  handler that also failed as it was withdrawn is reported and denies. */
+ *  none: a failure or a throw. It waits as long as the handler does: a
+ *  person's prompt carries its own deadline, or none. A withdrawal (the
+ *  prompt interrupted, and nothing else) stays one: it is no decision at all;
+ *  a handler that also failed as it was withdrawn is reported and denies. */
 const decisionOf = (
   host: AnsweringHost,
   pending: PendingRequest,
 ): Effect.Effect<RequestDecision> =>
   // Called on the host itself: a class-based host keeps its receiver.
-  Effect.suspend(() => host.approve(pending)).pipe(
-    Effect.flatMap((decision) => {
-      const mismatch = answerMismatch(pending, decision);
-      return mismatch === null
-        ? Effect.succeed(decision)
-        : Effect.fail(new DecisionMismatch({ message: mismatch }));
-    }),
+  Effect.suspend(() => host.answer(pending)).pipe(
     Effect.catchCause((cause) =>
       Cause.hasInterruptsOnly(cause)
         ? Effect.interrupt
         : logFailure(
             CHANNEL,
-            `The approval handler gave no usable decision on request ${pending.requestId}; it is denied`,
+            `The answer handler failed on question ${pending.requestId}; it is denied`,
           )(cause).pipe(
             Effect.as<RequestDecision>({
               action: 'deny',
-              reason: `The approval handler gave no usable decision: ${toErrorMessage(cause)}`,
+              reason: `The answer handler failed: ${toErrorMessage(cause)}`,
             }),
           ),
     ),
@@ -128,11 +110,11 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
 );
 
 /**
- * Answer the runs' requests of the session with the host's `approve`, until
+ * Answer the runs' requests of the session with the host's `answer`, until
  * interrupted: every request a waiting run waits on here (the attention rule
  * every host reads), once, through the session's one `request.decide`. The
  * handler is asked once for a request. A decision the session does not take
- * (one decided meanwhile, by a grant or another surface) is logged: the
+ * (one decided meanwhile by another surface) is logged: the
  * request leaves the view with its asker. A handler still deciding a
  * request that left the view is interrupted.
  */
@@ -174,7 +156,11 @@ export const attachHost = Effect.fn('attachHost')(function* (
   Interactions | SessionRequests | SessionViewAccess | Scope.Scope
 > {
   const interactions = yield* Interactions;
-  yield* interactions.attach(overlay(host));
+  // Bound: a class-based host keeps its prototype's methods and private state.
+  yield* interactions.attach({
+    ...(host.emit && { emit: host.emit.bind(host) }),
+    answers: answers(host),
+  });
   if (!answers(host)) return;
   // The session detaches its host as it closes: the answerer ends then, and
   // closing its scope interrupts every prompt still out, so none decides
@@ -192,22 +178,7 @@ export const attachHost = Effect.fn('attachHost')(function* (
 });
 
 /** A host that answers the runs' requests. */
-type AnsweringHost = SessionHost & { readonly approve: ApprovalHandler };
+type AnsweringHost = SessionHost & { readonly answer: AnswerHandler };
 
 const answers = (host: SessionHost): host is AnsweringHost =>
-  host.approve !== undefined;
-
-/**
- * `host` as the session's attachment sees it: its presentation members,
- * bound to it (a class-based host keeps its prototype's methods and private
- * state), and, for a host that answers, `approvalPromptsUnavailable: false`.
- */
-function overlay(host: SessionHost): HostInteractions {
-  const unavailable = answers(host) ? false : host.approvalPromptsUnavailable;
-  return {
-    ...(host.emit && { emit: host.emit.bind(host) }),
-    ...(unavailable !== undefined && {
-      approvalPromptsUnavailable: unavailable,
-    }),
-  };
-}
+  host.answer !== undefined;

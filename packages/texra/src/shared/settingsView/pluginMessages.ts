@@ -18,13 +18,10 @@ const recorded = Struct.pick(InstalledPluginSchema.fields, [
 ]);
 
 /** One installed plugin as the Plugins page lists it: read now, with what
- *  it carries and its trust, or unreadable, with why. */
+ *  it carries, or unreadable, with why. */
 export const PluginListItemSchema = Schema.Union([
   Schema.Struct({
     ...recorded,
-    /** Whether the user trusts it as it is now; enabled and untrusted, it
-     *  loads nothing until it is reviewed again. */
-    trusted: Schema.Boolean,
     /** Code components TeXRA does not run (LSP servers), which keep it
      *  from being enabled. */
     code: Schema.Array(Schema.String),

@@ -245,7 +245,7 @@ function runJourney(name, model, outDir, attempt) {
         encoding: 'utf8',
         timeout,
         maxBuffer: 64 * 1024 * 1024,
-        // `texra run` approves the model's commands itself, so the child sees this one
+        // The model's commands run unasked, so the child sees this one
         // provider key and nothing else from the runner's environment.
         env: {
           PATH: process.env.PATH,

@@ -1,8 +1,5 @@
-// Node imports
-import { randomBytes } from 'node:crypto';
-
 // Third-party imports
-import { Deferred, Effect, PubSub, Result, Schema, Stream } from 'effect';
+import { Effect, PubSub, Result, Schema, Stream } from 'effect';
 
 // Local imports - machine state
 import {
@@ -24,12 +21,7 @@ import {
   type RunView,
 } from '@texra-ai/worldline/schemas';
 import { Mailbox, type SlackInput } from '@cloud/slack';
-import {
-  BOT_REVIEW_WINDOW,
-  botReviewLabels,
-  type BotReview,
-} from '@texra/shared/session/botReview';
-import { SlackFailed, SLACK_MESSAGE_LIMIT, slackRelay } from './relay.js';
+import { SlackFailed, slackRelay } from './relay.js';
 
 export type SlackProfile = typeof Mailbox.Type;
 /** One connection per storage root, shared by the desktop and its windows. */
@@ -51,7 +43,7 @@ const Thread = Schema.Struct({
   run: SelectedRunSchema,
   // The latest address stays available after sending the reply.
   event: Schema.NonEmptyString,
-  // Pending deliveries and the review cards each has already shown.
+  // Pending deliveries and the question cards each has already shown.
   replies: decodingDefault(
     Schema.Record(Schema.NonEmptyString, Schema.Array(Schema.NonEmptyString)),
     {},
@@ -117,7 +109,7 @@ export const botHome = Effect.fn('desktop.botHome')(function* (
   return { run: local, binding: undefined };
 });
 
-/** Only this delivery may supply a Slack reply or a review. The next
+/** Only this delivery may supply a Slack reply. The next
  * message from a person ends that window, even if the run never went idle
  * between them. Messages from the agent's helpers belong to the same turn. */
 export function slackTurn(
@@ -136,8 +128,7 @@ export function slackTurn(
   const first = rows[start];
   if (first?.kind !== 'user' || first.source?.service !== SLACK_SERVICE) return;
   const id = first.source.deliveryId;
-  // A review needs a pending delivery. An explicit lookup can also
-  // reconstruct the files of an answer the user has already received.
+  // Without a named delivery, only one whose answer is still due counts.
   if (!id || (event === undefined && !thread.replies[id])) return;
   let text: string | undefined;
   const edits = new Set<string>();
@@ -145,11 +136,10 @@ export function slackTurn(
     if (row.kind === 'user' && !row.sender)
       return { event: id, text, continued: true, edits };
     if (row.kind === 'assistant' && !row.streaming) text = row.text.full;
-    if (row.kind === 'tool') {
-      const result = row.log.result;
-      if (result?.status === 'executed' && !result.reusedFrom)
-        for (const edit of result.edits ?? []) edits.add(edit.path);
-    }
+    if (row.kind === 'tool')
+      for (const { path, deleted } of row.log.edits ?? [])
+        if (deleted) edits.delete(path);
+        else edits.add(path);
   }
   return { event: id, text, continued: false, edits };
 }
@@ -166,135 +156,25 @@ export const findSlackThread = Effect.fn('slack.findThread')(function* (
   );
 });
 
-/** A review belongs to one open Bot call. Its buttons expire with the call. */
+/** What Bot's `slack` tool does, for the member who connected this desktop. */
 export function createBotSlack(opened: PubSub.PubSub<void>) {
-  const pending = new Map<
-    string,
-    { key: string; approval: Deferred.Deferred<boolean>; approve: boolean }
-  >();
-  const answer = Effect.fn('slack.answerReview')(function* (
-    key: string,
-    value: string,
-  ) {
-    const review = pending.get(value);
-    return (
-      review?.key === key &&
-      (yield* Deferred.succeed(review.approval, review.approve))
-    );
-  });
-
-  type LocalReview = (review: BotReview) => Effect.Effect<boolean, Error>;
-  type InstructionReview = Extract<BotReview, { readonly instruction: string }>;
-  // Only an active Slack turn can ask for approval in Slack. A follow-up
-  // typed in the window stays there, even in a conversation opened by Slack.
-  const connection = Effect.fn('slack.connection')(function* (
-    caller: RunView,
-    view: SessionView,
-  ) {
-    const values = yield* GlobalValues;
-    const account = yield* values.get(SLACK, 'profile');
-    if (!account || !view.historyId) return;
-    const conversation = yield* findSlackThread(account, {
-      historyId: view.historyId,
-      runId: caller.id,
-      createdAt: caller.createdAt,
-    });
-    const relay = Effect.gen(function* () {
-      const secret = yield* (yield* Secrets).get(slackSecretKey(account.id));
-      if (!secret)
-        return yield* new SlackFailed({
-          message: 'Reconnect Slack in Settings.',
-        });
-      return slackRelay(secret);
-    });
-    return { account, conversation, relay, values, view };
-  });
-
-  const ask = Effect.fn('slack.ask')(function* (
-    target: Effect.Success<ReturnType<typeof connection>>,
-    review: InstructionReview,
-    local: LocalReview,
-  ) {
-    if (!target?.conversation) return yield* local(review);
-    const { key, value } = target.conversation;
-    const turn = slackTurn(target.view, value);
-    if (!turn) return yield* local(review);
-    const [title, action] = botReviewLabels(review);
-    const detail =
-      review.kind === 'slack'
-        ? `Send as @${review.member} to ${review.channel}${review.thread ? ` in thread ${review.thread}` : ''} in ${review.name}?`
-        : review.kind === 'start'
-          ? `${title}\nModel: ${review.model}`
-          : `${title}\nTask: ${review.title}`;
-    const text = `${detail}\n\n${review.instruction}`;
-    const relay = yield* target.relay;
-    if (text.length > SLACK_MESSAGE_LIMIT) {
-      yield* relay.reply(turn.event, 'Open TeXRA to review the full request.');
-      return yield* local(review);
-    }
-    // A disconnected account can no longer reach its review buttons.
-    const disconnected = slackProfiles(target.values).pipe(
-      Stream.filter(
-        (profile) =>
-          profile?.id !== target.account.id ||
-          profile.member !== target.account.member,
-      ),
-      Stream.runHead,
-      Effect.as(false),
-    );
-    const approval = yield* Deferred.make<boolean>();
-    const buttons = ['Cancel', action].map((label) => ({
-      label,
-      value: randomBytes(32).toString('hex'),
-    }));
-    return yield* Effect.acquireUseRelease(
-      Effect.sync(() => {
-        for (const button of buttons)
-          pending.set(button.value, {
-            key,
-            approval,
-            approve: button.label === action,
-          });
-      }),
-      () =>
-        relay.reply(turn.event, text, buttons).pipe(
-          Effect.andThen(Deferred.await(approval)),
-          Effect.raceFirst(disconnected),
-          Effect.timeoutOrElse({
-            duration: BOT_REVIEW_WINDOW,
-            orElse: () => Effect.succeed(false),
-          }),
-        ),
-      () =>
-        Effect.sync(() => {
-          for (const button of buttons) pending.delete(button.value);
-        }),
-    );
-  });
-
-  const review = Effect.fn('desktop.reviewProject')(function* (
-    caller: RunView,
-    view: SessionView,
-    operation: BotReview,
-    local: LocalReview,
-  ) {
-    if (!('instruction' in operation)) return yield* local(operation);
-    return yield* ask(yield* connection(caller, view), operation, local);
-  });
-
   // The relay checks the signed receipt independently before reading the requested channel.
   const call = Effect.fn('desktop.useSlack')(function* (
     caller: RunView,
     view: SessionView,
     request: typeof SlackInput.Type,
-    confirm: LocalReview,
   ) {
-    const target = yield* connection(caller, view);
-    if (!target?.account.member)
+    const values = yield* GlobalValues;
+    const account = yield* values.get(SLACK, 'profile');
+    if (!account?.member || !view.historyId)
       return yield* new SlackFailed({
         message: 'Enable personal access in TeXRA Desktop → Settings → Slack.',
       });
-    const { account, conversation, values } = target;
+    const conversation = yield* findSlackThread(account, {
+      historyId: view.historyId,
+      runId: caller.id,
+      createdAt: caller.createdAt,
+    });
     if (!conversation && caller.messageSource?.service === SLACK_SERVICE)
       return yield* new SlackFailed({
         message: 'This Slack conversation is no longer connected.',
@@ -309,17 +189,13 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
       return yield* new SlackFailed({
         message: 'Use a DM or open Bot for private requests.',
       });
+    const secret = yield* (yield* Secrets).get(slackSecretKey(account.id));
+    if (!secret)
+      return yield* new SlackFailed({
+        message: 'Reconnect Slack in Settings.',
+      });
+    // A message goes out as the account this call was checked for.
     if (request.action === 'send') {
-      const review: BotReview = {
-        kind: 'slack',
-        name: account.name,
-        member: target.account.member,
-        channel: request.channel,
-        thread: request.thread ?? undefined,
-        instruction: request.message,
-      };
-      const approved = yield* ask(target, review, confirm);
-      if (!approved) return { text: 'Message cancelled.', error: false };
       const current = yield* values.get(SLACK, 'profile');
       if (current?.id !== account.id || current.member !== account.member)
         return yield* new SlackFailed({
@@ -329,7 +205,7 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
     const needsAddress =
       request.action === 'read' &&
       (request.channel === 'current' || request.thread === 'current');
-    return yield* (yield* target.relay).personal({
+    return yield* slackRelay(secret).personal({
       event:
         thread && (needsAddress || !isDirectChannel(thread.channel))
           ? (slackTurn(view, thread)?.event ?? thread.event)
@@ -339,8 +215,6 @@ export function createBotSlack(opened: PubSub.PubSub<void>) {
   });
   return {
     call,
-    review,
-    answer,
     opened: Stream.fromPubSub(opened),
     newThread: PubSub.publish(opened, undefined),
   };

@@ -1,16 +1,14 @@
-import { Context, Effect, Schema, type Scope, Stream } from 'effect';
+import { Context, Effect, type Scope } from 'effect';
 
 // Local imports
 import { followPendingRequests } from '@texra-ai/worldline/host';
-import { defineTool } from '@texra-ai/worldline/plugins';
 import {
-  type DisplayRow,
   type PendingRequest,
   type RequestDecision,
   type RunId,
 } from '@texra-ai/worldline/schemas';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
+import { Questions, SessionViewAccess } from '@shared/session/runHistory';
 import type { HostInteractions } from '@texra-ai/worldline';
 
 /**
@@ -23,53 +21,9 @@ type RecordedProgressEvent = {
   payload: unknown;
 };
 
-type SessionEventReader = Context.Context<SessionViewAccess>;
-
-/**
- * Read the committed prefix using its drain coordinate, including private rows
- * that advance the cursor without appearing among the display rows. The upper
- * bound is the commit the log holds when the read runs; a store that fails
- * the read fails the test.
- */
-const readSessionEvents = (
-  session: SessionEventReader,
-  fromCommit: number,
-): Effect.Effect<DisplayRow[]> =>
-  Effect.suspend(() => {
-    const { reader } = Context.get(session, SessionViewAccess);
-    const through = reader.head();
-    if (through <= fromCommit) return Effect.succeed([]);
-    return reader.eventBatches(fromCommit).pipe(
-      Stream.takeUntil((batch) => batch.through >= through),
-      Stream.map((batch) => batch.rows),
-      Stream.flattenIterable,
-      Stream.takeWhile((row) => row.commit <= through),
-      Stream.runCollect,
-      Effect.orDie,
-    );
-  });
-
-/**
- * Read public events committed since this call. Each read captures its own
- * finite upper bound; the run id narrows to one stream's facts.
- */
-export function recordSessionEvents(
-  session: SessionEventReader,
-  filter: { readonly aggregateId?: string } = {},
-): { readonly read: Effect.Effect<DisplayRow[]> } {
-  const start = Context.get(session, SessionViewAccess).reader.head();
-  return {
-    read: Effect.map(readSessionEvents(session, start), (events) =>
-      filter.aggregateId === undefined
-        ? events
-        : events.filter((event) => event.aggregateId === filter.aggregateId),
-    ),
-  };
-}
-
 /**
  * A host that records what the runtime presents to it. The port answers
- * nothing: a request a run opens waits in the session's approvals, listed
+ * nothing: a question a run asks waits in the session's `Questions`, listed
  * in the session view, so a test that must answer one uses
  * {@link decideRequest} or {@link autoDecideRequests}.
  */
@@ -97,9 +51,11 @@ export const decideRequest = (
   decision: RequestDecision,
 ): Effect.Effect<void> =>
   Effect.flatMap(
-    Context.get(session, Approvals)
-      .answer(request.runId, request.requestId, decision)
-      .pipe(Effect.orDie),
+    Context.get(session, Questions).answer(
+      request.runId,
+      request.requestId,
+      decision,
+    ),
     (answered) =>
       answered
         ? Effect.void
@@ -138,13 +94,3 @@ export const autoDecideRequests = (
       Effect.as({ opened }),
     );
   });
-
-/** A tool whose calls the run's command grant answers, as the shell's do;
- *  its body only reports that it ran. */
-export const commandTool = defineTool({
-  name: 'command',
-  description: 'Run a command.',
-  schema: Schema.Struct({ command: Schema.String }),
-  command: ({ command }) => command,
-  execute: ({ command }) => Effect.succeed(`ran ${command}`),
-});

@@ -25,12 +25,7 @@ import {
 } from '@ui/progress/formatters/htmlBuilders';
 import { formatLineRange } from '@ui/copy/format';
 import { highlightLanguageForPath } from '@ui/highlighting/languageForPath';
-import {
-  TOOL_NO_OUTPUT,
-  TOOL_STATUS,
-  TOOL_USER_FEEDBACK_LABEL,
-  toolExitLabel,
-} from '@ui/copy/runStatus';
+import { TOOL_NO_OUTPUT, TOOL_STATUS, toolExitLabel } from '@ui/copy/runStatus';
 import { OPEN_DIFF } from '@ui/copy/toolEditPreview';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 import { renderStatusBadge } from '@ui/wa/statusIcons';
@@ -45,7 +40,6 @@ import type {
 } from '@texra-ai/worldline/transcript';
 
 // Side-effect imports - register the output elements
-import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@ui/progress/components/TerminalOutput';
 
 /** Line count past which a text section becomes a fixed-height scroll box. */
@@ -275,15 +269,6 @@ export function renderToolSections(
   if (errorText !== undefined && !saidWhole(errorText)) {
     sections.push(
       buildToolUseSection('Error:', wrapInPre(errorText, 'tool-error-content')),
-    );
-  }
-
-  if (model.userInstruction) {
-    sections.push(
-      buildToolUseSection(
-        TOOL_USER_FEEDBACK_LABEL,
-        wrapInPre(model.userInstruction.full, 'tool-user-feedback'),
-      ),
     );
   }
 

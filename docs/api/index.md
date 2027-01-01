@@ -77,13 +77,13 @@ The agent writes a script that starts more agents:
 Every step is saved in `./.agents`.
 
 ::: warning
-Agents run commands and edit files without asking, if you give them those tools. To review each one, set `approval: 'ask'` and [attach a handler](./durable-protocol#approvals-commands-and-resume-in-code).
+Agents run commands and edit files without asking, if you give them those tools. Give an agent only the tools it may use.
 :::
 
 ## 4. Make it yours
 
 - [Give agents your own tool](./plugins-and-codemode#writing-custom-tools-definetool)
-- [Ask before they act](./durable-protocol#approvals-commands-and-resume-in-code)
+- [Let them ask you](./durable-protocol#ask-a-person)
 - [Continue a run, or fork it](./durable-protocol)
 - [Show them live](./views-and-transcripts)
 - [Copy one of sixteen programs](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example), no key needed

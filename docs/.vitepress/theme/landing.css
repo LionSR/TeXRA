@@ -70,7 +70,7 @@
   background: var(--vp-c-bg);
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
-  box-shadow: 0 30px 70px -24px rgb(30 10 40 / 35%);
+  box-shadow: 0 30px 70px -24px rgb(16 20 45 / 35%);
 }
 .VPHome .sheet.pad {
   padding: 0.5rem 1.25rem;

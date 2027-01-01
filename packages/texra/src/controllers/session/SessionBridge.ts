@@ -2,24 +2,15 @@
  * The host-neutral bridge owner of a session's webview ports: one
  * `RpcServer` of the session's procedures (`SessionRpcs`) per attached
  * port. The extension attaches its sidebar webview and its editor tab as
- * two ports, the desktop attaches its renderer per open project. Each port
- * reads the transcripts it names. The host shares its own snapshot with
- * every port.
+ * two ports, the desktop attaches its renderer per open project.
  *
- * Each attachment has its own scope. Closing either the host surface
- * or the bridge closes its RPC server, watch and recording. A replacement
- * waits for the previous attachment at its placement to finish closing.
- * A request's work runs in the bridge's set of requests, so a stop or decision
- * sent just before a tab closes still completes: closing the bridge waits
- * for the requests in flight, up to the session's close deadline, then
- * interrupts what still hangs. A launch answers once its run is started, so
- * nothing here waits for a run to end. An answer whose port is gone is
- * dropped.
+ * Each attachment has its own scope, and a replacement waits for the previous
+ * attachment at its placement to finish closing. A request's work runs in the
+ * bridge's set of requests, so a stop or decision sent just before a tab
+ * closes still completes.
  *
  * A handler that dies is answered `Internal` under a reference the host log
- * carries the cause under: the surface hears that it failed, never the
- * text (`rpc` would send a defect's text). A message `rpc` cannot read it
- * answers itself, under the request's id.
+ * carries the cause under (`rpc` would send the defect's text).
  */
 
 import {
@@ -72,20 +63,11 @@ const CHANNEL = 'SessionBridge';
 const HELD_ACTIONS = 64;
 
 interface SessionBridgeOptions {
-  /** The session this bridge frames and requests through. */
   readonly session: Session;
-  /** The host snapshot every port frames, which the host's producers
-   *  write. */
   readonly host: Stream.Stream<HostSnapshot>;
-  /** The host's capabilities, performed on the surface's behalf, as
-   *  one program per request over the process services `attach` ran with.
-   *  A handler cancels with `Cancelled` or refuses with `Unavailable` or
-   *  `Rejected`; a capability's `HostFailed` is answered as a rejection in
-   *  its words, and anything else it fails or dies with is a defect, logged
-   *  here and answered `Internal` (`hostAnswer`). The channel is
-   *  {@link HostCommandFailure}: each host lifts a Promise-faced capability
-   *  once, under the member's name, so every case fails with a tag and a
-   *  bare rejection value can no longer reach this channel. */
+  /** The host's capabilities, performed on the surface's behalf. A
+   *  capability's `HostFailed` is answered as a rejection in its words
+   *  (`hostAnswer`). */
   readonly handleHostCommand: (
     request: HostCommand,
     owner: Scope.Scope,
@@ -116,7 +98,6 @@ export const whileAttached =
       return yield* exit;
     });
 
-/** What the bridge gives a host per attached port. */
 export interface AttachedPort {
   /** The listeners and page render live only while this attachment does. */
   readonly scope: Scope.Scope;
@@ -150,8 +131,6 @@ const closeCurrent = (slot: Placement) =>
   );
 
 export class SessionBridge {
-  /** The bridge in the caller's scope: the host holds that scope and closes
-   *  it when the window it serves goes away. */
   static make(
     options: SessionBridgeOptions,
   ): Effect.Effect<SessionBridge, never, Scope.Scope> {

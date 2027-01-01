@@ -1,11 +1,7 @@
 /**
- * The one row list of everything that adds tools or agents, which the
- * settings view's Plugins page and the TUI's `/plugins` both render: TeXRA's
- * own plugins (their dashboard cards, availability included), the installed
- * Claude Code and Codex plugins, and the MCP servers of the user's
- * `~/.texra/mcp.json`, listed read-only. Nothing here turns another row on;
- * a card's install and auth commands are looked up here too
- * (`toolTerminalCommand`).
+ * The row list of everything that adds tools or agents, which the settings
+ * view's Plugins page and the TUI's `/plugins` both render, and a card's
+ * install and auth commands.
  */
 import { Effect } from 'effect';
 
@@ -32,8 +28,8 @@ import type { PluginCard, TexraPlugin } from '@texra/tools/texraPlugin';
 
 import { SettingsRequestFailed } from './settingsHostBindings';
 
-/** The card a plugin of TeXRA's list carries (`texraPlugins`), which the
- *  table holds as listed; none for a plugin another list adds. */
+/** The card a plugin of TeXRA's list carries; none for a plugin another
+ *  list adds. */
 const cardOf = (plugin: TexraPlugin | undefined): PluginCard | undefined =>
   plugin?.dashboard;
 
@@ -74,20 +70,13 @@ export const toolTerminalCommand = Effect.fn('toolTerminalCommand')(function* (
   return { name: `TeXRA: ${card.name}`, command: action.command };
 });
 
-/**
- * The tool dashboard's items: the plugins on this process's dashboard (each
- * with a card; one without is not shown and cannot be installed, authed or
- * toggled from it), the built-in ones first, then the probed ones as
- * `results` found them (their `statusDetail` included), each in list order.
- * Only a host with a code editor (VS Code's settings view; not the desktop
- * app or the CLI) gets an "Install Extension" action.
- */
+/** The plugins with a dashboard card: the built-in ones first, then the
+ *  probed ones as `results` found them, each in list order. */
 const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
   results: readonly ExternalToolCheckResult[],
 ) {
   const editor = yield* EditorIntegration;
-  const { disabled } = yield* ToolCatalog;
-  const disabledIds = yield* disabled;
+  const disabled = yield* (yield* ToolCatalog).disabled;
   const found = new Map(results.map((result) => [result.id, result]));
   const builtin: ToolDashboardItem[] = [];
   const probed: ToolDashboardItem[] = [];
@@ -102,7 +91,7 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
       switch:
         plugin.toggle === undefined
           ? 'always-on'
-          : disabledIds.has(plugin.id)
+          : disabled.has(plugin.id)
             ? 'off'
             : 'on',
     } as const;
@@ -113,7 +102,6 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
     const result = found.get(plugin.id);
     if (result === undefined) continue;
     const { status, statusLabel, statusDetail } = result;
-    const actions = yield* setupActions(card);
     probed.push({
       ...item,
       setup: {
@@ -122,7 +110,7 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
         // Only a host with an editor gets an "Install Extension" button;
         // the install guide and URL still describe the standalone path
         // (Lean 4's `lake` build, for one).
-        installActions: actions.filter(
+        installActions: (yield* setupActions(card)).filter(
           (action) => action.kind !== 'extension' || editor !== undefined,
         ),
         configNotes: card.setup?.configNotes,
@@ -136,18 +124,13 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
 /**
  * The coding-agent CLIs found on this machine: the plugins that run an
  * external agent a new task can start (`codingAgent`), whose availability
- * probe found their CLI. What the Models page lists under its subscriptions
- * and the welcome page under its models, with the probe's detail and whether
- * the plugin is on.
+ * probe found their CLI.
  */
 export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
   results: readonly ExternalToolCheckResult[],
 ) {
   const resultById = new Map(results.map((result) => [result.id, result]));
-  const disabled = yield* Effect.flatMap(
-    ToolCatalog,
-    (catalog) => catalog.disabled,
-  );
+  const disabled = yield* (yield* ToolCatalog).disabled;
   const plugins: readonly TexraPlugin[] = [
     ...(yield* ToolRegistry).entries.values(),
   ];
@@ -172,17 +155,12 @@ export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
  *  root, and its folder. */
 export type PluginPageRoots = Pick<WorkspaceRoots, 'workspace' | 'storageRoot'>;
 
-/**
- * Build the rows from the availability `results` the caller holds or
- * probed, and what the MCP config file's invalid entries raise; an
- * unreadable or invalid `mcp.json` lists no servers and says why in
- * `mcpWarnings`.
- */
+/** Build the rows from the availability `results`. An unreadable or invalid
+ *  `mcp.json` lists no servers and says why in `mcpWarnings`. */
 export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
   { storageRoot }: Pick<WorkspaceRoots, 'storageRoot'>,
   results: readonly ExternalToolCheckResult[],
 ) {
-  // The three loads are independent.
   const [items, installed, mcp] = yield* Effect.all(
     [
       buildToolDashboardItems(results),
@@ -193,10 +171,7 @@ export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
   );
 
   const rows: PluginRow[] = [
-    ...items.map((item): PluginRow => ({
-      kind: 'texra',
-      item,
-    })),
+    ...items.map((item): PluginRow => ({ kind: 'texra', item })),
     ...installed.map((plugin): PluginRow => {
       const recorded = {
         name: plugin.name,
@@ -212,7 +187,6 @@ export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
             ? { ...recorded, problem: plugin.problem }
             : {
                 ...recorded,
-                trusted: plugin.trusted,
                 code: [...plugin.code],
                 skillCount: plugin.skillCount,
                 commandCount: plugin.commandCount,

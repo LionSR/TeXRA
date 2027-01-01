@@ -1,24 +1,10 @@
-// Main → renderer pushes for the desktop-only surfaces: the editor tree's
-// change notice, terminal runs, the diff/pdf/prompt overlays, shell
-// navigation, and logs.
-//
-// This union adds no new wire shape — it composes the per-surface schemas the
-// renderer's route table decodes every `desktop:*` push against, on the one
-// renderer-push channel. Inbound (renderer → main) halves of a
-// request/response pair are deliberately excluded: they never cross this
-// channel in the outbound direction.
-//
-// A push whose `command` matches no member fails the renderer's parse; extra
-// keys are ignored, as every member is a `Schema.Struct`. A misspelled field
-// is caught at compile time instead: every main-process sender takes
-// `DesktopPush`.
+// Every push from the main process to the renderer, which its route table
+// decodes. An unknown command fails that parse; a misspelled field fails to
+// compile, as every sender takes `DesktopPush`.
 
 import { Schema } from 'effect';
 
-import {
-  DesktopCloseDiffMessageSchema,
-  DesktopShowDiffMessageSchema,
-} from './desktopDiffMessages.js';
+import { DesktopShowDiffMessageSchema } from './desktopDiffMessages.js';
 import { DesktopSetLogMessageSchema } from './desktopLogMessages.js';
 import {
   DesktopProjectsMessageSchema,
@@ -36,36 +22,20 @@ import {
   DesktopUpdateStatusMessageSchema,
 } from './desktopShellMessages.js';
 import { SlackPage } from './desktopSlackMessages.js';
-import {
-  DesktopTerminalDataMessageSchema,
-  DesktopTerminalErrorMessageSchema,
-  DesktopTerminalExitMessageSchema,
-  DesktopTerminalOpenCommandMessageSchema,
-  DesktopWorkspaceFilesChangedMessageSchema,
-} from './desktopWorkspaceMessages.js';
+import { DesktopWorkspaceOutboundMessageSchema } from './desktopWorkspaceMessages.js';
 
 export const DesktopOutboundMessageSchema = Schema.Union([
-  // Editor tree
-  DesktopWorkspaceFilesChangedMessageSchema,
-  // Terminal
-  DesktopTerminalDataMessageSchema,
-  DesktopTerminalExitMessageSchema,
-  DesktopTerminalErrorMessageSchema,
-  DesktopTerminalOpenCommandMessageSchema,
-  // Overlays
+  DesktopWorkspaceOutboundMessageSchema,
   DesktopShowDiffMessageSchema,
-  DesktopCloseDiffMessageSchema,
   DesktopShowPdfMessageSchema,
   DesktopPdfLoadFailedMessageSchema,
   DesktopShowPromptMessageSchema,
-  // Shell and logs
   DesktopRunCommandMessageSchema,
   DesktopOpenSettingsMessageSchema,
   DesktopUpdateStatusMessageSchema,
   DesktopSettingsAnswerSchema,
   SlackPage,
   DesktopSetLogMessageSchema,
-  // Projects
   DesktopProjectsMessageSchema,
   DesktopStartupMessageSchema,
 ]);

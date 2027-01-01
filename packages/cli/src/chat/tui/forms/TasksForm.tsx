@@ -8,9 +8,8 @@ import { Effect } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  runViewOf,
+  type RequestDecision,
   acceptsFollowUp,
-  offeredGrant,
   toErrorMessage,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
@@ -18,22 +17,14 @@ import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
 import { chordTextInput } from '../appInteractionPolicy';
-import {
-  runDecisionRequest,
-  type RunDecision,
-} from '@texra/shared/session/surfaceDecision';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 import type { ProjectRun } from '@texra-ai/worldline';
-import {
-  EMPTY_TASK_LIST,
-  SERVICE_TASK_MARK,
-  TASK_VIEW_ONLY,
-} from '@ui/copy/nestedRuns';
+import { EMPTY_TASK_LIST, SERVICE_TASK_MARK } from '@ui/copy/nestedRuns';
 import { continuesLabel } from '@ui/copy/queuedMessages';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
 import { PromptInput } from '../input/TextInput';
-import { ApprovalModal } from '../modals/ApprovalModal';
+import { UserQuestion } from '../modals/UserQuestion';
 import {
   ScrollableModalText,
   ScrollKeysTaken,
@@ -50,7 +41,6 @@ import { useChatProcess } from '../chatProcess';
 import { useMountScope } from '../state/useMountScope';
 import { FormFrame, formFrameChromeRows } from './_shared/FormFrame';
 import { AsyncListForm } from './_shared/ListForm';
-import { presentedPayload } from '../state/approvalQueue';
 
 interface TasksFormProps {
   readonly connect: ConnectService;
@@ -85,19 +75,15 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
         )
       }
       list={(tasks) => ({
-        items: {
-          values: tasks,
-          display: (entry) => ({
-            label: `${entry.live ? `${SERVICE_TASK_MARK.mark} ` : ''}${entry.label}`,
-            description: joinFacts([
-              runStatusLabel(entry.statusKey),
-              continuesLabel(entry.continuesAt),
-              entry.workspace === workspace
-                ? undefined
-                : projectName(entry.workspace),
-            ]),
-          }),
-        },
+        items: tasks.map((entry) => ({
+          value: entry,
+          label: `${entry.live ? `${SERVICE_TASK_MARK.mark} ` : ''}${entry.label}`,
+          description: joinFacts([
+            runStatusLabel(entry.statusKey),
+            continuesLabel(entry.continuesAt),
+            entry.workspace !== workspace && projectName(entry.workspace),
+          ]),
+        })),
       })}
       availableRows={props.availableRows}
       description={`Every project's tasks, with the folder of those outside this one. ${SERVICE_TASK_MARK.legend}.`}
@@ -185,15 +171,14 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   const pending = level.requests.find(
     (request) => !decided.has(request.requestId),
   );
-  const presentable = pending && presentedPayload(pending, level.previews);
 
-  const decide = (decision: RunDecision): void => {
+  const decide = (decision: RequestDecision): void => {
     if (!pending) return;
-    const command = runDecisionRequest(pending, decision);
-    const { requestId } = pending;
+    const { runId, requestId } = pending;
     setDecided((held) => new Set(held).add(requestId));
     act(
-      (ready) => ready.request(command),
+      (ready) =>
+        ready.request({ kind: 'request.decide', runId, requestId, decision }),
       // Refused: the request is still open, so it comes back.
       () =>
         setDecided((held) => {
@@ -204,7 +189,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
     );
   };
 
-  const answering = presentable !== undefined;
+  const answering = pending !== undefined;
   // The composer shows only for a run that takes a follow-up (the rule
   // every host reads).
   const composing =
@@ -220,19 +205,15 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
 
   const runWord = level.run && runStatus(level.run).word;
   const status = ended ? `detached: ${ended}` : (runWord ?? 'connecting…');
-  const title = joinFacts([
-    task.label,
-    status,
-    level.run?.controlledElsewhere && TASK_VIEW_ONLY,
-  ]);
-  // While a request is on screen its card owns Esc (reject or skip);
+  const title = joinFacts([task.label, status]);
+  // While a request is on screen its card owns Esc (skip);
   // detaching waits until it is answered.
-  const hints = [
-    ...(composing ? [{ key: 'Enter', action: 'send a follow-up' }] : []),
-    ...(answering
-      ? []
-      : [{ key: 'Esc', action: 'detach (task keeps running)' }]),
-  ];
+  const hints = answering
+    ? []
+    : [
+        ...(composing ? [{ key: 'Enter', action: 'send a follow-up' }] : []),
+        { key: 'Esc', action: 'detach (task keeps running)' },
+      ];
   const contentWidth = borderedPanelContentWidth(columns);
   const transcript = useTranscriptRows(level.transcript);
   const lines = useTranscriptLines(transcript, contentWidth);
@@ -248,7 +229,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       formFrameChromeRows(title, hints, contentWidth) -
       (composing ? COMPOSER_ROWS : 0) -
       noticeRows -
-      (presentable ? REQUEST_CARD_ROWS : 0),
+      (pending ? REQUEST_CARD_ROWS : 0),
   );
   // A request's card owns the scroll keys, and in a draft of several lines
   // the arrows move the caret.
@@ -268,11 +249,9 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       >
         <ScrollKeysTaken value={scrollKeysTaken}>
           <ScrollableModalText
-            marginWhenSpacious={false}
             resetKey={task.runId}
             rows={budget}
             scrollHint="scroll"
-            showScrollHints={false}
             text={lines}
             width={contentWidth}
           />
@@ -312,13 +291,12 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
         )}
         {notice && <ToneLine tone="warning" text={notice} />}
       </FormFrame>
-      {presentable && pending && (
-        <ApprovalModal
-          // A fresh modal per request: a question's answers or a card's
-          // feedback never carry into the next one.
+      {pending && (
+        <UserQuestion
+          // A fresh modal per request: its answers never carry into the
+          // next one.
           key={pending.requestId}
-          payload={presentable}
-          grant={offeredGrant(pending, runViewOf(level, pending.runId))}
+          payload={pending}
           availableRows={REQUEST_CARD_ROWS}
           onDecide={decide}
           onTypedAhead={(input, key) => {

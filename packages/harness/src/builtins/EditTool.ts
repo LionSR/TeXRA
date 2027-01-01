@@ -1,13 +1,9 @@
-// Third-party imports
 import { Effect, FileSystem, Schema } from 'effect';
 import { ToolContext } from '@tools/core/ToolTypes';
 
-// Local imports - tools
 import { ToolError, type ToolResult } from '@shared/schemas';
-import { proposeFileEdit, resolveWritableTarget } from '@builtins/fileEditFlow';
+import { applyFileEdit, resolveWritableTarget } from '@builtins/fileEditFlow';
 import { pluralize } from '@utils/text/stringUtils';
-
-// Local file imports
 import { defineTool } from '@tools/core/definition';
 import { optionalInput, toolPathField } from '@tools/core/inputSchema';
 
@@ -26,25 +22,21 @@ const EditInputSchema = Schema.Struct({
   ),
 });
 
-type EditInput = typeof EditInputSchema.Type;
-
 const edit = Effect.fn('EditFileTool.execute')(function* (
-  input: EditInput,
+  input: typeof EditInputSchema.Type,
 ): Effect.fn.Return<ToolResult, Error, ToolContext | FileSystem.FileSystem> {
   const { old_str, new_str, replace_all } = input;
   const prepared = yield* resolveWritableTarget(input.path);
   const { original } = prepared;
   const displayPath = prepared.file.display;
-  if (original === null) {
+  if (original === null)
     return yield* new ToolError(
       `${displayPath} does not exist. Create it with write_file.`,
     );
-  }
-  if (old_str.length === 0) {
+  if (old_str.length === 0)
     return yield* new ToolError(
       `old_str must not be empty for ${displayPath}.`,
     );
-  }
 
   // Keep the gaps between non-overlapping matches. A unique edit only
   // needs the first gap, even if a common word occurs on every line.
@@ -68,10 +60,10 @@ const edit = Effect.fn('EditFileTool.execute')(function* (
     );
   parts.push(original.slice(start));
   const occurrenceWord = pluralize(count, 'occurrence');
-  return yield* proposeFileEdit({
+  return yield* applyFileEdit({
     target: prepared,
     // join inserts dollar signs in LaTeX and code verbatim.
-    proposedContent: parts.join(new_str),
+    content: parts.join(new_str),
     present: () => ({
       summary: `Edited ${displayPath}: replaced ${count} ${occurrenceWord}`,
       output: `Replaced ${count} ${occurrenceWord}.`,
@@ -81,7 +73,6 @@ const edit = Effect.fn('EditFileTool.execute')(function* (
 
 export const EditFileTool = defineTool({
   name: 'edit_file',
-  requiresApproval: 'inBody',
   description:
     'Replace one unique, nonempty literal match in an existing file, or set `replace_all: true` to replace every match.',
   schema: EditInputSchema,

@@ -1,10 +1,8 @@
 /**
- * The history query contract: the tables the query store holds, as SQL,
- * with the summary the executions tool description renders. Each column is
- * filled from a decoded value (a run's call facts, the session view's
- * runs), never copied from a stored row, so the store's row encoding can
- * change behind these tables and a query never reaches a private record,
- * an envelope column or the session database.
+ * The history query contract: the tables the query store holds, as SQL, with
+ * the summary the executions tool description renders. Each column is filled
+ * from a decoded value, never copied from a stored row, so the store's row
+ * encoding can change behind these tables.
  */
 
 // Local imports
@@ -13,10 +11,9 @@ import { outcomeOf, type RunView } from '@shared/session/sessionView';
 import { headExcerpt } from '@utils/text/excerpt';
 
 /**
- * The tables a history query reads and their columns, in order: the public
- * contract of `executions` `query`. A column changes meaning only with a
- * new name. `position` is load order, not the database's commit ordinal: a
- * rebuilt store renumbers it.
+ * The tables a history query reads and their columns, in order. A column
+ * changes meaning only with a new name. `position` is load order: a rebuilt
+ * store renumbers it.
  */
 export const HISTORY_TABLES = Object.freeze({
   runs: Object.freeze([
@@ -162,16 +159,14 @@ export function statementRejection(sql: string): string | null {
   return null;
 }
 
-/** The longest text value the store holds whole: a longer one, a large
- *  tool output most often, is cut to this many characters and marked with
- *  how many it left out, so a long history stays within the store's
- *  memory. */
+/** The longest text value the store holds whole, so a long history stays within
+ *  the store's memory. */
 const HISTORY_TEXT_LIMIT = 16 * 1024;
 /** `value`, or a text value past {@link HISTORY_TEXT_LIMIT} cut to it. */
 export const cutText = <T>(value: T): T | string =>
   typeof value === 'string' ? headExcerpt(value, HISTORY_TEXT_LIMIT) : value;
-/** The longest JSON cell the store holds whole, after its text values are
- *  cut: a longer one (many values, a large object) keeps only its length. */
+/** The longest JSON cell the store holds whole, after its texts are cut: a
+ *  longer one keeps only its length. */
 const HISTORY_JSON_LIMIT = 64 * 1024;
 /** `value` as a JSON cell, its long texts cut; `null` when absent. */
 export const cutJson = (value: unknown): string | null => {
@@ -250,9 +245,7 @@ interface HistoryParams {
   readonly run: Readonly<Record<(typeof HISTORY_TABLES.runs)[number], Value>>;
 }
 
-/** The store's writes, by the name an append op carries: calls are added as
- *  their facts arrive, and `runs` is written whole when the view changed.
- *  Each binds its `HistoryParams` by name. */
+/** The store's writes, by the name an append op carries. */
 export const HISTORY_WRITE_SQL: Readonly<Record<keyof HistoryParams, string>> =
   Object.freeze({
     toolCall: `INSERT INTO ${STORED.tool_calls}

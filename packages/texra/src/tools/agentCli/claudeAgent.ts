@@ -63,7 +63,6 @@ import {
   previewLabel,
   SUGGEST_FOLLOW_UPS_SETTING,
   type TokenUsageStats,
-  type ToolUseLog,
   type UsageRoute,
 } from '@texra-ai/worldline/schemas';
 
@@ -77,6 +76,7 @@ import {
   type AgentCliTurnRecord,
   agentPromptField,
   buildAgentWorkspaceOptions,
+  editedFile,
   threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
@@ -96,42 +96,20 @@ import type {
   ApiKeySource,
   EffortLevel,
   Options as ClaudeAgentSdkOptions,
-  PermissionMode,
   Query,
   SDKAssistantMessage,
   SDKMessage,
   SDKRateLimitInfo,
   SDKResultMessage,
   SDKUserMessage,
+  PermissionMode,
 } from '@anthropic-ai/claude-agent-sdk';
-import type {
-  AgentInput,
-  BashInput,
-  FileEditInput,
-  FileReadInput,
-  FileWriteInput,
-  GlobInput,
-  GrepInput,
-  NotebookEditInput,
-  TaskCreateInput,
-  TaskGetInput,
-  TaskListInput,
-  TaskUpdateInput,
-  WebFetchInput,
-  WebSearchInput,
-} from '@anthropic-ai/claude-agent-sdk/sdk-tools';
 
 // ============================================================================
 // Model and effort
 // ============================================================================
 
-/**
- * Compile-time guard: the agent CLI effort vocabulary
- * (`AgentCliEffortSchema`) and the SDK's `EffortLevel` union must stay
- * synchronized in both directions. If the SDK
- * adds or removes an effort level, this line produces a type error so
- * `AgentCliEffortSchema` and the SDK type are reviewed together.
- */
+/** Compile-time guard: the agent CLI efforts are exactly the SDK's. */
 type _AssertExact<T extends true> = T;
 type _IsExact<A, B> = [A] extends [B]
   ? [B] extends [A]
@@ -198,8 +176,10 @@ const ClaudeAgentInputSchema = Schema.Struct({
 
 type ClaudeAgentInput = typeof ClaudeAgentInputSchema.Type;
 
-/** The two of the SDK's permission modes a launch runs under. */
-type ClaudePermissionMode = Extract<PermissionMode, 'acceptEdits' | 'auto'>;
+/** The SDK's permission mode every launch runs under: its classifier runs
+ *  what the prompt asks for and refuses actions that go beyond it. No person
+ *  answers Claude Code's own prompts, so a call that would ask is refused. */
+const PERMISSION_MODE = 'auto' satisfies PermissionMode;
 
 // ============================================================================
 // Cards and usage
@@ -311,113 +291,62 @@ export function claudeTurnUsage(
   };
 }
 
-/**
- * Build the running tool-use log entry for a Claude `tool_use` content block.
- * Mirrors the rendering of Codex's command/file-change events while retaining
- * Claude's concrete built-in tool name. The entry stores the input only as
- * a record: every call, including a no-argument one, carries a JSON object
- * per the tool-use protocol, so a non-object input is the SDK breaking that
- * contract, which `violation` says for the caller to report rather than a
- * cast that silently misrepresents the value as a record.
- */
-function buildClaudeToolUseLog(
+/** The string field of each built-in tool's input that its card names, after
+ *  a label: the tool's name unless one is given. */
+const TOOL_SUMMARY_FIELDS: Readonly<
+  Partial<Record<string, readonly [field: string, label?: string]>>
+> = {
+  Agent: ['description'],
+  Edit: ['file_path'],
+  Glob: ['pattern'],
+  Grep: ['pattern'],
+  NotebookEdit: ['notebook_path'],
+  Read: ['file_path'],
+  TaskCreate: ['subject', 'Create task:'],
+  TaskGet: ['taskId', 'Get task:'],
+  WebFetch: ['url'],
+  WebSearch: ['query'],
+  Write: ['file_path'],
+};
+
+/** A short summary line for a tool call, or the tool's name when its input
+ *  lacks the field the line names. */
+function describeToolInput(
   toolName: string,
-  input: unknown,
-): { readonly log: ToolUseLog; readonly violation?: string } {
-  const log: ToolUseLog = {
-    toolName: `claude:${toolName}`,
-    summary: previewLabel(
-      collapseWhitespace(describeToolInput(toolName, input)),
-    ),
-    input: Predicate.isObject(input) ? input : undefined,
-    status: 'in_progress',
-  };
-  return input === undefined || Predicate.isObject(input)
-    ? { log }
-    : {
-        log,
-        violation: `Claude tool "${toolName}" sent a non-object input (${typeof input}); expected a JSON object per the tool-use protocol.`,
-      };
-}
-
-/** The input of each built-in tool a card describes, by the SDK's types. */
-interface ToolInputs {
-  readonly Agent: AgentInput;
-  readonly Bash: BashInput;
-  readonly Edit: FileEditInput;
-  readonly Glob: GlobInput;
-  readonly Grep: GrepInput;
-  readonly NotebookEdit: NotebookEditInput;
-  readonly Read: FileReadInput;
-  readonly TaskCreate: TaskCreateInput;
-  readonly TaskGet: TaskGetInput;
-  readonly TaskList: TaskListInput;
-  readonly TaskUpdate: TaskUpdateInput;
-  readonly WebFetch: WebFetchInput;
-  readonly WebSearch: WebSearchInput;
-  readonly Write: FileWriteInput;
-}
-
-/** `input` as it arrives: its fields are named by the SDK, not validated. */
-type Unchecked<Input> = { readonly [Field in keyof Input]?: unknown };
-type ToolSummary<Input> = (
-  input: Unchecked<Input>,
-  toolName: string,
-) => string | undefined;
-
-/** The input's string field `field` after `label` (the tool's name). */
-const fieldSummary =
-  <Field extends string>(field: Field, label?: string) =>
-  (
-    input: { readonly [Name in Field]?: unknown },
-    toolName: string,
-  ): string | undefined => {
-    const value = input[field];
-    return typeof value === 'string'
-      ? `${label ?? toolName} ${value}`
-      : undefined;
-  };
-
-/** A summary line for each supported built-in tool, undefined when its
- *  input lacks the field the line names. */
-const TOOL_SUMMARIES: {
-  readonly [Name in keyof ToolInputs]: ToolSummary<ToolInputs[Name]>;
-} = Object.freeze({
-  Agent: fieldSummary('description'),
-  Bash: ({ command }) => (typeof command === 'string' ? command : undefined),
-  Edit: fieldSummary('file_path'),
-  Glob: fieldSummary('pattern'),
-  Grep: fieldSummary('pattern'),
-  NotebookEdit: fieldSummary('notebook_path'),
-  Read: fieldSummary('file_path'),
-  TaskCreate: fieldSummary('subject', 'Create task:'),
-  TaskGet: fieldSummary('taskId', 'Get task:'),
-  TaskList: () => 'List tasks',
-  TaskUpdate: ({ subject, taskId, status }) => {
-    const task = [subject, taskId].find(
-      (value): value is string => typeof value === 'string',
-    );
-    if (!task) return undefined;
-    return typeof status === 'string'
-      ? `Update task: ${task} → ${status}`
+  input: Readonly<Record<string, unknown>>,
+): string {
+  if (toolName === 'TaskList') return 'List tasks';
+  if (toolName === 'Bash' && typeof input.command === 'string')
+    return input.command;
+  if (toolName === 'TaskUpdate') {
+    const task = [input.subject, input.taskId].find(Predicate.isString);
+    if (!task) return toolName;
+    return typeof input.status === 'string'
+      ? `Update task: ${task} → ${input.status}`
       : `Update task: ${task}`;
-  },
-  WebFetch: fieldSummary('url'),
-  WebSearch: fieldSummary('query'),
-  Write: fieldSummary('file_path'),
-});
+  }
+  const summary =
+    Object.hasOwn(TOOL_SUMMARY_FIELDS, toolName) &&
+    TOOL_SUMMARY_FIELDS[toolName];
+  if (!summary) return toolName;
+  const [field, label = toolName] = summary;
+  const value = input[field];
+  return typeof value === 'string' ? `${label} ${value}` : toolName;
+}
 
-/**
- * Produce a short summary line for the supported built-in tools. Falls back
- * to the tool name when the input shape isn't recognized.
- */
-function describeToolInput(toolName: string, input: unknown): string {
-  if (!Predicate.isObject(input) || !Object.hasOwn(TOOL_SUMMARIES, toolName))
-    return toolName;
-  // cast: `toolName` is one of the table's own keys, checked above.
-  return (
-    TOOL_SUMMARIES[toolName as keyof ToolInputs](input, toolName) ?? toolName
-  );
+/** The file a built-in tool's call changes; undefined for a tool that changes
+ *  none it names. */
+function editedPath(
+  toolName: string,
+  input: Readonly<Record<string, unknown>> | undefined,
+): string | undefined {
+  const path =
+    toolName === 'Edit' || toolName === 'Write'
+      ? input?.file_path
+      : toolName === 'NotebookEdit'
+        ? input?.notebook_path
+        : undefined;
+  return typeof path === 'string' ? path : undefined;
 }
 
 // ============================================================================
@@ -432,13 +361,6 @@ type ClaudeTurnOptions = Omit<ClaudeAgentSdkOptions, 'abortController'>;
 /** A guess longer than this is not a message a person would send as it
  *  stands, and would not fit the field that offers it. */
 const SUGGESTION_MAX = 200;
-
-/** The CLI's guess at the person's next message as one line, or undefined
- *  when it is empty or too long to offer. */
-const readSuggestion = (text: string): string | undefined => {
-  const line = collapseWhitespace(text);
-  return line === '' || line.length > SUGGESTION_MAX ? undefined : line;
-};
 
 /** The plan windows Claude Code has named for one account, by window name,
  *  each with when it was named. */
@@ -570,11 +492,13 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   prompt: string;
   turn: AgentCliTurnRecord;
   options: ClaudeTurnOptions;
+  /** Where the agent works. */
+  env: ToolEnv;
   /** Where each session's spend so far is kept. */
   values: CurrentValues;
   limits: ClaudeAccountLimits['Service'];
 }): Effect.fn.Return<void, ToolError, Scope.Scope> {
-  const { turn, prompt, options, values, limits } = params;
+  const { turn, prompt, options, env, values, limits } = params;
   const { logger } = turn;
 
   const { query } = yield* Effect.tryPromise({
@@ -610,7 +534,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         // Synthetic error messages (rate_limit, billing_error, etc.) repeat
         // the text the closing result reports as the turn's failure.
         if (raw.error === undefined || raw.error === 'max_output_tokens') {
-          yield* handleAssistantBlocks(raw.message.content, turn);
+          yield* handleAssistantBlocks(raw.message.content, turn, env);
         }
         break;
       case 'user':
@@ -631,10 +555,14 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
           });
         break;
       }
-      case 'prompt_suggestion':
+      case 'prompt_suggestion': {
         // It follows the result it guesses from.
-        yield* turn.suggest(readSuggestion(raw.suggestion));
+        const line = collapseWhitespace(raw.suggestion);
+        yield* turn.suggest(
+          line === '' || line.length > SUGGESTION_MAX ? undefined : line,
+        );
         break;
+      }
       case 'system':
         switch (raw.subtype) {
           case 'init':
@@ -790,6 +718,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
 const handleAssistantBlocks = Effect.fnUntraced(function* (
   blocks: SDKAssistantMessage['message']['content'],
   turn: AgentCliTurnRecord,
+  env: ToolEnv,
 ) {
   for (const block of blocks) {
     switch (block.type) {
@@ -803,12 +732,23 @@ const handleAssistantBlocks = Effect.fnUntraced(function* (
       case 'tool_use': {
         if (typeof block.name !== 'string') break;
         if (typeof block.id !== 'string' || block.id.length === 0) break;
-        const { log, violation } = buildClaudeToolUseLog(
-          block.name,
-          block.input,
-        );
-        if (violation !== undefined) yield* turn.logger.warn(violation);
-        yield* turn.show(block.id, log);
+        const input = Predicate.isObject(block.input) ? block.input : undefined;
+        if (input === undefined && block.input !== undefined)
+          yield* turn.logger.warn(
+            `Claude tool "${block.name}" sent a non-object input (${typeof block.input}); expected a JSON object per the tool-use protocol.`,
+          );
+        const edited = editedPath(block.name, input);
+        yield* turn.show(block.id, {
+          toolName: `claude:${block.name}`,
+          summary: previewLabel(
+            collapseWhitespace(
+              input ? describeToolInput(block.name, input) : block.name,
+            ),
+          ),
+          input,
+          ...(edited !== undefined && { edits: [editedFile(env, edited)] }),
+          status: 'in_progress',
+        });
         break;
       }
     }
@@ -823,49 +763,40 @@ const handleToolResults = Effect.fnUntraced(function* (
     if (block.type !== 'tool_result') continue;
     const id = block.tool_use_id;
     if (typeof id !== 'string') continue;
-    const isError = block.is_error === true;
-    const update: Partial<ToolUseLog> = {
-      ...(block.content !== undefined && { output: block.content }),
-      ...(isError && {
-        error: extractToolErrorMessage(block.content) ?? 'Tool error',
-      }),
-    };
+    const { content, is_error: isError } = block;
     yield* turn.update(id, (shown) => ({
       ...shown,
-      ...update,
-      status: isError ? 'failed' : 'completed',
+      ...(content !== undefined && { output: content }),
+      ...(isError === true && { error: toolErrorMessage(content) }),
+      status: isError === true ? 'failed' : 'completed',
     }));
   }
 });
 
-function extractToolErrorMessage(content: unknown): string | undefined {
+function toolErrorMessage(content: unknown): string {
   if (typeof content === 'string') return content;
-  if (!Arr.isArray(content)) return undefined;
-  for (const block of content)
-    if (Predicate.hasProperty(block, 'text') && typeof block.text === 'string')
-      return block.text;
-  return undefined;
+  if (Arr.isArray(content))
+    for (const block of content)
+      if (
+        Predicate.hasProperty(block, 'text') &&
+        typeof block.text === 'string'
+      )
+        return block.text;
+  return 'Tool error';
 }
 
 // ============================================================================
 // Tool
 // ============================================================================
 
-/** Prepare a launch: the model, the permission mode the run's approval
- *  policy grants, the environment and the binary, and the SDK options the
- *  turn runs with. */
+/** Prepare a launch: the model, the environment and the binary, and the SDK
+ *  options the turn runs with. */
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
-  { roots, cwd }: ToolEnv,
-  { autoApproved, answersPerson, mcp }: AgentCliAccess,
+  place: ToolEnv,
+  { answersPerson, mcp }: AgentCliAccess,
 ) {
-  // File edits auto-accepted when a person approved the launch. When the
-  // run's work is auto-approved, auto mode: its classifier runs what the
-  // prompt asks for and refuses actions that go beyond it. No person
-  // answers Claude Code's own prompts, so a call that would ask is refused.
-  const permissionMode: ClaudePermissionMode = autoApproved
-    ? 'auto'
-    : 'acceptEdits';
+  const { roots, cwd } = place;
   const claudeRun = yield* agentCliRun(input, CLAUDE_CODE_MODEL_RULE);
   const values = yield* GlobalValues;
   const limits = yield* ClaudeAccountLimits;
@@ -897,7 +828,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   );
   const options: ClaudeTurnOptions = {
     model: claudeRun.config.id,
-    permissionMode,
+    permissionMode: PERMISSION_MODE,
     env,
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     settingSources: ['user', 'project', 'local'],
@@ -928,12 +859,13 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   };
   return {
     modelRef: claudeRun.config.ref,
-    launchedLine: `Claude Code agent launched (model: ${claudeRun.config.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.choice.note ? ` ${claudeRun.choice.note}` : ''}`,
+    launchedLine: `Claude Code agent launched (model: ${claudeRun.config.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${PERMISSION_MODE}).${claudeRun.choice.note ? ` ${claudeRun.choice.note}` : ''}`,
     turn: (turn: AgentCliTurnRecord) =>
       runStreamedTurn({
         prompt: input.prompt,
         turn,
         options,
+        env: place,
         values,
         limits,
       }),
@@ -946,7 +878,7 @@ export const claudeCodeCli = agentCliTool(
     name: CLAUDE_AGENT_NAME,
     description:
       'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
-      "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
+      "The agent runs the native `claude` binary locally and can read files, run commands, and make edits in Claude Code's auto mode, which runs what the prompt asks for and refuses actions beyond it. " +
       'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude auth login` OAuth session. ' +
       'Each call runs one turn. ' +
       'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',

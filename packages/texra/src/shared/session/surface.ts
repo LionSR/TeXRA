@@ -62,10 +62,11 @@ export const chatOf = (config: AgentConfig): ChatLaunch =>
 
 /**
  * The new-task composer's selections, separate from host-derived state:
- * one instruction for the entry agent, which chats. The file lists are what a
- * program's proposal, opened in the form, is edited with.
+ * one instruction for the entry agent, which chats, and the media it takes.
  */
 export const LaunchSurfaceSchema = FileFieldsSchema.mapFields(
+  Struct.pick(['mediaFiles']),
+).mapFields(
   Struct.assign({
     workingDirectory: decodingDefault(Schema.String, ''),
     model: decodingDefault(Schema.String, DEFAULT_AGENT_MODEL),
@@ -103,8 +104,8 @@ const optionalValue = Struct.lambda<OptionalValueLambda>((field) =>
 
 /** A change to the launcher, carried by the host's `surface.action`: every
  *  field optional, without the decoding default the full record gives an
- *  absent key, so `{ model }` leaves the agent, the draft and the file
- *  lists as they are. */
+ *  absent key, so `{ model }` leaves the agent, the draft and the
+ *  files as they are. */
 export const LaunchPatchSchema = LaunchSurfaceSchema.mapFields(
   Struct.map(optionalValue),
 );
@@ -116,38 +117,20 @@ export const CLEARED_LAUNCH: LaunchPatch = Object.freeze({
   instruction: '',
   skills: Object.freeze([]),
   chat: null,
-  inputFiles: Object.freeze([]),
-  contextFiles: Object.freeze([]),
   mediaFiles: Object.freeze([]),
 });
 
-/** A pending agent proposal: the run asking and its request. */
-interface ProposalRef {
-  readonly runId: RunId;
-  readonly requestId: string;
-}
-
-/**
- * What the surface shows: the New-task form, a run, or the launch form open
- * on an agent's proposal (a proposal card's Edit), whose Send approves that
- * request with the form's changes.
- */
+/** What the surface shows: the New-task form, or a run. */
 type Shown =
   | { readonly _tag: 'New' }
-  | { readonly _tag: 'Run'; readonly runId: RunId }
-  | ({
-      readonly _tag: 'Proposal';
-      /** The launcher as it was before the proposal filled it, which it is
-       *  again once the form closes. */
-      readonly replaced: Launcher;
-    } & ProposalRef);
+  | { readonly _tag: 'Run'; readonly runId: RunId };
 
 const SHOWN_NEW: Shown = Object.freeze({ _tag: 'New' });
 
 const shownOf = (runId: RunId | null): Shown =>
   runId === null ? SHOWN_NEW : { _tag: 'Run', runId };
 
-/** The run the surface shows; null on the New-task form or a proposal. */
+/** The run the surface shows; null on the New-task form. */
 export function shownRun(surface: Pick<Surface, 'shown'>): RunId | null {
   return surface.shown._tag === 'Run' ? surface.shown.runId : null;
 }
@@ -456,9 +439,7 @@ export function loadSurface(
   };
 }
 
-/** The persisted form of a surface: interaction state only, Maps as entries.
- *  A proposal's form is not restored: it persists as the New-task form it
- *  replaced. */
+/** The persisted form of a surface: interaction state only, Maps as entries. */
 export function persistSurface(surface: Surface): PersistedSurface {
   const runs: Array<PersistedSurface['runs'][number]> = [];
   for (const [id, draft] of surface.drafts) {
@@ -466,23 +447,11 @@ export function persistSurface(surface: Surface): PersistedSurface {
   }
   return {
     selected: shownRun(surface),
-    launch: launchWithImages(launcherBehind(surface)),
+    launch: launchWithImages(surface),
     runs,
     requestDrafts: [...surface.requestDrafts],
     drawerOpen: surface.drawerOpen,
   };
-}
-
-/** The person's own launcher, also while a proposal fills the form. */
-function launcherBehind({ shown, launch, launchImages }: Surface): Launcher {
-  return shown._tag === 'Proposal' ? shown.replaced : { launch, launchImages };
-}
-
-/** `surface` with the person's own launcher as `launcher`. */
-function withLauncherBehind(surface: Surface, launcher: Launcher): Surface {
-  return surface.shown._tag === 'Proposal'
-    ? { ...surface, shown: { ...surface.shown, replaced: launcher } }
-    : { ...surface, ...launcher };
 }
 
 /** The launcher after `launched` started from it: cleared, unless the person
@@ -492,22 +461,16 @@ export function clearLaunched(
   surface: Surface,
   launched: Pick<LaunchSurface, 'instruction' | 'mediaFiles'>,
 ): Surface {
-  const { launch } = launcherBehind(surface);
+  const { launch } = surface;
   if (launch.instruction !== launched.instruction) return surface;
   const mediaFiles = launch.mediaFiles.filter(
     (path) => !launched.mediaFiles.includes(path),
   );
-  return withLauncherBehind(surface, {
+  return {
+    ...surface,
     launch: { ...launch, ...CLEARED_LAUNCH, mediaFiles },
     launchImages: [],
-  });
-}
-
-/** `surface` showing `shown`. What a proposal put into the launcher leaves
- *  with it. */
-function show(surface: Surface, shown: Shown): Surface {
-  const { launch, launchImages } = launcherBehind(surface);
-  return { ...surface, launch, launchImages, shown };
+  };
 }
 
 function retainedRuns<T extends RunSurface | FollowUpDraft>(
@@ -555,34 +518,20 @@ export function pruneSurface(
   const drafts = retainedRuns(surface.drafts, view);
   const { shown } = surface;
   let next: Shown = shown;
-  if (shown._tag === 'Proposal') {
-    // The form closes once the request is no longer pending.
-    if (
-      !view.listing.requests.some(
-        (request) =>
-          request.runId === shown.runId &&
-          request.requestId === shown.requestId,
-      )
-    )
-      next = SHOWN_NEW;
-  } else if (
-    shown._tag === 'Run' &&
-    !HashMap.has(view.listing.runs, shown.runId)
-  ) {
+  if (shown._tag === 'Run' && !HashMap.has(view.listing.runs, shown.runId))
     next = shownOf(view.listing.order.at(0) ?? null);
-  }
   if (next === shown && runs === surface.runs && drafts === surface.drafts)
     return surface;
-  return { ...(next === shown ? surface : show(surface, next)), runs, drafts };
+  return { ...surface, shown: next, runs, drafts };
 }
 
 /**
  * Whether the form is launching the Bot's next task, whose model is the Bot's
  * own: a model picked there is saved for the Bot, and the saved one fills the
- * form. A chat, a named agent and a proposal keep their own model.
+ * form. A chat and a named agent keep their own model.
  */
-export const launchesBot = ({ launch, shown }: Surface): boolean =>
-  !launch.chat && !launch.agent && shown._tag !== 'Proposal';
+export const launchesBot = ({ launch }: Pick<Surface, 'launch'>): boolean =>
+  !launch.chat && !launch.agent;
 
 /**
  * The launcher's selections against the host's catalogs: a model the
@@ -598,20 +547,17 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
   const { launch } = surface;
   const patch: { model?: string; workingDirectory?: string } = {};
   // A saved effort or mode on an enabled model stays (Run again… fills the
-  // run's own), and so does a proposal's model while the form is open on it:
-  // the asking run's model access decides it, not the picker.
+  // run's own).
   const ref = modelRefOf(launch.model);
   const current = host.modelOptions.find(
     (option) => option.value === launch.model || option.value === ref,
   );
-  if (surface.shown._tag !== 'Proposal') {
-    if (host.botModel && launchesBot(surface)) {
-      if (launch.model !== host.botModel) patch.model = host.botModel;
-    } else if (current === undefined) {
-      const next =
-        host.modelOptions.find(isModelOptionAvailable) ?? host.modelOptions[0];
-      if (next) patch.model = next.value;
-    }
+  if (host.botModel && launchesBot(surface)) {
+    if (launch.model !== host.botModel) patch.model = host.botModel;
+  } else if (current === undefined) {
+    const next =
+      host.modelOptions.find(isModelOptionAvailable) ?? host.modelOptions[0];
+    if (next) patch.model = next.value;
   }
   if (
     launch.workingDirectory !== '' &&
@@ -629,18 +575,13 @@ export function reconcileLaunch(surface: Surface, host: HostSnapshot): Surface {
  * read. A run must take a follow-up at all (`acceptsFollowUp`, which also
  * decides whether its composer shows), and every pasted image must already
  * be stored by the host. The draft must have text, which an attached image
- * always brings, except to approve a `program`, which decides itself what it
- * needs.
+ * always brings.
  */
-export function canSend(
-  run: RunView | null,
-  draft: FollowUpDraft,
-  program = false,
-): boolean {
+export function canSend(run: RunView | null, draft: FollowUpDraft): boolean {
   if (run && !acceptsFollowUp(run)) return false;
   if (draft.images.some((image) => 'path' in image && image.path === null))
     return false;
-  return program || draft.text.trim() !== '';
+  return draft.text.trim() !== '';
 }
 
 /** `draft` with `added` after its own text. The added images take numbers
@@ -687,19 +628,13 @@ export function updatePastedImage(
           ),
         };
   };
-  const launcher = (from: Launcher): Launcher | undefined => {
-    const draft = updated(launchDraft(from));
-    return (
-      draft && {
-        launch: { ...from.launch, instruction: draft.text },
-        launchImages: draft.images,
-      }
-    );
-  };
-  const launch = launcher(surface);
-  if (launch) return { ...surface, ...launch };
-  const behind = launcher(launcherBehind(surface));
-  if (behind) return withLauncherBehind(surface, behind);
+  const launched = updated(launchDraft(surface));
+  if (launched)
+    return {
+      ...surface,
+      launch: { ...surface.launch, instruction: launched.text },
+      launchImages: launched.images,
+    };
   for (const [runId, draft] of surface.drafts) {
     const patch = updated(draft);
     if (patch)
@@ -744,13 +679,6 @@ export type SurfaceAction =
       readonly kind: 'launch';
       readonly patch: LaunchPatch;
       readonly images?: readonly DraftImage[];
-    }
-  /** A proposal card's Edit: the launch form opens on the proposal, filled
-   *  with what it would launch. */
-  | {
-      readonly kind: 'editProposal';
-      readonly proposal: ProposalRef;
-      readonly patch: LaunchPatch;
     }
   | {
       readonly kind: 'requestDraft';
@@ -821,7 +749,8 @@ export function applySurfaceAction(
       };
     case 'select':
       return {
-        ...show(surface, shownOf(action.runId)),
+        ...surface,
+        shown: shownOf(action.runId),
         arriving: null,
         drawerOpen: false,
       };
@@ -836,29 +765,14 @@ export function applySurfaceAction(
             })
           : surface.drafts,
       };
-    case 'selectNew': {
-      const next = show(surface, SHOWN_NEW);
-      return {
-        ...next,
-        arriving: null,
-        drawerOpen: false,
-        requestError: null,
-        launch: { ...next.launch, ...CLEARED_LAUNCH },
-        launchImages: [],
-      };
-    }
-    case 'editProposal':
+    case 'selectNew':
       return {
         ...surface,
-        shown: {
-          _tag: 'Proposal',
-          ...action.proposal,
-          replaced: launcherBehind(surface),
-        },
+        shown: SHOWN_NEW,
         arriving: null,
         drawerOpen: false,
         requestError: null,
-        launch: { ...surface.launch, ...action.patch },
+        launch: { ...surface.launch, ...CLEARED_LAUNCH },
         launchImages: [],
       };
     case 'drawer':

@@ -22,7 +22,7 @@ import {
   type WebSearchRow,
 } from '@texra-ai/worldline/transcript';
 import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
-import { statusGlyph, TOOL_STATUS, toolRowLook } from '@ui/copy/runStatus';
+import { statusGlyph, TOOL_STATUS } from '@ui/copy/runStatus';
 import type { IconName } from '@ui/wa/iconNames';
 import { isIconName } from '@ui/wa/webAwesomeIcons';
 import {
@@ -33,7 +33,6 @@ import {
 import { renderToolSections } from './toolFormatters/toolSections';
 
 // Side-effect imports - register the card and timer
-import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/progress/components/ToolTimer';
 
 /**
@@ -70,15 +69,15 @@ export function formatToolUseTemplate(
   if (isScriptCall(row)) return body('');
   const running = model.status === 'in_progress';
   const stopped = model.status === 'interrupted';
-  const look = toolRowLook(model);
+  const look = TOOL_STATUS[model.status];
   const showAsError = look.tone === 'danger';
 
   // A card wears its tool's icon unless its state has something to say:
-  // the user's feedback, an interruption or a failure.
+  // an interruption or a failure.
   let iconName: IconName;
   // Whether the row's icon is the tool's own, so it names the tool.
   let iconNamesTool = false;
-  if (model.userInstruction !== undefined || stopped || showAsError) {
+  if (stopped || showAsError) {
     iconName = statusGlyph(look);
   } else {
     const icon = tools.icons[normalizedToolName];
@@ -113,7 +112,7 @@ export function formatToolUseTemplate(
   return buildDetailsCard({
     summary: buildDetailsSummary({
       iconName,
-      running: running && model.userInstruction === undefined,
+      running,
       label: named ? model.headerLabel : '',
       title: named ? undefined : model.headerLabel,
       labelClass: 'tool-use-title',

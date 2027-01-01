@@ -1,15 +1,9 @@
 /**
  * A GUI window of one session, as both GUI hosts build it: the session
- * bridge its surfaces subscribe to, its host snapshot, its tool-edit view,
- * its attachment as the project's window, its run actions, its file actions,
- * its transcript export, and the `host.request` body both hosts answer
- * through: one switch, one case order, one wire contract, over a table each
- * host fills with the verbs it actually performs ({@link GuiWindowHost}). The
- * policy (the order, the guards, the rejection wording, the guide pages) lives
- * here once, and the difference between the hosts is the table. A verb only
- * some hosts have (the editor's files, the tab pop-out, the getting-started
- * commands) is an optional member, and the body refuses a request for one a
- * host leaves out.
+ * bridge, host snapshot, tool-edit view and run actions, and the
+ * `host.request` body both hosts answer through, over a table each host fills
+ * with the verbs it performs ({@link GuiWindowHost}). The body refuses a
+ * request for an optional verb a host leaves out.
  */
 import * as path from 'node:path';
 
@@ -32,11 +26,7 @@ import {
   type ProcessServices,
   setReasoningLevel,
 } from '@texra-ai/worldline/host';
-import {
-  isSamePath,
-  readNormalizedFile,
-  workspaceRelativePath,
-} from '@texra-ai/worldline/node';
+import { isSamePath, readNormalizedFile } from '@texra-ai/worldline/node';
 import {
   AppSignals,
   AppState,
@@ -59,14 +49,7 @@ import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
-import {
-  ToolEditApprovalController,
-  type ToolEditApprovalHost,
-} from '@texra/controllers/approval/ToolEditApprovalController';
-import {
-  attachDroppedFiles,
-  fieldTakes,
-} from '@texra/controllers/session/droppedFiles';
+import { attachDroppedFiles } from '@texra/controllers/session/droppedFiles';
 import {
   launchFormOf,
   prepareSurfaceLaunch,
@@ -130,19 +113,16 @@ import {
  *  them. */
 export interface GuiSession {
   readonly session: Session;
-  /** Attach the window's host for the caller's scope, to the service or to
-   *  this process's windows, where the runs run; `focused` emits when the
-   *  window gains focus. Returns once the host is attached, or the link
-   *  refused it. */
+  /** Attach the window's host for the caller's scope where the runs run;
+   *  `focused` emits when the window gains focus. Returns once the host is
+   *  attached, or the link refused it. */
   readonly attachHost: (
     window: WindowHost,
     focused: Stream.Stream<void>,
   ) => Effect.Effect<void, never, Scope.Scope>;
-  /** Where the runs run, decided once at open. */
   readonly where: RunsWhere;
-  /** The write of a project file on a person's word (the editor's save, an
-   *  accept), run where the runs run: one process reads, decides and writes
-   *  a file, under one write lane. */
+  /** The write of a project file on a person's word, run where the runs run:
+   *  one process reads, decides and writes a file. */
   readonly writeFile: WriteProjectFile;
 }
 
@@ -164,15 +144,9 @@ interface FinishedEdit {
   readonly lineChanges: LineChanges;
 }
 
-/**
- * What a host does for its window: the verbs behind the `host.request` body,
- * and what its notices, run view, file actions and transcript export do.
- * Every member is a capability the host performs; nothing here decides
- * anything, which is the point: the decision -- the order, the guard, the
- * rejection wording -- is in the one body below.
- */
+/** What a host does for its window: capabilities only. Every decision is in
+ *  the body below. */
 export interface GuiWindowHost {
-  /** The window's notices. */
   readonly notify: Dialogs['notify'];
   /** A notice with one button per label, behind the failure and
    *  instruction notices the body words and wires. */
@@ -182,8 +156,6 @@ export interface GuiWindowHost {
   /** Show finished edits in the host's diff view: the file as it stands
    *  (`now`) beside the same file with the edits taken back out. */
   showEdit(edit: FinishedEdit): HostVerb<void>;
-  /** The host's native dialog that opens several files, behind the
-   *  launcher's file picker. */
   readonly openFiles: OpenFilesDialog;
   /** Settings at a target, or where it was last left without one. It
    *  needs no service, so a notice's button, which runs outside a request,
@@ -191,20 +163,8 @@ export interface GuiWindowHost {
   openSettings(
     target: SettingsTarget | undefined,
   ): Effect.Effect<void, HostCommandFailure>;
-  /** Open a web address in the browser. A failed open reaches the surface
-   *  as a rejection naming the address. */
   readonly openExternal: ExternalOpener['openExternal'];
-  /** The welcome page's verbs a host performs. "Set an API key" opens
-   *  the settings' API keys, as the banner's button does
-   *  ({@link SET_API_KEY_TARGET}), the two skips write the funnel's flags and
-   *  Run Setup launches the window's setup conversation in the body below. */
-  readonly onboarding: {
-    signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
-  };
-  /** Every file the host's code editor has open, where it has one, as
-   *  absolute paths; the body below turns them into the launcher's
-   *  project-relative ones. */
-  readonly openedFiles?: HostVerb<readonly string[]>;
+  signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
   /** Move the window's run view between its places, where the host has
    *  two: its editor tab (`popOut`) and its sidebar (`popBack`). */
   readonly placement?: {
@@ -252,18 +212,14 @@ interface GuiWindowPorts {
   readonly workspaceRootsChanged: Stream.Stream<unknown>;
   /** Emits when the project's files change on disk outside TeXRA. */
   readonly filesChanged: Stream.Stream<unknown>;
-  readonly toolEdits: ToolEditApprovalHost;
-  /** Whether the user works in this window: only a focused window opens a
-   *  new tool edit's diff on its own, and the project's calls go first to
+  /** Whether the user works in this window: the project's calls go first to
    *  the window that last gained focus. */
   readonly focus: {
     now(): boolean;
     /** Emits when the window gains focus. */
     readonly gained: Stream.Stream<void>;
   };
-  /** The one process recorder. */
   readonly draftRequests: HostDraftRequests;
-  /** The host's half of the window. */
   readonly host: GuiWindowHost;
 }
 
@@ -275,12 +231,8 @@ const SET_API_KEY_TARGET: SettingsTarget = 'models/keys';
 
 /**
  * Open a window of `ports.runs` for the caller's scope. The bridge has a
- * scope of its own, closed off the window's release: it waits for the
- * requests in flight when it closes, up to the session's close deadline, and
- * a launch answers once it starts, so a window that closes neither waits for a
- * run to end nor stops it. The
- * tool-edit previews close with the window, awaited, so their files are gone
- * before the window's release returns.
+ * scope of its own, closed off the window's release, because its close waits
+ * for the requests in flight.
  */
 export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   ports: GuiWindowPorts,
@@ -297,7 +249,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   );
   const snapshot = yield* openHostSnapshotSource({
     workspaceRoots: ports.workspaceRoots,
-    hasEditor: host.openedFiles !== undefined,
     workspaceRootsChanged: ports.workspaceRootsChanged,
     filesChanged: ports.filesChanged,
     roots,
@@ -314,15 +265,9 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     handleHostCommand: handle,
   }).pipe(Scope.provide(bridgeScope));
 
-  // The window is its project's window wherever its runs run: here,
-  // through this process's own windows, or in the service, whose runs ask
-  // it for the same. Its own failures before a run opens, it presents
-  // itself.
   const signals = yield* AppSignals;
-  // The packaged trace-viewer bundle a transcript export embeds.
   const resourcesRoot = yield* ResourcesRoot;
   const appState = yield* AppState;
-  // A notice's buttons run the verbs the window's requests run.
   const notices = windowNotices({
     ask: host.ask,
     setApiKey: host.openSettings(SET_API_KEY_TARGET),
@@ -379,8 +324,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       });
     }),
     emit: (event, payload) => notices[event](payload),
-    // What a service task wrote is announced as a task here announces it:
-    // the host's file tree or decorations follow the signal.
+    // The host's file tree or decorations follow the signal.
     filesWritten: (absolutePaths) =>
       signals.emit('workspaceFilesWritten', {
         absolutePaths: [...absolutePaths],
@@ -395,15 +339,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       : ports.focus.gained,
   );
   yield* Effect.forkScoped(runs.attachHost(window, focused));
-
-  const toolEditApprovals = new ToolEditApprovalController({
-    host: ports.toolEdits,
-    notify: host.notify,
-    focused: () => ports.focus.now(),
-    session,
-    roots,
-  });
-  yield* Effect.forkScoped(toolEditApprovals.follow);
 
   const runActions = createHostRunActions({
     // A run this window started is in the window's view before it is in a
@@ -490,11 +425,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         : presentRunFailure(present, error, 'Could not start setup: '),
     ),
   );
-  /**
-   * One program per request: it runs on the fiber the window's dispatch
-   * already owns and finishes nothing, so its failure reaches the bridge's
-   * view as the value the port carried.
-   */
   function handle(
     request: HostCommand,
     owner: Scope.Scope,
@@ -583,7 +513,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'pickFiles': {
           const paths = yield* pickLauncherFiles(
             roots.workspace,
-            request.fileType,
             host.openFiles,
           );
           if (paths === null) return yield* new Cancelled();
@@ -626,7 +555,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           return done;
         }
         case 'openLabel': {
-          // The search is the body's; the host only opens the match.
           const opened = yield* findLabelInWorkspace(
             yield* directoryOf(request.runId),
             request.label,
@@ -638,22 +566,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
             });
           }
           return done;
-        }
-        case 'addOpenedFiles': {
-          const opened = yield* yield* bound(
-            host.openedFiles,
-            "The editor's open files",
-          );
-          // A file open in two tabs is listed once.
-          const paths = new Set(
-            opened.map((file) => workspaceRelativePath(roots.workspace, file)),
-          );
-          return {
-            kind: 'files',
-            paths: [...paths].filter(
-              fieldTakes(getIncludedExtensions(request.fileType)),
-            ),
-          };
         }
         case 'openRunStorage': {
           const runDirectory = runDirUnder(roots.storage, request.runId);
@@ -675,7 +587,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           const attached = yield* attachDroppedFiles(
             roots.workspace,
             request.paths,
-            getIncludedExtensions(request.fileType),
+            getIncludedExtensions('media'),
           );
           if (attached.paths.length > 0 && attached.rejectedCount > 0) {
             yield* host.notify(
@@ -754,9 +666,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'openFoundProjects':
           yield* snapshot.answer(request);
           return done;
-        case 'toolEdit':
-          yield* toolEditApprovals.handleAction(request);
-          return done;
         case 'exportTranscript':
           if (!runViewOf(session.view.current().listing, request.runId))
             return yield* new Unavailable({
@@ -774,10 +683,10 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           yield* host.openSettings(request.target);
           return done;
         case 'popOut':
-          yield* (yield* bound(host.placement, 'Pop-out to editor')).popOut;
-          return done;
         case 'popBack':
-          yield* (yield* bound(host.placement, 'Pop-out to editor')).popBack;
+          yield* (yield* bound(host.placement, 'Pop-out to editor'))[
+            request.kind
+          ];
           return done;
         case 'gettingStarted':
           yield* (yield* bound(host.gettingStarted, 'Starting a project'))(
@@ -804,12 +713,10 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           });
           return done;
         case 'openInstallGuide':
-          // Every dependency the banner lists installs from the one guide
-          // page.
           yield* host.openExternal(texraGuideUrl('installation'));
           return done;
         case 'signInSubscription':
-          yield* host.onboarding.signInSubscription(request.provider);
+          yield* host.signInSubscription(request.provider);
           return done;
         case 'onboarding':
           switch (request.action) {

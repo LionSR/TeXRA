@@ -14,7 +14,7 @@ import {
   ToolCardEndSchema,
   ToolCardSchema,
 } from './toolCard';
-import { FinishedToolResultSchema } from './toolResult';
+import { EditRecordSchema, FinishedToolResultSchema } from './toolResult';
 import { TokenUsageStatsSchema } from './usage';
 
 function trace<T extends string, const F extends Schema.Struct.Fields>(
@@ -93,6 +93,10 @@ export const TraceRowFieldsSchema = Schema.Union([
      *  (`tool.result.skipped`); `result` then holds why. */
     skipped: Schema.optional(Schema.Literal(true)),
     log: Schema.optional(ToolCardEndSchema),
+    /** The files the call changed, whichever way it ran: what every reader
+     *  of a run's changes reads. Absent when it changed none, failed, or
+     *  took an earlier call's result. */
+    edits: Schema.optional(Schema.Array(EditRecordSchema)),
   }),
   /**
    * One priced model turn of the row's run: never a running total, so a

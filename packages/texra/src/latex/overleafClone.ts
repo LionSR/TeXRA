@@ -1,16 +1,7 @@
 /**
- * Host-neutral Overleaf / ShareLaTeX clone workflow: token caching and
- * validation, clone-precondition checks, creating the destination, and clone
- * execution with auth-failure handling (clears the bad token and reports the
- * failure; does not retry the clone itself). It reaches secret storage, the
- * token prompt and the host's progress display through `ports`, the
- * destination and `git clone` through the process's filesystem and spawner,
- * and returns one {@link OverleafCloneOutcome}, which `overleafCloneNotice`
- * (`ui/copy/clone.ts`) words for every host.
- *
- * Every port is an Effect: the workflow is one program the host runs at its
- * own entry, so a cancelled clone interrupts the prompt and the subprocess
- * instead of running them out.
+ * The Overleaf / ShareLaTeX clone workflow, over the host's prompts and
+ * progress display (`ports`). It returns one {@link OverleafCloneOutcome},
+ * which `overleafCloneNotice` (`ui/copy/clone.ts`) words for every host.
  */
 
 import { Effect, FileSystem, Schema } from 'effect';
@@ -66,14 +57,14 @@ export type OverleafCloneOutcome =
   | { readonly _tag: 'AuthFailure'; readonly error: string }
   | { readonly _tag: 'CloneFailed'; readonly error: string };
 
-type TokenResolution =
-  | { readonly _tag: 'Ready'; readonly token: string }
-  | Extract<OverleafCloneOutcome, { _tag: 'Cancelled' | 'InvalidToken' }>;
-
 const resolveOverleafToken = Effect.fn('overleaf.resolveToken')(function* (
   remote: OverleafRemote,
   ports: OverleafCloneWorkflowPorts,
-): Effect.fn.Return<TokenResolution, Error> {
+): Effect.fn.Return<
+  | { readonly _tag: 'Ready'; readonly token: string }
+  | Extract<OverleafCloneOutcome, { _tag: 'Cancelled' | 'InvalidToken' }>,
+  Error
+> {
   const spec = overleafTokenSpec(remote);
   const isValid = (t: string): boolean => spec.tokenValidator?.(t) ?? true;
 
@@ -109,11 +100,9 @@ const checkOverleafClonePreconditions = Effect.fn(
   const fs = yield* FileSystem.FileSystem;
   const entries = yield* Effect.result(
     fs.readDirectory(workspaceRoot).pipe(
-      // A destination that does not exist yet is an empty destination, not
-      // an unreadable one: the clone creates it. Only `NotFound` counts, not
+      // The clone creates a missing destination. Only `NotFound` counts, not
       // all of `meansAbsent`: a path under a regular file (ENOTDIR) cannot
-      // be created, so it stays unreadable and stops the clone before the
-      // token prompt.
+      // be created.
       Effect.catchReason('PlatformError', 'NotFound', () =>
         Effect.succeed<string[]>([]),
       ),
@@ -132,13 +121,7 @@ const checkOverleafClonePreconditions = Effect.fn(
   return null;
 });
 
-/**
- * `git clone` ended without a clone. `message` is git's own stderr, the exit
- * code when it printed none, or, when git could not be run at all, the
- * PlatformError's own message after a fixed prefix (for a spawn failure,
- * `Tag: Module.method (pathOrDescriptor)`, with a description only when the
- * spawner supplies one).
- */
+/** `git clone` ended without a clone. */
 class GitCloneFailed extends Schema.TaggedError<GitCloneFailed>()(
   'GitCloneFailed',
   {
@@ -146,12 +129,6 @@ class GitCloneFailed extends Schema.TaggedError<GitCloneFailed>()(
     message: Schema.String,
   },
 ) {}
-
-/**
- * git translates its messages; the clone runs in the C locale so its stderr
- * carries the English wording {@link GIT_AUTH_FAILURE} matches.
- */
-const GIT_C_LOCALE = { LC_ALL: 'C', LANGUAGE: 'C' } as const;
 
 /**
  * Run `clone` in the existing directory `into`, then `git credential
@@ -162,10 +139,11 @@ const GIT_C_LOCALE = { LC_ALL: 'C', LANGUAGE: 'C' } as const;
 const gitClone = Effect.fn('overleafClone.gitClone')(function* (
   clone: OverleafGitClone,
   into: string,
-): Effect.fn.Return<void, GitCloneFailed, ChildProcessSpawner> {
+) {
   const cloned = yield* machineGit(clone.args, {
     cwd: into,
-    env: { ...clone.env, ...GIT_C_LOCALE },
+    // git translates its messages; GIT_AUTH_FAILURE matches the English.
+    env: { ...clone.env, LC_ALL: 'C', LANGUAGE: 'C' },
   }).pipe(
     Effect.mapError(
       (error: PlatformError) =>
@@ -204,21 +182,7 @@ const gitClone = Effect.fn('overleafClone.gitClone')(function* (
 const GIT_AUTH_FAILURE =
   /Authentication failed for|could not read (Username|Password) for|The requested URL returned error: 40[13]/;
 
-/**
- * Only git exiting 128 with its own credential-rejection wording counts as an
- * auth failure. A network failure is a plain clone failure, so the stored
- * token survives.
- */
-const isCloneAuthError = (error: GitCloneFailed): boolean =>
-  error.exitCode === 128 && GIT_AUTH_FAILURE.test(error.message);
-
-/**
- * Resolve credentials, verify clone preconditions, create the destination and
- * clone an Overleaf/ShareLaTeX project into it. `remote` must already be a
- * parsed, validated target (see `parseLatexGitUrl`) — URL parsing and
- * workspace-selection stay with the caller, since those are trivial,
- * host-specific guard clauses rather than shared workflow logic.
- */
+/** Clone `remote` (see `parseLatexGitUrl`) into `workspaceRoot`. */
 export const cloneOverleafProject = Effect.fn('overleaf.cloneProject')(
   function* (
     remote: OverleafRemote,
@@ -256,10 +220,13 @@ export const cloneOverleafProject = Effect.fn('overleaf.cloneProject')(
     if (cloned._tag === 'Success') {
       return { _tag: 'Cloned', destination: destination.success };
     }
-    if (!isCloneAuthError(cloned.failure)) {
-      return { _tag: 'CloneFailed', error: cloned.failure.message };
+    // Only git exiting 128 with its own credential-rejection wording is an
+    // auth failure; after any other the stored token survives.
+    const { exitCode, message } = cloned.failure;
+    if (exitCode !== 128 || !GIT_AUTH_FAILURE.test(message)) {
+      return { _tag: 'CloneFailed', error: message };
     }
     yield* ports.secrets.delete(overleafTokenSpec(remote).tokenKey);
-    return { _tag: 'AuthFailure', error: cloned.failure.message };
+    return { _tag: 'AuthFailure', error: message };
   },
 );

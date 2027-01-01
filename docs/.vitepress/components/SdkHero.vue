@@ -103,7 +103,7 @@ const { element, step } = usePlay([1400, ...ANSWER.map(() => 90), 500]);
   background: var(--vp-c-bg);
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
-  box-shadow: 0 30px 70px -24px rgb(30 10 40 / 35%);
+  box-shadow: 0 30px 70px -24px rgb(16 20 45 / 35%);
 }
 .dark .demo {
   box-shadow: 0 30px 80px -20px rgb(0 0 0 / 80%);

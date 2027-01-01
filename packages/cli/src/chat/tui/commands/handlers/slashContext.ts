@@ -1,10 +1,10 @@
 import { type CliContext } from '@cli/runtime/platform/cliContext';
 import { selectCliRunnableModel } from '@cli/runtime/models/modelAccess';
-import { type CliSignInProgress } from '@cli/runtime/models/signInUrl';
+import { type CliSignInProgress } from '@cli/runtime/models/subscriptionLogin';
 import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import { type TuiSession } from '@cli/chat/tui/state/sessionRunState';
 import { appendLocalNotice } from '@cli/chat/tui/state/transcript';
-import type { RunId, ApprovalPolicy } from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
 import type {
   ProcessServices,
@@ -39,8 +39,6 @@ export interface SlashCommandContext {
    *  ends with the chat and not with the form. */
   readonly chat: ScopeRunner;
   readonly requestInputExit: () => void;
-  readonly getApprovalPolicy: () => ApprovalPolicy;
-  readonly setApprovalPolicy: (policy: ApprovalPolicy) => Effect.Effect<void>;
   /** The one order a command that changes the chat takes with the messages
    *  typed around it. `resetSession` and `resumeRun` run inside it. */
   readonly inOrder: ChatSessionController['inOrder'];
@@ -62,14 +60,12 @@ export interface SlashCommandContext {
 /** Output boundary shared by direct slash dispatch and busy form submission. */
 export interface SlashCommandOutput {
   readonly appendOutcome: (message: string) => void;
-  readonly setNotice: (message: string) => void;
   readonly writeProgress: CliSignInProgress;
 }
 
 /** Direct command output remains in the ordinary TUI transcript. */
 export const transcriptSlashCommandOutput: SlashCommandOutput = {
   appendOutcome: appendLocalNotice,
-  setNotice: setTransientNotice,
   // Instructions (a sign-in URL, a device code) and guidance (a hint, a failed
   // launch) stay in the transcript; a status line ("Opening the browser…") is
   // not a result worth a permanent row.

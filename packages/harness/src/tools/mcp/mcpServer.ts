@@ -10,13 +10,11 @@
  * The client speaks MCP 2026-07-28 and nothing older: a server that rejects
  * that revision does not start, and its failure says to update it. Each
  * listed tool becomes a runtime tool named `mcp__<server>__<tool>` whose
- * JSON Schema passes through as its parameters. Every call is
- * approval-gated through the loop's one guard (the session's approval
- * policy, never the shell's grant), is never parallel-safe, finishes as
- * outcome unknown when a resume finds it interrupted (the model decides),
- * and is bounded by the
- * third-party deadline (`@tools/thirdPartyTool`) and an output cap. An
- * interrupted call tells the server it is cancelled.
+ * JSON Schema passes through as its parameters. Every call is never
+ * parallel-safe, finishes as outcome unknown when a resume finds it
+ * interrupted (the model decides), and is bounded by the third-party deadline
+ * (`@tools/thirdPartyTool`) and an output cap. An interrupted call tells the
+ * server it is cancelled.
  *
  * A server that fails to spawn, initialize or list answers its failure and
  * no tools, with a warning in the process log; the run that names it shows

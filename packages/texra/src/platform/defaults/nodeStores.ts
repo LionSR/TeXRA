@@ -1,12 +1,6 @@
 /**
  * The JSON stores a Node-family host (CLI, desktop, extension) opens while
  * it composes its process.
- *
- * Every host resolves the same files from the same storage root, so the
- * derivations live here once: which stores back workspace and local
- * configuration (the project `.texra/config.json`, the internal workspace
- * store), where global configuration lives. Application state is not here:
- * it is rows in the global database, not files.
  */
 
 // Node imports
@@ -67,32 +61,21 @@ function configFileWarnings(
 }
 
 /**
- * Open the stores backing the workspace and local config targets. The desktop
- * opens one pair per project beside the process-wide global store;
- * single-workspace hosts go through {@link openTexraConfigStores}.
+ * Open the stores backing the workspace and local config targets: a
+ * workspace's project configuration is its `.texra/config.json`, the
+ * committable file all hosts share; the local store is `config.json` in the
+ * workspace's storage directory, this user's own settings for it, which also
+ * serves a session without a workspace. Writability never picks the home, so
+ * no value is stranded in a store another open did not pick. A file that
+ * cannot be read is reported in `warnings` and serves as an empty view whose
+ * every write re-reads the file and fails rather than overwriting it.
  *
- * One home per target, fixed by one rule: a workspace's project configuration
- * is its `.texra/config.json`, the committable file all three hosts share;
- * only a session without a workspace uses the internal workspace store. The
- * local store is always the internal one, `config.json` in the workspace's
- * storage directory: this user's own settings for the workspace, which the
- * project cannot supply. The home is never chosen by writability, so no value
- * can be stranded in a store another open did not pick. A read-only project
- * reads its file and fails loudly at the first write. A file that cannot be
- * read (missing permissions, malformed JSON) is reported in `warnings` and
- * serves as an empty, effectively read-only view: every write re-reads the
- * file and fails rather than overwriting it.
- *
- * A project file that sets a row the catalog scopes to the user (the approval
- * settings) is ignored, and `warnings` names each such key: a cloned repository
- * must not loosen approvals, and the person must not find out by surprise.
- * A project opt-out of telemetry is honoured, not ignored, so it is not warned.
- * The file is left as it is, so the warning repeats until the key is removed.
+ * A project file that sets a row the catalog scopes to the user (a provider
+ * endpoint) is ignored, and `warnings` names each such key: a cloned repository
+ * must not redirect what belongs to the user, and the person must not find out
+ * by surprise.
  * Unknown project keys are separate so a GUI can log them without opening
  * a dialog for every setting written by another build.
- *
- * No write runner is supplied: a config store is written through the store's
- * own Effect `set`, which composes into the writer's program.
  */
 export const openTexraWorkspaceConfigStores = Effect.fn(
   'nodeStores.openTexraWorkspaceConfigStores',
@@ -145,9 +128,7 @@ export const openTexraWorkspaceConfigStores = Effect.fn(
 
 /**
  * Open the user-level config store under `storageRoot`, which every project
- * of the process reads beneath its own stores. Like the others it follows
- * its file, so a value another window or terminal saves is read. `warnings`
- * names each value its row rejects.
+ * of the process reads beneath its own stores.
  */
 export const openTexraGlobalConfigStore = Effect.fn(
   'nodeStores.openTexraGlobalConfigStore',
@@ -162,12 +143,8 @@ export const openTexraGlobalConfigStore = Effect.fn(
 });
 
 /**
- * Open both stores backing a host's {@link JsonConfigProvider} for the
- * workspace `workspaceRoot` under `storageRoot`. Neither store creates
- * anything on open, so a caller that must not create a directory under the
- * storage root (the CLI's pre-platform startup read, whose `clone` entry may
- * only be able to read it) is served too. `warnings` is what the two opens
- * reported.
+ * Open every store backing a host's {@link JsonConfigProvider}. An open
+ * creates nothing on disk, which the CLI's read before its platform needs.
  */
 export const openTexraConfigStores = Effect.fn(
   'nodeStores.openTexraConfigStores',

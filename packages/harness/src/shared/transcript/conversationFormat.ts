@@ -46,15 +46,6 @@ export function stringifyConversationValue(value: unknown): string {
   }
 }
 
-function toolUseMarker(name: string, input: unknown, reader: Reader): string {
-  if (reader === 'person') return `[tool_use: ${name}]`;
-  const inputJson = headExcerpt(
-    typeof input === 'string' ? input : stringifyConversationValue(input),
-    PAGE_TOOL_BLOCK_LIMIT,
-  );
-  return `[tool_use: ${name}(${inputJson})]`;
-}
-
 /** Public address of an external message, shared by live and recalled turns. */
 export const messageAddress = (
   source: NonNullable<AgentConfig['messageSource']>,
@@ -84,6 +75,10 @@ function formatNodeContent(node: ExportNode, reader: Reader): string {
     forModel ? headExcerpt(raw, PAGE_TEXT_LIMIT) : raw;
   const block = (raw: string) =>
     forModel ? headExcerpt(raw, PAGE_TOOL_BLOCK_LIMIT) : raw;
+  const toolUse = (name: string, input: unknown) =>
+    forModel
+      ? `[tool_use: ${name}(${block(typeof input === 'string' ? input : stringifyConversationValue(input))})]`
+      : `[tool_use: ${name}]`;
   switch (node.kind) {
     case 'user-message': {
       const content = node.parts
@@ -102,11 +97,11 @@ function formatNodeContent(node: ExportNode, reader: Reader): string {
         ? `[thinking: ${block(node.text)}]`
         : HIDDEN_PROVIDER_REASONING_MARKER;
     case 'tool-call':
-      return toolUseMarker(node.name, node.input, reader);
+      return toolUse(node.name, node.input);
     case 'tool-result':
       return `[tool_result: ${block(node.text)}]`;
     case 'web-search':
-      return toolUseMarker('web_search', { query: node.query }, reader);
+      return toolUse('web_search', { query: node.query });
     default:
       return absurd(node);
   }
@@ -122,26 +117,15 @@ const NODE_ROLE = {
   'web-search': 'assistant',
 } as const satisfies Record<ExportNode['kind'], 'user' | 'assistant'>;
 
-function formatMessage(
-  node: ExportNode,
-  reader: Reader,
-): { role: 'user' | 'assistant'; content: string } {
-  return {
-    role: NODE_ROLE[node.kind],
-    content: formatNodeContent(node, reader).trim(),
-  };
-}
+const formatMessage = (node: ExportNode, reader: Reader) => ({
+  role: NODE_ROLE[node.kind],
+  content: formatNodeContent(node, reader).trim(),
+});
 
-/**
- * Show a message as it appears in the host's history. A tool call shows its
- * name and a result shows its text. Provider reasoning stays hidden.
- */
-export function formatConversationMessage(node: ExportNode): {
-  role: 'user' | 'assistant';
-  content: string;
-} {
-  return formatMessage(node, 'person');
-}
+/** A message as a host's history shows it: a tool call by its name, a result
+ *  by its text, provider reasoning hidden. */
+export const formatConversationMessage = (node: ExportNode) =>
+  formatMessage(node, 'person');
 
 /** Shorten the text before sending it to the reader. */
 export function messageExcerpt(node: ExportNode, characters: number) {

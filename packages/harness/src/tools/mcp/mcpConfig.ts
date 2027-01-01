@@ -1,28 +1,14 @@
 /**
- * MCP servers as loaded plugins (`@tools/toolTable`): the storage root's
- * `mcp.json`, in the `.mcp.json` shape Claude Code reads
- * (`{ "mcpServers": { "<name>": … } }`, `@common/plugins/mcpServers`).
+ * MCP servers as loaded plugins: the storage root's `mcp.json`, in the
+ * `.mcp.json` shape Claude Code reads (`{ "mcpServers": { "<name>": … } }`,
+ * `@common/plugins/mcpServers`).
  *
- * The file is read when a run resolves its tools and declares an MCP tool
- * (`mcp__<server>__<tool>`, or `mcp__<server>__*` for every tool the server
- * lists), and only the servers the declarations name become plugins, so a
- * run that declares none reads nothing and starts nothing. Each is plugin
- * `mcp:<server>`; its revision, a digest of its spec (name, command, args
- * and env names, or name, address and header names) and of a keyed digest of
- * its env or header values, keys its connection, so an edited entry is a new
- * one (a new process) beside the one open runs keep, and is
- * what its tools record: an edited entry gives its tools a new identity,
- * and an unchanged one keeps it across restarts.
- *
- * A project's servers run in its session's server pool (`projectServers`,
- * held by `@tools/sessionTools`): one connection per server key (its revision
- * and an installed plugin's load key), shared by the project's runs and
- * steps, kept 30 minutes past its last holder and stopped with the session;
- * a start that failed stays failed until the project's next root run, so one
- * task waits on a dead start once.
- *
- * An entry that does not validate is skipped with a warning the resolving
- * run shows in its transcript. No project-level `mcp.json` is read: a checked-in file that spawns processes needs a trust prompt first.
+ * The file is read when a run declares an MCP tool (`mcp__<server>__<tool>`, or
+ * `mcp__<server>__*` for every tool the server lists), and only the servers the
+ * declarations name become plugins. An entry that does not validate is skipped
+ * with a warning the resolving run shows in its transcript. No project-level
+ * `mcp.json` is read: a checked-in file would start processes, or send text to
+ * an address, once the project is opened.
  */
 import {
   Duration,
@@ -45,7 +31,7 @@ import {
   type McpServerConfig,
 } from '@common/plugins/mcpServers';
 import { readJsonFile } from '@common/plugins/pluginManifest';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import { sha256 } from '@utils/core/idHash';
 import {
@@ -63,8 +49,7 @@ const McpConfigFileSchema = Schema.Struct({
 /**
  * The config file's servers and the warnings its invalid entries raise, or
  * `null` when the file does not exist. An unreadable file, invalid JSON or a
- * wrong shape is one warning and no servers. The Plugins page lists them
- * read-only from here, and the CLI warns of a broken file at startup.
+ * wrong shape is one warning and no servers.
  */
 export const readMcpConfig: (
   file: string,
@@ -83,39 +68,31 @@ export const readMcpConfig: (
   ),
 );
 
-/**
- * One MCP server as a plugin: its tools are known only once it is up, so a
- * run that names it holds it by its revision in its project's catalog,
- * whose steps offer its tools while the run holds them.
- */
+/** One MCP server as a plugin, whose tools are known only once it is up. */
 interface McpServerPlugin {
   /** `mcp:<server>`, or the installed plugin's id. */
   readonly id: string;
   /**
    * The digest of its spec (name, command, args, env names, cwd; or name,
-   * address, header names) and of a keyed digest of its env or header
-   * values, which its offered tools record: a changed one is a new
-   * connection beside the open ones. The key is per install, so the revision
+   * address, header names) and of a keyed digest of its env or header values,
+   * which its offered tools record. The key is per install, so the revision
    * reveals nothing about the values.
    */
   readonly revision: string;
   readonly config: McpServerConfig;
 }
 
-/** The configured servers a run's declared tool names reach, read fresh at
- *  each resolution, and the configuration problems the read found. */
+/** The configured servers a run's declared tool names reach, read fresh each
+ *  time, and the configuration problems the read found. */
 export type PluginLoader = (declared: readonly string[]) => Effect.Effect<{
   readonly plugins: readonly McpServerPlugin[];
   readonly warnings: readonly string[];
 }>;
 
 /**
- * An installed plugin a step loads while it is enabled and trusted: its MCP
- * servers, if any, whose tools the catalog contributes under its one id and every
- * tool-use run is offered, and the plugin as read, whose
- * skills the step lists. Its servers are held under its trust digest
- * (`source.trust.digest`), which changes exactly when what it would start
- * or ship does, and so replaces them.
+ * An installed plugin a step loads while it is enabled: its MCP
+ * servers, whose tools go under its one id, and the plugin as read. Its servers
+ * are held under the digest of its files, so an edit to one replaces them.
  */
 interface InstalledToolPlugin {
   readonly id: string;
@@ -124,9 +101,8 @@ interface InstalledToolPlugin {
 }
 
 /**
- * The installed plugins that load now, read at each step, each with the
- * servers it starts (none for one that ships only skills), and why each
- * enabled one that does not load is held back.
+ * The installed plugins that load now, read at each step, and why each enabled
+ * one that does not load is held back.
  */
 export type InstalledToolReader = Effect.Effect<{
   readonly plugins: readonly InstalledToolPlugin[];
@@ -134,9 +110,9 @@ export type InstalledToolReader = Effect.Effect<{
 }>;
 
 /**
- * The plugin one server is, its env or headers digested under `key`: a configured
- * server is its own plugin `mcp:<server>`; an installed plugin's servers go
- * under that plugin's `id`.
+ * The plugin one server is, its env or headers digested under `key`: a
+ * configured server is its own plugin `mcp:<server>`; an installed plugin's
+ * servers go under that plugin's `id`.
  */
 export function mcpPlugin(
   config: McpServerConfig,
@@ -167,9 +143,8 @@ export function mcpPlugin(
   return { id, revision: sha256(identity), config };
 }
 
-/** The loader over the MCP config file at `file`, read through `fs`, with
- *  env values digested under the key `revisionKey` reads,
- *  read only when a run declares an MCP tool. */
+/** The loader over the MCP config file at `file`; env values are digested under
+ *  the key `revisionKey` reads, only when a run declares an MCP tool. */
 export const mcpPluginLoader =
   (
     fs: FileSystem.FileSystem,
@@ -207,9 +182,8 @@ export const mcpPluginLoader =
 
 /** A project's server pool. */
 export interface ProjectServers {
-  /** A server of `plugin` (of the installed plugin with trust digest `load`,
-   *  if any), for the caller's scope: its tools as entries under the
-   *  plugin's id and recorded revision, or why it has none. */
+  /** A server of `plugin` (of the installed plugin with file digest `load`, if
+   *  any), for the caller's scope. */
   readonly holdServer: (
     plugin: McpServerPlugin,
     load?: string,
@@ -223,8 +197,8 @@ export interface ProjectServers {
 }
 
 /** One connected MCP server, equal by its plugin's id and revision and the
- *  installed plugin's load key ('' if configured): a changed one is a new
- *  connection beside the open ones. */
+ *  installed plugin's load key: a changed one is a new connection beside the
+ *  open ones. */
 class ServerKey implements Equal.Equal {
   readonly id: string;
   readonly plugin: McpServerPlugin;
@@ -244,9 +218,8 @@ class ServerKey implements Equal.Equal {
 }
 
 /** How long an MCP server no run or step holds stays up for the next: long
- *  enough to read an answer before replying. In the service, a session left
- *  idle closes sooner (its configured idle timeout), and a session's close
- *  always stops its servers. */
+ *  enough to read an answer before replying. A session's close always stops its
+ *  servers. */
 const SERVER_IDLE = Duration.minutes(30);
 
 /** The project's server pool, in the caller's scope (the session's). */
@@ -255,11 +228,8 @@ export const projectServers = Effect.fnUntraced(function* (
   loader: PluginLoader,
 ) {
   const pool = yield* Effect.scope;
-  // A server outlives its last holder by `SERVER_IDLE`, so the project's
-  // next run (a chat's next message) reuses the process and its state; a
-  // superseded key's process stops once that idle time passes, and the
-  // session's close stops every one. One whose process exits leaves the
-  // pool, so the next holder starts it again.
+  // One whose process exits leaves the pool, so the next holder starts it
+  // again.
   const servers: RcMap.RcMap<ServerKey, LoadedPluginTools> = yield* RcMap.make({
     lookup: (key: ServerKey) =>
       // The MCP client and its protocol schemas load with the first server.
@@ -280,8 +250,7 @@ export const projectServers = Effect.fnUntraced(function* (
     idleTimeToLive: SERVER_IDLE,
   });
   // Servers that did not start stay failed until the next root run starts
-  // (`hold`): no step, and no subagent of the task, waits on a dead start
-  // twice.
+  // (`hold`), so no step or subagent waits on a dead start twice.
   const failed = new Map<string, ServerKey>();
   const eviction = yield* Semaphore.make(1);
   const retryFailed = eviction.withPermit(

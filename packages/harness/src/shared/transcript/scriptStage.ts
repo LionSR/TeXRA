@@ -18,9 +18,9 @@ import {
   PROGRAM_TOOL_NAME,
   scriptCallOutcome,
   SELF_TOOL_NAME,
-  type RequestPayload,
   type RunId,
   type RunOutcome,
+  type UserQuestionRequest,
 } from '@shared/schemas';
 import {
   acceptsFollowUp,
@@ -93,13 +93,13 @@ export interface ScriptCallView {
   /** The row's facts in order, as `drafter · retried · a.md · 1m 12s ·
    *  $0.31` reads. */
   readonly facts: readonly string[];
-  /** What the row says first: its error, a note, or a run's request. */
+  /** What the row says first: its error, a note, or a run's question. */
   readonly detail?:
     | { readonly kind: 'error'; readonly text: string }
     | { readonly kind: 'notRun' | 'interrupted' }
     | {
-        readonly kind: 'request';
-        readonly payload: ReadonlyDeep<RequestPayload>;
+        readonly kind: 'question';
+        readonly request: ReadonlyDeep<UserQuestionRequest>;
       };
   /** The child run a `subagent` call launched: the row opens it, and a host
    *  shows the call as a summary of that run. A call with none (any other
@@ -158,8 +158,8 @@ function askingRequest(
   view: Pick<SessionListing, 'runs' | 'requests'>,
   run: RunView,
 ): SessionListing['requests'][number] | undefined {
-  if (view.requests.length === 0 || run.approval === 'none') return undefined;
-  if (run.approval === 'own') return requestsForRun(view.requests, run.id)[0];
+  if (view.requests.length === 0 || run.asking === 'none') return undefined;
+  if (run.asking === 'own') return requestsForRun(view.requests, run.id)[0];
   for (const id of run.childIds) {
     const request = askingRequest(view, requireRun(view, id));
     if (request) return request;
@@ -180,7 +180,7 @@ const namesOf = (value: unknown): string[] =>
 // it knows of the run and the child: a run whose process died leaves the
 // call waiting for Resume, which reissues it; a run's end cuts it short; a
 // call that starts a child waits for its turn under the child-run budget
-// (or for its script's request) until the child starts.
+// until the child starts.
 function statusOf(
   row: ToolRow,
   agent: boolean,
@@ -242,11 +242,9 @@ function callView(
       : undefined,
   ].filter(Predicate.isNotNullish);
   let detail: ScriptCallView['detail'];
-  if (request !== undefined)
-    detail = { kind: 'request', payload: request.payload };
+  if (request !== undefined) detail = { kind: 'question', request };
   else if (status === 'failed') {
-    // A rejection with a note is the person's instruction, not an error.
-    const text = row.model.errorPreview ?? row.model.userInstruction;
+    const text = row.model.errorPreview;
     if (text !== undefined) detail = { kind: 'error', text: text.full };
   } else if (status === 'not run') detail = { kind: 'notRun' };
   else if (status === 'interrupted') detail = { kind: 'interrupted' };
@@ -408,7 +406,10 @@ export function scriptStages(
           calls,
           (call) => childRunOf(call.toolName) !== undefined,
         ),
-        needsYou: Arr.countBy(calls, (call) => call.detail?.kind === 'request'),
+        needsYou: Arr.countBy(
+          calls,
+          (call) => call.detail?.kind === 'question',
+        ),
         costUsd,
       },
     ];

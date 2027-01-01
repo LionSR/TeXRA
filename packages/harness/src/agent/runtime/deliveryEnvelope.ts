@@ -1,31 +1,18 @@
 /**
- * The one renderer of a child run's delivery as the XML envelope its
- * parent's model reads, for every child path: native subagents
- * (childDelivery.ts), background bash (bashDelivery.ts), background scripts
- * (scriptRun.ts) and a plugin's tools that run a child of their own (an
- * agent CLI's). A delivery travels typed (`ChildRunDelivery`, on its
- * parent's `followup.queued` row) and is rendered here where it becomes that
- * model's message, and as the child's stored report.
- *
- * The child drivers decide what facts belong in the payload; callers differ
- * only in family, attributes, and the facts they pass. This module owns the
- * repetitive boundary mechanics: ordered attributes, XML escaping,
- * opening/closing tags, and the shared body elements. A result and an error
- * are the same envelope over different facts — an error is the one that
- * carries `message` — so there is one renderer rather than a result/error
- * pair whose bodies drift.
+ * The one renderer of a child run's delivery as the XML envelope its parent's
+ * model reads, for every child path. A delivery travels typed
+ * (`ChildRunDelivery`) and is rendered where it becomes that model's message. A
+ * result and an error are the same envelope: an error is the one that carries
+ * `message`.
  */
 
-// Local imports
 import type { ChildRunDelivery } from '@shared/schemas';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { formatWallTime } from '@utils/text/stringUtils';
 
 /**
  * The `<family>-result` / `<family>-error` XML of a delivery: its id, its
- * attributes, then the facts present, in the fixed order its schema
- * declares, so two drivers reporting the same fact always render it the same
- * way and in the same place.
+ * attributes, then the facts present in a fixed order.
  */
 export function formatDelivery(delivery: ChildRunDelivery): string {
   const tag = `${delivery.family}-${delivery.message === undefined ? 'result' : 'error'}`;

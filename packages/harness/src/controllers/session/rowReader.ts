@@ -1,21 +1,15 @@
 /**
  * One connection's reader of selected rows, each decoded by the row codec
  * (`./rowCodec`). A row this build cannot read is skipped, with one warning
- * per kind and reason. Two kinds leave something in their place: a run whose
- * `run.start` is skipped still lists (`bareStart`), and one whose
- * `approval.policy` is skipped asks for everything (`strictestPolicy`). A
- * display read shows a call's rows as its tool card (`callCard`) and a
- * model's response as its text (`responseRow`).
+ * per kind and reason. A run whose `run.start` is skipped still lists
+ * (`bareStart`). A display read shows a call's rows as its tool card
+ * (`callCard`) and a model's response as its text (`responseRow`).
  */
 import { zstdDecompressSync } from 'node:zlib';
 
 import { Array as Arr, Effect, Result, Schema, Struct } from 'effect';
 import type { SqlError } from 'effect/sql/SqlError';
 
-import {
-  NO_APPROVAL_GRANTS,
-  STRICTEST_GRANTS,
-} from '@shared/approvalBypassKind';
 import { withLogChannel } from '@logger/effectLog';
 import {
   RunIdSchema,
@@ -209,10 +203,9 @@ export interface RowReader {
     | 'pluginFactsAt'
   >;
   /** The events of `rows`, each row this build cannot read skipped (one
-   *  warning per kind and reason), an `approval.policy` as the strictest
-   *  one. An absent plugin's fact reads unavailable. A run whose
-   *  `run.start` was skipped has no start here, so its record reads as none
-   *  and nothing resumes it. */
+   *  warning per kind and reason). An absent plugin's fact reads unavailable. A
+   *  run whose `run.start` was skipped has no start here, so its record reads
+   *  as none and nothing resumes it. */
   readonly read: (
     rows: readonly SqlRow[],
   ) => Effect.Effect<readonly SessionRow[], SqlError>;
@@ -255,11 +248,7 @@ export function rowReader(
   const warnSkipped = (type: string, reason: string) =>
     warnOnce(
       `${type}: ${reason}`,
-      `${path}: skipped ${type} rows this build cannot read (${reason}). ${
-        type === 'approval.policy'
-          ? 'Their runs ask for every approval until one is granted again.'
-          : 'Their runs are still listed, without what those rows recorded; a conversation that needs one of them cannot be resumed or forked.'
-      }`,
+      `${path}: skipped ${type} rows this build cannot read (${reason}). Their runs are still listed, without what those rows recorded; a conversation that needs one of them cannot be resumed or forked.`,
     );
   const empty: Blobs = new Map();
   const inflated = (keys: readonly string[]) =>
@@ -387,8 +376,7 @@ export function rowReader(
       }
       yield* warnSkipped(type, reason);
       skipped.push(`${type} (${reason})`);
-      const inPlace =
-        strictestPolicy(row) ?? (target === 'record' ? null : bareStart(row));
+      const inPlace = target === 'record' ? null : bareStart(row);
       if (inPlace !== null) events.push(inPlace);
     }
     return {
@@ -556,8 +544,8 @@ export function rowReader(
 }
 
 /** A `run.start` this build cannot read as a bare one, so its run still
- *  lists. Never read as a run's record: its identity, parent, grants and
- *  budget are unknown. */
+ *  lists. Never read as a run's record: its identity, parent and budget
+ *  are unknown. */
 function bareStart(
   row: ReturnType<typeof readSqlRow>,
 ): (SessionRow & { [BARE_START]: true }) | null {
@@ -575,24 +563,6 @@ function bareStart(
     takesFollowUps: false,
     parent: null,
     provenance: null,
-    grants: NO_APPROVAL_GRANTS,
-  };
-}
-
-/** An `approval.policy` this build cannot read as one that grants nothing.
- *  Without it the grants it replaced would stand again, the ones a person
- *  took back included. */
-function strictestPolicy(
-  row: ReturnType<typeof readSqlRow>,
-): Extract<SessionRow, { type: 'approval.policy' }> | null {
-  if (row.type !== 'approval.policy') return null;
-  return {
-    type: 'approval.policy',
-    aggregateId: decodeRunId(row.logicalId),
-    seq: row.seq,
-    commit: row.commit,
-    at: row.at,
-    snapshot: STRICTEST_GRANTS,
   };
 }
 
@@ -670,6 +640,11 @@ function callCard(row: SessionRow, input: CardInput): readonly DisplayRow[] {
             ? TOOL_CALL_STATUS.FAILED
             : TOOL_CALL_STATUS.COMPLETED,
         result,
+        ...(result.status === 'executed' &&
+        result.reusedFrom === undefined &&
+        result.edits?.length
+          ? { edits: result.edits }
+          : {}),
         ...(skipped === true ? { skipped } : {}),
       },
     ];

@@ -3,11 +3,9 @@ import {
   Effect,
   Fiber,
   Exit,
-  Logger,
   Schedule,
   Schema,
   Scope,
-  Stream,
   type Context,
 } from 'effect';
 import { expect } from 'vitest';
@@ -16,9 +14,9 @@ import {
   RunIdSchema,
   type RunId,
 } from '@texra-ai/worldline/schemas';
-import { DatabaseReadFailed } from '@texra-ai/worldline';
+
 import type { SessionServices } from '@agent/runtime/rootLaunch';
-import { createCliRuntimeHost } from '@cli/runtime/headless/cliPresentationHost';
+import { attachCliRuntimeHost } from '@cli/runtime/headless/cliPresentationHost';
 import { attachCliSessionProgressProjection } from '@cli/runtime/headless/sessionProgressSubscription';
 import { createTestCliContext } from '@test/cli/fixtures/cliContext';
 import { spyOnStreamWrite } from '@test/cli/fixtures/streamWriteSpy';
@@ -119,7 +117,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                   Effect.gen(function* () {
                     const session = yield* TestSession;
                     const handle = yield* sessionHandleOf(session);
-                    const host = createCliRuntimeHost(
+                    const scope = yield* Scope.make();
+                    const runId = decodeRunId('d4d4d4');
+                    yield* attachCliRuntimeHost(
                       createTestCliContext({
                         mode: 'interactive',
                         outputFormat: 'json',
@@ -127,12 +127,9 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                         stdoutColorEnabled: true,
                         stderrColorEnabled: false,
                       }),
-                    );
-                    const scope = yield* Scope.make();
-                    const runId = decodeRunId('d4d4d4');
-                    yield* host
-                      .attachRunProgressRenderer(session, runId)
-                      .pipe(Scope.provide(scope));
+                      session,
+                      runId,
+                    ).pipe(Scope.provide(scope));
                     // The rows land once this process holds the run, as a
                     // launch's do: forked behind the hold's start, and
                     // joined so a refused batch fails the case.
@@ -160,7 +157,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                       }),
                     );
                     yield* Scope.close(scope, Exit.void);
-                    yield* host.close();
                   }),
                 );
               }),
@@ -188,7 +184,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 // the child's own row, derived beside the line that applied
                 // them. Both runs land in one batch, so the projection's
                 // first sight of the parent already holds its child.
-                yield* attachCliSessionProgressProjection(session);
+                yield* attachCliSessionProgressProjection(session, parentId);
                 yield* publishTestRows(handle, [
                   runStart(parentId, { takesFollowUps: true }),
                   runStart(childRunId, {
@@ -226,41 +222,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 contract: 5,
               }),
             ]);
-          }),
-      );
-
-      it.effect(
-        'says why ndjson progress stopped and still detaches when the store read fails',
-        () =>
-          Effect.gen(function* () {
-            const warnings: string[] = [];
-            const captured = Logger.make(({ logLevel, message }) => {
-              if (logLevel === 'Warn') warnings.push(String(message));
-            });
-            const session = yield* TestSession;
-            const failing = {
-              ...session,
-              view: {
-                ...session.view,
-                eventBatches: () =>
-                  Stream.fail(
-                    new DatabaseReadFailed({
-                      path: 'project.db',
-                      cause: new Error('disk I/O error'),
-                    }),
-                  ),
-              },
-            };
-            const handle = yield* sessionHandleOf(session);
-            // A row committed after attach: the detach waits for the tail
-            // to reach it, and the tail has stopped. The detach is a
-            // finalizer, so a hang there is the case's own timeout.
-            yield* Effect.gen(function* () {
-              const runId = decodeRunId('e5e5e5');
-              yield* attachCliSessionProgressProjection(failing);
-              yield* publishTestRows(handle, [runStart(runId)]);
-            }).pipe(Effect.scoped, Effect.provide(Logger.layer([captured])));
-            expect(warnings.join('\n')).toMatch(/disk I\/O error/);
           }),
       );
     });

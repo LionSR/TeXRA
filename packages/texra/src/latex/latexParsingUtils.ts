@@ -1,4 +1,4 @@
-/** LaTeX content parsing: comment stripping. */
+/** LaTeX content parsing: matches outside comments. */
 
 /**
  * A comment, or a URL argument to keep whole. A `%` starts a comment unless
@@ -14,19 +14,6 @@
  */
 const COMMENT_PATTERN =
   /(?<=(?<!\\)(?:\\\\)*)(?:(\\(?:url|nolinkurl|path|href)\s*\{[^{}\n]*\})|(?<=(?<!\\)(?:\\\\)*\\[A-Za-z@]+)%.*|%.*(?:\n[ \t]*(?=\S))?)/g;
-
-/**
- * `content` with each LaTeX comment removed, so nothing commented out reads
- * as a figure, input, bibliography or picture the document uses, and what
- * remains compiles as the source does.
- */
-export function stripLatexComments(content: string): string {
-  if (!content.includes('%')) return content;
-  return content.replaceAll(
-    COMMENT_PATTERN,
-    (_match, url: string | undefined) => url ?? '',
-  );
-}
 
 /**
  * Positions of a scanner's matches in source order, omitting comments.

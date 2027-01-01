@@ -24,10 +24,6 @@ import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-const OUTPUT_MODES = ['content', 'files_with_matches', 'count'] as const;
-
-type OutputMode = (typeof OUTPUT_MODES)[number];
-
 const GrepInputSchema = Schema.Struct({
   pattern: Schema.NonEmptyString.annotate({
     description: 'Regex pattern.',
@@ -41,7 +37,7 @@ const GrepInputSchema = Schema.Struct({
     'Glob filter for file names (e.g. "*.md").',
   ),
   output_mode: nullishWithDefault(
-    Schema.Literals(OUTPUT_MODES),
+    Schema.Literals(['content', 'files_with_matches', 'count']),
     'content',
     'Choose "content" for matching lines, "files_with_matches" for paths or "count" for totals.',
   ),
@@ -90,22 +86,13 @@ const CHANNEL = 'GrepTool';
 const WARNING_MAX_CHARS = 2_000;
 
 function buildArguments(input: GrepInput): string[] {
-  const outputMode: OutputMode = input.output_mode;
-  // With one file to search ripgrep prints no path, so a line would begin
-  // with the file's own text: its indentation is then lost where the output
-  // is trimmed, and a blank context line where empty lines are dropped.
-  // A config file could name a program to run on each searched file.
+  const outputMode = input.output_mode;
+  // With one file to search ripgrep prints no path, and the trimming below
+  // would lose a line's indentation. A config file could name a program to run
+  // on each searched file.
   const args: string[] = ['--no-config', '--color=never', '--with-filename'];
-
-  switch (outputMode) {
-    case 'files_with_matches':
-      args.push('--files-with-matches');
-      break;
-    case 'count':
-      args.push('--count');
-      break;
-  }
-
+  if (outputMode === 'files_with_matches') args.push('--files-with-matches');
+  if (outputMode === 'count') args.push('--count');
   if (input.glob) args.push('--glob', input.glob);
   if (input.type) args.push('--type', input.type);
   if (input['-i']) args.push('-i');
@@ -116,7 +103,6 @@ function buildArguments(input: GrepInput): string[] {
     if (input['-n']) args.push('-n');
     for (const flag of ['-A', '-B', '-C'] as const) {
       const value = input[flag];
-
       if (value != null) args.push(flag, String(value));
     }
   }
@@ -125,17 +111,14 @@ function buildArguments(input: GrepInput): string[] {
 }
 
 /**
- * What one line of ripgrep's output is, which is what the tool counts and
- * pages over: a file in the two listing modes, and in `content` a matching
- * line unless context lines or a match spanning lines are printed with it.
+ * What one line of ripgrep's output is, which is what the tool counts and pages
+ * over.
  */
 function countedUnit(input: GrepInput): string {
   if (input.output_mode !== 'content') return 'file';
-
-  const context =
-    (input['-A'] ?? 0) + (input['-B'] ?? 0) + (input['-C'] ?? 0) > 0;
-
-  return context || input.multiline ? 'line' : 'matching line';
+  return input['-A'] || input['-B'] || input['-C'] || input.multiline
+    ? 'line'
+    : 'matching line';
 }
 
 const runGrep = Effect.fn('GrepTool.execute')(function* (
@@ -152,21 +135,12 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     call.roots.workspace,
     path.absolute,
   );
-  const args = buildArguments(input);
-  const ignoreArgs = gitignore.ignoreFiles.flatMap((ignoreFile) => [
-    '--ignore-file',
-    ignoreFile,
-  ]);
-
-  // `--` ends rg option parsing so the LLM-controlled pattern can't be read as
-  // a flag — e.g. `--pre=<cmd>` would run <cmd> as a preprocessor on every
-  // searched file (code execution via this non-approval-gated tool). Our own
-  // flags in args/ignoreArgs precede it and are unaffected; a leading-dash
-  // literal pattern (e.g. "-foo") now searches correctly instead of erroring.
+  // `--` ends rg option parsing so the model's pattern can't be read as a flag:
+  // `--pre=<cmd>` would run <cmd> on every searched file.
   const command: Command = [
     'rg',
-    ...args,
-    ...ignoreArgs,
+    ...buildArguments(input),
+    ...gitignore.ignoreFiles.flatMap((file) => ['--ignore-file', file]),
     '--',
     input.pattern,
     path.named,
@@ -182,9 +156,8 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
   let totalCount = 0;
   const read = (chunk: string) => {
     const lines: string[] = [];
-    // Only the trailing lines of this chunk could be trailing whitespace
-    // of the full output. Join selected lines here so even an unpaged
-    // search keeps at most one chunk of individual lines.
+    // Only the trailing lines of this chunk could be trailing whitespace of the
+    // full output. Joining here keeps at most one chunk of individual lines.
     const lastTextEnd = chunk.trimEnd().length;
     let start = 0;
     for (
@@ -205,9 +178,8 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
     pending += chunk.slice(start);
     if (lines.length > 0) parts.push(lines.join('\n'));
   };
-  // Drain even after the page fills. A later limit still fails the search,
-  // and interruption still closes the command's scope. With no folder open an
-  // absolute path is searched from its own root.
+  // Drain even after the page fills: a later limit still fails the search. With
+  // no folder open an absolute path is searched from its own root.
   const result = yield* executeCommand(command, {
     cwd: gitignore.root ?? call.cwd ?? parse(path.absolute).root,
     output: { stdout: (chunk) => Effect.sync(() => read(chunk)) },

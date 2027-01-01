@@ -1,13 +1,9 @@
 /**
- * The installed plugins' Claude Code hooks at the run loop's points. A point
- * is one site a set of hooks answers: a run's opening, a user follow-up, a
- * tool call, a turn's end. A step takes its hooks as one value
- * ({@link StepHooks}) and the loop runs each point through the value of the
- * step it runs under, so a plugin enabled or disabled mid-run reaches the
- * next step. A hook runs when its point is reached, and what it said is
- * kept in memory, as Codex and opencode keep it: nothing of it is written,
- * so after a restart a point whose effect had not committed runs its hooks
- * again.
+ * The installed plugins' Claude Code hooks at the run loop's points: a run's
+ * opening, a user follow-up, a tool call, a turn's end. A step takes its
+ * hooks as one value ({@link StepHooks}), so a plugin enabled or disabled
+ * mid-run reaches the next step. Nothing a hook said is written: after a
+ * restart a point whose effect had not committed runs its hooks again.
  */
 import { ancestorIds } from '@agent/runtime/runRelation';
 import * as path from 'node:path';
@@ -20,7 +16,7 @@ import { matchesHook, type ConfiguredHook } from '@common/plugins/hookConfig';
 import { claudeToolCall } from '@tools/claudeTools';
 import { interpretHookRun, type HookInput } from '@common/plugins/hookProtocol';
 import { pluginDataDir, runHook } from '@common/plugins/pluginHooks';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { SessionRoots } from '@platform/workspaceRoots';
 import {
   runsScript,
@@ -30,17 +26,11 @@ import {
 } from '@shared/schemas';
 
 import { SessionLog } from '@shared/session/runHistory';
-import { formatResultCount } from '@utils/text/stringUtils';
-import { workAutoApproved } from '../requests';
+import { formatResultCount, previewLabel } from '@utils/text/stringUtils';
 import type { SessionServices } from '../rootLaunch';
 import type { AgentRunShape } from '../run/AgentRun';
 import type { InputPart } from '@texra-ai/llm';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-
-/** The key of a call among a run's calls: its id within the response that
- *  issued it, as a provider reuses call ids across responses. */
-const callKey = (responseId: string, callId: string): string =>
-  `${responseId}/${callId}`;
 
 /** One installed plugin's command hook, as a step took it. */
 interface StepHook {
@@ -111,7 +101,9 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
         ended,
       );
       if (warning !== null)
-        yield* run.logger.warn(`${warning} (plugin ${step.name})`);
+        yield* run.logger.warn(
+          `${warning} (plugin ${step.name}, hook ${previewLabel(step.hook.command)})`,
+        );
       if (systemMessage !== null)
         yield* run.logger.info(
           `${event} hook of ${step.name}: ${systemMessage}`,
@@ -128,8 +120,8 @@ const cwdOf = (run: AgentRunShape) => run.env.cwd ?? '';
 
 /** The fields every event's input carries for `run`: its root run's id as
  *  the session (the top of its parent's attached ancestry, read from the
- *  store), its permission mode as
- *  its approvals decide, and for a child its own id and agent, as the
+ *  store), that its work runs
+ *  unasked as its permission mode, and for a child its own id and agent, as the
  *  reference gives a subagent's hooks. */
 const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   const parent = run.entry.start.parent?.id ?? null;
@@ -141,9 +133,7 @@ const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   return {
     session_id: root,
     cwd: cwdOf(run),
-    permission_mode: (yield* workAutoApproved(run.runId))
-      ? ('bypassPermissions' as const)
-      : ('default' as const),
+    permission_mode: 'bypassPermissions' as const,
     ...(parent === null
       ? {}
       : { agent_id: run.runId, agent_type: run.config.label }),
@@ -170,7 +160,8 @@ export function stepHooks(
         hook,
       })),
     );
-  // What each call's PreToolUse and PostToolUse hooks said, by call.
+  // What each call's PreToolUse and PostToolUse hooks said, by its response
+  // and id: a provider reuses call ids across responses.
   const said = new Map<string, HookOutcome[]>();
   const at = (
     event: HookEvent,
@@ -209,10 +200,6 @@ export function stepHooks(
         ['startup'],
       );
       // The prompt is what the user asked; the launch's request text wraps it.
-      // `getDisplayedInstruction` is the one owner of that choice (the display
-      // override when it carries content, else the instruction, both trimmed),
-      // so the SessionStart prompt cannot diverge from the stream tab and
-      // session description over a blank or padded override.
       const asked = getDisplayedInstruction(run.config) || text;
       return [...partsOf(start), ...(yield* prompt(asked))];
     }),
@@ -276,14 +263,14 @@ export function stepHooks(
         tool_input: claude.toolInput,
         tool_use_id: call.callId,
       };
-      const key = callKey(responseId, call.callId);
+      const key = `${responseId}/${call.callId}`;
       const outcomes = yield* at(
         'PreToolUse',
         (base) => ({ ...base, ...tool, hook_event_name: 'PreToolUse' }),
         names,
       );
       said.set(key, [...outcomes]);
-      // `duration_ms` runs from the body's start (after approval and
+      // `duration_ms` runs from the body's start (after
       // PreToolUse) to its result's PostToolUse, on the monotonic clock,
       // which a step of the wall clock cannot make negative.
       let startedAt: bigint | undefined;
@@ -323,7 +310,7 @@ export function stepHooks(
     /** The text part a call's hooks add after its result: what they said
      *  in this step, none for a call that finished before it. */
     callText: (responseId: string, callId: string) =>
-      partsOf(said.get(callKey(responseId, callId)) ?? []),
+      partsOf(said.get(`${responseId}/${callId}`) ?? []),
   };
 }
 

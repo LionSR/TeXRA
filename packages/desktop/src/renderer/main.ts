@@ -10,10 +10,7 @@ import {
   type SelectedRunSchema,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
-// Bundled product typeface. Imported before the token sheets so the faces are
-// registered by the time --wa-font-family-body resolves. Geist carries the UI,
-// JetBrains Mono the code/terminal/path surfaces; both are self-hosted rather
-// than fetched, since the app must render identically offline.
+// Before the token sheets, so the faces are registered when they resolve.
 import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
 
@@ -80,7 +77,6 @@ import {
 import {
   initialDesktopShellState,
   openWorkbenchTab,
-  workbenchTabId,
   setSidebarWidth,
   toggleSidebar,
   WORKBENCH_KIND_META,
@@ -116,22 +112,13 @@ if (foundAppRoot == null) {
 // Bound after the check so the functions below see it present.
 const appRoot: HTMLElement = foundAppRoot;
 
-// =============================================================================
-// Desktop shell
-// =============================================================================
-//
-// Project navigation stays in the sidebar; the agent and workspace can share
-// the remaining canvas or expand to use it independently.
-
-// Renderer state survives a reload in `localStorage` (the preload `getState`
-// is in-memory). Reads run at module load: unreadable storage or non-JSON
-// falls back to the default, a refused write goes unsaved, both loudly.
+// Renderer state survives a reload in `localStorage`. Unreadable state falls
+// back to the default and a refused write goes unsaved, both loudly.
 const rendererState: KeyValueStore = {
   get(key) {
     try {
       const raw = window.localStorage.getItem(key);
-      if (raw === null) return undefined;
-      return JSON.parse(raw);
+      return raw === null ? undefined : JSON.parse(raw);
     } catch (error) {
       console.warn(
         `[desktop] Saved renderer state "${key}" is unreadable; falling back to defaults.`,
@@ -176,9 +163,8 @@ function currentTheme() {
 function applyTheme(): void {
   const theme = currentTheme();
   const dark = themeIsDark(theme);
-  // light-dark() tokens and native form controls must follow the chosen
-  // appearance even when it differs from the operating system. Under forced
-  // colors, hand nativeTheme back to `system`.
+  // light-dark() tokens and native form controls follow the chosen appearance.
+  // Under forced colors, hand nativeTheme back to `system`.
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   applyHostBodyTheme(theme);
   for (const project of projectWorkbenches.values()) project.setTheme(theme);
@@ -188,24 +174,11 @@ function applyTheme(): void {
     dark,
   });
 }
-/** Cross-fade the whole window (including canvas widgets and shadow roots) on
- *  an explicit theme switch, falling back to an instant swap under reduced
- *  motion or when the theme did not change. */
-function transitionTheme(previous: ReturnType<typeof currentTheme>): void {
-  const next = currentTheme();
-  if (previous === next || reducedMotion.matches) {
-    applyTheme();
-    return;
-  }
-  document.startViewTransition(applyTheme);
-}
 darkScheme.addEventListener('change', applyTheme);
 forcedColors.addEventListener('change', applyTheme);
 
-// The one Shell of this window: which projects are open and which one
-// the window shows come from the main process; the collapsed set is the
-// rail's own and persists. Until the first projects report the launcher is
-// assumed usable so the empty state does not flash before the projects arrive.
+// The open projects and the one shown come from the main process; the collapsed
+// set is the rail's own and persists.
 let shell: Shell = {
   active: '',
   open: [],
@@ -227,8 +200,7 @@ let desktopUpdate: DesktopUpdate = null;
  *  an intermediate owner. A callback the browser schedules (a frame, a
  *  resize) never runs inside it. */
 let applyingProjectList = false;
-// The no-workspace session is never among the open projects; how a project
-// is named is its host snapshot's.
+// The no-workspace session is never among the open projects.
 const hasWorkspace = () =>
   recentProjects === undefined || shell.open.includes(shell.active);
 function setShell(next: Shell): void {
@@ -237,9 +209,8 @@ function setShell(next: Shell): void {
   shell = next;
   rerenderShell();
 }
-// One session view, one surface, and one host snapshot per open project, on the one
-// webview runtime; the rail, the conversation shell, the palette, and the
-// chrome read those three records and nothing else.
+// One session view, surface and host snapshot per open project: what the rail,
+// the conversation, the palette and the chrome read.
 const sessionWire = resolveSessionWire();
 const desktopPushes = resolveDesktopPushes();
 const projectSessions = createSessionSurfaces({
@@ -279,8 +250,7 @@ const railProjects = (): RailProject[] =>
 
 const platform = osPlatformOf(desktopPushes.platform);
 document.body.dataset.desktopPlatform = platform;
-// The palette button's tooltip quotes the command catalog's name verbatim
-// (the same source the palette reads), with its shortcut.
+// The palette button's tooltip: the command's name with its shortcut.
 const paletteShortcut = desktopCommandPaletteShortcut(platform);
 const paletteAccelerator = formatDesktopAccelerator(
   paletteShortcut.accelerator,
@@ -290,18 +260,10 @@ const commandsTitle = paletteAccelerator
   ? `${paletteShortcut.label} - ${paletteAccelerator}`
   : paletteShortcut.label;
 
-// =============================================================================
-// Conversation-first shell state
-// =============================================================================
-//
-// Each project owns its layout. The Agent pane can be closed, covered by
-// another tab or visible beside it.
-
 const projectWorkbenches = new Map<
   string,
   ReturnType<typeof createProjectWorkbench>
 >();
-// The rail's actions and records, over every open project.
 const projectRail = createProjectRail({
   shell: () => shell,
   sessions: projectSessions,
@@ -311,7 +273,7 @@ function visibleConversation(): string | undefined {
   const project = projectWorkbenches.get(shell.active);
   return project?.workbench.isVisible('agent') ? project.session : undefined;
 }
-// The session whose approval cards the shell last showed. Dockview can
+// The session whose question cards the shell last showed. Dockview can
 // change this without an update to any conversation.
 let displayed: string | undefined;
 let nextPaint: number | undefined;
@@ -352,7 +314,7 @@ function shellState(): DesktopShellState {
 function layoutChanged(session: string, previous: DesktopShellState): void {
   if (applyingProjectList || session !== shell.active) return;
   const project = currentWorkbench();
-  logsController.setActive(project.workbench.isVisible('logs'));
+  logsPane.setActive(project.workbench.isVisible('logs'));
   const next = project.getState();
   if (
     previous.sidebarCollapsed !== next.sidebarCollapsed ||
@@ -362,16 +324,16 @@ function layoutChanged(session: string, previous: DesktopShellState): void {
     schedulePaint();
 }
 
-function showTerminalView(): void {
-  currentWorkbench().workbench.showKind('terminal');
-}
-
-function showFilesView(): void {
-  currentWorkbench().workbench.showKind('files');
+function showKind(kind: 'files' | 'terminal'): void {
+  currentWorkbench().workbench.showKind(kind);
 }
 
 function openBot(): void {
   postToMain({ command: DESKTOP_PROJECT_COMMANDS.OPEN_BOT });
+}
+
+function openFolder(): void {
+  postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER });
 }
 
 const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
@@ -403,10 +365,7 @@ const noWorkspacePlaceholder: HTMLElement = document.createElement('section');
               DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
             ).title,
             kind: 'secondary',
-            onClick: () =>
-              postToMain({
-                command: DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
-              }),
+            onClick: openFolder,
           })}
         </div>
       </section>
@@ -423,13 +382,13 @@ const settingsDialog = createDesktopSettingsDialog(appRoot, {
     const previous = currentTheme();
     themePreference = theme;
     rendererState.update('desktop.appearance', { theme });
-    transitionTheme(previous);
+    // Cross-fade the whole window, canvas widgets and shadow roots included.
+    if (previous === currentTheme() || reducedMotion.matches) applyTheme();
+    else document.startViewTransition(applyTheme);
   },
 });
 
-// The logs viewer is hosted directly in its workbench tab body.
-const logsController = createLogsPane();
-const logsPane = logsController.element;
+const logsPane = createLogsPane();
 
 const promptOverlay = createDesktopPromptOverlay(
   appRoot,
@@ -449,12 +408,8 @@ function shellWorkspaceToolbarTemplate(
   const activeProject = projects.find(
     (project) => project.surface.session === shell.active,
   );
-  // The sidebar is the only home for the rail's per-run pending-approval
-  // badge (RunTabs.ts). Collapsing it removes that cue entirely, so a
-  // call held at the approval gate — often on a workflow's child run, not
-  // the one on screen, or in a project not shown — can stall with zero
-  // visible affordance. Surface the same signal on the toggle that
-  // reopens the rail.
+  // The rail marks the runs that wait for an answer. While it is hidden, its
+  // toggle says so.
   const sidebarCollapsed = shellState().sidebarCollapsed;
   const sidebarToggle = revealButton(
     sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar',
@@ -469,6 +424,20 @@ function shellWorkspaceToolbarTemplate(
           currentWorkbench().updateState(toggleSidebar(shellState())),
       }),
   );
+  const viewButton = (
+    id: string,
+    kind: 'agent' | 'files' | 'terminal',
+    onClick: () => void,
+  ) =>
+    renderLabeledActionButton({
+      id,
+      text: WORKBENCH_KIND_META[kind].label,
+      icon: WORKBENCH_KIND_META[kind].icon,
+      kind: 'ghost',
+      className: 'is-compact',
+      disabled: !hasWorkspace(),
+      onClick,
+    });
   return html`
     <header class="shell-workspace-toolbar">
       ${sidebarToggle}
@@ -476,76 +445,29 @@ function shellWorkspaceToolbarTemplate(
         >${activeProject?.display.name ?? 'TeXRA'}</span
       >
       <nav class="shell-view-switch" aria-label="Project views">
-        ${renderLabeledActionButton({
-          id: 'shellToggleAgent',
-          text: WORKBENCH_KIND_META.agent.label,
-          icon: WORKBENCH_KIND_META.agent.icon,
-          kind: 'ghost',
-          className: 'is-compact',
-          disabled: !hasWorkspace(),
-          onClick: () => currentWorkbench().workbench.openKind('agent'),
-        })}
+        ${viewButton('shellToggleAgent', 'agent', () =>
+          currentWorkbench().workbench.openKind('agent'),
+        )}
       </nav>
       <div class="shell-workspace-tools">
-        ${renderLabeledActionButton({
-          id: 'shellToggleSidePanel',
-          icon: WORKBENCH_KIND_META.files.icon,
-          text: WORKBENCH_KIND_META.files.label,
-          kind: 'ghost',
-          className: 'is-compact',
-          disabled: !hasWorkspace(),
-          onClick: showFilesView,
-        })}
-        ${renderLabeledActionButton({
-          id: 'shellToggleTerminalPanel',
-          icon: WORKBENCH_KIND_META.terminal.icon,
-          text: WORKBENCH_KIND_META.terminal.label,
-          kind: 'ghost',
-          className: 'is-compact',
-          disabled: !hasWorkspace(),
-          onClick: showTerminalView,
-        })}
+        ${viewButton('shellToggleSidePanel', 'files', () => showKind('files'))}
+        ${viewButton('shellToggleTerminalPanel', 'terminal', () =>
+          showKind('terminal'),
+        )}
       </div>
     </header>
   `;
 }
 
-/**
- * Read the split handle's measured size from a `wa-reposition` event.
- *
- * A panel that has not been laid out yet has `size === 0`, so the component's
- * pixels↔percent conversion produces NaN/Infinity and the first reposition
- * event can carry a non-finite `positionInPixels`. Skip that emission; the
- * panel's resize observer re-fires with the real measurement after layout.
- */
-function measuredSplitPosition(event: Event): number | undefined {
-  if (!(event.currentTarget instanceof WaSplitPanel)) return undefined;
-  const value = event.currentTarget.positionInPixels;
-  return Number.isFinite(value) ? value : undefined;
-}
-
 function rememberSidebarWidth(event: Event): void {
   if (applyingProjectList || shellState().sidebarCollapsed) return;
-  const width = measuredSplitPosition(event);
-  if (width == null) return;
+  if (!(event.currentTarget instanceof WaSplitPanel)) return;
+  const width = event.currentTarget.positionInPixels;
+  // A panel not laid out yet reports NaN or Infinity, and again once it is.
+  if (!Number.isFinite(width)) return;
   projectWorkbenches
     .get(shell.active)
     ?.updateState(setSidebarWidth(shellState(), width));
-}
-
-function projectWorkbenchesTemplate(): TemplateResult {
-  return html`${repeat(
-    projectWorkbenches.values(),
-    (project) => project.session,
-    (project) =>
-      html`<div
-        class="shell-project-workbench"
-        data-session=${project.session}
-        ?hidden=${project.session !== shell.active}
-      >
-        ${project.workbench.element}
-      </div>`,
-  )} `;
 }
 
 function shellTemplate(projects: readonly RailProject[]): TemplateResult {
@@ -590,10 +512,7 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                     onBotHistory: () => palette.showBotHistory(),
                     onNextRequest: () => projectRail.showNextRequest(projects),
                     onOpenCommands: () => palette.open(),
-                    onOpenFolder: () =>
-                      postToMain({
-                        command: DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
-                      }),
+                    onOpenFolder: openFolder,
                     onOpenRecent: (root) =>
                       postToMain({
                         command: DESKTOP_PROJECT_COMMANDS.OPEN_RECENT,
@@ -619,7 +538,18 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
         </div>
         <div slot="end" class="shell-frame-main-panel">
           <div class="shell-workspace-layout">
-            ${projectWorkbenchesTemplate()}
+            ${repeat(
+              projectWorkbenches.values(),
+              (open) => open.session,
+              (open) =>
+                html`<div
+                  class="shell-project-workbench"
+                  data-session=${open.session}
+                  ?hidden=${open.session !== shell.active}
+                >
+                  ${open.workbench.element}
+                </div>`,
+            )}
           </div>
         </div>
       </wa-split-panel>
@@ -663,7 +593,7 @@ function rerenderShell(): void {
         .map(({ display: { name, root }, surface: { session: key } }) => ({
           label: byName.get(name)?.length === 1 ? name : (root ?? name),
           activate: () => {
-            // Preserve a form already open (including a proposal edit).
+            // Preserve a form already open.
             // From a run, select the launcher without clearing its draft.
             if (projectSessions.get(key)?.surface$.get().shown._tag === 'Run')
               projectSessions.act(key, { kind: 'select', runId: null });
@@ -706,10 +636,6 @@ function reportRuntimeFailure(error: unknown): void {
   if (shouldReload) window.location.reload();
 }
 
-// =============================================================================
-// Bootstrap
-// =============================================================================
-
 // A failed first render or a rejected promise is reported once, loudly, with
 // the choice to reload; nothing renders a second copy of the shell.
 window.addEventListener('unhandledrejection', (event) => {
@@ -724,22 +650,14 @@ try {
   reportRuntimeFailure(error);
 }
 
-// =============================================================================
-// Command palette and shortcuts
-// =============================================================================
-
 const desktopRendererCommandActions: DesktopCommandActions = {
   showLauncher: returnToLauncher,
   showLogs: () => currentWorkbench().workbench.openKind('logs'),
   showSettings: settingsDialog.open,
-  runInMain: (command) => {
-    postToMain({ command });
-  },
-  saveFile: () => {
-    currentWorkbench().saveActiveEditor();
-  },
-  showTerminal: showTerminalView,
-  showFiles: showFilesView,
+  runInMain: (command) => postToMain({ command }),
+  saveFile: () => currentWorkbench().saveActiveEditor(),
+  showTerminal: () => showKind('terminal'),
+  showFiles: () => showKind('files'),
   switchProject: () =>
     palette.showProjects(
       railProjects().filter(({ surface }) => surface.session !== shell.active),
@@ -795,7 +713,6 @@ const palette = createDesktopCommandPalette({
 });
 document.body.append(palette.element);
 
-// Clear the active run so the conversation shell shows its empty state.
 function returnToLauncher(): void {
   if (!hasWorkspace()) return openBot();
   projectSessions.act(shell.active, { kind: 'selectNew' });
@@ -835,35 +752,24 @@ const routeMessage = createMessageRoutes({
   // A native menu click. Every command acts on the shown project's
   // workbench, so none runs before the project list arrives.
   'desktop:runCommand': (message) => {
-    if (projectWorkbenches.has(shell.active)) {
+    if (projectWorkbenches.has(shell.active))
       dispatchDesktopCommand(message.id, desktopRendererCommandActions);
-    }
   },
-  'desktop:workspace:filesChanged': (message) => {
+  'desktop:workspace:filesChanged': (message) =>
     projectWorkbenches
       .get(message.session)
-      ?.workbench.refresh('files', 'editor');
-  },
+      ?.workbench.refresh('files', 'editor'),
   'desktop:openSettings': (message) => settingsDialog.open(message.tab),
   [DESKTOP_SHELL_COMMANDS.UPDATE_STATUS]: ({ status }) => {
     settingsDialog.showUpdates(status);
     desktopUpdate = status.update;
     rerenderShell();
   },
-  'desktop:setLog': (message) => logsController.applySnapshot(message),
+  'desktop:setLog': (message) => logsPane.applySnapshot(message),
   'desktop:showDiff': (message) => {
     const project = projectWorkbenches.get(message.session);
     project?.reviewPane.open(message);
     project?.workbench.openKind('review');
-  },
-  'desktop:closeDiff': (message) => {
-    // A close takes its own diff off the pane and nothing else; the Review
-    // tab goes only once that leaves the pane empty, so a request answered
-    // never dismisses another request's preview or an unrelated review.
-    const project = projectWorkbenches.get(message.session);
-    if (project?.reviewPane.close(message.previewId)) {
-      project.workbench.disposeWorkbenchTab(workbenchTabId('review'));
-    }
   },
   'desktop:showPdf': (message) => {
     const project = projectWorkbenches.get(message.session);
@@ -904,8 +810,6 @@ const routeMessage = createMessageRoutes({
   },
   'desktop:projects': (message) => {
     const previousKey = shell.active;
-    // The list changes resource ownership and selection together. Keep signal
-    // notifications from painting an intermediate owner during this adoption.
     applyingProjectList = true;
     try {
       recentProjects = message.recent;
@@ -931,7 +835,7 @@ const routeMessage = createMessageRoutes({
           session: key,
           surfaces: projectSessions,
           storage: rendererState,
-          logsPane,
+          logsPane: logsPane.element,
           isActive: () => shell.active === key,
           confirmDiscard,
           onLayoutChanged: layoutChanged,
@@ -947,38 +851,26 @@ const routeMessage = createMessageRoutes({
     const project = currentWorkbench();
     project.workbench.syncState();
     layoutChanged(shell.active, project.getState());
-    // The page shows the open projects: what a test's launch waits for. The
-    // page itself loads before the main process has opened them.
+    // What a test's launch waits for.
     document.body.dataset.desktopReady = 'true';
     if (previousKey !== message.activeKey) settingsDialog.remount();
   },
 });
 desktopPushes.onMessage(routeMessage);
 
-// =============================================================================
-// Shell events: the identity translation of host-bridge messages
-// =============================================================================
-//
-// Every component dispatches the action it wants as a bubbling, composed event
-// (`uiEvents.ts`); the surfaces send it to the project it came from. The project
-// is the nearest `data-session` on the event's path: the conversation column
-// (the shell and its dock) carries the shown project's key, and each project's
-// workbench and rail tree its own.
-
+// The project an event came from: the nearest `data-session` on its path.
 function sessionOf(event: Event): string | undefined {
   for (const node of event.composedPath()) {
-    if (node instanceof HTMLElement && node.dataset.session) {
+    if (node instanceof HTMLElement && node.dataset.session)
       return node.dataset.session;
-    }
   }
   return undefined;
 }
 
 projectSessions.listen(appRoot, sessionOf);
 
-// A clicked web link opens in the user's browser. Left to the window it
-// would be a navigation, which the window refuses, so the click would do
-// nothing. (A middle click asks for a window instead, which main answers.)
+// A clicked web link opens in the user's browser: the window refuses to
+// navigate. (A middle click asks for a window instead, which main answers.)
 document.addEventListener('click', (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
   const link = getComposedPathElement(event, 'a', HTMLAnchorElement);
@@ -989,19 +881,14 @@ document.addEventListener('click', (event) => {
   postToMain({ command: DESKTOP_SHELL_COMMANDS.OPEN_LINK, url: url.href });
 });
 
-// The projects list arrives in reply; each project's session subscribes as it
-// opens, and the file tree refreshes when the list names the project this
-// window shows.
 postToMain({ command: DESKTOP_PROJECT_COMMANDS.REQUEST_PROJECTS });
 postToMain({ command: 'desktop:slack', action: 'read' });
 
-// The renderer owns editor dirtiness. The window-wide veto covers all projects,
-// not just the one a project-close request asks about.
 window.addEventListener('beforeunload', (event) => {
-  const dirty = [...projectWorkbenches.values()].some((project) =>
-    project.hasUnsavedChanges(),
-  );
-  if (!dirty) return;
+  if (
+    ![...projectWorkbenches.values()].some((open) => open.hasUnsavedChanges())
+  )
+    return;
   event.preventDefault();
   event.returnValue = '';
 });
@@ -1009,7 +896,6 @@ window.addEventListener('beforeunload', (event) => {
 window.addEventListener(
   'unload',
   () => {
-    // The preload detaches both push channels on unload.
     shortcuts.dispose();
     for (const project of projectWorkbenches.values()) project.dispose();
     projectWorkbenches.clear();

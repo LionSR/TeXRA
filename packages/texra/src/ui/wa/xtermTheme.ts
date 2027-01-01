@@ -13,6 +13,7 @@
  */
 
 // Third-party imports
+import { String as Str } from 'effect';
 import xtermCss from '@xterm/xterm/css/xterm.css?inline';
 
 // Local imports - toolkit
@@ -29,43 +30,29 @@ export const xtermStyles = `${xtermCss}
   background-color: var(--wa-color-terminal-background);
 }`;
 
-/** The generic family when the host names no monospace font. */
-const FALLBACK_FONT_FAMILY = 'monospace';
-
-/** The editor's size when the host names none. */
-const FALLBACK_FONT_SIZE = 13;
-
 /** Terminal tokens every host defines. */
 const REQUIRED_COLOR_TOKENS = [
   ['background', '--wa-color-terminal-background'],
   ['foreground', '--wa-color-terminal-foreground'],
 ] as const;
 
-/** Web Awesome terminal ANSI color tokens mapped to xterm.js theme keys. */
-const XTERM_ANSI_COLOR_TOKENS = [
-  ['black', '--wa-color-terminal-ansi-black'],
-  ['red', '--wa-color-terminal-ansi-red'],
-  ['green', '--wa-color-terminal-ansi-green'],
-  ['yellow', '--wa-color-terminal-ansi-yellow'],
-  ['blue', '--wa-color-terminal-ansi-blue'],
-  ['magenta', '--wa-color-terminal-ansi-magenta'],
-  ['cyan', '--wa-color-terminal-ansi-cyan'],
-  ['white', '--wa-color-terminal-ansi-white'],
-  ['brightBlack', '--wa-color-terminal-ansi-bright-black'],
-  ['brightRed', '--wa-color-terminal-ansi-bright-red'],
-  ['brightGreen', '--wa-color-terminal-ansi-bright-green'],
-  ['brightYellow', '--wa-color-terminal-ansi-bright-yellow'],
-  ['brightBlue', '--wa-color-terminal-ansi-bright-blue'],
-  ['brightMagenta', '--wa-color-terminal-ansi-bright-magenta'],
-  ['brightCyan', '--wa-color-terminal-ansi-bright-cyan'],
-  ['brightWhite', '--wa-color-terminal-ansi-bright-white'],
-] as const;
-
-interface ResolvedXtermTheme {
-  readonly theme: Record<string, string>;
-  readonly fontFamily: string;
-  readonly fontSize: number;
-}
+/** xterm.js's 16 ANSI theme keys, each with its Web Awesome token. */
+const ANSI_COLOR_TOKENS = [
+  'black',
+  'red',
+  'green',
+  'yellow',
+  'blue',
+  'magenta',
+  'cyan',
+  'white',
+].flatMap((name) => [
+  [name, `--wa-color-terminal-ansi-${name}`] as const,
+  [
+    `bright${Str.capitalize(name)}`,
+    `--wa-color-terminal-ansi-bright-${name}`,
+  ] as const,
+]);
 
 /**
  * Read the `--wa-*` terminal tokens as `target` resolves them.
@@ -75,7 +62,11 @@ interface ResolvedXtermTheme {
 export function resolveXtermTheme(
   target: Element,
   reported: Set<string>,
-): ResolvedXtermTheme {
+): {
+  readonly theme: Record<string, string>;
+  readonly fontFamily: string;
+  readonly fontSize: number;
+} {
   const color = cssTokenColors(target);
 
   const theme: Record<string, string> = {};
@@ -90,7 +81,7 @@ export function resolveXtermTheme(
     }
   }
 
-  for (const [key, cssVar] of XTERM_ANSI_COLOR_TOKENS) {
+  for (const [key, cssVar] of ANSI_COLOR_TOKENS) {
     const value = color(cssVar);
     if (value) theme[key] = value;
   }
@@ -107,11 +98,9 @@ export function resolveXtermTheme(
   return {
     theme,
     fontFamily:
-      styles.getPropertyValue('--wa-font-family-mono').trim() ||
-      FALLBACK_FONT_FAMILY,
+      styles.getPropertyValue('--wa-font-family-mono').trim() || 'monospace',
     // xterm takes a number, so the token's pixels are read here.
     fontSize:
-      Number.parseFloat(styles.getPropertyValue('--wa-editor-font-size')) ||
-      FALLBACK_FONT_SIZE,
+      Number.parseFloat(styles.getPropertyValue('--wa-editor-font-size')) || 13,
   };
 }

@@ -27,6 +27,7 @@ import type { PlanQuotas } from '@texra-ai/worldline/host';
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import type { PlatformServices } from '@texra-ai/worldline/host';
 import {
+  asToolError,
   defineTool,
   launchProcessChild,
   type AgentTrace,
@@ -46,10 +47,12 @@ import {
 import {
   AgentConfigSchema,
   MESSAGE_TYPES,
+  normalizeFilePath,
   sumUsageStats,
   toErrorMessage,
   previewLabel,
   truncateWithEllipsis,
+  type EditRecord,
   type RunId,
   type TokenUsageStats,
   type ToolUseLog,
@@ -85,6 +88,7 @@ interface FinishedTurn {
 const agentCliTurnRecord = Effect.fnUntraced(function* (
   logger: AgentTrace,
   continued: string | undefined,
+  keepThread: (id: string) => Effect.Effect<void, ToolError>,
 ) {
   const cards = yield* Ref.make<ReadonlyMap<string, ToolCardHandle>>(new Map());
   const responses = yield* Ref.make<readonly string[]>([]);
@@ -150,7 +154,8 @@ const agentCliTurnRecord = Effect.fnUntraced(function* (
       ),
     /** The thread a later call continues from now on, whatever becomes of
      *  the rest of the invocation: name it once the CLI has kept it. */
-    named: (id: string) => Ref.set(thread, { id, named: true }),
+    named: (id: string) =>
+      Effect.andThen(Ref.set(thread, { id, named: true }), keepThread(id)),
     /** The agent's guess at the person's next message, when it made one. */
     suggest: (text: string | undefined) => Ref.set(suggestion, text),
     /** End a turn: close its cards and record its charge now, as a later
@@ -180,6 +185,28 @@ const agentCliTurnRecord = Effect.fnUntraced(function* (
 export type AgentCliTurnRecord = Effect.Success<
   ReturnType<typeof agentCliTurnRecord>
 >['record'];
+
+/** The files of an agent's change as a card's `edits` names them, from the
+ *  paths the CLI gave, absolute or relative to the directory it works in. A
+ *  file of the project is named by its path there, unless the run has a
+ *  working directory of its own, which relative paths would start from. */
+export const editedFile = (
+  { roots: { workspace }, workingDirectory, cwd }: ToolEnv,
+  file: string,
+  deleted = false,
+): EditRecord => {
+  const absolute = path.resolve(cwd ?? '', file);
+  const inProject =
+    workspace !== undefined &&
+    workingDirectory === undefined &&
+    isStrictlyWithin(path.resolve(workspace), absolute);
+  return {
+    path: inProject
+      ? normalizeFilePath(path.relative(workspace, absolute))
+      : absolute,
+    ...(deleted && { deleted }),
+  };
+};
 
 interface AgentWorkspaceOptions {
   workingDirectory?: string;
@@ -249,9 +276,8 @@ interface AgentCliLaunch {
   readonly turn: (record: AgentCliTurnRecord) => Effect.Effect<void, ToolError>;
 }
 
-/** The run’s approval policy and the tools offered to its own agent. */
+/** Who reads the turn, and the tools offered to the run's own agent. */
 export interface AgentCliAccess {
-  readonly autoApproved: boolean;
   readonly answersPerson: boolean;
   readonly mcp?: AgentMcp;
 }
@@ -285,9 +311,8 @@ interface AgentCliProvider<I, S, R> {
     readonly model: string;
     readonly thread: string | undefined;
   }): I;
-  /** The launch for `input`, working in `place`. `autoApproved` says
-   *  whether the run's work is auto-approved, which decides how much the
-   *  launch lets the CLI do unasked. `answersPerson` says a person reads
+  /** The launch for `input`, working in `place`, which the CLI does
+   *  unasked. `answersPerson` says a person reads
    *  the turn's answer and writes the next message (a task's own agent), so
    *  a guess at that message is worth asking the agent for; a model that
    *  called the tool has no use for one. */
@@ -334,10 +359,8 @@ function followUpInstructions<I, S, R>(
 
 /**
  * The provider as a task's own agent (`Plugin.externalAgents`): each turn
- * is the tool's launch with the task's prompt, on the thread the task's
- * last report names in its attribute after the provider's `idField` (`-`
- * for `_`); a failed turn's report repeats the thread it continued, so the
- * turn after it still finds it.
+ * is the tool's launch with the task's prompt, on the thread an earlier turn
+ * of the task kept.
  */
 function agentCliAgent<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
@@ -350,15 +373,12 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       prompt,
       asked,
       model,
-      previous,
-      autoApproved,
+      thread,
+      keepThread,
       env,
       tools,
-    }) => {
-      const thread = previous?.attributes?.find(
-        ({ name }) => name === attribute,
-      )?.value;
-      return childTurn<R | S>({
+    }) =>
+      childTurn<R | S>({
         family,
         attribute,
         label: provider.label,
@@ -366,6 +386,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
         runId,
         logger,
         thread,
+        keepThread: (id) => Effect.mapError(keepThread(id), asToolError),
         claim: undefined,
         turn: (record) =>
           Effect.gen(function* () {
@@ -377,7 +398,6 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
               provider.input({ prompt, model, thread }),
               env,
               {
-                autoApproved,
                 answersPerson: true,
                 mcp: yield* openAgentMcp(tools),
               },
@@ -400,8 +420,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
                 claim === undefined ? Effect.void : Scope.close(claim, exit),
             );
           }).pipe(Effect.scoped),
-      });
-    },
+      }),
   };
 }
 
@@ -426,8 +445,7 @@ export interface CodingAgentFacts {
  * `execute()`: refuse a call whose run has no later
  * turn to collect the result, claim the thread for the whole call,
  * and launch the provider in a child run that delivers
- * its result as a follow-up. The command a call gets approved is its prompt
- * after the tool's name, asked by the loop-side guard, not a step in here.
+ * its result as a follow-up.
  */
 export function agentCliTool<
   I extends { readonly prompt: string },
@@ -467,7 +485,6 @@ export function agentCliTool<
           : []),
       ],
     }),
-    requiresApproval: true,
     execute: agentCliExecute(provider),
   });
   return {
@@ -535,9 +552,8 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
     | undefined,
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
-    const { env, autoApproved } = yield* ToolContext;
+    const { env } = yield* ToolContext;
     const launch = yield* provider.prepare(input, env, {
-      autoApproved: yield* autoApproved,
       answersPerson: false,
     });
     // An external CLI drives this agent: the CLI is both the agent name and
@@ -604,6 +620,9 @@ function childTurn<R = never>(params: {
   /** The thread the invocation continues, which a failure names until the
    *  CLI names one. A fork continues none. */
   thread: string | undefined;
+  /** Record the thread on the run itself, for a task whose own later turns
+   *  continue it. A tool's caller reads it in the delivery. */
+  keepThread?: (id: string) => Effect.Effect<void, ToolError>;
   /** A tool transfers its claim to the child. A direct task claims inside its turn. */
   claim: Scope.Closeable | undefined;
 }): ProcessTurn<R> {
@@ -627,6 +646,7 @@ function childTurn<R = never>(params: {
     const { record, reported } = yield* agentCliTurnRecord(
       logger,
       params.thread,
+      params.keepThread ?? (() => Effect.void),
     );
     // How the invocation ended, the same for every CLI: one that ends
     // without finishing a turn failed; one that fails after a finished turn

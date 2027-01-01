@@ -1,8 +1,5 @@
-/**
- * The stderr status line of `texra run`. It reads the session view and derives nothing the session view already
- * states; the renderer keeps only its own output state (what it last wrote).
- * The plain-text workflow lines are `scriptPlainOutput.ts`.
- */
+/** The stderr status line of `texra run`, read from the session view. The
+ *  plain-text workflow lines are `scriptPlainOutput.ts`. */
 import path from 'node:path';
 
 import { Effect, Number as Num, Schedule, type Scope, Stream } from 'effect';
@@ -62,9 +59,8 @@ export function createRunProgressRenderer(
 }
 
 class RunProgressRenderer {
-  private readonly plain: boolean;
+  private readonly context: CliContext;
   private readonly ansi: boolean;
-  private readonly stderrIsTty: boolean;
   private lastRenderAt = 0;
   private lastLine = '';
   private liveLine = false;
@@ -72,9 +68,8 @@ class RunProgressRenderer {
   private clock = false;
 
   constructor(context: CliContext) {
-    this.plain = context.outputFormat === 'text';
+    this.context = context;
     this.ansi = context.stderrColorEnabled;
-    this.stderrIsTty = context.stderrIsTty;
   }
 
   /** Follow the session's view until the scope closes, describing `runId`. */
@@ -86,12 +81,13 @@ class RunProgressRenderer {
       let previous: SessionListing | undefined;
       // The status last painted: an outcome, or where the run stands.
       let painted: string | undefined;
-      const scripts = this.plain
-        ? yield* scriptPlainOutput(session, runId, (line) => {
-            this.preserve();
-            writeTextStderr(line);
-          })
-        : undefined;
+      const scripts =
+        this.context.outputFormat === 'text'
+          ? yield* scriptPlainOutput(session, runId, (line) => {
+              this.preserve();
+              writeTextStderr(line);
+            })
+          : undefined;
       if (this.ansi)
         yield* Effect.forkChild(
           Effect.sync(() => {
@@ -134,25 +130,23 @@ class RunProgressRenderer {
   }
 
   clear(): void {
-    this.clock = false;
-    if (this.ansi && this.liveLine) {
-      writeRawStderr(CLEAR_LINE);
-      this.liveLine = false;
-    }
+    this.leaveLine(CLEAR_LINE);
   }
 
   preserve(): void {
+    this.leaveLine('\n');
+  }
+
+  private leaveLine(ending: string): void {
     this.clock = false;
-    if (this.ansi && this.liveLine) {
-      writeRawStderr('\n');
-      this.liveLine = false;
-    }
+    if (this.liveLine) writeRawStderr(ending);
+    this.liveLine = false;
   }
 
   /** The terminal's width, when stderr is one that reports it. */
   private getColumns(): number | undefined {
     const columns = getStderrColumns();
-    return this.stderrIsTty && columns != null && columns > 0
+    return this.context.stderrIsTty && columns != null && columns > 0
       ? columns
       : undefined;
   }
@@ -179,7 +173,7 @@ class RunProgressRenderer {
       // task between turns with nothing below it running is doing nothing.
       const idle =
         root.standing.kind === 'waiting' &&
-        root.approval === 'none' &&
+        root.asking === 'none' &&
         activeAgents(view, root.id).count === 0;
       if (state === this.lastLine || idle) return;
       writeRawStderr(`${line}\n`);
@@ -189,22 +183,18 @@ class RunProgressRenderer {
   }
 
   /** The status line, and the same line without its elapsed clock. */
-  private formatLine(
-    view: SessionListing,
-    root: RunView,
-    now: number,
-  ): {
-    readonly line: string;
-    readonly state: string;
-  } {
-    // The agent as the cards name it (`runIdentityName`): a program
-    // launch's `source:name` key reads as its name.
-    const agentName = root.identity.kind === 'agent' ? root.label : undefined;
+  private formatLine(view: SessionListing, root: RunView, now: number) {
     const parts: string[] = [];
     // A run whose loop has not started a turn yet carries none.
     const turnLabel = formatLoopPositionLabel(root.turn);
     if (turnLabel !== undefined) parts.push(`[${turnLabel}]`);
-    const subject = [agentName, formatInputLabel(root.inputFiles)]
+    const subject = [
+      root.identity.kind === 'agent' && root.label,
+      formatClippedList(
+        root.inputFiles.map((file) => path.basename(file)),
+        1,
+      ),
+    ]
       .filter(Boolean)
       .join(' ');
     const phase = livePhaseText(root);
@@ -280,12 +270,4 @@ function livePhaseText(root: RunView): string | undefined {
     return description || runStatus(root).word;
   }
   return runStatus(root).word;
-}
-
-function formatInputLabel(files: readonly string[]): string | undefined {
-  if (files.length === 0) return undefined;
-  return formatClippedList(
-    files.map((file) => path.basename(file)),
-    1,
-  );
 }

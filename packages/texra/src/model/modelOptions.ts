@@ -39,65 +39,24 @@ export const BOT_MODEL = Object.freeze({
   schema: Schema.NonEmptyString,
 } satisfies StateKey<string>);
 
-/** Format per-million input and output prices for display. */
-function formatCost(
-  inputPrice: number | undefined,
-  outputPrice: number | undefined,
-): string | undefined {
-  if (inputPrice === undefined || outputPrice === undefined) return undefined;
-  return `${formatCostUsd(inputPrice)}/${formatCostUsd(outputPrice)}`;
-}
-
 /**
- * Price-based "fast first response" hint: models strictly under $1/M input
- * are small, fast, cheap variants that make a reasonable first try. The price
- * decides, never the name.
- * Capable mid-range models (Sonnet at $3/M) are deliberately not "fast" in
- * this latency sense.
- */
-const FAST_FIRST_RESPONSE_PRICE_CEILING = 1;
-
-/** Hint prepended to a fast model's picker tooltip. */
-const FAST_FIRST_RESPONSE_HINT = 'Fast first response — good for quick replies';
-
-/**
- * Whether a model's input price qualifies it as a fast first-try pick.
- * Undefined prices (unpriced, local, custom) are not fast.
- */
-function isFastFirstResponseModel(inputPrice: number | undefined): boolean {
-  return (
-    inputPrice !== undefined && inputPrice < FAST_FIRST_RESPONSE_PRICE_CEILING
-  );
-}
-
-/**
- * Models whose API pricing is high enough that the picker warns about it.
- *
- * The test is the output price, not the name: a model's name does not say
- * whether it is a Pro tier. Pro-tier models price output at $80+ per 1M, and
- * every other model is cheaper, so $80 separates the two.
- */
-const EXPENSIVE_OUTPUT_PRICE_FLOOR = 80;
-
-/**
- * Whether API use of a model is expensive enough to warn about. Undefined
- * prices (unpriced, local, custom) are not expensive.
+ * Whether API use of a model is expensive enough to warn about: Pro-tier
+ * models price output at $80+ per 1M, and every other model is cheaper.
+ * Undefined prices (unpriced, local, custom) are not expensive.
  */
 export function isExpensiveModel(outputPrice: number | undefined): boolean {
-  return (
-    outputPrice !== undefined && outputPrice >= EXPENSIVE_OUTPUT_PRICE_FLOOR
-  );
+  return outputPrice !== undefined && outputPrice >= 80;
 }
 
-/** The model tooltip: the registry's hint behind a pricing hint, if any. */
+/** The model tooltip: the registry's hint behind a pricing hint, if any.
+ *  Models under $1/M input are small, fast variants for a first try. */
 function modelHint(config: ModelConfig): string {
-  const base = hint(config);
-  let prefix: string | undefined;
+  const { inputPrice } = config;
+  let prefix = '';
   if (isExpensiveModel(config.outputPrice)) prefix = EXPENSIVE_MODEL_HINT;
-  else if (isFastFirstResponseModel(config.inputPrice))
-    prefix = FAST_FIRST_RESPONSE_HINT;
-  if (prefix === undefined) return base;
-  return base ? `${prefix} | ${base}` : prefix;
+  else if (inputPrice !== undefined && inputPrice < 1)
+    prefix = 'Fast first response — good for quick replies';
+  return [prefix, hint(config)].filter(Boolean).join(' | ');
 }
 
 /**
@@ -131,6 +90,7 @@ export function modelOptionFrom(verdict: ModelVerdict): ModelOptionData {
     return { value: model, label: model, availability, unavailableReason };
   }
   const { config, source, usageRoute } = verdict;
+  const { inputPrice, outputPrice } = config;
   const reasoning = reasoningLevelLabel(verdict);
   const route = verdict.reasoning;
   // A choice of level exists only where the route carries more than one.
@@ -147,26 +107,24 @@ export function modelOptionFrom(verdict: ModelVerdict): ModelOptionData {
             route.sent.effort !== undefined && { sent: route.sent.effort }),
           ...(config.modes?.includes('persistent') && { persistent: true }),
         };
-  // The row's identity stays the base model; the badge names the route.
-  const routeLabel =
-    config.kimiSubscription === true
-      ? `Via ${providerDisplayName(source)}`
-      : undefined;
-  // The row ships the verdict (its kind, why it cannot run, and the
-  // subscription that pays); each surface labels the kind
-  // (`modelAvailabilityLabel`).
   return {
     value: model,
     label: config.label,
     provider: source,
     context: formatCompactTokenCount(config.contextWindow),
-    cost: formatCost(config.inputPrice, config.outputPrice),
+    cost:
+      inputPrice === undefined || outputPrice === undefined
+        ? undefined
+        : `${formatCostUsd(inputPrice)}/${formatCostUsd(outputPrice)}`,
     // The tooltip describes the model as published; the window and prices
     // are the ones it runs with on its route.
     hint: modelHint(verdict.published),
     ...(reasoning ? { reasoning } : {}),
     ...(efforts ? { efforts } : {}),
-    ...(routeLabel ? { routeLabel } : {}),
+    // The row's identity stays the base model; the badge names the route.
+    ...(config.kimiSubscription === true && {
+      routeLabel: `Via ${providerDisplayName(source)}`,
+    }),
     availability,
     ...(unavailableReason === undefined ? {} : { unavailableReason }),
     ...(usageRoute === undefined ? {} : { usageRoute }),
@@ -197,17 +155,13 @@ export const loadModelOptions = (
   );
 
 /**
- * The model a launch takes from its candidates, over what this user can run
- * now: the picker's rows, plus a row for each candidate the catalog
- * describes but the picker does not list, since a model need not be enabled
- * to run. Each such row is read on its own, and a read that fails fails the
- * choice only when the decision lands on that candidate, so a sibling's
- * failure never refuses a launch that does not need it. The highest-precedence
- * candidate takes its row if the row can run, else what its reason allows
- * (`decideRunModel`), with the first runnable row as the fallback; a
- * candidate matches a row by its exact value. `runnable` is the models that
- * can run now, in row order; `decision` is `null` when no candidate names a
- * model and none can run.
+ * The model a launch takes from its candidates (`decideRunModel`), over what
+ * this user can run now: the picker's rows, plus a row for each candidate the
+ * catalog describes but the picker does not list, since a model need not be
+ * enabled to run. Each such row is read on its own, and a failed read fails
+ * the choice only when the decision lands on that candidate. The first
+ * runnable row is the fallback; `decision` is `null` when no candidate names
+ * a model and none can run.
  */
 export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
   config: ConfigProvider,
@@ -243,8 +197,6 @@ export const chooseLaunchModel = Effect.fn('chooseLaunchModel')(function* (
     [...candidates, { model: runnable[0], reason: 'access-list-default' }],
     (model) => runnable.includes(model),
   );
-  // The candidate the decision could not run: why is in its row, so a row
-  // that could not be read is the failure itself.
   const refused =
     decision?._tag === 'Fallback' ? decision.from : decision?.model;
   const failure = refused === undefined ? undefined : failed.get(refused);

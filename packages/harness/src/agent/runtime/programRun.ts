@@ -1,12 +1,9 @@
 /**
- * A script's run: the one `script` call a run opened on
- * (`AgentConfig.script`) makes, and what a completed program's run reports.
- * A background script records its call whole. A program records its name
- * and arguments; its call is two generated lines over the module its plugin
- * lists (`Plugin.scriptModules`) or, for a program read from a file (an
- * installed plugin's `<plugin>:<name>`, the agent's own `own:<name>`), the
- * module that file holds, and its tools are the ones its module's header
- * lists for it.
+ * The one `script` call a script's run makes (`AgentConfig.script`). A
+ * background script records its call whole. A program records its name and
+ * arguments; its call is two generated lines over its module, listed by its
+ * plugin (`Plugin.scriptModules`) or read from a file (an installed plugin's
+ * `<plugin>:<name>`, the agent's own `own:<name>`).
  */
 import { Effect, FileSystem, Result, Schema } from 'effect';
 
@@ -16,7 +13,7 @@ import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import {
   loadEnabledPlugin,
   readInstalledPluginLoad,
-} from '@common/plugins/pluginTrust';
+} from '@common/plugins/pluginLoad';
 import { AppState } from '@shared/config/settings';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {
@@ -35,11 +32,8 @@ export const programModule = (name: string): string =>
   programOrigin(name) === 'listed' ? scriptModuleSpecifier(name) : name;
 
 /**
- * The script a program's run makes: import the program's module (a
- * registered one is `builtIn:<name>`, one read from a file is its own
- * name) and call its default export with its own `args` and the launch's
- * instruction and files. What that resolves to is the script's return, so
- * the run ends with it as its output.
+ * The script a program's run makes: import the program's module and call its
+ * default export with its own `args` and the launch's instruction and files.
  */
 const programScript = (
   name: string,
@@ -60,25 +54,20 @@ return await program(${JSON.stringify(args)}, ${JSON.stringify({
   })});`;
 
 /** The `script` call a run opened on `script` makes, and the tools its run
- *  offers that call: what a background script records, and what a
- *  program's run generates. */
+ *  offers that call. */
 export type ScriptCall = Omit<
   Extract<AgentConfig['script'], { kind: 'background' }>,
   'kind'
 >;
 
-/** The revision of the code a script runs with `modules` to import: one
- *  digest of every module's source by its specifier, with no import
- *  followed, so a change to any helper is a new revision. */
+/** The revision of the code a script runs with `modules` to import. No import
+ *  is followed, so a change to any helper is a new revision. */
 export const moduleRevision = (modules: {
   readonly [specifier: string]: string;
 }): string => sha256(modules);
 
-/** The program started by `name` in the project at `roots`. Only the files
- *  of the name's origin are read: none for a listed program. A name no
- *  plugin offers (one of a plugin this process does
- *  not load, or one read from a file that is not loaded now, with why) is
- *  the launch's rejection. */
+/** The program started by `name` in the project at `roots`. Only the files of
+ *  the name's origin are read: none for a listed program. */
 const registeredProgram = Effect.fn('registeredProgram')(function* (
   name: string,
   roots: Pick<WorkspaceRoots, 'storage'>,
@@ -131,9 +120,7 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
 
 /**
  * What launches the program `name` as a run of its own in the project at
- * `roots`: the run is named for the program and has no agent's prompt or
- * tools (its script is all it runs). Fails for a program no plugin
- * registers now.
+ * `roots`. Fails for a program no plugin registers now.
  */
 export const programLaunch = Effect.fn('programLaunch')(function* (
   name: string,

@@ -39,7 +39,6 @@ import {
   Layer,
   Option,
   Path,
-  PubSub,
   RcMap,
   Schema,
   Scope,
@@ -80,10 +79,7 @@ import {
   servicePaths,
 } from './discovery';
 import {
-  makeConversationControl,
-  type ServiceClients,
   type ServiceControl,
-  type ServiceProject,
   type ServiceProjects,
   serviceHandlers,
   runsAtWork,
@@ -149,7 +145,6 @@ const CHANNEL = 'service';
 const openProjects = Effect.fn('server.openProjects')(function* (
   storageRoot: string,
   idleAfter: Duration.Input,
-  clients: ServiceClients,
 ) {
   // The process's sessions, which each project's session is opened through.
   const sessions = yield* Sessions;
@@ -175,14 +170,10 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     >(),
   );
   const opened = yield* SubscriptionRef.make(0);
-  // Each project's approval policy is its persisted setting, which the
-  // session reads at every decision through these following config stores:
-  // a change any client writes applies to the next request, and nothing a
-  // window holds can replace it.
   const lookup = Effect.fn('server.openProjects.lookup')(function* (
     root: string,
   ): Effect.fn.Return<
-    ServiceProject,
+    LocalSession,
     ProjectOpenError,
     | Scope.Scope
     | AppState
@@ -192,7 +183,7 @@ const openProjects = Effect.fn('server.openProjects')(function* (
   > {
     // A project still opening at the idle deadline keeps the service
     // alive. Closing its scope, even after a failed open, releases its
-    // place and all claims on its conversations.
+    // place.
     yield* Effect.acquireRelease(
       SubscriptionRef.update(opened, (open) => open + 1),
       () => SubscriptionRef.update(opened, (open) => open - 1),
@@ -240,12 +231,9 @@ const openProjects = Effect.fn('server.openProjects')(function* (
         Stream.runDrain,
       ),
     );
-    return {
-      session,
-      control: yield* makeConversationControl(session, clients),
-    };
+    return session;
   });
-  const projects: RcMap.RcMap<string, ServiceProject, ProjectOpenError> =
+  const projects: RcMap.RcMap<string, LocalSession, ProjectOpenError> =
     yield* RcMap.make({
       lookup,
       idleTimeToLive: idleAfter,
@@ -343,13 +331,10 @@ export const serve = Effect.fn('server.serve')(function* (
     listenFailed,
   );
   yield* fs.chmod(socket, 0o600).pipe(listenFailed);
-  // Each project's control of its conversations follows the clients
-  // connected to this socket, and hears each one leave.
-  const departures = yield* PubSub.unbounded<number>();
-  const projects = yield* openProjects(options.storageRoot, options.idleAfter, {
-    connected: protocol.clientIds,
-    departures,
-  }).pipe(Scope.provide(projectsScope));
+  const projects = yield* openProjects(
+    options.storageRoot,
+    options.idleAfter,
+  ).pipe(Scope.provide(projectsScope));
   const control: ServiceControl = {
     socket,
     startedAt,
@@ -376,9 +361,7 @@ export const serve = Effect.fn('server.serve')(function* (
     stop: (drain) => (drain ? leave('drain') : end('stopped')),
   };
   yield* Effect.forkScoped(
-    RpcServer.make(TexraRpcs, {
-      onDisconnect: (id) => PubSub.publish(departures, id),
-    }).pipe(
+    RpcServer.make(TexraRpcs).pipe(
       Effect.provide(serviceHandlers(projects, control)),
       Effect.provideService(RpcServer.Protocol, protocol),
     ),

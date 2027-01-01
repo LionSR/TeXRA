@@ -1,6 +1,5 @@
 import * as path from 'node:path';
 
-// Third-party imports
 import { Effect, FileSystem, Schema } from 'effect';
 
 import { withLogChannel } from '@logger/effectLog';
@@ -20,20 +19,13 @@ export class AgentsMdUnread extends Schema.TaggedError<AgentsMdUnread>()(
 ) {}
 
 /**
- * Load the instructions every agent follows: the person's own `AGENTS.md`
- * at `storageRoot`, the storage root the host opened (TeXRA's `~/.texra`),
- * where their skills and `mcp.json` are found too, and the project's at
- * `workspace` (the run's workspace root, when one is open). Both apply: the
- * person's come first and the project's last, each under a line that says
- * whose it is, so the more specific one reads as the later word. One file
- * alone is returned as it is. `AGENTS.md` is the one instructions file; no
- * other name is read. Returns an empty string if neither is there.
+ * Load the instructions every agent follows: the person's own `AGENTS.md` at
+ * `storageRoot`, and the project's at `workspace` (when one is open), which
+ * comes last so it reads as the later word.
  *
- * A missing or blank file is the ordinary case and contributes nothing;
- * every other filesystem failure (a permission error, an unreadable root)
- * fails the load with the file's path, because a silently absent
- * instructions file reads exactly like a run the user never wrote
- * instructions for.
+ * A missing or blank file contributes nothing; every other failure fails the
+ * load with the file's path, because a silently absent instructions file reads
+ * exactly like one the user never wrote.
  */
 export const loadAgentsMd = Effect.fn('agentsMd.loadAgentsMd')(function* (
   workspace: string | undefined,
@@ -42,7 +34,6 @@ export const loadAgentsMd = Effect.fn('agentsMd.loadAgentsMd')(function* (
   const fs = yield* FileSystem.FileSystem;
   const read = Effect.fn(function* (root: string, source: string) {
     const file = path.join(root, AGENTS_FILE);
-    // Absent, a dangling link included, is ''.
     const content = yield* readNormalizedFile(fs, file).pipe(
       Effect.catchIf(meansAbsent, () => Effect.succeed('')),
       Effect.mapError(

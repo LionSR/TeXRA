@@ -1,15 +1,4 @@
-/**
- * The one failure tag a GUI host's capability names (`hostFailure`), and
- * `fromHost`, which lifts a host API that still answers with a promise (a
- * VS Code command, an editor API, an Electron dialog) at the host edge
- * rather than at the depth that calls it. `hostFailure` passes a request
- * rejection the callee already worded through as itself and tags every
- * other failure with the member it came from, so the bridge can tell a
- * request rejection from a defect; `fromHost` and `fromHostSync` tag every
- * promise rejection, since a host API raises no request rejection.
- * `hostAnswer` is how the bridge answers any of them. `draftFailure` words
- * what a request on a draft (dictation, polish) failed with.
- */
+/** How a GUI host's calls fail, and what the bridge answers for each. */
 import { Effect } from 'effect';
 
 import {
@@ -30,10 +19,9 @@ import type { ApiKeyProviderId } from '@texra-ai/llm';
  * How a host's request handler fails: with a tagged error, always. The three
  * {@link RequestRejection}s reach the surface as themselves, a
  * {@link HostFailed} as a rejection in its own words ({@link hostAnswer}),
- * and every other tag is a defect the bridge logs and answers `Internal`. The bound is structural
- * because the tags a host raises are its own (its lifted capabilities, its
- * preview host, its housekeeping); what every host owes this channel is
- * that each is a tag, so a bare `new Error(...)` cannot reach the bridge.
+ * and every other tag is a defect the bridge logs and answers `Internal`.
+ * The bound is structural because the tags a host raises are its own; a bare
+ * `new Error(...)` cannot reach the bridge.
  */
 export interface HostCommandFailure extends Error {
   readonly _tag: string;

@@ -3,7 +3,7 @@
  * or one the agent wrote for itself) by name as a child of the calling run.
  * The child is a run opened on the program (`AgentConfig.script` of kind
  * `program`), launched through the same core as `subagent`
- * (`launchChildAgent`): one proposal, one reuse key, one awaited or
+ * (`launchChildAgent`): one reuse key, one awaited or
  * background child. A model that wants a conversation calls `subagent`
  * instead.
  */
@@ -57,7 +57,6 @@ In a script, \`await program(name, opts)\` waits for the result. ${CHILD_TIMING}
 export const ProgramTool: DefinedTool<ProgramInput, PluginToolServices> =
   defineTool({
     name: PROGRAM_TOOL_NAME,
-    requiresApproval: 'inBody',
     lane: 'own',
     scriptGlobal: { positional: 'name' },
     returns: ChildReturnsSchema,

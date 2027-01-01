@@ -42,7 +42,6 @@ const PRESENTATION = {
   'texra.showMemory': { palette: false, icon: '$(database)' },
   'texra.showModels': { palette: false, icon: '$(hubot)' },
   'texra.showTools': { palette: false, icon: '$(extensions)' },
-  'texra.showApprovalSettings': { palette: false, icon: '$(shield)' },
   'texra.showGitSettings': { palette: false, icon: '$(git-branch)' },
   'texra.showMainView': { icon: '$(edit)' },
   'texra.showProgressView': { icon: '$(eye)' },

@@ -55,8 +55,6 @@ const CommentBodySchema = Schema.NonEmptyString.annotate({
 });
 
 const InlineCommentInputSchema = Schema.Union([
-  // Built here rather than passed as a shape: the branch carries a
-  // cross-field check.
   Schema.Struct({
     command: Schema.Literal('add').annotate({
       description: 'Open a new comment thread on a file range.',
@@ -114,9 +112,7 @@ const InlineCommentInputSchema = Schema.Union([
 ]);
 
 type InlineCommentInput = typeof InlineCommentInputSchema.Type;
-type AddCommentInput = Extract<InlineCommentInput, { command: 'add' }>;
 type ThreadInput = Extract<InlineCommentInput, { threadId: string }>;
-type ListCommentInput = Extract<InlineCommentInput, { command: 'list' }>;
 
 /** Render a thread for the agent: a header line plus each comment indented. */
 function formatThread(thread: CommentThread, path: string): string {
@@ -133,11 +129,13 @@ function formatThread(thread: CommentThread, path: string): string {
   return comments ? `${header}\n${comments}` : header;
 }
 
-const addThread = Effect.fn('InlineCommentTool.addThread')(function* (
-  input: AddCommentInput,
-) {
+const addThread = Effect.fn('InlineCommentTool.addThread')(function* ({
+  path,
+  line,
+  endLine,
+  body,
+}: Extract<InlineCommentInput, { command: 'add' }>) {
   const call = yield* ToolContext;
-  const { path, line, endLine, body } = input;
   const resolved = yield* resolveToolPath(call.env, path);
   const [thread] = yield* ask({
     command: 'add',
@@ -174,7 +172,7 @@ const changeThread = Effect.fn('InlineCommentTool.changeThread')(function* (
 });
 
 const listThreads = Effect.fn('InlineCommentTool.list')(function* (
-  input: ListCommentInput,
+  input: Extract<InlineCommentInput, { command: 'list' }>,
 ) {
   const call = yield* ToolContext;
   const filter =
@@ -200,8 +198,10 @@ const listThreads = Effect.fn('InlineCommentTool.list')(function* (
       formatThread(thread, display),
     ),
   );
-  const summary = formatResultCount(threads.length, 'comment thread');
-  return executed(shown.join('\n\n'), summary);
+  return executed(
+    shown.join('\n\n'),
+    formatResultCount(threads.length, 'comment thread'),
+  );
 });
 
 function inlineComment(

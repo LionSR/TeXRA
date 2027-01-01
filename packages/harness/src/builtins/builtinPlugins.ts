@@ -73,7 +73,7 @@ export const web: Plugin = definePlugin({
 /** Past runs and later ones, and the run's own equipment: `executions`;
  *  `wake`, with which a run arranges to be continued at a later time;
  *  `plugin_manager`, with which it installs and enables the plugins it
- *  loads, each change approved by the person; and `resources`, which reads
+ *  loads; and `resources`, which reads
  *  the time, the models, the plans' quotas and the run's spend. The last
  *  three are offered to every agent with tools. A coding agent's own chat
  *  gets `sessions`, the messaging part of `executions`. An agent's memory is no

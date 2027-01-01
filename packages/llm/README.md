@@ -4,8 +4,8 @@
 
 **Call models from ten providers through one interface.**
 
-[![npm](https://img.shields.io/npm/v/@texra-ai/llm?label=npm&color=6F387A&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/llm)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A?style=flat)](./LICENSE.txt)
+[![npm](https://img.shields.io/npm/v/@texra-ai/llm?label=npm&color=1B3F94&logo=npm&logoColor=white)](https://www.npmjs.com/package/@texra-ai/llm)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-1B3F94?style=flat)](./LICENSE.txt)
 
 [Guide](https://texra.ai/api/model-layer) · [Reference](https://texra.ai/api/llm/) · [Worldline, for agents](https://texra.ai/worldline)
 

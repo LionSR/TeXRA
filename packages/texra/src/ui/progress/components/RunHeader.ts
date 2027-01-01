@@ -1,4 +1,3 @@
-import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import WaDropdown from '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
 import { HashMap } from 'effect';
 import {
@@ -16,7 +15,6 @@ import {
   isChildRun,
   ancestorRuns,
   runViewOf,
-  runBypasses,
   turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
@@ -42,19 +40,13 @@ import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
 import { statusMark } from '@ui/wa/statusIcons';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 import '@ui/progress/components/ToolTimer';
-import '@awesome.me/webawesome/dist/components/divider/divider.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tooltip/tooltip.js';
-import '@awesome.me/webawesome/dist/components/badge/badge.js';
-import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 import { shellActions } from '../windowAction';
-import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
 import { renameRunField } from './runRename';
 import type {
   SessionListing,
   RunView,
-  ApprovalBypassKind,
   RunId,
 } from '@texra-ai/worldline/schemas';
 
@@ -62,7 +54,7 @@ import type {
  * `<run-header>`: the one header row of a selected run. The
  * shell slots its own controls around it (the Sessions button at `start`,
  * New task at `end`), so a run never shows two rows of chrome: path and
- * title, status, time, an active run grant, Stop, and one menu holding the
+ * title, status, time, Stop, and one menu holding the
  * run's actions, the shell's items, and last, Delete task.
  */
 @customElement('run-header')
@@ -197,7 +189,6 @@ export class RunHeader extends TexraElement {
         }
       }
     `,
-    runGrantStyles,
   ];
 
   // The listing changes the selected run's status, title and actions.
@@ -284,16 +275,6 @@ export class RunHeader extends TexraElement {
     </button>`;
   }
 
-  /** Revoke one run grant; granting is the approval card's. */
-  private revokeGrant(run: RunView, bypass: ApprovalBypassKind): void {
-    this.dispatchEvent(
-      SessionUiEvents.runtime({
-        kind: 'policy.set',
-        change: { field: 'bypass', runId: run.id, bypass, enabled: false },
-      }),
-    );
-  }
-
   override render(): TemplateResult {
     const run = this.run;
     const status = runStatus(run);
@@ -301,7 +282,6 @@ export class RunHeader extends TexraElement {
     const startedAt = turnStartedAt(run);
     // The header offers exactly what the session view's `actions` licenses.
     const canStop = run.actions.includes('stop');
-    const canGrant = run.actions.includes('grant');
 
     return html`
       <div
@@ -340,13 +320,6 @@ export class RunHeader extends TexraElement {
             : html`<tool-timer .startTime=${startedAt}></tool-timer>`
         }
         <span class="header-spacer"></span>
-        ${
-          canGrant
-            ? renderRunGrantChips(runBypasses(this.view, run.id), (kind) =>
-                this.revokeGrant(run, kind),
-              )
-            : nothing
-        }
         ${
           canStop
             ? renderIconActionButton({
@@ -449,12 +422,9 @@ export class RunHeader extends TexraElement {
   /** The path to this conversation, with a link to each ancestor.
    *  Desktop skips intermediate scripts and commands. Laid out nearest-first in the DOM (see the styles). */
   private renderAncestors(run: RunView): TemplateResult | typeof nothing {
-    if (!isChildRun(run)) return nothing;
-    const parents =
-      this.placement === 'embedded'
-        ? [...agentAncestors(this.view, run)]
-        : ancestorRuns(this.view, run);
-    if (Array.isArray(parents) && parents.length === 0) return nothing;
+    const above = this.placement === 'embedded' ? agentAncestors : ancestorRuns;
+    const parents = [...above(this.view, run)];
+    if (parents.length === 0) return nothing;
     return html`
       <nav class="ancestors" aria-label=${TASK_ACTIONS.ancestors}>
         ${repeat(

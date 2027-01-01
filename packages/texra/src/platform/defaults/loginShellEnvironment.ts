@@ -33,10 +33,8 @@ class LoginShellUnread extends Schema.TaggedError<LoginShellUnread>()(
 /**
  * The variables the user's login shell exports, read by running it as a
  * login shell with nothing but the home directory, user name and system
- * PATH. Fails with
- * the reason when the shell does not answer, so the caller can say why it
- * runs without them. Nothing is read on Windows, which has no login shell
- * and hands every process the user's environment.
+ * PATH. Nothing is read on Windows, which has no login shell and hands every
+ * process the user's environment.
  */
 export const readLoginShellEnvironment: Effect.Effect<
   Readonly<Record<string, string>>,
@@ -44,8 +42,7 @@ export const readLoginShellEnvironment: Effect.Effect<
   ChildProcessSpawner
 > = Effect.suspend(() => {
   if (IS_WINDOWS) return Effect.succeed({});
-  // `userInfo` throws for an account with no passwd entry: that is this
-  // read's failure, not the caller's crash.
+  // `userInfo` throws for an account with no passwd entry.
   return Effect.try({
     try: () => userInfo(),
     catch: (cause) =>

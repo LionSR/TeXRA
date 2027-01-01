@@ -118,9 +118,6 @@ export class ProjectObject {
             model: 'anthropic/claude-sonnet-5-6',
             // A conversation: it stays open for what comes after its answer.
             interactive: true,
-            // Arranging to go on later asks a person first. Nobody is
-            // attached here to answer.
-            approval: 'autoApprove',
           });
           return run.runId;
         });

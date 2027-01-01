@@ -120,61 +120,66 @@ export const ImageMimeTypeSchema = Schema.Literals([
   'image/gif',
 ]);
 
-/** What a wire protocol takes as an input image. */
-interface ImageInput {
-  /** Its MIME types, lowercased. */
-  readonly types: readonly string[];
+/** What a wire protocol takes as input media. MIME types are lowercased. */
+interface MediaInput {
+  readonly images: readonly string[];
   /** A GIF only as a still image: one frame. */
   readonly stillGif: boolean;
+  /** Exactly these audio types, or every one but those it refuses. */
+  readonly audio:
+    | { readonly types: readonly string[] }
+    | { readonly refused: readonly string[] };
+  /** Whether it carries audio a tool attached to its result. */
+  readonly toolResultAudio: boolean;
 }
 
 /**
- * The images each wire protocol takes as input. Every protocol has a row, so
- * a new one does not compile without its types.
+ * The media each wire protocol takes. Every protocol has a row, so a new one
+ * does not compile without it.
  */
-const IMAGE_INPUT: Readonly<
-  Record<typeof TurnProtocolSchema.Type, ImageInput>
+const MEDIA_INPUT: Readonly<
+  Record<typeof TurnProtocolSchema.Type, MediaInput>
 > = Object.freeze({
   'anthropic-messages': {
-    types: ImageMimeTypeSchema.literals,
+    images: ImageMimeTypeSchema.literals,
     stillGif: false,
+    // The codec takes no audio part anywhere.
+    audio: { types: [] },
+    toolResultAudio: false,
   },
-  'openai-responses': { types: ImageMimeTypeSchema.literals, stillGif: true },
+  'openai-responses': {
+    images: ImageMimeTypeSchema.literals,
+    stillGif: true,
+    audio: {
+      types: [
+        'audio/wav',
+        'audio/mpeg',
+        'audio/mp4',
+        'audio/webm',
+        'audio/ogg',
+      ],
+    },
+    // A function result's content is text, images and files; audio is a user
+    // message's part.
+    toolResultAudio: false,
+  },
   'google-interactions': {
     // The types the pinned `@google/genai` typings name for image content.
-    types: Object.freeze([
+    images: [
       ...ImageMimeTypeSchema.literals,
       'image/heic',
       'image/heif',
       'image/bmp',
       'image/tiff',
-    ]),
+    ],
     stillGif: false,
+    // Raw audio requires channel and sample-rate metadata the input part
+    // does not carry.
+    audio: { refused: ['audio/l16', 'audio/alaw', 'audio/mulaw'] },
+    // The codec sends it in the user step that follows the results.
+    toolResultAudio: true,
   },
 });
-
-/** What a wire protocol takes as input audio: exactly its MIME types, or
- *  every audio type but those it refuses. Lowercased. */
-type AudioInput =
-  | { readonly types: readonly string[] }
-  | { readonly refused: readonly string[] };
-
-/**
- * The audio each wire protocol takes as input. Every protocol has a row, so
- * a new one does not compile without its types.
- */
-const AUDIO_INPUT = Object.freeze({
-  // The codec takes no audio part.
-  'anthropic-messages': { types: [] },
-  'openai-responses': {
-    types: ['audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg'],
-  },
-  // Raw audio requires channel and sample-rate metadata the input part
-  // does not carry.
-  'google-interactions': {
-    refused: ['audio/l16', 'audio/alaw', 'audio/mulaw'],
-  },
-} satisfies Record<typeof TurnProtocolSchema.Type, AudioInput>);
 
 /**
  * Whether `protocol` takes audio of this MIME type as input: what a caller
@@ -185,26 +190,12 @@ export const takesAudioType = (
   protocol: typeof TurnProtocolSchema.Type,
   mimeType: string,
 ): boolean => {
-  const input: AudioInput = AUDIO_INPUT[protocol];
+  const input = MEDIA_INPUT[protocol].audio;
   const type = mediaTypeOf(mimeType);
   return 'types' in input
     ? input.types.includes(type)
     : type.startsWith('audio/') && !input.refused.includes(type);
 };
-
-/**
- * Whether each wire protocol carries audio a tool attached to its result.
- * Every protocol has a row, so a new one does not compile without it.
- */
-const TOOL_RESULT_AUDIO = Object.freeze({
-  // The codec takes no audio part anywhere.
-  'anthropic-messages': false,
-  // A function result's content is text, images and files; audio is a user
-  // message's part.
-  'openai-responses': false,
-  // The codec sends it in the user step that follows the results.
-  'google-interactions': true,
-} satisfies Record<typeof TurnProtocolSchema.Type, boolean>);
 
 /**
  * Whether `protocol` carries audio in a tool's result: what a caller asks
@@ -213,7 +204,7 @@ const TOOL_RESULT_AUDIO = Object.freeze({
  */
 export const takesToolResultAudio = (
   protocol: typeof TurnProtocolSchema.Type,
-): boolean => TOOL_RESULT_AUDIO[protocol];
+): boolean => MEDIA_INPUT[protocol].toolResultAudio;
 
 /**
  * How many image frames a GIF holds, by walking its blocks, or `null` when
@@ -266,7 +257,7 @@ function gifFrameCount(bytes: Uint8Array): number | null {
 export const takesImageType = (
   protocol: typeof TurnProtocolSchema.Type,
   mimeType: string,
-): boolean => IMAGE_INPUT[protocol].types.includes(mediaTypeOf(mimeType));
+): boolean => MEDIA_INPUT[protocol].images.includes(mediaTypeOf(mimeType));
 
 /**
  * Whether `protocol` takes `image` as input: its MIME type, and on a
@@ -279,7 +270,7 @@ export const takesImageInput = (
   image: { readonly mimeType: string; readonly base64: string },
 ): boolean =>
   takesImageType(protocol, image.mimeType) &&
-  (!IMAGE_INPUT[protocol].stillGif ||
+  (!MEDIA_INPUT[protocol].stillGif ||
     mediaTypeOf(image.mimeType) !== 'image/gif' ||
     Result.match(Base64.decode(image.base64), {
       onFailure: () => false,
@@ -322,23 +313,16 @@ export const originOf = <P extends ModelOrigin['protocol']>(
 
 /** Compares the complete non-secret binding, not runtime lineage. A `null`
  *  left side (content no model produced) matches no binding. */
-export function sameModelOrigin(
+export const sameModelOrigin = (
   left: ModelOrigin | null,
   right: ModelOrigin,
-): boolean {
-  if (
-    left === null ||
-    left.protocol !== right.protocol ||
-    left.codecVersion !== right.codecVersion ||
-    left.requestedModel !== right.requestedModel
-  ) {
-    return false;
-  }
-  return (
-    left.deployment.endpoint === right.deployment.endpoint &&
-    left.deployment.credentialScope === right.deployment.credentialScope
-  );
-}
+): boolean =>
+  left !== null &&
+  left.protocol === right.protocol &&
+  left.codecVersion === right.codecVersion &&
+  left.requestedModel === right.requestedModel &&
+  left.deployment.endpoint === right.deployment.endpoint &&
+  left.deployment.credentialScope === right.deployment.credentialScope;
 
 function hasSupportedJsonKeys(
   value: unknown,

@@ -1,5 +1,4 @@
-// One check and at most one prepared update for the desktop process. A
-// window may close, reopen or reload without interrupting a download.
+// The desktop process's updates: one check and at most one prepared update.
 import {
   Cause,
   Effect,

@@ -66,13 +66,11 @@ export function SkillsListForm(props: SkillsListFormProps): React.JSX.Element {
         })
       }
       list={(result) => ({
-        items: {
-          values: result.skills,
-          display: ({ name, label, description }) => ({
-            label: name,
-            description: joinFacts([label, description]),
-          }),
-        },
+        items: result.skills.map((skill) => ({
+          value: skill,
+          label: skill.name,
+          description: joinFacts([skill.label, skill.description]),
+        })),
         detail: skillIssueSummaryDetail(result),
         compactDetail: skillIssueSummaryDetail(result),
       })}

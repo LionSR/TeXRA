@@ -1,12 +1,11 @@
 /**
- * One row of the Plugins page: what it is and adds, its one switch, its
- * trust, whether it can run here with the fix when it cannot, and the agents
+ * One row of the Plugins page: what it is and adds, its one switch,
+ * whether it can run here with the fix when it cannot, and the agents
  * that use it. Every word comes from the row copy (`@ui/copy/plugins`).
  */
 
-import { joinFacts, pluginSourceText } from '@texra-ai/worldline/schemas';
+import { pluginSourceText } from '@texra-ai/worldline/schemas';
 import '@awesome.me/webawesome/dist/components/details/details.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import {
   html,
@@ -34,12 +33,10 @@ import {
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import {
   PLUGINS_PAGE,
-  pluginNeedsReview,
   pluginRowName,
   pluginRowProblem,
   pluginRowSummary,
   pluginRowToggle,
-  pluginRowTrust,
   toolDependencyStatusLabel,
 } from '@ui/copy/plugins';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -65,13 +62,8 @@ export class PluginCard extends TexraElement {
         display: block;
       }
 
-      .plugin-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: var(--wa-space-xs);
-        margin-bottom: var(--wa-space-2xs);
+      .catalog-detail-name {
+        margin-block-end: calc(2 * var(--wa-space-2xs));
       }
 
       .plugin-summary {
@@ -99,6 +91,13 @@ export class PluginCard extends TexraElement {
         ${detailTextDeclarations}
         margin: 0 0 var(--wa-space-2xs);
         line-height: var(--line-height-normal);
+        overflow-wrap: anywhere;
+      }
+
+      .plugin-tools wa-tag {
+        font-family: var(--wa-font-family-mono);
+        max-width: 100%;
+        white-space: normal;
         overflow-wrap: anywhere;
       }
 
@@ -156,8 +155,8 @@ export class PluginCard extends TexraElement {
     }
   }
 
-  private runCommand(item: ToolDashboardItem, kind: ToolCommandKind): void {
-    askHost((host) => host.runToolCommand({ toolId: item.id, kind }));
+  private runCommand(toolId: string, kind: ToolCommandKind): void {
+    askHost((host) => host.runToolCommand({ toolId, kind }));
   }
 
   private pluginAction(action: PluginAction): void {
@@ -181,7 +180,7 @@ export class PluginCard extends TexraElement {
           text: PLUGINS_PAGE.installInTerminal,
           tooltip: action.command,
           kind: 'primary',
-          onClick: () => this.runCommand(item, 'install'),
+          onClick: () => this.runCommand(item.id, 'install'),
         });
       case 'auth':
         return renderLabeledActionButton({
@@ -190,7 +189,7 @@ export class PluginCard extends TexraElement {
           text: PLUGINS_PAGE.signIn,
           tooltip: action.command,
           kind: auxiliaryKind,
-          onClick: () => this.runCommand(item, 'auth'),
+          onClick: () => this.runCommand(item.id, 'auth'),
         });
       case 'extension':
         return renderLabeledActionButton({
@@ -260,23 +259,10 @@ export class PluginCard extends TexraElement {
     `;
   }
 
-  /** An installed plugin's actions: review its trust, update, remove. */
-  private renderInstalledActions(
-    row: Extract<PluginRow, { kind: 'installed' }>,
-  ): TemplateResult {
-    const { plugin } = row;
+  /** An installed plugin's actions: update, remove. */
+  private renderInstalledActions(): TemplateResult {
     return html`
       <div class="plugin-actions">
-        ${
-          pluginNeedsReview(plugin)
-            ? renderLabeledActionButton({
-                icon: 'shield',
-                text: PLUGINS_PAGE.review,
-                kind: 'secondary',
-                onClick: () => this.pluginAction('enable'),
-              })
-            : nothing
-        }
         ${renderLabeledActionButton({
           icon: ACTION_ICON.retry,
           text: PLUGINS_PAGE.update,
@@ -314,7 +300,6 @@ export class PluginCard extends TexraElement {
       onChange = (enabled) =>
         askHost((host) => host.toggleTool({ toolId: id, enabled }));
     } else if (row.kind === 'installed') {
-      // Switching on asks the host to show what it declares and trust it.
       onChange = (on) => this.pluginAction(on ? 'enable' : 'disable');
     } else {
       return nothing;
@@ -336,11 +321,7 @@ export class PluginCard extends TexraElement {
         ${item.tools.map(
           (tool) =>
             html`<li>
-              <wa-tag
-                class="catalog-tool-badge"
-                variant="neutral"
-                appearance="filled"
-                size="s"
+              <wa-tag variant="neutral" appearance="filled" size="s"
                 ><bdi dir="auto">${tool}</bdi></wa-tag
               >
             </li>`,
@@ -366,23 +347,18 @@ export class PluginCard extends TexraElement {
   override render(): TemplateResult {
     const { row } = this;
     const problem = pluginRowProblem(row);
-    const trust = pluginRowTrust(row);
 
     return html`
       <article>
-        <div class="plugin-header">
-          <h3 class="catalog-detail-name">
-            <bdi dir="auto">${pluginRowName(row)}</bdi>
-          </h3>
-        </div>
+        <h3 class="catalog-detail-name">
+          <bdi dir="auto">${pluginRowName(row)}</bdi>
+        </h3>
         <div class="plugin-summary">
           ${
             // The tools a TeXRA plugin adds are listed below.
             row.kind === 'texra'
               ? nothing
-              : html`<p class="plugin-line">
-                  ${joinFacts([pluginRowSummary(row), trust])}
-                </p>`
+              : html`<p class="plugin-line">${pluginRowSummary(row)}</p>`
           }
           ${
             problem
@@ -404,7 +380,7 @@ export class PluginCard extends TexraElement {
         }
         <slot name="details"></slot>
         ${row.kind === 'texra' ? this.renderSetup(row.item) : nothing}
-        ${row.kind === 'installed' ? this.renderInstalledActions(row) : nothing}
+        ${row.kind === 'installed' ? this.renderInstalledActions() : nothing}
       </article>
     `;
   }

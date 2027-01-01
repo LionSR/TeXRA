@@ -28,7 +28,7 @@ export type TranscriptRow = TranscriptView['rows'][number];
 export type ToolRow = Extract<TranscriptRow, { kind: 'tool' }>;
 
 /** The bound bridge, itself a signal so a computed over the view (the
- *  approval Surface's foreground) re-tracks when a chat session rebinds. */
+ *  question queue's foreground) re-tracks when a chat session rebinds. */
 const bound = signal<
   | {
       readonly view$: Signal.State<SessionView>;

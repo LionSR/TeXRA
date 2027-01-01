@@ -10,8 +10,6 @@ import {
   Option,
   Predicate,
   Ref,
-  Result,
-  Schema,
 } from 'effect';
 import {
   Argument,
@@ -26,19 +24,13 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 
 // Local imports - harness and app
 import { setLogSink } from '@texra-ai/worldline/node';
-import {
-  APPROVAL_POLICIES,
-  APPROVAL_POLICY_DEFAULT,
-  ensureError,
-  formatWordList,
-} from '@texra-ai/worldline/schemas';
+import { ensureError, formatWordList } from '@texra-ai/worldline/schemas';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import {
   CLI_OUTPUT_FORMAT_DEFAULT,
   CLI_OUTPUT_FORMATS,
 } from '@texra/shared/cliOutputFormat';
 import { CodingAgentName } from '@texra/tools/agentCli/externalAgents';
-import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 
 // Local imports - CLI
 import {
@@ -69,10 +61,6 @@ import {
 import { cliPresenterLayer } from './cliHelp';
 import { loadConfigAndWarn } from './loadConfigAndWarn';
 
-// ---------------------------------------------------------------------------
-// The global flags: every command takes them, before or after its name.
-// ---------------------------------------------------------------------------
-
 /** A switch: off unless given, with no `--no-` form. */
 export const boolFlag = (name: string, description: string) =>
   Flag.Boolean(name).pipe(
@@ -81,11 +69,7 @@ export const boolFlag = (name: string, description: string) =>
     Flag.withDescription(description),
   );
 
-/**
- * The optional `--model/-m` flag the commands that launch an agent share. The
- * surface's own wording is the parameter: a session, a run or a task names what
- * the model is for.
- */
+/** The optional `--model/-m` flag of the commands that launch an agent. */
 export const modelFlag = (description: string) =>
   Flag.String('model').pipe(
     Flag.withAlias('m'),
@@ -165,29 +149,6 @@ export const SKILL_SOURCES_CONFIG = {
   ),
 };
 
-/**
- * `--approval-policy`: the policy a command that starts a chat or a service
- * task asks for (bare `texra`, `chat`, `resume`, `tasks start`), each of which
- * spreads it into its config. `texra run` takes none: a headless run
- * approves every request.
- */
-export const APPROVAL_POLICY_CONFIG = {
-  approvalPolicy: Flag.Literals('approval-policy', APPROVAL_POLICIES).pipe(
-    Flag.withDescription(
-      `Approval policy: ${formatWordList(
-        APPROVAL_POLICIES.map(
-          (policy) =>
-            `${policy} (${approvalPolicyLabel(policy)}${policy === APPROVAL_POLICY_DEFAULT ? '; default' : ''})`,
-        ),
-        'or',
-      )}`,
-    ),
-    Flag.optional,
-  ),
-};
-
-const isApprovalPolicy = Schema.is(Schema.Literals(APPROVAL_POLICIES));
-
 /** The global flags, declared once on the root command. */
 export const CLI_GLOBAL_FLAGS = [
   Print,
@@ -215,7 +176,7 @@ export const CLI_GLOBAL_FLAG_DESCRIPTORS = Completions.fromCommand(
 
 /** The global flags as the context reads them, with the local flags the
  *  context also reads off a command's parsed `input`, when it takes them:
- *  its skill roots (`--source`) and its `--approval-policy`. */
+ *  its skill roots (`--source`). */
 export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
   input: unknown = {},
 ) {
@@ -225,13 +186,6 @@ export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
     verbose: yield* Verbose,
     cwd: Option.getOrUndefined(yield* Cwd),
     outputFormat: Option.getOrUndefined(yield* OutputFormat),
-    approvalPolicy:
-      Predicate.hasProperty(input, 'approvalPolicy') &&
-      Option.isOption(input.approvalPolicy)
-        ? Option.getOrUndefined(
-            Option.filter(input.approvalPolicy, isApprovalPolicy),
-          )
-        : undefined,
     noColor: !(yield* Color),
     skillSourcePaths:
       Predicate.hasProperty(input, 'skillSources') &&
@@ -240,18 +194,6 @@ export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
         : [],
   } satisfies CliGlobalArgs;
 });
-
-/** The switches explicitly requested for a headless command. */
-function headlessOnlyFlags(globalArgs: CliGlobalArgs): string[] {
-  return [
-    globalArgs.print === true ? '--print' : undefined,
-    globalArgs.outputFormat !== undefined ? '--output-format' : undefined,
-  ].filter((label) => label !== undefined);
-}
-
-// ---------------------------------------------------------------------------
-// What a parsed command line runs: an exit code, or a command's launch.
-// ---------------------------------------------------------------------------
 
 /**
  * The command a parsed command line selected, run at the process edge after
@@ -362,29 +304,16 @@ async function launchCliCommand<E, R extends CliRuntimeServices>(
   // replaces it, while Ink owns the terminal.
   setLogSink(stderrDiagnosticSink(context.minimumLogLevel), { trusted: true });
   const { layer } = options;
-  type Built =
-    | { readonly platform: true; readonly runtime: CliProcessRuntime }
-    | {
-        readonly platform: false;
-        readonly runtime: ManagedRuntime.ManagedRuntime<R, never>;
-      };
-  const built = Result.try({
-    try: (): Built =>
+  let runtime: ManagedRuntime.ManagedRuntime<R, never>;
+  let platform: CliProcessRuntime | undefined;
+  try {
+    runtime =
       layer === undefined
-        ? {
-            platform: true,
-            runtime: makeCliProcessRuntime(context, options.platform),
-          }
-        : {
-            platform: false,
-            runtime: withForkFailureReporting(
-              ManagedRuntime.make(layer(context)),
-            ),
-          },
-    catch: ensureError,
-  });
-  if (Result.isFailure(built)) return report(Cause.fail(built.failure));
-  const { runtime } = built.success;
+        ? (platform = makeCliProcessRuntime(context, options.platform))
+        : withForkFailureReporting(ManagedRuntime.make(layer(context)));
+  } catch (error) {
+    return report(Cause.fail(ensureError(error)));
+  }
   try {
     const exit = await runtime.runPromiseExit(program);
     if (Exit.isFailure(exit)) return report(exit.cause);
@@ -392,18 +321,14 @@ async function launchCliCommand<E, R extends CliRuntimeServices>(
     if (outcome === undefined) return CliExitCode.Success;
     if (typeof outcome === 'number') return outcome;
     // A command over its own layer has no platform for a session.
-    if (!built.success.platform) return report(Cause.die(outcome));
-    return await outcome(built.success.runtime, context);
+    if (!platform) return report(Cause.die(outcome));
+    return await outcome(platform, context);
   } finally {
     // The command's one shutdown: its platform's sessions and project, then
     // the process services, the usage log drained.
     await runtime.dispose();
   }
 }
-
-// ---------------------------------------------------------------------------
-// A leaf command.
-// ---------------------------------------------------------------------------
 
 /**
  * A leaf command's handler: read the global flags, build the context
@@ -419,7 +344,10 @@ export function selectCliCommand<
   return (input: Command.Command.Config.Infer<Config>) =>
     Effect.gen(function* () {
       const globalArgs = yield* readCliGlobalArgs(input);
-      const flags = headlessOnlyFlags(globalArgs);
+      const flags = [
+        ...(globalArgs.print ? ['--print'] : []),
+        ...(globalArgs.outputFormat ? ['--output-format'] : []),
+      ];
       const run =
         flags.length > 0 && onHeadlessFlags !== undefined
           ? onHeadlessFlags
@@ -459,10 +387,6 @@ export function cliCommand<
     selectCliCommand(name, options),
   ).pipe(Command.withDescription(options.description));
 }
-
-// ---------------------------------------------------------------------------
-// The process entry.
-// ---------------------------------------------------------------------------
 
 /**
  * Parse `argv` against `command` and answer what it selected: the exit code

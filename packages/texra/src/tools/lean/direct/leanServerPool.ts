@@ -1,11 +1,8 @@
 /**
  * The {@link LeanLanguageServices} over `lake env lean --server`. The process
- * shares one server per Lake root. A TeXRA project can issue commands only
- * for roots its runs or calls hold, even when the server itself has stopped.
- *
- * Each root starts and replaces its server under its own lock. The last
- * project to release a root stops its server. Closing the process layer
- * stops them all. Nothing is spawned until a Lean tool is invoked.
+ * shares one server per Lake root, stopped when the last project releases the
+ * root. A TeXRA project can issue commands only for roots its runs or calls
+ * hold, even when the server itself has stopped.
  */
 
 // Node imports
@@ -52,10 +49,7 @@ import type { LeanServerInfo } from '../leanServerInfo';
 
 const LOG_CHANNEL = 'lean.direct';
 
-/**
- * Lake arguments for project commands that fan out across the project's roots.
- * The server commands (restart_server, stop_server) have own branches.
- */
+/** The project commands that run `lake` in each of the project's roots. */
 const LAKE_PROJECT_ARGS = {
   build: ['build'],
   clean: ['clean'],
@@ -72,9 +66,6 @@ type Current =
   | { readonly status: 'stopped' }
   | { readonly status: 'error'; readonly errorMessage: string }
   | { readonly status: 'started'; readonly server: LeanServer };
-
-const STARTING: Current = Object.freeze({ status: 'starting' });
-const STOPPED: Current = Object.freeze({ status: 'stopped' });
 
 /**
  * A root while a run or a call holds it. `current` owns its server's scope:
@@ -96,14 +87,13 @@ interface ProjectRoot {
 const make = Effect.fn('LeanServerPool.make')(function* () {
   const fs = yield* FileSystem.FileSystem;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  // No idle time-to-live: a root is let go as soon as its last holder ends.
-  // A slot starts stopped: holding a root (a Lake command does only that)
-  // starts no server, and `serve` marks the slot starting when it starts one.
+  // A slot starts stopped: holding a root, as a Lake command does, starts no
+  // server.
   const slots = yield* RcMap.make({
     lookup: (_root: string): Effect.Effect<Slot, never, Scope.Scope> =>
       Effect.all({
         lock: Semaphore.make(1),
-        current: ScopedRef.make<Current>(() => STOPPED),
+        current: ScopedRef.make<Current>(() => ({ status: 'stopped' })),
         runs: Effect.sync(() => new WeakSet<Scope.Scope>()),
       }),
   });
@@ -145,7 +135,8 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
     ScopedRef.set(slot.current, Effect.succeed(next));
 
   /** Stop the slot's server now, whoever holds the root. */
-  const stop = (slot: Slot) => slot.lock.withPermit(set(slot, STOPPED));
+  const stop = (slot: Slot) =>
+    slot.lock.withPermit(set(slot, { status: 'stopped' }));
 
   /**
    * The slot's running server, started when there is none: on first use,
@@ -163,7 +154,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
           (yield* current.server.info).status === 'running'
         )
           return current.server;
-        yield* set(slot, STARTING);
+        yield* set(slot, { status: 'starting' });
         const start = makeLeanServer(root).pipe(
           Effect.map((server): Current => ({ status: 'started', server })),
           // A stopped run does not wait out the handshake.
@@ -178,7 +169,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
           Effect.tapError((error) =>
             set(slot, { status: 'error', errorMessage: error.message }),
           ),
-          Effect.onInterrupt(() => set(slot, STOPPED)),
+          Effect.onInterrupt(() => set(slot, { status: 'stopped' })),
         );
         // The lock is held, so the slot read back holds the start just made.
         const started = yield* ScopedRef.get(slot.current);
@@ -218,8 +209,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
           return yield* serve(root, slot, false);
         }, Effect.scoped),
       ),
-      // A server that did not start says what to install: a missing
-      // toolchain is the usual cause.
+      // A missing toolchain is the usual cause.
       Effect.mapError(
         (error) =>
           new LeanFailed({
@@ -300,7 +290,6 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
             ({ stderr, stdout, end }) =>
               stderr ||
               stdout ||
-              // A command that printed nothing still says why it failed.
               (end._tag === 'Exited'
                 ? `lake exited with code ${end.code}: lake ${args.join(' ')}`
                 : ''),
@@ -341,7 +330,6 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
           discard: true,
         });
         return;
-      // All three fan out one LAKE_PROJECT_ARGS set per root.
       case 'build':
       case 'clean':
       case 'fetch_cache':
@@ -358,7 +346,6 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
       server.diagnostics(absolute),
     ).pipe(Effect.withSpan('LeanServerPool.fetchDiagnosticsForFile'));
 
-  // Drop the cached open state and re-open with fresh contents.
   const restartFile = (filePath: string, run: LeanRun) =>
     withServer(filePath, run, (server, absolute) =>
       server.restartFile(absolute),
@@ -425,8 +412,7 @@ const make = Effect.fn('LeanServerPool.make')(function* () {
   });
 });
 
-/** The process or the system has no file descriptor left, at any link of
- *  the failure's cause chain. */
+/** The process or the system has no file descriptor left. */
 function isFileTableExhausted(error: unknown): boolean {
   return causeChain(error).some(
     (link) =>
@@ -469,12 +455,5 @@ const resolveWorkspaceRoot = Effect.fn('LeanServerPool.resolveWorkspaceRoot')(
   },
 );
 
-/**
- * The port over servers spawned with `lake` from `PATH`. The process runtime
- * builds it once, over the process's `ChildProcessSpawner` and `FileSystem`.
- */
-export const directLeanLanguageServices: Layer.Layer<
-  LeanLanguageServices,
-  never,
-  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
-> = Layer.effect(LeanLanguageServices)(make());
+export const directLeanLanguageServices =
+  Layer.effect(LeanLanguageServices)(make());

@@ -215,32 +215,23 @@ export function formatErrorTemplate(row: ErrorRow): TemplateResult {
   const { timestamp } = row;
   const summaryText = row.summary.full;
 
-  const { reason, detailText } = errorRowText(row);
-  const hasDetails = row.details.length > 0;
-  const rawContent = [summaryText, reason, detailText.full]
-    .filter(Boolean)
-    .join('\n');
-
   // Do not expose a disclosure control when the row has nothing to reveal.
   // The level icon supplies a non-color error cue for the static row.
-  if (!hasDetails) {
+  if (row.details.length === 0) {
     // prettier-ignore
     return html`<div class="log-line">${logLineTimestamp(timestamp, 'error', true)} <span class="message-error">${summaryText}</span></div>`;
   }
 
-  // Build modular template parts to avoid overly long single-line templates.
-  // prettier-ignore
-  const detailTemplate = html`<pre class="error-details">${detailText.full}</pre>`;
-  // prettier-ignore
-  const contentTemplate = html`<div class="banner-content log-entry-content banner-content--error">${detailTemplate}</div>`;
+  const { reason, detailText } = errorRowText(row);
+  const rawContent = [summaryText, reason, detailText.full]
+    .filter(Boolean)
+    .join('\n');
   // prettier-ignore
   const labelSpan = html`<span class="label">${summaryText}${reason === undefined ? nothing : html`<span class="error-reason">${reason}</span>`}</span>`;
   // prettier-ignore
-  const copyButton = html`<copy-button .text=${rawContent} .label=${'Copy error details'} .look=${'labeled'}></copy-button>`;
+  const summaryTemplate = html`<div slot="summary" class="details-summary message-header"><span class="message-label">${waIcon(statusGlyph({ tone: 'danger' }), { className: 'icon' })}${labelSpan}</span>${messageTimestamp(timestamp)}<copy-button .text=${rawContent} .label=${'Copy error details'} .look=${'labeled'}></copy-button></div>`;
   // prettier-ignore
-  const summaryTemplate = html`<div slot="summary" class="details-summary message-header"><span class="message-label">${waIcon(statusGlyph({ tone: 'danger' }), { className: 'icon' })}${labelSpan}</span>${messageTimestamp(timestamp)}${copyButton}</div>`;
-  // prettier-ignore
-  return html`<wa-details appearance="plain" icon-placement="end" class="banner-details banner-details--error tone-danger message-disclosure">${summaryTemplate}${contentTemplate}</wa-details>`;
+  return html`<wa-details appearance="plain" icon-placement="end" class="banner-details banner-details--error tone-danger message-disclosure">${summaryTemplate}<div class="banner-content log-entry-content banner-content--error"><pre class="error-details">${detailText.full}</pre></div></wa-details>`;
 }
 
 /** Format a plain log line as TemplateResult. */

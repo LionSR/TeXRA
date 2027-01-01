@@ -1,11 +1,8 @@
 /**
  * Shared input-field schemas and attachment validation for delegation tools.
  */
-
-// Node imports
 import * as path from 'node:path';
 
-// Third-party imports
 import {
   Effect,
   FileSystem,
@@ -16,7 +13,6 @@ import {
   SchemaIssue,
 } from 'effect';
 
-// Local imports
 import { resolveOwnRunFile } from '@agent/storage/ownRunFile';
 import { runStorageLocationUnder } from '@common/storage/storageLayout';
 import { SessionRoots } from '@platform/workspaceRoots';
@@ -44,9 +40,8 @@ import { formatError } from '@utils/errors/errorMessage';
 import { relativeWithin } from '@utils/core/pathCore';
 
 /**
- * The `working_directory` check: the path is an existing directory. It runs
- * in the tool's `execute`, since the field's schema is parsed once by the
- * tool facade and cannot read the file system.
+ * The `working_directory` check, run in the tool's `execute`: the field's
+ * schema cannot read the file system.
  */
 export const rejectUnusableWorkingDirectory = Effect.fn(function* (
   workingDirectory: string | undefined,
@@ -54,33 +49,21 @@ export const rejectUnusableWorkingDirectory = Effect.fn(function* (
   if (!workingDirectory) return null;
   const fs = yield* FileSystem.FileSystem;
   const stat = yield* Effect.result(fs.stat(workingDirectory));
-  if (Result.isFailure(stat)) {
+  if (Result.isFailure(stat))
     return errorResult(
       `working_directory must be an existing directory: ${stat.failure.message}`,
     );
-  }
-  if (stat.success.type !== 'Directory') {
-    return errorResult(
-      `working_directory must be a directory: ${workingDirectory}`,
-    );
-  }
-  return null;
+  return stat.success.type === 'Directory'
+    ? null
+    : errorResult(`working_directory must be a directory: ${workingDirectory}`);
 });
-/**
- * Shared field for the `working_directory` parameter on delegation tools.
- * Validates and normalizes in one step so downstream code always receives the
- * canonical `string | undefined` value — no trimming or absolute-path checks
- * needed at the call site.
- */
 const workingDirectoryField = optionalInput(
   Schema.String,
   'Absolute path of an existing directory for the new run, such as a project copy or git worktree you created. Its tool calls use this directory as their root. Defaults to your own working directory.',
 ).pipe(
   Schema.decodeTo(Schema.optional(Schema.String), {
     decode: SchemaGetter.transformOptionalEffect((value) => {
-      // The path's existence is not checked here: this runs on the tool
-      // facade's one decode of a static schema, before any call exists.
-      // `rejectUnusableWorkingDirectory` checks it in `execute`.
+      // `rejectUnusableWorkingDirectory` checks that the path exists.
       const parsed = parseWorkingDirectory(Option.getOrUndefined(value));
       return Result.isSuccess(parsed)
         ? Effect.succeed(Option.some(parsed.success))
@@ -101,12 +84,7 @@ export const fileList = (
 ): ReturnType<typeof nullishWithDefault<Schema.$Array<Schema.String>>> =>
   nullishWithDefault(Schema.Array(Schema.String), [], description);
 
-/**
- * The fields every child launch takes, `self()` included: the directory the
- * child works in, the model it runs on, its card label, how long its call
- * waits for it (`awaitChild`, `childLaunch.ts`) and its spend cap
- * (`spendCap.ts`).
- */
+/** The fields every child launch takes, `self()` included. */
 export const CHILD_FIELDS = Object.freeze({
   working_directory: workingDirectoryField,
   model: optionalInput(
@@ -150,10 +128,9 @@ export const CALL_FIELDS = Object.freeze({
 });
 
 /**
- * The spelling a child is handed for a file its caller named: the caller's
- * own root-relative one while both work in the workspace folder, where the
- * child's tools and the loop read it as the caller does, and the absolute
- * path otherwise, since a relative one would name another file there.
+ * The spelling a child is handed for a file its caller named: the caller's own
+ * root-relative one while both work in the workspace folder, and otherwise the
+ * absolute path, since a relative one would name another file there.
  */
 export const handedPath = (
   env: ToolEnv,
@@ -165,9 +142,8 @@ export const handedPath = (
     : resolved.absolute;
 
 /**
- * Resolve a call's input files as its file tools would, against the
- * directory the call works in. Each must exist: resolving its real path
- * fails for one that does not. A file in workspace storage must be the
+ * Resolve a call's input files as its file tools would, against the directory
+ * the call works in. Each must exist. A file in workspace storage must be the
  * calling run's own.
  */
 export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
@@ -190,9 +166,8 @@ export const resolveInvocationFileList = Effect.fn('resolveInvocationFileList')(
     const fs = yield* FileSystem.FileSystem;
     return yield* Effect.gen(function* () {
       const { storage } = env.roots;
-      // Storage is created by the first store that writes to it, so a
-      // session that has not written (an ephemeral one) may have none yet;
-      // then no referenced file can lie under it.
+      // A session that has not written may have no storage yet; then no file
+      // lies under it.
       const storageRoot = yield* realPathIfPresent(fs, storage);
       const references = yield* Effect.forEach(
         files,

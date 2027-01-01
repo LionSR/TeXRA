@@ -1,14 +1,12 @@
 /**
- * How a call launches a native child of its run: {@link startChild} sends
- * it to the background, {@link awaitChild} waits for it and answers with
- * what it ended on.
+ * How a call launches a native child of its run: {@link startChild} sends it to
+ * the background, {@link awaitChild} waits for it and answers with what it
+ * ended on.
  *
- * Every native child (a `subagent` call's subagent, a `script` sent to the
- * background, a `self()` call) is `executeAgent` under the call's parent
- * edge. A background child outlives its caller, even during its opening:
- * the caller waits only for the first commit and receives a report when the
- * child ends. An awaiting call reads that end directly, and interrupting
- * the wait stops the child, even if it is still opening.
+ * Every native child is `executeAgent` under the call's parent edge. A
+ * background child outlives its caller, which waits only for the first commit
+ * and receives a report when the child ends. Interrupting an awaiting call
+ * stops the child, even if it is still opening.
  */
 import { Effect, Exit, Option, Result } from 'effect';
 
@@ -85,14 +83,11 @@ export const failedResult = (
   });
 
 /**
- * Launch a child of `call`, wait for its end and answer the call with it:
- * the report its end stored, or the error a script's `await` throws for it.
- * The call holds one of its run's awaited-call permits throughout
- * (`AgentRun.awaitedCalls`): at most the child-run budget of a run's awaited
- * children run at once. `timeoutMs` is how long the call waits, for the
- * permit too, so it belongs to the wait and not to the child. The child's
- * progress prints on the call's card, one line per phrase: transient text,
- * never a row of the run.
+ * Launch a child of `call`, wait for its end and answer the call with it: the
+ * report its end stored, or the error a script's `await` throws for it. The
+ * call holds one of its run's awaited-call permits throughout
+ * (`AgentRun.awaitedCalls`). `timeoutMs` is how long the call waits, for the
+ * permit too. The child's progress prints on the call's card as transient text.
  */
 export const awaitChild = Effect.fn('awaitChild')(function* (
   call: RunToolCall,
@@ -155,13 +150,8 @@ export const awaitChild = Effect.fn('awaitChild')(function* (
           name: 'BudgetExceeded',
           summary: `'${name}' reached its cap`,
         })
-      : errorResult(message, {
-          name: 'AgentFailed',
-          summary: `'${name}' failed`,
-        });
+      : failedResult(name, new Error(message));
   }
-  // A child's end commits its report with its `run.end`: a completed child
-  // with none is a defect.
   const report = yield* readRunReport(facts);
   if (report === null)
     return yield* Effect.die(

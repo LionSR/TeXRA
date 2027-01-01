@@ -7,24 +7,7 @@ import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
 import { TEXRA_SITE_URL } from '@ui/copy/guide';
 import { TEXRA_TAGLINE, WELCOME_TITLE } from '@ui/copy/onboarding';
-import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
-
-/**
- * No-workspace provider for `texra.mainView`. Keeping the same view id across
- * workspace states is required for VS Code to persist the user's chosen
- * location (e.g. auxiliary sidebar) — splitting into a separate welcome view
- * id caused the aux-bar position to be lost between sessions. Reloads the
- * window once a single folder is opened so the full activation path runs.
- * It asks for a folder only: the credential is asked once, by the
- * welcome page the TeXRA panel shows when the folder opens.
- */
-class WelcomeWebviewProvider implements vscode.WebviewViewProvider {
-  resolveWebviewView(webviewView: vscode.WebviewView): void {
-    // No script: the webview host frame handles the command links.
-    webviewView.webview.options = { enableCommandUris: true };
-    webviewView.webview.html = renderWelcomeHtml();
-  }
-}
+import { TEXRA_MARK_HEAD, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 
 function renderWelcomeHtml(): string {
   const openFolder = 'command:workbench.action.files.openFolder';
@@ -55,14 +38,12 @@ function renderWelcomeHtml(): string {
       display: block;
       height: 40px;
       margin-bottom: 12px;
-      --texra-mark-brace: ${TEXRA_MARK_COLORS.light.brace};
-      --texra-mark-letter: ${TEXRA_MARK_COLORS.light.letter};
+      --texra-mark-head: ${TEXRA_MARK_HEAD.light};
     }
     .mark svg { display: block; height: 100%; }
     .vscode-dark .mark,
     .vscode-high-contrast:not(.vscode-high-contrast-light) .mark {
-      --texra-mark-brace: ${TEXRA_MARK_COLORS.dark.brace};
-      --texra-mark-letter: ${TEXRA_MARK_COLORS.dark.letter};
+      --texra-mark-head: ${TEXRA_MARK_HEAD.dark};
     }
     h1 {
       margin: 0 0 4px;
@@ -175,6 +156,11 @@ function renderWelcomeHtml(): string {
 </html>`;
 }
 
+/**
+ * The no-workspace provider for `texra.mainView`: the same view id in every
+ * workspace state, or VS Code loses where the user moved the view. Reloads
+ * the window once a single folder is opened so the full activation runs.
+ */
 export function registerWelcomeView(
   context: vscode.ExtensionContext,
   /** The activation's run function: a folder opened after deactivation
@@ -182,14 +168,15 @@ export function registerWelcomeView(
   fork: ScopedFork<never>,
 ): void {
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(
-      MAIN_VIEW_ID,
-      new WelcomeWebviewProvider(),
-    ),
+    vscode.window.registerWebviewViewProvider(MAIN_VIEW_ID, {
+      resolveWebviewView: ({ webview }) => {
+        // No script: the webview host frame handles the command links.
+        webview.options = { enableCommandUris: true };
+        webview.html = renderWelcomeHtml();
+      },
+    }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       if (vscode.workspace.workspaceFolders?.length === 1) {
-        // A failed reload leaves the window as it is: say so in the log,
-        // where a user asking why the panel did not open would look.
         fork(
           executeVscodeCommand('workbench.action.reloadWindow').pipe(
             Effect.catch((error) =>

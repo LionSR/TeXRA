@@ -1,12 +1,5 @@
 // Third-party imports
-import {
-  Effect,
-  FileSystem,
-  PlatformError,
-  Result,
-  SemVer,
-  SemVerRange,
-} from 'effect';
+import { Effect, FileSystem, Result, SemVer, SemVerRange } from 'effect';
 
 // Local imports
 import {
@@ -16,7 +9,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { redactDiagnostics } from '@texra-ai/worldline/host';
 import { readHomeDirectory } from '@texra-ai/worldline/node';
-import type { CliNdjsonRecord } from '@cli/schemas/cliOutput';
 import { latexToolchainHealth } from '@texra/latex/latexToolchain';
 import type { UsageLoggingOptOut } from '@texra/telemetry/UsageLogService';
 import { usageLoggingTurnOff } from '@texra/telemetry/telemetryNotice';
@@ -43,7 +35,6 @@ import { createCliStyle } from './terminal/style';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { CliContext } from './platform/cliContext';
 import { readCliNodeRange } from './platform/cliManifest';
-import type { CliStyle } from './terminal/style';
 import type { ModelOptionData } from '@texra/shared/pickerOptions';
 
 type DoctorCheckStatus = 'pass' | 'warn' | 'fail' | 'skip';
@@ -103,45 +94,33 @@ function checkNode(version: string): DoctorVerdict {
   };
 }
 
-/**
- * `read` is for directories the CLI only loads from: the packaged resources
- * root is root-owned after `sudo npm install -g`, the norm on Linux and WSL
- * with a system-wide Node prefix, so demanding write access fails a healthy
- * install.
- */
-type DirectoryAccess = 'read' | 'readwrite';
-
-function checkDirectory(
+/** `write`: whether the CLI writes there too. The packaged resources root is
+ *  root-owned after `sudo npm install -g`, so demanding write access to it
+ *  would fail a healthy install. */
+const checkDirectory = (
   dir: string,
-  access: DirectoryAccess,
-): Effect.Effect<DoctorVerdict, never, FileSystem.FileSystem> {
-  return Effect.gen(function* () {
+  write: boolean,
+): Effect.Effect<DoctorVerdict, never, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const info = yield* fs.stat(dir);
-    if (info.type !== 'Directory') {
+    if (info.type !== 'Directory')
       return {
-        status: 'fail',
+        status: 'fail' as const,
         message: `${dir} exists but is not a directory.`,
-      } satisfies DoctorVerdict;
-    }
-    yield* fs.access(dir, {
-      readable: true,
-      writable: access === 'readwrite',
-    });
-    return { status: 'pass', message: dir } satisfies DoctorVerdict;
+      };
+    yield* fs.access(dir, { readable: true, writable: write });
+    return { status: 'pass' as const, message: dir };
   }).pipe(
-    Effect.catch((failure: PlatformError.PlatformError) =>
+    Effect.catch((failure) =>
       Effect.succeed(
         failedWith(
-          access === 'readwrite'
-            ? `${dir} is not readable and writable.`
-            : `${dir} is not readable.`,
+          `${dir} is not readable${write ? ' and writable' : ''}.`,
           failure,
         ),
       ),
     ),
   );
-}
 
 function checkModels(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
   return deps.modelAccessList.pipe(
@@ -208,17 +187,13 @@ function checkLatex(): Effect.Effect<
 function checkConfig(
   context: CliContext,
 ): Effect.Effect<DoctorVerdict, never, FileSystem.FileSystem> {
-  // The project file the config provider layers over the user file. Its
-  // readability is asked here rather than carried on the context: the provider
-  // answers with values, and this check is the one caller that needs the path.
   const filePath = workspaceTexraConfigPath(context.cwd);
   return FileSystem.FileSystem.use((fs) =>
     fs.access(filePath, { readable: true }),
   ).pipe(
     Effect.as(true),
-    // The probe's answer, not a swallowed failure: an unreadable file is
-    // exactly the `skip` row below, and it is reported there.
-    Effect.catch((_: PlatformError.PlatformError) => Effect.succeed(false)),
+    // The probe's answer: an unreadable file is the `skip` row below.
+    Effect.catch(() => Effect.succeed(false)),
     Effect.map((readable): DoctorVerdict => {
       const warnings = [
         ...context.configDegradations,
@@ -243,12 +218,6 @@ function checkConfig(
   );
 }
 
-/** The setting's key as the config file stores it, which the check names
- *  when the setting is what switched usage logging off. */
-const TELEMETRY_STORED_KEY = TEXRA_SETTINGS.catalog.storedKey(
-  TELEMETRY_ENABLED_SETTING.key,
-);
-
 function checkTelemetry(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
   return deps.usageLoggingOptOut.pipe(
     Effect.map((optOut): DoctorVerdict => {
@@ -256,7 +225,10 @@ function checkTelemetry(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
         return { status: 'skip', message: `Off (${optOut.envVar} is set).` };
       }
       if (optOut?.source === 'setting') {
-        return { status: 'skip', message: `Off (${TELEMETRY_STORED_KEY}).` };
+        return {
+          status: 'skip',
+          message: `Off (${TEXRA_SETTINGS.catalog.storedKey(TELEMETRY_ENABLED_SETTING.key)}).`,
+        };
       }
       return {
         status: 'pass',
@@ -273,23 +245,21 @@ function checkTelemetry(deps: ReadyDoctorInput): Effect.Effect<DoctorVerdict> {
   );
 }
 
-type DoctorServices = FileSystem.FileSystem | ChildProcessSpawner;
-
 export const buildDoctorReport = Effect.fn('buildDoctorReport')(function* (
   context: CliContext,
   input: DoctorInput,
-): Effect.fn.Return<DoctorReport, never, DoctorServices> {
-  // A platform-init failure takes out every dependency-based check
-  // (models/telemetry), so surface it once here rather than as N
-  // unrelated-looking failures. The checks that do not need the platform
-  // (node, workspace, resources, LaTeX, config) still run.
-  // The checks are independent, so they run at once; the rows keep their
-  // order.
+): Effect.fn.Return<
+  DoctorReport,
+  never,
+  FileSystem.FileSystem | ChildProcessSpawner
+> {
+  // A failed platform takes out every check that reads it (models, usage
+  // logging), so it is one row rather than several unrelated-looking ones.
   const [workspace, resources, sessionDependentChecks, latex, config] =
     yield* Effect.all(
       [
-        checkDirectory(context.cwd, 'readwrite'),
-        checkDirectory(context.resourcesPath, 'read'),
+        checkDirectory(context.cwd, true),
+        checkDirectory(context.resourcesPath, false),
         input.kind === 'ready'
           ? Effect.all([checkModels(input), checkTelemetry(input)], {
               concurrency: 'unbounded',
@@ -328,18 +298,30 @@ export const buildDoctorReport = Effect.fn('buildDoctorReport')(function* (
   };
 });
 
-function formatDoctorText(
+export function writeDoctorReport(
+  context: CliContext,
   report: DoctorReport,
-  style: CliStyle,
-  redact: (text: string) => string,
-): string {
+): void {
+  // A failing report's text goes to stderr (clig.dev), under that stream's
+  // own color gate.
+  const toStderr = context.outputFormat === 'text' && !report.ok;
+  const style = createCliStyle(
+    toStderr ? context.stderrColorEnabled : context.stdoutColorEnabled,
+  );
   const marker: Record<DoctorCheckStatus, string> = {
     pass: style.success('PASS'),
     warn: style.warn('WARN'),
     fail: style.error('FAIL'),
     skip: style.muted('SKIP'),
   };
-  return report.checks
+  // The text report is what gets pasted into a bug report, so it masks what
+  // the desktop's log viewer masks.
+  const redact = (text: string) =>
+    redactDiagnostics(text, {
+      home: Result.getOrUndefined(readHomeDirectory()),
+      workspace: context.cwd,
+    });
+  const text = report.checks
     .map((check) => {
       const head = `${marker[check.status]} ${check.name}: ${redact(check.message)}`;
       if (!check.hint) return head;
@@ -352,49 +334,16 @@ function formatDoctorText(
       return `${head}\n${hint}`;
     })
     .join('\n');
-}
-
-function doctorNdjsonRecords(report: DoctorReport): readonly CliNdjsonRecord[] {
-  return [
-    ...report.checks.map((check): CliNdjsonRecord => ({
-      kind: 'doctor-check',
-      ...check,
-    })),
-    { kind: 'doctor-summary', ok: report.ok },
-  ];
-}
-
-export function writeDoctorReport(
-  context: CliContext,
-  report: DoctorReport,
-): void {
-  // A failing report's text goes to stderr (clig.dev); each stream's own
-  // color gate. One stderr-keyed gate leaked ANSI into `doctor | cat` and
-  // stripped color from `doctor 2>/dev/null`.
-  // The text report is what gets pasted into a bug report, so it masks what
-  // the desktop's log viewer masks.
-  const redact = (text: string) =>
-    redactDiagnostics(text, {
-      home: Result.getOrUndefined(readHomeDirectory()),
-      workspace: context.cwd,
-    });
-  if (context.outputFormat === 'text' && !report.ok) {
-    writeTextStderr(
-      formatDoctorText(
-        report,
-        createCliStyle(context.stderrColorEnabled),
-        redact,
-      ),
-    );
-    return;
-  }
+  if (toStderr) return writeTextStderr(text);
   writeCliResult(context.outputFormat, {
     json: report,
-    ndjson: doctorNdjsonRecords(report),
-    text: formatDoctorText(
-      report,
-      createCliStyle(context.stdoutColorEnabled),
-      redact,
-    ),
+    ndjson: [
+      ...report.checks.map((check) => ({
+        kind: 'doctor-check' as const,
+        ...check,
+      })),
+      { kind: 'doctor-summary', ok: report.ok },
+    ],
+    text,
   });
 }

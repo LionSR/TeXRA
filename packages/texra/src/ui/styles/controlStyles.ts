@@ -423,12 +423,7 @@ export const buttonStyles: CSSResult = css`
     font-size: var(--font-size-icon);
   }
 
-  :is(
-      .btn-primary,
-      .btn-secondary,
-      .action-button:not(.btn-primary):not(.btn-secondary),
-      .action-icon-button
-    )[disabled]::part(base) {
+  :is(${INTERACTIVE_CONTROLS})[disabled]::part(base) {
     cursor: not-allowed;
     opacity: 1;
     box-shadow: none;
@@ -555,34 +550,6 @@ export const buttonStyles: CSSResult = css`
 `;
 
 /**
- * Bordered surface for a decorative leading icon.
- *
- * This is deliberately separate from `.action-icon-button`: it is presentation, not
- * an interactive target, so it has no hover/focus/pressed states. It is the
- * size of a compact control.
- */
-export const iconSurfaceStyles: CSSResult = css`
-  .icon-surface {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: var(--height-control-compact);
-    height: var(--height-control-compact);
-    border-radius: var(--control-radius);
-    background: var(--control-fill);
-    color: var(--color-text-secondary);
-  }
-
-  .icon-surface wa-icon {
-    width: 1em;
-    min-width: 1em;
-    height: 1em;
-    min-height: 1em;
-    font-size: var(--font-size-icon);
-  }
-`;
-
-/**
  * Both input skins.
  *
  * The default skin covers `wa-input`, `wa-select` and `wa-textarea`, via
@@ -623,15 +590,6 @@ export const formControlStyles: CSSResult = css`
     padding-block: var(--wa-space-xs);
     padding-inline: var(--control-padding-inline);
     font-family: var(--font-family);
-    font-size: var(--font-size);
-    line-height: var(--line-height-normal);
-  }
-
-  /* One option-row definition, as tall as any other menu row. */
-  wa-option::part(base) {
-    min-height: var(--height-control);
-    padding: var(--wa-space-3xs) var(--wa-space-xs);
-    border-radius: var(--border-radius);
     font-size: var(--font-size);
     line-height: var(--line-height-normal);
   }

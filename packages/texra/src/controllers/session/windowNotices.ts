@@ -1,9 +1,7 @@
 /**
- * The notices with buttons a GUI window shows, worded and wired once for the
- * extension and the desktop: a request's failure, an instruction (its key's
- * actions, plus "Never
- * remind again" where the key allows it). A host supplies only its message with buttons; the verbs the
- * buttons run are the ones the window's requests run (`openGuiWindow`).
+ * The notices with buttons a GUI window shows: a request's failure, and an
+ * instruction (its key's actions, plus "Never remind again" where the key
+ * allows it).
  */
 
 // Third-party imports
@@ -57,14 +55,7 @@ interface WindowNoticeHost {
   readonly state: StateStore;
 }
 
-/** A dismissal flag is off until the person chooses "Never remind again". */
 const SilencedSchema = decodingDefault(Schema.Boolean, false);
-
-const silencedFlag = (key: string) =>
-  ({
-    key: `instruction.${key}`,
-    schema: SilencedSchema,
-  }) as const satisfies StateKey<boolean>;
 
 /**
  * Ask an information notice with `labels` and "Never remind again", unless
@@ -78,7 +69,10 @@ export const askUnlessSilenced = Effect.fn('askUnlessSilenced')(function* (
   message: string,
   labels: readonly string[],
 ) {
-  const flag = silencedFlag(key);
+  const flag = {
+    key: `instruction.${key}`,
+    schema: SilencedSchema,
+  } satisfies StateKey<boolean>;
   if (yield* Settings.state(store, flag)) return undefined;
   const choice = yield* ask('info', message, [...labels, NEVER_REMIND]);
   if (choice !== NEVER_REMIND) return choice;

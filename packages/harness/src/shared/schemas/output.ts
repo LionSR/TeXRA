@@ -33,10 +33,6 @@ export type RunStorageFileLocation =
 /** Where a file is: in the workspace, in a run's storage, or outside both. */
 export type FileLocation = typeof FileLocationSchema.Type;
 
-// ============================================================================
-// How a file location reads to a human
-// ============================================================================
-//
 // One vocabulary for turning a `FileLocation` into text, shared by the agent
 // core, both webview hosts and the CLI TUI. It lives beside the schema rather
 // than in `@utils/files` because the webviews cannot reach a module that

@@ -1,11 +1,9 @@
 /**
- * The realm side of the bridge between a script and its host, which the
- * worker (`worker.ts`) evaluates before the script. It defines the
- * guest-facing globals, captures the host functions and deletes their
- * temporary globals, and evaluates to `{ start, deliver }`, the two
- * functions the host calls, which stay host-side handles.
- * `tools.<name>(args)` returns a realm-native promise whose resolver waits
- * in a realm-side table keyed by op number; the host never holds a guest
+ * The realm side of the bridge between a script and its host, which the worker
+ * (`worker.ts`) evaluates before the script. It defines the guest-facing
+ * globals and evaluates to `{ start, deliver }`, the two functions the host
+ * calls. `tools.<name>(args)` returns a realm-native promise whose resolver
+ * waits in a realm-side table keyed by op number; the host never holds a guest
  * object, and only JSON text crosses in either direction.
  */
 'use strict';

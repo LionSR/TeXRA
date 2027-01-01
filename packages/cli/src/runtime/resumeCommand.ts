@@ -6,12 +6,10 @@ import { Result } from 'effect';
 import * as CommandLine from 'effect/process/CommandLine';
 
 import {
-  APPROVAL_POLICY_DEFAULT,
   formatCount,
   isEmptyUsage,
   isEndedOneShot,
   programOf,
-  type ApprovalPolicy,
   type RunId,
   type RunSetup,
   type TokenUsageStats,
@@ -36,9 +34,6 @@ export type ResumeInvocation = Pick<
 >;
 
 interface ResumeCommandOptions {
-  /** The policy in force now: a chat may have changed the one it was
-   *  launched with. None when the invocation asked for none. */
-  readonly approvalPolicy: ApprovalPolicy | undefined;
   /** Continue as a new task holding the run's conversation. */
   readonly fork?: boolean;
 }
@@ -74,18 +69,13 @@ export function taskCommand(invocation: TaskInvocation, words: string): string {
 export function formatResumeCommand(
   invocation: ResumeInvocation,
   runId: string,
-  options: ResumeCommandOptions,
+  options: ResumeCommandOptions = {},
 ): string {
-  const policyFlag =
-    options.approvalPolicy !== undefined &&
-    options.approvalPolicy !== APPROVAL_POLICY_DEFAULT
-      ? ` --approval-policy ${options.approvalPolicy}`
-      : '';
   const forkFlag = options.fork === true ? ' --fork' : '';
   const sourceFlags = invocation.skillSourcePaths
     .map((source) => ` --source ${shellArgument(source)}`)
     .join('');
-  return `${taskCommand(invocation, `resume ${runId}${forkFlag}`)}${policyFlag}${sourceFlags}`;
+  return `${taskCommand(invocation, `resume ${runId}${forkFlag}`)}${sourceFlags}`;
 }
 
 /** The task's usage, as the progress view's usage strip counts it. */
@@ -120,10 +110,9 @@ export function oneShotResumeNotice(
   invocation: ResumeInvocation,
   runId: RunId,
   run: RunSetup,
-  approvalPolicy: ApprovalPolicy | undefined,
 ): string | undefined {
   if (run.config && programOf(run.config) !== null)
     return `Task ${runId} ran a program, which cannot be continued. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or run the program again.`;
   if (!isEndedOneShot(run)) return undefined;
-  return `Task ${runId} is a one-shot task and cannot accept follow-up messages. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or fork it with \`${formatResumeCommand(invocation, runId, { approvalPolicy, fork: true })}\`.`;
+  return `Task ${runId} is a one-shot task and cannot accept follow-up messages. View it with \`${taskCommand(invocation, `history show ${runId}`)}\`, or fork it with \`${formatResumeCommand(invocation, runId, { fork: true })}\`.`;
 }

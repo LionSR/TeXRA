@@ -1,13 +1,7 @@
-// Standard library imports
-import * as path from 'node:path';
-
 // Third-party imports
 import mime from 'mime-types';
 
-import {
-  getExtensionLowercase,
-  normalizeFilePath,
-} from '@utils/core/pathBasics';
+import { getExtensionLowercase } from '@utils/core/pathBasics';
 
 const MIME_TYPE_OVERRIDES: Readonly<Record<string, string>> = {
   // mime-types does not expose every audio subtype accepted by current model SDKs.
@@ -23,44 +17,10 @@ const MIME_TYPE_OVERRIDES: Readonly<Record<string, string>> = {
   '.tap': 'text/plain',
 };
 
-/**
- * Accepts a full path, a dotfile name (`.opus`), or a bare extension (`opus`).
- * Returns the lowercase extension with a leading dot, or `''` for
- * extensionless paths that have a directory separator.
- */
-function getExtension(pathOrExtension: string): string {
-  const normalized = normalizeFilePath(pathOrExtension);
-  const separatorIndex = normalized.lastIndexOf('/');
-  const fileName = normalized.slice(separatorIndex + 1);
-
-  // Dotfile with no further dot (e.g. `.opus`) — treat the whole name as the extension.
-  if (fileName.startsWith('.') && !fileName.slice(1).includes('.')) {
-    return fileName.toLowerCase();
-  }
-
-  const ext = path.extname(fileName);
-  if (ext) return ext.toLowerCase();
-
-  // Bare extension string like `opus` (no separator, no dot) → `.opus`.
-  if (separatorIndex === -1) return `.${fileName.toLowerCase()}`;
-
-  return '';
-}
-
-/**
- * Determine the MIME type for a file path or extension.
- * Returns null when the type cannot be resolved.
- */
-export function getMimeType(filePath: string): string | null {
-  const extension = getExtension(filePath);
-  const override =
-    extension && Object.hasOwn(MIME_TYPE_OVERRIDES, extension)
-      ? MIME_TYPE_OVERRIDES[extension]
-      : undefined;
-  if (override) return override;
-
-  return mime.lookup(filePath) || null;
-}
+/** The MIME type of a file path by its extension, or null when it has none. */
+export const getMimeType = (filePath: string): string | null =>
+  MIME_TYPE_OVERRIDES[getExtensionLowercase(filePath)] ??
+  (mime.lookup(filePath) || null);
 
 /** A file a model can be given as itself rather than as text. */
 export type Medium = 'pdf' | 'image' | 'audio';

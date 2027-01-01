@@ -1,18 +1,5 @@
-/**
- * Logging sugar over {@link AgentTrace}, as plain functions.
- *
- * Every helper takes the trace as its first argument and reduces to a
- * single primitive call (`info` / `warn` / `error` / `emit`).
- * Agent code uses these instead of the bigger
- * `info(msg, { data, messageType })` blocks so call sites stay 1 line.
- *
- * The transcript projection renders `level=error` with `messageType: ERROR` as
- * an error row.
- */
-// Third-party imports
+/** The transcript rows agent code logs through an {@link AgentTrace}. */
 import { Effect, Struct } from 'effect';
-
-// Local imports
 import { callFailureIn } from '@common/errors/failureVerdict';
 import { logFailure } from '@logger/effectLog';
 import {
@@ -25,19 +12,15 @@ import {
   type RunEndError,
   type StoredMedia,
 } from '@shared/schemas';
-
 import type { QueuedFollowUp } from '@shared/session/runRows';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import type { AgentTrace } from '@shared/session/agentTrace';
 
-// ─── Error / progress / internal ────────────────────────────────────────
-
 /**
  * Log what a run failed on as an error row, with the `operation` it happened
- * in: a model call's failure as its verdict, which each reader words, any
- * other in its own words. `raised` is the error it was read from. What caused
- * a failed call (the vendor's raw response body) stays out of the row, since
- * it can echo the request, and goes to the process log.
+ * in. `raised` is the error it was read from. What caused a failed call (the
+ * vendor's raw response body) can echo the request, so it stays out of the row
+ * and goes to the process log.
  */
 export function logRunError(
   trace: AgentTrace,
@@ -77,8 +60,7 @@ type CompactionActivityEnd =
       'operationId'
     >;
 
-/** Say that a context compaction started, and answer what says how it
- *  ended. */
+/** Say that a context compaction started, and answer what says how it ended. */
 export const startCompactionActivity = Effect.fnUntraced(function* (
   trace: AgentTrace,
 ) {
@@ -96,13 +78,9 @@ export const startCompactionActivity = Effect.fnUntraced(function* (
 
 /**
  * Echo a user instruction back into the transcript at the run boundary.
- * `attachments` records each attached media file's kind (not bytes) so the
- * archived conversation can render `[image attachment]` / `[document
- * attachment]` markers for media that only ever reached the provider
- * message, and `media` what a follow-up attached, by address, which
- * "Fork from here" carries into the fork's composer. `scriptDelivery` marks
- * a script's delivery (`UserMessagePayloadSchema`), which renderers draw as
- * one.
+ * `attachments` records each attached media file's kind, and `media` what a
+ * follow-up attached, by address, which "Fork from here" carries.
+ * `scriptDelivery` marks a script's delivery, which renderers draw as one.
  */
 export function logUserMessage(
   trace: AgentTrace,
@@ -150,12 +128,9 @@ export const logFollowUp = (
       : { media: content.media }),
   });
 
-// ─── Category rows ──────────────────────────────────────────────────────
-
 /**
- * Emit a context-management event. Its one producer, the output-budget clamp
- * in `ModelInvoker`, builds `text` and `data` from token counts, never from
- * provider or tool text, so no secret can reach this row; keep it that way.
+ * Emit a context-management event. Built from token counts, never from provider
+ * or tool text, so no secret can reach this row; keep it that way.
  */
 export const logContextManagementEvent = (
   trace: AgentTrace,

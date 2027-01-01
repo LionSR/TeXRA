@@ -1,6 +1,6 @@
 # TeXRA in the terminal
 
-**Open a new research direction.** TeXRA puts the AI subscriptions you already have on one hard problem, in your own files.
+**Open a direction. Grow a civilization.** TeXRA puts the AI subscriptions you already have to work on a whole research direction, in your own files.
 
 ```sh
 npm install -g @texra-ai/cli@preview
@@ -16,7 +16,7 @@ Is n² + n + 41 prime for every whole number n? Use three agents that do not see
 
 It needs Node.js 22.22.2 or later in 22.x, or 24.15 or later.
 
-> **It acts without asking.** By default TeXRA edits files and runs commands on its own. To approve each one, start it with `texra chat --approval-policy ask`.
+> **It acts without asking.** TeXRA edits files and runs commands on its own. Commit your files first.
 
 ## Connect a model
 
@@ -39,7 +39,7 @@ texra run annotate --input paper.tex        # mark what a referee would question
 texra run prove --input Proofs/Basic.lean   # complete proofs in Lean
 ```
 
-`texra run` never asks for approval, so commit your files first.
+`texra run` never waits for an answer.
 
 ## More
 

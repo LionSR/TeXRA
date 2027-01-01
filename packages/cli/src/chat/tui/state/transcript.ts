@@ -8,7 +8,7 @@ import { useMemo } from 'react';
 import { computed } from '@lit-labs/signals';
 import { Array as Arr, Cause, Chunk, Effect } from 'effect';
 
-import type { RunHandle } from '@texra-ai/worldline';
+import type { RunHandle, Session } from '@texra-ai/worldline';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import {
   transcriptPrefix,
@@ -22,6 +22,7 @@ import {
   runViewOf,
   toErrorMessage,
   type RequestError,
+  type RuntimeCommand,
 } from '@texra-ai/worldline/schemas';
 import type { TranscriptRow } from '@cli/chat/tui/state/sessionView';
 import { requestErrorText } from '@ui/copy/requestErrors';
@@ -125,37 +126,6 @@ export function appendLocalUserTranscript(text: string): void {
   appendLocalTranscriptEntry('user', text);
 }
 
-/** The one non-event row producer. */
-function localTranscriptRow(
-  kind: 'notice' | 'error' | 'user',
-  id: string,
-  seqNo: number,
-  text: string,
-): TranscriptRow {
-  const base = { id, seqNo, origin: 'local', timestamp: Date.now() } as const;
-  const body = transcriptText(text);
-  if (kind === 'error') {
-    return {
-      ...base,
-      level: 'error',
-      kind: 'error',
-      summary: body,
-      details: [],
-    };
-  }
-  if (kind === 'user') {
-    return {
-      ...base,
-      level: 'info',
-      kind: 'user',
-      text: body,
-      attachments: [],
-      media: [],
-    };
-  }
-  return { ...base, level: 'info', kind: 'log', text: body };
-}
-
 function appendLocalTranscriptEntry(
   kind: 'notice' | 'error' | 'user',
   text: string,
@@ -177,19 +147,21 @@ function appendLocalTranscriptEntry(
   const snapshot = sessionView().get();
   const transcript = transcriptOf(snapshot, runId);
   const last = transcript && transcriptTail(transcript).base.rows.at(-1);
-  notices.set([
-    ...notices.get(),
-    {
-      runId,
-      through: snapshot.cursor,
-      row: localTranscriptRow(
-        kind,
-        `local:${crypto.randomUUID()}`,
-        last?.seqNo ?? 0,
-        normalized,
-      ),
-    },
-  ]);
+  const body = transcriptText(normalized);
+  const base = {
+    id: `local:${crypto.randomUUID()}`,
+    seqNo: last?.seqNo ?? 0,
+    origin: 'local',
+    timestamp: Date.now(),
+    level: kind === 'error' ? 'error' : 'info',
+  } as const;
+  const row: TranscriptRow =
+    kind === 'error'
+      ? { ...base, level: 'error', kind, summary: body, details: [] }
+      : kind === 'user'
+        ? { ...base, kind, text: body, attachments: [], media: [] }
+        : { ...base, kind: 'log', text: body };
+  notices.set([...notices.get(), { runId, through: snapshot.cursor, row }]);
 }
 
 /** The pre-run notices become the root's opening rows once it exists. */
@@ -376,7 +348,22 @@ export function appendLocalRequestRejection(
   appendLocalErrorTranscript(requestErrorText(error), runId);
 }
 
-const CHANNEL = 'cli.transcript';
+/** Ask the session, saying a refusal in `runId`; whether it took the
+ *  request. */
+export const requestOrSay = (
+  session: Pick<Session, 'request'>,
+  command: RuntimeCommand,
+  runId?: RunId,
+): Effect.Effect<boolean> =>
+  session.request(command).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        appendLocalRequestRejection(error, runId);
+        return false;
+      },
+      onSuccess: () => true,
+    }),
+  );
 
 /**
  * A runtime request that defected in process: `SessionBridge` logs the cause
@@ -389,7 +376,7 @@ export function reportRequestDefect(
 ): Effect.Effect<string> {
   const message = toErrorMessage(cause);
   return Effect.logError(`Runtime request failed: ${message}`).pipe(
-    withLogChannel(CHANNEL),
+    withLogChannel('cli.transcript'),
     Effect.as(`The request failed inside TeXRA: ${message}`),
   );
 }

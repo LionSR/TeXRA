@@ -1,29 +1,16 @@
-// Declarative readline-style keymap for TextInput.
-//
-// One entry per editing chord: the matcher that recognizes the keypress, the
-// pure editing primitive it applies, and the label/action that document it.
-// This table is the single source of truth — TextInput dispatches through
-// it and `/help` renders the advertised rows from it, so a documented chord
-// that doesn't exist (or an implemented chord nobody can discover) is
-// structurally impossible.
-//
-// Order is precedence: earlier entries win, so modified chords
-// (Alt-Backspace, Ctrl/Alt-arrows) must precede their unmodified bases.
-//
-// Deliberately NOT in this table: stateful interactions that need component
-// context — Enter (submit), Ctrl-J/Shift-Enter (newline), Esc (cancel paste),
-// ↑/↓ (line motion falling back to history recall), and Ctrl-V (async image
-// paste). Those stay explicit in TextInput.
+// The readline-style keymap of TextInput, which `/help` also prints. Earlier
+// entries win, so modified chords (Alt-Backspace, Ctrl/Alt-arrows) precede
+// their unmodified bases. Keys that need component state (Enter, newline, Esc,
+// ↑/↓, Ctrl-V) are handled in TextInput.
 
 import type { Key } from 'ink';
-import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
+import { joinFacts } from '@texra-ai/worldline/schemas';
 import {
   isCtrlInput,
   isUnhandledControlInput,
   metaChordInput,
 } from '@cli/tui/inputKeys';
 import {
-  clampCursor,
   deleteAtCursor,
   deleteBeforeCursor,
   deleteNextWord,
@@ -44,12 +31,8 @@ import {
 type TextInputKey = Partial<Key>;
 
 type TextInputBinding = {
-  /** Chord label shown in docs and audits, e.g. `Ctrl-W / Alt-Backspace`. */
-  readonly keys: string;
-  readonly action: string;
-  /** Rendered in the /help keyboard section. Omit for self-evident keys
-   *  (plain arrows, Backspace) so the docs stay short. */
-  readonly advertise?: boolean;
+  /** The chord and what it does, for `/help`; none for a self-evident key. */
+  readonly help?: string;
   readonly matches: (input: string, key: TextInputKey) => boolean;
 } & (
   | { readonly edit: CursorEdit }
@@ -61,86 +44,62 @@ const wordModified = (key: TextInputKey): boolean =>
 
 const TEXT_INPUT_BINDINGS: readonly TextInputBinding[] = [
   {
-    keys: 'Ctrl-W / Alt-Backspace',
-    action: 'delete word left',
-    advertise: true,
+    help: '`Ctrl-W / Alt-Backspace` delete word left',
     matches: (input, key) =>
       isCtrlInput(input, key, 'w') ||
       ((key.backspace === true || key.delete === true) && key.meta === true),
     edit: deletePreviousWord,
   },
   {
-    keys: 'Alt-D',
-    action: 'delete word right',
-    advertise: true,
+    help: '`Alt-D` delete word right',
     matches: (input, key) => metaChordInput(input, key) === 'd',
     edit: deleteNextWord,
   },
   {
-    keys: 'Alt-B / Ctrl-←',
-    action: 'word left',
-    advertise: true,
+    help: '`Alt-B / Ctrl-←` word left',
     matches: (input, key) =>
       metaChordInput(input, key) === 'b' ||
       (key.leftArrow === true && wordModified(key)),
     move: previousWordCursor,
   },
   {
-    keys: 'Alt-F / Ctrl-→',
-    action: 'word right',
-    advertise: true,
+    help: '`Alt-F / Ctrl-→` word right',
     matches: (input, key) =>
       metaChordInput(input, key) === 'f' ||
       (key.rightArrow === true && wordModified(key)),
     move: nextWordCursor,
   },
   {
-    keys: 'Backspace',
-    action: 'delete left',
     matches: (_input, key) => key.backspace === true,
     edit: deleteBeforeCursor,
   },
   {
-    keys: 'Delete',
-    action: 'delete right',
     matches: (_input, key) => key.delete === true,
     edit: deleteAtCursor,
   },
   {
-    keys: '←',
-    action: 'left',
     matches: (_input, key) => key.leftArrow === true,
     move: previousGraphemeCursor,
   },
   {
-    keys: '→',
-    action: 'right',
     matches: (_input, key) => key.rightArrow === true,
     move: nextGraphemeCursor,
   },
   {
-    keys: 'Home / Ctrl-A',
-    action: 'line start',
     matches: (input, key) => key.home === true || isCtrlInput(input, key, 'a'),
     move: lineStartCursor,
   },
   {
-    keys: 'End / Ctrl-E',
-    action: 'line end',
     matches: (input, key) => key.end === true || isCtrlInput(input, key, 'e'),
     move: lineEndCursor,
   },
   {
-    keys: 'Ctrl-U',
-    action: 'delete to line start',
-    advertise: true,
+    help: '`Ctrl-U` delete to line start',
     matches: (input, key) => isCtrlInput(input, key, 'u'),
     edit: deleteToStart,
   },
   {
-    keys: 'Ctrl-K',
-    action: 'delete to line end',
-    advertise: true,
+    help: '`Ctrl-K` delete to line end',
     matches: (input, key) => isCtrlInput(input, key, 'k'),
     edit: deleteToEnd,
   },
@@ -153,12 +112,9 @@ export function matchTextInputBinding(
   return TEXT_INPUT_BINDINGS.find((binding) => binding.matches(input, key));
 }
 
-/** `/help` row for the advertised editing chords — generated from the keymap
- *  so the docs can never drift from the implemented bindings. */
+/** The `/help` row of the editing chords. */
 export function textInputEditingHelp(): string {
-  return TEXT_INPUT_BINDINGS.filter((binding) => binding.advertise)
-    .map((binding) => `\`${binding.keys}\` ${binding.action}`)
-    .join(FACT_SEPARATOR);
+  return joinFacts(TEXT_INPUT_BINDINGS.map(({ help }) => help));
 }
 
 interface TextInputChunkEdit extends TextEdit {
@@ -172,7 +128,7 @@ export function applyTerminalInputChunk(
   cursor: number,
   input: string,
 ): TextInputChunkEdit {
-  let edit: TextEdit = { value, cursor: clampCursor(cursor, value.length) };
+  let edit: TextEdit = { value, cursor };
   let submit = false;
   // Text waiting to be inserted. A run goes in whole: inserted one code
   // point at a time, the first half of an emoji sequence could join what

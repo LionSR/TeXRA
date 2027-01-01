@@ -1,5 +1,5 @@
 // LaTeX math shields: the bounded inline-dollar scanner and the combined
-// environment + span shield.
+// environment, span and stray-macro shield.
 
 import {
   applyEnvironmentShields,
@@ -12,6 +12,15 @@ import {
   placeholderRestorer,
   selectPlaceholderTag,
 } from './latexPlaceholders';
+
+// LaTeX backslash-macros whose trailing character is CommonMark-escapable
+// punctuation, so markdown-it's parser strips the backslash (`\;`→`;`,
+// `\(`→`(`, …). These are the math spacing macros (`\,` `\;` `\:` `\!`), the
+// inline/display math delimiters (`\(` `\)` `\[` `\]`) and literal braces
+// (`\{` `\}`) — all meaningful LaTeX and effectively never an intentional
+// markdown escape in math output. We deliberately exclude `\$` `\#` `\&` `\%`
+// `\_` `\*` etc., which carry real markdown-escape semantics.
+const LATEX_MACRO = /\\([,;:!(){}[\]])/g;
 
 // An opener needs a non-space body and cannot follow a backslash or
 // digit. Its first possible closer is a dollar after a non-space,
@@ -53,7 +62,7 @@ function protectRenderInlineDollarSpans(
   return pieces.join('');
 }
 
-export function protectLatexMathSpansWithEnvironment(
+export function protectLatexMath(
   content: string,
   environmentProbe: BegEndEnvironmentProbe,
 ): {
@@ -67,7 +76,7 @@ export function protectLatexMathSpansWithEnvironment(
   // regex sees. Inline/display spans are shielded afterwards; the shared
   // fixpoint restore still resolves a `\begin{…}…\end{…}` placeholder nested
   // inside a later `$$…$$` / `\[…\]` fence.
-  const matches = environmentProbe.collect(content);
+  const matches = environmentProbe(content);
   const envProtected = applyEnvironmentShields(
     content,
     matches,
@@ -79,13 +88,14 @@ export function protectLatexMathSpansWithEnvironment(
     DISPLAY_MATH_SPAN_PATTERNS,
     selectedTag,
     items,
-    true,
   );
   return {
     content: protectRenderInlineDollarSpans(
       patternProtected,
       selectedTag,
       items,
+    ).replaceAll(LATEX_MACRO, (macro) =>
+      holdPlaceholder(items, selectedTag, macro),
     ),
     restore: placeholderRestorer(selectedTag, items),
   };

@@ -1,7 +1,5 @@
 import type { CliContext } from '../platform/cliContext';
 
-type InteractiveTerminalFailureReason = 'headless' | 'dumb-terminal';
-
 type InteractiveTerminalContext = Pick<
   CliContext,
   'mode' | 'stdoutIsTty' | 'termIsDumb'
@@ -9,12 +7,9 @@ type InteractiveTerminalContext = Pick<
 
 export function interactiveTerminalFailure(
   context: InteractiveTerminalContext,
-): InteractiveTerminalFailureReason | undefined {
-  if (context.mode === 'headless' || !context.stdoutIsTty) {
-    return 'headless';
-  }
-  if (context.termIsDumb) return 'dumb-terminal';
-  return undefined;
+): 'headless' | 'dumb-terminal' | undefined {
+  if (context.mode === 'headless' || !context.stdoutIsTty) return 'headless';
+  return context.termIsDumb ? 'dumb-terminal' : undefined;
 }
 
 /**

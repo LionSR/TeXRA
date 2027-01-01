@@ -23,10 +23,6 @@ import {
   Stream,
 } from 'effect';
 
-import type {
-  DatabaseReadFailed,
-  DatabaseWriteFailed,
-} from '@texra-ai/worldline';
 import { processRunning } from '@texra-ai/worldline/node';
 import { GlobalValues, logFailure } from '@texra-ai/worldline/plugins';
 
@@ -52,7 +48,6 @@ interface ServicePaths {
 
 /** A service's socket file name, which names its process. */
 const SOCKET_NAME = /^serve-(\d+)\.sock$/;
-const socketName = (pid: number) => `serve-${pid}.sock`;
 
 /** The command that runs the service: `texra service run`. */
 export const SERVICE_COMMAND = ['service', 'run'] as const;
@@ -60,22 +55,23 @@ export const SERVICE_COMMAND = ['service', 'run'] as const;
 /** The service files of `storageRoot` (`~/.texra` in production). */
 export function servicePaths(storageRoot: string): ServicePaths {
   const runDirectory = path.join(storageRoot, 'run');
-  const log = path.join(runDirectory, 'serve.log');
-  // Sized for the longest pid a socket can name.
-  const local = path.join(runDirectory, socketName(4_294_967_295));
+  const socketIn = (directory: string, pid: number) =>
+    path.join(directory, `serve-${pid}.sock`);
   const tag = hash('sha256', path.resolve(storageRoot), 'hex').slice(0, 16);
   // `/tmp`, not the per-user temp folder: a client and the service it
   // started must agree on the path whatever environment each runs with.
   // Named by the user, and checked to be theirs before it is used.
   const socketDirectory =
-    Buffer.byteLength(local) <= MAX_UNIX_SOCKET_PATH
+    // Sized for the longest pid a socket can name.
+    Buffer.byteLength(socketIn(runDirectory, 4_294_967_295)) <=
+    MAX_UNIX_SOCKET_PATH
       ? runDirectory
       : path.join('/tmp', `texra-${process.getuid?.() ?? 0}-${tag}`);
   return {
     runDirectory,
-    log,
+    log: path.join(runDirectory, 'serve.log'),
     socketDirectory,
-    socketFor: (pid) => path.join(socketDirectory, socketName(pid)),
+    socketFor: (pid) => socketIn(socketDirectory, pid),
   };
 }
 
@@ -84,13 +80,7 @@ export function servicePaths(storageRoot: string): ServicePaths {
  *  directory (not a link) this user owns: one someone else made in `/tmp`
  *  must not hold the socket. */
 export const prepareServiceDirectories = Effect.fn('prepareServiceDirectories')(
-  function* (
-    paths: ServicePaths,
-  ): Effect.fn.Return<
-    void,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem
-  > {
+  function* (paths: ServicePaths) {
     const fs = yield* FileSystem.FileSystem;
     const uid = process.getuid?.();
     for (const directory of new Set([
@@ -125,20 +115,15 @@ const sameService = (
 /** Emits as subscribed, then after each commit, by any process, that
  *  changed the storage root's service record: what a client starting a
  *  service waits on. */
-export const serviceRecordChanges: Stream.Stream<void, never, GlobalValues> =
-  Stream.unwrap(
-    Effect.map(GlobalValues, (values) =>
-      values.changes(TEXRA_SERVICE, [CURRENT]),
-    ),
-  );
+export const serviceRecordChanges = Stream.unwrap(
+  Effect.map(GlobalValues, (values) =>
+    values.changes(TEXRA_SERVICE, [CURRENT]),
+  ),
+);
 
 /** The record of the storage root's running service, or null when there is
  *  none. */
-export const readServiceRecord: Effect.Effect<
-  ServiceRecord | null,
-  DatabaseReadFailed,
-  GlobalValues
-> = Effect.flatMap(GlobalValues, (values) =>
+export const readServiceRecord = Effect.flatMap(GlobalValues, (values) =>
   Effect.map(values.get(TEXRA_SERVICE, CURRENT), (record) => record ?? null),
 );
 
@@ -157,11 +142,7 @@ export const claimServiceRecord = Effect.fn('claimServiceRecord')(function* <
 >(
   record: ServiceRecord,
   probe: (held: ServiceRecord) => Effect.Effect<A | null, E>,
-): Effect.fn.Return<
-  A | null,
-  E | DatabaseReadFailed | DatabaseWriteFailed,
-  GlobalValues
-> {
+) {
   const values = yield* GlobalValues;
   for (;;) {
     const held = yield* values.get(TEXRA_SERVICE, CURRENT);
@@ -185,33 +166,25 @@ export const claimServiceRecord = Effect.fn('claimServiceRecord')(function* <
  * Remove what the service `record` names left: the record while it is
  * still this service's (a successor's is the successor's), and its socket.
  */
-export const releaseServiceRecord: (
-  paths: ServicePaths,
-  record: ServiceRecord,
-) => Effect.Effect<void, never, FileSystem.FileSystem | GlobalValues> =
-  Effect.fn('releaseServiceRecord')(
-    function* (paths: ServicePaths, record: ServiceRecord) {
-      const values = yield* GlobalValues;
-      yield* values.modify(TEXRA_SERVICE, [CURRENT], ({ current }) =>
-        Result.succeed(
-          sameService(current, record)
-            ? ([undefined, { current: undefined }] as const)
-            : [undefined],
-        ),
-      );
-      const fs = yield* FileSystem.FileSystem;
-      yield* fs.remove(paths.socketFor(record.pid), { force: true });
-    },
-    Effect.catch(logFailure(CHANNEL, 'Could not remove the service files')),
-  );
+export const releaseServiceRecord = Effect.fn('releaseServiceRecord')(
+  function* (paths: ServicePaths, record: ServiceRecord) {
+    const values = yield* GlobalValues;
+    yield* values.modify(TEXRA_SERVICE, [CURRENT], ({ current }) =>
+      Result.succeed(
+        sameService(current, record)
+          ? ([undefined, { current: undefined }] as const)
+          : [undefined],
+      ),
+    );
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.remove(paths.socketFor(record.pid), { force: true });
+  },
+  Effect.catch(logFailure(CHANNEL, 'Could not remove the service files')),
+);
 
 /** Remove the sockets of services whose process is gone (one that was
  *  killed leaves its file). */
-export const removeDeadSockets: (
-  paths: ServicePaths,
-) => Effect.Effect<void, never, FileSystem.FileSystem> = Effect.fn(
-  'removeDeadSockets',
-)(
+export const removeDeadSockets = Effect.fn('removeDeadSockets')(
   function* (paths: ServicePaths) {
     const fs = yield* FileSystem.FileSystem;
     const dead = (yield* fs.readDirectory(paths.socketDirectory)).filter(

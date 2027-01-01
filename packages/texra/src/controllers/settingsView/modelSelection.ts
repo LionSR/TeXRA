@@ -61,20 +61,9 @@ export type EnableableModelRow = Effect.Success<
   ReturnType<typeof enableableModelRows>
 >[number];
 
-/**
- * The Models page's full selection payload. The process's `AppState` holds
- * the models switched on and their reasoning levels; `config` holds the
- * helper model and the routing switches the availability read resolves, so
- * the rows show the values a run will honor. The process `Secrets` and its
- * subscription accounts hold the credentials behind each option's
- * availability.
- */
+/** The Models page's full selection payload. */
 export const buildModelSelectionPage = Effect.fn('buildModelSelectionPage')(
   function* (config: ConfigProvider) {
-    // Each row judged once by the computation every picker reads
-    // (`modelOptionsFor`). Each one's source is an API-key provider, so it
-    // lands in a provider group below; the catalogue test in
-    // `ComputeModelOptions.vitest.ts` fails an llm-zoo bump that breaks this.
     const catalog = yield* enableableModelRows(config);
     const read = yield* modelOptionsFor(config);
     const options = yield* read.named(catalog.map((row) => row.ref));
