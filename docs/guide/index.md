@@ -84,7 +84,7 @@ _Tex_ is the Greek _technē_, craft, the word behind _technology_ and the typese
 
 _Ra_ is the sun god of ancient Egypt. Every night he sailed through the dark with a crew, past a serpent that tried to stop the sunrise.
 
-Our logo is his red sun, held up by two wings. Egyptians carved a winged sun above temple doors. The icon in your browser tab is his name: they could write _Ra_ with one sign, ☉, which astronomers still use for the sun.
+Our logo is Ra as the Egyptians drew him: a falcon's head with the sun above it.
 
 A hard problem is a long night too. You should not have to cross it alone.
 

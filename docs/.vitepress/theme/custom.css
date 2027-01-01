@@ -14,6 +14,7 @@
   --vp-c-text-2: #635e56;
   --vp-c-divider: #e6e2da;
   --vp-c-gutter: #ebe7df;
+  --vp-nav-logo-height: 30px;
 
   /* 1px low-opacity outline for raster images / screenshots in prose. */
   --tx-image-outline: 0 0 0 1px rgba(0, 0, 0, 0.08);

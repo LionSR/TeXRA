@@ -1,15 +1,13 @@
-<svg
-  xmlns="http://www.w3.org/2000/svg"
-  viewBox="0 0 64 64"
-  width="64"
-  height="64"
-  role="img"
-  aria-label="TeXRA"
->
-  <circle cx="32" cy="32" r="28" fill="none" stroke="#DFA638" stroke-width="6.5" />
-  <path
-    d="M32 11a21 21 0 1 1 0 42a21 21 0 1 1 0-42zM32 26.2a5.8 5.8 0 1 0 0 11.6a5.8 5.8 0 1 0 0-11.6z"
-    fill="#C04A2E"
-    fill-rule="evenodd"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 0 100 100">
+  <style>
+    .head { fill: #1B3F94; }
+    .eye { fill: #FBF3DF; }
+    @media (prefers-color-scheme: dark) {
+      .head { fill: #FBF3DF; }
+      .eye { fill: #14193A; }
+    }
+  </style>
+  <circle cx="50" cy="20.5" r="18" fill="#C93E24" />
+  <path d="M15.5 98C21 89 24 81 24 69C24 52 36 42 52 42C63 42 71.5 45 76.5 51C80 55.3 81.2 60.2 79.8 66C77.8 61.3 74.3 59.6 71.3 61.3C68.3 63.2 67.6 67 67.6 72C67.6 82 70 91 73.5 98z" class="head" />
+  <circle cx="61.5" cy="54.3" r="3.5" class="eye" />
 </svg>
