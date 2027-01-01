@@ -34,7 +34,8 @@ export const srcExclude = readdirSync(join(import.meta.dirname, '..'), {
 // redirect for each.
 export const movedPages = {
   launch: '/',
-  'guide/first-run': '/guide/quick-start',
+  'guide/quick-start': '/guide/#quick-start',
+  'guide/first-run': '/guide/#quick-start',
   'guide/best-practices': '/guide/writing',
   'guide/workflows/polish-a-draft': '/guide/writing',
   'guide/latex-tools': '/guide/writing',
@@ -51,5 +52,6 @@ export const movedPages = {
   'guide/memory': '/guide/customizing',
   'guide/progress-board': '/guide/vscode',
   'guide/file-management': '/guide/configuration',
-  'guide/acknowledgments': '/guide/open-source',
+  'guide/open-source': '/work-using-texra#open-source',
+  'guide/acknowledgments': '/work-using-texra#open-source',
 };

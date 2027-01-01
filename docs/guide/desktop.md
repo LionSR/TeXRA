@@ -20,7 +20,7 @@ Run all your projects from one window, and from your phone through Slack.
 
 Older versions are on the <a :href="DESKTOP_RELEASE.releasePageUrl" target="_blank" rel="noopener">releases page</a>. To compile papers, also install [LaTeX](./installation.md).
 
-On first launch, [connect a model](./models.md), open a folder and [ask your first question](./quick-start.md). **Run Setup Assistant** can guide you.
+On first launch, [connect a model](./models.md), open a folder and [ask your first question](./index.md#quick-start). **Run Setup Assistant** can guide you.
 
 ## Projects and layout {#layout-and-projects}
 
@@ -106,7 +106,5 @@ To switch sooner, select **Update ready → Restart and Install**. Save your edi
 In **Settings → General → Updates**, choose **Automatic**, **Notify only** or **Off**. **Notify only** lets you decide when to download. **Off** leaves manual checks available. These choices apply to future updates. An update that is already prepared will still install when you quit.
 
 To check now, choose **TeXRA → Check for Updates…** on macOS or **Help → Check for Updates…** on Linux and Windows. If you installed a Debian package, use your package manager. Unsigned local builds and releases without automatic updates offer a download link.
-
-If your version has no **Updates** tab, [install the latest desktop build](#install) once to get automatic updates.
 
 Set `TEXRA_NO_UPDATE_CHECK=1` to turn off update checks and downloads. If an update fails, select **Update failed** to retry or open the downloads page. For details, open **View → Show Logs** or see [Troubleshooting](./troubleshooting.md).

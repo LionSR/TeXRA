@@ -62,4 +62,4 @@ texra doctor
 
 It names what is missing and how to fix it. Skip its LaTeX rows if you do not use LaTeX.
 
-**Next:** [ask your first question](./quick-start.md). Stuck? See [Troubleshooting](./troubleshooting.md).
+**Next:** [ask your first question](./index.md#quick-start). Stuck? See [Troubleshooting](./troubleshooting.md).

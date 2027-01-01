@@ -64,8 +64,20 @@ layer. Lint also refuses runtime import cycles.
   caller that owns the `runId` reaches `executeAgent`.
 - Every child is a run that ends. Its `run.end` transaction queues its report on the
   input of each run it worked for, and a later message to it is a resume.
-- A new provider or plan is data, not a handler class:
-  `docs/dev/adding-a-model-provider.md`.
+- A new provider or plan is data, not a handler class: a `MANIFEST` entry in
+  `packages/llm/src/providers/providerPlugins.ts`, or a `PLAN_ROUTES` row in
+  `packages/llm/src/errors.ts`. The compiler then stops at each place that needs a
+  decision. It does not check the llm-zoo release and its pin in
+  `packages/llm/package.json`, which models a plan serves, the reasoning quirks in
+  `packages/llm/src/models/reasoningChoice.ts`, or the setup probe and sign-in
+  commands.
+- A project store is held exclusively: a second layer or process over the same
+  storage root is refused. Shut down by closing the session's scope before disposing
+  the runtime (`packages/cli/src/runtime/platform/initPlatform.ts`).
+- Whether anyone can answer a request is asked again at every step
+  (`approvalPromptsUnavailable`), so attaching a host or changing the policy
+  mid-run takes effect at the next one. Until then the tools that would ask are not
+  offered.
 
 ## Run loop architecture
 

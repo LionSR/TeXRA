@@ -66,7 +66,7 @@ texra chat     # then just talk to it
 
 The three apps share credentials, settings and task history.
 [Installation](https://texra.ai/guide/installation) and
-[Quick Start](https://texra.ai/guide/quick-start) have the details.
+[Quick Start](https://texra.ai/guide/) have the details.
 
 ## What to ask for
 

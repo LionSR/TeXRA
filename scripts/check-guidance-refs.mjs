@@ -23,7 +23,7 @@ const GUIDANCE = [
   '.claude/skills/**/*.md',
   '.github/prompts/*.md',
   'docs/README.md',
-  'docs/{architecture,dev,guide}/**/*.md',
+  'docs/guide/**/*.md',
   SPEC,
 ];
 const REPOSITORY_PATH =

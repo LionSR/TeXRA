@@ -11,7 +11,7 @@ Put the AI subscriptions you already have on one hard problem. In VS Code, Curso
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-6F387A)](https://github.com/LionSR/TeXRA/blob/main/LICENSE)
 
-[Website](https://texra.ai) · [Quick start](https://texra.ai/guide/quick-start) · [VS Code guide](https://texra.ai/guide/vscode) · [GitHub](https://github.com/LionSR/TeXRA)
+[Website](https://texra.ai) · [Quick start](https://texra.ai/guide/) · [VS Code guide](https://texra.ai/guide/vscode) · [GitHub](https://github.com/LionSR/TeXRA)
 
 <img src="https://raw.githubusercontent.com/LionSR/TeXRA/main/docs/public/app/first-4-light.webp" alt="A task in TeXRA: one agent tries to prove a claim, one tries to refute it, one computes, and the answer is that it fails at n = 40." width="820" />
 

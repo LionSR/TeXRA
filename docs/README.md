@@ -11,13 +11,10 @@ page off the website does not make it private: this repository is public.
 | `guide/`                   | The user guide                                                                            |     Yes     |
 | `api/`                     | The SDK guide. `harness/` and `llm/` are generated from the packages' TSDoc at build time |     Yes     |
 | `public/`                  | Images and other static files                                                             |     Yes     |
-| `architecture/`            | How current subsystems fit together                                                       |     No      |
-| `dev/`                     | Development and release procedures                                                        |     No      |
-| `supabase/`                | Running the hosted services: the Slack relay and usage logging. See `supabase/README.md`  |     No      |
 
 The build also generates `changelog.md`, `changelog-0.x.md` and `terms.md` from
 the files at the repository root (`sync-content`). Design notes and proposals
-are in `.agents/docs/`.
+are in `.agents/docs/`, and rules for working on the code in the `AGENTS.md` files.
 
 ## How we describe TeXRA
 
