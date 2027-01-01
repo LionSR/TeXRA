@@ -1,7 +1,7 @@
-// The install record (`plugins.records`) in the application state every
-// host shares (`AppState`): read and validated whole, and changed only as one read-modify-write at the store's
-// authority, so two hosts changing it at once lose nothing and no lock is
-// taken.
+// The install record (`plugins.records`) in the application state every host
+// shares (`AppState`): read and validated whole, and changed only as one
+// read-modify-write at the store's authority, so two hosts changing it at
+// once lose nothing and no lock is taken.
 
 // Third-party imports
 import { Effect, Equal, Result, Schema } from 'effect';
