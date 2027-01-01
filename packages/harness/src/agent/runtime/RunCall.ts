@@ -68,8 +68,6 @@ export interface ScriptDoor {
  * of it, and what the script's calls share for as long as it runs here.
  */
 export interface ScriptScope extends ScriptSource {
-  /** The `script` call that issued this one. */
-  readonly callId: string;
   /** The calls the script has issued so far, this one included, in issue
    *  order, as their `script.call` rows record them. */
   readonly calls: Effect.Effect<
@@ -105,9 +103,6 @@ type BuiltinRun = Pick<
 export interface RunCallShape {
   /** The run the call works for, as the built-ins read it. */
   readonly run: BuiltinRun;
-  /** The response whose call this is; a script's calls are its script's.
-   *  A provider's call ids are unique within one response only. */
-  readonly responseId: string;
   /** The card this call's rows open under: what a run the call launches
    *  names as its `parent.call.card`. */
   readonly logId: string;

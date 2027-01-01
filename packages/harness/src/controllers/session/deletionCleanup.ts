@@ -1,7 +1,7 @@
 /** Remove generated files and stored rows only for committed deletion markers. */
 import * as path from 'node:path';
 
-import { Effect, FileSystem, type PlatformError, Schema } from 'effect';
+import { Effect, FileSystem, Schema } from 'effect';
 
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { logFailure, withLogChannel } from '@logger/effectLog';
@@ -37,46 +37,41 @@ class CleanupRejected extends Schema.TaggedError<CleanupRejected>()(
  * This is resolve-then-check: a root replaced in the window *between* the
  * resolve and the removal is not detected.
  */
-const removeRunDirectories: (
-  fs: FileSystem.FileSystem,
-  storage: string,
-  runIds: readonly RunId[],
-) => Effect.Effect<void, PlatformError.PlatformError | CleanupRejected> =
-  Effect.fn('removeRunDirectories')(
-    function* (
-      fs: FileSystem.FileSystem,
-      storage: string,
-      runIds: readonly RunId[],
-    ) {
-      const runs = path.join(
-        yield* fs.realPath(storage),
-        WORKSPACE_STORAGE_LAYOUT.runs,
-      );
-      // Fails NotFound when the runs directory is absent, which the catch
-      // below reads as "nothing generated to remove".
-      if ((yield* fs.realPath(runs)) !== runs) {
-        return yield* new CleanupRejected({
-          message: `Refusing generated-file cleanup: ${runs} does not resolve to itself`,
-        });
-      }
-      yield* Effect.forEach(
-        runIds,
-        (runId) => {
-          const target = path.join(runs, runId);
-          if (!isPathWithin(runs, target)) {
-            return Effect.logWarning(
-              `Refusing to remove ${target}: outside the accepted storage root`,
-            ).pipe(withLogChannel(CHANNEL));
-          }
-          return fs.remove(target, { recursive: true, force: true });
-        },
-        { concurrency: 8, discard: true },
-      );
-    },
-    // Uninterruptible where it runs: the store's `collect` masks the
-    // cleanup it is handed, then marks the deletion collected.
-    Effect.catchIf(meansAbsent, () => Effect.void),
-  );
+const removeRunDirectories = Effect.fn('removeRunDirectories')(
+  function* (
+    fs: FileSystem.FileSystem,
+    storage: string,
+    runIds: readonly RunId[],
+  ) {
+    const runs = path.join(
+      yield* fs.realPath(storage),
+      WORKSPACE_STORAGE_LAYOUT.runs,
+    );
+    // Fails NotFound when the runs directory is absent, which the catch
+    // below reads as "nothing generated to remove".
+    if ((yield* fs.realPath(runs)) !== runs) {
+      return yield* new CleanupRejected({
+        message: `Refusing generated-file cleanup: ${runs} does not resolve to itself`,
+      });
+    }
+    yield* Effect.forEach(
+      runIds,
+      (runId) => {
+        const target = path.join(runs, runId);
+        if (!isPathWithin(runs, target)) {
+          return Effect.logWarning(
+            `Refusing to remove ${target}: outside the accepted storage root`,
+          ).pipe(withLogChannel(CHANNEL));
+        }
+        return fs.remove(target, { recursive: true, force: true });
+      },
+      { concurrency: 8, discard: true },
+    );
+  },
+  // Uninterruptible where it runs: the store's `collect` masks the
+  // cleanup it is handed, then marks the deletion collected.
+  Effect.catchIf(meansAbsent, () => Effect.void),
+);
 
 /** A run's deletion marker. */
 type RemovalMarker = RowOf<'run.removed'>;

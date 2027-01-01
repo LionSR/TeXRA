@@ -20,10 +20,9 @@ describe('entryExists', () => {
       yield* fs.symlink(cyclic, cyclic);
       yield* fs.writeFileString(file, 'body');
 
-      // The facade's lstat-backed probe named the link itself where the
-      // `access(2)` behind `FileSystem.exists` cannot resolve its target, so
-      // the readLink half is what keeps a caller from reading the dangling
-      // path as new and then writing through the link.
+      // The `access(2)` behind `FileSystem.exists` cannot resolve the link's
+      // target. Reading the dangling path as new would let a caller write
+      // through the link.
       expect(yield* entryExists(fs, dangling)).toBe(true);
       expect(yield* entryExists(fs, cyclic)).toBe(true);
       expect(yield* entryExists(fs, file)).toBe(true);

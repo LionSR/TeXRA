@@ -590,7 +590,7 @@ function cardCalls(row: SessionRow): readonly {
   readonly logId: string | null;
   readonly toolName: string;
   readonly read: () => unknown;
-  readonly section?: string | null;
+  readonly section: string | null;
 }[] {
   if (row.type === 'script.call')
     return [{ ...row.payload, read: () => row.payload.input }];
@@ -601,6 +601,7 @@ function cardCalls(row: SessionRow): readonly {
     logId,
     toolName,
     read: () => parseCallArguments(argumentsText),
+    section: null,
   }));
 }
 
@@ -654,7 +655,7 @@ function callCard(row: SessionRow, input: CardInput): readonly DisplayRow[] {
         logId,
         toolName,
         ...shown,
-        ...(section == null ? {} : { section }),
+        ...(section === null ? {} : { section }),
       },
     ];
   });

@@ -202,7 +202,7 @@ const CLI_AGENTS: HostSnapshot['cliAgents'] = [
 
 function firstRunHost(
   onboarding: HostSnapshot['onboarding'],
-  missingTools: MissingTool[] = [GHOSTSCRIPT],
+  missingTools: MissingTool[],
 ): HostSnapshot {
   const base = host();
   return {
@@ -386,15 +386,15 @@ function forkView(): SessionView {
     });
     log.emit(id, at, { type: 'run.activate' });
   };
-  const say = (id: typeof FORK, at: number, text: string) =>
-    log.emit(id, at, {
+  const say = (at: number, text: string) =>
+    log.emit(FORK_SOURCE, at, {
       type: 'log',
       level: 'info',
       messageType: MESSAGE_TYPES.USER_MESSAGE,
       message: text,
     });
-  const answer = (id: typeof FORK, at: number, text: string) =>
-    log.emit(id, at, {
+  const answer = (at: number, text: string) =>
+    log.emit(FORK_SOURCE, at, {
       type: 'log',
       level: 'info',
       messageType: MESSAGE_TYPES.MODEL_RESPONSE,
@@ -411,11 +411,11 @@ function forkView(): SessionView {
     description: 'Polish abstract',
     by: 'user',
   });
-  say(FORK_SOURCE, T.root, 'Tighten the abstract to 150 words.');
-  answer(FORK_SOURCE, T.root + 30_000, 'Done: the abstract is now 148 words.');
+  say(T.root, 'Tighten the abstract to 150 words.');
+  answer(T.root + 30_000, 'Done: the abstract is now 148 words.');
   const firstPark = park(FORK_SOURCE, T.root + 31_000, 1);
-  say(FORK_SOURCE, T.child, 'Now make it sound less formal.');
-  answer(FORK_SOURCE, T.child + 20_000, 'Rewritten in a plainer voice.');
+  say(T.child, 'Now make it sound less formal.');
+  answer(T.child + 20_000, 'Rewritten in a plainer voice.');
   park(FORK_SOURCE, T.child + 21_000, 2);
   log.emit(FORK_SOURCE, T.child + 22_000, {
     type: 'run.end',

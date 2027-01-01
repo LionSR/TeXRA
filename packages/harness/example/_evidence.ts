@@ -2,7 +2,7 @@
  * The evidence a real-model acceptance run writes (`acceptance.ts`): per
  * scenario, what its session holds about the run and the checks it made;
  * per run, `run.json` and a `summary.md`. The format is described in
- * `.agents/docs/evidence/2026-11-03-harness-real-model/README.md`.
+ * `README.md`, "Real-model acceptance".
  */
 import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -130,7 +130,7 @@ const review = Effect.gen(function* () {
               roots,
               workingDirectory: '/workspace',
               run: { runId, session },
-              origin: { hookAsks: true },
+              hookAsks: true,
             }),
           ),
         ),

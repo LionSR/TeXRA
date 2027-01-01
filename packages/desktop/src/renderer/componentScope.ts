@@ -22,14 +22,12 @@ interface ComponentScope<A> {
 
 /**
  * Open a component's scope on the renderer's one runtime and run `setup` in
- * it. `setup` receives the defect logger, for the fibers it forks itself.
+ * it.
  */
 export function componentScope<A>(
   runtime: ManagedRuntime.ManagedRuntime<never, never>,
   onError: (defect: unknown) => void,
-  setup: (
-    logDefect: ComponentScope<A>['logDefect'],
-  ) => Effect.Effect<A, never, Scope.Scope>,
+  setup: Effect.Effect<A, never, Scope.Scope>,
 ): ComponentScope<A> {
   let disposed = false;
   const logDefect = (program: Effect.Effect<void>): Effect.Effect<void> =>
@@ -38,7 +36,7 @@ export function componentScope<A>(
   const { value, runIn } = runtime.runSync(
     Effect.gen(function* () {
       return {
-        value: yield* setup(logDefect),
+        value: yield* setup,
         runIn: yield* FiberSet.makeRuntimePromise<never, void, never>(),
       };
     }).pipe(Scope.provide(scope)),

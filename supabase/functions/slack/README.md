@@ -15,7 +15,7 @@ Slack event ID so a later click can use that event's thread and expiry.
    supabase functions deploy slack --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
    ```
 
-4. Save the [Slack app manifest](../../supabase/functions/slack/manifest.json) in the app settings. The function reads its OAuth callback and scopes from this file. Confirm that Slack verifies the Events URL. Interactivity uses the same URL. Keep the [Slack MCP server](https://docs.slack.dev/ai/slack-mcp-server/) enabled for personal tools.
+4. Save the [Slack app manifest](./manifest.json) in the app settings. The function reads its OAuth callback and scopes from this file. Confirm that Slack verifies the Events URL. Interactivity uses the same URL. Keep the [Slack MCP server](https://docs.slack.dev/ai/slack-mcp-server/) enabled for personal tools.
 5. Connect from **TeXRA Desktop → Settings → Slack**. After a scope change, choose **Reconnect** so that the browser returns to the computer that started the connection. For private searches Slack may require separate member consent.
 
 ## Verify the connection

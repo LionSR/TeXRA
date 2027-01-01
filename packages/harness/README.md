@@ -105,7 +105,7 @@ return judge.response;
 - **It is built on [Effect](https://effect.website).** Run agents side by side, set a deadline and handle each failure by name. The compiler tells you which ones you missed.
 - **It takes your tools.** [A tool](https://texra.ai/api/plugins-and-codemode) is one function with a typed input. Local MCP servers work too: list them in `mcp.json` in `storageDir`.
 - **It shows its work.** [Follow every agent live](https://texra.ai/api/views-and-transcripts) from a browser, an editor or a terminal.
-- **It tests without a key.** Answer the model requests from a script. [Fifteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
+- **It tests without a key.** Answer the model requests from a script. [Sixteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
 
 [TeXRA](https://texra.ai)'s desktop app, VS Code extension and terminal are all built on it.
 

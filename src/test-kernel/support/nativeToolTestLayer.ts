@@ -79,15 +79,13 @@ export function nativeToolTestLayer(
   options: Partial<Omit<ToolEnv, 'cwd'>> &
     Partial<Pick<ToolContextShape, 'callId' | 'emit'>> & {
       run?: TestCallRun;
-      origin?: Partial<
-        Pick<RunCallShape, 'responseId' | 'logId' | 'script' | 'hookAsks'>
-      >;
+      hookAsks?: boolean;
     } = {},
 ) {
   return Layer.unwrap(
     Effect.gen(function* () {
       const roots = options.roots ?? (yield* FakeHost).roots;
-      const { origin, workingDirectory } = options;
+      const { workingDirectory } = options;
       const run =
         options.run ??
         (yield* Effect.gen(function* () {
@@ -124,12 +122,10 @@ export function nativeToolTestLayer(
         ...runFields,
         runId: run.runId,
       };
-      // A test call is no script's unless its origin names one, and issues
-      // none; it launches children through the door over its own place in
-      // the run.
+      // A test call is no script's and issues none; it launches children
+      // through the door over its own place in the run.
       const runCall: RunCallShape = {
         run: toolRun,
-        responseId: 'test-response',
         logId: `log-${callId}`,
         // The run's rows as the store holds them: what a case seeds
         // (`seedEditedFiles`) is what the call reads.
@@ -141,7 +137,7 @@ export function nativeToolTestLayer(
           ),
         script: null,
         scriptCalls: null,
-        ...origin,
+        hookAsks: options.hookAsks ?? false,
       };
       const requests = yield* callRequests(toolRun.runId).pipe(
         Effect.provide(session),

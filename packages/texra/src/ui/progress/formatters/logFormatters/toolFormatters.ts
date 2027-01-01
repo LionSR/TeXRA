@@ -126,7 +126,6 @@ export function formatToolUseTemplate(
     open:
       model.kind !== 'script' && (running || (model.isEdit && !showAsError)),
     classes: {
-      'tool-use-details': true,
       'activity-row': true,
       'tool-use-error': showAsError,
       'tone-danger': showAsError,

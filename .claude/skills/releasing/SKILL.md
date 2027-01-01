@@ -57,6 +57,10 @@ flag disagree, or when the newest `CI` or `Nightly` run on the commit is not gre
    `true` to require Windows signing too. With no Windows credentials and that
    option off, only macOS and Linux publish. Verify the installers, block maps
    and `latest*.yml` files under `desktop-vX.Y.Z` in `LionSR/TeXRA` together.
+   Installed apps update from those files, so a published desktop tag is never
+   replaced. The signing secrets are the `env` of that workflow's installer job. A
+   partial set fails its `Verify signing secrets` step, and with none the build is
+   unsigned.
 
 Then `version-bump.yml` opens a PR with the next version, against `main`, or against
 `release/X.Y` for a tag not on `main`. Take it as is: it rolls

@@ -4,7 +4,7 @@ TeXRA puts the AI subscriptions you already have on one hard problem, in your ow
 
 1. [**Install**](./installation.md) the desktop app, the VS Code extension or the terminal app.
 2. [**Connect a model**](./installation.md#setting-up-api-keys) with a subscription or an API key. Connect several to use them together.
-3. [**Ask your first question**](./quick-start.md). It takes about five minutes.
+3. [**Ask your first question**](#quick-start). It takes about five minutes.
 
 <AppShot
   name="society"
@@ -15,6 +15,44 @@ TeXRA puts the AI subscriptions you already have on one hard problem, in your ow
 />
 
 <p class="hero-caption">An example task in the desktop app. Each group started agents of its own.</p>
+
+## Ask your first question {#quick-start}
+
+### Ask
+
+Open any folder in the desktop app or VS Code, choose **New task**, and paste this:
+
+```text
+Is n² + n + 41 prime for every whole number n? Use three agents that do not see each other's work: one tries to prove it, one tries to refute it, and one computes. Then compare what they found.
+```
+
+In a terminal, run `texra` in the folder and paste the same text.
+
+### Watch
+
+The agents appear under your task. Select one to read what it is doing.
+
+<AppShot name="first" :beats="4" :height="470" alt="The question about n² + n + 41 in the app: one agent proves, one refutes, one computes, and the answer is that it fails at n = 40." />
+
+You should get a clear answer: it fails at n = 40, where the value is 1681 = 41 × 41.
+
+### Push back
+
+Send another message, while it works or after:
+
+```text
+Which n below 1000 give primes? Plot how the share changes with n.
+```
+
+### Use your own files
+
+Name a file and say what must not change:
+
+```text
+Check every derivation in main.tex. Fix sign errors, and keep the notation and citations as they are. List what you changed.
+```
+
+The assistant edits files and runs commands without asking. Commit your files first, so that `git diff` shows every change and you can undo it.
 
 ## What do you want to do?
 

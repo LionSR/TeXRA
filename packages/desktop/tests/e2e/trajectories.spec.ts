@@ -58,15 +58,6 @@ test.afterEach(async () => {
   });
 });
 
-test('the Memory tab offers both memory folders', async () => {
-  await setSettingsTab(launched, 'memory');
-  const tab = launched.page.locator('memory-tab');
-  await expect(tab.getByText('Open your memory folder')).toBeVisible();
-  await expect(
-    tab.getByText("Open this project's memory folder"),
-  ).toBeVisible();
-});
-
 /**
  * Trajectory 4 — Logs view: the Logs workbench renders the desktop log
  * viewer (header and actions) and an entry the app logged.

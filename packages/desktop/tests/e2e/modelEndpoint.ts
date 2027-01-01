@@ -8,6 +8,10 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
+import type { Locator } from '@playwright/test';
+
+import { type LaunchedApp, showLauncher } from './electronApp.js';
+
 export interface ResponsesRequest {
   readonly model: string;
   readonly instructions?: string;
@@ -134,4 +138,24 @@ export function useModelAt(url: string, dataRoot: string): void {
   const secrets = join(dataRoot, 'secrets');
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
   writeFileSync(join(secrets, 'apiKey.deepseek'), 'sk-e2e', { mode: 0o600 });
+}
+
+/** Start a task on the endpoint's model from the form, and return its
+ *  conversation. */
+export async function startTask(
+  launched: LaunchedApp,
+  instruction: string,
+): Promise<Locator> {
+  const { page } = launched;
+  await showLauncher(launched);
+  const form = page.locator('progress-app session-composer.launch-composer');
+  await form.getByRole('textbox', { name: 'Instruction' }).fill(instruction);
+  await form.locator('#composer-model').click();
+  await form
+    .getByRole('option', { name: /^DeepSeek .*Flash/ })
+    .first()
+    .click();
+  await page.keyboard.press('Escape');
+  await form.getByRole('button', { name: 'Start task' }).click();
+  return page.locator('run-conversation');
 }

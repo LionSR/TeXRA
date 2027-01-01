@@ -122,6 +122,16 @@ function endFromThrown(thrown: unknown): ScriptEndWire {
     : { _tag: 'Threw', ...error };
 }
 
+/** How `error`, which a QuickJS call left, ends the script. Disposes of it. */
+function endFromError(
+  context: QuickJSContext,
+  error: QuickJSHandle,
+): ScriptEndWire {
+  const thrown: unknown = context.dump(error);
+  error.dispose();
+  return endFromThrown(thrown);
+}
+
 /** QuickJS reports that an allocation failed only as this error. */
 const OUT_OF_MEMORY = { name: 'InternalError', message: 'out of memory' };
 
@@ -287,9 +297,8 @@ function buildRealm(
       body();
       const drained = runtime.executePendingJobs();
       if (drained.error) {
-        const thrown: unknown = context.dump(drained.error);
-        drained.error.dispose();
-        end ??= endFromThrown(thrown);
+        const thrown = endFromError(context, drained.error);
+        end ??= thrown;
       }
     } catch (error) {
       end ??= endFromThrown(error);
@@ -315,9 +324,8 @@ function buildRealm(
     const result = context.callFunction(fn, context.undefined, ...args);
     for (const arg of args) arg.dispose();
     if (result.error) {
-      const thrown: unknown = context.dump(result.error);
-      result.error.dispose();
-      end ??= endFromThrown(thrown);
+      const thrown = endFromError(context, result.error);
+      end ??= thrown;
       return;
     }
     result.value.dispose();
@@ -334,8 +342,7 @@ function buildRealm(
           { type: 'global', strict: true },
         );
         if (body.error) {
-          const thrown = endFromThrown(context.dump(body.error));
-          body.error.dispose();
+          const thrown = endFromError(context, body.error);
           end ??=
             thrown._tag === 'Threw' && thrown.name === 'SyntaxError'
               ? {

@@ -35,6 +35,7 @@ catalog:
   lit: '^3.3.3'
   lru-cache: '^11.6.8'
   markdown-it: '^15.2.2'
+  mathml-to-latex: '^1.8.0'
   mime-types: '^3.0.1'
   pathe: '^2.0.3'
   postal-mime: '^4.3.1'
@@ -74,13 +75,11 @@ allowBuilds:
   '@vscode/vsce-sign': true
   electron-winstaller: true
   esbuild: true
-  keytar: true
   # Optional native accelerator for msgpackr (via effect); the pure-JS
   # fallback is sufficient, so skip its node-gyp build.
   msgpackr-extract: false
   node-pty: true
   protobufjs: true
-  unrs-resolver: true
 patchedDependencies:
   ink@8.0.0: patches/ink@8.0.0.patch
 # pnpm 11 enables a 24h minimumReleaseAge supply-chain quarantine by default,

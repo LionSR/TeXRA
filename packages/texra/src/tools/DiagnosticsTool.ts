@@ -1,5 +1,3 @@
-// Node imports
-
 // Third-party imports
 import { Effect, type FileSystem, Schema } from 'effect';
 import { ToolContext } from '@texra-ai/worldline/plugins';

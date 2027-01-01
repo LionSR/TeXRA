@@ -128,16 +128,11 @@ function launchBackgroundRun(
   });
 }
 
-function readOutput(
-  session: Context.Context<SessionServices>,
-  runId: RunId,
-  viewRange?: [number, number],
-) {
+function readOutput(session: Context.Context<SessionServices>, runId: RunId) {
   return Effect.gen(function* () {
     yield* Context.get(session, SessionLog).drained;
     return yield* callTool(ExecutionsTool, {
       path: `/executions/${runId}/output`,
-      ...(viewRange ? { range: viewRange } : {}),
     }).pipe(Effect.provide(parentRunCall(session)));
   });
 }

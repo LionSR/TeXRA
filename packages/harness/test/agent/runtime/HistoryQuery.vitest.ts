@@ -37,14 +37,10 @@ const withSession = <A, E>(
   body: (session: Context.Context<SessionServices>) => Effect.Effect<A, E>,
 ) => Effect.scoped(Effect.flatMap(isolatedTestSession(), body));
 
-const query = (
-  session: Context.Context<SessionServices>,
-  sql: string,
-  params: string[] = [],
-) =>
+const query = (session: Context.Context<SessionServices>, sql: string) =>
   Effect.gen(function* () {
     yield* Context.get(session, SessionLog).drained;
-    return yield* Context.get(session, HistoryQuery).query(sql, params);
+    return yield* Context.get(session, HistoryQuery).query(sql, []);
   });
 
 layer(SessionGraph.hosted, { excludeTestServices: true })(

@@ -63,7 +63,6 @@ const PURE_DIRS = [
   'skills',
   'telemetry',
   'tools',
-  'traceViewer',
   'transcript',
   'utils',
 ];

@@ -15,7 +15,7 @@ Do not open a public issue for a security problem.
 Email **contact@texra.ai** with `SECURITY` in the subject line, and include:
 
 - what the issue is, and which surface it affects (extension, desktop, CLI, or
-  the hosted services at `remote.texra.ai` used by earlier versions)
+  the hosted services at `remote.texra.ai`)
 - the version you saw it on
 - steps to reproduce, or a proof of concept
 - the impact you believe it has

@@ -49,7 +49,7 @@ Because a project file can arrive with a cloned repository, it cannot set anythi
 
 | Setting                            | Key                                      | Default              | Where                                |
 | ---------------------------------- | ---------------------------------------- | -------------------- | ------------------------------------ |
-| Default model                      | `texra.model`                            | Chosen by TeXRA      | Either                               |
+| Default model in the terminal      | `texra.model`                            | Chosen by TeXRA      | Either                               |
 | Helper model                       | `texra.helperModel`                      | Chosen by TeXRA      | User                                 |
 | Automatic retries                  | `texra.model.retry.maxAttempts`          | `2` (`0` to `5`)     | Either                               |
 | Continue when a usage limit resets | `texra.model.retry.atReset`              | `true`               | Either                               |

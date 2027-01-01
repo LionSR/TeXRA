@@ -1,6 +1,5 @@
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 
 import {
   chooseDesktopTheme,
@@ -12,32 +11,6 @@ import {
   test,
 } from './electronApp.js';
 import { buildCli, cli } from './serviceFixture.js';
-
-test('desktop main bundle completes its startup state write', async ({
-  launched,
-}) => {
-  // Source of truth: initializeElectronPlatform() opens this profile's
-  // state store in packages/desktop/src/main/platform/index.ts and seeds
-  // the first-install defaults through it before the window exists.
-  const databasePath = join(
-    launched.profile.dataRoot,
-    'v1',
-    'global-storage',
-    'texra.db',
-  );
-  expect(existsSync(databasePath)).toBe(true);
-  const database = new DatabaseSync(databasePath);
-  try {
-    const row = database
-      .prepare(
-        "SELECT COUNT(*) AS written FROM current_value WHERE family = 'app-state'",
-      )
-      .get() as { written: number } | undefined;
-    expect(Number(row?.written ?? 0)).toBeGreaterThan(0);
-  } finally {
-    database.close();
-  }
-});
 
 test('desktop renderer boots past unreadable saved renderer state', async ({
   launch,

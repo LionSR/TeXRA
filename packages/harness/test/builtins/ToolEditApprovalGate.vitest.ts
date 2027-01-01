@@ -71,7 +71,7 @@ const setUp = (
             callId: 'write',
             workingDirectory: workspaceRoot,
             run: { runId, session },
-            origin: { hookAsks: true },
+            hookAsks: true,
           }),
         ),
     };
@@ -155,7 +155,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           requestId: opened.requestId,
         });
         assert.strictEqual(preview?.originalContent, 'alpha\n');
-        assert.strictEqual(preview?.proposedContent, 'beta\n');
+        assert.strictEqual(preview.proposedContent, 'beta\n');
         yield* decideRequest(
           session,
           { runId, requestId: opened.requestId },

@@ -1,6 +1,6 @@
 # Examples
 
-Fifteen complete programs you can run without an API key. Each one gets its model answers from a script, so it costs nothing and gives the same result every time.
+Sixteen complete programs you can run without an API key. Each one gets its model answers from a script, so it costs nothing and gives the same result every time.
 
 ```bash
 git clone https://github.com/LionSR/TeXRA.git && cd TeXRA
@@ -8,7 +8,7 @@ corepack pnpm install
 corepack pnpm --filter @texra-ai/worldline run example:packed
 ```
 
-This runs `01` to `15`; add `--runtimes` to run them again under Bun, and `16` in Cloudflare's `workerd`. To use one in your own project, copy the file and replace `makeExampleWorkspace` with your own [`nodePlatform`](https://texra.ai/api/).
+This runs every example but `16`; add `--runtimes` to run them again under Bun, and `16` in Cloudflare's `workerd`. To use one in your own project, copy the file and replace `makeExampleWorkspace` with your own [`nodePlatform`](https://texra.ai/api/).
 
 | I want to                                 | Read                                                                   |
 | ----------------------------------------- | ---------------------------------------------------------------------- |
@@ -60,6 +60,6 @@ Each run writes its evidence (`_evidence.ts`) to a new directory, `.agents/docs/
 2. Packs `@texra-ai/llm` and `@texra-ai/worldline` into that directory as `llm.tgz` and `harness.tgz` (`scripts/pack-sdk.mjs`; a release passes the pair it is about to publish instead), and `npm pack acme-notes/` as `acme-notes.tgz`.
 3. Runs `npm install --no-audit --no-fund` (plain `node_modules`, no workspace lockfile).
 4. Runs `tsc -p` with `strict: true`, `moduleResolution: "nodenext"`, and `skipLibCheck: false`.
-5. Runs `npm start` (executing `01` through `15` in order), or with `--acceptance` `node acceptance.ts`. With `--runtimes` it then installs Bun and wrangler into that directory, runs `01` through `15` and `_web-fetch.ts` under Bun, and `16` in `workerd`. It removes the temporary directory on success.
+5. Runs `npm start` (executing every example but `16` in order), or with `--acceptance` `node acceptance.ts`. With `--runtimes` it then installs Bun and wrangler into that directory, runs the same examples and `_web-fetch.ts` under Bun, and `16` in `workerd`. It removes the temporary directory on success.
 
 The repository's `npm run typecheck` also checks these files against the declarations the build writes, so a change that breaks an example fails before a push.

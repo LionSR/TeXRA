@@ -1,36 +1,18 @@
 import { rememberOpenProject } from '../../../../scripts/desktop-package-smoke-environment.mjs';
 
+import { dismissOnboarding, expect, test } from './electronApp.js';
 import {
-  dismissOnboarding,
-  expect,
-  type LaunchedApp,
-  showLauncher,
-  test,
-} from './electronApp.js';
-import { ProviderFailure, serveModel, useModelAt } from './modelEndpoint.js';
+  ProviderFailure,
+  serveModel,
+  startTask,
+  useModelAt,
+} from './modelEndpoint.js';
 
 /**
  * A model request that fails, as the person meets it: the retries the task
  * makes by itself count down, the failure that ends the turn says what to do,
  * and Try again goes on from the same message. The model is a local endpoint.
  */
-
-/** Start a task on the endpoint's model. */
-async function startTask(launched: LaunchedApp, instruction: string) {
-  const { page } = launched;
-  await dismissOnboarding(page);
-  await showLauncher(launched);
-  const form = page.locator('progress-app session-composer.launch-composer');
-  await form.getByRole('textbox', { name: 'Instruction' }).fill(instruction);
-  await form.locator('#composer-model').click();
-  await form
-    .getByRole('option', { name: /^DeepSeek .*Flash/ })
-    .first()
-    .click();
-  await page.keyboard.press('Escape');
-  await form.getByRole('button', { name: 'Start task' }).click();
-  return page.locator('run-conversation');
-}
 
 test('counts down each retry, then says what failed and tries again', async ({
   profile,
@@ -49,6 +31,7 @@ test('counts down each retry, then says what failed and tries again', async ({
     useModelAt(url, profile.dataRoot);
     const launched = await launch();
     const { page } = launched;
+    await dismissOnboarding(page);
     const conversation = await startTask(launched, 'Check the proof');
     const next = conversation.locator('retry-notice');
 

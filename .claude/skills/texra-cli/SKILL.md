@@ -67,4 +67,4 @@ parse and leaves its launch, or an exit code, in `CliSelection`; the launch runs
 the Promise edge.
 
 To try a change, `npm run texra-local:build` builds the CLI and links `texra-local`
-in `~/.local/bin` to this checkout ([details](../../../docs/dev/texra-cli-checkout.md)).
+in `~/.local/bin` (or `TEXRA_LOCAL_BIN_DIR`) to this checkout.

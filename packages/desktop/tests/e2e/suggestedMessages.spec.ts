@@ -6,7 +6,7 @@ import {
   showLauncher,
   test,
 } from './electronApp.js';
-import { serveModel, useModelAt } from './modelEndpoint.js';
+import { serveModel, startTask, useModelAt } from './modelEndpoint.js';
 
 const LONG =
   'Write up the proof. Give the base cases n = 1 and n = 2 first, then the induction step, and say where each hypothesis of the lemma is used.';
@@ -38,20 +38,8 @@ test('offers the next steps, and sends the one chosen', async ({
     const launched = await launch();
     const { page } = launched;
     await dismissOnboarding(page);
-    await showLauncher(launched);
-    const form = page.locator('progress-app session-composer.launch-composer');
-    await form
-      .getByRole('textbox', { name: 'Instruction' })
-      .fill('Check the proof');
-    await form.locator('#composer-model').click();
-    await form
-      .getByRole('option', { name: /^DeepSeek .*Flash/ })
-      .first()
-      .click();
-    await page.keyboard.press('Escape');
-    await form.getByRole('button', { name: 'Start task' }).click();
+    const conversation = await startTask(launched, 'Check the proof');
 
-    const conversation = page.locator('run-conversation');
     const field = conversation.getByRole('textbox', {
       name: 'Follow-up message',
     });
@@ -105,7 +93,9 @@ test('offers the next steps, and sends the one chosen', async ({
     // there, and one that needs no earlier task.
     await expect(offered).toBeVisible();
     await showLauncher(launched);
-    const starts = form.getByRole('list', { name: 'Next steps' });
+    const starts = page
+      .locator('progress-app session-composer.launch-composer')
+      .getByRole('list', { name: 'Next steps' });
     await page.screenshot({
       path: test.info().outputPath('new-task-steps.png'),
       animations: 'disabled',

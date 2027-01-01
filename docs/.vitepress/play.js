@@ -39,5 +39,5 @@ export function usePlay(waits) {
     clearTimeout(timer);
     seen?.disconnect();
   });
-  return { element, step, play };
+  return { element, step };
 }

@@ -9,7 +9,6 @@ const { cssText } = css`
   /* Context menus may be portaled outside the editor's shadow/slot tree.
      Give those portals the same host palette as the editor theme adapter. */
   :root,
-  :host,
   .monaco-component {
     --vscode-menu-background: var(--menu-background);
     --vscode-menu-foreground: var(--wa-color-text-normal);

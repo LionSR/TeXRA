@@ -27,35 +27,27 @@ import { writeOsc } from './notifications/terminalNotifier';
 import { canStopRootRun } from './state/sessionRunState';
 import type { SessionTitleState } from '@texra-ai/worldline/schemas';
 
-/** A terminal tab is a few characters wide beside its siblings: the brand
- *  mark, and a state marker read off the TUI's own glyphs (the first spin
- *  frame, the warning tone's marker a request is painted with). */
+/** A terminal tab is a few characters wide beside its siblings, so it takes
+ *  the brand mark. */
 const TERMINAL_TAB_TITLE: SessionTitleStyle = Object.freeze({
   brand: '{T}',
   separator: '·',
   markerSeparator: ' ',
-  marker: Object.freeze({
-    idle: undefined,
-    running: TITLE_SPINNER_FRAMES[0],
-    approval: TONE_PAINT.warning.marker,
-  }),
 });
 
-/** Project-aware terminal title, optionally annotated with live TUI state. */
-function terminalTitleText(
-  cwd: string,
-  state: SessionTitleState = 'idle',
-  activityDetail?: string,
-): string {
+/** Project-aware terminal title, led by `marker` while the TUI has a state
+ *  to mark. */
+function terminalTitleText(cwd: string, marker?: string): string {
   // Directory names can contain characters that would prematurely terminate
   // the OSC string (a stray BEL/ESC) or that some terminals in 8-bit mode
   // still interpret as escape-sequence introducers (the C1 range, e.g. 0x9d
   // as an 8-bit OSC); strip both C0 and C1 controls so a weird folder name
   // can't inject terminal escape sequences into the title.
-  return formatSessionTitle(stripControlCharacters(projectName(cwd)), state, {
-    detail: activityDetail,
-    style: TERMINAL_TAB_TITLE,
-  });
+  return formatSessionTitle(
+    stripControlCharacters(projectName(cwd)),
+    marker,
+    TERMINAL_TAB_TITLE,
+  );
 }
 
 const terminalTitleState = computed((): SessionTitleState => {
@@ -101,11 +93,7 @@ export function installTerminalTitleUpdates(
   // same 1 Hz rotation `LoadingIndicator` and the status bar use, so the tab
   // title joins the shared clock instead of running its own interval.
   const runningTitle = (nowMs: number): string =>
-    terminalTitleText(
-      cwd,
-      'running',
-      loadingFrameAt(nowMs, TITLE_SPINNER_FRAMES),
-    );
+    terminalTitleText(cwd, loadingFrameAt(nowMs, TITLE_SPINNER_FRAMES));
   const startRunningAnimation = (): void => {
     if (stopSharedTick !== undefined || !updateTitle(runningTitle(Date.now())))
       return;
@@ -120,7 +108,13 @@ export function installTerminalTitleUpdates(
       return;
     }
     stopRunningAnimation();
-    updateTitle(terminalTitleText(cwd, state));
+    // A waiting request is marked as the TUI paints it.
+    updateTitle(
+      terminalTitleText(
+        cwd,
+        state === 'approval' ? TONE_PAINT.warning.marker : undefined,
+      ),
+    );
   };
   const resume = (): void => {
     unsubscribe ??= subscribeToSignalChanges([terminalTitleState], synchronize);

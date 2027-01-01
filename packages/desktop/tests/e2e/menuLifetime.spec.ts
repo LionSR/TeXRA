@@ -175,7 +175,7 @@ test('a background update leaves the draft and keyboard focus in the project', a
   const settings = page.locator('wa-dialog.desktop-settings-overlay');
   await settings.getByRole('tab', { name: 'Updates' }).click();
   await expect(
-    settings.getByRole('button', { name: 'Restart and Install…' }),
+    settings.getByRole('button', { name: 'Restart and install…' }),
   ).toBeVisible();
   await page.screenshot({
     path: test.info().outputPath('desktop-update-settings.png'),

@@ -66,7 +66,7 @@ texra chat     # then just talk to it
 
 The three apps share credentials, settings and task history.
 [Installation](https://texra.ai/guide/installation) and
-[Quick Start](https://texra.ai/guide/quick-start) have the details.
+[Quick Start](https://texra.ai/guide/) have the details.
 
 ## What to ask for
 
@@ -115,7 +115,7 @@ TeXRA runs on two TypeScript libraries, written in Effect 4, that you can use in
 your own app:
 
 - **[Worldline](packages/harness/README.md)** (`@texra-ai/worldline`): write long
-  agent work as a program that is recorded, resumed and forked. It has 13
+  agent work as a program that is recorded, resumed and forked. It has 16
   runnable [examples](packages/harness/example/README.md).
 - **[`@texra-ai/llm`](packages/llm/README.md):** one typed model interface over
   ten providers.
