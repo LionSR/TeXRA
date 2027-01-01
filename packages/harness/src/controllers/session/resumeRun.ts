@@ -8,7 +8,7 @@ import { Cause, Clock, Effect, Schema, type Scope } from 'effect';
 // Local imports
 import { needsWake } from '@agent/followUp/FollowUpReader';
 import { continuationOf } from '@agent/storage/continuation';
-import { readAgentConfig, readRunDelivery } from '@agent/storage/runOwnership';
+import { readAgentConfig } from '@agent/storage/runOwnership';
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import {
   type CommitOrdinal,
@@ -221,7 +221,7 @@ const openResume = Effect.fn('resumeRun.open')(function* (
   if (!config)
     return yield* refuse({ failed: { kind: 'missing', record: 'run' } });
   const { start: stored } = continuation;
-  // An external agent continues its previous thread with the queued messages.
+  // An external agent answers the queued messages.
   if (
     stored.identity.kind === 'agent' &&
     stored.takesFollowUps &&
@@ -232,7 +232,6 @@ const openResume = Effect.fn('resumeRun.open')(function* (
       kind: 'resume',
       agent: stored.identity.tool,
       config,
-      previous: yield* readRunDelivery(facts),
     });
   }
   // Its parent, less one the store no longer lists: the run's edge for

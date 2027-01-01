@@ -14,6 +14,8 @@
  * - an empty session id is taken as a session to resume;
  * - a task Antigravity answers itself takes no second message, or answers
  *   it in a new session that has forgotten the first;
+ * - a message after a Stop that cut the first turn reaches a new session
+ *   alone, without the task it is about;
  * - a resume of such a task whose opening fails after activating it leaves
  *   the task activated with no end;
  * - its chat cannot reach the project's other chats, or never gets their
@@ -32,7 +34,7 @@ import { afterEach, assert, expect, vi } from 'vitest';
 
 import type { LocalSession } from '@texra-ai/worldline';
 import { ToolCatalog } from '@texra-ai/worldline/plugins';
-import { RunIdSchema, type RunId } from '@shared/schemas';
+import { CommitOrdinalSchema, RunIdSchema, type RunId } from '@shared/schemas';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
 import { queueMessage } from '@agent/followUp/Inbox';
@@ -344,6 +346,54 @@ layer(switchedOn, { excludeTestServices: true })(
             'resumed s-1, asked: Second question',
           );
           expect(rows).toContain('asked: First question');
+        }),
+    );
+
+    it.effect.skipIf(process.platform === 'win32')(
+      'asks the task again beside the message that follows a stopped first turn',
+      () =>
+        Effect.gen(function* () {
+          // Its first turn never answers, so it keeps no session.
+          installFakeAgy(
+            FAKE_AGY.replace(
+              "} else if (m.id === 'p-1') {",
+              "} else if (m.id === 'p-1' && text !== 'First question') {",
+            ),
+          );
+          const session = yield* TestSession.open(undefined, {
+            persistent: true,
+            answeredFromView: true,
+          });
+          const handle = yield* sessionHandleOf(session);
+          const log = Context.get(handle, SessionLog);
+          const { runId, result } = yield* session.start({
+            externalAgent: 'antigravity',
+            system: '',
+            model: 'google/antigravity',
+            instruction: 'First question',
+          });
+          // The turn is under way once its first step has a card.
+          yield* session.view.eventBatches(CommitOrdinalSchema.make(0)).pipe(
+            Stream.filter(({ rows }) =>
+              rows.some(({ type }) => type === 'tool.start'),
+            ),
+            Stream.runHead,
+            Effect.timeout('5 seconds'),
+          );
+          yield* session.request({ kind: 'run.stop', runId, reason: 'user' });
+          yield* result;
+          yield* session.request({
+            kind: 'followUp.send',
+            runId,
+            text: 'Use induction instead.',
+          });
+          yield* waitForReply(session, runId, 'answered: ');
+          const report = yield* log
+            .facts(runId)
+            .pipe(Effect.flatMap(readRunReport), Effect.provide(handle));
+          expect(report).toContain(
+            'new session, asked: First question\n\nUse induction instead.',
+          );
         }),
     );
 

@@ -277,8 +277,9 @@ test('a person gives Codex Cloud a task, continues its thread and stops its turn
     animations: 'disabled',
   });
   expect(codex.turns()).toEqual([
+    // The signed-out turn kept no thread, so the task is asked again.
     {
-      prompt: 'First question',
+      prompt: 'First question\n\nFirst question',
       model: expect.stringMatching(/^gpt-/),
       cwd: profile.workspaceRoot,
     },
