@@ -1,8 +1,8 @@
 /**
- * Compaction, the context gauge and the output budget use the same size.
- * The run measures each message as it enters the history. A provider count
- * covers its request and reply, so only later inputs need an estimate.
- * Without that count, or after an edit, the estimate covers the whole view.
+ * The one size compaction, the context gauge and the output budget use. A
+ * provider count covers its request and reply, so only later inputs need an
+ * estimate. Without that count, or after an edit, the estimate covers the whole
+ * view.
  */
 import type { HistoryMessage } from '@shared/schemas';
 import { measureMessages } from '@shared/session/historyTurns';
@@ -30,27 +30,18 @@ export function contextTokens(state: RunState): number {
 }
 
 /**
- * The output-budget preflight's constants: the buffer covers tokenization
- * differences and API framing, and a reduction below the floor is not worth
- * taking.
+ * The buffer covers tokenization differences and API framing; a reduction below
+ * the floor is not worth taking.
  */
 const TOKEN_SAFETY_BUFFER = 10;
 const TOOL_USE_SAFETY_BUFFER = 2000;
 const MIN_COMPLETION_TOKENS = 100;
 
-/** The output budget that fits in what the input leaves of the window. */
-function reducedOutputBudget(available: number, buffer: number): number {
-  if (available <= 0) return 1;
-  const buffered = available - buffer;
-  return buffered >= MIN_COMPLETION_TOKENS ? buffered : available;
-}
-
 /**
- * What the model's window leaves a request, given its input size: an
- * input that alone exceeds the window is refused before it is billed
- * (`overflow`); one leaving too little room for the binding's output limit
- * asks for a smaller output (`reduced`) rather than let the provider reject
- * it. Null when the window is unknown or the request fits as it is.
+ * What the model's window leaves a request: an input that alone exceeds the
+ * window is refused before it is billed (`overflow`); one leaving too little
+ * room for the binding's output limit asks for a smaller output (`reduced`).
+ * Null when the window is unknown or the request fits as it is.
  */
 export function outputBudget(
   inputTokens: number,
@@ -69,9 +60,10 @@ export function outputBudget(
   if (inputTokens > contextWindow) return { kind: 'overflow', inputTokens };
   const limit = bound.maxOutputTokens;
   if (limit === null || inputTokens + limit <= contextWindow) return null;
-  const maxOutputTokens = reducedOutputBudget(
-    contextWindow - inputTokens,
-    bound.textOnly ? TOKEN_SAFETY_BUFFER : TOOL_USE_SAFETY_BUFFER,
-  );
+  const available = contextWindow - inputTokens;
+  const buffered =
+    available - (bound.textOnly ? TOKEN_SAFETY_BUFFER : TOOL_USE_SAFETY_BUFFER);
+  const maxOutputTokens =
+    buffered >= MIN_COMPLETION_TOKENS ? buffered : Math.max(1, available);
   return { kind: 'reduced', inputTokens, limit, maxOutputTokens };
 }

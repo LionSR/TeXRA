@@ -59,17 +59,14 @@ function ReasoningPickStrip(props: {
   readonly canAdjust: boolean;
   /** What the highlighted level costs, where that is not the usual. */
   readonly hint?: string;
-  readonly compact?: boolean;
+  readonly compact: boolean;
   readonly onStep: (direction: -1 | 1) => void;
 }): React.JSX.Element {
   useInput(
     (_input, key) => {
       if (key.ctrl || key.meta) return;
-      if (key.leftArrow) {
-        props.onStep(-1);
-      } else if (key.rightArrow) {
-        props.onStep(1);
-      }
+      if (key.leftArrow) props.onStep(-1);
+      else if (key.rightArrow) props.onStep(1);
     },
     { isActive: props.canAdjust },
   );
@@ -105,9 +102,7 @@ function ReasoningPickStrip(props: {
 }
 
 export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
-  const [highlightedModel, setHighlightedModel] = useState<string | undefined>(
-    undefined,
-  );
+  const [highlightedModel, setHighlightedModel] = useState<string>();
   // Enter can arrive in the same input burst as an arrow, before React
   // paints the change. The key handlers and the strip read the same drafts.
   const [drafts] = useState(() =>
@@ -153,17 +148,33 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
           if (!focusedRow || !focusedLevels) return;
           const previous = drafts.get();
           const level = previous[focusedRow.value] ?? focusedEffort;
-          const currentIndex =
-            level === undefined ? 0 : focusedLevels.indexOf(level);
-          const startIndex = currentIndex >= 0 ? currentIndex : 0;
-          const nextIndex = clampListIndex(
-            startIndex + direction,
-            focusedLevels.length,
-          );
-          const nextLevel = focusedLevels[nextIndex];
+          const from = level === undefined ? 0 : focusedLevels.indexOf(level);
+          const nextLevel =
+            focusedLevels[
+              clampListIndex(
+                Math.max(0, from) + direction,
+                focusedLevels.length,
+              )
+            ];
           if (nextLevel === undefined || nextLevel === level) return;
           drafts.set({ ...previous, [focusedRow.value]: nextLevel });
         };
+
+        const strip = (compact: boolean) =>
+          focusedLevels && (
+            <ReasoningPickStrip
+              levels={focusedLevels}
+              activeLevel={focusedEffort}
+              canAdjust={canAdjustFocused}
+              hint={
+                focusedEffort === 'persistent'
+                  ? persistentHint(focusedRow)
+                  : undefined
+              }
+              compact={compact}
+              onStep={stepFocusedEffort}
+            />
+          );
 
         // A drafted level is the row's reasoning setting, so the list and the
         // strip never disagree.
@@ -191,32 +202,10 @@ export function ModelListForm(props: ModelListFormProps): React.JSX.Element {
           items,
           activeValue: activeModelRef,
           highlightedValue: focusedRow?.value,
-          footer:
-            focusedLevels === undefined ? null : (
-              <ReasoningPickStrip
-                levels={focusedLevels}
-                activeLevel={focusedEffort}
-                canAdjust={canAdjustFocused}
-                hint={
-                  focusedEffort === 'persistent'
-                    ? persistentHint(focusedRow)
-                    : undefined
-                }
-                onStep={stepFocusedEffort}
-              />
-            ),
-          compactDetail:
-            focusedLevels === undefined || focusedEffort === undefined ? (
-              <Text dimColor>Available models</Text>
-            ) : (
-              <ReasoningPickStrip
-                levels={focusedLevels}
-                activeLevel={focusedEffort}
-                canAdjust={canAdjustFocused}
-                compact
-                onStep={stepFocusedEffort}
-              />
-            ),
+          footer: strip(false),
+          compactDetail: (focusedEffort === undefined
+            ? undefined
+            : strip(true)) ?? <Text dimColor>Available models</Text>,
           extraHints: canAdjustFocused
             ? [{ key: LEFT_RIGHT_KEYS, action: 'reasoning level' }]
             : undefined,

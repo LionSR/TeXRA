@@ -90,7 +90,7 @@ function cliHistoryEntry(entry: AgentRunListingEntry): CliHistoryEntry {
     statusKey: runStatusKey(entry),
     continuation: entry.continuation,
     title: collapseWhitespace(entry.title),
-    kind: runKindOf(entry.program),
+    kind: entry.program === null ? 'chat' : 'task',
   };
 }
 
@@ -138,14 +138,13 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   session: SessionHistory | Session,
   given: string,
 ) {
-  // An attached chat already has the project index, where a full id names
-  // its run. A history command has no subscription and asks the service for
-  // just the matches.
+  // An attached chat already holds the project's runs; a history command
+  // asks for just the matches.
   const id = isRunId(given) ? given : undefined;
   if (
     id !== undefined &&
     'view' in session &&
-    runViewOf(session.view.current().listing, id) !== undefined
+    runViewOf(session.view.current().listing, id)
   )
     return id;
   // Prefixes name listed tasks. A child remains reachable by its full id.
@@ -159,9 +158,6 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
   });
 });
 
-/** The history readers take the project's records
- *  (`CliPlatformServices.session`): this process's own, or the
- *  service's, whichever holds the runs. */
 export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
   function* (session: SessionHistory, limit?: number) {
     const entries = yield* session.listRuns({ limit });
@@ -175,16 +171,15 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
     const setup = yield* records.readSetup(id);
     if (!setup) return null;
     const { config, launchedAt, parentId, description } = setup;
-    const { result, report, workspaceFiles, generatedFiles } =
-      yield* Effect.all(
-        {
-          result: records.readRunEnd(id),
-          report: records.readReport(id),
-          workspaceFiles: records.readWorkspaceFiles(id),
-          generatedFiles: listRunGeneratedFiles(id, storage),
-        },
-        { concurrency: 'unbounded' },
-      );
+    const stored = yield* Effect.all(
+      {
+        result: records.readRunEnd(id),
+        report: records.readReport(id),
+        workspaceFiles: records.readWorkspaceFiles(id),
+        files: listRunGeneratedFiles(id, storage),
+      },
+      { concurrency: 'unbounded' },
+    );
     return {
       id,
       outcome: outcomeOf(setup),
@@ -196,10 +191,7 @@ export const readCliHistoryDetails = Effect.fn('cli.readCliHistoryDetails')(
         statusKey: runStatusKey(setup),
       },
       config,
-      result,
-      report,
-      files: generatedFiles,
-      workspaceFiles,
+      ...stored,
     } satisfies CliHistoryDetails;
   },
 );
@@ -262,11 +254,8 @@ export const readResumeSetup = Effect.fn('cli.readResumeSetup')(function* (
   return { id, ...setup };
 });
 
-/** How a stored run stands in `texra history`'s list and details and the
- *  `/resume` form: its status in the word every host gives it, and, when
- *  `texra resume` continues it, what it can take: a finished conversation
- *  another message, anything else (interrupted, failed, cancelled) a
- *  resume. */
+/** A stored run's status and, when `texra resume` continues it, whether it
+ *  takes another message (a finished conversation) or a resume. */
 function historyStanding(
   statusKey: RunStatusKey,
   outcome: RunOutcome | null,
@@ -290,20 +279,15 @@ export function formatCliHistoryDetailsText(
   conversation: CliHistoryConversation | null,
 ): string {
   const { config, run } = details;
-  const status = historyStanding(
-    run.statusKey,
-    details.outcome,
-    details.continues,
-  );
   const lines = [
     `Run: ${details.id}`,
-    `Status: ${status}`,
+    `Status: ${historyStanding(run.statusKey, details.outcome, details.continues)}`,
     `Timestamp: ${new Date(run.launchedAt).toISOString()}`,
     `Agent: ${config?.label ?? 'unknown'}`,
     `Model: ${config?.model ?? 'unknown'}`,
   ];
 
-  if (config) lines.push(`Kind: ${runKindOf(programOf(config)?.name ?? null)}`);
+  if (config) lines.push(`Kind: ${programOf(config) ? 'task' : 'chat'}`);
   if (isChildRun(run)) lines.push(`Parent: ${run.parentId}`);
   if (run.description) lines.push(`Description: ${run.description}`);
   if (details.result) {
@@ -313,8 +297,7 @@ export function formatCliHistoryDetailsText(
     lines.push('', 'Report:', details.report);
   }
   if (conversation) lines.push('', formatConversation(conversation));
-  const shown = config ? serializeFilteredConfig(config) : '{}';
-  lines.push('', 'Config:', shown);
+  lines.push('', 'Config:', config ? serializeFilteredConfig(config) : '{}');
   for (const [title, files] of [
     ['Files', details.files],
     ['Workspace files', details.workspaceFiles],
@@ -332,9 +315,4 @@ export function formatCliHistoryDetailsText(
   // A description, a report, a message and a file name are a model's or a
   // person's text: none of it reaches the terminal as a control sequence.
   return safeTerminalText(lines.join('\n'));
-}
-
-/** A program's run, or a chat: what its launch config ran. */
-function runKindOf(program: string | null): 'task' | 'chat' {
-  return program !== null ? 'task' : 'chat';
 }

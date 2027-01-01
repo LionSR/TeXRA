@@ -4,12 +4,9 @@
  * picture a message names by its path. A path from a surface is untrusted
  * input: `../` traversal or a symlink would otherwise reach anything the user
  * can, so the editor's paths are confined to the workspace before touching
- * disk. A picture is the exception (`readImage`).
- *
- * A path that leaves the root as it is spelled is refused before it is looked
- * up, so the answer never says whether such a file exists. The real paths of
- * the root and the target then keep a symlink inside the project from leading
- * outside it, and the I/O goes to those real paths.
+ * disk, as spelled before the lookup (so the answer never says whether such a
+ * file exists) and then by real path, which the I/O goes to. A picture is the
+ * exception (`readImage`).
  */
 
 // Node imports
@@ -183,42 +180,6 @@ const listDirectory = Effect.fn('workspaceFileRequest.listDirectory')(
   },
 );
 
-/**
- * A save lands only while the file still holds what the editor last read
- * (`base`); a run that rewrote it meanwhile is answered `changedOnDisk`, and
- * the editor asks whether to overwrite or reload. The path is confined
- * here, and `write`, the session's own writer, decides where the check and
- * the write run. A file gone since the read is recreated, as a deleted file
- * always was. Saves of one file arrive one at a time: the editor waits for
- * each answer.
- */
-const writeFile = Effect.fn('workspaceFileRequest.writeFile')(function* (
-  project: string | undefined,
-  target: string,
-  contents: string,
-  base: string | null,
-  write: WriteProjectFile,
-) {
-  const absolutePath = yield* resolveWritable(project, target);
-  const written = yield* write(
-    absolutePath,
-    contents,
-    base === null ? { kind: 'anything' } : { kind: 'holds', contents: base },
-  );
-  return { kind: written ? 'done' : 'changedOnDisk' } satisfies HostOutcome;
-});
-
-const readFile = Effect.fn('workspaceFileRequest.readFile')(function* (
-  project: string | undefined,
-  inputPath: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const { target } = yield* resolveExisting(project, inputPath);
-  // LF-only with a UTF-8 BOM kept, so the editor's verbatim save keeps it.
-  const contents = yield* readNormalizedFile(fs, target);
-  return { kind: 'contents', contents } satisfies HostOutcome;
-});
-
 /** The picture formats a browser draws, by file extension. */
 const IMAGE_TYPES: Readonly<Record<string, string>> = Object.freeze({
   '.png': 'image/png',
@@ -308,9 +269,9 @@ const readData = Effect.fn('workspaceFileRequest.readData')(function* (
 
 /**
  * Answer one `workspaceFile` action on the open project's folder. Every
- * failure is the request's `Rejected` answer, which the editor shows: a
- * filesystem failure in its own words. `write` is the session's writer of
- * project files (`GuiSession.writeFile`).
+ * failure is the request's `Rejected` answer, which the editor shows. `write`
+ * is the session's writer of project files (`GuiSession.writeFile`), which
+ * decides where the check of a save and the write run.
  */
 export const answerWorkspaceFile = Effect.fn('answerWorkspaceFile')(
   function* (
@@ -329,19 +290,32 @@ export const answerWorkspaceFile = Effect.fn('answerWorkspaceFile')(
           entries: yield* listDirectory(project, action.directory),
         };
       case 'read':
-        return yield* readFile(project, action.path);
+        return {
+          kind: 'contents',
+          // LF-only with a UTF-8 BOM kept, so the editor's verbatim save
+          // keeps it.
+          contents: yield* readNormalizedFile(
+            yield* FileSystem.FileSystem,
+            (yield* resolveExisting(project, action.path)).target,
+          ),
+        };
       case 'readImage':
         return yield* readImage(project, action.path);
       case 'readData':
         return yield* readData(project, action.path);
-      case 'write':
-        return yield* writeFile(
-          project,
-          action.path,
-          action.contents,
-          action.base,
-          write,
+      case 'write': {
+        // A save lands only while the file still holds what the editor last
+        // read (`base`). One gone since the read is recreated.
+        const { contents, base } = action;
+        const written = yield* write(
+          yield* resolveWritable(project, action.path),
+          contents,
+          base === null
+            ? { kind: 'anything' }
+            : { kind: 'holds', contents: base },
         );
+        return { kind: written ? 'done' : 'changedOnDisk' };
+      }
     }
   },
   Effect.catchTag('PlatformError', (error) =>

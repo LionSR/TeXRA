@@ -1,9 +1,7 @@
 /**
- * The run history over one session's log, and every run's cell: reads take
- * the run's history rows (`SessionLog.rows`, never the display tail),
- * writes go through the session's one door (`SessionLog.transact`, done
- * once the view has applied them), and
- * `applyRunRows` rebuilds the state on both paths.
+ * The run history over one session's log, and every run's cell: reads take the
+ * run's history rows, writes go through the session's one door
+ * (`SessionLog.transact`), and `applyRunRows` rebuilds the state on both paths.
  */
 import { Effect, Result, Schema, SynchronizedRef } from 'effect';
 
@@ -49,21 +47,18 @@ const isMessageBearing = (row: RunHistoryDraft | SessionRow): boolean =>
 
 /**
  * The first violated precondition of `RunCell.append` that only the batch
- * shows, or null. Which row may follow which, a delivery's tool group
- * included, is checked by the row handlers (`applyRunRows`), which
- * `commit`'s job runs the stored batch through before it commits.
+ * shows, or null. Which row may follow which is checked by the row handlers
+ * (`applyRunRows`).
  */
 function contractViolation(
   run: RunId,
   rows: readonly RunHistoryDraft[],
 ): string | null {
-  const aggregate = run;
   // A row naming another aggregate would reach the live state and be
   // invisible to a reload, which reads the run's aggregate.
-  const foreign = rows.find((row) => row.aggregateId !== aggregate);
-  if (foreign !== undefined) {
-    return `a ${foreign.type} targets ${foreign.aggregateId}, not ${aggregate}`;
-  }
+  const foreign = rows.find((row) => row.aggregateId !== run);
+  if (foreign !== undefined)
+    return `a ${foreign.type} targets ${foreign.aggregateId}, not ${run}`;
   const hasResponse = rows.some(isResponse);
   for (const [index, row] of rows.entries()) {
     if (row.type !== 'context.edit') continue;
@@ -71,8 +66,7 @@ function contractViolation(
     if (hasResponse && (next === undefined || !isResponse(next))) {
       return 'a context.edit is not immediately followed by the response that used it';
     }
-    // `range` indexes the history the batch starts from, so no earlier row
-    // of the batch may have shifted it.
+    // `range` indexes the history the batch starts from.
     if (rows.slice(0, index).some(isMessageBearing)) {
       return 'a context.edit is not the first message-bearing row of its batch';
     }
@@ -81,10 +75,9 @@ function contractViolation(
 }
 
 /**
- * The prepared-history rules over `history` from message `from` on: they
- * are between neighbours, so a suffix starting on a checked message, never
- * on a tool group, re-checks every pair past it; a rejection's detail is still
- * the whole parse's, whose indices name the whole history.
+ * The prepared-history rules over `history` from message `from` on. They are
+ * between neighbours, so a suffix starting on a checked message, never on a
+ * tool group, is enough; a rejection's detail is the whole parse's.
  */
 const unprepared = (
   runId: RunId,
@@ -212,11 +205,9 @@ const commit = Effect.fn('RunCell.commit')(function* (
       registration === undefined ? rows : [...registration, ...rows],
     );
     yield* append(beside);
-    // `load`'s answer with the batch in, at the commits the publisher
-    // assigned: the state the run continues from. A batch `load` cannot
-    // apply fails the job, so nothing is written that no run could read
-    // again. A delivery its results do not match is the writer's own
-    // batch: a defect.
+    // The state the run continues from. A batch `load` cannot apply fails the
+    // job, so nothing is written that no run could read again. A delivery its
+    // results do not match is the writer's own batch: a defect.
     const batch = applyRunRows(state, written.filter(isRunStateRow));
     if (Result.isFailure(batch) && batch.failure.mismatchedDelivery)
       return yield* broken(batch.failure.detail);
@@ -239,15 +230,9 @@ const commit = Effect.fn('RunCell.commit')(function* (
     }
     return after;
   }, Effect.scoped);
-  // A target no longer held open refuses the write, nothing written.
   return yield* sessionLog.transact(job).pipe(notOwner(run));
 });
 
-/**
- * One session's run history over its log (`SessionLog`): every row it
- * commits goes through the session's one door, a resume's decision inside
- * the transaction that activates it.
- */
 export function makeRunHistory(
   sessionLog: Pick<SessionLogShape, 'transact' | 'rows' | 'facts'>,
   /** Whether a stop or the session's close has this run. */
@@ -305,9 +290,8 @@ export function makeRunHistory(
       runId: run,
       current: SynchronizedRef.get(ref),
       opened: seeded,
-      // A SynchronizedRef: the loop, the invoker and a barrier call run on
-      // one fiber, but a parallel partition finishes its calls on sibling
-      // fibers, and each call's result must apply on top of the one before.
+      // A SynchronizedRef: parallel calls finish on sibling fibers, and each
+      // call's result must apply on top of the one before.
       append: (rows, alongside = Effect.succeed([])) =>
         SynchronizedRef.updateAndGetEffect(ref, (state) =>
           commit(

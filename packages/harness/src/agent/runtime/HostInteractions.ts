@@ -29,27 +29,18 @@ import {
 
 const CHANNEL = 'Interactions';
 
-/**
- * Ceiling on presentation notices queued while no host is attached (a
- * headless embedder, a window that never opens): the oldest is dropped, and
- * logged, since the newest are worth showing and a silent drop is a defect.
- */
+/** Most notices queued while no host is attached; the oldest is dropped. */
 const MAX_PENDING_PRESENTATION_REPLAYS = 256;
 
 /**
- * The host's presentation surface for a session: what a host
- * can show or do on the runtime's behalf. It answers nothing. Every request a
- * run makes of a person is one the session view lists and a `request.decide`
- * command a surface sends, so there is no queue behind this port and no
- * method returns a decision.
+ * The host's presentation surface for a session: what a host can show or do on
+ * the runtime's behalf. It answers nothing: a request of a person is listed by
+ * the session view and decided by a `request.decide` command.
  */
 export interface HostInteractions {
   /**
-   * Present a runtime event through the active host attachment. Presentation
-   * is fire-and-forget: a host that cannot render an event logs the cause. A
-   * host may answer with the program that puts the event on screen; nothing
-   * waits on it, and its failure is reported rather than dropped (see
-   * `presentOn`).
+   * Present a runtime event. A host may answer with the program that puts the
+   * event on screen; nothing waits on it, and its failure is logged.
    */
   emit?<K extends RuntimePresentationEvent>(
     event: K,
@@ -63,9 +54,8 @@ interface AttachedHost extends HostInteractions {
   readonly answers?: boolean;
 }
 
-/** A host that presents: one with `emit`. A host without it (a headless
- *  process, a service session before a window attaches) presents nothing,
- *  and a notice raised on it waits for the next host that does. */
+/** A host that presents. A notice raised on one that does not waits for the
+ *  next host that does. */
 type Presenter = HostInteractions & Required<Pick<HostInteractions, 'emit'>>;
 
 const isPresenter = (host: HostInteractions | undefined): host is Presenter =>
@@ -77,10 +67,10 @@ type PresentationProgram = (
 ) => Effect.Effect<void, HostPresentationFailed>;
 
 /**
- * Ask a host to present one notice, fire-and-forget: the program the host
- * answers with (a dialog finishes on dismissal) runs on a detached fiber, so
- * no caller blocks on it and its failure is reported, while a host that
- * throws synchronously reaches the caller as {@link HostPresentationFailed}.
+ * Ask a host to present one notice. The program it answers with (a dialog
+ * finishes on dismissal) runs on a detached fiber, so no caller blocks on it,
+ * while a host that throws synchronously reaches the caller as {@link
+ * HostPresentationFailed}.
  */
 function presentOn<K extends RuntimePresentationEvent>(
   interactions: Presenter,
@@ -169,36 +159,26 @@ export function presenterOn(host: HostInteractions): Notices {
   };
 }
 
-/**
- * A session's presentation host. One host at a time attaches. Notices
- * raised while none presents (none attached, or one without `emit`) wait for
- * the next host that does.
- */
 interface SessionInteractions extends Notices {
   /** The attached host, while one is. */
   readonly host: SubscriptionRef.SubscriptionRef<Option.Option<AttachedHost>>;
   /**
-   * Attach `host` as the session's host for the caller's scope, once the
-   * notices that waited for one are replayed to it. A session has one host
-   * at a time: attaching a second while one is attached is a defect. A
-   * closed session attaches nothing. What the host itself holds is its
-   * owner's to close.
+   * Attach `host` for the caller's scope, once the notices that waited for one
+   * are replayed to it. Attaching a second while one is attached is a defect. A
+   * closed session attaches nothing.
    */
   readonly attach: (
     host: AttachedHost,
   ) => Effect.Effect<void, never, Scope.Scope>;
 }
 
-/** The session's presentation host ({@link SessionInteractions}): the
- *  one its runs, requests and host commands present through. */
+/** A session's presentation host, one at a time: the one its runs, requests and
+ *  host commands present through. */
 export class Interactions extends Context.Service<
   Interactions,
   SessionInteractions
 >()('@texra-ai/worldline/session/Interactions') {
-  /**
-   * A session's interactions, for the session's scope, whose close detaches
-   * the attached host.
-   */
+  /** Built for the session's scope, whose close detaches the attached host. */
   static readonly make = Effect.fnUntraced(function* (): Effect.fn.Return<
     SessionInteractions,
     never,
@@ -275,11 +255,9 @@ export class Interactions extends Context.Service<
 }
 
 /**
- * Present a classified failure on a host: the missing-key instruction, in
- * the route's own words (they name the provider), or an
- * error toast with a model failure's verdict beside its message, which a
- * host may word in its place. Replayed to a surface that attaches later, so
- * no guidance is lost for want of an attached host.
+ * Present a classified failure on a host: the missing-key instruction, in the
+ * route's own words, or an error toast with a model failure's verdict beside
+ * its message.
  */
 export function presentAgentFailure(
   interactions: Notices,
@@ -310,16 +288,12 @@ const primaryFailure = (error: unknown): unknown =>
     : error;
 
 /**
- * Present a failed run from its raw error, replayed to a surface that
- * attaches later: a refused launch's notice (`LaunchRefused.notice`), or
- * else the primary failure as `prefix` plus its text (a `Rejected`
- * request's reason). With no prefix, a model failure is shown as its run
- * would record it, its verdict beside, which a host may word in its
- * place; a prefixed text says more than the failure, so it is shown as
- * written. A host that throws on the notice shows that text as an error
- * instead. It presents whatever it is given, so each failure has one
- * presenter: a launch that failed before its run opened is its caller's,
- * and a run's end is the session's.
+ * Present a failed run from its raw error: a refused launch's notice
+ * (`LaunchRefused.notice`), or else the primary failure as `prefix` plus its
+ * text. With no prefix, a model failure is shown with its verdict beside, which
+ * a host may word in its place. Each failure has one presenter: a launch that
+ * failed before its run opened is its caller's, and a run's end is the
+ * session's.
  */
 export function presentRunFailure(
   interactions: Notices,

@@ -63,39 +63,6 @@ const MIN_PROMPT_ROWS = 2;
 
 type UserQuestionOption = UserQuestionPrompt['options'][number];
 
-function wrappedUserQuestionPromptLines({
-  dim,
-  text,
-  width,
-}: {
-  readonly dim: boolean;
-  readonly text: string;
-  readonly width: number;
-}): UserQuestionPromptLine[] {
-  return wrapAnsiToWidth(text, width)
-    .split('\n')
-    .map((wrapped): UserQuestionPromptLine => ({ dim, text: wrapped }));
-}
-
-function userQuestionInlineClipIndicator({
-  hiddenRows,
-  line,
-  width,
-}: {
-  readonly hiddenRows: number;
-  readonly line: UserQuestionPromptLine;
-  readonly width: number;
-}): UserQuestionPromptLine {
-  const prefix = `${hiddenRowsText(hiddenRows)} - `;
-  const clippedPrefix = clipToWidth(prefix, width);
-  const remainingWidth = width - stringWidth(clippedPrefix);
-  if (remainingWidth <= 0) return { dim: true, text: clippedPrefix };
-  return {
-    ...line,
-    text: `${clippedPrefix}${clipToWidth(line.text, remainingWidth)}`,
-  };
-}
-
 /** How every question is passed on, after its own keys: at once, or with a
  *  note. */
 const SKIP_HINTS: readonly KeyHint[] = Object.freeze([
@@ -130,137 +97,84 @@ function userQuestionChromeRows(availableRows: number): number {
     : borderedPanelChromeRows(1) + 1 + 2 * SECTION_MARGIN_ROWS;
 }
 
-function userQuestionChoiceRowsBudget({
-  availableRows,
-  optionCount,
-}: {
-  readonly availableRows: number;
-  readonly optionCount: number;
-}): number {
-  if (optionCount <= 0) return 0;
+/** The rows a choice question gives its options. */
+function choiceRowsBudget(availableRows: number, optionCount: number): number {
   const answerRows = Math.max(
     0,
     availableRows - userQuestionChromeRows(availableRows),
   );
-  const maxRows = isCompactUserQuestionRows(availableRows)
-    ? Math.min(1, answerRows)
-    : Math.max(0, answerRows - MIN_PROMPT_ROWS);
-  return Math.min(optionCount, maxRows);
-}
-
-function userQuestionFreeTextOptionRowsBudget({
-  availableRows,
-  optionCount,
-}: {
-  readonly availableRows: number;
-  readonly optionCount: number;
-}): number {
-  if (optionCount <= 0) return 0;
-  // Each option shown takes its own row, beside the rows the controls take
-  // once any is shown and the prompt's minimum.
-  return Num.clamp(
-    availableRows -
-      userQuestionChromeRows(availableRows) -
-      MIN_PROMPT_ROWS -
-      (userQuestionFreeTextControlRows(1) - 1),
-    { minimum: 0, maximum: optionCount },
+  return Math.min(
+    optionCount,
+    isCompactUserQuestionRows(availableRows)
+      ? Math.min(1, answerRows)
+      : Math.max(0, answerRows - MIN_PROMPT_ROWS),
   );
 }
 
 /** The free-text controls: the options shown, a blank row under them, and
  *  the one-row input. */
-function userQuestionFreeTextControlRows(optionRows: number): number {
+function freeTextControlRows(optionRows: number): number {
   return optionRows + (optionRows > 0 ? 1 : 0) + 1;
 }
 
-function userQuestionPromptRowsBudget({
-  availableRows,
-  controlRows,
-}: {
-  readonly availableRows: number;
-  readonly controlRows: number;
-}): number {
-  return Math.max(
-    0,
-    availableRows - userQuestionChromeRows(availableRows) - controlRows,
-  );
-}
-
-function userQuestionFreeTextSuggestionLine({
-  option,
-  optionIndex,
-  overflowText,
-  width,
-}: {
-  readonly option: UserQuestionOption;
-  readonly optionIndex: number;
-  readonly overflowText: string | undefined;
-  readonly width: number;
-}): string {
-  const prefix = `${optionIndex + 1}. ${option.label}`;
-  if (overflowText) {
-    const suffix = `${DETAIL_SEPARATOR}${overflowText}`;
-    const prefixWidth = width - stringWidth(suffix);
-    if (prefixWidth <= 0) return clipToWidth(suffix, width);
-    return `${clipToWidth(prefix, prefixWidth).trimEnd()}${suffix}`;
+/** One listed option of a free-text question; `overflowText` takes the place
+ *  of its description. */
+function suggestionLine(
+  option: UserQuestionOption,
+  index: number,
+  overflowText: string | undefined,
+  width: number,
+): string {
+  const name = `${index + 1}. ${option.label}`;
+  if (!overflowText) {
+    return clipToWidth(
+      option.description
+        ? `${name}${DETAIL_SEPARATOR}${option.description}`
+        : name,
+      width,
+    );
   }
-  const suffix = option.description
-    ? `${DETAIL_SEPARATOR}${option.description}`
-    : '';
-  return clipToWidth(`${prefix}${suffix}`, width);
+  const suffix = `${DETAIL_SEPARATOR}${overflowText}`;
+  const nameWidth = width - stringWidth(suffix);
+  return nameWidth <= 0
+    ? clipToWidth(suffix, width)
+    : `${clipToWidth(name, nameWidth).trimEnd()}${suffix}`;
 }
 
-function boundedUserQuestionPromptLines({
-  context,
-  maxDisplayLines,
-  question,
-  width,
-}: {
-  readonly context: string | undefined;
-  readonly maxDisplayLines: number;
-  readonly question: string;
-  readonly width: number;
-}): readonly UserQuestionPromptLine[] {
-  if (maxDisplayLines <= 0) return [];
-  const contextLines = context
-    ? wrappedUserQuestionPromptLines({
-        dim: true,
-        text: context,
-        width,
-      })
-    : [];
-  const questionLines = wrappedUserQuestionPromptLines({
-    dim: false,
-    text: question,
-    width,
-  });
-  const lines = [...contextLines, ...questionLines];
-  if (lines.length <= maxDisplayLines) return lines;
+/** The context over the question in at most `maxLines` rows. The context is
+ *  cut from its start first, then the question from its end. */
+function boundedPromptLines(
+  context: string | undefined,
+  question: string,
+  width: number,
+  maxLines: number,
+): readonly UserQuestionPromptLine[] {
+  if (maxLines <= 0) return [];
+  const wrapped = (text: string, dim: boolean): UserQuestionPromptLine[] =>
+    wrapAnsiToWidth(text, width)
+      .split('\n')
+      .map((row) => ({ dim, text: row }));
+  const contextLines = context ? wrapped(context, true) : [];
+  const questionLines = wrapped(question, false);
+  const hidden = contextLines.length + questionLines.length - maxLines;
+  if (hidden <= 0) return [...contextLines, ...questionLines];
 
-  const [firstLine, ...nextLines] = questionLines.slice(0, maxDisplayLines);
-  if (firstLine && questionLines.length >= maxDisplayLines) {
-    const hiddenRows = lines.length - maxDisplayLines;
+  const [first, ...rest] = questionLines.slice(0, maxLines);
+  if (first && questionLines.length >= maxLines) {
+    const marker = clipToWidth(`${hiddenRowsText(hidden)} - `, width);
+    const room = width - stringWidth(marker);
     return [
-      userQuestionInlineClipIndicator({
-        hiddenRows,
-        line: firstLine,
-        width,
-      }),
-      ...nextLines,
+      room > 0
+        ? { ...first, text: `${marker}${clipToWidth(first.text, room)}` }
+        : { dim: true, text: marker },
+      ...rest,
     ];
   }
 
-  const availableContextRows = maxDisplayLines - questionLines.length;
-  const visibleContextLines =
-    availableContextRows === 1
-      ? []
-      : contextLines.slice(-(availableContextRows - 1));
-  const hiddenBefore = contextLines.length - visibleContextLines.length;
+  const hiddenContext = hidden + 1;
   return [
-    ...(hiddenBefore > 0
-      ? [{ dim: true, text: previousRowsText(hiddenBefore) }]
-      : []),
-    ...visibleContextLines,
+    { dim: true, text: previousRowsText(hiddenContext) },
+    ...contextLines.slice(hiddenContext),
     ...questionLines,
   ];
 }
@@ -291,10 +205,10 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
   });
   const compact = isCompactUserQuestionRows(props.availableRows);
   const contentWidth = clampModalWidth(borderedPanelContentWidth(columns));
-  const promptRows = userQuestionPromptRowsBudget({
-    availableRows: props.availableRows,
-    controlRows: props.controlRows,
-  });
+  const promptRows =
+    props.availableRows -
+    userQuestionChromeRows(props.availableRows) -
+    props.controlRows;
   const questionText = numberedQuestionText(
     props.question,
     props.index,
@@ -302,12 +216,12 @@ function QuestionShell(props: QuestionShellProps): React.JSX.Element {
   );
   const promptLines = useMemo(
     () =>
-      boundedUserQuestionPromptLines({
-        context: props.payload.context,
-        maxDisplayLines: promptRows,
-        question: questionText,
-        width: contentWidth,
-      }),
+      boundedPromptLines(
+        props.payload.context,
+        questionText,
+        contentWidth,
+        promptRows,
+      ),
     [contentWidth, promptRows, props.payload.context, questionText],
   );
   return (
@@ -364,10 +278,10 @@ function ChoiceQuestion(props: QuestionVariantProps): React.JSX.Element {
   const multi = props.question.multiSelect;
   const options = props.question.options;
   const digits = selectHotkeyRangeLabel(options.length) ?? '1';
-  const maxVisibleOptions = userQuestionChoiceRowsBudget({
-    availableRows: props.availableRows,
-    optionCount: options.length,
-  });
+  const maxVisibleOptions = choiceRowsBudget(
+    props.availableRows,
+    options.length,
+  );
   const selectedValues = useMemo(() => new Set(selected), [selected]);
 
   return (
@@ -419,10 +333,15 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
   const { columns } = useWindowSize();
   const [answer, setAnswer] = useState('');
   const contentWidth = clampModalWidth(borderedPanelContentWidth(columns));
-  const optionRows = userQuestionFreeTextOptionRowsBudget({
-    availableRows: props.availableRows,
-    optionCount: props.question.options.length,
-  });
+  // Each option shown takes its own row, beside the rows the controls take
+  // once any is shown and the prompt's minimum.
+  const optionRows = Num.clamp(
+    props.availableRows -
+      userQuestionChromeRows(props.availableRows) -
+      MIN_PROMPT_ROWS -
+      (freeTextControlRows(1) - 1),
+    { minimum: 0, maximum: props.question.options.length },
+  );
   // The arrows scroll the options a short terminal cannot show at once: the
   // answer is typed, so nothing is highlighted.
   const hiddenOptions = props.question.options.length - optionRows;
@@ -446,7 +365,7 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
   return (
     <QuestionShell
       availableRows={props.availableRows}
-      controlRows={userQuestionFreeTextControlRows(optionRows)}
+      controlRows={freeTextControlRows(optionRows)}
       payload={props.payload}
       question={props.question}
       index={props.index}
@@ -462,15 +381,14 @@ function FreeTextQuestion(props: QuestionVariantProps): React.JSX.Element {
       <Box flexDirection="column">
         {visibleOptions.map((option, optionIndex) => (
           <Text key={option.label} dimColor wrap="truncate-end">
-            {userQuestionFreeTextSuggestionLine({
+            {suggestionLine(
               option,
-              optionIndex: scrollOffset + optionIndex,
-              overflowText:
-                optionIndex === visibleOptions.length - 1
-                  ? inlineOverflowText
-                  : undefined,
-              width: contentWidth,
-            })}
+              scrollOffset + optionIndex,
+              optionIndex === visibleOptions.length - 1
+                ? inlineOverflowText
+                : undefined,
+              contentWidth,
+            )}
           </Text>
         ))}
       </Box>

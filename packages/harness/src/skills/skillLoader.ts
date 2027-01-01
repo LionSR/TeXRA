@@ -1,16 +1,12 @@
-// Standard library imports
 import * as path from 'node:path';
 
-// Third-party imports
 import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
 
-// Local imports - common
 import { readFrontmatter } from '@common/parsing/frontmatterFence';
 import { SKILL_FILE_NAME, SkillNameSchema } from '@shared/schemas';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 import { readNormalizedFile } from '@utils/files/fsDurability';
 import { collapseWhitespace, headingText } from '@utils/text/stringUtils';
-
 import { headExcerpt } from '@utils/text/excerpt';
 
 const SKILL_DESCRIPTION_MAX_LENGTH = 1024;
@@ -30,44 +26,14 @@ export interface Skill {
   readonly path: string;
 }
 
-/**
- * Extract strict YAML frontmatter from a SKILL.md file.
- *
- * Both delimiters must be `---` on their own line. The returned body is
- * trimmed because an empty skill body is not useful to the runtime.
- * A malformed file answers the sentence that says what is wrong with it.
- */
-function extractFrontmatter(
-  content: string,
-): Result.Result<{ frontmatter: unknown; body: string }, string> {
-  const read = readFrontmatter(content);
-  if (read.kind === 'no-opening-fence') {
-    return Result.fail('SKILL.md must start with YAML frontmatter');
-  }
-  if (read.kind === 'no-closing-fence') {
-    return Result.fail('SKILL.md frontmatter is missing a closing delimiter');
-  }
-  if (!read.body) return Result.fail('SKILL.md body must be non-empty');
-  if (Result.isFailure(read.frontmatter)) {
-    return Result.fail(
-      `Invalid SKILL.md frontmatter: ${read.frontmatter.failure.message}`,
-    );
-  }
-
-  return Result.succeed({
-    frontmatter: read.frontmatter.success,
-    body: read.body,
-  });
-}
-
 /** `error`: a skill or a source that could not be read or loaded;
  *  `warning`: one loaded or skipped with something worth fixing. */
 export type SkillIssueSeverity = 'error' | 'warning';
 
 /**
- * What a reader branches on, where it does: `source_error` is a required
- * skill source that is missing, not the expected kind, or unreadable (the
- * CLI's usage exit). Every other issue says what it is in its message.
+ * `source_error` is a required skill source that is missing, not the expected
+ * kind, or unreadable (the CLI's usage exit). Every other issue says what it is
+ * in its message.
  */
 export type SkillIssueCode = 'source_error';
 
@@ -93,88 +59,6 @@ export function issue(
   return { severity, message, ...options };
 }
 
-function normalizeSkillName(
-  rawName: unknown,
-  directoryName: string,
-  skillPath: string,
-): { name?: string; errors: SkillLoadIssue[] } {
-  const errors: SkillLoadIssue[] = [];
-  const candidate = typeof rawName === 'string' ? rawName : directoryName;
-  const parsed = Schema.decodeUnknownResult(SkillNameSchema)(candidate);
-
-  if (Result.isSuccess(parsed)) {
-    const name = parsed.success;
-    if (typeof rawName === 'string' && name !== directoryName) {
-      errors.push(
-        issue(
-          'warning',
-          `Skill name "${name}" does not match directory "${directoryName}"`,
-          { path: skillPath },
-        ),
-      );
-    }
-    return { name, errors };
-  }
-
-  if (rawName !== undefined) {
-    errors.push(
-      issue(
-        'warning',
-        `Ignoring invalid skill name: ${parsed.failure.message}`,
-        { path: skillPath },
-      ),
-    );
-  }
-
-  const fallback = Schema.decodeUnknownResult(SkillNameSchema)(directoryName);
-  if (Result.isSuccess(fallback)) {
-    return { name: fallback.success, errors };
-  }
-
-  errors.push(
-    issue(
-      'error',
-      `Directory name cannot be used as a skill name: ${fallback.failure.message}`,
-      { path: skillPath },
-    ),
-  );
-  return { errors };
-}
-
-function normalizeSkillDescription(
-  rawDescription: unknown,
-  skillPath: string,
-): { description?: string; errors: SkillLoadIssue[] } {
-  const errors: SkillLoadIssue[] = [];
-  const description =
-    typeof rawDescription === 'string'
-      ? collapseWhitespace(rawDescription)
-      : '';
-
-  if (!description) {
-    errors.push(
-      issue('error', 'Skill description is required', { path: skillPath }),
-    );
-    return { errors };
-  }
-
-  if (description.length > SKILL_DESCRIPTION_MAX_LENGTH) {
-    errors.push(
-      issue(
-        'warning',
-        `Skill description exceeds ${SKILL_DESCRIPTION_MAX_LENGTH} characters and was truncated`,
-        { path: skillPath },
-      ),
-    );
-    return {
-      description: headExcerpt(description, SKILL_DESCRIPTION_MAX_LENGTH),
-      errors,
-    };
-  }
-
-  return { description, errors };
-}
-
 /** The skill a file's name, description and body make, or why they make
  *  none. */
 function skillFrom(
@@ -183,23 +67,54 @@ function skillFrom(
   raw: { readonly name?: unknown; readonly description?: unknown },
   body: string,
 ): LoadedSkill {
-  const { name, errors } = normalizeSkillName(raw.name, directoryName, file);
-  if (!name) return { errors };
-  const read = normalizeSkillDescription(raw.description, file);
-  errors.push(...read.errors);
-  if (!read.description) return { errors };
+  const errors: SkillLoadIssue[] = [];
+  const report = (severity: SkillIssueSeverity, message: string) =>
+    errors.push(issue(severity, message, { path: file }));
+  const nameOf = Schema.decodeUnknownResult(SkillNameSchema);
+  const given = typeof raw.name === 'string';
+  let name = nameOf(given ? raw.name : directoryName);
+  if (Result.isFailure(name)) {
+    if (raw.name !== undefined)
+      report('warning', `Ignoring invalid skill name: ${name.failure.message}`);
+    name = nameOf(directoryName);
+    if (Result.isFailure(name)) {
+      report(
+        'error',
+        `Directory name cannot be used as a skill name: ${name.failure.message}`,
+      );
+      return { errors };
+    }
+  } else if (given && name.success !== directoryName)
+    report(
+      'warning',
+      `Skill name "${name.success}" does not match directory "${directoryName}"`,
+    );
+  let description =
+    typeof raw.description === 'string'
+      ? collapseWhitespace(raw.description)
+      : '';
+  if (!description) {
+    report('error', 'Skill description is required');
+    return { errors };
+  }
+  if (description.length > SKILL_DESCRIPTION_MAX_LENGTH) {
+    report(
+      'warning',
+      `Skill description exceeds ${SKILL_DESCRIPTION_MAX_LENGTH} characters and was truncated`,
+    );
+    description = headExcerpt(description, SKILL_DESCRIPTION_MAX_LENGTH);
+  }
   return {
-    skill: { name, description: read.description, body, path: file },
+    skill: { name: name.success, description, body, path: file },
     errors,
   };
 }
 
 /**
  * Read one plugin command (`commands/<name>.md`, a Claude Code slash command)
- * as the skill its file name names: its frontmatter, when it has one, may
- * give a description, and otherwise its first line of text does. Never
- * fails, like {@link loadSkillDirectory}; a file that cannot be read is a
- * `source_error` when the source is `required`.
+ * as the skill its file name names, described by its frontmatter, else by its
+ * first line of text. Never fails, like {@link loadSkillDirectory}; a file that
+ * cannot be read is a `source_error` when the source is `required`.
  */
 export function loadCommandFile(
   file: string,
@@ -253,39 +168,34 @@ export function loadCommandFile(
 
 /**
  * Read and parse one skill package. Never fails: a missing or malformed
- * `SKILL.md` answers with the issue list the caller reports, so one bad
- * directory cannot abort a scan.
+ * `SKILL.md` answers with the issues, so one bad directory cannot abort a scan.
  */
 export function loadSkillDirectory(
   skillDir: string,
 ): Effect.Effect<LoadedSkill, never, FileSystem.FileSystem> {
   const skillPath = path.join(skillDir, SKILL_FILE_NAME);
-
+  const failed = (message: string): LoadedSkill => ({
+    errors: [issue('error', message, { path: skillPath })],
+  });
   return FileSystem.FileSystem.use((fs) =>
     readNormalizedFile(fs, skillPath),
   ).pipe(
     Effect.map((content): LoadedSkill => {
-      const extracted = extractFrontmatter(content);
-      if (Result.isFailure(extracted)) {
-        return {
-          errors: [issue('error', extracted.failure, { path: skillPath })],
-        };
-      }
-      const { frontmatter, body } = extracted.success;
-      if (!Predicate.isObject(frontmatter)) {
-        return {
-          errors: [
-            issue('error', 'SKILL.md frontmatter must be a YAML object', {
-              path: skillPath,
-            }),
-          ],
-        };
-      }
-
-      return skillFrom(skillPath, path.basename(skillDir), frontmatter, body);
+      const read = readFrontmatter(content);
+      if (read.kind === 'no-opening-fence')
+        return failed('SKILL.md must start with YAML frontmatter');
+      if (read.kind === 'no-closing-fence')
+        return failed('SKILL.md frontmatter is missing a closing delimiter');
+      if (!read.body) return failed('SKILL.md body must be non-empty');
+      if (Result.isFailure(read.frontmatter))
+        return failed(
+          `Invalid SKILL.md frontmatter: ${read.frontmatter.failure.message}`,
+        );
+      const frontmatter = read.frontmatter.success;
+      return Predicate.isObject(frontmatter)
+        ? skillFrom(skillPath, path.basename(skillDir), frontmatter, read.body)
+        : failed('SKILL.md frontmatter must be a YAML object');
     }),
-    Effect.orElseSucceed((err): LoadedSkill => ({
-      errors: [issue('error', toErrorMessage(err), { path: skillPath })],
-    })),
+    Effect.orElseSucceed((err) => failed(toErrorMessage(err))),
   );
 }

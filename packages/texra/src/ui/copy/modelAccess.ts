@@ -191,10 +191,6 @@ export const OWN_API_KEYS = Object.freeze({
   compactLabel: 'API keys',
   /** Same name inside a sentence. */
   inline: 'your own API keys',
-  /** Model-access picker option. */
-  option: Object.freeze({
-    label: 'Use your own API keys',
-  }),
 } as const);
 
 /** What pays for a model no subscription or coding plan covers, as the
@@ -227,13 +223,6 @@ export const codingPlanStatusText = (plan: {
 /** What the link to a plan's credits page reads. */
 export const PLAN_CREDITS_DOC_LABEL = 'About plan API credits';
 
-/** One plan's API-credit reminder: the hint under its provider's key row
- *  and the page that carries the amounts, which change. */
-export interface PlanCredits {
-  readonly hint: string;
-  readonly docUrl: string;
-}
-
 /**
  * The reminders beside a provider key for consumer plans that include API
  * credits, keyed by the provider whose key spends them. Claude Max and Team
@@ -244,7 +233,9 @@ export interface PlanCredits {
  * through an ordinary OpenAI API key; the ChatGPT sign-in (Codex) does not
  * draw on them. Amounts stay on the linked pages because they change.
  */
-const PLAN_CREDITS: Readonly<Record<string, PlanCredits>> = Object.freeze({
+const PLAN_CREDITS: Readonly<
+  Record<string, { readonly hint: string; readonly docUrl: string } | undefined>
+> = {
   anthropic: {
     hint: 'Claude Max and Team plans include monthly API credits.',
     docUrl:
@@ -255,21 +246,11 @@ const PLAN_CREDITS: Readonly<Record<string, PlanCredits>> = Object.freeze({
     docUrl:
       'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions',
   },
-});
+};
 
 /** The plan-credits reminder for `provider`'s key, or undefined when no
  *  consumer plan of that provider includes API credits. */
-export function planCreditsHint(provider: string): PlanCredits | undefined {
-  return PLAN_CREDITS[provider];
-}
-
-/** User-facing labels for a {@link UsageRoute}. `label` is the detailed
- *  payment name and `compactLabel` its width-constrained badge name. Hosts
- *  share this contract so payment attribution and compact copy cannot drift. */
-interface UsageRouteBadge {
-  readonly label: string;
-  readonly compactLabel: string;
-}
+export const planCreditsHint = (provider: string) => PLAN_CREDITS[provider];
 
 /** Whether a plan pays for the route's calls: every route but the user's
  *  own API keys. */
@@ -287,7 +268,7 @@ export function isPlanRoute(route: UsageRoute | undefined): boolean {
 export function usageRouteBadge(
   route: UsageRoute | undefined,
   plan?: string,
-): UsageRouteBadge | undefined {
+): { readonly label: string; readonly compactLabel: string } | undefined {
   if (route === undefined) return undefined;
   if (route === 'api-key')
     return {

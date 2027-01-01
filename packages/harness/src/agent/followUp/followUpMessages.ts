@@ -29,10 +29,8 @@ export const wakeNotes = (rows: readonly QueuedFollowUp[]): WakeNote[] =>
   rows.flatMap((row) => wakeNoteOf(row) ?? []);
 
 /**
- * A wake note as its run's model reads it, rendered where the row becomes
- * the run's message: it says the run wrote the note itself, when it asked,
- * when the note was due and when it is delivered (`now`), which is later
- * than due when no process held the run then. Without the frame the model
+ * A wake note as its run's model reads it. `now`, when it is delivered, is
+ * later than due when no process held the run then. Without the frame the model
  * would read the note as a person's message.
  */
 export const wakeNoteText = (

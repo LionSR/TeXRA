@@ -1,8 +1,6 @@
 /**
- * The background leg of a model attempt: submit, commit the accepted
- * operation, observe it, and cancel it when the user stops the run.
- * `ModelInvoker` owns the attempt around it; this is the part that talks to
- * `Model.background`.
+ * The background leg of a model attempt: submit, commit the accepted operation,
+ * observe it, and cancel it when the user stops the run.
  */
 import { Clock, Effect, Exit, Stream } from 'effect';
 
@@ -24,9 +22,8 @@ type BackgroundTurn = Extract<ResolvedTurn, { mode: 'background' }>;
 type Background = NonNullable<Model['background']>;
 
 /**
- * How long accepted background work is observed after its submission.
- * The deadline is absolute and recorded with the
- * `accepted` row: a resume observes under the original one, never a fresh one.
+ * How long accepted background work is observed after its submission. The
+ * absolute deadline is on the `accepted` row: a resume observes under it.
  */
 const BACKGROUND_MAX_DURATION_MS = 3 * 60 * 60 * 1000;
 
@@ -45,11 +42,10 @@ export const retireBackground = (cell: RunCell, invocation: InvocationRef) =>
 
 /**
  * Observe an accepted operation, cancelling it if the run unwinds from a user
- * stop: a confirmed cancel commits the `retired` row, so a resume starts
- * anew. An interrupt with no stop asked (the
- * session closing) leaves the operation for a resume to observe. A cancel the provider does not confirm,
- * that fails, or that outlasts its budget is logged loudly and leaves no
- * row, so the operation stays observable; the stop proceeds either way.
+ * stop: a confirmed cancel commits the `retired` row, so a resume starts anew.
+ * An interrupt with no stop asked (the session closing) leaves the operation
+ * for a resume to observe. A cancel that fails or outlasts its budget is logged
+ * and leaves no row; the stop proceeds either way.
  */
 export const observeBackground = (
   run: AgentRunShape,
@@ -59,9 +55,6 @@ export const observeBackground = (
   { invocation, operation, deadlineAtMs }: AcceptedOperation,
 ): Stream.Stream<TurnEvent, ModelError, SessionLog> => {
   const id = operation.providerResponseId;
-  // Each step's failure is its own fact: a cancel that failed may still be
-  // billing, while a confirmed cancel whose row did not commit only leaves
-  // the operation for a resume to observe again.
   const retire = retireBackground(cell, invocation).pipe(
     Effect.catchCause((cause) =>
       run.logger.warn(
@@ -94,11 +87,9 @@ export const observeBackground = (
 };
 
 /**
- * Background work as the attempt's events: submit, and if the provider
- * accepted it rather than completing at once, commit the `accepted` row with
- * the controls it was submitted with and its deadline before `observe` is
- * called (the commit barrier). A submission that completed at once is its
- * one `completed` event.
+ * Background work as the attempt's events: submit, and if the provider accepted
+ * it rather than completing at once, commit the `accepted` row before `observe`
+ * is called.
  */
 export const submitAndObserve = (
   run: AgentRunShape,

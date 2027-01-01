@@ -1,17 +1,12 @@
 /**
- * The `wake` tool: a run arranges to be continued at a later time, with a
- * note it writes to itself. The note is one row on the run's own input,
- * queued as the call returns and not read before its time
- * (`FollowUpSender` `self`), so a pending wake is a queued follow-up: it
- * survives the process, is listed and cancelled as one, and is read once,
- * by the run's own reader when the time comes while a fiber here drives
- * it, or else at its next resume. A host can resume a conversation to
- * wait for a future note. A run that ends after its cycle cannot set one.
+ * The `wake` tool: a run arranges to be continued at a later time, with a note
+ * it writes to itself. The note is one row on the run's own input, queued as
+ * the call returns and not read before its time (`FollowUpSender` `self`), so a
+ * pending wake is a queued follow-up: it survives the process, is listed and
+ * cancelled as one, and is read once.
  */
-// Third-party imports
 import { Clock, DateTime, Effect, Option, Schema } from 'effect';
 
-// Local imports
 import { wakeNoteOf, wakeNotes } from '@agent/followUp/followUpMessages';
 import { Inbox } from '@agent/followUp/Inbox';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
@@ -29,8 +24,6 @@ import {
 
 const WakeInputSchema = Schema.Union([
   Schema.Struct({
-    // The common call names no command, and a structured-output provider
-    // sends an explicit `null` for it: only this branch takes both.
     command: nullishWithDefault(
       Schema.Literal('set'),
       'set',
@@ -69,8 +62,7 @@ const WakeInputSchema = Schema.Union([
 ]);
 type WakeInput = typeof WakeInputSchema.Type;
 
-/** What a call answers a script: the wake `set` arranged, and every wake
- *  pending after the command. */
+/** The wake `set` arranged, and every wake pending after the command. */
 const WakeReturnsSchema = Schema.Struct({
   id: Schema.optionalKey(Schema.String),
   due: Schema.optionalKey(Schema.String),
@@ -83,8 +75,6 @@ const WakeReturnsSchema = Schema.Struct({
   ),
 });
 
-/** The run a call's wake continues: its conversation, as `self()` reads it
- *  (`conversationOf`). A program's script has none. */
 const wokenRun = Effect.fn('wake.run')(function* (call: RunToolCall) {
   const conversation = yield* conversationOf(call);
   if (conversation === null)
@@ -94,10 +84,8 @@ const wokenRun = Effect.fn('wake.run')(function* (call: RunToolCall) {
   return conversation.id;
 });
 
-/** Whether `runId`, the run a call's wake continues, ends after its cycle
- *  (a child, a one-shot run): no reader of it waits for a note's time, so
- *  the note would be read only when something else resumes it. A script's
- *  conversation is read from its start, as its launch decided it. */
+/** Whether `runId`, the run a call's wake continues, ends after its cycle (a
+ *  child, a one-shot run): no reader of it waits for a note's time. */
 const targetEndsAfterCycle = Effect.fn('wake.endsAfterCycle')(function* (
   call: RunToolCall,
   runId: RunId,
@@ -176,11 +164,9 @@ const runWake = Effect.fn('wake.call')(function* (
     });
   }
   const { note, afterSeconds, at } = input;
-  // The host's clock, read once: the due time is recorded with the call's
-  // result.
+  // The host's clock, read once: the due time is recorded.
   const now = yield* Clock.currentTimeMillis;
-  // The schema has made sure `at` names its offset. None: past the last
-  // time a date holds.
+  // None: past the last time a date holds.
   const asked = DateTime.make(at ?? now + (afterSeconds ?? 0) * 1000);
   if (Option.isNone(asked))
     return yield* new ToolError('The time asked for is not a valid date.');
@@ -208,11 +194,8 @@ const runWake = Effect.fn('wake.call')(function* (
   );
 });
 
-/** The name of the `wake` tool, which the script tool's description names
- *  to a step that offers it. */
 export const WAKE_TOOL_NAME = 'wake';
 
-/** The `wake` tool. */
 export const WakeTool = defineTool({
   name: WAKE_TOOL_NAME,
   returns: WakeReturnsSchema,

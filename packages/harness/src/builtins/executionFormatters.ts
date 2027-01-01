@@ -1,12 +1,7 @@
 /**
- * The display model the /executions listing, its summary and a process's
- * output share: a run's category, its listing line and what may be said
- * about its status.
- *
- * Every fact comes off the session view's `RunView`. The view already decides
- * what a run is, what it is called, what may be said about its status and who
- * its parent is, so nothing here reads a
- * durable row or re-derives liveness from a missing in-process handle.
+ * The display model the /executions listing, its summary and a process's output
+ * share. Every fact comes off the session view's `RunView`, which already
+ * decides what a run is and what may be said about its status.
  */
 
 import {
@@ -46,12 +41,9 @@ export function runDisplayCategory(run: RunView): RunDisplayCategory {
 }
 
 /**
- * What may be said about a run's status, in the session view's own words: how
- * it ended or the kind of its standing, plus the clause naming the fact that forbids a terminal
- * reading — interrupted (nobody owns it and nothing recorded how it ended),
- * held by another process, or unreadable. "No handle in this process" is never
- * on its own a reason to call a run finished, and the session view is what
- * knows the difference.
+ * What may be said about a run's status: how it ended or the kind of its
+ * standing, plus the notice that forbids a terminal reading. Having no handle
+ * in this process is never on its own a reason to call a run finished.
  */
 export function formatRunStatus(run: RunView): string {
   const word = outcomeOf(run) ?? run.standing.kind;

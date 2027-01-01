@@ -55,7 +55,6 @@ import { acmeNotes, NoteSchema } from 'acme-notes';
 
 import {
   check,
-  json,
   judged,
   runScenario,
   writeEvidence,
@@ -323,9 +322,6 @@ const plugin = (dir: string) =>
                 : [],
             )
           : [];
-      yield* Effect.promise(() =>
-        writeFile(join(dir, 'outputs', 'facts.json'), json(facts)),
-      );
       const decoded = facts.flatMap((fact) => {
         const note = Schema.decodeUnknownOption(NoteSchema)(fact.value);
         return Option.isSome(note) ? [note.value.text] : [];
@@ -626,30 +622,15 @@ if (crashing) {
   const started = new Date().toISOString();
   const missingKey = keyName !== undefined && !process.env[keyName];
   const results: ScenarioResult[] = [];
-  /** `TEXRA_ACCEPTANCE_SCENARIOS` (comma-separated names) runs a subset. */
-  const only = (process.env.TEXRA_ACCEPTANCE_SCENARIOS ?? '')
-    .split(',')
-    .filter(Boolean);
-  const scenarios = [
-    ['codemode', codemode],
-    ['plugin', plugin],
-    ['crash-resume', crashResume],
-  ] as const;
-  const unknown = only.filter(
-    (name) => !scenarios.some(([known]) => known === name),
-  );
-  if (unknown.length > 0)
-    throw new Error(
-      `No scenario named ${unknown.join(', ')}; the scenarios are ${scenarios.map(([name]) => name).join(', ')}.`,
-    );
   if (!missingKey)
-    for (const [name, program] of scenarios)
-      if (only.length === 0 || only.includes(name))
-        results.push(
-          await runScenario(OUT, name, (dir) =>
-            Effect.runPromise(program(dir)),
-          ),
-        );
+    for (const [name, program] of [
+      ['codemode', codemode],
+      ['plugin', plugin],
+      ['crash-resume', crashResume],
+    ] as const)
+      results.push(
+        await runScenario(OUT, name, (dir) => Effect.runPromise(program(dir))),
+      );
   const run = {
     route: provider,
     model: MODEL,

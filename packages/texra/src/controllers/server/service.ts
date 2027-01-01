@@ -2,9 +2,7 @@
  * The service's procedures over the sessions it holds. Each handler answers
  * from the session of the project it names, opened on first use through
  * the service's {@link ServiceProjects}; a task it starts or resumes is a
- * run of that session, on its own fiber, so a client that disconnects never
- * stops it. The service streams the inputs each client requests directly
- * from the session.
+ * run of that session, so a client that disconnects never stops it.
  */
 
 import {
@@ -60,9 +58,6 @@ import {
 import { HostWindows } from './hostWindows';
 import { answerDefect } from '@texra/shared/session/bridgeErrors';
 
-/** The newest tasks shown together, with live tasks always included. */
-const TASK_LIST_LIMIT = 200;
-
 /** One conversation's claim: the client controlling it, its launches still
  *  under way, and whether a launch or a command of that client was taken. */
 interface Claim {
@@ -87,10 +82,8 @@ const BUSY =
  * scope: the window or terminal that last launched it, sent it a message or
  * decided one of its requests. A conversation is its root run, and its child
  * runs share its controller. A claim holds while a launch of it is under way
- * or a run of the conversation is held, even before the view has applied
- * the latest change of holder; every reader below decides by that one rule.
- * Commands on one conversation take its lane, in order; a slow attachment
- * read never delays a Stop in another conversation.
+ * or a run of the conversation is held. Commands on one conversation take its
+ * lane, in order.
  */
 export const makeConversationControl = Effect.fn('makeConversationControl')(
   function* (session: LocalSession, clients: ServiceClients) {
@@ -110,8 +103,8 @@ export const makeConversationControl = Effect.fn('makeConversationControl')(
         Iterable.map(session.heldIds(), (id) => rootOf(listing, id)),
       );
     };
-    /** Whether a claim holds: the one rule. The held runs are read once
-     *  per decision, and only when a claim has no launch under way. */
+    /** Whether a claim holds. The held runs are read once per decision, and
+     *  only when a claim has no launch under way. */
     const holding = () => {
       let live: ReadonlySet<RunId> | undefined;
       return (root: RunId, claim: Claim) =>
@@ -228,7 +221,6 @@ export const makeConversationControl = Effect.fn('makeConversationControl')(
             return Option.some(next);
           }),
         ).pipe(Effect.asVoid),
-      /** The session took `client`'s message or decision on `root`. */
       taken: (client: number, root: RunId) => claim(client, root, false),
       /** Whether another client controls the conversation of `id`. */
       controlledElsewhere: (client: number, id: RunId) =>
@@ -241,7 +233,6 @@ export const makeConversationControl = Effect.fn('makeConversationControl')(
           if (held.client !== client && holds(root, held)) roots.push(root);
         return roots;
       },
-      /** Each change of a claim. */
       changes: SubscriptionRef.changes(claims).pipe(Stream.as(undefined)),
     };
   },
@@ -258,8 +249,7 @@ export interface ServiceProject {
 }
 
 /** The projects the service serves: one session per folder, opened on
- *  demand and released once nothing has held it for a while (`serve`
- *  opens them). */
+ *  demand and released once nothing has held it for a while. */
 export interface ServiceProjects {
   /** The session of `workspace`, opened on first use and leased for the
    *  caller's scope: a leased session is never released. */
@@ -301,8 +291,6 @@ export const runsAtWork = (session: LocalSession) => {
   );
 };
 
-/** The handlers of {@link TexraRpcs}, over the `projects` and the
- *  transport's `control`. */
 export const serviceHandlers = (
   projects: ServiceProjects,
   control: ServiceControl,
@@ -317,7 +305,6 @@ export const serviceHandlers = (
           ({ absolutePaths }) => hosts.filesWritten(absolutePaths),
         ),
       );
-      /** Why a project's session gave no answer, as the procedure's own. */
       const failed = (error: Error) =>
         new TaskFailed({ message: error.message });
       /** The project's session, leased for the caller's scope. */
@@ -411,9 +398,7 @@ export const serviceHandlers = (
         'service.stop': ({ drain }) => control.stop(drain),
         'tasks.list': ({ prefix }) =>
           sessions
-            .projectRuns(
-              prefix === undefined ? { limit: TASK_LIST_LIMIT } : { prefix },
-            )
+            .projectRuns(prefix === undefined ? { limit: 200 } : { prefix })
             .pipe(Effect.orDie),
         'task.watch': ({ workspace, subscribe }, { client }) =>
           Stream.unwrap(
@@ -472,16 +457,9 @@ export const serviceHandlers = (
             held.view.historyId === historyId
               ? Effect.map(
                   held.runResult(runId, activation),
-                  ({ at, end }) => ({
-                    ...end,
-                    at,
-                  }),
+                  ({ at, end }) => ({ ...end, at }),
                 )
-              : Effect.fail(
-                  new TaskFailed({
-                    message: HISTORY_REPLACED,
-                  }),
-                ),
+              : Effect.fail(new TaskFailed({ message: HISTORY_REPLACED })),
           ),
         'session.listRuns': ({ workspace, query }) =>
           session(workspace, (held) => held.listRuns(query)),

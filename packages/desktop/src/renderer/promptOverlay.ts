@@ -14,11 +14,6 @@ import {
 import { createOverlayDialog } from './overlayDialog';
 import { postToMain } from './messageRoutes';
 
-interface DesktopPromptOverlay {
-  /** One message of main's prompt client. */
-  receive(message: RpcMessage.FromClientEncoded): void;
-}
-
 /** One prompt as main asks it, and what answers it. */
 interface Prompt {
   readonly prompt: string;
@@ -35,7 +30,7 @@ export function createDesktopPromptOverlay(
   appRoot: HTMLElement,
   runtime: ManagedRuntime.ManagedRuntime<never, never>,
   hasUnsavedChanges: (key: string) => boolean | null,
-): DesktopPromptOverlay {
+) {
   const form = document.createElement('form');
 
   const input = document.createElement('wa-input');
@@ -55,8 +50,7 @@ export function createDesktopPromptOverlay(
       slot: 'footer',
       text: 'Save',
       kind: 'primary',
-      // The shared button helper always renders type="button", so submit is
-      // driven explicitly rather than relying on native type="submit".
+      // The shared button renders type="button".
       onClick: () => form.requestSubmit(),
     })}`,
     dialog,
@@ -87,8 +81,6 @@ export function createDesktopPromptOverlay(
   function open(message: Prompt): void {
     current?.answer(null);
     current = message;
-    // The prompt is the dialog's title, so the input carries no second
-    // visible label.
     dialog.label = message.prompt;
     input.type = message.password ? 'password' : 'text';
     input.setAttribute('aria-label', message.prompt);
@@ -112,8 +104,6 @@ export function createDesktopPromptOverlay(
         DesktopPromptRpcs.toLayer({
           hasUnsavedChanges: ({ key }) =>
             Effect.sync(() => hasUnsavedChanges(key)),
-          // Main stops waiting (its asker gave up) without closing the
-          // prompt: what the user answers then goes nowhere, as before.
           prompt: (request) =>
             Effect.callback<string | null>((resume) => {
               open({
@@ -128,6 +118,8 @@ export function createDesktopPromptOverlay(
   );
 
   return {
-    receive: (message) => runtime.runFork(served.receive('main', message)),
+    /** One message of main's prompt client. */
+    receive: (message: RpcMessage.FromClientEncoded) =>
+      runtime.runFork(served.receive('main', message)),
   };
 }

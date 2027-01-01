@@ -35,14 +35,6 @@ const OUTPUT_TAIL_LINES = 200;
 /** Hard ceiling on lines a single /output read returns, range included. */
 const OUTPUT_MAX_LINES = 1_000;
 
-/** Marks a projected line that the command wrote to stderr. */
-const OUTPUT_STDERR_PREFIX = 'err: ';
-
-interface ProcessOutputProjection {
-  readonly lines: readonly string[];
-  readonly chars: number;
-}
-
 /**
  * Flatten a background command's run rows into display lines.
  *
@@ -53,25 +45,19 @@ interface ProcessOutputProjection {
  * any pending fragment and render a line of their own; every other row is
  * run bookkeeping, not command output.
  */
-function projectProcessOutput(
-  events: readonly SessionRow[],
-): ProcessOutputProjection {
+function projectProcessOutput(events: readonly SessionRow[]) {
   const lines: string[] = [];
   let chars = 0;
   let pendingText = '';
   let pendingStream: ProcessOutputStream | undefined;
 
   const emitText = (text: string, stderr: boolean): void => {
-    for (const line of outputLines(text)) {
-      lines.push(stderr ? `${OUTPUT_STDERR_PREFIX}${line}` : line);
-    }
+    for (const line of outputLines(text))
+      lines.push(stderr ? `err: ${line}` : line);
   };
   const flushPending = (): void => {
-    if (pendingText && pendingStream) {
-      emitText(pendingText, pendingStream === 'stderr');
-    }
+    if (pendingText) emitText(pendingText, pendingStream === 'stderr');
     pendingText = '';
-    pendingStream = undefined;
   };
 
   for (const event of events) {
@@ -82,7 +68,7 @@ function projectProcessOutput(
       }
       if (!event.text) continue;
       chars += event.text.length;
-      if (pendingStream && pendingStream !== event.stream) flushPending();
+      if (pendingStream !== event.stream) flushPending();
       pendingStream = event.stream;
       pendingText += event.text;
       continue;
@@ -106,14 +92,7 @@ function projectProcessOutput(
 
 /**
  * stdout/stderr of a background command, projected from the output rows
- * its run writes (`backgroundBashTurn` in `builtins/bash.ts`).
- *
- * This is the only route readable *while the command runs*: `/report` and
- * `/result` are written at completion, and the completion follow-up carries
- * only a 20-line preview, so without this the middle of a long build log is
- * unreachable even after the run ends. The route serves process runs only
- * (its `kinds`): an agent run's rows are a model transcript, which
- * `/conversation` already renders properly.
+ * its run writes, readable while it runs.
  *
  * `run` is the view the tool's dispatch read as the log held it at this call,
  * before the transcript below: the session has one publisher, so a run the
@@ -129,10 +108,6 @@ export const showOutput = Effect.fn('ExecutionsTool.showOutput')(function* (
   const { lines, chars } = projectProcessOutput(
     yield* (yield* SessionLog).display(runId),
   );
-  // The footer states the same reading as the header, and both come from the
-  // session view: "no handle in this process" alone never justifies calling a
-  // command finished, and a run whose owner is gone reads as interrupted rather
-  // than as one that recorded how it ended.
   const lead =
     run.standing.kind === 'ended'
       ? 'finished:'

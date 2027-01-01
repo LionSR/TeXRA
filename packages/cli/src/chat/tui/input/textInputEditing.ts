@@ -12,10 +12,6 @@ export interface TextEdit {
  */
 export type CursorEdit = (value: string, cursor: number) => TextEdit;
 
-export function clampCursor(cursor: number, length: number): number {
-  return Num.clamp(cursor, { minimum: 0, maximum: length });
-}
-
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 interface Grapheme {
@@ -66,20 +62,18 @@ export function graphemeAt(value: string, index: number): Grapheme | undefined {
  * combining mark, a column on another line) rests at that grapheme's start.
  */
 export function restingCursor(value: string, cursor: number): number {
-  const c = clampCursor(cursor, value.length);
+  const c = Num.clamp(cursor, { minimum: 0, maximum: value.length });
   return graphemeAt(value, c)?.start ?? c;
 }
 
 /** ← target: the start of the grapheme before the cursor. */
 export function previousGraphemeCursor(value: string, cursor: number): number {
-  const c = clampCursor(cursor, value.length);
-  return graphemeAt(value, c - 1)?.start ?? 0;
+  return graphemeAt(value, cursor - 1)?.start ?? 0;
 }
 
 /** → target: the end of the grapheme at the cursor. */
 export function nextGraphemeCursor(value: string, cursor: number): number {
-  const c = clampCursor(cursor, value.length);
-  return graphemeAt(value, c)?.end ?? value.length;
+  return graphemeAt(value, cursor)?.end ?? value.length;
 }
 
 /**
@@ -103,9 +97,8 @@ export function insertText(
   cursor: number,
   text: string,
 ): TextEdit {
-  const c = clampCursor(cursor, value.length);
-  const next = value.slice(0, c) + text + value.slice(c);
-  const after = c + text.length;
+  const next = value.slice(0, cursor) + text + value.slice(cursor);
+  const after = cursor + text.length;
   const joined = graphemeAt(next, after);
   return {
     value: next,
@@ -116,31 +109,27 @@ export function insertText(
 /** Home / Ctrl-A target: start of the current logical line (readline
  *  behavior in a multiline draft; index 0 for single-line values). */
 export function lineStartCursor(value: string, cursor: number): number {
-  const c = clampCursor(cursor, value.length);
-  return c === 0 ? 0 : value.lastIndexOf('\n', c - 1) + 1;
+  return cursor === 0 ? 0 : value.lastIndexOf('\n', cursor - 1) + 1;
 }
 
 /** End / Ctrl-E target: end of the current logical line. */
 export function lineEndCursor(value: string, cursor: number): number {
-  const c = clampCursor(cursor, value.length);
-  const nextBreak = value.indexOf('\n', c);
+  const nextBreak = value.indexOf('\n', cursor);
   return nextBreak === -1 ? value.length : nextBreak;
 }
 
 /** Alt-B / Ctrl-← target: start of the word at (or before) the cursor. */
 export function previousWordCursor(value: string, cursor: number): number {
-  const c = clampCursor(cursor, value.length);
   // Walk only the preceding word. A suffix regexp retries a long unbroken
   // prefix (such as a URL) at every position before the final space.
-  let start = value.slice(0, c).trimEnd().length;
+  let start = value.slice(0, cursor).trimEnd().length;
   while (start > 0 && !/\s/.test(value.charAt(start - 1))) start--;
   return start;
 }
 
 /** Alt-F / Ctrl-→ target: end of the word at (or after) the cursor. */
 export function nextWordCursor(value: string, cursor: number): number {
-  const c = clampCursor(cursor, value.length);
-  return c + (/^\s*\S*/.exec(value.slice(c))?.[0].length ?? 0);
+  return cursor + (/^\s*\S*/.exec(value.slice(cursor))?.[0].length ?? 0);
 }
 
 /**
@@ -153,44 +142,38 @@ function deleteSpan(value: string, from: number, to: number): TextEdit {
 }
 
 export function deleteBeforeCursor(value: string, cursor: number): TextEdit {
-  const c = clampCursor(cursor, value.length);
-  return deleteSpan(value, previousGraphemeCursor(value, c), c);
+  return deleteSpan(value, previousGraphemeCursor(value, cursor), cursor);
 }
 
 export function deleteAtCursor(value: string, cursor: number): TextEdit {
-  const c = clampCursor(cursor, value.length);
-  return deleteSpan(value, c, nextGraphemeCursor(value, c));
+  return deleteSpan(value, cursor, nextGraphemeCursor(value, cursor));
 }
 
 /** Ctrl-U: delete from the start of the current line to the cursor. */
 export function deleteToStart(value: string, cursor: number): TextEdit {
-  const c = clampCursor(cursor, value.length);
-  return deleteSpan(value, lineStartCursor(value, c), c);
+  return deleteSpan(value, lineStartCursor(value, cursor), cursor);
 }
 
 /** Ctrl-K: delete from the cursor to the end of the current line; at the
  *  end of a line it kills the newline, joining the next line (readline). */
 export function deleteToEnd(value: string, cursor: number): TextEdit {
-  const c = clampCursor(cursor, value.length);
-  const lineEnd = lineEndCursor(value, c);
+  const lineEnd = lineEndCursor(value, cursor);
   return deleteSpan(
     value,
-    c,
-    lineEnd === c && c < value.length ? c + 1 : lineEnd,
+    cursor,
+    lineEnd === cursor && cursor < value.length ? cursor + 1 : lineEnd,
   );
 }
 
 /** Ctrl-W / Alt-Backspace: delete back to the start of the previous word. */
 export function deletePreviousWord(value: string, cursor: number): TextEdit {
-  const c = clampCursor(cursor, value.length);
-  return deleteSpan(value, previousWordCursor(value, c), c);
+  return deleteSpan(value, previousWordCursor(value, cursor), cursor);
 }
 
 /** Alt-D / readline `kill-word`: delete from the cursor through the end of
  *  the next word (skipping any whitespace in between). */
 export function deleteNextWord(value: string, cursor: number): TextEdit {
-  const c = clampCursor(cursor, value.length);
-  return deleteSpan(value, c, nextWordCursor(value, c));
+  return deleteSpan(value, cursor, nextWordCursor(value, cursor));
 }
 
 /**
@@ -206,14 +189,13 @@ export function verticalCursorMove(
   cursor: number,
   direction: -1 | 1,
 ): number | undefined {
-  const c = clampCursor(cursor, value.length);
-  const start = lineStartCursor(value, c);
-  const target = direction < 0 ? start - 1 : lineEndCursor(value, c) + 1;
+  const start = lineStartCursor(value, cursor);
+  const target = direction < 0 ? start - 1 : lineEndCursor(value, cursor) + 1;
   if (target < 0 || target > value.length) return undefined;
 
   const from = direction < 0 ? lineStartCursor(value, target) : target;
   const to = direction < 0 ? target : lineEndCursor(value, target);
-  const column = stringWidth(value.slice(start, c));
+  const column = stringWidth(value.slice(start, cursor));
   let width = 0;
   for (const { index, segment } of GRAPHEMES.segment(value.slice(from, to))) {
     width += stringWidth(segment);

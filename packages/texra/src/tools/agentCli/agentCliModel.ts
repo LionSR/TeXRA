@@ -1,10 +1,6 @@
 /**
- * The model and effort an agent CLI (Claude Code, Codex) runs with.
- *
- * Both CLIs name their model the way every TeXRA setting does, as an llm-zoo
- * selection string (`provider/id[@effort]`), and both send the effort the one
- * reasoning policy chooses: the call's own level, else the model string's,
- * else the policy default, snapped to a level the model accepts.
+ * The model and effort an agent CLI (Claude Code, Codex) runs with: a
+ * selection string (`provider/id[@effort]`) as every TeXRA setting names one.
  */
 import { Effect, Result, Schema } from 'effect';
 
@@ -13,10 +9,8 @@ import {
   MODEL_CONFIGS,
   type ModelConfig,
   type ModelRef,
-  type ReasoningChoice,
   ReasoningEffort,
   wireReasoning,
-  type SelectedModel,
   selectModel,
 } from '@texra-ai/llm';
 import {
@@ -42,7 +36,6 @@ export const AgentCliEffortSchema = Schema.Literals([
 ]);
 export type AgentCliEffort = typeof AgentCliEffortSchema.Type;
 
-/** The `effort` input of an agent CLI's tool, as {@link agentCliRun} reads it. */
 export const agentCliEffortInput = optionalInput(
   AgentCliEffortSchema,
   "Reasoning effort. Overrides the model's @effort suffix. Unsupported levels fall back to the nearest supported level.",
@@ -96,41 +89,6 @@ export function agentCliModelOptions(
     });
 }
 
-/** What one agent CLI turn runs with. */
-interface AgentCliRun {
-  readonly config: ModelConfig;
-  readonly choice: ReasoningChoice;
-  /** The level to send; `undefined` sends none (the model has no effort control). */
-  readonly effort: AgentCliEffort | undefined;
-}
-
-/** The registry model a model string names, if the CLI can run it. */
-function selectAgentCliModel(
-  id: string,
-  rule: AgentCliModelRule,
-): Effect.Effect<SelectedModel, ToolError> {
-  const selection = selectModel(id);
-  if (selection === undefined)
-    return Effect.fail(
-      new ToolError(
-        `Unknown model "${id}" for ${rule.cli}: expected a model reference such as provider/id, optionally with @effort.`,
-      ),
-    );
-  if (selection.request.mode === 'persistent')
-    return Effect.fail(
-      new ToolError(
-        `${rule.cli} cannot run in persistent mode. Start this model in TeXRA instead.`,
-      ),
-    );
-  if (!rule.eligible(selection.config))
-    return Effect.fail(
-      new ToolError(
-        `${rule.cli} cannot run "${id}" (${selection.config.label}): it needs ${rule.requirement}.`,
-      ),
-    );
-  return Effect.succeed(selection);
-}
-
 /**
  * What a call asks `rule`'s CLI to run: its model string, else the default,
  * at its own effort, else the model string's. Logs why an effort was snapped,
@@ -142,11 +100,22 @@ export const agentCliRun = Effect.fn('agentCliModel.agentCliRun')(function* (
     readonly effort?: AgentCliEffort | null;
   },
   rule: AgentCliModelRule,
-): Effect.fn.Return<AgentCliRun, ToolError> {
-  const { config, request } = yield* selectAgentCliModel(
-    input.model ?? rule.defaultModel,
-    rule,
-  );
+) {
+  const id = input.model ?? rule.defaultModel;
+  const selection = selectModel(id);
+  if (selection === undefined)
+    return yield* new ToolError(
+      `Unknown model "${id}" for ${rule.cli}: expected a model reference such as provider/id, optionally with @effort.`,
+    );
+  const { config, request } = selection;
+  if (request.mode === 'persistent')
+    return yield* new ToolError(
+      `${rule.cli} cannot run in persistent mode. Start this model in TeXRA instead.`,
+    );
+  if (!rule.eligible(config))
+    return yield* new ToolError(
+      `${rule.cli} cannot run "${id}" (${config.label}): it needs ${rule.requirement}.`,
+    );
   const choice = yield* Effect.fromResult(
     chooseReasoning(
       config,
@@ -160,6 +129,7 @@ export const agentCliRun = Effect.fn('agentCliModel.agentCliRun')(function* (
   return {
     config,
     choice,
+    /** The level to send, or none when the model has no effort control. */
     effort: Result.getOrUndefined(
       Schema.decodeUnknownResult(AgentCliEffortSchema)(choice.effort),
     ),

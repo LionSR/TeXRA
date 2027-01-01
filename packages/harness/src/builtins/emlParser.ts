@@ -6,28 +6,14 @@ import mime from 'mime-types';
 import { htmlToMarkdown } from '@builtins/web/htmlToMarkdown';
 import { mediumOf } from '@utils/files/mimeUtils';
 
-import type { Address, Attachment, Email } from 'postal-mime';
+import type { Address, Attachment } from 'postal-mime';
 
 /** An image extracted from the email (inline or attached). */
 interface EmlImageAttachment {
   /** Original filename, or a generated one like "image-1.png" */
   filename: string;
-  /** MIME type (e.g. "image/png") */
   mimeType: string;
-  /** Raw image bytes */
   bytes: Uint8Array;
-}
-
-interface EmlParseResult {
-  /** Human-readable representation of the email (plain text, or Markdown when falling back from an HTML-only body) */
-  text: string;
-  /** Image attachments extracted from the email */
-  images: EmlImageAttachment[];
-}
-
-interface AttachmentPartition {
-  images: EmlImageAttachment[];
-  otherNames: string[];
 }
 
 /** The message, or its HTML body, could not be parsed. */
@@ -40,16 +26,16 @@ class EmlParseFailed extends Schema.TaggedError<EmlParseFailed>()(
 ) {}
 
 /**
- * Parse an EML file's bytes into a human-readable representation,
- * and extract any image attachments.
- *
- * Extracts key headers (From, To, CC, Subject, Date) and the text body.
- * When no plain-text part exists, falls back to a Markdown conversion of the HTML body.
- * Non-image attachment filenames are listed at the end of the text.
+ * An EML file's bytes as text (its key headers, its plain-text body or else a
+ * Markdown conversion of the HTML one, and the names of its attachments), with
+ * its image attachments.
  */
 export const parseEml = Effect.fn('parseEml')(function* (
   rawEml: Uint8Array,
-): Effect.fn.Return<EmlParseResult, EmlParseFailed> {
+): Effect.fn.Return<
+  { readonly text: string; readonly images: EmlImageAttachment[] },
+  EmlParseFailed
+> {
   // A leading BOM hides the headers from the MIME parser, which then reads
   // the whole message as its body.
   const hasBom = rawEml[0] === 0xef && rawEml[1] === 0xbb && rawEml[2] === 0xbf;
@@ -64,9 +50,7 @@ export const parseEml = Effect.fn('parseEml')(function* (
         cause,
       }),
   });
-  const partition = partitionAttachments(email.attachments);
-  // Falls back to a Markdown conversion of the HTML body (preserving lists,
-  // links, and emphasis) when no text/plain part exists.
+  const { images, otherNames } = partitionAttachments(email.attachments);
   const body =
     email.text ??
     (yield* htmlToMarkdown(email.html ?? '').pipe(
@@ -74,101 +58,57 @@ export const parseEml = Effect.fn('parseEml')(function* (
         (cause) => new EmlParseFailed({ message: cause.message, cause }),
       ),
     ));
-  const text = formatEmail(email, body.trim(), partition);
-  return { text, images: partition.images };
+  const addresses = (list: Address[] | undefined) =>
+    list?.map(formatAddress).join(', ');
+  const headers = [
+    ['From', email.from && formatAddress(email.from)],
+    ['To', addresses(email.to)],
+    ['CC', addresses(email.cc)],
+    ['Date', email.date],
+    ['Subject', email.subject],
+    ['Message-ID', email.messageId],
+  ].flatMap(([name, value]) => (value ? [`${name}: ${value}`] : []));
+  const listed = (title: string, names: readonly string[]) =>
+    names.length === 0
+      ? ''
+      : `${title}:\n${names.map((name) => `  - ${name}`).join('\n')}`;
+  const text = [
+    headers.join('\n'),
+    body.trim(),
+    listed(
+      'Images (attached for visual inspection)',
+      images.map(({ filename }) => filename),
+    ),
+    listed('Other attachments', otherNames),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return { text, images };
 });
 
-// ---------------------------------------------------------------------------
-// Formatting helpers
-// ---------------------------------------------------------------------------
-
-function formatEmail(
-  email: Email,
-  body: string,
-  { images, otherNames }: AttachmentPartition,
-): string {
-  const sections: string[] = [];
-
-  // -- Headers --------------------------------------------------------------
-  const headerLines: string[] = [];
-
-  if (email.from) {
-    headerLines.push(`From: ${formatAddress(email.from)}`);
-  }
-  if (email.to?.length) {
-    headerLines.push(`To: ${email.to.map(formatAddress).join(', ')}`);
-  }
-  if (email.cc?.length) {
-    headerLines.push(`CC: ${email.cc.map(formatAddress).join(', ')}`);
-  }
-  if (email.date) {
-    headerLines.push(`Date: ${email.date}`);
-  }
-  if (email.subject) {
-    headerLines.push(`Subject: ${email.subject}`);
-  }
-  if (email.messageId) {
-    headerLines.push(`Message-ID: ${email.messageId}`);
-  }
-
-  if (headerLines.length > 0) {
-    sections.push(headerLines.join('\n'));
-  }
-
-  // -- Body -----------------------------------------------------------------
-  if (body) {
-    sections.push(body);
-  }
-
-  // -- Image attachments (returned as binary, noted in text) ----------------
-  if (images.length > 0) {
-    sections.push(
-      `Images (attached for visual inspection):\n${images.map((img) => `  - ${img.filename}`).join('\n')}`,
-    );
-  }
-
-  // -- Non-image attachments (listed by name only) --------------------------
-  if (otherNames.length > 0) {
-    sections.push(
-      `Other attachments:\n${otherNames.map((n) => `  - ${n}`).join('\n')}`,
-    );
-  }
-
-  return sections.join('\n\n');
-}
-
-// ---------------------------------------------------------------------------
-// Image extraction
-// ---------------------------------------------------------------------------
-
-function partitionAttachments(attachments: Attachment[]): AttachmentPartition {
+function partitionAttachments(attachments: Attachment[]) {
   const images: EmlImageAttachment[] = [];
   const otherNames: string[] = [];
   let unnamedCounter = 0;
-
   for (const att of attachments) {
     // An SVG part is listed by name, as `read_file` reads one as text.
     if (mediumOf(att.mimeType.toLowerCase()) !== 'image') {
       if (att.filename) otherNames.push(att.filename);
       continue;
     }
-
     const bytes = toUint8Array(att.content);
     if (bytes.byteLength === 0) continue;
-
     const filename =
       att.filename ||
       `image-${++unnamedCounter}.${mime.extension(att.mimeType) || att.mimeType.slice('image/'.length)}`;
     images.push({ filename, mimeType: att.mimeType, bytes });
   }
-
   return { images, otherNames };
 }
 
 function toUint8Array(content: ArrayBuffer | Uint8Array | string): Uint8Array {
   if (content instanceof Uint8Array) return content;
   if (content instanceof ArrayBuffer) return new Uint8Array(content);
-  // base64-encoded string — Buffer.from decodes in place, wrap as Uint8Array view
   return new Uint8Array(Buffer.from(content, 'base64'));
 }
 

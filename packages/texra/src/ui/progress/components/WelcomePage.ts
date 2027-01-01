@@ -1,5 +1,4 @@
 // Third-party imports
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
@@ -23,7 +22,7 @@ import { PROVIDER_KEY_COPY } from '@ui/copy/credentials';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 import { modelAvailabilityLabel, OWN_API_KEYS } from '@ui/copy/modelAccess';
 import {
-  ONBOARDING_CHOICE_API_KEY,
+  API_KEY_CHOICE_DESCRIPTION,
   ONBOARDING_CHOICE_SKIP_LABEL,
   ONBOARDING_SETUP_HANDOFF,
   TEXRA_TAGLINE,
@@ -112,17 +111,10 @@ export class WelcomePage extends TexraElement {
       .footer {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         flex-wrap: wrap;
         gap: var(--wa-space-s);
-        margin-top: var(--wa-space-m);
-      }
-
-      .footer-end {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: var(--wa-space-s);
+        width: fit-content;
+        margin-block-start: var(--wa-space-m);
         margin-inline-start: auto;
       }
     `,
@@ -255,7 +247,7 @@ export class WelcomePage extends TexraElement {
               id: 'onboardingApiKeyButton',
               icon: ACTION_ICON.apiKey,
               name: OWN_API_KEYS.label,
-              detail: ONBOARDING_CHOICE_API_KEY.description,
+              detail: API_KEY_CHOICE_DESCRIPTION,
               action: PROVIDER_KEY_COPY.addKey,
               primary: false,
               onClick: () => this.onboarding('setApiKey'),
@@ -336,33 +328,29 @@ export class WelcomePage extends TexraElement {
   private renderFooter(): TemplateResult {
     if (this.host.onboarding === 'needs-credential') {
       return html`<div class="footer">
-        <div class="footer-end">
-          ${renderLabeledActionButton({
-            id: 'onboardingSkipButton',
-            text: ONBOARDING_CHOICE_SKIP_LABEL,
-            kind: 'ghost',
-            onClick: () => this.onboarding('skip'),
-          })}
-        </div>
+        ${renderLabeledActionButton({
+          id: 'onboardingSkipButton',
+          text: ONBOARDING_CHOICE_SKIP_LABEL,
+          kind: 'ghost',
+          onClick: () => this.onboarding('skip'),
+        })}
       </div>`;
     }
     return html`<div class="footer">
-      <div class="footer-end">
-        ${renderLabeledActionButton({
-          id: 'onboardingSkipSetupButton',
-          text: 'Skip setup',
-          kind: 'ghost',
-          onClick: () => this.onboarding('skipSetup'),
-        })}
-        ${renderLabeledActionButton({
-          id: 'onboardingRunSetupButton',
-          icon: 'rocket',
-          text: commandCatalogById['texra.runSetupAssistant'].title,
-          tooltip: ONBOARDING_SETUP_HANDOFF,
-          kind: 'primary',
-          onClick: () => this.onboarding('runSetup'),
-        })}
-      </div>
+      ${renderLabeledActionButton({
+        id: 'onboardingSkipSetupButton',
+        text: 'Skip setup',
+        kind: 'ghost',
+        onClick: () => this.onboarding('skipSetup'),
+      })}
+      ${renderLabeledActionButton({
+        id: 'onboardingRunSetupButton',
+        icon: 'rocket',
+        text: commandCatalogById['texra.runSetupAssistant'].title,
+        tooltip: ONBOARDING_SETUP_HANDOFF,
+        kind: 'primary',
+        onClick: () => this.onboarding('runSetup'),
+      })}
     </div>`;
   }
 

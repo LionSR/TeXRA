@@ -8,17 +8,18 @@
  *
  * The Codex CLI handles its own auth (~/.codex/auth.json from `codex login`,
  * CODEX_API_KEY, config files).
- *
- * The cards a turn opens for its commands, file changes, MCP calls, other
- * tool attempts, subagent calls, thread and the turn itself are built here,
- * beside the stream that opens them.
- *
- * Requires the Codex CLI binary, gated by the availability check in
- * codexPlugin.ts.
  */
 
 // Third-party imports
-import { Clock, Effect, Queue, Ref, Result, Schema, Stream } from 'effect';
+import {
+  Array as Arr,
+  Clock,
+  Effect,
+  Queue,
+  Result,
+  Schema,
+  Stream,
+} from 'effect';
 
 // Local imports
 import {
@@ -62,7 +63,6 @@ import {
   threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
-import type { AgentMcp } from './agentMcp';
 
 // Local imports - UI copy
 import { TOOL_STATUS } from '@ui/copy/runStatus';
@@ -78,8 +78,6 @@ import type {
   ThreadEvent,
   ThreadItem,
   ThreadOptions,
-  ThreadStartedEvent,
-  ToolCallItem,
 } from '@openai/codex-sdk';
 
 // ============================================================================
@@ -116,11 +114,6 @@ const CODEX_TURN_TOOL = 'codex_turn';
 const CODEX_TOOL_CALL_TOOL = 'codex_tool';
 const CODEX_AGENTS_TOOL = 'codex_agents';
 
-type CodexFileChange = FileChangeItem['changes'][number];
-type CodexCommandToolLogOptions = Pick<
-  CommandExecutionItem,
-  'command' | 'aggregated_output' | 'exit_code' | 'status'
->;
 /** The card status of a Codex item: live while it runs, then its outcome. */
 function codexCardStatus(inProgress: boolean, failed: boolean): ToolCallStatus {
   if (inProgress) return 'in_progress';
@@ -128,9 +121,7 @@ function codexCardStatus(inProgress: boolean, failed: boolean): ToolCallStatus {
 }
 
 /** Normalize Codex command execution events for the native bash tool card. */
-function buildCodexCommandToolLog(
-  options: CodexCommandToolLogOptions,
-): ToolUseLog {
+function buildCodexCommandToolLog(options: CommandExecutionItem): ToolUseLog {
   const isError =
     options.status === 'failed' ||
     (options.exit_code != null && options.exit_code !== 0);
@@ -153,27 +144,16 @@ function buildCodexCommandToolLog(
   };
 }
 
-/**
- * Normalize and summarize Codex file-change events for the native tool-use
- * UI, at `status` (`in_progress` while the item runs). The builder owns the
- * outcome, like the command and MCP builders: a failed patch stays `failed`
- * even when the completed item asks for `completed`.
- */
+/** A file change's card, each changed file once; null when it names none. */
 function buildCodexFileChangeToolLog(
-  item: Pick<FileChangeItem, 'changes' | 'status'>,
-  status: ToolCallStatus,
+  item: FileChangeItem,
+  completed: boolean,
   env: ToolEnv | undefined,
 ): ToolUseLog | null {
-  const dedupedChanges: CodexFileChange[] = [];
-  const seen = new Set<string>();
-
-  for (const { path, kind } of item.changes) {
-    const key = `${kind}\u0000${path}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    dedupedChanges.push({ path, kind });
-  }
-
+  const dedupedChanges = Arr.dedupeWith(
+    item.changes.map(({ path, kind }) => ({ path, kind })),
+    (a, b) => a.path === b.path && a.kind === b.kind,
+  );
   const [change] = dedupedChanges;
   if (!change) return null;
 
@@ -204,7 +184,7 @@ function buildCodexFileChangeToolLog(
       ),
     }),
     ...(patchFailed && { error: 'Patch apply failed' }),
-    status: patchFailed ? 'failed' : status,
+    status: patchFailed ? 'failed' : completed ? 'completed' : 'in_progress',
   };
 }
 
@@ -226,28 +206,6 @@ function buildCodexMcpToolLog(item: McpToolCallItem): ToolUseLog {
     output,
     ...(item.error && { error: item.error.message }),
     status: codexCardStatus(item.status === 'in_progress', item.error != null),
-  };
-}
-
-/**
- * A tool attempt Codex reports without a richer item; its input and output
- * are not sent. An attempt Codex never saw finish arrives only as
- * `item.started`, so its card stays open until the turn record fails it: it
- * never reads as a success.
- */
-function buildCodexToolCallLog(
-  item: ToolCallItem,
-  completed: boolean,
-): ToolUseLog {
-  return {
-    toolName: CODEX_TOOL_CALL_TOOL,
-    summary: previewLabel(item.tool),
-    input: { tool: item.tool },
-    card: {
-      title: 'Codex Tool',
-      sections: [{ kind: 'identifier', label: 'Tool:', value: item.tool }],
-    },
-    status: completed ? 'completed' : 'in_progress',
   };
 }
 
@@ -301,21 +259,6 @@ function buildCodexCollabToolLog(item: CollabToolCallItem): ToolUseLog {
   };
 }
 
-function buildCodexThreadToolLog(event: ThreadStartedEvent): ToolUseLog {
-  return {
-    toolName: CODEX_THREAD_TOOL,
-    summary: 'Created',
-    input: { threadId: event.thread_id },
-    card: {
-      title: 'Codex Thread',
-      sections: [
-        { kind: 'identifier', label: 'Thread ID:', value: event.thread_id },
-      ],
-    },
-    status: 'completed',
-  };
-}
-
 function buildCodexTurnToolLog({
   state,
   wallTimeMs,
@@ -347,10 +290,7 @@ function buildCodexTurnToolLog({
           : []),
       ],
     },
-    // A failed turn is a failed card so the progress view shows failure
-    // chrome; the error message is attached when the caller has one (turn.failed
-    // / stream error) but omitted for abort or an early stream end.
-    ...(state === 'failed' && error && { error }),
+    ...(error && { error }),
     status: state,
   };
 }
@@ -382,11 +322,7 @@ const showCodexItem = Effect.fnUntraced(function* (
       yield* turn.show(item.id, buildCodexCommandToolLog(item));
       return;
     case 'file_change': {
-      const log = buildCodexFileChangeToolLog(
-        item,
-        completed ? 'completed' : 'in_progress',
-        env,
-      );
+      const log = buildCodexFileChangeToolLog(item, completed, env);
       if (log) yield* turn.show(item.id, log);
       return;
     }
@@ -394,7 +330,18 @@ const showCodexItem = Effect.fnUntraced(function* (
       yield* turn.show(item.id, buildCodexMcpToolLog(item));
       return;
     case 'tool_call':
-      yield* turn.show(item.id, buildCodexToolCallLog(item, completed));
+      // Codex sends neither its input nor its output. An attempt Codex never
+      // saw finish stays open until the turn record fails it.
+      yield* turn.show(item.id, {
+        toolName: CODEX_TOOL_CALL_TOOL,
+        summary: previewLabel(item.tool),
+        input: { tool: item.tool },
+        card: {
+          title: 'Codex Tool',
+          sections: [{ kind: 'identifier', label: 'Tool:', value: item.tool }],
+        },
+        status: completed ? 'completed' : 'in_progress',
+      });
       return;
     case 'collab_tool_call':
       yield* turn.show(item.id, buildCodexCollabToolLog(item));
@@ -435,8 +382,7 @@ const showCodexItem = Effect.fnUntraced(function* (
       else yield* logger.info(`Codex subagent ${item.kind}`, { data: item });
       return;
     case 'todo_list':
-      // Deliberately not projected: Codex's own task list has no TeXRA
-      // surface since the todo tool and its UI were removed.
+      // No TeXRA surface shows Codex's own task list.
       return;
     default: {
       const unknown: { readonly type: string } = item satisfies never;
@@ -498,15 +444,16 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
   const { logger } = turn;
   // The thread Codex named, and the turn it is in.
   let thread: string | undefined;
-  const active = yield* Ref.make<
-    { readonly card: ToolCardHandle; readonly startedAt: number } | undefined
-  >(undefined);
+  let active:
+    | { readonly card: ToolCardHandle; readonly startedAt: number }
+    | undefined;
   const unknownItemTypes = new Set<string>();
   const closeTurn = Effect.fnUntraced(function* (
     state: 'completed' | 'failed',
     error?: string,
   ) {
-    const open = yield* Ref.getAndSet(active, undefined);
+    const open = active;
+    active = undefined;
     if (!open) return;
     const wallTimeMs = (yield* Clock.currentTimeMillis) - open.startedAt;
     yield* open.card.update(() =>
@@ -532,20 +479,35 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
       case 'thread.started':
         thread = event.thread_id || undefined;
         if (env === undefined) yield* keepThread;
-        yield* logger.openToolCard(buildCodexThreadToolLog(event));
+        yield* logger.openToolCard({
+          toolName: CODEX_THREAD_TOOL,
+          summary: 'Created',
+          input: { threadId: event.thread_id },
+          card: {
+            title: 'Codex Thread',
+            sections: [
+              {
+                kind: 'identifier',
+                label: 'Thread ID:',
+                value: event.thread_id,
+              },
+            ],
+          },
+          status: 'completed',
+        });
         return false;
       case 'turn.started':
-        if (yield* Ref.get(active))
+        if (active)
           return yield* failed(
             'Codex started a new turn before finishing the previous one.',
           );
         unknownItemTypes.clear();
-        yield* Ref.set(active, {
+        active = {
           startedAt: yield* Clock.currentTimeMillis,
           card: yield* logger.openToolCard(
             buildCodexTurnToolLog({ state: 'in_progress' }),
           ),
-        });
+        };
         return false;
       case 'item.started':
       case 'item.updated':
@@ -559,7 +521,7 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
         );
         return false;
       case 'turn.completed': {
-        if (!(yield* Ref.get(active)))
+        if (!active)
           return yield* failed('Codex completed a turn it had not started.');
         const counts = decodeCodexUsage(event.usage);
         if (Result.isFailure(counts))
@@ -593,21 +555,22 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
     Stream.takeUntil((ended) => ended),
     Stream.runDrain,
   );
-  if (yield* Ref.get(active))
+  if (active)
     return yield* new ToolError('Codex ended before completing its turn.');
 }, Effect.scoped);
 
 // ============================================================================
-// Thread creation
+// Tool
 // ============================================================================
 
 /** A run's work is unasked, so Codex runs outside its sandbox. */
 const SANDBOX_MODE = 'danger-full-access' satisfies SandboxMode;
 
-const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
+/** Prepare a launch: the thread the turn runs on. */
+const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   input: CodexInput,
   env: ToolEnv,
-  mcp: AgentMcp | undefined,
+  { mcp }: AgentCliAccess,
 ) {
   const codex = yield* openCodexClient(mcp);
   const threadId = input.thread_id;
@@ -625,29 +588,12 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
     approvalPolicy: 'never',
     model: run.config.id,
     ...(run.effort && { modelReasoningEffort: run.effort }),
-    skipGitRepoCheck: true as const,
+    skipGitRepoCheck: true,
   };
-  // The Codex SDK's own thread constructors, which answer synchronously. One
-  // that throws is a defect.
-  const thread = yield* Effect.sync((): Thread =>
+  const thread =
     threadId === undefined
       ? codex.startThread(threadOptions)
-      : codex.resumeThread(threadId, threadOptions),
-  );
-  return { thread, run };
-});
-
-// ============================================================================
-// Tool
-// ============================================================================
-
-/** Prepare a launch: the thread the turn runs on. */
-const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
-  input: CodexInput,
-  env: ToolEnv,
-  { mcp }: AgentCliAccess,
-) {
-  const { thread, run } = yield* createCodexThread(input, env, mcp);
+      : codex.resumeThread(threadId, threadOptions);
   return {
     modelRef: run.config.ref,
     launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${SANDBOX_MODE}).${run.choice.note ? ` ${run.choice.note}` : ''}`,

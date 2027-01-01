@@ -34,10 +34,6 @@ import {
 import { ownCopy } from './runRows';
 import type { TranscriptView } from './sessionView';
 
-// ---------------------------------------------------------------------------
-// Working state (never on the view)
-// ---------------------------------------------------------------------------
-
 export type TranscriptSlot =
   | {
       readonly kind: 'text';
@@ -143,10 +139,6 @@ type DraftArrays = {
   readonly rows: TranscriptRow[];
   readonly stages: Stage[];
 };
-
-// ---------------------------------------------------------------------------
-// Copy on first write
-// ---------------------------------------------------------------------------
 
 /**
  * A run's working state, the arrays the current update call created, and
@@ -359,10 +351,6 @@ export function finishCompactions(
   }
   compactions.clear();
 }
-
-// ---------------------------------------------------------------------------
-// One event
-// ---------------------------------------------------------------------------
 
 /** One event's working copy: the next value and the slots it wrote. */
 export interface TranscriptUpdate extends TranscriptWork {

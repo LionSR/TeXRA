@@ -1,7 +1,5 @@
-// Chat-session controller: owns run start/resume/stop state-change
-// orchestration and the composer's submit path for the CLI chat session. It
-// writes the chat's shared state and renders nothing: the Ink component calls
-// the commands exposed here.
+// Starts, resumes and stops the chat's run, and sends what the composer
+// submits. It renders nothing: the Ink layer calls the commands it returns.
 
 import {
   Cause,
@@ -45,10 +43,7 @@ import { resumeRun } from '@texra/controllers/session/runActionPolicy';
 import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
 import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
-import {
-  isRequestRejection,
-  type RequestRejection,
-} from '@texra/controllers/session/hostCallFailure';
+import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { selectChatModel } from './tui/commands/handlers/slashContext';
 import type { ScopeRunner } from './scopeRunner';
@@ -66,6 +61,7 @@ import {
   type TuiSession,
   visitedRun,
   type WaitingMessage,
+  launchInFlight,
   waitingMessages,
 } from './tui/state/sessionRunState';
 import {
@@ -95,17 +91,8 @@ import {
 import type { ModelConnection } from './tui/modelConnection';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
-// ---------------------------------------------------------------------------
-// Controller
-// ---------------------------------------------------------------------------
-
-/**
- * The recovery tail every run/resume program below shares. A typed failure
- * from a host call and a throw from the imperative body alike reach
- * `recover` with the original value. Interruption is not
- * taken in: a fiber the runtime is tearing down is not a run failure to
- * report, and the caller's own result still sees it.
- */
+/** `recover` from a failure or a defect; an interruption, a fiber the runtime
+ *  is tearing down, passes through. */
 const recoverRun = <A, E, R>(
   program: Effect.Effect<A, E, R>,
   recover: (error: unknown) => Effect.Effect<A>,
@@ -118,61 +105,9 @@ const recoverRun = <A, E, R>(
     ),
   );
 
-/**
- * Narrow commands the chat-session controller exposes to the Ink component.
- * Every mutation to {@link TuiSession} flows through one of these methods so
- * the Ink layer never directly mutates session run-state fields.
- */
-export interface ChatSessionController {
-  /**
-   * Resume a suspended tool-use session by run id.
-   *
-   * Fire-and-forget from the Ink perspective, the returned program completes
-   * when the resume resolution and the transcript's reload are complete, but the
-   * continued run itself stays pending until the agent finishes or suspends.
-   */
-  resume(id: RunId): Effect.Effect<void, Error, ProcessServices>;
-
-  /** Resume a task beside the chat (`/resume all`'s interrupted ones): it
-   *  joins the agent list, and the chat keeps its own conversation. A failed launch is shown here; a rejection is the
-   *  caller's to word. */
-  resumeTask(id: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
-
-  /** Stop the root run as the user: its remote background work is
-   *  cancelled with it, and the messages this chat queued for it return to
-   *  the input. */
-  stop(): void;
-
-  /** Bring the newest message this chat queued for the run on screen back
-   *  into the input. False when none is waiting. */
-  takeBack(): boolean;
-
-  /**
-   * A message the composer submits (a slash command is the chat's to
-   * dispatch first): the first instruction of a fresh root run, or a `followUp.send` request onto the
-   * focused run or the conversation's root, which the session continues if
-   * the user stopped it.
-   */
-  submit(
-    message: SubmittedDraft,
-    holdUntil?: 'turn',
-  ): Effect.Effect<void, Error, ProcessServices>;
-  /**
-   * Run `change` in the chat's one order: where each message goes, and what
-   * a command makes of the chat (its task or model), are
-   * decided one at a time, in the order typed. A message that starts a task
-   * holds the order until the session holds that task, so nothing decides
-   * from a chat between two tasks. {@link resume} is run through it too.
-   */
-  inOrder<A, E, R>(change: Effect.Effect<A, E, R>): Effect.Effect<A, E, R>;
-  /** Succeeds once every message submitted so far has been sent, or has
-   *  started its run. */
-  readonly submitted: Effect.Effect<void>;
-  /** Activate a skill, by name, for the next submitted message. */
-  activateSkill(name: string): void;
-  /** Drop every activated skill. */
-  clearPendingSkills(): void;
-}
+export type ChatSessionController = ReturnType<
+  typeof createChatSessionController
+>;
 
 interface ChatSessionControllerInit {
   /** Mutable session state the controller owns. */
@@ -210,20 +145,13 @@ interface ChatSessionControllerInit {
   readonly modelConnection: ModelConnection;
 }
 
-/** How a submitted message ended: with the session (or a fresh run), or
- *  back in the input, naming why when there is a reason. */
-type MessageResult = { readonly kind: 'sent' } | Returned;
-type Returned = { readonly kind: 'returned'; readonly reason?: string };
+/** A message the session did not take, naming why when there is a reason;
+ *  undefined stands for one it took. */
+interface Returned {
+  readonly reason: string | undefined;
+}
 
-const SENT: MessageResult = Object.freeze({ kind: 'sent' });
-const returned = (reason?: string): Returned => ({
-  kind: 'returned',
-  ...(reason !== undefined ? { reason } : {}),
-});
-
-export function createChatSessionController(
-  init: ChatSessionControllerInit,
-): ChatSessionController {
+export function createChatSessionController(init: ChatSessionControllerInit) {
   const {
     session,
     runSession,
@@ -235,8 +163,7 @@ export function createChatSessionController(
     draft,
     modelConnection,
   } = init;
-  /** Issue one request to the session's runtime and read its Effect result
-   *  as the response: the rejection text, or undefined on success. */
+  /** The text of a request's rejection, or undefined on success. */
   const request = (req: RuntimeCommand): Effect.Effect<string | undefined> =>
     runSession.request(req).pipe(
       Effect.match({
@@ -257,10 +184,6 @@ export function createChatSessionController(
           }
         : {}),
     });
-
-  // -----------------------------------------------------------------------
-  // Internal helpers
-  // -----------------------------------------------------------------------
 
   // The chat's notices, where the hosts' run actions present a failure: a
   // transcript row, as the attached host presents the session's. Nothing is
@@ -287,11 +210,8 @@ export function createChatSessionController(
       return showFailure(error);
     });
 
-  // One interaction host for the chat session's lifetime, as the extension
-  // and desktop attach theirs. The session routes every notice to its last
-  // attachment, so a background child of an earlier turn still reaches the
-  // chat after its root finalizes. In the service it is one of the project's
-  // windows, whose notices its tasks raise here.
+  // Attached for the chat's lifetime, so a background child of an earlier turn
+  // still reaches the chat after its root ends.
   chat.fork(
     init
       .attach({
@@ -310,10 +230,6 @@ export function createChatSessionController(
     present: notices,
     launched: () => Effect.void,
   });
-
-  // -----------------------------------------------------------------------
-  // The root launch
-  // -----------------------------------------------------------------------
 
   /** Done once the chat's view shows `runId` held here. */
   const shownHeld = (runId: RunId): Effect.Effect<void> =>
@@ -351,10 +267,9 @@ export function createChatSessionController(
 
   /**
    * Claim the chat's root launch and run `body` for it on its own fiber,
-   * owned by the process's shutdown scope, as the chat's sends are; then
-   * wait until the launch ends. A launch `body` leaves unended ends with
-   * `unended`. Completes with whether the claim was taken: false while
-   * another launch is on its way.
+   * owned by the process's shutdown scope, until the launch ends; one `body`
+   * leaves unended ends with `unended`. False while another launch is on its
+   * way.
    */
   const claimRootLaunch = <R>(
     body: (
@@ -382,26 +297,40 @@ export function createChatSessionController(
       }),
     );
 
-  /**
-   * The one root-run launch: claims the root launch, then prepares and
-   * starts the run on its own fiber. `shownInstruction` goes to the
-   * transcript when preparing failed before any run could show it.
-   * Completes with whether the session holds the run.
-   */
-  const launchRootRun = <R>(
-    resolveConfig: Effect.Effect<AgentConfigPayload, Error, R>,
-    shownInstruction: string,
-  ): Effect.Effect<boolean, never, R | ProcessServices> =>
+  /** A fresh root run of the chat's agent on the model it selects now, with
+   *  the skills the user activated for its instruction. Completes with
+   *  whether the session holds the run. */
+  const startSession = (
+    instruction: string,
+    mediaFiles: readonly string[],
+    skills: readonly string[],
+  ): Effect.Effect<boolean, never, ProcessServices> =>
     Effect.suspend(() => {
       let held = false;
+      const resolveConfig = Effect.gen(function* () {
+        const meta = sessionMetaSignal.get();
+        const selection = meta.externalAgent
+          ? meta
+          : yield* selectChatModel(config, {
+              model: meta.model,
+              reason: meta.modelSource,
+            });
+        return {
+          ...meta.chat,
+          model: selection.model,
+          instruction,
+          ...(skills.length > 0 && { skills: [...skills] }),
+          workingDirectory: cwd,
+          ...(mediaFiles.length > 0 && { mediaFiles: [...mediaFiles] }),
+        } satisfies AgentConfigPayload;
+      });
       return claimRootLaunch((launched) => {
-        const runId = generateRunId();
         // A configuration that cannot be prepared has no launch to show its
         // failure: it shows here, below the instruction it was typed for,
         // which a configuration that never resolved has not shown yet.
         const prepared = resolveConfig.pipe(
           Effect.tapError(() =>
-            Effect.sync(() => appendLocalUserTranscript(shownInstruction)),
+            Effect.sync(() => appendLocalUserTranscript(instruction)),
           ),
           Effect.flatMap(decodeLaunchConfig),
           Effect.tap((config) => Effect.sync(() => adoptRunConfig(config))),
@@ -411,7 +340,7 @@ export function createChatSessionController(
           const config = yield* prepared;
           // A launch that fails is shown by the run actions.
           const run = yield* runActions.runValidated(config, {
-            runId,
+            runId: generateRunId(),
             externalAgent: sessionMetaSignal.get().externalAgent,
           });
           held = true;
@@ -429,16 +358,14 @@ export function createChatSessionController(
       }, CliExitCode.Success).pipe(Effect.map(() => held));
     });
 
-  // -----------------------------------------------------------------------
-  // resume
-  // -----------------------------------------------------------------------
-
   // The user's resume of a conversation they pick. Config is adopted once
   // the session accepted the resumed run.
   const resume = (id: RunId): Effect.Effect<void, Error, ProcessServices> =>
     claimRootLaunch((launched) => {
-      const endWithout = (exitCode: CliExitCode) =>
-        Effect.sync(() => session.endLaunch(launched, { exitCode }));
+      const refuse = (message: string): void => {
+        appendLocalErrorTranscript(message);
+        session.endLaunch(launched, { exitCode: CliExitCode.Usage });
+      };
       const attemptResume = Effect.gen(function* () {
         const setup = yield* readResumeSetup(
           init.runSession,
@@ -450,17 +377,9 @@ export function createChatSessionController(
             (unusable) => Effect.succeed(unusable),
           ),
         );
-        if (setup instanceof CliUsageError) {
-          appendLocalErrorTranscript(setup.message);
-          yield* endWithout(CliExitCode.Usage);
-          return;
-        }
+        if (setup instanceof CliUsageError) return refuse(setup.message);
         const oneShot = oneShotResumeNotice(init.invocation, id, setup);
-        if (oneShot !== undefined) {
-          appendLocalErrorTranscript(oneShot);
-          yield* endWithout(CliExitCode.Usage);
-          return;
-        }
+        if (oneShot !== undefined) return refuse(oneShot);
 
         // The run keeps its model, so one that cannot run is said here with
         // what to do, as `texra resume` says it.
@@ -495,8 +414,7 @@ export function createChatSessionController(
             );
         if (run && isRequestRejection(run)) {
           appendLocalRequestRejection(run);
-          yield* endWithout(CliExitCode.Usage);
-          return;
+          return session.endLaunch(launched, { exitCode: CliExitCode.Usage });
         }
         // Keep the current chat and draft until the requested run opens.
         adoptRunConfig(setup.config, setup.identity);
@@ -515,7 +433,11 @@ export function createChatSessionController(
       // interrupted before it did (the chat is leaving).
       return recoverRun(attemptResume, (error) =>
         showFailure(error).pipe(
-          Effect.andThen(endWithout(CliExitCode.AgentError)),
+          Effect.andThen(
+            Effect.sync(() =>
+              session.endLaunch(launched, { exitCode: CliExitCode.AgentError }),
+            ),
+          ),
         ),
       );
     }, CliExitCode.Interrupted).pipe(
@@ -530,10 +452,6 @@ export function createChatSessionController(
       ),
     );
 
-  // -----------------------------------------------------------------------
-  // stop
-  // -----------------------------------------------------------------------
-
   /** Take one queued message out of its run and back into the input. The
    *  two are one step: a message out of the queue is always in the input.
    *  Answers why the run kept it. */
@@ -545,6 +463,8 @@ export function createChatSessionController(
       ),
     );
   };
+  /** Bring the newest message this chat queued for the run on screen back into
+   *  the input. False when none is waiting. */
   const takeBack = (): boolean => {
     const newest = newestWaiting.get();
     if (!newest) return false;
@@ -578,8 +498,10 @@ export function createChatSessionController(
     ))
       yield* returnQueued(message);
   });
+  /** Stop the root run as the user: its background work is cancelled with it,
+   *  and the messages this chat queued for it return to the input. */
   const stop = (): void => {
-    const launched = session.launched;
+    const launched = launchInFlight();
     runtime.runFork(
       launched === undefined
         ? stopRoot(rootRunId.get() ?? null)
@@ -587,40 +509,14 @@ export function createChatSessionController(
     );
   };
 
-  /** A fresh root run of the chat's agent on the model it selects now,
-   *  with the skills the user activated for its instruction. */
-  const startSession = (
-    instruction: string,
-    mediaFiles: readonly string[],
-    skills: readonly string[],
-  ): Effect.Effect<boolean, never, ProcessServices> =>
-    launchRootRun(
-      Effect.gen(function* () {
-        const meta = sessionMetaSignal.get();
-        const selection = meta.externalAgent
-          ? meta
-          : yield* selectChatModel(config, {
-              model: meta.model,
-              reason: meta.modelSource,
-            });
-        return {
-          ...meta.chat,
-          model: selection.model,
-          instruction,
-          ...(skills.length > 0 && { skills: [...skills] }),
-          workingDirectory: cwd,
-          ...(mediaFiles.length > 0 ? { mediaFiles: [...mediaFiles] } : {}),
-        } satisfies AgentConfigPayload;
-      }),
-      instruction,
-    );
-
-  // A message typed while the chat starts its run waits here until the
-  // session holds that run. The send itself runs outside: the session keeps
-  // a run's messages in order.
+  // Where each message goes, and what a command makes of the chat (its task
+  // or model), are decided one at a time, in the order typed.
+  // A message that starts a task holds the order until the session holds that
+  // task. The send itself runs outside: the session keeps a run's messages in
+  // order.
   const inOrder = Semaphore.makeUnsafe(1).withPermit;
   // The sends in flight, which a graceful exit waits for.
-  const sending = untilShutdown.sync(FiberSet.make<MessageResult>());
+  const sending = untilShutdown.sync(FiberSet.make<Returned | undefined>());
 
   /**
    * Send `line`, the text of `message`, to `recipient`.
@@ -641,7 +537,7 @@ export function createChatSessionController(
     holdUntil: 'turn' | undefined,
   ) {
     const { skills } = message;
-    if (!recipient || !historyId) return returned(SELECTED_TASK_GONE);
+    if (!recipient || !historyId) return { reason: SELECTED_TASK_GONE };
     const { id: target, createdAt } = recipient;
     const wasHeld = isHeld(recipient);
     // The request and its presentation are one uninterruptible step: a
@@ -659,21 +555,22 @@ export function createChatSessionController(
             holdUntil,
           })
           .pipe(
-            Effect.match({
-              onFailure: (error) => returned(requestErrorText(error)),
-              onSuccess: (value) => ({ kind: 'sent' as const, value }),
-            }),
-            // `match` recovers only the typed rejection; a defect is read the
-            // way `SessionBridge` answers `Internal`: logged and worded.
-            // Teardown mid-send is not a verdict on the message: it goes back
-            // to the input without a reason.
+            Effect.map((value) => ({ value })),
+            Effect.catch((error) =>
+              Effect.succeed<Returned>({ reason: requestErrorText(error) }),
+            ),
+            // A defect is logged and worded. Teardown mid-send is not a
+            // verdict on the message: it goes back without a reason.
             Effect.catchCause((cause) =>
               Cause.hasInterruptsOnly(cause)
-                ? Effect.succeed(returned())
-                : Effect.map(reportRequestDefect(cause), returned),
+                ? Effect.succeed<Returned>({ reason: undefined })
+                : Effect.map(
+                    reportRequestDefect(cause),
+                    (reason): Returned => ({ reason }),
+                  ),
             ),
           );
-        if (outcome.kind !== 'sent') return outcome;
+        if (!('value' in outcome)) return outcome;
         const { followUpId } = outcome.value;
         if (followUpId !== undefined) keepSentDraft(followUpId, message);
         // Only this chat's message can continue its root. The session
@@ -684,7 +581,7 @@ export function createChatSessionController(
           session.continueRoot(target)
         )
           focusRun(target);
-        return SENT;
+        return undefined;
       }),
     );
   });
@@ -709,6 +606,9 @@ export function createChatSessionController(
       ),
     );
 
+  /** Send a message of the composer: the first instruction of a fresh root run,
+   *  or a follow-up to the run on screen or the conversation's root, which the
+   *  session continues if the user stopped it. */
   const submit = Effect.fn('chatSubmit')(function* (
     { draft: submitted, line, media }: SubmittedDraft,
     holdUntil?: 'turn',
@@ -737,7 +637,7 @@ export function createChatSessionController(
         ),
       );
     const route = Effect.gen(function* () {
-      if (session.exited) return returned();
+      if (session.exited) return { reason: undefined };
       // The run on screen takes the message.
       const { historyId } = sessionView().get();
       const visited = visitedRun.get();
@@ -753,7 +653,7 @@ export function createChatSessionController(
         skills,
       );
       if (!started) yield* returnToInput({ ...EMPTY_DRAFT, skills });
-      return SENT;
+      return undefined;
     });
     // Where the message ended is decided once, here: a failure or a throw is
     // reported to the transcript and, like the runtime closing, sends the
@@ -773,7 +673,7 @@ export function createChatSessionController(
       Effect.onExit((exit) =>
         Exit.isFailure(exit)
           ? returnToInput(message)
-          : exit.value.kind === 'returned'
+          : exit.value
             ? returnToInput(message, exit.value.reason)
             : Effect.void,
       ),
@@ -793,20 +693,21 @@ export function createChatSessionController(
       SubscriptionRef.update(draft, (current) => withSkill(current, name)),
     );
     appendLocalNotice(
-      [
-        `Skill ${wasPending ? 'refreshed' : 'activated'}: ${name}.`,
-        'It will be applied to your next message.',
-      ].join(' '),
+      `Skill ${wasPending ? 'refreshed' : 'activated'}: ${name}. It will be applied to your next message.`,
     );
   };
 
   return {
     resume,
+    /** Resume a task beside the chat, which keeps its own conversation. A
+     *  failed launch is shown here; a rejection is the caller's to word. */
     resumeTask: runActions.resume,
     stop,
     takeBack,
     submit,
     inOrder,
+    /** Done once every message submitted so far has been sent, or has started
+     *  its run. */
     submitted: Effect.andThen(
       inOrder(Effect.void),
       FiberSet.awaitEmpty(sending),

@@ -1,16 +1,13 @@
 /**
- * The query store's process, both sides: the in-memory SQLite database it
- * runs, answering one JSON line per request line on stdio, and the session
- * side's door to it ({@link spawnQueryStore}, {@link request}). It runs as its own
- * process so a runaway statement ends with a kill: `node:sqlite` has no
- * interrupt or progress handler, and a thread cannot be stopped inside
- * SQLite's native loop.
+ * The query store's process, both sides: the in-memory SQLite database it runs,
+ * answering one JSON line per request line on stdio, and the session side's
+ * door to it ({@link spawnQueryStore}, {@link request}). Its own process, so a
+ * runaway statement ends with a kill: `node:sqlite` has no interrupt or
+ * progress handler, and a thread cannot be stopped inside SQLite's native loop.
  *
- * It never opens the session database. `query_only` is on except while an
- * append runs, so the model's statement cannot write even through a
- * `WITH … INSERT`; the session side accepts only one `SELECT`, `WITH` or
- * `VALUES` statement, explained or not, which also keeps `PRAGMA` out. Stdin
- * closing (its host exited, by any means) ends the process.
+ * `query_only` is on except while an append runs, so the model's statement
+ * cannot write even through a `WITH … INSERT`; `statementRejection` keeps
+ * `PRAGMA` out. Stdin closing ends the process.
  */
 import { type Cause, Effect, Queue, Schema, Scope, Stream } from 'effect';
 import { Ndjson } from 'effect/encoding';
@@ -264,15 +261,14 @@ export const spawnQueryStore = Effect.fn('HistoryQuery.spawn')(function* (
           }),
       ),
     );
-  // One request at a time: each offers its line and takes its reply
-  // before the next (the store's lane), so one of each is ever waiting.
+  // One request at a time (the store's lane).
   const requests = yield* Queue.bounded<StoreRequest>(1);
   const replies = yield* Queue.bounded<
     typeof ReplySchema.Type,
     Cause.Done | HistoryQueryFailed
   >(1);
-  // A failed write ends the reply queue with its cause, so the request
-  // waiting on a reply fails as `HistoryQueryFailed` instead of hanging.
+  // A failed write ends the reply queue with its cause, so the request waiting
+  // on a reply fails instead of hanging.
   yield* Stream.fromQueue(requests).pipe(
     Stream.pipeThroughChannel(Ndjson.encode()),
     Stream.run(handle.stdin),

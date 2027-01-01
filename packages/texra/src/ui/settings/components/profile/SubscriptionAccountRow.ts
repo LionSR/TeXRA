@@ -47,18 +47,6 @@ export class SubscriptionAccountRow extends TexraElement {
         flex: 0 0 auto;
       }
 
-      .account-row wa-avatar::part(base) {
-        background: var(--wa-color-surface-lowered);
-        color: var(--color-text-secondary);
-      }
-      .current wa-avatar::part(base) {
-        background: color-mix(
-          in srgb,
-          var(--wa-color-brand-fill-loud) 12%,
-          transparent
-        );
-        color: var(--wa-color-brand-on-quiet);
-      }
       .settings-row-label bdi {
         overflow-wrap: anywhere;
       }
@@ -103,9 +91,7 @@ export class SubscriptionAccountRow extends TexraElement {
   override render(): TemplateResult {
     const account = this.account;
     const name = subscriptionAccountLabel(this.provider, account);
-    return html`<div
-        class="settings-row account-row ${this.inUse ? 'current' : ''}"
-      >
+    return html`<div class="settings-row account-row">
         <wa-avatar
           initials=${name.slice(0, 1).toUpperCase()}
           label=${name}

@@ -1,19 +1,11 @@
 /**
  * The process's `ToolAvailability` service: whether the program each plugin
- * depends on is here, as each plugin's own probe (`Plugin.availability`)
- * last answered for each open workspace.
- *
- * A session holds its workspace, which probes it when it opens; the host's
- * triggers (a folder opened, the Re-check button) probe it again; the tool
- * resolver reads the last results and the Tools dashboard follows them. No
- * UI has to be open for a run to be offered what its workspace can run.
- *
- * Results are kept per workspace because a probe runs in the environment of
- * the session that opened it, where a project's `.env` counts (it can name
- * another `CODEX_HOME`).
+ * depends on is here, as each plugin's own probe (`Plugin.availability`) last
+ * answered for each open workspace. Results are kept per workspace because a
+ * probe runs in the environment of the session that opened it, where a
+ * project's `.env` counts (it can name another `CODEX_HOME`).
  */
 
-// Third-party imports
 import {
   Context,
   Deferred,
@@ -29,7 +21,6 @@ import {
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-// Local imports
 import { logFailure, withLogChannel } from '@logger/effectLog';
 import type { StateStore } from '@shared/config/settings';
 import type { ToolDependencyStatus } from '@shared/schemas';
@@ -42,19 +33,16 @@ import { MachineEnvironmentReady } from '@utils/system/nodeWorkspace';
 const CHANNEL = 'toolAvailability';
 
 /**
- * Deadline on one plugin's probe. Without it, one stalled child process or
- * SDK import would hold every later round of its workspace and every caller
- * waiting on one. A probe that misses it reports `unknown`, like any other
- * probe failure.
+ * Deadline on one plugin's probe, which one stalled child process would
+ * otherwise hold for every caller. A probe that misses it reports `unknown`,
+ * like any other probe failure.
  */
 const PROBE_TIMEOUT = Duration.seconds(20);
 
 /**
- * Seed the disabled-tool list for first-time users only, on every host and
- * in the agent package: every plugin of `plugins` whose switch starts `off`
- * (`seedDisabledTools` writes only an absent record). A recorded id that
- * names no plugin of `plugins` is kept: one composition's list is not every
- * list that shares the store, and an id no plugin has switches nothing.
+ * Seed the disabled-tool list for first-time users only: every plugin of
+ * `plugins` whose switch starts `off` (`seedDisabledTools` writes only an
+ * absent record).
  */
 export const seedDisabledToolDefaults = Effect.fn('seedDisabledToolDefaults')(
   function* (state: StateStore, plugins: readonly Plugin[]) {
@@ -71,9 +59,8 @@ export const seedDisabledToolDefaults = Effect.fn('seedDisabledToolDefaults')(
   },
 );
 
-/** What the last probe of one plugin found. */
+/** What the last probe of the plugin `id` found. */
 export interface ExternalToolCheckResult {
-  /** The plugin's id. */
   readonly id: string;
   readonly status: ToolDependencyStatus;
   /** Short status label for the dashboard badge, when the default is too generic. */
@@ -102,10 +89,9 @@ const make = Effect.gen(function* () {
   const results = yield* SubscriptionRef.make<AvailabilityResults>(new Map());
 
   /**
-   * One plugin's probe. It runs with the plugin's own process services while
-   * its layer is up (a language server roster, say) and never brings that
-   * layer up, which could act. A failure or a defect (a probe that throws,
-   * or a layer that failed to start) is this plugin's alone.
+   * One plugin's probe, with the plugin's own process services while its layer
+   * is up; it never brings that layer up, which could act. A failure or a
+   * defect is this plugin's alone.
    */
   const probe = ({
     id,
@@ -163,9 +149,9 @@ const make = Effect.gen(function* () {
     );
 
   // One worker per held workspace probes it a round at a time, each for
-  // everyone who asked before it began. So an answer never predates the
-  // question, and all who ask while a round runs share the one after it. The
-  // last holder's release ends the round in flight and drops the results.
+  // everyone who asked before it began, so an answer never predates the
+  // question. The last holder's release ends the round in flight and drops the
+  // results.
   const workspaces = yield* RcMap.make({
     lookup: Effect.fnUntraced(function* (workspace: string | undefined) {
       const asked = yield* Queue.unbounded<Asked>();
@@ -207,17 +193,15 @@ const make = Effect.gen(function* () {
     /** Each workspace's last results; a dashboard follows its changes. */
     results,
     /**
-     * Probe every plugin for `workspace` and publish the results. A round
-     * already running is not the answer: the one after it is. Each probe
-     * reports its own failure as `unknown`, so this never fails.
+     * Probe every plugin for `workspace` and publish the results, in a round
+     * that starts after this call.
      */
     refresh: (workspace: string | undefined) =>
       Effect.scoped(Effect.flatMap(ask(workspace), Deferred.await)),
     /**
      * Keep `workspace`'s results for the caller's scope and probe it now,
-     * without waiting. A session holds its workspace for its life, and a
-     * refresh while it waits; nothing else keeps results, so the map is
-     * bounded by the open sessions.
+     * without waiting. Nothing but a session's hold and a refresh keeps
+     * results, so the map is bounded by the open sessions.
      */
     hold: (
       workspace: string | undefined,
@@ -230,8 +214,6 @@ export class ToolAvailability extends Context.Service<
   ToolAvailability,
   Effect.Success<typeof make>
 >()('@texra-ai/worldline/tools/ToolAvailability') {
-  /** The layer's scope owns every workspace's probes, so closing the runtime
-   *  ends them. */
   static readonly layer = Layer.effect(ToolAvailability, make);
 
   /** The plugins whose dependency the last probe for `workspace` found

@@ -1,7 +1,6 @@
 // Slash command palette: pick with arrow keys + Enter or Tab. Esc reaches the
 // input bar's text input, which clears the slash and closes it.
 
-import { Number as Num } from 'effect';
 import { Box, Text, useInput } from 'ink';
 import { useState, useEffect } from 'react';
 
@@ -32,70 +31,18 @@ export const SLASH_PALETTE_ROWS =
 
 const COMMAND_DESCRIPTION_GAP = 2;
 
-interface SlashPaletteWindow {
-  readonly start: number;
-  readonly end: number;
-  readonly hiddenBefore: number;
-  readonly hiddenAfter: number;
-}
-
-// Highlight stepping is every list's (`@ui/wa/listInteraction`). The window
-// below stays local: scrolling through the middle of a long list shows one
-// fewer row than at the edges, on purpose, so both overflow markers ("… N
-// previous rows" / "… N more rows") can be visible at once — unlike `Select`'s simple
-// centered `visibleSelectRange`.
-function slashPaletteWindow({
-  highlight,
-  itemCount,
-}: {
-  readonly highlight: number;
-  readonly itemCount: number;
-}): SlashPaletteWindow {
-  if (itemCount <= 0) {
-    return { start: 0, end: 0, hiddenBefore: 0, hiddenAfter: 0 };
-  }
-
-  const visibleAtEdge = Num.clamp(itemCount, {
-    minimum: 1,
-    maximum: MAX_VISIBLE_COMMANDS,
-  });
-  if (itemCount <= visibleAtEdge) {
-    return { start: 0, end: itemCount, hiddenBefore: 0, hiddenAfter: 0 };
-  }
-
-  const clamped = clampListIndex(highlight, itemCount);
-  if (clamped < visibleAtEdge) {
-    return {
-      start: 0,
-      end: visibleAtEdge,
-      hiddenBefore: 0,
-      hiddenAfter: itemCount - visibleAtEdge,
-    };
-  }
-
-  const bottomStart = itemCount - visibleAtEdge;
-  if (clamped >= bottomStart) {
-    return {
-      start: bottomStart,
-      end: itemCount,
-      hiddenBefore: bottomStart,
-      hiddenAfter: 0,
-    };
-  }
-
-  const visibleInMiddle = Math.max(1, visibleAtEdge - 1);
-  const centerOffset = Math.floor(visibleInMiddle / 2);
-  const start = Num.clamp(clamped - centerOffset, {
-    minimum: 1,
-    maximum: itemCount - visibleInMiddle - 1,
-  });
-  const end = start + visibleInMiddle;
-  return {
-    start,
-    end,
-    hiddenBefore: start,
-    hiddenAfter: itemCount - end,
-  };
+/** The range of commands drawn. The middle of a long list shows one fewer
+ *  than its edges, so that both overflow markers fit. */
+function slashPaletteWindow(
+  highlight: number,
+  itemCount: number,
+): readonly [start: number, end: number] {
+  if (itemCount <= MAX_VISIBLE_COMMANDS) return [0, itemCount];
+  if (highlight < MAX_VISIBLE_COMMANDS) return [0, MAX_VISIBLE_COMMANDS];
+  if (highlight >= itemCount - MAX_VISIBLE_COMMANDS)
+    return [itemCount - MAX_VISIBLE_COMMANDS, itemCount];
+  const start = highlight - Math.floor((MAX_VISIBLE_COMMANDS - 1) / 2);
+  return [start, start + MAX_VISIBLE_COMMANDS - 1];
 }
 
 /**
@@ -105,22 +52,6 @@ function slashPaletteWindow({
  */
 export function slashPaletteOwnsArrows(matchCount: number): boolean {
   return matchCount > 1;
-}
-
-function slashPaletteEnterHintAction(
-  command: SlashCommand | undefined,
-): string {
-  return command?.formComponent ? 'open' : 'run';
-}
-
-function slashPaletteCommandLabelWidth(
-  commands: readonly SlashCommand[],
-): number {
-  return commands.reduce(
-    (width, command) =>
-      Math.max(width, `  /${command.name}`.length + COMMAND_DESCRIPTION_GAP),
-    0,
-  );
 }
 
 export function SlashPalette(
@@ -160,10 +91,11 @@ export function SlashPalette(
   );
 
   if (matchCount === 0) return null;
-  const window = slashPaletteWindow({ highlight, itemCount: matchCount });
-  const visible = matches.slice(window.start, window.end);
-  const highlightedCommand = matches[highlight];
-  const commandLabelWidth = slashPaletteCommandLabelWidth(visible);
+  const [start, end] = slashPaletteWindow(highlight, matchCount);
+  const visible = matches.slice(start, end);
+  const commandLabelWidth =
+    Math.max(...visible.map(({ name }) => `  /${name}`.length)) +
+    COMMAND_DESCRIPTION_GAP;
 
   return (
     <BorderedPanel
@@ -175,22 +107,22 @@ export function SlashPalette(
             ...(slashPaletteOwnsArrows(matchCount) ? [NAVIGATE_HINT] : []),
             {
               key: 'Enter',
-              action: slashPaletteEnterHintAction(highlightedCommand),
+              action: matches[highlight]?.formComponent ? 'open' : 'run',
             },
             CLOSE_HINT,
           ]}
         />
       }
     >
-      {window.hiddenBefore > 0 ? (
+      {start > 0 ? (
         <Box paddingLeft={2}>
           <Text dimColor wrap="truncate-end">
-            {previousRowsText(window.hiddenBefore)}
+            {previousRowsText(start)}
           </Text>
         </Box>
       ) : null}
       {visible.map((cmd, offset) => {
-        const i = window.start + offset;
+        const i = start + offset;
         return (
           <Box key={cmd.name} flexDirection="row">
             <Box flexShrink={0} width={commandLabelWidth}>
@@ -206,10 +138,10 @@ export function SlashPalette(
           </Box>
         );
       })}
-      {window.hiddenAfter > 0 ? (
+      {end < matchCount ? (
         <Box paddingLeft={2}>
           <Text dimColor wrap="truncate-end">
-            {moreRowsText(window.hiddenAfter)}
+            {moreRowsText(matchCount - end)}
           </Text>
         </Box>
       ) : null}

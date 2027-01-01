@@ -1,16 +1,11 @@
 /**
- * Media input for the run loop: attached files become the package's
- * base64 input parts, gated by what the bound model accepts. The package
- * models media in the request; this is the one place file bytes are read.
+ * Media input for the run loop: attached files become the package's base64
+ * input parts, gated by what the bound model accepts.
  *
- * Failure policy: a file the model cannot take is a text part of the message
- * it was attached to, saying so ({@link skippedMediaPart}): the model is
- * told, in the row that carries the message. A file that cannot be read or
- * classified fails the read. The caller decides what a failed read means for
- * its message: the run loop fails the opening message loudly (a program's
- * child included), and a follow-up's send is refused (`attachedMedia`:
- * its media is read once, as it is sent, and stored by address). Nothing
- * drops an attachment silently.
+ * A file the model cannot take is a text part of the message it was attached to
+ * ({@link skippedMediaPart}), so the model is told. One that cannot be read or
+ * classified fails the read: the run loop fails the opening message, and a
+ * follow-up's send is refused.
  */
 import { Effect, FileSystem, type PlatformError, Result } from 'effect';
 import { imageSize } from 'image-size';
@@ -119,8 +114,8 @@ const pdfPageParts = Effect.fn('mediaInput.pdfPages')(function* (
 });
 
 /**
- * A stored PDF's bytes as page images, for a model that takes images but
- * no PDF: the image tool reads them from a temp file removed after.
+ * A stored PDF's bytes as page images: the image tool reads them from a temp
+ * file removed after.
  */
 const storedPdfPages = Effect.fn('mediaInput.storedPdfPages')(function* (
   name: string,
@@ -132,12 +127,10 @@ const storedPdfPages = Effect.fn('mediaInput.storedPdfPages')(function* (
   return yield* pdfPageParts(path, name);
 }, Effect.scoped);
 
-/** How the bound model takes a medium, decided by its type: as itself, a
- *  PDF as page images where the model takes images but no PDF, or not at
- *  all, saying what it does not accept. An image's bytes still decide
- *  ({@link takesImageInput}). The one rule for a file read by path and for
- *  stored bytes, so an attached message, a read file and a tool's result
- *  reach a model alike. */
+/** How the bound model takes a medium, decided by its type: as itself, a PDF as
+ *  page images where the model takes images but no PDF, or not at all, saying
+ *  what it does not accept. An image's bytes still decide ({@link
+ *  takesImageInput}). */
 type MediaRoute =
   | { readonly as: 'document' | 'pages' | 'audio' | 'image' }
   | { readonly as: 'none'; readonly what: string };
@@ -187,11 +180,7 @@ function someProtocolTakes(mimeType: string): boolean {
 
 const notAccepted = (what: string) => `the model does not accept ${what}`;
 
-/**
- * Read one media file into input parts, as {@link mediaRoute} decides. A
- * file the model cannot take is a text part saying so, never silently
- * dropped; a file of no medium at all fails the read.
- */
+/** Read one media file into input parts, as {@link mediaRoute} decides. */
 const partsForFile = Effect.fn('mediaInput.file')(function* (
   location: FileLocation,
   model: MediaModel,
@@ -247,11 +236,8 @@ const partsForFile = Effect.fn('mediaInput.file')(function* (
 });
 
 /**
- * Input parts for a list of attached files, in order, for the model `bound`:
- * what it accepts, and images within its protocol's size limit. `config` is
- * the configuration of the run's own session, held as data: the image size
- * setting answers for that project, not for whichever roots the calling
- * fiber carries.
+ * Input parts for a list of attached files, in order, for the model `bound`.
+ * `config` is the run's own session's.
  */
 export const mediaInputParts = Effect.fn('mediaInput')(function* (
   locations: readonly FileLocation[],
@@ -293,12 +279,11 @@ export const mediaInputParts = Effect.fn('mediaInput')(function* (
 });
 
 /**
- * What a message attaches, as its row names it (none: nothing): a file is
- * read here, once, where it enters, its bytes stored under their address with
- * the row. The stored bytes may reach any binding (a model switch, a fork),
- * so an image is resized to the project's limit within every protocol's; media the
- * store holds already (a fork's) is linked. A file that is missing, empty
- * or of no medium a model takes refuses the send.
+ * What a message attaches, as its row names it: a file is read here, once, its
+ * bytes stored under their address with the row. The stored bytes may reach any
+ * binding (a model switch, a fork), so an image is resized within every
+ * protocol's limit; media the store holds already is linked. A file that is
+ * missing, empty or of no medium a model takes refuses the send.
  */
 export const attachedMedia = Effect.fn('mediaInput.attached')(
   function* (
@@ -355,10 +340,8 @@ export const attachedMedia = Effect.fn('mediaInput.attached')(
 );
 /**
  * What the bound model is sent for stored bytes (`base64`, held under
- * `digest`), as {@link mediaRoute} decides: the history's part naming them,
- * a PDF's page images, or why none is sent, which the caller names to the
- * model. An upload is no way around a rejection: a file id only ever stands
- * in for bytes the binding already takes.
+ * `digest`), as {@link mediaRoute} decides: the history's part naming them, a
+ * PDF's page images, or why none is sent.
  */
 export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (
   { name, mimeType, digest }: StoredMedia,
@@ -404,10 +387,9 @@ export const storedMediaParts = Effect.fn('mediaInput.stored')(function* (
 });
 
 /**
- * The longest side a tool's image is stored at: the many-image limit of
- * every protocol, since a stored result may reach any binding (a model
- * switch, a fork) as one of many images in later requests, and an image
- * over it fails each of them with a 400 no retry fixes.
+ * The longest side a tool's image is stored at: the many-image limit of every
+ * protocol, since a stored result may reach any binding as one of many images,
+ * and one over it fails each request with a 400 no retry fixes.
  */
 const TOOL_IMAGE_MAX_SIDE = Math.min(
   ...Object.values(IMAGE_LIMITS).map((limits) => limits.manyImageMaxDimension),
@@ -428,11 +410,9 @@ function isOversizedImage(mimeType: string, bytes: Uint8Array): boolean {
 
 /**
  * A result's attachments as its row stores them: the bytes a tool attached,
- * each stored under its address with the result's row, and one a script
- * relays as its call's row captured it, kept (its stored bytes linked). An
- * image with a side over {@link TOOL_IMAGE_MAX_SIDE} is withheld here,
- * whichever tool attached it, and so is an attachment that carries neither:
- * each is recorded with the reason and nothing is read in its place.
+ * stored under their address, or one a script relays as its call's row captured
+ * it. An oversized image and an attachment that carries neither are recorded
+ * with the reason.
  */
 export function captureAttachments(
   attachments: readonly ToolFileAttachment[],
@@ -443,37 +423,29 @@ export function captureAttachments(
   const blobs = rowBlobs();
   const captured = attachments.map(
     (attachment): ToolResultPayload['attachments'][number] => {
+      const { path, mimeType, description, content, bytes } = attachment;
       const base = {
-        path: attachment.path,
-        mimeType: attachment.mimeType,
-        ...(attachment.description !== undefined
-          ? { description: attachment.description }
-          : {}),
+        path,
+        mimeType,
+        ...(description !== undefined && { description }),
       };
-      const { content } = attachment;
       if (content !== undefined) {
         if (content.kind === 'stored') blobs.link(content.digest);
         return { ...base, content };
       }
-      if (
-        attachment.bytes !== undefined &&
-        !isOversizedImage(attachment.mimeType, attachment.bytes)
-      )
+      if (bytes !== undefined && !isOversizedImage(mimeType, bytes))
         return {
           ...base,
-          content: {
-            kind: 'stored',
-            digest: blobs.store(toBase64(attachment.bytes)),
-          },
+          content: { kind: 'stored', digest: blobs.store(toBase64(bytes)) },
         };
       return {
         ...base,
         content: {
           kind: 'metadata-only',
           reason:
-            attachment.bytes !== undefined
+            bytes !== undefined
               ? `the image exceeds the ${TOOL_IMAGE_MAX_SIDE}px limit on a side`
-              : attachment.description || 'The tool attached no bytes.',
+              : description || 'The tool attached no bytes.',
         },
       };
     },

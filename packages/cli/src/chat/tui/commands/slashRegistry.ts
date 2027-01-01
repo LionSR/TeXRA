@@ -143,20 +143,16 @@ export function slashCommands(list: readonly SlashCommand[]): SlashCommands {
 
   const suggest = (nameOrAlias: string): SlashCommand | undefined => {
     const token = nameOrAlias.toLowerCase();
-    let best: string | undefined;
-    let nearest = Infinity;
-    for (const candidate of claimed.keys()) {
-      const distance = typoDistance(token, candidate);
-      if (
-        distance !== undefined &&
-        (distance < nearest ||
-          (distance === nearest && best !== undefined && candidate < best))
-      ) {
-        best = candidate;
-        nearest = distance;
-      }
-    }
-    return best === undefined ? undefined : claimed.get(best);
+    const [nearest] = Array.from(claimed, ([name, command]) => ({
+      name,
+      command,
+      distance: typoDistance(token, name) ?? Infinity,
+    }))
+      .filter(({ distance }) => distance < Infinity)
+      .toSorted(
+        (a, b) => a.distance - b.distance || (a.name < b.name ? -1 : 1),
+      );
+    return nearest?.command;
   };
 
   const redactedCommandForToken = (token: string): SlashCommand | undefined => {

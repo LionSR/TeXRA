@@ -19,8 +19,7 @@ interface PdfView {
 }
 
 export function createPdfPane(options: {
-  /** Hands the PDF at `path` to the OS's default application. The window
-   *  shows a failure itself, so the pane hears nothing back. */
+  /** Hands the PDF at `path` to the OS's default application. */
   openExternally(path: string): void;
 }) {
   const views = new Map<string, PdfView>();
@@ -56,17 +55,13 @@ export function createPdfPane(options: {
     element.className = 'shell-workbench-pdf';
     const notice = document.createElement('div');
     notice.className = 'desktop-editor-notice';
-    // An `<iframe>`, not `<webview>`: `<webview>` needs `webviewTag: true`
-    // in webPreferences, which the window does not enable.
     const frame = document.createElement('iframe');
     frame.classList.add('shell-workbench-pdf-frame');
     frame.setAttribute('title', tab.title);
     // No `sandbox` attribute: Chromium does not start its PDF viewer in a
-    // sandboxed frame, whatever tokens the attribute carries, and fails the
-    // load with ERR_BLOCKED_BY_CLIENT. The viewer and the PDF's content run
-    // in two other processes, and the preload's API exists in the window's
-    // main frame only. The frame's own document is the page Chromium wraps
-    // around a PDF, of an origin other than the app page's (`PDF_ORIGIN`).
+    // sandboxed frame. The viewer runs in other processes, the preload's API
+    // exists in the window's main frame only, and the frame's origin is not
+    // the page's (`PDF_ORIGIN`).
     const view: PdfView = { element, frame, notice };
     // The tab's URL is a `file:` URL of a PDF (`PdfUrlSchema`); one whose
     // percent-escapes do not decode names no path.

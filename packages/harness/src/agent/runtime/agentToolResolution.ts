@@ -1,42 +1,24 @@
 /**
- * Agent tool resolution — single source of truth for the tools one step
- * offers.
+ * The tools one step offers, from the catalog entries it pinned, in this order:
  *
- * A step pins its tools in its session's catalog (`ToolCatalog`):
- * the tools of every plugin switched on, of the installed plugins, and of
- * the loaded plugins (MCP servers) its run holds. This module narrows
- * those to what the run may be offered, in this order:
- *   1. The declared tools, in declaration order, each with the catalog's own
- *      contract (description, parameter schema). An MCP server's tools
- *      (`mcp__<server>__<tool>`, or `mcp__<server>__*` for all it lists)
- *      come from the loaded plugin the declaration names; a server that is
- *      not configured or failed to start is reported. A tool whose plugin a
- *      dependency probe found missing, or that needs a host capability the
- *      host does not serve, is withheld; so is one whose plugin is off (not
- *      pinned).
- *   2. The injected tools not already declared, under the same gates: the
- *      plugins' (`injected`), and every tool of an installed plugin (its
- *      MCP servers'), which the plugin's enablement offers every top-level
- *      tool-use run but a plugin agent that names its tools. The script-only
- *      functions (`scriptGlobal.withScript`, `self()`) come with `script`,
- *      recorded as offered and never sent: the script's declarations
- *      describe them. When the step offers `script`, its requests send
- *      `script` alone of these; every other tool is called from inside a
- *      script.
- *   3. The run's own tools (caller-supplied, and the structured-output
- *      terminal tool) laid over the result: each replaces a same-named
- *      entry and wins the name in the returned registry. That registry holds
- *      the offered tools only, so dispatch cannot run a tool the model was
- *      not offered.
+ * 1. The declared tools, in declaration order. An MCP server's
+ * (`mcp__<server>__<tool>`, or `mcp__<server>__*` for all it lists) come from
+ * the loaded plugin the declaration names.
  *
- * A child run resolves like any other: its launcher's tools do not bound it.
+ * 2. The injected tools not already declared: the plugins' (`injected`), and
+ * every tool of an installed plugin. The script-only functions
+ * (`scriptGlobal.withScript`) come with `script`, recorded as offered and never
+ * sent. When the step offers `script`, its requests send `script` alone of
+ * these; every other tool is called from inside a script.
  *
- * The plugins the probe found missing are returned (`unavailable`), so the
- * step withholds their programs and prompt sections with their tools.
+ * 3. The run's own tools (caller-supplied, and the structured-output terminal
+ * tool), each replacing a same-named entry.
  *
- * Disabled and unavailable plugins and capabilities the host does not serve
- * are withheld silently: a launch declares every tool it could use, and the
- * plugin list says which plugins are not available and why.
+ * Dispatch runs offered tools only. Disabled and unavailable plugins and
+ * capabilities the host does not serve are withheld silently: a launch declares
+ * every tool it could use, and the plugin list says which plugins are not
+ * available and why. A child resolves like any other run: its launcher's tools
+ * do not bound it.
  */
 
 import { Context, Effect } from 'effect';
@@ -66,18 +48,15 @@ import { ToolRegistry } from '@tools/toolTable';
 
 /**
  * The host capabilities a session's host serves now (`ITool.hostCapability`
- * names one), by the session's storage root: what a plugin whose tools need
- * a host capability serves from its process layer, from the same place its
- * tools reach that capability, so it is offered exactly while it works.
- * A plugin that serves none offers its gated tools nowhere.
+ * names one), by the session's storage root: what a plugin whose tools need one
+ * serves from its process layer. A plugin that serves none offers its gated
+ * tools nowhere.
  */
 export class HostCapabilities extends Context.Service<
   HostCapabilities,
   { readonly of: (storage: string) => ReadonlySet<string> }
 >()('@texra-ai/worldline/agent/HostCapabilities') {}
 
-/** What a step resolves its tools from: fixed at the run's open, but the
- *  whether a person can answer, which the step reads live. */
 export interface StepToolInputs {
   /** The tool names the run declares (`AgentConfig.tools`, or a script's). */
   readonly tools: readonly string[];
@@ -117,21 +96,13 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     ? [...table.entries.values()].flatMap((plugin) => plugin.injected ?? [])
     : [];
   const missing = yield* ToolAvailability.missing(roots.workspace);
-  // A step can declare many tools of one server. Index the enabled names
-  // once, in catalog order. An installed plugin can own several servers,
-  // while each configured server has its own plugin id.
+  // Each server's enabled names, in catalog order: an installed plugin's under
+  // the server, a configured server's under its plugin id.
   const scriptOnly = new Set<string>();
-  const installed = new Map<string, Set<string>>();
-  const configured = new Map<string, Set<string>>();
-  const index = (
-    groups: Map<string, Set<string>>,
-    key: string,
-    name: string,
-  ) => {
-    const names = groups.get(key);
-    if (names) names.add(name);
-    else groups.set(key, new Set([name]));
-  };
+  const installed = new Map<string, string[]>();
+  const configured = new Map<string, string[]>();
+  const index = (groups: Map<string, string[]>, key: string, name: string) =>
+    groups.set(key, [...(groups.get(key) ?? []), name]);
   for (const [name, { plugin, tool }] of catalog) {
     if (missing.has(plugin)) continue;
     if (tool.scriptGlobal?.withScript === true) scriptOnly.add(name);
@@ -142,36 +113,26 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     } else if (input.held.loaded.has(plugin)) index(configured, plugin, name);
   }
 
-  // A declared MCP name reaches its server's plugin: `mcp__<server>__*` is
-  // every tool the server listed, in its order. A server the run names but
-  // could not get (not configured, or failed to start) is reported once.
-  const reportedServers = new Set<string>();
-  const reportServer = (server: string, message: string): void => {
-    if (reportedServers.has(server)) return;
-    reportedServers.add(server);
-    warnings.push(message);
-  };
+  // A server the run names but could not get (not configured, or failed to
+  // start) is reported once.
   const expandDeclared = (name: string): readonly string[] => {
     const server = mcpServerOfToolName(name);
     if (server === undefined) return [name];
     const pinned = installed.get(server);
-    if (pinned) return isMcpServerWildcard(name) ? [...pinned] : [name];
+    if (pinned) return isMcpServerWildcard(name) ? pinned : [name];
     const id = mcpPluginId(server);
-    if (!input.held.loaded.has(id)) {
-      reportServer(
-        server,
-        `MCP server "${server}" is not configured in the MCP config; its tools are not offered.`,
-      );
-      return [];
-    }
-    const failure = input.held.loaded.get(id)?.failure;
+    const held = input.held.loaded.get(id);
+    const failure = held
+      ? held.failure
+      : `MCP server "${server}" is not configured in the MCP config`;
     if (failure !== undefined) {
-      reportServer(server, `${failure}; its tools are not offered.`);
+      const message = `${failure}; its tools are not offered.`;
+      if (!warnings.includes(message)) warnings.push(message);
       return [];
     }
-    const configuredNames = configured.get(id);
-    if (isMcpServerWildcard(name)) return [...(configuredNames ?? [])];
-    if (!configuredNames?.has(name))
+    const names = configured.get(id) ?? [];
+    if (isMcpServerWildcard(name)) return names;
+    if (!names.includes(name))
       warnings.push(`MCP server "${server}" lists no tool named ${name}.`);
     return [name];
   };
@@ -181,10 +142,8 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
     if (selected.has(name)) return;
     const entry = catalog.get(name);
     if (!entry) {
-      // A name with no registration is a configuration error (typo, or a
-      // tool retired from the table): dropping it silently would strip the
-      // agent's capability with no trace. One whose plugin is switched off
-      // is withheld quietly; an MCP name was reported above.
+      // A name with no registration is a configuration error. One whose plugin
+      // is switched off is withheld quietly; an MCP name was reported above.
       if (!table.get(name) && mcpServerOfToolName(name) === undefined)
         warnings.push(
           `${declared ? 'Declared' : 'Injected'} tool not found in registry: ${name}`,
@@ -198,8 +157,6 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
       !input.hostCapabilities.has(tool.hostCapability)
     )
       return;
-    // The contract the model is shown is the catalog's own: a declaration
-    // names a tool, it does not redefine it.
     selected.set(name, entry);
   };
   for (const name of [...new Set(input.tools)].flatMap(expandDeclared))

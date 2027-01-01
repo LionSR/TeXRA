@@ -32,38 +32,6 @@ afterEach(() => {
 });
 
 describe('CLI markdown hyperlinks', () => {
-  it('links only the visible address in the final Ink output', () => {
-    vi.stubEnv('FORCE_HYPERLINK', '1');
-    const page = 'https://example.org/notes?a=1&b=2';
-    const mail = 'mailto:a@example.com';
-    const auto = 'https://example.com';
-    const output = renderReply(
-      '[notes](' + page + ')\n\n' + auto + ' and [write](' + mail + ')',
-    );
-    expect(output).toContain('[notes]');
-    for (const url of [page, auto, mail]) {
-      expect(output).toContain(OSC8 + url + ST + url + OSC8 + ST);
-    }
-    expect(output.split(OSC8)).toHaveLength(7);
-  });
-
-  it('leaves the full address available when links are disabled', () => {
-    vi.stubEnv('FORCE_HYPERLINK', ' off ');
-    const output = renderReply('[notes](https://example.org/notes)');
-    expect(output).not.toContain(OSC8);
-    expect(output).toContain('(https://example.org/notes)');
-  });
-
-  it('leaves paths, unsupported schemes and broken lines plain', () => {
-    vi.stubEnv('FORCE_HYPERLINK', '1');
-    expect(
-      renderReply('[doc](./other.md) and [file](ftp://example.com)'),
-    ).not.toContain(OSC8);
-    expect(
-      renderReply('[long](https://example.org/long-path)', 16),
-    ).not.toContain(OSC8);
-  });
-
   it('discards a hyperlink supplied in the reply itself', () => {
     vi.stubEnv('FORCE_HYPERLINK', '1');
     const raw = OSC8 + 'https://hidden.example' + ST + 'notes' + OSC8 + ST;

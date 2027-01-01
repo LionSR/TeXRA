@@ -15,14 +15,10 @@ import { toErrorMessage } from '@utils/errors/errorMessage';
 import { elidedNote, type headTail } from '@utils/text/excerpt';
 
 /**
- * Max chars a background `bash` run records as `process.output` rows as
- * they arrive, both streams together. Past it the run writes a truncation
- * notice; a stream still records up to the delivery's head budget, and the
- * rest is held back. When the command ends each stream's held-back tail is
- * recorded as a row marking the gap before it (`elided`), so a capped log
- * holds at most one head and one tail per stream beyond this figure. The
- * writer (`builtins/bash.ts`) and the reader (`/executions/{id}/output`) both
- * read it, so the output header reports the figure the writer enforced.
+ * Max chars a background `bash` run records as `process.output` rows as they
+ * arrive, both streams together. Past it the run writes a truncation notice; a
+ * stream still records up to the delivery's head budget, and when the command
+ * ends its held-back tail as a row marking the gap before it (`elided`).
  */
 export const BASH_BACKGROUND_LOG_CAP_CHARS = 200_000;
 
@@ -30,30 +26,23 @@ export const BASH_BACKGROUND_LOG_CAP_CHARS = 200_000;
 const OUTPUT_PREVIEW_LINES = 20;
 
 /**
- * The lines of captured terminal output, for the output view and for a
- * delivery's preview alike. A bare CR is a line break: progress bars (curl,
- * pip, docker) redraw with `\r` and no newline, so splitting on LF alone
- * would collapse a whole build's progress into one enormous "line" and hand
- * the reader the entire log however few lines it asked for. A trailing break
- * ends the last line rather than opening an empty one; blank lines inside
- * the text stay.
+ * The lines of captured terminal output. A bare CR is a line break: progress
+ * bars (curl, pip, docker) redraw with `\r` and no newline, and one would
+ * otherwise read as a single enormous line. A trailing break ends the last line
+ * rather than opening an empty one.
  */
 export const outputLines = (text: string): string[] =>
   text.replace(/\r\n$|[\r\n]$/, '').split(/\r\n|\r|\n/);
 /**
- * Each stream's excerpt: `tail` is the trailing window the preview is cut
- * from, and what the writer keeps of a stream past the log cap (its rows end
- * with this window); `head` is shown beside it once a stream outgrows it, at
- * roughly the foreground head:tail ratio, since a long background build's
- * first fatal error tends to sit near the top of the log. The head is emitted
- * as-is and may end mid-line: a char-capped excerpt, not a line-bounded
- * preview. The gap between head and tail is stated so the model doesn't
- * mistake the excerpt for the complete stream.
+ * Each stream's excerpt: `tail` is the trailing window the preview is cut from;
+ * `head` is shown beside it once a stream outgrows it, since a long build's
+ * first fatal error tends to sit near the top of the log. The head may end
+ * mid-line. The gap between the two is stated, so the excerpt is not mistaken
+ * for the complete stream.
  */
 export const BACKGROUND_OUTPUT = Object.freeze({ head: 1_000, tail: 12_000 });
 
-/** The call a background command came from: what it runs, and the
- *  model's short description of it, which names it in the transcript. */
+/** The call a background command came from. */
 export interface BackgroundBashCall {
   readonly command: string;
   readonly description?: string | null;
@@ -66,12 +55,7 @@ const callAttributes = ({ command, description }: BackgroundBashCall) => [
     : []),
 ];
 
-/**
- * A completed background bash result's delivery, queued as a follow-up for
- * the orchestrator.
- *
- * The writer has already kept each stream's head and tail as it arrived.
- */
+/** A completed background bash result's delivery. */
 export function bashResultDelivery(
   runId: string,
   call: BackgroundBashCall,
@@ -86,9 +70,8 @@ export function bashResultDelivery(
   ] as const;
   for (const [name, stream] of outputStreams) {
     const { head, tail, elided } = streams[stream].read();
-    // A head only when the stream outgrew the tail window: the preview is
-    // then cut from the tail alone, which starts where the head ends or
-    // after the gap. A shorter stream is previewed whole.
+    // A head only when the stream outgrew the tail window: the preview is then
+    // cut from the tail alone. A shorter stream is previewed whole.
     const outgrown =
       elided > 0 || head.length + tail.length > BACKGROUND_OUTPUT.tail;
     if (outgrown) {

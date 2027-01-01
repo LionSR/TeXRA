@@ -1,9 +1,5 @@
-// `texra chat` entry point, single Ink-based session. The Ink TUI runs for
-// every interactive `texra chat` invocation, and non-TTY callers are pointed
-// at `texra run` (which is what they actually want for piping/scripting).
-//
-// Run start/resume/stop orchestration lives in ../chatSessionController;
-// this module keeps only composition, rendering glue, and the Ink lifecycle.
+// `texra chat`: one Ink session. This module composes it and owns the Ink
+// lifecycle; run start, resume and stop live in ../chatSessionController.
 
 import { Effect, Exit, Result, Scope, Stream, SubscriptionRef } from 'effect';
 import { render } from 'ink';
@@ -34,10 +30,7 @@ import { acquireTuiTerminal } from '@cli/tui/terminalCleanup';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
 import { texraPluginName } from '@ui/copy/plugins';
 
-import {
-  createChatSessionController,
-  type ChatSessionController,
-} from '../chatSessionController';
+import { createChatSessionController } from '../chatSessionController';
 import { App } from './App';
 import {
   entryAgent,
@@ -188,16 +181,12 @@ export async function runChat(
         startupNotices.push(
           `Input history could not be read (${toErrorMessage(readFailure)}); ↑/↓ and Ctrl-R start from this session's entries.`,
         );
-      // DA1 sentinel discovery runs *before* Ink mounts so it owns the
-      // raw-mode toggle exclusively, interleaving with Ink's own raw-mode
-      // lifecycle (set when `useInput` mounts) caused capability discovery to
-      // flip raw mode off ~250ms in, breaking input. Capability-gated
-      // notifications fall back to BEL during this window (~250ms typical,
-      // hard 250ms cap on no DA1 reply).
-      const terminalCaps = yield* discoverTerminalCapabilities({
-        stdin: process.stdin,
-        stdout: process.stdout,
-      });
+      // Before Ink mounts, so discovery alone toggles raw mode: interleaved
+      // with Ink's own, it breaks input.
+      const terminalCaps = yield* discoverTerminalCapabilities(
+        process.stdin,
+        process.stdout,
+      );
       return {
         startupNotices,
         attach,
@@ -260,10 +249,9 @@ export async function runChat(
         Effect.sync(() => serviceOutage.set(reason)),
       ).pipe(Effect.ensuring(Effect.sync(() => serviceOutage.set(null)))),
     );
-  // Cosmetic, but "texra-local" or a bare shell prompt in every tab makes a
-  // multi-session workflow hard to navigate: show project and attention state.
-  // The terminal outlives session subscriptions: only the exit controller
-  // releases it, and its `exit` hook covers every other death.
+  // The title shows project and attention state. The terminal outlives the
+  // session's subscriptions: only the exit controller releases it, and its
+  // `exit` hook covers every other death.
   const title = installTerminalTitleUpdates(context.cwd);
   const releaseTerminal = acquireTuiTerminal(title.suspend);
   onChatClose(announceForegroundQuestions());
@@ -276,9 +264,6 @@ export async function runChat(
     }),
   );
 
-  // Chat-session controller: owns run start/resume/stop orchestration.
-  // The Ink layer never directly mutates session run-state fields, every
-  // state change flows through one of the controller's narrow commands.
   const draft = chat.sync(SubscriptionRef.make(EMPTY_DRAFT));
   // The chat's slash commands; their handlers and forms act over the slash
   // context built below.
@@ -290,7 +275,7 @@ export async function runChat(
   const modelConnection = makeModelConnection(() =>
     openRegisteredCliSlashForm(commands.login),
   );
-  const chatController: ChatSessionController = createChatSessionController({
+  const chatController = createChatSessionController({
     session,
     runSession,
     attach,
@@ -406,11 +391,8 @@ export async function runChat(
       // unchanged prefix: typing or streaming redraws a fraction of the bytes
       // a whole-region rewrite does, which is what flickers over slow links.
       incrementalRendering: true,
-      // Enable the Kitty keyboard protocol (disambiguate flag only) when the
-      // terminal supports it, already confirmed by discoverTerminalCapabilities
-      // above, so use 'enabled' to skip Ink's redundant detection query. This
-      // is what lets Ink distinguish Shift+Enter (newline) from Enter (submit);
-      // plain Enter stays a legacy `\r`, and Ink pops the protocol on unmount.
+      // Tells Shift+Enter (newline) from Enter. Support is already known, so
+      // 'enabled' skips Ink's own detection query.
       kittyKeyboard: {
         mode: terminalCaps.kittyKeyboard ? 'enabled' : 'disabled',
       },
@@ -437,11 +419,7 @@ export async function runChat(
     interruptActive: () => chatController.stop(),
   });
 
-  // Interactive resume: kick off the continued tool-use run now that Ink is
-  // mounted (so the reloaded transcript + streamed continuation render) and
-  // the signal handlers are armed. Fire-and-forget, the resume claims the
-  // root launch, and the normal first-input path stays available so the
-  // user can keep chatting (follow-ups target the root run as usual).
+  // Now that Ink is mounted, the resumed transcript can render.
   if (initialResume) {
     untilShutdown.fork(
       chatController.inOrder(chatController.resume(initialResume.id)),

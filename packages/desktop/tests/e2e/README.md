@@ -23,9 +23,6 @@ pnpm --filter @texra/desktop test:e2e tests/e2e/workspaceTabs.spec.ts
 
 # Explicit visual review, also offscreen.
 pnpm --filter @texra/desktop test:appearance
-
-# Check Vite cold startup, editor loading, and document reload offscreen.
-pnpm --filter @texra/desktop test:dev
 ```
 
 `TEXRA_DESKTOP_E2E_HEADED=1` explicitly opts into visible windows for manual

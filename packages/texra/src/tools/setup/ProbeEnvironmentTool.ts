@@ -77,16 +77,11 @@ const ProbeEnvironmentInputSchema = Schema.Struct({
   ),
 });
 
-type ProbeInput = typeof ProbeEnvironmentInputSchema.Type;
-
 const OPTIONAL_TOOLS = ['git', 'node', 'python3'] as const;
 
 /** How the report names a need: the image tools as the one entry
  *  {@link IMAGE_TOOL_LABEL}, since either one meets it. */
 const needName = (need: readonly string[]): string => need.join('/');
-
-/** Every need the report checks, as it names them. */
-const PROBED_TOOL_NAMES = SETUP_NEEDS.map(needName).join(', ');
 
 /**
  * The fallback for a probe whose failure is not its negative answer: log the
@@ -139,13 +134,10 @@ export const setupCredentialReport = Effect.fn('setupCredentialReport')(
 );
 
 const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
-  input: ProbeInput,
+  input: typeof ProbeEnvironmentInputSchema.Type,
 ) {
   if (input.tool != null) {
     const name = input.tool;
-    // Accept the image-capability label as an alias since that's how the
-    // full report names a missing image tool; the agent naturally reuses
-    // that token.
     const image = name === IMAGE_TOOL_LABEL;
     const probed = yield* Effect.forEach(
       image ? IMAGE_LATEX_TOOLS : [name],
@@ -169,12 +161,8 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   const secrets = yield* Secrets;
   const { roots } = (yield* ToolContext).env;
 
-  // Where no home directory resolves (logged by `homeDirectory`), the
-  // report names it unresolved, so the probe still answers.
-  const homedir = (yield* homeDirectory) ?? '<unresolved>';
+  const home = (yield* homeDirectory) ?? '<unresolved>';
   const appDirs = (yield* CommandDirs)();
-  const extendedPath = commandPath(appDirs);
-  const pm = detectPackageManager(appDirs);
   const shell = (yield* userShell) ?? 'unknown';
   const [coreTools, optionalTools, apiKeys, setup, storedKeys] =
     yield* Effect.all(
@@ -223,9 +211,9 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
       release: os.release(),
     },
     shell,
-    home: homedir,
-    path: extendedPath.split(path.delimiter).filter(Boolean),
-    packageManager: pm,
+    home,
+    path: commandPath(appDirs).split(path.delimiter).filter(Boolean),
+    packageManager: detectPackageManager(appDirs),
     coreTools,
     optionalTools,
     missingCore,
@@ -235,16 +223,9 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
       installed: latexWorkshopInstalled ?? false,
     },
     credentials: {
-      // `anyApiKeySet` is literal — only true if at least one
-      // per-provider API key is present (matches the `apiKeys`
-      // array below).
       anyApiKeySet: apiKeys.some(
         (key) => key.origin === 'secret' || key.origin === 'env',
       ),
-      // `hasAnyUsableCredential` is the broader "can setup launch a
-      // model right now" signal — direct key or provider subscription.
-      // Kept as a separate field so the agent can reason about API keys
-      // separately.
       ...setup,
       apiKeys,
       // Stored entries the fields above do not name. `staleSecrets` lists,
@@ -284,8 +265,8 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
       ? `LaTeX Workshop: ${summary.latexWorkshop.installed ? 'installed' : 'not installed'}`
       : 'LaTeX Workshop: not applicable',
   ];
-  const origins = new Set(summary.credentials.apiKeys.map((key) => key.origin));
   const { credentials } = summary;
+  const origins = new Set(apiKeys.map((key) => key.origin));
   const chatGpt = credentials.chatGptSubscription;
   const chatGptUnknown = chatGpt === 'unknown' || chatGpt.enabled === 'unknown';
   const chatGptEnabled = !chatGptUnknown && chatGpt.enabled;
@@ -317,20 +298,11 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
   );
 });
 
-/**
- * Read-only probe of the host environment: the setup assistant's one report.
- *
- * Returns a single structured JSON document covering OS, PATH, package
- * manager, core TeXRA dependencies, LaTeX Workshop extension, usable API-key
- * origins, the persisted credential store's other entries, and broader usable
- * credential status; with `tool`, a one-line PATH recheck of that tool.
- * Purely read-only, akin to `ls` / `glob`.
- */
 export const ProbeEnvironmentTool = defineTool({
   name: 'probe_environment',
   // A function of scripts: offered with the script tool, never sent.
   scriptGlobal: { positional: 'tool', withScript: true },
-  description: `Probe the active host and environment and return a structured JSON summary covering host kind, OS, shell, PATH, detected package manager (${Object.values(PLATFORM_PACKAGE_MANAGER).join('/')}), installation status of TeXRA's core LaTeX dependencies (${PROBED_TOOL_NAMES}), the LaTeX Workshop VS Code extension, each provider API key's origin (TeXRA secrets, environment, or absent; values are never returned), ChatGPT subscription state, broader usable credential status, and the rest of TeXRA's persisted credential store (\`storedSecrets\`: \`staleSecrets\`, the stored credential entries that do not count as a saved credential (an \`apiKey.*\` entry for an unknown provider, or a known provider's key whose stored value is blank), by raw key name, and a redacted count of other secret names; \`"unavailable"\` when the store cannot be read). Entries are removed only through the current host's credential-management surface. With {"tool": "<name>"}, re-checks only that tool on PATH and answers in one line (use after an install command to confirm it worked). Read-only, no approval required.`,
+  description: `Probe the active host and environment and return a structured JSON summary covering host kind, OS, shell, PATH, detected package manager (${Object.values(PLATFORM_PACKAGE_MANAGER).join('/')}), installation status of TeXRA's core LaTeX dependencies (${SETUP_NEEDS.map(needName).join(', ')}), the LaTeX Workshop VS Code extension, each provider API key's origin (TeXRA secrets, environment, or absent; values are never returned), ChatGPT subscription state, broader usable credential status, and the rest of TeXRA's persisted credential store (\`storedSecrets\`: \`staleSecrets\`, the stored credential entries that do not count as a saved credential (an \`apiKey.*\` entry for an unknown provider, or a known provider's key whose stored value is blank), by raw key name, and a redacted count of other secret names; \`"unavailable"\` when the store cannot be read). Entries are removed only through the current host's credential-management surface. With {"tool": "<name>"}, re-checks only that tool on PATH and answers in one line (use after an install command to confirm it worked). Read-only, no approval required.`,
   schema: ProbeEnvironmentInputSchema,
   execute: probe,
 });

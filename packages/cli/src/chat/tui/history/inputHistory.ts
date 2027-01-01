@@ -107,21 +107,14 @@ export const loadInputHistory: Effect.Effect<
       }),
     reverseFind(needle, from) {
       if (!needle) return undefined;
-      const start = from === undefined ? records.length - 1 : from - 1;
-      for (let i = start; i >= 0; i--) {
-        const record = records[i];
-        if (record?.value.includes(needle)) {
-          return { value: record.value, index: i };
-        }
-      }
-      return undefined;
+      const index = records
+        .slice(0, from)
+        .findLastIndex(({ value }) => value.includes(needle));
+      const value = records[index]?.value;
+      return value === undefined ? undefined : { value, index };
     },
-    at(index) {
-      return records[index]?.value;
-    },
-    length() {
-      return records.length;
-    },
+    at: (index) => records[index]?.value,
+    length: () => records.length,
   };
   return {
     history,

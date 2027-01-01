@@ -1,18 +1,10 @@
 /**
  * The edits of the model's view a run writes on its own fiber at a request
  * boundary, each a `context.edit`: a summary by an extra model call (cause
- * `compaction`, trigger `context-limit` at the threshold share of the bound
- * model's window, `user` for a `/compact`, `overflow` after a request the
- * window could not hold), or a replacement the agent wrote itself with its
- * `context` tool (cause `edit`), which calls no model. The request each
- * precedes waits for it. A summary, made through the invoker's priced
- * `call` (no row records its attempts), is one user message of `kind`
- * `summary`; an agent's replacement is one of `kind` `replacement`, which
- * the `context` tool's view reads back. A threshold summary replaces the middle of the view
- * alone (`rangeOf`): the summaries before it and the newest messages stay
- * as they were written. Every edit, skip and failure is logged and shown as
- * a compaction activity. The fork seed (`forkRun.ts`) is the one other
- * writer of a `context.edit`, as a run's first row.
+ * `compaction`), or a replacement the agent wrote itself with its `context`
+ * tool (cause `edit`), which calls no model. Every edit, skip and failure is
+ * shown as a compaction activity. The fork seed (`forkRun.ts`) is the one
+ * other writer of a `context.edit`, as a run's first row.
  */
 import { Effect, Exit, ScopedRef } from 'effect';
 import { hostedDeadline } from '@texra-ai/llm';
@@ -45,15 +37,12 @@ const CHANNEL = 'compaction';
  *  marker for every provider. The run reads the message's `kind`. */
 const COMPACTION_SUMMARY_PREFIX = '[Previous conversation summary]\n\n';
 
-/** Prepended to the text an agent replaced part of its context with, so
- *  the model tells it from what the user wrote. */
-const AGENT_REPLACEMENT_PREFIX = '[Context you replaced]\n\n';
-
-/** The one message an agent's replacement `text` stands as in the view. */
+/** The one message an agent's replacement `text` stands as in the view,
+ *  marked so the model tells it from what the user wrote. */
 export const agentReplacement = (text: string): HistoryMessage => ({
   role: 'user',
   kind: 'replacement',
-  content: [{ kind: 'text', text: `${AGENT_REPLACEMENT_PREFIX}${text}` }],
+  content: [{ kind: 'text', text: `[Context you replaced]\n\n${text}` }],
 });
 
 // An edit invalidates the stored response ID. If it removes the message
@@ -157,19 +146,15 @@ function rangeOf(
   return { from, to };
 }
 
-/** Why a compaction runs, as its `context.edit` records it (`trigger`),
- *  and how its debug line names it. */
-const TRIGGER_DEBUG = {
-  user: 'manually requested',
-  'context-limit': 'token threshold exceeded',
-  overflow: 'context window exceeded',
-} as const;
-
-type Trigger = keyof typeof TRIGGER_DEBUG;
+/** Why a compaction runs, as its `context.edit` records it: a `/compact`,
+ *  the threshold share of the bound model's window, or a request the window
+ *  could not hold. */
+type Trigger = 'user' | 'context-limit' | 'overflow';
 type SummaryPrefix = Pick<InvokeRequest, 'system' | 'tools'>;
 
-/** Finish `activity` with what an edit from `tokensBefore` to `tokens`
- *  freed of a `contextWindow`, and for an agent's edit how many messages it
+/** Finish `activity` with what an edit from `tokensBefore` to `tokens` (an
+ *  estimate: no provider counted the edited view yet) freed of a
+ *  `contextWindow`, and for an agent's edit how many messages it
  *  `replaced`. */
 const completed = (
   finish: Effect.Success<ReturnType<typeof startCompactionActivity>>,
@@ -192,12 +177,9 @@ const completed = (
 
 /**
  * Summarize the part of the history `rangeOf` names on the run's binding
- * now in force, the one its summary call goes out on, and land the summary
- * on `cell`, on the caller's fiber: messages `[from, to)` are replaced by it, and a provider-side
- * continuation over the old history is dropped with them. Answers the state
- * after it, unchanged when that part is too short to summarize, or null when
- * a summary was tried and came to nothing. That is logged and shown as the
- * compaction's activity, never silent and never a stop.
+ * now in force, and replace it by the summary. Answers the state after it,
+ * unchanged when that part is too short to summarize, or null when a summary
+ * was tried and came to nothing.
  */
 const compact = Effect.fn('compaction.compact')(function* (
   cell: RunCell,
@@ -223,9 +205,7 @@ const compact = Effect.fn('compaction.compact')(function* (
   }
   const contextWindow = bound.config.contextWindow;
   const tokensBefore = contextTokens(state);
-  yield* Effect.logDebug(
-    `Compacting conversation (${TRIGGER_DEBUG[trigger]})`,
-  ).pipe(
+  yield* Effect.logDebug(`Compacting conversation (${trigger})`).pipe(
     Effect.annotateLogs({
       data: {
         inputTokens: tokensBefore,
@@ -355,8 +335,6 @@ const compact = Effect.fn('compaction.compact')(function* (
       },
     },
   ]);
-  // No count measures the edited view yet: what remains is its estimate,
-  // the figure the context gauge then shows.
   yield* completed(
     finish,
     tokensBefore,
@@ -399,9 +377,6 @@ export const agentEditsAtBoundary = Effect.fn('compaction.agentEdits')(
             },
           },
         ]);
-        // The count after is the run's own after the edit (an estimate, as an
-        // edit leaves no provider count for the new view), the figure the
-        // context gauge then shows; the tool's `freed` stays the agent's.
         yield* completed(
           finish,
           tokensBefore,

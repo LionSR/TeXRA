@@ -1,14 +1,7 @@
 /**
- * What a run's end tells the runs it worked for (a child's parent, and any
- * run whose message it took): its delivery, built once at the run's
- * terminal (`endRun`) from the run's report, kept typed as the run's
- * `run.report` (rendered when read, `readRunReport`) and queued typed on
- * each recipient's input by the end
- * transaction (`endIn`). A subagent, or a root another run asked, delivers
- * its reply or its failure; a background script its calls' summary, its
- * failure, or, stopped by a person, a notice naming the run to resume; a
- * subagent stopped at its own spend cap says so, and one stopped any other
- * way delivers nothing.
+ * What a run's end tells the runs it worked for (a child's parent, and any run
+ * whose message it took): its delivery, built once at the run's terminal
+ * (`endRun`) and stored by the end's transaction (`endIn`).
  */
 import { Effect } from 'effect';
 
@@ -35,12 +28,6 @@ import type { DatabaseReadFailed } from '@shared/session/database';
 import { capReached } from './spendCap';
 import type { RunLaunch } from './run/AgentRun';
 import { scriptEndDelivery } from './scriptRun';
-
-/** A subagent's context lines, after its wall time: its working directory. */
-const contextLines = (workingDirectory: string | undefined): string[] =>
-  workingDirectory
-    ? [`<working-directory>${escapeText(workingDirectory)}</working-directory>`]
-    : [];
 
 /**
  * A run's report to its lifecycle, not an end: what it answered and edited,
@@ -94,6 +81,7 @@ export const childEndReport = Effect.fn('childEndReport')(
     SessionRoots | SessionLog | SessionViewAccess | ToolRegistry
   > {
     const { runId, config } = ctx;
+    const { workingDirectory } = ctx.env;
     const script = backgroundScriptOf(config);
     if (script !== null)
       return yield* scriptEndDelivery(
@@ -108,7 +96,11 @@ export const childEndReport = Effect.fn('childEndReport')(
       family: DELIVERY_FAMILY.agent,
       runId,
       wallTimeMs,
-      lines: contextLines(ctx.env.workingDirectory),
+      lines: workingDirectory
+        ? [
+            `<working-directory>${escapeText(workingDirectory)}</working-directory>`,
+          ]
+        : [],
     };
     const name = runIdentityName(ctx.entry.start.identity);
     const agent = { name: DELIVERY_ATTRIBUTE.agent, value: name };
@@ -126,8 +118,6 @@ export const childEndReport = Effect.fn('childEndReport')(
           : { ...delivery, attributes: [agent], message };
       }
       case RUN_OUTCOME.COMPLETED: {
-        // A completed run's value is its reply and the files its tool
-        // calls touched; a program's names the program.
         const continued =
           ctx.entry.opening.kind === 'activate' &&
           (yield* (yield* SessionLog).last(runId, 'run.report')) !== null;
@@ -141,9 +131,8 @@ export const childEndReport = Effect.fn('childEndReport')(
               ? []
               : [{ name: 'kind', value: program.name }]),
             { name: DELIVERY_ATTRIBUTE.status, value: report.outcome },
-            // A run that reported before (resumed for a message after its
-            // end) reports again: said on the envelope, so its parent tells
-            // the two reports apart.
+            // Resumed for a message after its end: said on the envelope, so its
+            // parent tells the two reports apart.
             ...(continued ? [{ name: 'continued', value: 'true' }] : []),
           ],
           output: { response: output.response, files: output.files },

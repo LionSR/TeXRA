@@ -5,7 +5,6 @@ import { SignalWatcher, watch, type Signal } from '@lit-labs/signals';
 import { String as Str } from 'effect';
 import {
   LitElement,
-  css,
   html,
   nothing,
   type PropertyValues,
@@ -53,7 +52,6 @@ import { designTokens } from '@ui/styles';
 
 // Side-effect imports - register Web Awesome components
 import '@awesome.me/webawesome/dist/components/details/details.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 import { renderEmptyMessage } from '@ui/wa/emptyState';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -76,7 +74,8 @@ import {
 } from '../formatters/logFormatters/messageFormatters';
 
 // Local imports - progress view styles
-import { logStyles } from '../styles/logStyles';
+import { messageLineStyles } from '../styles/logStyles';
+import { stageStyles } from '../styles/stageStyles';
 
 // Local imports - formatters
 import { formatLogEntry } from '../formatters';
@@ -113,34 +112,6 @@ const TIMELINE_ITEM_WINDOW = 120;
 /** The same for the rows of one stage or work group. */
 const STAGE_ROW_WINDOW = 400;
 const WINDOW_TRIM_STEP = 40;
-
-const stageListStyles = css`
-  /* Phase labels may come from workflow plans, so let long or untranslated
-     values wrap instead of forcing the status and timestamp off-screen. */
-  .stage-title {
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .stage-time {
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* The scroll back to the newest row eases, unless motion is reduced. */
-  .log-container {
-    scroll-behavior: smooth;
-  }
-
-  /* Centred over the end of the list; the host is its containing block. */
-  .jump-latest {
-    position: absolute;
-    inset-block-end: var(--wa-space-s);
-    inset-inline: 0;
-    margin-inline: auto;
-    inline-size: fit-content;
-    z-index: var(--layer-sticky);
-  }
-`;
 
 /** How far above the newest row, in pixels, the reader is away from it. */
 const AWAY_FROM_LATEST = 160;
@@ -192,7 +163,7 @@ const openRow = directive(OpenRow);
 
 @customElement('stage-list')
 class StageList extends SignalWatcher(LitElement) {
-  static override styles = [designTokens, ...logStyles, stageListStyles];
+  static override styles = [designTokens, ...messageLineStyles, stageStyles];
 
   @property({ attribute: false })
   readJobResult?: SessionSurface['readJobResult'];

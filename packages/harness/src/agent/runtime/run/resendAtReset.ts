@@ -1,9 +1,8 @@
 /**
- * A failed turn that is sent again without its person. When the plan that
- * paid for the turn ran out and says when it resets, the run waits for that
- * time and sends the turn again: the same plan pays, so nothing is decided for
- * the person. The time and what it holds for are on the turn's `waiting` row,
- * so a run resumed meanwhile still sends it.
+ * A failed turn that is sent again without its person: when the plan that paid
+ * for it ran out and says when it resets, the run waits for that time. The time
+ * and what it holds for are on the turn's `waiting` row, so a run resumed
+ * meanwhile still sends it.
  */
 import { Clock, Effect, ScopedRef } from 'effect';
 

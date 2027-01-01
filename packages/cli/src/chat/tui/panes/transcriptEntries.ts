@@ -44,11 +44,7 @@ const CONTROL = /\p{Control}/u;
 
 /**
  * Row kinds the terminal paints as a typed widget rather than as a headline,
- * so an empty headline is not an empty row: an attachment load and a compact
- * detail row are rows because the projector said so, and the terminal never
- * re-decides membership (a file list whose entries all failed to load is
- * exactly the case a reader must see). Exhaustive by construction, so a new
- * row kind has to state which side it is on.
+ * so an empty headline is not an empty row.
  */
 const ROW_KIND_IS_WIDGET = {
   assistant: false,

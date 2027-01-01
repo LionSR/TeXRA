@@ -35,7 +35,7 @@ export const DESKTOP_LOCAL_COMMANDS = Object.freeze({
 
 /** The command palette's own command: its shortcut opens the palette, which
  *  neither lists it nor has a menu entry for it. */
-export const DESKTOP_COMMAND_PALETTE_ID = 'texra.desktop.showCommands';
+export const DESKTOP_COMMAND_PALETTE_ID = 'texra.desktop.showCommands' as const;
 
 export const DESKTOP_DOCS_URL = texraGuideUrl('desktop');
 
@@ -52,8 +52,7 @@ interface DesktopCommandEntry extends Omit<CommandCatalogEntry, 'id'> {
   readonly category: string;
 }
 
-/** What each desktop-only command is, keyed by the ids above so each is
- *  spelled once. TeXRA's own commands are the app's catalog. */
+/** What each desktop-only command is. TeXRA's own are in the app's catalog. */
 const DESKTOP_ONLY_COMMANDS = {
   [DESKTOP_LOCAL_COMMANDS.SHOW_LOGS]: {
     title: 'Show Logs',
@@ -115,10 +114,8 @@ function isDesktopOnlyCommand(id: string): id is DesktopOnlyCommandId {
   return Object.hasOwn(DESKTOP_ONLY_COMMANDS, id);
 }
 
-/** Every command the palette lists and the shortcuts reach, in palette
- *  order: each category's commands stand together, since the palette heads
- *  them by category and the arrow keys follow this order. The native menu
- *  places its items by hand. */
+/** Every command the palette lists and the shortcuts reach, in palette order.
+ *  Each category's commands stand together: the palette heads them by it. */
 const DESKTOP_PALETTE_COMMANDS = [
   'texra.showMainView',
   'texra.showDashboard',
@@ -140,12 +137,8 @@ const DESKTOP_PALETTE_COMMANDS = [
 
 export type DesktopCommandId = (typeof DESKTOP_PALETTE_COMMANDS)[number];
 
-/**
- * The commands the main process runs itself, since they reach the OS (a
- * browser, a folder, the file picker). The renderer posts these by id; the
- * main process posts every other command to the renderer as
- * `desktop:runCommand`.
- */
+/** The commands the main process runs itself, since they reach the OS. Every
+ *  other is the renderer's, which main asks for with `desktop:runCommand`. */
 export const DESKTOP_MAIN_COMMANDS = Object.freeze([
   DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER,
   DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
@@ -184,27 +177,19 @@ const DESKTOP_COMMAND_ICONS = {
   IconName
 >;
 
-/** A settings command's icon is its page's, as the settings nav shows it;
- *  one that opens a section the nav draws no icon for names its own. */
-const SETTINGS_SECTION_ICONS: Partial<Record<SettingsTabCommandId, IconName>> =
-  { 'texra.showGitSettings': 'code-branch' };
-
-const settingsPageIcons = new Map<string, IconName>(
-  SETTINGS_NAV_ENTRIES.map(({ panel, icon }) => [panel, icon]),
-);
-
-/** Opening Bot is a project message, not a palette command, so its
- *  buttons read their icon and its name here. */
+/** Opening Bot is a project message, not a palette command. */
 export const BOT_ICON: IconName = 'comments';
 export const BOT_NAME = 'Bot';
 
 /** Command `id`'s icon, on the palette and on every button that runs it. */
 export function desktopCommandIcon(id: DesktopCommandId): IconName {
   if (!isSettingsCommand(id)) return DESKTOP_COMMAND_ICONS[id];
+  // A section the settings nav draws no icon for.
+  if (id === 'texra.showGitSettings') return 'code-branch';
   const { page } = settingsTargetParts(settingsTabByCommand[id]);
-  const icon = SETTINGS_SECTION_ICONS[id] ?? settingsPageIcons.get(page);
-  if (!icon) throw new Error(`No settings page icon for ${id}`);
-  return icon;
+  const entry = SETTINGS_NAV_ENTRIES.find(({ panel }) => panel === page);
+  if (!entry) throw new Error(`No settings page icon for ${id}`);
+  return entry.icon;
 }
 
 interface DesktopPaletteEntry {
@@ -215,12 +200,7 @@ interface DesktopPaletteEntry {
   accelerator?: string;
 }
 
-/**
- * What the desktop commands do, implemented once, by the renderer, which
- * holds every UI action. The handler map requires every action, so a miswired
- * renderer fails to compile instead of producing a command that silently does
- * nothing.
- */
+/** What the desktop commands do, implemented once, by the renderer. */
 export interface DesktopCommandActions {
   showLauncher(): void;
   showLogs(): void;
@@ -279,10 +259,7 @@ function isSettingsCommand(id: string): id is SettingsTabCommandId {
   return Object.hasOwn(settingsTabByCommand, id);
 }
 
-/**
- * Opens the Settings dialog, on `tab` when one is named. The renderer's
- * dialog selects the tab, as it does for its own openings.
- */
+/** Opens the Settings dialog, on `tab` when one is named. */
 export function postDesktopSettingsView(
   postToRenderer: (message: DesktopPush) => void,
   tab: SettingsTarget | undefined,

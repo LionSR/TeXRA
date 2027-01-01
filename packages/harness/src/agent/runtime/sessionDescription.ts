@@ -1,10 +1,6 @@
 /**
- * Session description generation.
- *
- * When a run starts, or resumes without one, generates a short AI summary
- * describing what it aims to accomplish, published as the run's
- * `run.description` row so the stream tab, history view, and future agents
- * can quickly understand each session.
+ * A session's description: when a run starts, or resumes without one, a short
+ * AI summary of what it aims to accomplish, its `run.description` row.
  */
 
 import { Context, Effect, Exit, Fiber, Option } from 'effect';
@@ -37,10 +33,8 @@ const MAX_DESCRIPTION_WORDS = 12;
 const TRAILING_PUNCTUATION = /[.!?…]+$/;
 
 /**
- * Normalize a model-generated session description: collapse newlines,
- * strip surrounding quotes/backticks, and drop trailing sentence
- * punctuation (its row cuts the length, `descriptionRow`). Returns an empty
- * string when the cleaned result has no meaningful content.
+ * Normalize a model-generated session description. Empty when the result has no
+ * meaningful content.
  */
 function cleanSessionDescription(text: string): string {
   const line = text
@@ -59,10 +53,7 @@ const SYSTEM_PROMPT = `Write a specific session label from the run's name and th
 
 /**
  * The instruction text shown to the user for a run: the display override when
- * it carries content, otherwise the real instruction. Single owner of that
- * derivation for both the stream-tab user message and the session description,
- * so a blank display override can never surface as a blank label on one
- * surface and the instruction on the other.
+ * it carries content, otherwise the real instruction.
  */
 export function getDisplayedInstruction(
   config: Pick<AgentConfig, 'displayInstruction' | 'instruction'>,
@@ -71,12 +62,9 @@ export function getDisplayedInstruction(
 }
 
 /**
- * Whether the session labels its root runs: one extra helper-model request
- * per root run, counted in the run's usage through its `run.description`.
- * The label is the app's (a session's title in its run list and history),
- * so it is off unless the process layer provides it (`processLayer`
- * does; `Sessions.layer` does not); a child
- * run is never labelled and keeps the label its call gave it.
+ * Whether the session labels its root runs: one extra helper-model request per
+ * root run, off unless the process layer provides it (`processLayer` does;
+ * `Sessions.layer` does not).
  */
 export const LabelsRootRuns = Context.Reference<boolean>(
   '@texra-ai/worldline/agent/LabelsRootRuns',
@@ -87,26 +75,11 @@ export const LabelsRootRuns = Context.Reference<boolean>(
 const DESCRIPTION_DEADLINE = '20 seconds';
 
 /**
- * Generate and persist a session description from the user's instruction.
- *
- * Started concurrently at the beginning of a run and joined before run
- * ownership is released. Never fails: an unavailable or failing helper is
- * warned about and the run keeps its agent-name label. Stopping the run
- * interrupts it.
- *
- * Only a root run of a session that labels its runs ({@link LabelsRootRuns})
- * qualifies, and only while it has no title: a launcher's own, or the
- * one an earlier activation's helper wrote, so no run is described twice.
- * Uses the configured helper model, else the run's own, for a one-shot,
- * non-streaming call.
- * On success, commits the run's `run.description` row, which the session view
- * and every renderer read, with the request's priced usage, which the run's
- * spend counts. An answer that makes no label has no row to carry its
- * spend, and the warning says so.
- *
- * The helper model is resolved against the session's settings
- * (`SessionRoots`) and the process `Secrets` and subscription accounts read
- * from context.
+ * Generate and commit a root run's description, while it has no title: no run
+ * is described twice. Never fails: an unavailable or failing helper is warned
+ * about and the run keeps its agent-name label. The row carries the request's
+ * priced usage, which the run's spend counts; an answer that makes no label has
+ * no row, and the warning says so.
  */
 const generateSessionDescription = Effect.fn('generateSessionDescription')(
   function* (
@@ -129,7 +102,6 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
     const log = yield* SessionLog;
     const { config: settings } = yield* SessionRoots;
     yield* Effect.gen(function* () {
-      // A run already described, or one gone, keeps what it has.
       const facts = yield* log.facts(runId);
       if (facts === null || facts.title !== null) return;
       const answered = yield* helperCall(
@@ -142,8 +114,8 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
           agentName: usageAgentName(config),
           runId,
         },
-        // No automatic retry and a short deadline: the run's end joins this
-        // fiber, and a label is not worth holding it up.
+        // The run's end joins this fiber, and a label is not worth holding it
+        // up.
         { retries: 0, runModel: config.model },
       ).pipe(Effect.timeoutOption(DESCRIPTION_DEADLINE));
       if (Option.isNone(answered))
@@ -152,13 +124,10 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
         );
       const { text, usage } = answered.value;
       const description = cleanSessionDescription(text);
-      // No row to carry the request's spend: say where it went.
       if (!description)
         return yield* Effect.logWarning(
           `The helper's answer for ${runId} makes no session label; its request's spend is not in the run's usage.`,
         ).pipe(withLogChannel(CHANNEL));
-
-      // A refused commit fails this helper alone: the catch below warns.
       yield* log.transact([
         {
           ...descriptionRow(runId, description, 'model'),
@@ -168,19 +137,15 @@ const generateSessionDescription = Effect.fn('generateSessionDescription')(
       yield* Effect.logInfo(`Generated session description for ${runId}`).pipe(
         withLogChannel(CHANNEL),
       );
-    }).pipe(
-      Effect.catch((error) => warnFailure(error)),
-      Effect.catchDefect((defect) => warnFailure(defect)),
-    );
+    }).pipe(Effect.catch(warnFailure), Effect.catchDefect(warnFailure));
   },
 );
 
 /**
- * `flow` with the run's description made concurrently, which finishes
- * before the lifecycle writes `run.end`: joined once the flow has ended, so
- * its row lands first, and interrupted by a stop, whose label is not worth
- * waiting for. A description committed after `run.end` reads as a fact of a
- * run that has already ended, and could recreate a run another host deleted.
+ * `flow` with the run's description made concurrently: joined once the flow has
+ * ended, so its row lands before `run.end`, and interrupted by a stop. A
+ * description committed after `run.end` could recreate a run another host
+ * deleted.
  */
 export const withSessionDescription =
   (runId: RunId, config: AgentConfig) =>

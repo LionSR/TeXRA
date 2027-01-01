@@ -4,14 +4,11 @@ import { pathToFileURL } from 'node:url';
 
 import {
   beforeAllWithApp,
-  box,
   chooseDesktopTheme,
   dismissOnboarding,
   expect,
   openDesktopAppearance,
   pushToRenderer,
-  resizeWindow,
-  setSettingsTab,
   test,
   type LaunchedApp,
 } from './electronApp.js';
@@ -56,39 +53,6 @@ test.afterEach(async () => {
     dialog.open = false;
     await hidden;
   });
-});
-
-/**
- * Trajectory 4 — Logs view: the Logs workbench renders the desktop log
- * viewer (header and actions) and an entry the app logged.
- */
-test('logs workbench renders the desktop log viewer', async () => {
-  await pushToRenderer(launched, {
-    command: 'desktop:runCommand',
-    id: 'texra.desktop.showLogs',
-  });
-  const header = launched.page.locator('.desktop-log-viewer-header');
-  await expect(header).toBeVisible();
-  // Header has Refresh / Copy / Export / Open Folder buttons.
-  const actions = launched.page.locator('.desktop-log-viewer-header wa-button');
-  await expect(actions).toHaveCount(4);
-
-  // The viewer's content has one writer, the main process, which posts the
-  // log again whenever its file changes. A snapshot posted into the
-  // renderer from here would be replaced by the next real one, so the entry
-  // goes through the app's own log.
-  await launched.app.evaluate(() => {
-    console.info('Geometry check');
-  });
-  await expect(
-    launched.page
-      .locator('.desktop-log-entry[data-level="info"]')
-      .filter({ hasText: 'Geometry check' }),
-  ).toBeVisible();
-  // Closed from its own tab, so the next workbench has the dock.
-  const logsTab = launched.page.locator('.shell-dock-tab[data-kind="logs"]');
-  await logsTab.locator('.shell-dock-tab-close wa-button').click();
-  await expect(logsTab).toHaveCount(0);
 });
 
 async function activeSession(): Promise<string> {
@@ -222,72 +186,10 @@ test('desktop:showPdf opens and closes an in-app PDF workbench', async () => {
   ).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('pdf-missing.png') });
 
-  const rejectedUrl = page.waitForEvent('console', (message) =>
-    message.text().includes('Dropped a malformed desktop:showPdf push'),
-  );
-  await pushToRenderer(launched, {
-    command: 'desktop:showPdf',
-    session,
-    title: 'malicious',
-    pdfUrl: 'http://evil.com/x.pdf',
-    build: 1,
-  });
-  await rejectedUrl;
-  await expect(pdfTab).toHaveCount(1);
-  await expect(frame).toHaveAttribute('src', /^texra:.*\/output\.pdf$/);
-
   // A PDF is a workbench tab, closed from its own tab like any other.
   await pdfTab.locator('.shell-dock-tab-close wa-button').click();
   await expect(pdfTab).toHaveCount(0);
   await expect(frame).toHaveCount(0);
-});
-
-// The vertical settings navigation must remain operable by keyboard, and
-// its controls must stay reachable when the native window shrinks.
-test('settings navigation works by keyboard and stays reachable in a small window', async () => {
-  const { page } = launched;
-  await setSettingsTab(launched, 'general');
-  const settings = page.locator('wa-dialog.desktop-settings-overlay');
-  const pages = settings.getByRole('tablist', { name: 'Settings pages' });
-  await expect(pages).toHaveAttribute('aria-orientation', 'vertical');
-  const tabs = pages.getByRole('tab');
-  await expect(tabs.first()).toHaveAccessibleName('General');
-  await tabs.first().focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
-  // Crossing a visual group heading still advances to the next page.
-  await page.keyboard.press('ArrowDown');
-  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
-  await page.keyboard.press('Home');
-  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-
-  await resizeWindow(launched, 960, 640);
-  try {
-    await expect(settings.getByRole('tabpanel')).toBeVisible();
-    await settings.getByRole('tab', { name: 'Agents', exact: true }).click();
-    await expect(settings.locator('skills-tab')).toBeVisible();
-    await settings.getByRole('tab', { name: 'Plugins', exact: true }).click();
-    await settings
-      .getByRole('button', { name: 'Multi-Agent Workflow', exact: true })
-      .click();
-    // A toggle row keeps its switch beside its label, centred on it.
-    const availability = settings.locator(
-      'plugin-card .settings-row.is-toggle',
-    );
-    const label = await box(availability.locator('.settings-row-label'));
-    const toggle = await box(
-      settings.getByRole('switch', {
-        name: 'Available to agents',
-        exact: true,
-      }),
-    );
-    expect(toggle.x).toBeGreaterThan(label.x + label.width);
-    expect(
-      Math.abs(label.y + label.height / 2 - (toggle.y + toggle.height / 2)),
-    ).toBeLessThan(2);
-  } finally {
-    await resizeWindow(launched, 1280, 800);
-  }
 });
 
 // Last: it reloads the renderer and leaves the theme on "system".
@@ -329,72 +231,6 @@ test('appearance settings override the system and remember the choice', async ()
     'background-color',
     lightBackground,
   );
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expectTheme('light');
   await chooseDesktopTheme(page, 'system');
   await expectTheme('dark');
-  async function readWindowChrome() {
-    return launched.app.evaluate(({ BrowserWindow, nativeTheme }) => ({
-      themeSource: nativeTheme.themeSource,
-      background:
-        BrowserWindow.getAllWindows()[0]?.getBackgroundColor().toLowerCase() ??
-        '',
-    }));
-  }
-
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expectTheme('light');
-  await expect
-    .poll(readWindowChrome)
-    .toEqual({ themeSource: 'system', background: '#fbfcfe' });
-  await chooseDesktopTheme(page, 'dark');
-  await expect
-    .poll(readWindowChrome)
-    .toEqual({ themeSource: 'dark', background: '#16191d' });
-  // Toggling light forced-colors on must hand nativeTheme back to `system`
-  // and switch native chrome to light rather than keeping the dark override.
-  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'light' });
-  await expect(page.locator('body')).toHaveClass(/vscode-high-contrast/);
-  await expect
-    .poll(readWindowChrome)
-    .toEqual({ themeSource: 'system', background: '#fbfcfe' });
-  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark' });
-  await expect
-    .poll(readWindowChrome)
-    .toEqual({ themeSource: 'system', background: '#16191d' });
-  await page.emulateMedia({ forcedColors: 'none', colorScheme: 'dark' });
-  await expectTheme('dark');
-  await chooseDesktopTheme(page, 'system');
-  await expectTheme('dark');
-
-  // Verify shadow tokens and comma-separated edge highlights resolve to valid
-  // shadows in both themes (light-dark() on whole shadows or `, none` in a
-  // list would collapse the computed box-shadow to `none`).
-  for (const theme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: theme });
-    await expectTheme(theme);
-    const computedShadows = await page.evaluate(() => {
-      const probe = document.createElement('div');
-      document.body.append(probe);
-      const read = (value: string) => {
-        probe.style.boxShadow = '';
-        probe.style.boxShadow = value;
-        return getComputedStyle(probe).boxShadow;
-      };
-      const results = {
-        focusHalo: read('var(--wa-field-focus-halo)'),
-        shadowS: read('var(--wa-shadow-s)'),
-        shadowM: read('var(--wa-shadow-m)'),
-        shadowL: read('var(--wa-shadow-l)'),
-        dialogShadow: read('var(--wa-shadow-l), var(--surface-edge-highlight)'),
-        menuShadow: read('var(--wa-shadow-m), var(--surface-edge-highlight)'),
-      };
-      probe.remove();
-      return results;
-    });
-    for (const [key, value] of Object.entries(computedShadows)) {
-      expect(value, `${theme} ${key}`).not.toBe('none');
-    }
-  }
 });

@@ -1,8 +1,6 @@
 import { app } from 'electron';
 import { Effect, ManagedRuntime, Scope } from 'effect';
 
-import { type WorkspaceRoots } from '@texra-ai/worldline';
-import { type ProcessServices } from '@texra-ai/worldline/host';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import { nodeFileServices } from '@texra-ai/worldline/node';
 import {
@@ -19,24 +17,6 @@ import {
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { adoptLoginShellEnvironment } from '@texra/platform/defaults/loginShellEnvironment';
 import { desktopLayout } from './paths.js';
-import type { ConfigStore } from '@texra-ai/worldline/node';
-interface ElectronPlatformInitResult {
-  /**
-   * The no-workspace roots: what the window shows before a folder is open,
-   * and what every project's roots are built beside.
-   */
-  processRoots: WorkspaceRoots;
-  /**
-   * The store over the global config file. Every project's config provider
-   * layers its own workspace store over this one instance, so a global
-   * setting changed from one project is what the others read.
-   */
-  globalConfigStore: ConfigStore;
-  /** What opening the global config file and the no-workspace roots found
-   *  wrong, to show once a window exists. */
-  configWarnings: readonly string[];
-}
-
 export const initializeElectronPlatform = Effect.fn(
   'initializeElectronPlatform',
 )(function* (
@@ -44,19 +24,13 @@ export const initializeElectronPlatform = Effect.fn(
   /** The user's login-shell variables, being read already. */
   loginShell: Effect.Effect<Readonly<Record<string, string>>, Error>,
 ) {
-  // Desktop's memory/history/executions data root: shared with the CLI's
-  // `~/.texra` so a workspace worked on from both hosts shows one history.
+  // Shared with the CLI, so both hosts show one history.
   const dataRoot = defaultNodeStorageRoot();
-  // The process identity and application state are acquired by the
-  // runtime's own layers, over the spawner and database it serves.
   const layout = desktopLayout(mainDir, app.isPackaged);
   const resourcesPath = yield* checkResourcesPath(layout.resourcesPath).pipe(
     Effect.provide(nodeFileServices),
   );
-  // The one Effect runtime of this process, over the stores it
-  // serves: every project's session graph and Promise-facing fiber runs on
-  // it, and the entry disposes it last (`disposeEffect`), after the
-  // runs finish and the projects' release of their graphs.
+  // The one Effect runtime of this process, which the entry disposes last.
   const runtime = withForkFailureReporting(
     ManagedRuntime.make(
       texraProcessLayer({
@@ -67,8 +41,7 @@ export const initializeElectronPlatform = Effect.fn(
           version: app.getVersion(),
           editorType: 'desktop',
         },
-        // The rotated log file is the artefact attached to a bug report, so it
-        // keeps debug entries; rotation already bounds its size.
+        // The log file goes with a bug report.
         minimumLogLevel: 'Debug',
       }),
     ),
@@ -76,16 +49,11 @@ export const initializeElectronPlatform = Effect.fn(
 
   // The fallback project's scope, holding its state and its eventual session.
   const processScope = Scope.makeUnsafe();
-  // The rest of the platform, read from the runtime's services: the entry runs
-  // it first in its startup program, so that program's one failure path (the
-  // lifecycle's shutdown, which closes `processScope`) covers it too.
-  const initialize: Effect.Effect<
-    ElectronPlatformInitResult,
-    Error,
-    ProcessServices
-  > = Effect.gen(function* () {
-    // A Dock- or Finder-launched app inherits a minimal environment, so it
-    // takes the user's login shell's first, before any command runs.
+  // The rest of the platform, which the entry runs first in its startup
+  // program, whose failure closes `processScope`.
+  const initialize = Effect.gen(function* () {
+    // An app the OS launched has a minimal environment: take the user's login
+    // shell's before any command runs.
     yield* loginShell.pipe(
       Effect.flatMap(adoptLoginShellEnvironment),
       Effect.catch((error) =>
@@ -94,17 +62,14 @@ export const initializeElectronPlatform = Effect.fn(
         ).pipe(withLogChannel('desktop')),
       ),
     );
-    // The process roots are the no-workspace roots. Each open project gets
-    // its own roots (desktopProjects.ts); these only back the window before
-    // a folder is open.
-    // No window exists yet, so what these opens find is kept for the entry
-    // to show once one does.
+    // What these opens find wrong, for the entry to show once a window exists.
     const configWarnings: string[] = [];
     const warn = (message: string) =>
       Effect.sync(() => {
         configWarnings.push(message);
       });
     const globalConfigStore = yield* openGlobalConfig(dataRoot, warn);
+    // What the window shows before a folder is open.
     const processRoots = yield* openProjectRoots(
       dataRoot,
       undefined,

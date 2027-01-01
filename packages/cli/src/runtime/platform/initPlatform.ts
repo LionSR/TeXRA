@@ -212,15 +212,31 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     if (notice) writeNotice(notice);
   }
 
+  // Each step is best effort, so a failure never stops termination, but it is
+  // said on stderr, as the log sink is silent under the chat.
+  const bestEffort = (step: string, effect: Effect.Effect<void>) =>
+    effect.pipe(
+      Effect.catchCause((cause) =>
+        isQuiet(context)
+          ? Effect.void
+          : writeTextStderrAndWait(
+              `[warn] [cli.shutdown] ${step} failed: ${Cause.pretty(cause)}`,
+            ),
+      ),
+    );
   // `process.exit` returns `never`, which the check reads as a promise.
   // @effect-diagnostics lazyPromiseInEffectSync:off
   const leave = (code: number): Effect.Effect<never> =>
-    leaveProcess(
+    bestEffort(
+      'closing the platform',
       Scope.close(scope, Exit.void).pipe(
         Effect.andThen(Effect.suspend(() => runtime().disposeEffect)),
       ),
-      isQuiet(context),
-    ).pipe(Effect.andThen(Effect.sync(() => process.exit(code))));
+    ).pipe(
+      Effect.andThen(bestEffort('flushing stderr', flush('stderr'))),
+      Effect.andThen(bestEffort('flushing stdout', flush('stdout'))),
+      Effect.andThen(Effect.sync(() => process.exit(code))),
+    );
   // @effect-diagnostics lazyPromiseInEffectSync:warning
   // The platform's own answer to SIGINT, SIGTERM and SIGHUP while it is
   // up: leave with the signal's code, closing the platform first. Onboarding and model resolution run before Ink
@@ -245,33 +261,3 @@ const openCliPlatform = Effect.fn('openCliPlatform')(function* (
     leave,
   };
 });
-
-/**
- * The shutdown sequence of a process that leaves on its own: `shutdown`,
- * then the stderr and stdout flushes `process.exit` would otherwise cut
- * short. Each step is best effort, so a failure never stops termination,
- * but it is said, on stderr: the process runtime is gone by the flushes,
- * and the log sink is silent under the chat TUI (which has unmounted by
- * now), so only an explicit `--quiet` keeps it unsaid.
- */
-function leaveProcess(
-  shutdown: Effect.Effect<void>,
-  quiet: boolean,
-): Effect.Effect<void> {
-  const bestEffort = (step: string, effect: Effect.Effect<void>) =>
-    effect.pipe(
-      Effect.catchCause((cause) =>
-        quiet
-          ? Effect.void
-          : writeTextStderrAndWait(
-              `[warn] [cli.shutdown] ${step} failed: ${Cause.pretty(cause)}`,
-            ),
-      ),
-    );
-  return Effect.gen(function* () {
-    yield* bestEffort('closing the platform', shutdown);
-    // A closed pipe must not prevent signal-based termination.
-    yield* bestEffort('flushing stderr', flush('stderr'));
-    yield* bestEffort('flushing stdout', flush('stdout'));
-  });
-}

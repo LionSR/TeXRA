@@ -1,19 +1,14 @@
 /**
- * A run's spend cap: the amount its launch named (`run.start.maxCostUsd`),
- * which the session view carries beside what the run and every run under
- * it have spent (`treeUsage`).
+ * A run's spend cap (`run.start.maxCostUsd`), over what the run and every run
+ * under it have spent (`treeUsage`).
  *
- * One watcher per session holds every run to its cap, whoever launched it
- * and whether or not a call waits for it. The cap is a fact of the run, so
- * a run resumed after it reached its cap is stopped again: more spend takes
- * a new run. The cap is read after each priced reply commits, never before
- * a request, so the tree can pass it by the replies in flight when it is
- * reached.
+ * One watcher per session holds every run to its cap. The cap is a fact of the
+ * run, so a run resumed after it reached its cap is stopped again. It is read
+ * after each priced reply commits, never before a request, so the tree can pass
+ * it by the replies in flight when it is reached.
  */
-// Third-party imports
 import { Effect, Iterable, Stream } from 'effect';
 
-// Local imports
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure } from '@logger/effectLog';
 import type { RunId, RunStopReason } from '@shared/schemas';
@@ -64,10 +59,8 @@ export function capsOver(view: SessionListing, runId: RunId) {
 }
 
 /**
- * Stops each run that has reached its cap, with the runs under it, for as
- * long as the session's view changes. A stop already asked records nothing
- * a second time, so a view that changes while one commits asks again at no
- * cost.
+ * Stops each run that has reached its cap, with the runs under it, for as long
+ * as the session's view changes. A stop already asked records nothing.
  */
 export const stopRunsAtCap: Effect.Effect<
   void,

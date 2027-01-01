@@ -14,7 +14,7 @@ import {
   parsePluginInstall,
 } from '@texra/controllers/settingsView/settingsPluginCommands';
 import { PLUGINS_TUI } from './pluginsCopy';
-import { CliConfigForm } from '../forms/CliConfigForm';
+import { CliConfigForm, type CliConfigFormProps } from '../forms/CliConfigForm';
 import { ModelListForm } from '../forms/ModelListForm';
 import { PluginsListForm } from '../forms/PluginsListForm';
 import { ResumeListForm } from '../forms/ResumeListForm';
@@ -23,6 +23,7 @@ import { SkillsListForm } from '../forms/SkillsListForm';
 import { appendLocalNotice } from '../state/transcript';
 import {
   applyCliModelPick,
+  type CliModelPick,
   applyCliModelSelection,
   chatPickerModels,
   currentChatModel,
@@ -33,15 +34,11 @@ import {
 } from './handlers/slashContext';
 import {
   resumeInterruptedTasks,
-  sessionContributions,
+  sessionCommands,
   showCliSessionStatus,
   showCliSlashCommandHelp,
 } from './handlers/sessionCommands';
-import {
-  bindSelection,
-  reportFormError,
-  type FormAction,
-} from './formSelection';
+import { bindSelection, reportFormError } from './formSelection';
 import {
   slashCommands,
   useSlashContext,
@@ -72,72 +69,66 @@ export function builtinSlashCommands(options: {
         availableRows={props.availableRows}
         selectable={context.session.canSelectModel()}
         load={() => chatPickerModels(context)}
-        onSelect={bindSelection(context, props, applyCliModelPick)}
-        onClose={() => props.onDone()}
+        onSelect={bindSelection(context, props, 'after', (pick: CliModelPick) =>
+          applyCliModelPick(pick, context),
+        )}
+        onClose={props.onDone}
       />
     );
   }
 
-  // The plain list pickers differ only by their form and their selection
-  // action.
-  function makeSelectFormAdapter<T>(
-    Form: React.ComponentType<{
-      readonly context: SlashCommandContext;
-      readonly availableRows: number;
-      readonly onSelect: (value: T) => void;
-      readonly onClose: () => void;
-    }>,
-    action: FormAction<T>,
-  ): React.ComponentType<SlashFormProps> {
-    return (props) => {
-      const context = useSlashContext();
-      return (
-        <Form
-          context={context}
-          availableRows={props.availableRows}
-          onSelect={bindSelection(context, props, action, 'beforeAction')}
-          onClose={() => props.onDone()}
-        />
-      );
-    };
+  function ResumeListFormAdapter(props: SlashFormProps): React.JSX.Element {
+    const context = useSlashContext();
+    return (
+      <ResumeListForm
+        session={context.runSession}
+        availableRows={props.availableRows}
+        onSelect={bindSelection(context, props, 'before', (id: RunId) =>
+          context.inOrder(context.resumeRun(id)),
+        )}
+        onClose={props.onDone}
+      />
+    );
   }
 
-  const ResumeListFormAdapter = makeSelectFormAdapter<RunId>(
-    ({ context, ...formProps }) => (
-      <ResumeListForm session={context.runSession} {...formProps} />
-    ),
-    (id, context) => context.inOrder(context.resumeRun(id)),
-  );
-  const connectService = options.connectService;
-  const TasksFormAdapter = connectService
-    ? (props: SlashFormProps): React.JSX.Element => (
-        <TasksForm
-          connect={connectService}
-          availableRows={props.availableRows}
-          onClose={() => props.onDone()}
-        />
-      )
-    : undefined;
-  const SkillsListFormAdapter = makeSelectFormAdapter<string>(
-    ({ context, ...formProps }) => <SkillsListForm {...formProps} />,
-    (selection, context) => Effect.sync(() => context.activateSkill(selection)),
-  );
+  function SkillsListFormAdapter(props: SlashFormProps): React.JSX.Element {
+    const context = useSlashContext();
+    return (
+      <SkillsListForm
+        availableRows={props.availableRows}
+        onSelect={bindSelection(context, props, 'before', (name: string) =>
+          Effect.sync(() => context.activateSkill(name)),
+        )}
+        onClose={props.onDone}
+      />
+    );
+  }
 
-  /** A failed write of a form that stays open: the typed line, then why. */
-  const writeErrorReporter =
-    (props: SlashFormProps) =>
-    (error: unknown): void => {
-      props.onPersist();
-      reportFormError(error);
-    };
+  const { connectService } = options;
+  const TasksFormAdapter =
+    connectService &&
+    ((props: SlashFormProps): React.JSX.Element => (
+      <TasksForm
+        connect={connectService}
+        availableRows={props.availableRows}
+        onClose={props.onDone}
+      />
+    ));
 
-  const PluginsListFormAdapter = (props: SlashFormProps): React.JSX.Element => (
-    <PluginsListForm
-      availableRows={props.availableRows}
-      onClose={() => props.onDone()}
-      onError={writeErrorReporter(props)}
-    />
-  );
+  /** A form that stays open over its writes: a failed one says the typed
+   *  line, then why. */
+  const writingForm =
+    (Form: React.ComponentType<CliConfigFormProps>) =>
+    (props: SlashFormProps): React.JSX.Element => (
+      <Form
+        availableRows={props.availableRows}
+        onClose={props.onDone}
+        onError={(error) => {
+          props.onPersist();
+          reportFormError(error);
+        }}
+      />
+    );
 
   /** `/plugins add <source>`: the install `texra plugin install` runs. */
   const addPlugin: (
@@ -154,14 +145,6 @@ export function builtinSlashCommands(options: {
     const added = yield* installPluginsFrom(request, context.runSession.roots);
     appendLocalNotice(PLUGINS_PAGE.added(added));
   });
-
-  const ConfigFormAdapter = (props: SlashFormProps): React.JSX.Element => (
-    <CliConfigForm
-      availableRows={props.availableRows}
-      onClose={() => props.onDone()}
-      onError={writeErrorReporter(props)}
-    />
-  );
 
   const model: SlashCommand = {
     name: 'model',
@@ -235,7 +218,7 @@ export function builtinSlashCommands(options: {
       category: 'configuration',
       echo: true,
       handler: addPlugin,
-      formComponent: PluginsListFormAdapter,
+      formComponent: writingForm(PluginsListForm),
     },
     {
       name: 'skills',
@@ -247,9 +230,9 @@ export function builtinSlashCommands(options: {
       name: 'config',
       description: 'Change settings, API keys and the models /model lists',
       category: 'configuration',
-      formComponent: ConfigFormAdapter,
+      formComponent: writingForm(CliConfigForm),
     },
-    ...sessionContributions(),
+    ...sessionCommands(),
   ]);
   return { ...commands, login: modelAccess.login };
 }

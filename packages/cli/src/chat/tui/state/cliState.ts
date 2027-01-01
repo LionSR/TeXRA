@@ -497,29 +497,20 @@ export function setTransientNotice(
     resumeCommand,
   }: { readonly ttlMs?: number; readonly resumeCommand?: string } = {},
 ): void {
-  const singleLineText = text
-    .replaceAll(/[ \t]*\r?\n[ \t]*/g, FACT_SEPARATOR)
-    .trim();
-  const notice: TransientNotice = { text: singleLineText, resumeCommand };
-  if (transientNoticeTimer) clearTimeout(transientNoticeTimer);
+  const notice: TransientNotice = {
+    text: text.replaceAll(/[ \t]*\r?\n[ \t]*/g, FACT_SEPARATOR).trim(),
+    resumeCommand,
+  };
+  clearTimeout(transientNoticeTimer);
   transientNotice.set(notice);
-  if (!Number.isFinite(ttlMs)) {
-    transientNoticeTimer = undefined;
-    return;
-  }
+  if (!Number.isFinite(ttlMs)) return;
   transientNoticeTimer = setTimeout(() => {
-    if (transientNotice.get() === notice) {
-      transientNotice.set(undefined);
-      transientNoticeTimer = undefined;
-    }
-  }, ttlMs);
-  transientNoticeTimer.unref();
+    if (transientNotice.get() === notice) transientNotice.set(undefined);
+  }, ttlMs).unref();
 }
 
-/** Remove the current status-bar notice, including its pending expiry timer. */
 export function clearTransientNotice(): void {
-  if (transientNoticeTimer) clearTimeout(transientNoticeTimer);
-  transientNoticeTimer = undefined;
+  clearTimeout(transientNoticeTimer);
   transientNotice.set(undefined);
 }
 

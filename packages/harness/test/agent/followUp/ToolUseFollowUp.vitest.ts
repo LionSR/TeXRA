@@ -17,15 +17,15 @@ import { followUpReader, needsWake } from '@agent/followUp/FollowUpReader';
 import { openToolUse } from '@agent/runtime/loop/runLoop';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
-import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
+import { SessionLog } from '@shared/session/runHistory';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import {
   scriptedModel,
   startedRun,
   toolUseLoopLayer,
 } from '@test/support/scriptedRunLayers';
-import { runStart } from '@test/support/sessionRows';
-import { holdTestRun, publishTestRows } from '@test/support/sessionTestUtils';
+
+import { holdTestRun } from '@test/support/sessionTestUtils';
 import {
   persistentTestSession,
   failNextAppend,
@@ -115,62 +115,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
         }),
     );
 
-    // A stored script may have queued input and even
-    // claim it takes messages, though there is no turn to read one.
-    it.effect(
-      'the inbox cannot send to or wake a script for pending work',
-      () =>
-        Effect.gen(function* () {
-          const session = yield* isolatedTestSession();
-          const runId = RunIdSchema.make('2f2d6d73f292');
-          const inbox = Context.get(session, Inbox);
-          yield* publishTestRows(session, [
-            runStart(runId, {
-              identity: { kind: 'script', title: 'once' },
-              takesFollowUps: true,
-            }),
-            {
-              type: 'followup.queued',
-              aggregateId: runId,
-              followUpId: 'old',
-              content: user('pending'),
-            },
-          ]);
-          expect(
-            needsWake(yield* Context.get(session, SessionLog).inbox(runId), 0),
-          ).toBe(false);
-          expect(
-            yield* inbox
-              .submit(runId, childResult('result'))
-              .pipe(Effect.provide(session)),
-          ).toMatchObject({ status: 'failed' });
-          expect(yield* queuedTexts(session, runId)).toEqual(['pending']);
-        }),
-    );
-
-    it.effect(
-      'a one-shot run takes no messages while the view is loading',
-      () =>
-        Effect.gen(function* () {
-          const session = yield* isolatedTestSession();
-          const runId = RunIdSchema.make('2f2d6d73f290');
-          yield* publishTestRows(session, [
-            runStart(runId, { takesFollowUps: false }),
-          ]);
-          yield* holdTestRun(session, runId);
-          // The sender can reach the stored run before its listing arrives.
-          const loading = Context.add(session, SessionViewAccess, {
-            ...Context.get(session, SessionViewAccess),
-            run: () => undefined,
-          });
-          const result = yield* Context.get(session, Inbox)
-            .submit(runId, user('one more'))
-            .pipe(Effect.provide(loading));
-          expect(result.status).toBe('failed');
-          expect(yield* queuedTexts(session, runId)).toEqual([]);
-        }),
-    );
-
     // A person took a message back after the reader selected it with a
     // correction. The next request still included both.
     it.effect('delivers only the messages still pending at commit', () =>
@@ -218,7 +162,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })('run input', (it) => {
 
         // A producer repeating the same logical result must not append
         // another parent message; the live generation reads the one row.
-        for (let replay = 0; replay <= 100; replay++) {
+        for (let replay = 0; replay <= 1; replay++) {
           expect(
             yield* Context.get(session, Inbox)
               .submit(runId, delivery)

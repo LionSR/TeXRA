@@ -36,46 +36,19 @@ Deno.test('derives the legacy subscription route from an explicit boolean', () =
   equal(parsed.usageRoute, 'chatgpt-subscription');
 });
 
-Deno.test('keeps paid usage outside subscription sources', () => {
-  const parsed = parseEntry({
-    ...usageEntry(),
-    usageRoute: 'api-key',
-  });
-
-  equal(subscriptionSourceForUsage(parsed), undefined);
-});
-
-Deno.test('classifies Kimi Code usage under the Kimi subscription source', () => {
-  const parsed = parseEntry({
-    ...usageEntry(),
-    model: 'k3',
-    provider: 'openai-responses',
-    usageRoute: 'kimi-code-subscription',
-  });
-
-  equal(subscriptionSourceForUsage(parsed), 'kimi');
-});
-
-Deno.test('classifies GLM Coding Plan usage under the GLM source', () => {
-  const parsed = parseEntry({
-    ...usageEntry(),
-    model: 'glm-5',
-    provider: 'openai-responses',
-    usageRoute: 'glm-coding-plan-subscription',
-  });
-
-  equal(subscriptionSourceForUsage(parsed), 'glm');
-});
-
-Deno.test('classifies Grok usage under the grok subscription source', () => {
-  const parsed = parseEntry({
-    ...usageEntry(),
-    model: 'grok-5',
-    provider: 'openai-responses',
-    usageRoute: 'xai-subscription',
-  });
-
-  equal(subscriptionSourceForUsage(parsed), 'grok');
+Deno.test('classifies usage by the subscription that paid for it', () => {
+  const sources = {
+    'api-key': undefined,
+    'kimi-code-subscription': 'kimi',
+    'glm-coding-plan-subscription': 'glm',
+    'xai-subscription': 'grok',
+  };
+  for (const [usageRoute, source] of Object.entries(sources))
+    equal(
+      subscriptionSourceForUsage(parseEntry({ ...usageEntry(), usageRoute })),
+      source,
+      usageRoute,
+    );
 });
 
 Deno.test('rejects invalid present optional fields', () => {

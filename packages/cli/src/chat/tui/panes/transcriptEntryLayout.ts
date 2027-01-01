@@ -35,8 +35,6 @@ import {
 import { toolUseDisplayLines, toolUseMarginBottomRows } from './toolRenderers';
 import type { TranscriptRowKind } from '@texra-ai/worldline/transcript';
 
-const USER_ENTRY_MARGIN_TOP_ROWS = 1;
-const USER_ENTRY_MARGIN_BOTTOM_ROWS = 1;
 const LIVE_TAIL_ROWS = 24;
 
 /**
@@ -66,27 +64,19 @@ const PROSE_GEOMETRY: RowGeometry = {
   marginTopRows: 0,
 };
 
-// Compact informational rows (thinking, web search/fetch, usage, context
-// management, status). The `●` is the marker every
-// one-line activity row leads with; detail rows paint it dim, so they stay
-// distinct from the bold, status-colored tool header that shares the glyph.
+// One-line activity rows, led by a dim `●`, unlike a tool header's bold one.
 const DETAIL_GEOMETRY: RowGeometry = {
+  ...PROSE_GEOMETRY,
   firstPrefix: `${STATUS_DOT} `,
   continuationPrefix: '  ',
-  inset: 0,
-  marginBottomRows: 0,
-  marginTopRows: 0,
 };
 
 /** Terminal geometry per row kind. Exhaustive by construction, so a new kind
  *  has to declare where it sits before it can be painted. */
 const ROW_GEOMETRY = {
   compactionActivity: {
-    firstPrefix: '',
+    ...PROSE_GEOMETRY,
     continuationPrefix: '  ',
-    inset: 0,
-    marginBottomRows: 0,
-    marginTopRows: 0,
   },
   // An answer stands clear of the calls printed above it.
   assistant: { ...PROSE_GEOMETRY, marginTopRows: 1 },
@@ -95,19 +85,18 @@ const ROW_GEOMETRY = {
   webSearch: DETAIL_GEOMETRY,
   contextManagement: DETAIL_GEOMETRY,
   error: {
+    ...PROSE_GEOMETRY,
     firstPrefix: ERROR_ENTRY_PREFIX,
     continuationPrefix: hangingIndent(ERROR_ENTRY_PREFIX),
     inset: 2,
-    marginBottomRows: 0,
-    marginTopRows: 0,
   },
   tool: PROSE_GEOMETRY,
   user: {
     firstPrefix: USER_ENTRY_PREFIX,
     continuationPrefix: hangingIndent(USER_ENTRY_PREFIX),
     inset: 2,
-    marginBottomRows: USER_ENTRY_MARGIN_BOTTOM_ROWS,
-    marginTopRows: USER_ENTRY_MARGIN_TOP_ROWS,
+    marginBottomRows: 1,
+    marginTopRows: 1,
   },
 } as const satisfies Record<TranscriptRowKind, RowGeometry>;
 
@@ -149,10 +138,6 @@ function wrapWithPrefix(
     );
 }
 
-function leadingWhitespacePrefix(line: string): string {
-  return line.match(/^\s+/)?.[0] ?? '';
-}
-
 function wrapDisplayLine(line: string, columns: number): readonly string[] {
   if (line.startsWith(TOOL_OUTPUT_PREFIX)) {
     return wrapWithPrefix(
@@ -162,7 +147,7 @@ function wrapDisplayLine(line: string, columns: number): readonly string[] {
       TOOL_OUTPUT_INDENT,
     );
   }
-  const indent = leadingWhitespacePrefix(line);
+  const indent = line.match(/^\s+/)?.[0] ?? '';
   // An indent past half the pane (a compiler's caret line, deep JSON) would
   // leave a column or two to wrap in and rows wider than the pane.
   const half = Math.floor(columns / 2);
@@ -353,16 +338,7 @@ export function transcriptEntryLayout(
     readonly width: number;
   },
 ): TranscriptEntryLayout {
-  const base = ROW_GEOMETRY[row.kind];
-  const inset = base.inset;
-  const marginTopRows =
-    previousEntry === undefined
-      ? base.marginTopRows
-      : Math.max(
-          0,
-          base.marginTopRows -
-            transcriptEntryMarginBottomRows(previousEntry, width),
-        );
+  const { inset, marginTopRows } = ROW_GEOMETRY[row.kind];
   const columns = transcriptColumns(width, inset);
   return {
     columns,
@@ -370,7 +346,13 @@ export function transcriptEntryLayout(
     note: mode === 'printed' ? cutNote(row) : undefined,
     inset,
     marginBottomRows: transcriptEntryMarginBottomRows(row, width),
-    marginTopRows,
+    marginTopRows: Math.max(
+      0,
+      marginTopRows -
+        (previousEntry
+          ? transcriptEntryMarginBottomRows(previousEntry, width)
+          : 0),
+    ),
     kind: row.kind,
   };
 }
@@ -409,19 +391,12 @@ export function boundedTranscriptEntryLayout(
   maxRows: number,
 ): TranscriptEntryLayout {
   const rows = Math.max(1, maxRows);
-  // Existing bounded tool rows omit their unbounded separators; user
-  // bands retain margins whenever one content row still fits.
-  const isUserRole = layout.kind === 'user';
-  const marginRows = isUserRole
-    ? layout.marginTopRows + layout.marginBottomRows
-    : 0;
-  const includeMargins = rows > marginRows;
-  const contentRows = Math.max(1, rows - (includeMargins ? marginRows : 0));
+  // Only a user row keeps its margins, while a content row still fits.
+  const margins = layout.marginTopRows + layout.marginBottomRows;
+  const keepMargins = layout.kind === 'user' && rows > margins;
   return {
     ...layout,
-    lines: layout.lines.slice(-contentRows),
-    marginBottomRows:
-      isUserRole && includeMargins ? layout.marginBottomRows : 0,
-    marginTopRows: isUserRole && includeMargins ? layout.marginTopRows : 0,
+    lines: layout.lines.slice(-(keepMargins ? rows - margins : rows)),
+    ...(!keepMargins && { marginBottomRows: 0, marginTopRows: 0 }),
   };
 }

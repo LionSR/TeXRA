@@ -1,6 +1,6 @@
 import { type CliContext } from '@cli/runtime/platform/cliContext';
 import { selectCliRunnableModel } from '@cli/runtime/models/modelAccess';
-import { type CliSignInProgress } from '@cli/runtime/models/signInUrl';
+import { type CliSignInProgress } from '@cli/runtime/models/subscriptionLogin';
 import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import { type TuiSession } from '@cli/chat/tui/state/sessionRunState';
 import { appendLocalNotice } from '@cli/chat/tui/state/transcript';
@@ -60,14 +60,12 @@ export interface SlashCommandContext {
 /** Output boundary shared by direct slash dispatch and busy form submission. */
 export interface SlashCommandOutput {
   readonly appendOutcome: (message: string) => void;
-  readonly setNotice: (message: string) => void;
   readonly writeProgress: CliSignInProgress;
 }
 
 /** Direct command output remains in the ordinary TUI transcript. */
 export const transcriptSlashCommandOutput: SlashCommandOutput = {
   appendOutcome: appendLocalNotice,
-  setNotice: setTransientNotice,
   // Instructions (a sign-in URL, a device code) and guidance (a hint, a failed
   // launch) stay in the transcript; a status line ("Opening the browser…") is
   // not a result worth a permanent row.

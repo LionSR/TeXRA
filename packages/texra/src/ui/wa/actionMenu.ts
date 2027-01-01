@@ -14,13 +14,12 @@ import type { WaSelectEvent } from '@awesome.me/webawesome/dist/events/events.js
 // Local imports
 import { renderActionButtonParts } from './actionButtons';
 import type { IconName } from './iconNames';
-import { afterDropdownHides, selectedItemValue } from './selectTemplates';
 import { waIcon } from './webAwesomeIcons';
 
 // Side-effect imports - register WA components
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import '@awesome.me/webawesome/dist/components/dropdown/dropdown.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
+import WaDropdownItem from '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 
 /** One action in a dropdown menu. */
 export interface ActionMenuItem {
@@ -37,6 +36,25 @@ export interface ActionMenuItem {
    *  it starts once the dropdown has hidden and moved focus back. */
   readonly focusesOwn?: boolean;
   readonly activate: () => void;
+}
+
+/**
+ * Runs `then` once the dropdown that fired `event` has finished hiding.
+ * Until then the dropdown still moves focus: to its trigger on select, and
+ * to its first item when the pick cut its opening animation short. An action
+ * that focuses something of its own (an inline rename input that commits on
+ * blur) starts here, or those moves blur it shut.
+ */
+function afterDropdownHides(event: Event, then: () => void): void {
+  const dropdown = event.currentTarget;
+  if (!(dropdown instanceof HTMLElement)) return then();
+  const onHidden = (hidden: Event): void => {
+    // A tooltip inside the dropdown bubbles its own `wa-after-hide`.
+    if (hidden.target !== dropdown) return;
+    dropdown.removeEventListener('wa-after-hide', onHidden);
+    then();
+  };
+  dropdown.addEventListener('wa-after-hide', onHidden);
 }
 
 /** The dropdown's items, and the handler its `@wa-select` binds. */
@@ -57,8 +75,11 @@ export function actionMenu(items: readonly ActionMenuItem[]): {
           >`,
     )}`,
     onSelect: (event) => {
-      const value = selectedItemValue(event);
-      const item = value === '' ? undefined : items[Number(value)];
+      const { item: picked } = event.detail;
+      const item =
+        picked instanceof WaDropdownItem
+          ? items[Number(picked.value)]
+          : undefined;
       if (item === undefined) return;
       if (item.focusesOwn) afterDropdownHides(event, item.activate);
       else item.activate();

@@ -21,11 +21,9 @@ const INSTALL = 'Install';
 /** Prepare the host environment and recommend LaTeX Workshop when useful.
  *  Never fails: each step logs its own failure and the next still runs. */
 export function initializeLatexSupport(): Effect.Effect<void, never, AppState> {
-  // Extend process.env.PATH with common TeX installation directories so that
-  // child processes spawned by other extensions (e.g., LaTeX Workshop) can
-  // find latexmk, pdflatex, and other TeX binaries.  When VS Code is launched
-  // from the macOS Finder or Windows Start Menu it often inherits a minimal
-  // PATH that excludes TeX directories, causing "spawn latexmk ENOENT" errors.
+  // Extend process.env.PATH with the TeX directories, so that a process
+  // another extension spawns (LaTeX Workshop) finds latexmk: VS Code launched
+  // from the macOS Finder or Windows Start Menu inherits a minimal PATH.
   const extendPath = Effect.map(
     withCommandDirs({ PATH: process.env.PATH }),
     ({ PATH: extendedPath }) => {
@@ -53,10 +51,6 @@ export function initializeLatexSupport(): Effect.Effect<void, never, AppState> {
       !vscodeEditorIntegration.installed(LATEX_WORKSHOP_EXT_ID) &&
       (yield* workspaceContainsLatexFiles)
     ) {
-      // Only nag if the workspace actually contains LaTeX files; a user
-      // evaluating TeXRA or using it on a non-LaTeX project should not be
-      // prompted to install a TeX extension they don't need. They'll still
-      // discover it via the LaTeX settings tab or compile errors later.
       yield* Effect.logInfo(
         'LaTeX Workshop extension not found, prompting installation',
       );
@@ -68,7 +62,6 @@ export function initializeLatexSupport(): Effect.Effect<void, never, AppState> {
         [INSTALL],
       );
       if (choice !== INSTALL) return;
-      // A refused install is reported once, on this channel.
       yield* vscodeEditorIntegration
         .install(LATEX_WORKSHOP_EXT_ID)
         .pipe(

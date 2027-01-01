@@ -3,10 +3,18 @@ import { css } from 'lit';
 import { panelFrameStyles } from '@ui/styles/surfaceStyles';
 import { detailTextDeclarations } from '@ui/styles/commonViewStyles';
 
-/**
- * Stage styles: a collapsible section, and a script stage's container.
- */
+/** StageList's own sheet: its host, the collapsible sections, a script
+ *  stage's container, and the way back to the newest row. */
 export const stageStyles = css`
+  :host {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    contain: layout style paint;
+  }
+
   .stage-header {
     ${panelFrameStyles}
     padding: var(--panel-padding-block) var(--panel-padding-inline);
@@ -29,13 +37,18 @@ export const stageStyles = css`
     color: var(--tone-color);
   }
 
+  /* Phase labels may come from workflow plans, so let long or untranslated
+     values wrap instead of forcing the status and timestamp off-screen. */
   .stage-title {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
     font-weight: var(--font-weight-medium);
     flex-grow: 1;
   }
 
   .stage-time {
     ${detailTextDeclarations}
+    font-variant-numeric: tabular-nums;
     margin-inline-start: var(--wa-space-2xs);
   }
 
@@ -61,5 +74,20 @@ export const stageStyles = css`
 
   .stage-content > :is(.log-line, .banner-details) {
     margin-inline-start: var(--wa-space-2xs);
+  }
+
+  /* The scroll back to the newest row eases, unless motion is reduced. */
+  .log-container {
+    scroll-behavior: smooth;
+  }
+
+  /* Centred over the end of the list; the host is its containing block. */
+  .jump-latest {
+    position: absolute;
+    inset-block-end: var(--wa-space-s);
+    inset-inline: 0;
+    margin-inline: auto;
+    inline-size: fit-content;
+    z-index: var(--layer-sticky);
   }
 `;

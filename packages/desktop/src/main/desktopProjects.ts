@@ -1,9 +1,6 @@
-// The desktop's open projects: one `Session` per open folder, each rooted in
-// that folder's `WorkspaceRoots`, plus the no-workspace session the window
-// shows before any folder is open. A folder's session is the background
-// service's while the app is its client; only the no-workspace session, and
-// every session when there is no service, is opened here. Opening a second folder
-// keeps the process; the window switches which project it shows.
+// The desktop's open projects: one session per open folder, and the
+// no-workspace session the window shows before any folder is open. A folder's
+// session is the background service's while the app is its client.
 
 import { join } from 'node:path';
 import {
@@ -51,12 +48,9 @@ import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 interface DesktopProjectFacts {
-  /** The session key: the project's storage root (`roots.storage`), and
-   *  the project's name on every renderer message. */
+  /** The project's storage root, its name on every renderer message. */
   readonly key: string;
-  /** What the rail, notifications, and the window title print for it,
-   *  derived from its workspace root as the window's snapshot
-   *  derives it. */
+  /** What the rail, notifications and the window title print for it. */
   readonly display: ProjectDisplay;
   /** Its roots; `roots.workspace` is the canonical folder path, undefined
    *  for the no-workspace session. */
@@ -79,8 +73,7 @@ export const openBotProject = Effect.fn('desktop.openBotProject')(function* (
   return project;
 });
 
-/** An open project: its session opened here, or the service's, which
- *  this process holds no store, run or claim of. */
+/** An open project: its session opened here, or the service's. */
 export type DesktopProject = DesktopProjectFacts & GuiSession;
 
 /** What the window shows and offers, as one value its surfaces follow. */
@@ -102,12 +95,9 @@ interface DesktopProjectRegistryOptions {
   readonly processRoots: WorkspaceRoots;
   /** The fallback project owns its state and session through this one scope. */
   readonly processScope: Scope.Closeable;
-  /** The one store over the global config file, shared by every project's
-   *  config provider. */
   readonly globalConfigStore: ConfigStore;
-  /** The app's one attempt to reach the background service: a folder's
-   *  runs run there when it succeeded, and here, with the banner saying
-   *  why, when it failed. */
+  /** The app's one attempt to reach the background service. A folder's runs
+   *  run here, and its window says why, when it failed. */
   readonly service: Effect.Effect<Result.Result<ServiceLink, Error>>;
 }
 
@@ -124,22 +114,15 @@ export interface ProjectObserver {
   ): Effect.Effect<void>;
 }
 
+type FolderServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner;
+
 export interface DesktopProjectRegistry {
   /** The dedicated working folder for tasks started without choosing a project. */
   readonly botRoot: string;
   readonly slack: ReturnType<typeof createBotSlack>;
-  /**
-   * Open a folder as a project, remember it for the next launch, or return
-   * the one already open. Its stores read through the process runtime's
-   * `FileSystem` and `Path`, so it runs where those are provided.
-   */
-  open(
-    root: string,
-  ): Effect.Effect<
-    DesktopProject,
-    Error,
-    FileSystem.FileSystem | Path.Path | ChildProcessSpawner
-  >;
+  /** Open a folder as a project and remember it for the next launch, or
+   *  return the one already open. */
+  open(root: string): Effect.Effect<DesktopProject, Error, FolderServices>;
   readonly state: DesktopProjectsState;
   /** Folders saved for next launch, not necessarily running sessions. */
   readonly remembered: Effect.Effect<readonly string[], Error>;
@@ -156,20 +139,12 @@ export interface DesktopProjectRegistry {
    *  the one shown already is left as it is. */
   activate(root: string | undefined): Effect.Effect<void, Error>;
   /** {@link open} a folder and {@link activate} it. */
-  show(
-    root: string,
-  ): Effect.Effect<
-    void,
-    Error,
-    FileSystem.FileSystem | Path.Path | ChildProcessSpawner
-  >;
+  show(root: string): Effect.Effect<void, Error, FolderServices>;
   /**
-   * Close an open project: forget it for the next launch (it joins the
-   * recent list, unless it is the Bot's), close its session in its own scope (its runs stopped and
-   * finished under the shutdown deadline), and show the most recently shown remaining
-   * project if it was the active one. The other projects' runs are untouched.
-   * `mayClose` is asked once nothing else is left to wait for; false leaves
-   * the project open.
+   * Close an open project: forget it for the next launch (it joins the recent
+   * list, unless it is the Bot's), stop its runs, and show the most recently
+   * shown remaining project if it was the active one. `mayClose` is asked once
+   * nothing else is left to wait for.
    */
   close(
     root: string,
@@ -182,49 +157,40 @@ export interface DesktopProjectRegistry {
   dispose(): Effect.Effect<void>;
 }
 
-/** The folder paths among `candidates`, deduplicated by canonical root, split
- *  three ways: still folders, gone (or no longer a folder), and unreadable
- *  (the stat itself failed: permissions, a dead mount). `kept` is the roots
- *  and the unreadable ones in their remembered order, which is what storage
- *  keeps: a folder that could not be read this launch is not known to be gone. */
+/** The folders among `candidates`, once each in their order, the ones that are
+ *  gone, and the ones that could not be read (a dead mount), which are not
+ *  known to be gone: `kept` is what storage keeps. */
 const partitionFolders = Effect.fn('desktopProjects.partitionFolders')(
   function* (candidates: readonly string[]) {
     const fs = yield* FileSystem.FileSystem;
     const roots: string[] = [];
     const missing: string[] = [];
     const unreadable: { readonly root: string; readonly reason: string }[] = [];
-    const kept: string[] = [];
-    // Dedupe first, stat the roots at once, then sort the results in the
-    // remembered order.
-    const unique = [...new Set(candidates.map(canonicalizeWorkspaceRoot))];
     const stats = yield* Effect.forEach(
-      unique,
+      new Set(candidates.map(canonicalizeWorkspaceRoot)),
       (root) =>
-        fs.stat(root).pipe(
-          Effect.result,
-          Effect.map((stat) => ({ root, stat })),
+        Effect.map(
+          Effect.result(fs.stat(root)),
+          (stat) => [root, stat] as const,
         ),
       { concurrency: 8 },
     );
-    for (const { root, stat } of stats) {
-      if (Result.isSuccess(stat)) {
-        if (stat.success.type === 'Directory') {
-          roots.push(root);
-          kept.push(root);
-        } else {
-          missing.push(root);
-        }
-      } else if (meansAbsent(stat.failure)) {
-        missing.push(root);
-      } else {
+    for (const [root, stat] of stats) {
+      if (Result.isSuccess(stat))
+        (stat.success.type === 'Directory' ? roots : missing).push(root);
+      else if (meansAbsent(stat.failure)) missing.push(root);
+      else {
         const reason = toErrorMessage(stat.failure);
         yield* Effect.logWarning(
           `Cannot read the remembered project ${root}; keeping it for the next launch: ${reason}`,
         );
         unreadable.push({ root, reason });
-        kept.push(root);
       }
     }
+    const kept = Arr.difference(
+      stats.map(([root]) => root),
+      missing,
+    );
     return { roots, missing, unreadable, kept };
   },
 );
@@ -250,8 +216,8 @@ export const openDesktopProjectRegistry = Effect.fn(
   const hosts = yield* HostWindows;
   const appState = yield* AppState;
   // A project's warnings outlive its open and end with the process.
-  const notice = noticeIn(options.processScope);
-  const warn = (message: string) => notice('warning', message);
+  const warn = (message: string) =>
+    noticeIn(options.processScope)('warning', message);
   const botRoot = canonicalizeWorkspaceRoot(join(options.dataRoot, 'Personal'));
   /** One session over `roots`, released by closing `scope`. */
   const openProject = (roots: WorkspaceRoots, scope: Scope.Closeable) =>

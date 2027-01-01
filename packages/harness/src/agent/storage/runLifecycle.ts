@@ -137,11 +137,9 @@ export interface RunEnding {
   /** The agent's guess at the person's next message, its run's
    *  `followup.suggested`. */
   readonly suggestedFollowUp?: string;
-  /** The run's report: its delivery, kept typed as the run's `run.report`
-   *  (rendered as the envelope a recipient's model reads only when read,
-   *  `readRunReport`) and queued typed on the input of each run it worked for, unless that run's call awaits
-   *  it (it reads the report itself). Null, or absent: nothing to report
-   *  (a stop). */
+  /** The run's report, kept as its `run.report` and queued on the input of each
+   *  run it worked for, unless that run's call awaits it. Null, or absent:
+   *  nothing to report (a stop). */
   readonly report?: ChildRunDelivery | null;
   /** The configuration naming the model a person switched the run to after
    *  its last model call: what its next activation binds, as for a switch
@@ -182,10 +180,9 @@ export const deliveryId = (runId: RunId, facts: RunRows): string =>
   `${runId}:${facts.activation?.commit ?? 0}`;
 
 /**
- * A run's report queued on the input of each run it works for, decided in
- * the job committing its end, under the lifecycle's {@link deliveryId}:
- * the runs {@link reportRecipients} names. A closed, deleted or unreadable recipient
- * refuses it, with a warning once the job commits; the run's own rows
+ * A run's report queued on the input of each run it works for ({@link
+ * reportRecipients}), under the lifecycle's {@link deliveryId}. A closed,
+ * deleted or unreadable recipient refuses it with a warning; the run's own rows
  * still commit.
  */
 const replyDelivery = Effect.fn('replyDelivery')(function* (
@@ -211,10 +208,6 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
       rows: yield* undelivered('its own input cannot be read', input.failure),
       away: [],
     };
-  const recipients = reportRecipients(
-    input.success,
-    facts.start?.parent ?? null,
-  );
   const item = {
     delivery,
     from: { kind: 'run', runId, uid: facts.start?.uid } as const,
@@ -222,7 +215,7 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
   };
   const away: AwayRecipient[] = [];
   const rows = yield* Effect.forEach(
-    recipients,
+    reportRecipients(input.success, facts.start?.parent ?? null),
     ({ id, current, project, uid }) => {
       if (project !== undefined) {
         away.push({ id, project, uid });
@@ -240,13 +233,11 @@ const replyDelivery = Effect.fn('replyDelivery')(function* (
 });
 
 /**
- * A run's end in a transaction's job (its `append`), decided from what it reads under the lock
- * (its queued messages stay for its resume): its `run.end`, a model switch
- * its loop left undecided, its report
- * with the delivery to the run it works for ({@link replyDelivery}), and
- * a stop's rows ahead of them when the stop ends the run.
- * A run never created has nothing to end; one that ended in its current
- * lifecycle keeps that end.
+ * A run's end in a transaction's job, decided from what it reads under the
+ * lock: its `run.end`, its report with the delivery ({@link replyDelivery}),
+ * and a stop's rows `ahead` of them when the stop ends the run. Its queued
+ * messages stay for its resume. One that ended in its current lifecycle keeps
+ * that end.
  */
 const endIn = Effect.fn('endIn')(function* (
   log: SessionLog['Service'],
@@ -264,34 +255,25 @@ const endIn = Effect.fn('endIn')(function* (
       );
     return { outcome: facts.end.outcome, delivered: [], away: [] };
   }
-  // Why a cancelled run stopped is its `run.stop` row, not its end's.
-  const end = {
-    outcome,
-    ...(error && { error }),
-    ...(exit && { exit }),
-    output: input.output ?? emptyRunEndOutput(),
-  };
+  const { report: delivery } = input;
   const replies =
-    input.report == null
+    delivery == null
       ? { rows: [], away: [] }
-      : yield* replyDelivery(log, runId, facts, input.report);
-  const report =
-    input.report == null
-      ? []
-      : [
-          {
-            type: 'run.report' as const,
-            aggregateId: runId,
-            delivery: input.report,
-          },
-          ...replies.rows,
-        ];
+      : yield* replyDelivery(log, runId, facts, delivery);
   const committed = yield* runStateAppend(append)([
     ...ahead,
     ...(config && config.config.model !== facts.launch?.config.model
       ? [config]
       : []),
-    { type: 'run.end', aggregateId: runId, ...end },
+    // Why a cancelled run stopped is its `run.stop` row, not its end's.
+    {
+      type: 'run.end',
+      aggregateId: runId,
+      outcome,
+      ...(error && { error }),
+      ...(exit && { exit }),
+      output: input.output ?? emptyRunEndOutput(),
+    },
     ...(suggestedFollowUp
       ? [
           {
@@ -301,7 +283,10 @@ const endIn = Effect.fn('endIn')(function* (
           },
         ]
       : []),
-    ...report,
+    ...(delivery == null
+      ? []
+      : [{ type: 'run.report' as const, aggregateId: runId, delivery }]),
+    ...replies.rows,
   ]);
   return {
     outcome,
@@ -313,12 +298,10 @@ const endIn = Effect.fn('endIn')(function* (
 }, withLogChannel(RUN_LIFECYCLE_CHANNEL));
 
 /**
- * The one transaction of a run's end ({@link endIn}), run by the fiber
- * that drove the run as it exits or by a parent on resume. The parent
- * decides from the current rows and can leave a new activation alone.
- * A failed transaction fails the caller: the run then reads as interrupted
- * at its next open, which is the truth, since the process could not write
- * its end.
+ * The one transaction of a run's end ({@link endIn}), run by the fiber that
+ * drove the run as it exits, or by a parent on resume, which decides from the
+ * current rows and can leave a new activation alone. A failed transaction fails
+ * the caller: the run then reads as interrupted at its next open.
  */
 export const endRunRows = Effect.fn('endRunRows')(function* (
   runId: RunId,

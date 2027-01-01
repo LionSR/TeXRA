@@ -7,12 +7,9 @@ import { isFatalDesktopShutdownRequested } from './fatalStartupError.js';
 import type { ProcessRuntime, ProcessServices } from '@texra-ai/worldline/host';
 import type { RunId } from '@texra-ai/worldline/schemas';
 
-/**
- * Start a program as a fiber of the window: the window's one `scopedFork`,
- * whose close interrupts and awaits it, and after which a callback starts
- * nothing. Every Electron callback of a window forks through it, never
- * through a bare `runtime.runFork`. A program handles its own failures.
- */
+/** Start a program, which handles its own failures, as a fiber of the window.
+ *  Every Electron callback of a window forks through it: the window's close
+ *  interrupts and awaits the fiber, and after it a callback starts nothing. */
 export type DesktopSpawn = (
   program: Effect.Effect<void, never, ProcessServices>,
 ) => void;
@@ -30,67 +27,37 @@ export interface DesktopWindowHooks {
   cancelPendingQuit(): void;
 }
 
+interface CurrentWindow extends OpenedDesktopWindow {
+  /** Closes the window's scope: run once, a later caller joining the close
+   *  in flight. */
+  readonly release: Effect.Effect<void>;
+}
+
 type WindowState =
   | { readonly _tag: 'closed' }
   | {
       readonly _tag: 'open';
       readonly window: CurrentWindow;
-      /** The quit waiting on this window's close; the user's choice to keep
-       *  editing calls it off. */
+      /** The quit waiting on this window's close. */
       readonly continueQuit: (() => void) | undefined;
     }
   | { readonly _tag: 'closing'; readonly release: Effect.Effect<void> };
 
-interface CurrentWindow extends OpenedDesktopWindow {
-  /** Closes the window's scope: run once, a later caller joining the close
-   *  in flight, so the closed event, a reopen and the shutdown all wait on
-   *  the same release. */
-  readonly release: Effect.Effect<void>;
-}
+export type DesktopWindows = ReturnType<typeof createDesktopWindows>;
 
 /**
- * The process's one window and the lifetime it is bound to. A window is a
- * scope: opening it builds every resource into that scope, and its `closed`
- * event closes the scope, awaited. A quit, a reopen and the process shutdown
- * all wait for that release, so two windows' resources never overlap and the
- * shutdown never drains services under a window still tearing down.
+ * The process's one window. A window is a scope that its `closed` event
+ * closes, awaited: a quit, a reopen and the process shutdown all wait for that
+ * release, so two windows' resources never overlap and no service stops under
+ * a window still tearing down.
  */
-export interface DesktopWindows {
-  /** The open window, if any. */
-  window(): BrowserWindow | null;
-  /** Show the window, or reopen it once the closed one has released. */
-  focus(): void;
-  /** Show the window and select the project's run. */
-  revealRun(key: string, runId: RunId): void;
-  /** Keep the project host available to a background client until its
-   * scope closes. Quitting the app still closes the window normally. */
-  readonly keepAttached: Effect.Effect<
-    void,
-    never,
-    Scope.Scope | ProcessServices
-  >;
-  /** Open the window unless one is open. Opening waits (at launch for the
-   *  projects to open, and a project of the background service attaches the
-   *  window over IPC), so it is always run as a fiber, never synchronously;
-   *  opens run one at a time, and one that finds the window open does
-   *  nothing. */
-  readonly open: Effect.Effect<void, never, ProcessServices>;
-  /** Run `continueQuit` once the window has closed and released; the process
-   *  shutdown resumes there. */
-  continueQuitAfterClose(continueQuit: () => void): void;
-  /** The shutdown: interrupt a reopen in flight (its window releases what it
-   *  built) and reject later ones, then wait for the open or closing window
-   *  to release everything it held. */
-  readonly released: Effect.Effect<void>;
-}
-
 export function createDesktopWindows(options: {
   readonly runtime: ProcessRuntime;
   /** Builds the window into the scope it runs in. */
   readonly open: (
     hooks: DesktopWindowHooks,
   ) => Effect.Effect<OpenedDesktopWindow, never, Scope.Scope | ProcessServices>;
-}): DesktopWindows {
+}) {
   const { runtime } = options;
   // The reopens in flight. The shutdown closes this scope (`released`):
   // a window still opening releases its scope before the services drain,
@@ -99,8 +66,6 @@ export function createDesktopWindows(options: {
   const reopens = runtime.runSync(
     FiberSet.make<void>().pipe(Scope.provide(reopensScope)),
   );
-  /** The one window: none, open (with the quit waiting on its close, if
-   *  one asked), or closed and still releasing what it held. */
   let state: WindowState = { _tag: 'closed' };
 
   const hooks: DesktopWindowHooks = {
@@ -110,21 +75,17 @@ export function createDesktopWindows(options: {
   };
 
   const onClosed = (closed: CurrentWindow) => {
-    const isOpen = state._tag === 'open' && state.window === closed;
-    const resume =
-      state._tag === 'open' && isOpen ? state.continueQuit : undefined;
+    if (state._tag !== 'open') return;
+    const resume = state.continueQuit;
     // Set before the close starts, so a reopen asked for meanwhile waits for
-    // it even when every finalizer runs synchronously. The window is the
-    // only one: an open waits for the last one's release.
+    // it even when every finalizer runs synchronously.
     const closing: WindowState = { _tag: 'closing', release: closed.release };
-    if (isOpen) state = closing;
+    state = closing;
     runtime.runFork(
       closed.release.pipe(
-        // Resume the quit once the window's resources are released and
-        // Electron has finished closing it. A quit requested from inside
-        // `closed` lands before the window leaves the window list, so
-        // Electron abandons it and emits `window-all-closed` instead of
-        // `will-quit`, which on macOS leaves the process running.
+        // Resume the quit once Electron has finished closing the window. It
+        // abandons a quit requested from inside `closed`, which on macOS
+        // leaves the process running.
         Effect.ensuring(
           Effect.sync(() => {
             if (state === closing) state = { _tag: 'closed' };
@@ -198,6 +159,7 @@ export function createDesktopWindows(options: {
 
   const current = () => (state._tag === 'open' ? state.window : undefined);
 
+  /** Show the window, or reopen it once the closed one has released. */
   const focus = (then?: () => void) => {
     const window = current()?.window;
     if (!window) return reopen(then);
@@ -210,12 +172,15 @@ export function createDesktopWindows(options: {
   };
 
   return {
-    window: () => current()?.window ?? null,
+    window: (): BrowserWindow | null => current()?.window ?? null,
     focus,
-    revealRun: (key, runId) => focus(() => current()?.reveal(key, runId)),
+    /** Show the window and select the project's run. */
+    revealRun: (key: string, runId: RunId) =>
+      focus(() => current()?.reveal(key, runId)),
+    /** Keep the window's projects available to a background client until the
+     *  caller's scope closes. On macOS, where the app outlives its window,
+     *  closing it then only hides it. */
     keepAttached: Effect.gen(function* () {
-      // On macOS closing the last window leaves the process running.
-      // Hiding it keeps its project bindings and pending prompts alive.
       if (process.platform !== 'darwin') return;
       let host = current();
       while (!host) {
@@ -238,10 +203,15 @@ export function createDesktopWindows(options: {
         () => Effect.sync(() => void window.off('close', hide)),
       );
     }),
+    /** Open the window unless one is open. It waits for the projects to open,
+     *  so it always runs as a fiber. */
     open,
-    continueQuitAfterClose: (resume) => {
+    /** Run `resume` once the window has closed and released. */
+    continueQuitAfterClose: (resume: () => void) => {
       if (state._tag === 'open') state = { ...state, continueQuit: resume };
     },
+    /** The shutdown: interrupt a reopen in flight and reject later ones, then
+     *  wait for the window to release everything it held. */
     released: Effect.andThen(
       Scope.close(reopensScope, Exit.void),
       Effect.suspend(() => {

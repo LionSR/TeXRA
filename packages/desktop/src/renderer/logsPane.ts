@@ -30,12 +30,8 @@ import {
 } from '../shared/desktopLogMessages';
 import { WORKBENCH_KIND_META } from '../shared/desktopShellState';
 
-/**
- * One line of the desktop log file. The main process writes the structured
- * entry it receives from the shared log sink as JSON, so the renderer reads
- * severity, time, and identity as fields instead of recovering them from a
- * formatted line. Levels are Effect's own names (`WARN`, `ERROR`, ...).
- */
+/** One line of the desktop log file: a log entry as JSON, its level in
+ *  Effect's own names (`WARN`, `ERROR`, ...). */
 const DesktopLogLineSchema = Schema.Struct({
   level: Schema.String,
   timestamp: Schema.String,
@@ -48,22 +44,6 @@ const DesktopLogLineSchema = Schema.Struct({
   spans: decodingDefault(Schema.Record(Schema.String, Schema.Number), {}),
   fiberId: decodingDefault(Schema.String, ''),
 });
-
-type DesktopLogLine = typeof DesktopLogLineSchema.Type;
-
-/**
- * The display text for one line: its message, then whatever the entry carries
- * that the row's own level and time fields do not already show.
- */
-function desktopLogLineText(line: DesktopLogLine): string {
-  return [entryLine(line), ...entryDetail(line)].join('\n');
-}
-
-/** An ISO timestamp in UTC to the second; an unparsable one as is. */
-function formatTimestamp(isoTimestamp: string): string {
-  const millis = Date.parse(isoTimestamp);
-  return Number.isFinite(millis) ? formatUtcSecond(millis) : isoTimestamp;
-}
 
 type DesktopLogLevel = keyof typeof LOG_LEVEL_LOOK | 'unknown';
 
@@ -79,26 +59,6 @@ interface DesktopLogEntry {
   readonly timestamp: string | undefined;
 }
 
-interface LogViewerState {
-  entries: readonly DesktopLogEntry[];
-  status: 'loading' | 'ready';
-  /** The log file's path, redacted for display, and whether only its end
-   *  is shown. */
-  path: string;
-}
-
-interface LogsPaneController {
-  /**
-   * Root element, hosted by the Logs tab, so the log can stay open next to a
-   * running stream instead of covering it.
-   */
-  readonly element: HTMLElement;
-  applySnapshot(message: DesktopSetLogMessage): void;
-  /** Whether the Logs tab is shown: the main process follows the log file
-   *  only while it is. */
-  setActive(active: boolean): void;
-}
-
 /** Effect's level names as the rows this viewer paints. */
 const LEVEL_PRESENTATION_KEY: Record<EntryLevel, DesktopLogLevel> = {
   TRACE: 'debug',
@@ -111,7 +71,6 @@ const LEVEL_PRESENTATION_KEY: Record<EntryLevel, DesktopLogLevel> = {
 /** Whether a level read back from the file is one this build writes. */
 const isEntryLevel = (level: string): level is EntryLevel =>
   Object.hasOwn(LEVEL_PRESENTATION_KEY, level);
-const LOG_SUMMARY_MAX_LENGTH = 180;
 /** The shared level looks, plus the partial line the file may end on. */
 const LOG_LEVEL_PRESENTATION: Readonly<Record<DesktopLogLevel, LogLevelLook>> =
   {
@@ -124,12 +83,9 @@ const decodeDesktopLogLine = Schema.decodeUnknownResult(
 );
 
 /**
- * Reads the redacted desktop log excerpt, one JSON entry per line. Severity and
- * time are fields the writer put there, so nothing is recovered from formatted
- * text; a line that does not parse — a truncated head, or output from a process
- * that wrote to the file directly — is kept verbatim as a partial row rather
- * than dropped. IDs derive from entry contents, so keyed details rows preserve
- * their expanded state across automatic refreshes.
+ * Reads the redacted log excerpt, one JSON entry per line. A line that does not
+ * parse is kept as it is, as a partial row. IDs derive from the contents, so an
+ * open row stays open across refreshes.
  */
 function parseDesktopLogEntries(text: string): DesktopLogEntry[] {
   const lines = normalizeLineEndings(text)
@@ -138,50 +94,42 @@ function parseDesktopLogEntries(text: string): DesktopLogEntry[] {
 
   const duplicateIds = new Map<string, number>();
   return lines.map((raw) => {
-    const parsed = decodeDesktopLogLine(raw);
-    const line = Result.getOrUndefined(parsed);
-    const message = line ? desktopLogLineText(line) : raw;
-
-    // The same log line keeps the same row key across refreshes; a collision
-    // takes the duplicate suffix below.
+    const line = Result.getOrUndefined(decodeDesktopLogLine(raw));
+    const message = line
+      ? [entryLine(line), ...entryDetail(line)].join('\n')
+      : raw;
     const baseId = `desktop-log-${(Hash.string(raw) >>> 0).toString(36)}`;
     const duplicateCount = duplicateIds.get(baseId) ?? 0;
     duplicateIds.set(baseId, duplicateCount + 1);
 
-    const timestamp = line?.timestamp;
     return {
       id: duplicateCount === 0 ? baseId : `${baseId}-${duplicateCount + 1}`,
-      // A level this build does not write (a line from another writer) is
-      // a partial row.
       level:
         line && isEntryLevel(line.level)
           ? LEVEL_PRESENTATION_KEY[line.level]
           : 'unknown',
       raw,
-      summary:
-        truncateSummary(message, LOG_SUMMARY_MAX_LENGTH) || '(no message)',
-      timestamp: timestamp || undefined,
+      summary: truncateSummary(message, 180) || '(no message)',
+      timestamp: line?.timestamp || undefined,
     };
   });
 }
 
-export function createLogsPane(): LogsPaneController {
+/** The Logs tab's viewer, one element every project's tab shows in turn. */
+export function createLogsPane() {
   const container = document.createElement('div');
   container.className = 'desktop-log-host';
 
-  let state: LogViewerState = {
-    entries: [],
-    status: 'loading',
-    path: '',
-  };
+  /** Undefined until main sends the log. */
+  let entries: readonly DesktopLogEntry[] | undefined;
+  /** The log file's path, redacted, and whether only its end is shown. */
+  let path = '';
   let active = false;
-
-  function requestSnapshot(): void {
-    postToMain({ command: DESKTOP_LOG_COMMANDS.REQUEST_LOG });
-  }
 
   function entryTemplate(entry: DesktopLogEntry): TemplateResult {
     const presentation = LOG_LEVEL_PRESENTATION[entry.level];
+    // An ISO timestamp, shown in UTC to the second; an unparsable one as is.
+    const millis = Date.parse(entry.timestamp ?? '');
     return html`
       <wa-details
         class="desktop-log-entry"
@@ -198,9 +146,9 @@ export function createLogsPane(): LogsPaneController {
           })}
           <time class="desktop-log-entry-time" datetime=${entry.timestamp ?? ''}
             >${
-              entry.timestamp
-                ? formatTimestamp(entry.timestamp)
-                : 'Partial entry'
+              Number.isFinite(millis)
+                ? formatUtcSecond(millis)
+                : (entry.timestamp ?? 'Partial entry')
             }</time
           >
           <span class="truncate">${entry.summary}</span>
@@ -210,50 +158,50 @@ export function createLogsPane(): LogsPaneController {
     `;
   }
 
-  // role="status" lives on this permanently mounted wrapper — not on a node
-  // that's created fresh per state — because assistive tech only reliably
-  // announces content changing inside an already-present live region, not a
-  // brand-new node that arrives with its content already populated.
-  function logStatusContent(): TemplateResult | typeof nothing {
-    if (state.entries.length > 0) return nothing;
-    if (state.status === 'loading') {
-      return renderLoadingState('Loading recent entries…');
-    }
-    return renderEmptyState({
-      icon: WORKBENCH_KIND_META.logs.icon,
-      title: 'No desktop log entries yet.',
-      headingTag: 'h3',
-      className: 'desktop-log-viewer-empty',
-    });
-  }
-
   function viewerTemplate(): TemplateResult {
     const action = (
       id: string,
       icon: IconName,
       label: string,
-      onClick: () => void,
+      command:
+        | typeof DESKTOP_LOG_COMMANDS.REQUEST_LOG
+        | typeof DESKTOP_LOG_COMMANDS.COPY_LOG
+        | typeof DESKTOP_LOG_COMMANDS.EXPORT_LOG
+        | typeof DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER,
     ): TemplateResult =>
-      renderIconActionButton({ id: `desktop-log-${id}`, icon, label, onClick });
+      renderIconActionButton({
+        id: `desktop-log-${id}`,
+        icon,
+        label,
+        onClick: () => postToMain({ command }),
+      });
     return html`
       <section class="desktop-log-viewer">
         <header class="desktop-log-viewer-header">
-          <span class="desktop-log-path truncate" title=${state.path}
-            >${state.path}</span
-          >
-          ${action('refresh', ACTION_ICON.refresh, 'Refresh', requestSnapshot)}
-          ${action('copy', ACTION_ICON.copy, 'Copy', () =>
-            postToMain({ command: DESKTOP_LOG_COMMANDS.COPY_LOG }),
+          <span class="desktop-log-path truncate" title=${path}>${path}</span>
+          ${action(
+            'refresh',
+            ACTION_ICON.refresh,
+            'Refresh',
+            DESKTOP_LOG_COMMANDS.REQUEST_LOG,
           )}
-          ${action('export', ACTION_ICON.export, 'Export', () =>
-            postToMain({ command: DESKTOP_LOG_COMMANDS.EXPORT_LOG }),
+          ${action(
+            'copy',
+            ACTION_ICON.copy,
+            'Copy',
+            DESKTOP_LOG_COMMANDS.COPY_LOG,
+          )}
+          ${action(
+            'export',
+            ACTION_ICON.export,
+            'Export',
+            DESKTOP_LOG_COMMANDS.EXPORT_LOG,
           )}
           ${action(
             'folder',
             desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER),
             desktopCommandEntry(DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER).title,
-            () =>
-              postToMain({ command: DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER }),
+            DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER,
           )}
         </header>
         <div
@@ -261,9 +209,24 @@ export function createLogsPane(): LogsPaneController {
           role="list"
           aria-label="Recent desktop log entries"
         >
-          <div role="status">${logStatusContent()}</div>
+          <!-- Always mounted: a live region that arrives with its content is
+               not reliably announced. -->
+          <div role="status">
+            ${
+              !entries
+                ? renderLoadingState('Loading recent entries…')
+                : entries.length === 0
+                  ? renderEmptyState({
+                      icon: WORKBENCH_KIND_META.logs.icon,
+                      title: 'No desktop log entries yet.',
+                      headingTag: 'h3',
+                      className: 'desktop-log-viewer-empty',
+                    })
+                  : nothing
+            }
+          </div>
           ${repeat(
-            state.entries.toReversed(),
+            entries?.toReversed() ?? [],
             (entry) => entry.id,
             entryTemplate,
           )}
@@ -272,28 +235,23 @@ export function createLogsPane(): LogsPaneController {
     `;
   }
 
-  function rerenderViewer(): void {
-    render(viewerTemplate(), container);
-  }
+  const draw = () => render(viewerTemplate(), container);
+  draw();
+  return {
+    element: container,
 
-  /** Shown, main pushes the log as its file changes; hidden, it stops. */
-  function setActive(nextActive: boolean): void {
-    if (active === nextActive) return;
-    active = nextActive;
-    postToMain({ command: DESKTOP_LOG_COMMANDS.FOLLOW_LOG, following: active });
-  }
+    applySnapshot({ log }: DesktopSetLogMessage): void {
+      entries = parseDesktopLogEntries(log.text);
+      path = log.truncated ? `${log.path} (most recent entries)` : log.path;
+      draw();
+    },
 
-  function applySnapshot(message: DesktopSetLogMessage): void {
-    state = {
-      entries: parseDesktopLogEntries(message.log.text),
-      status: 'ready',
-      path: message.log.truncated
-        ? `${message.log.path} (most recent entries)`
-        : message.log.path,
-    };
-    rerenderViewer();
-  }
-
-  rerenderViewer();
-  return { element: container, applySnapshot, setActive };
+    /** Whether the Logs tab is shown: main pushes the log as its file changes
+     *  only while it is. */
+    setActive(following: boolean): void {
+      if (active === following) return;
+      active = following;
+      postToMain({ command: DESKTOP_LOG_COMMANDS.FOLLOW_LOG, following });
+    },
+  };
 }

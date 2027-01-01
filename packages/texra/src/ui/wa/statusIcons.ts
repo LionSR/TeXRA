@@ -1,6 +1,5 @@
 // Third-party imports
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
 import { css, html, type CSSResult, type TemplateResult } from 'lit';
 
@@ -64,42 +63,21 @@ export function renderStatusBadge({
   return html`<wa-tag variant=${variant} size="s">${content}</wa-tag>`;
 }
 
-interface SetStatusIconOptions<Status extends string, Success extends Status> {
-  readonly status: Status;
-  /** The status the green check stands for. */
-  readonly success: Success;
-  /** A tag's label for every other status: total, so a new status is a
-   *  compile error here instead of a check. */
-  readonly fallbacks: Readonly<Record<Exclude<Status, Success>, string>>;
-  /** Tooltip text for the success mark rendered for `success`. */
-  readonly title: string;
-}
-
-/**
- * Render the success tone's mark for the `success` status, or a labeled
- * wa-tag using the status's fallback otherwise.
- */
-export function renderSetStatusIcon<
-  Status extends string,
-  Success extends Status,
->({
-  status,
-  success,
-  fallbacks,
-  title,
-}: SetStatusIconOptions<Status, Success>): TemplateResult {
-  if (status === success) {
-    // `label` exposes the check's meaning to assistive technology; `title`
-    // alone is a hover-only tooltip on an otherwise aria-hidden icon.
-    return waIcon(statusGlyph({ tone: 'success' }), {
-      className: 'status-mark tone-success',
-      label: title,
-      title,
-    });
-  }
-  // cast: a status other than `success` is a key of the total table.
-  const label = fallbacks[status as Exclude<Status, Success>];
-  return renderStatusBadge({ label });
+/** The success tone's mark, titled `label`, for something that is `set`;
+ *  else a tag reading `label`. */
+export function renderSetStatusIcon(
+  set: boolean,
+  label: string,
+): TemplateResult {
+  // `label` exposes the check's meaning to assistive technology; `title`
+  // alone is a hover-only tooltip on an otherwise aria-hidden icon.
+  return set
+    ? waIcon(statusGlyph({ tone: 'success' }), {
+        className: 'status-mark tone-success',
+        label,
+        title: label,
+      })
+    : renderStatusBadge({ label });
 }
 
 /**
@@ -128,21 +106,9 @@ export const statusMarkStyles: CSSResult = css`
   }
 `;
 
-/**
- * Provider API-key status icon. The API Configuration list owns key actions;
- * the model list mirrors the status read-only — one config so the two
- * surfaces cannot drift.
- */
-export function renderKeyStatusIcon(
+/** A provider key's status: the API key list, which owns key actions, and
+ *  the model list both show it. */
+export const renderKeyStatusIcon = (
   status: ProviderKeyStatus['status'],
-): TemplateResult {
-  return renderSetStatusIcon({
-    status,
-    success: 'secret',
-    title: credentialOriginLabel('secret'),
-    fallbacks: {
-      env: credentialOriginLabel('env'),
-      none: credentialOriginLabel('none'),
-    },
-  });
-}
+): TemplateResult =>
+  renderSetStatusIcon(status === 'secret', credentialOriginLabel(status));

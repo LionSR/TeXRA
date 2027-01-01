@@ -119,16 +119,14 @@ export const createDesktopHostRequests = (
     openSettings: (target) =>
       Effect.sync(() => postDesktopSettingsView(window.post, target)),
     openExternal: previewHost.openExternal,
-    onboarding: {
-      signInSubscription: (provider) =>
-        Effect.flatMap(options.settings, (settings) =>
-          settings.signInSubscription(provider),
-        ).pipe(
-          Effect.mapError((cause) =>
-            hostFailure('settings.signInSubscription', cause),
-          ),
+    signInSubscription: (provider) =>
+      Effect.flatMap(options.settings, (settings) =>
+        settings.signInSubscription(provider),
+      ).pipe(
+        Effect.mapError((cause) =>
+          hostFailure('settings.signInSubscription', cause),
         ),
-    },
+      ),
     // A folder that opens joins the rail. Showing one asks the registry for
     // it by the same path, which answers the project already open.
     projects: {

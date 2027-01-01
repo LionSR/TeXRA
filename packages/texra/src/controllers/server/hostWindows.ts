@@ -1,21 +1,15 @@
 /**
- * The windows attached to this process, and the one presentation surface it
- * gives each session they serve: a run that asks for a host capability (a
- * file's diagnostics, an inline criticism, a PDF to open, a notice) is
- * answered by a window of that session's project. The service's windows
- * attach over its socket; a window of a session this process opened attaches
- * in-process (`attachLocal`), its calls carried as values, never encoded.
+ * The windows attached to this process, which answer the host capabilities a
+ * run asks for (a file's diagnostics, a PDF to open, a notice). The service's
+ * windows attach over its socket; a window of a session this process opened
+ * attaches in-process (`attachLocal`), its calls carried as values.
  *
- * A call goes only to a window of the session's project: among those that
- * offer the capability, the one focused last. A request that manages
- * projects for a conversation goes to none that another client keeps out of
- * it. A call that waits for its answer fails, typed, when that window
- * detaches or does not answer in time; nothing waits forever. A session holds the surface while a window of
- * it is attached: with none, a capability is absent, as it is in a headless
- * process, a notice waits for the next window when it asks to, and the
- * process says so once each time the project's last window goes. Nothing is
- * kept beyond the attachments themselves, and a call's answer reaches the
- * run's history only through the tool result that used it.
+ * A call goes to the window of the session's project that offers the
+ * capability and was focused last, and fails, typed, when that window
+ * detaches or does not answer in time. A request that
+ * manages projects for a conversation goes to no window another client keeps
+ * out of it. With no window a capability is absent,
+ * as it is in a headless process.
  */
 import { type PresentationEventHandlers } from '@texra-ai/worldline/host';
 import { isPathWithin } from '@texra-ai/worldline/node';
@@ -75,7 +69,6 @@ const NOTICE_OF: PresentationEventHandlers<Notice> = {
  *  yet: a run that calls past them waits until the window reads. */
 const CALLS_AHEAD = 64;
 
-/** The service's client of one window's `WindowRpcs`. */
 type WindowCalls = RpcClient.FromGroup<
   typeof WindowRpcs,
   RpcClientError.RpcClientError
@@ -101,16 +94,10 @@ interface Window {
   ) => Effect.Effect<void>;
 }
 
-/** The project folder a session holds, or its store for a session with
- *  no folder. */
-const projectOf = (session: Session): string =>
-  session.roots.workspace ?? session.roots.storage;
-
 /**
- * The windows attached to this process, the calls they owe an answer, and
- * what each project's windows offer its runs' editor tools (`editors`): the
- * one record of the attachments. A composition makes it before its plugins,
- * which read `editors`, and serves {@link HostWindows} over it.
+ * The attachments, and what each project's windows offer its runs' editor
+ * tools (`editors`). A composition makes it before its plugins, which read
+ * `editors`, and serves {@link HostWindows} over it.
  */
 export const makeWindowTable = () => {
   const windows = new Map<string, Window>();
@@ -128,16 +115,10 @@ export const makeWindowTable = () => {
   };
 
   /** Send a call nothing waits on past the window having it: the window
-   *  carries it out and says itself when it could not. A window that went
-   *  first has it nowhere, which only its log here says. */
-  const tell = (
-    told: Effect.Effect<void, RpcClientError.RpcClientError>,
-  ): Effect.Effect<void> =>
-    told.pipe(
-      Effect.catchCause(
-        logFailure(CHANNEL, 'A TeXRA window did not take a host call'),
-      ),
-    );
+   *  carries it out and says itself when it could not. */
+  const tell = Effect.catchCause(
+    logFailure(CHANNEL, 'A TeXRA window did not take a host call'),
+  );
 
   /** Detaching the window closes its client and ends outstanding calls. */
   const ask = <A>(
@@ -199,8 +180,8 @@ export const makeWindowTable = () => {
       );
     });
 
-  /** The window went: its project hears once when no window of it is
-   *  left. What it was asked ends as its client here closes. */
+  /** List `window` for the caller's scope; its project hears once when no
+   *  window of it is left. */
   const register = (window: Window) =>
     Effect.acquireRelease(
       Effect.sync(() => void windows.set(window.id, window)),
@@ -231,8 +212,6 @@ export const makeWindowTable = () => {
       },
     };
   };
-  /** What `key`'s project's windows offer its runs' editor tools now,
-   *  routed to the window focused last that offers each. */
   const editorOf = (key: string): EditorCapabilities => {
     const offered = <A>(capability: HostCapability, member: A) =>
       target(key, capability) === undefined ? undefined : member;
@@ -285,10 +264,8 @@ export const makeWindowTable = () => {
     interactionsOf,
     answer,
     focus,
-    /** Files a task wrote past the editor's own write path, as this
-     *  process's announcer heard them from the task's rows: every window
-     *  whose project holds one hears it, so its file tree and decorations
-     *  follow the service's tasks. */
+    /** Files a task wrote past the editor's own write path: every window
+     *  whose project holds one hears it. */
     filesWritten: (absolutePaths: readonly string[]) =>
       Effect.forEach(
         [...windows.values()].filter(
@@ -300,8 +277,7 @@ export const makeWindowTable = () => {
           tell(window.calls.filesWritten({ absolutePaths }, { discard: true })),
         { discard: true },
       ),
-    /** What a session's project's windows offer its runs' editor tools, by
-     *  the session's storage root: read live, so a capability is offered
+    /** By a session's storage root, read live: a capability is offered
      *  exactly while a window of the project offers it. */
     editors: editorRegistry(editorOf),
   };
@@ -311,8 +287,7 @@ type WindowTable = ReturnType<typeof makeWindowTable>;
 const make = Effect.fn('make')(function* (table: WindowTable) {
   const { register, interactionsOf, answer, focus } = table;
   // Each session's presentation surface, held while a window of it is
-  // attached. A session is a key by identity: a project reopened after an
-  // idle close is a new session, given its own.
+  // attached. A session is a key by identity.
   const surfaces = yield* RcMap.make({
     lookup: (session: Session) => session.attach(interactionsOf(session)),
   });
@@ -329,7 +304,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     const window: Window = {
       id: crypto.randomUUID(),
       key: session.roots.storage,
-      project: projectOf(session),
+      project: session.roots.workspace ?? session.roots.storage,
       capabilities: new Set(capabilities),
       controlledElsewhere,
       focusedAt: yield* Clock.currentTimeMillis,
@@ -377,18 +352,10 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
   return {
     attach,
     filesWritten: table.filesWritten,
-    /** A window was focused: its project's calls go to it first. */
     focus,
-    /** A window's answer to one call. */
     answer,
-    /**
-     * Attach `host`, a window of `session` (a session this process opened),
-     * for the caller's scope: its calls reach the window's handlers in this
-     * process as values, with no encoding (`RpcTest.makeClient` is
-     * `effect/rpc`'s client over a group's handlers with no transport).
-     * `focused` emits when the window gains focus, so the project's calls
-     * come here first.
-     */
+    /** Attach `host`, a window of a session this process opened, for the
+     *  caller's scope. `focused` emits when the window gains focus. */
     attachLocal: Effect.fn('HostWindows.attachLocal')(function* (
       session: Session,
       host: WindowHost,
@@ -406,8 +373,6 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
   };
 });
 
-/** The windows attached to this process, served on every host's process
- *  runtime over the window table its plugins' editor tools read. */
 export class HostWindows extends Context.Service<
   HostWindows,
   Effect.Success<ReturnType<typeof make>>

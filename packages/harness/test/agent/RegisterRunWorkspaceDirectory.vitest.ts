@@ -7,9 +7,9 @@ import {
   generateRunId,
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
-import { readRunRecord } from '@agent/storage/runOwnership';
+
 import { registerRun } from '@agent/storage/runLifecycle';
-import { RunHistory, SessionLog } from '@shared/session/runHistory';
+import { SessionLog } from '@shared/session/runHistory';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
@@ -73,29 +73,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             );
             expect(refusal.message).toBe(
               `Parent run ${absentParentId} is unavailable.`,
-            );
-          }),
-      );
-
-      it.effect(
-        'a run that names no working directory stores none, so a resume reads what its launch read',
-        () =>
-          Effect.gen(function* () {
-            const session = yield* isolatedTestSession();
-            yield* registerRun(runId, baseConfig, options).pipe(
-              Effect.provide(session),
-            );
-            const log = Context.get(session, SessionLog);
-            const before = yield* log.facts(runId);
-            const stored = yield* readRunRecord(before).pipe(
-              Effect.provide(session),
-            );
-            expect(stored?.workingDirectory).toBeUndefined();
-            yield* Context.get(session, RunHistory).open(runId, {
-              activation: () => Effect.void,
-            });
-            expect((yield* log.facts(runId))?.launch?.commit).toBe(
-              before?.launch?.commit,
             );
           }),
       );

@@ -1,24 +1,9 @@
-/**
- * Canonical onboarding-funnel copy: one funnel, three surfaces.
- *
- * The extension/desktop welcome page and the walkthrough import these strings
- * instead of paraphrasing each other, so the choice order can never drift
- * between surfaces; the CLI's "Connect a model" panel shares the
- * subscriptions' connect rows (`accountAuth.ts`) and the key choice's
- * description, and labels the key
- * choice as its own `/key` row does.
- * Surface-specific hints (e.g. "run `texra auth chatgpt login`" vs. a settings link) stay
- * in the surface that owns them.
- *
- * Where a choice names one of the two ways model calls are paid for, the name
- * comes from `modelAccess.ts` so the welcome page and the model-access
- * setting cannot call the same choice two different things.
- */
+/** Onboarding copy the extension and desktop welcome page, the walkthrough and
+ *  the CLI's first-run panel share. A host's own next step stays in the host. */
 
 import type { GettingStartedAction } from '@texra/shared/session/hostRequest';
 import type { HistorySource } from '@texra/shared/session/hostSnapshot';
 import type { IconName } from '@ui/wa/iconNames';
-import { OWN_API_KEYS } from './modelAccess';
 
 /** The credential prompt's name: the CLI's connect panel's title, and what
  *  the extension's welcome view and status bar call the step. */
@@ -32,16 +17,10 @@ export const WELCOME_TITLE = 'Welcome to TeXRA';
  */
 export const TEXRA_TAGLINE = 'Open a new research direction.';
 
-/**
- * The own-keys choice. Same name as the model-access setting's option, so the
- * terminal's connect panel and the settings radio group cannot drift apart.
- * The description is also the welcome page's key row; it stays short because
- * a choice shows one line.
- */
-export const ONBOARDING_CHOICE_API_KEY = {
-  label: OWN_API_KEYS.option.label,
-  description: 'Anthropic, OpenAI, Google, DeepSeek, and more',
-} as const;
+/** What an own API key connects, on the welcome page's key row and in the
+ *  terminal's connect panel: one short line. */
+export const API_KEY_CHOICE_DESCRIPTION =
+  'Anthropic, OpenAI, Google, DeepSeek, and more';
 
 /** The two ways to connect a model, in the setup pill's tooltip and the
  *  CLI's first-run panel. */

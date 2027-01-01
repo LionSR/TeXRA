@@ -17,21 +17,15 @@ import {
 import { getDesktopLogFilePath } from './desktopAppLog.js';
 import type { DesktopRoutes } from './desktopRoutes.js';
 
-/** How long the log file must stay quiet before a follow pushes it: a burst
- *  of entries is one repaint. */
-const LOG_FOLLOW_QUIET_MS = 300;
-
-interface DesktopLogIpcOptions {
-  readLog(): DesktopLogSnapshot;
-  /** The window's one follow of the log file, run while its Logs tab is
-   *  shown; closing the window interrupts it. */
-  following: FiberHandle.FiberHandle<void>;
-  readonly pickLogPath: Effect.Effect<string | undefined, HostFailed>;
-}
-
 export function createDesktopLogIpc(
   post: (message: DesktopPush) => void,
-  options: DesktopLogIpcOptions,
+  options: {
+    readLog(): DesktopLogSnapshot;
+    /** The window's one follow of the log file, run while its Logs tab is
+     *  shown. */
+    following: FiberHandle.FiberHandle<void>;
+    readonly pickLogPath: Effect.Effect<string | undefined, HostFailed>;
+  },
 ): DesktopRoutes<
   | typeof DESKTOP_LOG_COMMANDS.REQUEST_LOG
   | typeof DESKTOP_LOG_COMMANDS.FOLLOW_LOG
@@ -40,10 +34,7 @@ export function createDesktopLogIpc(
 > {
   function postSnapshot(): DesktopLogSnapshot {
     const log = options.readLog();
-    post({
-      command: DESKTOP_LOG_COMMANDS.SET_LOG,
-      log,
-    });
+    post({ command: DESKTOP_LOG_COMMANDS.SET_LOG, log });
     return log;
   }
 
@@ -57,7 +48,8 @@ export function createDesktopLogIpc(
       Stream.runForEach(
         fs.watch(dirname(path)).pipe(
           Stream.filter((event) => basename(event.path) === basename(path)),
-          Stream.debounce(LOG_FOLLOW_QUIET_MS),
+          // A burst of entries is one repaint.
+          Stream.debounce(300),
         ),
         () => Effect.sync(postSnapshot),
       ),
@@ -70,33 +62,6 @@ export function createDesktopLogIpc(
     );
   });
 
-  const copyLog = (text: string) =>
-    fromHostSync(
-      'clipboard.writeText',
-      () => clipboard.writeText(text),
-      'The log could not be copied',
-    );
-
-  // A cancelled dialog, or one that names no file, writes nothing.
-  const exportLog = (text: string) =>
-    options.pickLogPath.pipe(
-      Effect.flatMap((filePath) =>
-        !filePath
-          ? Effect.void
-          : FileSystem.FileSystem.use((fs) =>
-              fs.writeFileString(filePath, text),
-            ).pipe(
-              Effect.mapError((error) =>
-                hostFailed(
-                  'exportLog',
-                  error,
-                  `The log could not be written to ${filePath}`,
-                ),
-              ),
-            ),
-      ),
-    );
-
   return {
     [DESKTOP_LOG_COMMANDS.REQUEST_LOG]: () => Effect.sync(postSnapshot),
     [DESKTOP_LOG_COMMANDS.FOLLOW_LOG]: ({ following }) =>
@@ -104,8 +69,28 @@ export function createDesktopLogIpc(
         ? Effect.asVoid(FiberHandle.run(options.following, follow))
         : FiberHandle.clear(options.following),
     [DESKTOP_LOG_COMMANDS.COPY_LOG]: () =>
-      Effect.suspend(() => copyLog(postSnapshot().text)),
+      fromHostSync(
+        'clipboard.writeText',
+        () => clipboard.writeText(postSnapshot().text),
+        'The log could not be copied',
+      ),
     [DESKTOP_LOG_COMMANDS.EXPORT_LOG]: () =>
-      Effect.suspend(() => exportLog(postSnapshot().text)),
+      Effect.gen(function* () {
+        const { text } = postSnapshot();
+        const filePath = yield* options.pickLogPath;
+        if (!filePath) return;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs
+          .writeFileString(filePath, text)
+          .pipe(
+            Effect.mapError((error) =>
+              hostFailed(
+                'exportLog',
+                error,
+                `The log could not be written to ${filePath}`,
+              ),
+            ),
+          );
+      }),
   };
 }

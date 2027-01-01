@@ -24,8 +24,7 @@ export interface InstallCommands {
 
 /**
  * Every command in `commands`, one indented line each, labeled with where it
- * applies: the install guide's list, so the guide names the commands the
- * install button and the status line choose from.
+ * applies, for the install guide.
  */
 export function installCommandLines(commands: InstallCommands): string {
   const rows = [
@@ -41,17 +40,10 @@ export function installCommandLines(commands: InstallCommands): string {
     .join('\n');
 }
 
-/** Appended to install hints when running under WSL, where side matters. */
-function wslInstallHint(): string {
-  return isWsl ? ' (run this inside WSL, not on the Windows side)' : '';
-}
-
 /**
  * The availability check shared by the CLI integrations: resolve the native
  * binary, naming the command {@link preferredInstallCommand} picks when it is
- * absent or cannot be used. An SDK that drives the CLI is bundled with
- * TeXRA, so it is loaded by the call that uses it and never to answer this.
- * An installed CLI's status is its account line.
+ * absent or cannot be used. An installed CLI's status is its account line.
  */
 export const probeCliBinary = Effect.fn('probeCliBinary')(function* (config: {
   /** The binary, nothing when it is absent, or why the one found cannot be
@@ -71,21 +63,18 @@ export const probeCliBinary = Effect.fn('probeCliBinary')(function* (config: {
     never,
     ChildProcessSpawner | FileSystem.FileSystem
   >;
-}): Effect.fn.Return<
-  { available: boolean; statusDetail: string },
-  Error,
-  ChildProcessSpawner | FileSystem.FileSystem
-> {
+}) {
   const found = yield* config.findBinary();
   if (typeof found === 'string')
     return { available: true, statusDetail: yield* config.accountLine(found) };
   const command = yield* preferredInstallCommand(config.install);
+  const reason =
+    found === undefined
+      ? `${config.binaryLabel} not found. Install with:`
+      : `${found.problem} Install or update with:`;
   return {
     available: false,
-    statusDetail:
-      found === undefined
-        ? `${config.binaryLabel} not found. Install with: ${command}${wslInstallHint()}`
-        : `${found.problem} Install or update with: ${command}${wslInstallHint()}`,
+    statusDetail: `${reason} ${command}${isWsl ? ' (run this inside WSL, not on the Windows side)' : ''}`,
   };
 });
 
@@ -97,10 +86,7 @@ export const probeCliBinary = Effect.fn('probeCliBinary')(function* (config: {
  * package manager also ships the CLI, offer that command instead.
  *
  * `win32` takes precedence on Windows: a global npm install leaves only
- * shell shims there, which TeXRA cannot spawn (see vendorPackages.ts).
- *
- * Homebrew is the one manager probed, so a Linux box with both apt and
- * Linuxbrew gets the brew command rather than npm.
+ * shell shims there, which TeXRA cannot spawn.
  */
 export const preferredInstallCommand = (commands: InstallCommands) =>
   Effect.map(CommandDirs, (dirs) => {

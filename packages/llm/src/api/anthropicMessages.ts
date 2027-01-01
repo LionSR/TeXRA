@@ -222,35 +222,24 @@ const invocationBody = Effect.fn('llm.anthropic.invocationBody')(function* (
       input_schema: { ...tool.parameters, type: 'object' },
     });
   }
-  const { thinking } = controls;
-  const wireThinking: MessageCreateParamsStreaming['thinking'] =
-    thinking.mode === 'disabled'
-      ? { type: 'disabled' }
-      : { type: 'adaptive', display: thinking.display };
   const cacheControl = { type: 'ephemeral', ttl: controls.cache } as const;
   const body: MessageCreateParamsStreaming = {
     model: turn.requestedModel,
     max_tokens: controls.maxOutputTokens,
     messages,
     stream: true,
-    ...(turn.system === undefined
-      ? {}
-      : {
-          system: turn.system && [
-            { type: 'text', text: turn.system, cache_control: cacheControl },
-          ],
-        }),
-    ...(controls.effort === null
-      ? {}
-      : { output_config: { effort: controls.effort } }),
-    thinking: wireThinking,
+    // Undefined fields are not serialized.
+    system: turn.system && [
+      { type: 'text', text: turn.system, cache_control: cacheControl },
+    ],
+    output_config:
+      controls.effort === null ? undefined : { effort: controls.effort },
+    thinking:
+      controls.thinking.mode === 'disabled'
+        ? { type: 'disabled' }
+        : { type: 'adaptive', display: controls.thinking.display },
     cache_control: cacheControl,
-    ...(tools.length === 0
-      ? {}
-      : {
-          tools,
-          tool_choice: { type: 'auto' },
-        }),
+    ...(tools.length > 0 && { tools, tool_choice: { type: 'auto' } }),
   };
   return {
     encoded: body,
@@ -374,6 +363,13 @@ function anthropicWire(
   const unsigned = new Set<number>();
   let stop: typeof StopSchema.Type = {};
   let usage: typeof UsageSchema.Type = {};
+  const discarded = (message: string) =>
+    new ModelError({
+      kind: 'provider-rejection',
+      message,
+      retryable: false,
+      usage: canonicalUsage(usage),
+    });
 
   return Effect.fnUntraced(function* (
     raw: unknown,
@@ -440,22 +436,14 @@ function anthropicWire(
       // A refused response is discarded whole: its text is partial, its
       // calls must not run, and the same request would be refused again.
       if (reason === 'refusal')
-        return yield* new ModelError({
-          kind: 'provider-rejection',
-          message:
-            'An Anthropic safety classifier stopped this response, so none of it was used. Another model may answer the same request.',
-          retryable: false,
-          usage: canonicalUsage(usage),
-        });
+        return yield* discarded(
+          'An Anthropic safety classifier stopped this response, so none of it was used. Another model may answer the same request.',
+        );
       // Thinking cut before its signature cannot be replayed.
       if (reason === 'max_tokens' && unsigned.size > 0)
-        return yield* new ModelError({
-          kind: 'provider-rejection',
-          message:
-            'Anthropic reached the output limit before the response was complete, so none of it was used.',
-          retryable: false,
-          usage: canonicalUsage(usage),
-        });
+        return yield* discarded(
+          'Anthropic reached the output limit before the response was complete, so none of it was used.',
+        );
       if (unsigned.size > 0)
         return yield* fail('Anthropic thinking ended without its signature.');
       return [
@@ -514,31 +502,12 @@ function anthropicWire(
       ];
     }
     if (delta.type === 'text_delta')
-      return [
-        {
-          kind: 'append',
-          index,
-          channel: 'text',
-          text: delta.text,
-        },
-      ];
-    if (delta.type === 'thinking_delta')
-      return [
-        {
-          kind: 'append',
-          index,
-          channel: 'reasoning',
-          text: delta.thinking,
-        },
-      ];
-    return [
-      {
-        kind: 'append',
-        index,
-        channel: 'arguments',
-        text: delta.partial_json,
-      },
-    ];
+      return [{ kind: 'append', index, channel: 'text', text: delta.text }];
+    const [channel, text] =
+      delta.type === 'thinking_delta'
+        ? (['reasoning', delta.thinking] as const)
+        : (['arguments', delta.partial_json] as const);
+    return [{ kind: 'append', index, channel, text }];
   });
 }
 
@@ -570,7 +539,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
       request: (call) =>
         Effect.tryPromise({
           try: (signal) => call(signal, {}),
-          catch: (cause) => sdkFailure(cause),
+          catch: sdkFailure,
         }),
       uploaded: uploadedFileSchema(
         Schema.DateTimeUtcFromString,
@@ -600,8 +569,7 @@ export const anthropicMessagesModel = Effect.fn('llm.anthropicMessages.model')(
         ...(input.fork && { fork: true }),
       }),
       uploads,
-      (turn, fileIdFor, previous, encoded?: MessageCreateParamsStreaming) =>
-        invocationBody(turn, fileIdFor, previous, encoded),
+      invocationBody,
     );
 
     // The beta fields go only to Anthropic's own API: a compatible endpoint

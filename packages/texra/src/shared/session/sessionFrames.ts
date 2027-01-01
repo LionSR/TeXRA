@@ -45,11 +45,7 @@ import { HostSnapshotSchema } from './hostSnapshot';
 import { PageLookSchema } from './livePage';
 import { LaunchPatchSchema } from './surface';
 
-/** What the host answers a `host.request` with: the pickers and
- *  the drop return the paths they accepted, a polish returns its text, a
- *  stored image its absolute path, the workspace's file I/O a listing, a
- *  file's contents, a picture, a file's bytes, or a write refused because the file changed
- *  since it was read; everything else is done. */
+/** What the host answers a `host.request` with. */
 const HostOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('done') }),
   Schema.Struct({
@@ -57,10 +53,8 @@ const HostOutcomeSchema = Schema.Union([
     paths: Schema.Array(Schema.String),
   }),
   Schema.Struct({ kind: Schema.Literal('text'), text: Schema.String }),
-  Schema.Struct({
-    kind: Schema.Literal('savedImage'),
-    path: Schema.String,
-  }),
+  /** A stored pasted image, by absolute path. */
+  Schema.Struct({ kind: Schema.Literal('savedImage'), path: Schema.String }),
   Schema.Struct({
     kind: Schema.Literal('entries'),
     entries: Schema.Array(
@@ -72,6 +66,7 @@ const HostOutcomeSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('image'), url: Schema.String }),
   /** Any file of the project as a `data:` address. */
   Schema.Struct({ kind: Schema.Literal('data'), url: Schema.String }),
+  /** A write refused because the file changed since it was read. */
   Schema.Struct({ kind: Schema.Literal('changedOnDisk') }),
 ]);
 export type HostOutcome = typeof HostOutcomeSchema.Type;

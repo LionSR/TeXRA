@@ -1,22 +1,17 @@
-// Standard library imports
 import * as path from 'node:path';
 
-// Third-party imports
 import { Effect, FileSystem, IgnoreFile, PathFilter, Predicate } from 'effect';
 
-// Local imports - utils
 import { relativeWithin } from '@utils/core/pathCore';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 import { homeDirectory } from '@utils/system/platformPaths';
 
 /**
- * Read the current ignore policy for one search. The root comes from the
- * calling session, not the ambient filesystem. An unreadable policy fails
- * the call even for ripgrep, which reads the files again itself.
- *
- * The rules apply only inside the workspace. Both tools interpret them
- * from the same directory, even when the search starts in a subdirectory.
- * Globs match dot files and distinguish case on every platform.
+ * Read the current ignore policy for one search. An unreadable policy fails the
+ * call even for ripgrep, which reads the files again itself. The rules apply
+ * only inside the workspace, and both tools interpret them from the same
+ * directory, even when the search starts in a subdirectory. Globs match dot
+ * files and distinguish case on every platform.
  */
 export const getGitignoreMatcher = Effect.fn('getGitignoreMatcher')(function* (
   workspaceRoot: string | undefined,

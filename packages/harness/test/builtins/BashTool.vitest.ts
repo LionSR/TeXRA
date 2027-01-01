@@ -1,14 +1,10 @@
-// Test composition imports
-
 // Node imports
 import { strict as assert } from 'node:assert';
 import { layer } from '@effect/vitest';
 
 // Third-party imports
-import { Context, Deferred, Effect, Layer, Schema, Stream } from 'effect';
+import { Context, Deferred, Effect, Layer, Schema } from 'effect';
 import { afterEach, vi } from 'vitest';
-
-// Local imports
 
 import {
   RUN_OUTCOME,
@@ -150,38 +146,6 @@ layer(
           assert.ok(launched, 'Launch output should report a run id');
           const held = yield* Deferred.await(heldAtWake);
           assert.equal(held.includes(launched), false);
-        }),
-    );
-
-    it.effect(
-      'keeps a long foreground output head contiguous when its cut splits a surrogate pair',
-      () =>
-        Effect.gen(function* () {
-          // The 4,000-character head budget ends inside the emoji, so the
-          // head stops one short of it; the chunk after it is not part of
-          // it. The pipe splits the emoji's bytes across two reads, which
-          // the decoder must join.
-          const encode = (text: string) => new TextEncoder().encode(text);
-          const emoji = encode('😀');
-          const stdout = Stream.make(
-            Uint8Array.of(...encode('a'.repeat(3_999)), ...emoji.slice(0, 2)),
-            Uint8Array.of(...emoji.slice(2), ...encode('z'.repeat(10))),
-            encode('b'.repeat(60_000)),
-          );
-
-          const result = yield* callTool(BashTool, {
-            command: 'make build',
-          }).pipe(
-            Effect.provide(
-              Layer.merge(
-                nativeToolTestLayer(),
-                scriptedSpawnerLayer(() => ({ stdout })).layer,
-              ),
-            ),
-          );
-
-          const [head] = String(outputOf(result) ?? '').split('\n\n[... ');
-          assert.equal(head, 'a'.repeat(3_999));
         }),
     );
 

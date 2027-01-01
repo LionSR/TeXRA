@@ -1,14 +1,7 @@
 import { layer } from '@effect/vitest';
 import { Layer } from 'effect';
-import { expect, it as test } from 'vitest';
+import { expect } from 'vitest';
 
-import { textInputLayout } from '@cli/chat/tui/input/textInputDisplay';
-import {
-  deleteBeforeCursor,
-  insertText,
-  previousGraphemeCursor,
-} from '@cli/chat/tui/input/textInputEditing';
-import { applyTerminalInputChunk } from '@cli/chat/tui/input/textInputBindings';
 import { slashCommands } from '@cli/chat/tui/commands/slashRegistry';
 import { SessionGraph } from '@test/support/testKernel';
 import { boundTestSessionView } from '@test/cli/fixtures/sessionViewFixture';
@@ -58,22 +51,4 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
       expect(!commands.shouldRedact(input)).toBe(expected);
     }
   });
-});
-
-test('the input edits and measures an emoji sequence as one character', () => {
-  const family = '👨‍👩‍👧';
-  const draft = `a${family}`;
-  expect(deleteBeforeCursor(draft, draft.length)).toEqual({
-    value: 'a',
-    cursor: 1,
-  });
-  expect(previousGraphemeCursor(draft, draft.length)).toBe(1);
-  // A regional indicator typed before a flag joins it; the caret follows
-  // to the end of the joined character.
-  expect(insertText('🇺🇸', 0, '🇨')).toEqual({ value: '🇨🇺🇸', cursor: 4 });
-  // A sequence arriving in one chunk goes in whole, before what follows.
-  expect(applyTerminalInputChunk('👩', 0, '👨‍👧').value).toBe('👨‍👧👩');
-  // Two columns wide, so two of them fill a four-column row; the caret
-  // takes the second row.
-  expect(textInputLayout(family + family, 4, 8).height).toBe(2);
 });

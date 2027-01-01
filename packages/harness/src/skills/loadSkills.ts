@@ -1,10 +1,7 @@
-// Standard library imports
 import * as path from 'node:path';
 
-// Third-party imports
 import { Effect, FileSystem, Order } from 'effect';
 
-// Local imports - common
 import {
   qualifiedName,
   SKILL_FILE_NAME,
@@ -12,7 +9,6 @@ import {
 } from '@shared/schemas';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 
-// Local imports - skill parsing
 import {
   type Skill,
   type SkillLoadIssue,
@@ -34,9 +30,6 @@ interface SkillRootScan {
   errors: SkillLoadIssue[];
 }
 
-/** Scope vocabulary comes from the shared wire-contract enum
- *  (`ActiveSkillSourceScope`) so the loader and the persisted
- *  disabled-source setting can't drift. */
 export interface SkillSource {
   readonly scope: ActiveSkillSourceScope;
   readonly path: string;
@@ -50,8 +43,7 @@ export interface SkillSource {
 /**
  * A tool plugin, whose switch (by `id`) gates its skills, or an installed
  * plugin, whose skills are named `<name>:<skill>` and whose switch is
- * `plugin:<name>`. An installed plugin's source may be one command file
- * (`command`), read as the skill its name names.
+ * `plugin:<name>`; its source may be one command file (`command`).
  */
 type SkillSourcePlugin =
   | { readonly kind: 'tool'; readonly id: string }
@@ -66,10 +58,9 @@ const isCommandFile = ({ plugin }: SkillSource): boolean =>
   plugin?.kind === 'installed' && plugin.command;
 
 /**
- * One precedence tier of sources. A tier takes its roots' skills in root
- * order (the roots are read at once); a `pooled` tier pools its roots and
- * orders their skills by directory name, the order one root holding all of
- * them would give.
+ * One precedence tier of sources. A tier takes its roots' skills in root order;
+ * a `pooled` tier orders all of them by directory name, as one root holding
+ * them all would.
  */
 export interface SkillSourceTier {
   readonly pooled?: boolean;
@@ -81,19 +72,11 @@ export interface SourcedSkill {
   source: SkillSource;
 }
 
-interface DiscoverSkillSourcesResult {
-  skills: SourcedSkill[];
-  errors: SkillLoadIssue[];
-}
-
 /**
- * Discover one-level `SKILL.md` packages below `root`, in directory-name
- * order; the caller decides between duplicates.
- *
- * Missing roots are treated as empty because user and project skill directories
- * are optional. Per-skill failures are reported and do not abort discovery.
- * A non-directory entry, a symlink to a file included, is not a skill package
- * and is skipped silently.
+ * Discover one-level `SKILL.md` packages below `root`, in directory-name order.
+ * A missing root is empty because user and project skill directories are
+ * optional. Per-skill failures are reported and do not abort discovery. A
+ * non-directory entry is not a skill package and is skipped silently.
  */
 const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
   root: string,
@@ -120,8 +103,6 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
   );
   if (names === undefined) return { skills, errors };
 
-  // Each entry resolves and loads in one concurrent pass; its issues are
-  // reported afterwards in name order.
   const entries = yield* Effect.forEach(
     names.toSorted(),
     (name) => {
@@ -159,30 +140,9 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
   return { skills, errors };
 });
 
-/** One plugin command file, scanned as a root holding the one skill it is. */
-const scanCommandFile = Effect.fn('skills.scanCommandFile')(function* (
-  file: string,
-  required: boolean,
-): Effect.fn.Return<SkillRootScan, never, FileSystem.FileSystem> {
-  const loaded = yield* loadCommandFile(file, required);
-  return {
-    skills: loaded.skill
-      ? [
-          {
-            skill: loaded.skill,
-            realPath: file,
-            entryName: path.basename(file),
-          },
-        ]
-      : [],
-    errors: loaded.errors,
-  };
-});
-
 /**
- * Validate a `required` skill source, returning an issue when the path is
- * missing or not the file or directory it should be. Optional sources skip
- * this check entirely.
+ * Why a `required` skill source is missing or not the file or directory it
+ * should be, if so.
  */
 function validateRequiredSource(
   source: SkillSource,
@@ -210,17 +170,15 @@ function validateRequiredSource(
 }
 
 /**
- * Discover skills from tiers of roots in precedence order.
- *
- * A skill name or canonical `SKILL.md` file is accepted only from the first
- * source that provides it, in the tier's order (within one root, the first
- * in directory-name order).
+ * Discover skills from tiers of roots in precedence order. A skill name or
+ * canonical `SKILL.md` file is accepted only from the first source that
+ * provides it.
  */
 export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
   function* (
     tiers: readonly SkillSourceTier[],
   ): Effect.fn.Return<
-    DiscoverSkillSourcesResult,
+    { skills: SourcedSkill[]; errors: SkillLoadIssue[] },
     never,
     FileSystem.FileSystem
   > {
@@ -233,25 +191,19 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
       found: readonly (DiscoveredSkill & { source: SkillSource })[],
     ) => {
       for (const { skill, realPath, source } of found) {
-        const { name } = skill;
-        if (seenRealPaths.has(realPath)) {
+        const duplicate = seenRealPaths.has(realPath)
+          ? `path ${realPath}`
+          : seenNames.has(skill.name)
+            ? `name "${skill.name}"`
+            : undefined;
+        if (duplicate !== undefined) {
           errors.push(
-            issue('warning', `Skipping duplicate skill path ${realPath}`, {
+            issue('warning', `Skipping duplicate skill ${duplicate}`, {
               path: skill.path,
             }),
           );
           continue;
         }
-
-        if (seenNames.has(name)) {
-          errors.push(
-            issue('warning', `Skipping duplicate skill name "${name}"`, {
-              path: skill.path,
-            }),
-          );
-          continue;
-        }
-
         seenRealPaths.add(realPath);
         seenNames.add(skill.name);
         skills.push({ skill, source });
@@ -266,46 +218,53 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
           tier.sources,
           Effect.fnUntraced(function* (source) {
             const required = source.required === true;
-            if (required) {
-              const sourceError = yield* validateRequiredSource(source);
-              if (sourceError)
-                return { source, sourceError, scanned: undefined };
-            }
-            const scanned = isCommandFile(source)
-              ? yield* scanCommandFile(source.path, required)
-              : yield* scanSkillRoot(source.path, required);
-            return { source, sourceError: undefined, scanned };
+            const invalid = required
+              ? yield* validateRequiredSource(source)
+              : undefined;
+            if (invalid) return { source, skills: [], errors: [invalid] };
+            if (!isCommandFile(source))
+              return {
+                source,
+                ...(yield* scanSkillRoot(source.path, required)),
+              };
+            // A root holding the one skill the command file is.
+            const file = source.path;
+            const loaded = yield* loadCommandFile(file, required);
+            return {
+              source,
+              skills: loaded.skill
+                ? [
+                    {
+                      skill: loaded.skill,
+                      realPath: file,
+                      entryName: path.basename(file),
+                    },
+                  ]
+                : [],
+              errors: loaded.errors,
+            };
           }),
           { concurrency: 8 },
-        ).pipe(Effect.map((sources) => ({ pooled: tier.pooled, sources }))),
+        ).pipe(Effect.map((sources) => ({ tier, sources }))),
       { concurrency: 'unbounded' },
     );
 
-    for (const tier of scannedTiers) {
-      // A name-ordered tier accepts once, after every root is scanned.
+    for (const { tier, sources } of scannedTiers) {
+      // A pooled tier accepts once, after every root is scanned.
       const pooled: (DiscoveredSkill & { source: SkillSource })[] = [];
-      for (const { source, sourceError, scanned } of tier.sources) {
-        if (scanned === undefined) {
-          errors.push(sourceError);
-          continue;
-        }
+      for (const { source, ...scanned } of sources) {
+        errors.push(...scanned.errors);
         const { plugin } = source;
-        const result =
-          plugin?.kind !== 'installed'
-            ? scanned
-            : {
-                ...scanned,
-                skills: scanned.skills.map((entry) => ({
-                  ...entry,
-                  skill: {
-                    ...entry.skill,
-                    name: qualifiedName(plugin.name, entry.skill.name),
-                  },
-                })),
-              };
-        errors.push(...result.errors);
-
-        const found = result.skills.map((entry) => ({ ...entry, source }));
+        const found = scanned.skills.map((entry) => ({
+          ...entry,
+          source,
+          ...(plugin?.kind === 'installed' && {
+            skill: {
+              ...entry.skill,
+              name: qualifiedName(plugin.name, entry.skill.name),
+            },
+          }),
+        }));
         if (tier.pooled === true) pooled.push(...found);
         else accept(found);
       }

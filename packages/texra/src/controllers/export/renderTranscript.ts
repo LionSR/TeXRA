@@ -5,7 +5,7 @@
  */
 
 // Third-party imports
-import { Effect, type FileSystem, type PlatformError } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
 import type { SessionHistory } from '@texra-ai/worldline';
@@ -16,7 +16,6 @@ import {
   traceHtml,
   TraceUnavailable,
   TranscriptUnreadable,
-  type TraceViewerMissing,
 } from '@texra/controllers/export/standaloneTraceHtml';
 
 /** The formats a transcript exports to: `html` is a self-contained
@@ -25,19 +24,16 @@ export const TRANSCRIPT_FORMATS = Object.freeze(['html', 'md'] as const);
 
 export type TranscriptFormat = (typeof TRANSCRIPT_FORMATS)[number];
 
-/** The fields an export's filename is built from. */
-interface ExportFilenameInput {
-  readonly timestamp: number;
-  readonly config: { readonly label?: string; readonly model?: string };
-}
-
 /**
  * A descriptive filename for the export.
  * Example: `texra-chat-2026-03-05-research-claude-opus-5-6.md`: the model
  * as its catalog label names it, without the effort the stored id carries.
  */
 function generateExportFilename(
-  input: ExportFilenameInput,
+  input: {
+    readonly timestamp: number;
+    readonly config: { readonly label?: string; readonly model?: string };
+  },
   extension: TranscriptFormat,
 ): string {
   // The local day, as the export's own header states the time: the UTC day
@@ -46,17 +42,16 @@ function generateExportFilename(
   const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()]
     .map((part) => String(part).padStart(2, '0'))
     .join('-');
+  const { label = '', model } = input.config;
   // A label with no ASCII letter or digit leaves nothing to name the file by.
-  const parts = [
+  return `${[
     'texra-chat',
     day,
-    sanitizeFilename(input.config.label ?? ''),
-    sanitizeFilename(
-      input.config.model ? getModelLabel(input.config.model) : '',
-    ),
-  ].filter(Boolean);
-
-  return `${parts.join('-')}.${extension}`;
+    sanitizeFilename(label),
+    sanitizeFilename(model ? getModelLabel(model) : ''),
+  ]
+    .filter(Boolean)
+    .join('-')}.${extension}`;
 }
 
 function sanitizeFilename(name: string): string {
@@ -76,14 +71,7 @@ export const renderTranscript = Effect.fn('renderTranscript')(function* (
   session: SessionHistory,
   runId: RunId,
   format: TranscriptFormat,
-): Effect.fn.Return<
-  { readonly filename: string; readonly text: string },
-  | TranscriptUnreadable
-  | TraceUnavailable
-  | TraceViewerMissing
-  | PlatformError.PlatformError,
-  FileSystem.FileSystem | ResourcesRoot
-> {
+) {
   if (format === 'md') {
     const { records } = session;
     const [setup, conversation] = yield* Effect.all(

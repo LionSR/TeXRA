@@ -33,7 +33,6 @@ import {
 import { renderToolSections } from './toolFormatters/toolSections';
 
 // Side-effect imports - register the card and timer
-import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@ui/progress/components/ToolTimer';
 
 /**

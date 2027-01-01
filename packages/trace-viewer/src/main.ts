@@ -11,7 +11,7 @@ import { mountProgressWebview } from '@ui/progress/progressWebview';
 import { ProgressApp } from '@ui/progress/ProgressApp';
 import { formatLoopPositionLabel, statusGlyph } from '@ui/copy/runStatus';
 
-import type { KeyValueStore } from '@ui/progress/PersistedState';
+import { createWebviewStorage } from '@ui/progress/PersistedState';
 import { trace, traceClient } from './traceHostBridge';
 import { tracePositions, type TracePosition } from './traceFrames';
 import type { TraceDocument } from '@texra-ai/worldline/schemas';
@@ -94,14 +94,10 @@ const cancelLoad = Effect.runCallback(
       onSuccess(loaded) {
         // Keep the user's view choices across cuts. Each cut starts a fresh
         // session view of the same document, including the first one.
-        const state = new Map<string, unknown>();
-        const storage: KeyValueStore = {
-          get: (key) => state.get(key),
-          update(key, value) {
-            if (value === undefined) state.delete(key);
-            else state.set(key, value);
-          },
-        };
+        const storage = createWebviewStorage({
+          getState: () => undefined,
+          setState() {},
+        });
         let current = app;
         const mount = (cut: number | null) =>
           mountProgressWebview(

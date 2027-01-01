@@ -1,14 +1,11 @@
 /**
- * `context`: the agent's own view of its run, which it reads (`view`) and
- * edits (`replace`). The view is the messages the next request sends, as
- * the run's state holds them while the response that made the call is
- * dispatched, so its indices end before that response. A `replace` writes
- * nothing itself: its result records the replacement (`contextEdit`), the
- * run's state keeps it waiting (`RunFacts.contextEdits`), and the loop
- * writes its `context.edit` at the next request boundary, on the run's
- * fiber (`agentEditsAtBoundary`). So this tool checks every rule an edit
- * must meet against the view it was given: what it accepts applies, and
- * what it refuses changes nothing.
+ * `context`: the agent's own view of its run, which it reads (`view`) and edits
+ * (`replace`). The view is the messages the next request sends, its indices
+ * ending before the response that made the call. A `replace` writes nothing
+ * itself: its result records the replacement (`contextEdit`), and the loop
+ * writes its `context.edit` at the next request boundary
+ * (`agentEditsAtBoundary`). So this tool checks every rule an edit must meet:
+ * what it accepts applies, and what it refuses changes nothing.
  */
 import { Effect, Schema, ScopedRef } from 'effect';
 
@@ -38,7 +35,6 @@ import {
 
 const ContextInputSchema = Schema.Union([
   Schema.Struct({
-    // An omitted or null `action` is a `view`, the call with no side.
     action: nullishWithDefault(
       Schema.Literal('view'),
       'view',
@@ -62,9 +58,6 @@ const ContextInputSchema = Schema.Union([
 ]);
 type ContextInput = typeof ContextInputSchema.Type;
 
-/** How long a message's preview runs. */
-const PREVIEW_LENGTH = 120;
-
 /** What one message of the view is, for an agent choosing what to replace. */
 const MessageKindSchema = Schema.Literals([
   'text',
@@ -75,8 +68,7 @@ const MessageKindSchema = Schema.Literals([
 ]);
 type MessageKind = typeof MessageKindSchema.Type;
 
-/** What a call answers a script: the view it read, or the replacement it
- *  recorded. */
+/** What a call answers a script. */
 const ContextReturnsSchema = Schema.Union([
   Schema.Struct({
     action: Schema.Literal('view'),
@@ -104,7 +96,6 @@ const ContextReturnsSchema = Schema.Union([
 ]);
 type ContextAnswer = ToolAnswer<typeof ContextReturnsSchema.Encoded>;
 
-/** An input's text, its media named. */
 const inputText = (content: readonly StoredInputPart[]) =>
   content
     .map((part) => (part.kind === 'text' ? part.text : `[${part.kind}]`))
@@ -147,8 +138,7 @@ function kindOf(message: HistoryMessage): MessageKind {
   }
 }
 
-/** The run's view as this call reads it, or why it has none to edit: a
- *  script's own run has no conversation, only the call it runs. */
+/** The run's view, or why it has none to edit. */
 const viewOf = Effect.fn('context.viewOf')(function* (call: RunToolCall) {
   if (runsScript(call.run.config))
     return yield* new ToolError(
@@ -162,16 +152,13 @@ const view = Effect.fn('context.view')(function* (
 ): Effect.fn.Return<ContextAnswer, ToolError> {
   const state = yield* viewOf(call);
   const bound = yield* ScopedRef.get(call.run.model);
-  const messages = state.messages.map((message, index) => {
-    const text = messageText(message);
-    return {
-      index,
-      role: message.role,
-      kind: kindOf(message),
-      tokens: estimateMessageTokens([message]),
-      preview: truncateSummary(text, PREVIEW_LENGTH),
-    };
-  });
+  const messages = state.messages.map((message, index) => ({
+    index,
+    role: message.role,
+    kind: kindOf(message),
+    tokens: estimateMessageTokens([message]),
+    preview: truncateSummary(messageText(message), 120),
+  }));
   const value = {
     action: 'view' as const,
     window: bound.config.contextWindow,
@@ -241,11 +228,9 @@ const replace = Effect.fn('context.replace')(function* (
   };
 });
 
-/** The `context` tool: read and edit the run's own model view. */
 export const ContextTool = defineTool({
   name: 'context',
-  // A barrier: a call reads the replacements its earlier siblings asked
-  // for, so they run one at a time, in order.
+  // A call reads the replacements its earlier siblings asked for.
   lane: 'barrier',
   returns: ContextReturnsSchema,
   description: `Inspect or edit the message context sent on your next request.

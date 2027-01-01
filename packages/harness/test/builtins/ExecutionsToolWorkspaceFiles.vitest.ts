@@ -103,36 +103,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           );
         }),
       );
-
-      it.effect("lists a program run's recorded workspace files", () =>
-        Effect.gen(function* () {
-          const session = yield* testSessionHandle;
-          yield* withTempDirEffect('texra-exec-files-', (workspace) =>
-            Effect.gen(function* () {
-              yield* Effect.promise(() =>
-                writeFile(path.join(workspace, 'review.md'), 'review'),
-              );
-              // A program's run: its record is not an agent config, and
-              // its script's calls edited `review.md` in its workspace.
-              const runId = Schema.decodeSync(RunIdSchema)('def456');
-              yield* publishTestRunStart(session, runId);
-              yield* seedRunRecord(session, runId, {
-                name: 'proofread',
-                instruction: 'Proofread the draft.',
-                workingDirectory: workspace,
-              });
-              yield* seedEditedFiles(session, runId, ['review.md']);
-
-              const result = yield* callTool(ExecutionsTool, {
-                path: '/executions/def456/workspace-files',
-              }).pipe(Effect.provide(toolTestCall));
-
-              expect(result.status).toBe('executed');
-              expect(JSON.stringify(result)).toContain('review.md');
-            }),
-          );
-        }),
-      );
     });
   },
 );

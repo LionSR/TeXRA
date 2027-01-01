@@ -1,21 +1,12 @@
-// Interactive terminal sessions for the desktop app. They are
-// renderer-driven: the sandboxed renderer has no node integration, so each
-// terminal request it sends is answered here.
-//
-// This host owns long-lived pseudo-terminals the user types into, so it needs a
-// real pty (job control, TTY-aware programs, ANSI, resize) rather than a
-// buffered child process.
-//
-// node-pty is a native module, but it loads under Electron's ABI as shipped, so no
-// electron-rebuild step is required. It is imported lazily all the same: a
-// user who never opens a terminal shouldn't pay for loading a native addon, and
-// if the addon is missing on some platform the failure surfaces as "terminal
-// unavailable" instead of preventing the app from starting.
+// The pseudo-terminals behind the desktop's terminal tabs. node-pty is a native
+// module, loaded by the first terminal: where it is missing, a terminal says
+// so and the app still starts.
 
 import { chmodSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { Effect, Record } from 'effect';
+import type { IPty } from 'node-pty';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import type { HostFailed } from '@texra/hosts/uiHosts';
 import { hostFailed } from '@texra/controllers/session/hostCallFailure';
@@ -30,72 +21,21 @@ import {
   type DesktopWorkspaceReply,
 } from '../shared/desktopWorkspaceMessages.js';
 
-/**
- * The subset of node-pty this host depends on: node-pty's own module type
- * satisfies it structurally.
- */
-interface PtyProcess {
-  onData(listener: (data: string) => void): void;
-  onExit(listener: (event: { exitCode: number }) => void): void;
-  write(data: string): void;
-  resize(cols: number, rows: number): void;
-  kill(signal?: string): void;
-}
-
-interface NodePtyModule {
-  spawn(
-    file: string,
-    args: readonly string[] | string,
-    options: {
-      name?: string;
-      cols?: number;
-      rows?: number;
-      cwd?: string;
-      env?: Record<string, string>;
-    },
-  ): PtyProcess;
-}
-
 interface PtySessionHandle {
   write(data: string): void;
   resize(cols: number, rows: number): void;
   dispose(): void;
 }
 
-interface DesktopPtyHostOptions {
-  /** Working directory for every session, decided by the owner. */
-  readonly cwd: string;
-  /** Sends a terminal's output, exit or start failure to the renderer. */
-  post(message: DesktopWorkspaceReply): void;
-  onError(error: unknown): void;
-}
-
 /** A terminal's shell could not be started: the native PTY module would not
  *  load, or it could not spawn the shell. */
 const ptyStartFailed = (cause: unknown) => hostFailed('ptyHost.create', cause);
 
-interface DesktopPtyHost {
-  /** The program one parsed renderer request runs. */
-  handle(
-    message: DesktopWorkspaceInboundMessage,
-  ): Effect.Effect<void, Error, ProcessServices>;
-  /** Ends every session. A renderer reload creates a new terminal-id
-   *  namespace, so no terminal may survive across that boundary. */
-  disposeAll(): void;
-}
+/** The shell where nothing names the person's own. */
+const DEFAULT_SHELL = IS_WINDOWS ? 'powershell.exe' : '/bin/sh';
 
-/** The shell an interactive session starts: the person's own
- *  (`userShell`), or the platform's usual one when nothing names it. */
-const sessionShell: Effect.Effect<string> = Effect.map(
-  userShell,
-  (shell) => shell ?? (IS_WINDOWS ? 'powershell.exe' : '/bin/sh'),
-);
-
-/**
- * Environment for the pty. Electron injects variables that confuse child
- * processes into thinking they are the Electron app rather than a plain shell,
- * so they are stripped.
- */
+/** The pty's environment, without the variables that make a child process
+ *  take itself for the Electron app. */
 function ptyEnvironment(): Effect.Effect<Record<string, string>> {
   const env: Record<string, string> = Record.filter(
     process.env,
@@ -104,30 +44,16 @@ function ptyEnvironment(): Effect.Effect<Record<string, string>> {
       key !== 'ELECTRON_RUN_AS_NODE' &&
       key !== 'ELECTRON_RENDERER_URL',
   );
-  // Programs branch on TERM for color and cursor support. xterm.js speaks
-  // xterm-256color, and without this many tools fall back to dumb output.
   env.TERM = 'xterm-256color';
-  // A Finder- or Dock-launched app inherits a minimal PATH with no Homebrew,
-  // no /usr/local/bin and no ~/.local/bin. TeXRA resolves its own tools
-  // through the shared PATH extension, so without it here the terminal cannot
-  // run the very commands the app tells the user to run — the Integrations
-  // card would offer `brew install ...` to a shell that then reports
-  // `brew: command not found`. The extension also writes the Windows
-  // `Path`-vs-`PATH` spelling once.
+  // An app the OS launched has a PATH without the folders (Homebrew's, say)
+  // of the very commands TeXRA tells the user to run.
   return withCommandDirs(env);
 }
 
 /**
- * Restores the executable bit on node-pty's `spawn-helper`.
- *
- * On macOS, node-pty shells out to a small `spawn-helper` binary to allocate the
- * pty. The published package ships it in `prebuilds/<platform>-<arch>/`
- * without the executable bit, so every `pty.spawn()` fails with a bare
- * `posix_spawnp failed.` and no hint as to why.
- *
- * This repairs a development checkout. A packaged app keeps the helper in
- * `app.asar.unpacked`, which this path does not reach and which the app may
- * not be allowed to change; `scripts/afterPack.mjs` sets the bit at packaging.
+ * Restores the executable bit node-pty's published package leaves off its macOS
+ * `spawn-helper`, without which every spawn fails. This is for a development
+ * checkout: `scripts/afterPack.mjs` sets it in a packaged app.
  */
 function ensureSpawnHelperExecutable(): void {
   if (IS_WINDOWS) return;
@@ -141,28 +67,23 @@ function ensureSpawnHelperExecutable(): void {
       'spawn-helper',
     );
     const mode = statSync(helper).mode;
-    // Only write when a bit is actually missing: chmod on every launch would be
-    // a pointless syscall, and on a read-only install it would throw.
-    if ((mode & 0o111) === 0o111) return;
-    chmodSync(helper, mode | 0o111);
+    if ((mode & 0o111) !== 0o111) chmodSync(helper, mode | 0o111);
   } catch {
-    // A missing helper or read-only filesystem is not fatal here: the spawn
-    // below will fail with its own error, which the caller surfaces in the
-    // terminal as "Could not start a terminal".
+    // The spawn that follows fails with its own error, shown in the terminal.
   }
 }
 
-export function createDesktopPtyHost(
-  options: DesktopPtyHostOptions,
-): DesktopPtyHost {
+export function createDesktopPtyHost(options: {
+  /** Working directory of every shell. */
+  readonly cwd: string;
+  /** Sends a terminal's output, exit or start failure to the renderer. */
+  post(message: DesktopWorkspaceReply): void;
+  onError(error: unknown): void;
+}) {
   const sessions = new Map<string, PtySessionHandle>();
 
-  /**
-   * Starts a session. Fails with the load or spawn error when the native
-   * module or the shell cannot start. Succeeds without one when the session
-   * was disposed while the native module was loading: there is no terminal
-   * to start and nothing failed.
-   */
+  /** Starts a shell. One whose tab closed meanwhile starts nothing and is no
+   *  failure. */
   const start = (
     id: string,
     cols: number,
@@ -171,14 +92,11 @@ export function createDesktopPtyHost(
     Effect.suspend(() => {
       if (sessions.has(id)) return Effect.void;
 
-      // The handle is the session's one owner from this synchronous step on,
-      // before the native module load suspends: a close (or `disposeAll`)
-      // that lands while the load is pending finds it in the map and marks
-      // it disposed, so the shell is never spawned for a tab that is gone.
-      // Input typed before the shell exists is held and replayed to it.
-      let child: PtyProcess | undefined = undefined;
+      // In the map before the native module loads: a close that lands
+      // meanwhile finds the handle, and no shell starts for a tab that is
+      // gone. Input typed before the shell exists is held for it.
+      let child: IPty | undefined;
       let disposed = false;
-
       let size = { cols, rows };
       const heldInput: string[] = [];
       const handle: PtySessionHandle = {
@@ -194,8 +112,7 @@ export function createDesktopPtyHost(
           try {
             child.resize(nextCols, nextRows);
           } catch (error) {
-            // Resizing a pty whose process already exited throws; the exit
-            // handler has cleaned up, so this is not actionable.
+            // Resizing a pty whose process already exited throws.
             options.onError(error);
           }
         },
@@ -211,29 +128,21 @@ export function createDesktopPtyHost(
         },
       };
       sessions.set(id, handle);
-      // Until a shell runs, a failure (the module load, or the spawn itself:
-      // a helper that cannot execute) gives the id back, so a later start
-      // for it spawns again rather than finding a handle no shell ever backs.
-      // Uninterruptible: once the handle is in the map, the start runs to
-      // its end, so an interrupted caller never leaves a handle behind that
-      // no shell backs and no failure gives back.
-      // The native module loads on the first terminal. Node keeps the module
-      // once loaded, and keeps a failed load's error for the life of the
-      // process: each later terminal reports that same error until the app
-      // restarts.
+      // A failure gives the id back, so a later start spawns again. The start
+      // is uninterruptible, so no handle is left that no shell backs.
       return Effect.tryPromise({
-        try: (): Promise<NodePtyModule> => import('node-pty'),
+        try: () => import('node-pty'),
         catch: ptyStartFailed,
       }).pipe(
         Effect.flatMap((pty) => {
           ensureSpawnHelperExecutable();
           if (disposed) return Effect.undefined;
           return Effect.flatMap(
-            Effect.all([sessionShell, ptyEnvironment()]),
+            Effect.all([userShell, ptyEnvironment()]),
             ([shell, env]) =>
               Effect.try({
                 try: () =>
-                  pty.spawn(shell, [], {
+                  pty.spawn(shell ?? DEFAULT_SHELL, [], {
                     name: 'xterm-256color',
                     ...size,
                     cwd: options.cwd,
@@ -274,23 +183,20 @@ export function createDesktopPtyHost(
     });
 
   return {
-    handle(message) {
+    /** The program one renderer request runs. */
+    handle(
+      message: DesktopWorkspaceInboundMessage,
+    ): Effect.Effect<void, Error, ProcessServices> {
       switch (message.command) {
         case DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START:
           return start(message.sessionId, message.cols, message.rows).pipe(
-            // The handler's parameter is the whole error type this expression
-            // can carry, so a second failure added here fails to compile
-            // rather than being reported as a terminal that would not start.
-            // Surface in the terminal itself: a silent no-op looks like a
-            // shell that never printed a prompt. The failure goes on with its
-            // cause, so the window's router reports it and the request never
-            // ends in silence.
+            // Said in the terminal too, which would otherwise look like a
+            // shell that never printed a prompt.
             Effect.tapError((error: HostFailed) =>
               Effect.sync(() =>
                 options.post({
                   command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_ERROR,
                   sessionId: message.sessionId,
-                  // `HostFailed` is already its cause in its own words.
                   message: `Could not start a terminal: ${error.message}`,
                 }),
               ),
@@ -311,12 +217,9 @@ export function createDesktopPtyHost(
       }
     },
 
-    disposeAll() {
-      // Copy first: dispose() mutates the map through the shared handle. A
-      // creation still loading its module is in the map too, and its
-      // `disposed` flag abandons the spawn when the load resolves.
+    /** Ends every session. */
+    disposeAll(): void {
       for (const handle of [...sessions.values()]) handle.dispose();
-      sessions.clear();
     },
   };
 }

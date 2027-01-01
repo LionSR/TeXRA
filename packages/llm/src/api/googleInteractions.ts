@@ -146,7 +146,7 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
           type: 'function_result',
           call_id: call.providerCallId,
           name: call.name,
-          ...(result.status === 'error' ? { is_error: true } : {}),
+          is_error: result.status === 'error' || undefined,
           result: content,
         });
       }
@@ -178,10 +178,10 @@ const lowerMessages = Effect.fn('llm.google.lowerMessages')(function* (
             steps.push({
               type: 'thought',
               summary: part.summary.map(({ text }) => ({ type: 'text', text })),
-              ...(part.evidence?.kind ===
-              'google-interactions-thought-signature'
-                ? { signature: part.evidence.signature }
-                : {}),
+              signature:
+                part.evidence?.kind === 'google-interactions-thought-signature'
+                  ? part.evidence.signature
+                  : undefined,
             });
             break;
           case 'local-call':
@@ -269,11 +269,7 @@ function createInput(turn: GoogleTurn, inputSteps: Interactions.Step[]) {
               },
             },
     },
-    ...(turn.continuation
-      ? {
-          previous_interaction_id: turn.continuation.anchor.interactionId,
-        }
-      : {}),
+    previous_interaction_id: turn.continuation?.anchor.interactionId,
   } satisfies Omit<
     Interactions.CreateModelInteractionParamsNonStreaming,
     'stream' | 'background'
@@ -363,14 +359,18 @@ const InteractionReceiptSchema = WireInteractionSchema.mapFields(
   Struct.pick(['id', 'status']),
 );
 
+const interactionStart = ({
+  id,
+  usage,
+}: Pick<typeof WireStreamInteractionSchema.Type, 'id' | 'usage'>): [
+  PartEvent,
+  ...PartEvent[],
+] => [{ kind: 'identity', id: id || null }, ...usageParts(usage)];
+
 const interactionEnd = (
   interaction: typeof WireStreamInteractionSchema.Type,
 ): [PartEvent, ...PartEvent[]] => [
-  {
-    kind: 'identity',
-    id: interaction.id || null,
-  },
-  ...usageParts(interaction.usage),
+  ...interactionStart(interaction),
   {
     kind: 'finish',
     finishReason:
@@ -390,23 +390,15 @@ function deltaPart(
     { event_type: 'step.delta' }
   >['delta'],
 ): PartEvent {
+  const append = (channel: 'text' | 'summary' | 'arguments', text: string) =>
+    ({ kind: 'append', index, channel, text }) as const;
   switch (delta.type) {
     case 'text':
-      return { kind: 'append', index, channel: 'text', text: delta.text };
+      return append('text', delta.text);
     case 'thought_summary':
-      return {
-        kind: 'append',
-        index,
-        channel: 'summary',
-        text: delta.content.text,
-      };
+      return append('summary', delta.content.text);
     case 'arguments_delta':
-      return {
-        kind: 'append',
-        index,
-        channel: 'arguments',
-        text: delta.arguments,
-      };
+      return append('arguments', delta.arguments);
     case 'thought_signature':
       return {
         kind: 'evidence',
@@ -441,21 +433,14 @@ function googleWire() {
     switch (event.event_type) {
       case 'interaction.created':
       case 'interaction.completed': {
-        const interaction = event.interaction;
         // The stream takes content only from complete start/delta/stop cycles.
-        if (interaction.steps !== undefined)
+        if (event.interaction.steps !== undefined)
           return yield* fail(
             'Google terminal step snapshots are not supported by this streaming codec.',
             'invalid-request',
           );
         if (event.event_type === 'interaction.created')
-          return [
-            {
-              kind: 'identity',
-              id: interaction.id || null,
-            },
-            ...usageParts(interaction.usage),
-          ];
+          return interactionStart(event.interaction);
         done = true;
         if (!COMPLETED_STATUSES.includes(event.interaction.status))
           return yield* interactionFailure(event.interaction);
@@ -785,10 +770,9 @@ export function googleInteractionsModel(
     finalize: (turn, result) =>
       preparedFinalizer(turn)?.(result) ?? withContinuation(turn, result),
   });
-  const background = supportsBackground ? lifecycle : undefined;
   return Object.freeze({
     prepareTurn,
     streamTurn,
-    ...(background === undefined ? {} : { background }),
+    ...(supportsBackground && { background: lifecycle }),
   });
 }

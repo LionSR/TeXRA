@@ -50,10 +50,6 @@ import {
   type TranscriptText,
 } from './transcriptText';
 
-// ---------------------------------------------------------------------------
-// Sections
-// ---------------------------------------------------------------------------
-
 /** One file row inside a {@link ToolFileListSection}. */
 export interface ToolSectionFile {
   readonly path: string;
@@ -153,10 +149,6 @@ export type ToolSection =
   | ToolBadgesSection
   | ToolStatusSection;
 
-// ---------------------------------------------------------------------------
-// Model
-// ---------------------------------------------------------------------------
-
 /**
  * A call's output as the generic output block carries it: shown; absent;
  * withheld, because the row says it only in another form (the header cut to
@@ -224,10 +216,6 @@ interface ToolRowModelContext {
 /** Entire output of a `write`-kind tool that wrote a file and said so. */
 export const TRIVIAL_WRITE_OUTPUT = 'written';
 
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
-
 /** Cut a header summary at the point it starts quoting streamed output, so a
  *  tool that folds stdout into its summary does not push the actual summary
  *  off the row. No length cut — that belongs to the painter. */
@@ -235,10 +223,6 @@ function headerSummaryText(summary: string): string {
   const marker = summary.search(/\s<(?:stdout|stderr)>/i);
   return collapseWhitespace(marker < 0 ? summary : summary.slice(0, marker));
 }
-
-// ---------------------------------------------------------------------------
-// Output suppression — the one ruleset
-// ---------------------------------------------------------------------------
 
 type OutputComparison = 'header' | 'error' | 'confirmation';
 
@@ -316,10 +300,6 @@ function rowOutput(
   return { kind: 'shown', text };
 }
 
-// ---------------------------------------------------------------------------
-// Timeout
-// ---------------------------------------------------------------------------
-
 /**
  * Per-tool default timeouts. Every entry is a timeout the tool actually
  * enforces: a tool with no timeout has no entry, so its row carries no limit
@@ -349,10 +329,6 @@ function toolTimeoutMs(toolName: string, input: unknown): number | undefined {
   }
   return typeof input.timeout === 'number' ? input.timeout : spec.ms;
 }
-
-// ---------------------------------------------------------------------------
-// Projection
-// ---------------------------------------------------------------------------
 
 /** An open tool retains the sections its input describes. A later event
  * that states a new input, name or card discards them. */

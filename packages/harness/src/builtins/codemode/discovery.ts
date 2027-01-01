@@ -1,10 +1,8 @@
 /**
- * What a script's `searchTools` and `describeTool` answer, from the tools
- * the step that offered the `script` call pinned, passed in as data: never
- * the tool catalog. The ranker is Okapi BM25 over one run's catalog held in
+ * What a script's `searchTools` and `describeTool` answer, from the tools the
+ * step that offered the `script` call pinned. The ranker is Okapi BM25 in
  * memory, not SQLite FTS5: nothing here is stored, and FTS5's `unicode61`
- * tokenizer does not split `inputFiles` or `read_file` the way a tool name
- * needs.
+ * tokenizer does not split `inputFiles` or `read_file`.
  */
 import { Array as Arr, Number as Num } from 'effect';
 import type { ToolDefinition } from '@shared/schemas';
@@ -19,11 +17,10 @@ const STOP_WORDS = new Set(
   ),
 );
 
-/** A plural applied to its singular: `entries` to `entry`, `files` to
- *  `file`. An `e` after a sibilant goes too, from every term: `searches`
- *  leaves `searche` and `caches` leaves `cache`, and nothing here can tell
- *  which `e` the plural added, so `search` and `cache` (as `cach`) each
- *  meet their plural. */
+/** A plural as its singular: `entries` to `entry`, `files` to `file`. An `e`
+ *  after a sibilant goes too, from every term: nothing here can tell which `e`
+ *  the plural added, so `search` and `cache` (as `cach`) each meet their
+ *  plural. */
 const singular = (term: string): string => {
   const base =
     term.length > 4 && term.endsWith('ies')
@@ -36,8 +33,7 @@ const singular = (term: string): string => {
     : base;
 };
 
-/** Lowercase terms, split at camelCase humps and every non-alphanumeric
- *  (`read_file`, `mcp__server__tool`), stop words dropped, plurals applied. */
+/** Lowercase terms, split at camelCase humps and every non-alphanumeric. */
 const tokenize = (text: string): string[] =>
   text
     .replaceAll(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -47,10 +43,8 @@ const tokenize = (text: string): string[] =>
     .filter((term) => term !== '' && !STOP_WORDS.has(term))
     .map(singular);
 
-// A definition's text is read once, as the catalog reads it
-// (`catalogEntries.ts`); a step that rewords one offers a new object. The
-// plugin it is offered under is the one other part of its search text, so
-// the counts are reused while that plugin is the same.
+// A definition's text is read once; a step that rewords one offers a new
+// object.
 const documentsByTool = new WeakMap<
   ToolDefinition,
   {
@@ -61,8 +55,8 @@ const documentsByTool = new WeakMap<
   }
 >();
 
-/** The tools of `catalog` that match `query`, best first; ties keep catalog
- *  order. BM25 with k1 = 1.2, b = 0.75. */
+/** The tools of `catalog` that match `query`, best first. BM25 with k1 = 1.2, b
+ *  = 0.75. */
 export function searchTools(
   catalog: ScriptDoor['catalog'],
   query: string,
@@ -116,8 +110,7 @@ export function searchTools(
     }));
 }
 
-/** The full declaration of the tool named `name`, or null when the step
- *  offers none by that name. */
+/** The full declaration of the tool named `name`, if offered. */
 export const describeTool = (
   catalog: ScriptDoor['catalog'],
   name: string,

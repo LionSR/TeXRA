@@ -40,21 +40,14 @@ export function TranscriptEntry({
   // panes. A message another run, a notice or the run's own note sent is
   // not the person's: it prints dim, under its sender.
   const own = entry.kind === 'user' && entry.sender === undefined;
-  const received = entry.kind === 'user' && entry.sender !== undefined;
-  const shouldFill = fillWidth === true || own;
-  const lines = shouldFill
-    ? layout.lines.map(
-        (line) =>
-          line + ' '.repeat(Math.max(0, layout.columns - stringWidth(line))),
-      )
-    : layout.lines;
-  const paddingX = layout.inset / 2;
-  const boxProps = {
-    flexDirection: 'column' as const,
-    marginBottom: layout.marginBottomRows,
-    marginTop: Math.max(0, layout.marginTopRows - (previousBottom ?? 0)),
-    paddingX,
-  };
+  const local = entry.kind === 'log' && entry.origin === 'local';
+  const lines =
+    fillWidth || own
+      ? layout.lines.map(
+          (line) =>
+            line + ' '.repeat(Math.max(0, layout.columns - stringWidth(line))),
+        )
+      : layout.lines;
 
   let rowColor: string | undefined;
   if (entry.kind === 'error') {
@@ -64,16 +57,20 @@ export function TranscriptEntry({
   }
 
   const Body =
-    entry.kind === 'assistant' ||
-    (entry.kind === 'log' && entry.origin !== 'local')
+    entry.kind === 'assistant' || (entry.kind === 'log' && !local)
       ? LinkedText
       : Text;
   return (
-    <Box {...boxProps}>
+    <Box
+      flexDirection="column"
+      marginBottom={layout.marginBottomRows}
+      marginTop={Math.max(0, layout.marginTopRows - (previousBottom ?? 0))}
+      paddingX={layout.inset / 2}
+    >
       <Body
         color={rowColor}
         dimColor={
-          received || (entry.kind === 'log' && entry.origin === 'local')
+          local || (entry.kind === 'user' && entry.sender !== undefined)
         }
         inverse={own}
       >

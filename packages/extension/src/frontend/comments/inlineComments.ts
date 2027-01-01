@@ -1,18 +1,9 @@
 /**
- * Inline comment threads backed by VS Code's native Comments UI
- * (`vscode.comments.createCommentController`). The `inline_comment` tool routes
- * through the function built here so agents can open resolvable,
- * conversational comment threads anchored to a file range — gutter bubbles plus
- * entries in the Comments panel — that the user can reply to and resolve.
- *
- * Unlike inline criticism (lint-style squiggles parsed from `\criticize{}` or
- * pushed via the diagnostics tool), threads here only ever appear when the
- * agent calls the tool, so there is no global enable gate: the window
- * builds the controller at activation and the capability is opt-in via the
- * agent's tool list. The agent reads the user's replies back with the tool's "list" command.
+ * The `inline_comment` tool's threads in VS Code's native Comments UI, which
+ * the user can reply to and resolve.
  */
 
-import { Effect, type Scope } from 'effect';
+import { Effect } from 'effect';
 import * as vscode from 'vscode';
 
 import { isSamePath } from '@texra-ai/worldline/node';
@@ -24,12 +15,7 @@ import type {
   EditorCapabilities,
 } from '@texra/tools/editorHost';
 
-const CONTROLLER_ID = 'texra.inlineComments';
-const CONTROLLER_LABEL = 'TeXRA';
 const AGENT_AUTHOR = 'TeXRA';
-const USER_AUTHOR = 'You';
-const THREAD_CONTEXT_OPEN = 'texraInlineCommentOpen';
-const THREAD_CONTEXT_RESOLVED = 'texraInlineCommentResolved';
 
 function makeComment(author: string, body: string): vscode.Comment {
   return {
@@ -55,15 +41,14 @@ function setThreadResolved(
   thread.state = resolved
     ? vscode.CommentThreadState.Resolved
     : vscode.CommentThreadState.Unresolved;
+  // The manifest's comment menus match these.
   thread.contextValue = resolved
-    ? THREAD_CONTEXT_RESOLVED
-    : THREAD_CONTEXT_OPEN;
+    ? 'texraInlineCommentResolved'
+    : 'texraInlineCommentOpen';
 }
 
 function toView(threadId: string, thread: vscode.CommentThread): CommentThread {
-  // `range` is optional in the API typings; agent threads always set one, but
-  // fall back to line 1 if a future commenting-range path leaves it undefined.
-  const range = thread.range;
+  const { range } = thread;
   return {
     threadId,
     absolutePath: thread.uri.fsPath,
@@ -83,7 +68,7 @@ function toView(threadId: string, thread: vscode.CommentThread): CommentThread {
  *  the commands that take decodable arguments. */
 const COMMENT_COMMANDS = {
   'texra.replyComment': (reply: vscode.CommentReply) => {
-    appendComment(reply.thread, USER_AUTHOR, reply.text);
+    appendComment(reply.thread, 'You', reply.text);
   },
   'texra.resolveCommentThread': (thread: vscode.CommentThread) => {
     setThreadResolved(thread, true);
@@ -101,13 +86,9 @@ export type CommentCommandId = keyof typeof COMMENT_COMMANDS;
  * it: the controller and the threads' commands are registered here, and the
  * scope's close disposes the threads, the commands and the controller.
  */
-export const makeInlineComments: Effect.Effect<
-  NonNullable<EditorCapabilities['inlineComments']>,
-  never,
-  Scope.Scope
-> = Effect.gen(function* () {
+export const makeInlineComments = Effect.gen(function* () {
   const controller = yield* scopedDisposable(() =>
-    vscode.comments.createCommentController(CONTROLLER_ID, CONTROLLER_LABEL),
+    vscode.comments.createCommentController('texra.inlineComments', 'TeXRA'),
   );
   // No commentingRangeProvider: the user replies to and resolves
   // agent-created threads, but does not start their own from the gutter.
@@ -137,7 +118,7 @@ export const makeInlineComments: Effect.Effect<
     change(thread);
     return [toView(threadId, thread)];
   };
-  return (request) =>
+  const answer: NonNullable<EditorCapabilities['inlineComments']> = (request) =>
     Effect.sync(() => {
       switch (request.command) {
         case 'add': {
@@ -176,4 +157,5 @@ export const makeInlineComments: Effect.Effect<
             .map(([threadId, thread]) => toView(threadId, thread));
       }
     });
+  return answer;
 });

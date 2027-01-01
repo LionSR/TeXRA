@@ -59,8 +59,7 @@ class TexraDiffView extends LitElement {
 
   @property({ attribute: false })
   hostTheme: Theme = DESKTOP_THEME_KIND.DARK;
-  /** The Monaco load in flight, when one is: the one fact "loading" and
-   *  "which load is current" both read, so neither can outlive the other. */
+  /** The Monaco load in flight. */
   @state() private editorLoad: Promise<void> | undefined;
   @state() private errorMessage = '';
 
@@ -79,8 +78,7 @@ class TexraDiffView extends LitElement {
   }
 
   override disconnectedCallback(): void {
-    // Disconnecting abandons the load in flight: no longer current, its
-    // completion changes nothing.
+    // Abandons the load in flight.
     this.editorLoad = undefined;
     this.disposeMonacoObjects();
     super.disconnectedCallback();
@@ -136,8 +134,8 @@ class TexraDiffView extends LitElement {
     this.editorLoad = load;
   }
 
-  /** `current`: whether this load is still the element's; a disconnect in
-   *  the meantime abandoned it, and a reconnect may have started another. */
+  /** `current`: whether this load is still the element's: a disconnect
+   *  abandoned it, and a reconnect may have started another. */
   private async loadEditor(current: () => boolean): Promise<void> {
     this.errorMessage = '';
     try {

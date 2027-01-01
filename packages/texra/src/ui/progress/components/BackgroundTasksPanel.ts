@@ -19,7 +19,6 @@ import { repeat } from 'lit/directives/repeat.js';
 
 // Side-effect imports - register WA components used by this template
 import '@awesome.me/webawesome/dist/components/details/details.js';
-import '@awesome.me/webawesome/dist/components/icon/icon.js';
 
 // Local imports
 import {

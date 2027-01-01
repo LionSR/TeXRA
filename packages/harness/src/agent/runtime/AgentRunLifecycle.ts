@@ -1,9 +1,7 @@
 /**
- * How a run ends: the one verdict of its outcome ({@link endVerdict}), and
- * the one end both run programs commit with it ({@link commitEnd}), a
- * native run's terminal ({@link endRun}) and a process child's
- * (`processRun.ts`), which commits the run's `run.end` and report in one
- * transaction. Callers read that end.
+ * How a run ends: the verdict of its outcome ({@link endVerdict}), and the one
+ * end both run programs commit with it ({@link commitEnd}): a native run's
+ * ({@link endRun}) and a process child's (`processRun.ts`).
  */
 import { Cause, Clock, Context, Effect, Exit } from 'effect';
 
@@ -56,19 +54,14 @@ interface EndVerdict {
 }
 
 /**
- * The one verdict of how a run ends, which both run programs read before
- * they build the run's report and commit its end ({@link commitEnd}); no
- * one decides the outcome again after it. From the fiber's exit: the
- * outcome it returned, or the cause it failed with. A failure cause with
- * any interrupt is a stop (`outcomeFromCause`), which outranks a failure:
- * the failure rides the cancelled end as its error. Why a stopped run
- * stopped is its `run.stop` row, not the exit's. From the store: rows it
- * refused (`log.lost`) fail the run unless a stop ended it, whoever ends
- * it.
+ * The verdict of how a run ends, read before its report is built and its end
+ * committed. A failure cause with any interrupt is a stop (`outcomeFromCause`),
+ * which outranks a failure: the failure rides the cancelled end as its error.
+ * Rows the store refused (`log.lost`) fail the run unless a stop ended it.
  *
- * A run the session's close interrupted, with no stop asked, gets no
- * verdict (`null`) and no end: the run is left as its rows stand, to read
- * as interrupted, resumable, at the next open, as after a crash.
+ * A run the session's close interrupted, with no stop asked, gets no verdict
+ * (`null`) and no end: it reads as interrupted, resumable, at the next open, as
+ * after a crash.
  */
 export const endVerdict = Effect.fnUntraced(function* <E>(
   runId: RunId,
@@ -98,19 +91,14 @@ export const endVerdict = Effect.fnUntraced(function* <E>(
     Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
       ? undefined
       : ensureError(Cause.squash(exit.cause));
-  if (returned === RUN_OUTCOME.CANCELLED) {
-    // A stop that met a failure (a finalizer that died or failed as the
-    // stop unwound it) is still a stop: the end says CANCELLED and carries
-    // the failure, which is logged, not lost.
-    if (thrown !== undefined)
-      yield* logFailure(
-        RUN_LIFECYCLE_CHANNEL,
-        'A stopped run also failed',
-      )({ runId, error: thrown });
-    return { outcome: returned, thrown, lost };
-  }
+  const stopped = returned === RUN_OUTCOME.CANCELLED;
+  if (stopped && thrown !== undefined)
+    yield* logFailure(
+      RUN_LIFECYCLE_CHANNEL,
+      'A stopped run also failed',
+    )({ runId, error: thrown });
   return {
-    outcome: lost === undefined ? returned : RUN_OUTCOME.FAILED,
+    outcome: stopped || lost === undefined ? returned : RUN_OUTCOME.FAILED,
     thrown,
     lost,
   };
@@ -163,13 +151,10 @@ const reportAway = Effect.fn('reportAway')(function* (
 });
 
 /**
- * The one end both run programs commit, with the outcome their verdict
- * reached ({@link endVerdict}) and the report they built from it: the
- * `run.end` commits in one transaction with everything the end decides
- * (`endRunRows`), the report's delivery among them; an end the store
- * refused fails the fiber, which the registry logs as the run leaves, and the
- * run reads as interrupted at its next open. Uninterruptible: a stop lands before this or after its
- * row, never inside.
+ * Commit a run's end: its `run.end` in one transaction with everything the end
+ * decides (`endRunRows`), the report's delivery among them. An end the store
+ * refused fails the fiber, and the run reads as interrupted at its next open.
+ * Uninterruptible: a stop lands before this or after its row, never inside.
  */
 export const commitEnd = Effect.fn('commitEnd')(function* (
   runId: RunId,
@@ -186,15 +171,9 @@ export const commitEnd = Effect.fn('commitEnd')(function* (
 }, Effect.uninterruptible);
 
 /**
- * The run program's terminal, the run's one terminal writer: every way the
- * flow exits (a result, a reported failure, an escaped exception, a stop)
- * reaches this exactly once, as the exit of the one masked region the
- * program runs in. It ends the run through {@link commitEnd}, its report
- * with the delivery to the runs it worked for in the end's transaction
- * (`childEndReport`), whether the flow returned one or died. A root that
- * died is also logged here; the session's presenter shows its failure from
- * the `run.end` row, and the fiber's exit does not restate it.
- * Uninterruptible, as that end is.
+ * The run program's terminal: every way the flow exits (a result, a reported
+ * failure, an escaped exception, a stop) reaches this exactly once.
+ * Uninterruptible, as {@link commitEnd} is.
  */
 export const endRun = Effect.fn('endRun')(function* <E>(
   ctx: RunLaunch,
@@ -210,10 +189,9 @@ export const endRun = Effect.fn('endRun')(function* <E>(
     Exit.map(exit, ({ outcome }) => outcome),
   );
   if (verdict === null) return;
-  // The run's failure: the one its loop reported, as it stands, or the
-  // cause it died with, classified, an unexpected one named by the agent
-  // it stopped. Only a death is logged here: a model failure the loop
-  // reports was logged where its call failed (`ModelInvoker`).
+  // The run's failure: the one its loop reported, as it stands, or the cause it
+  // died with. Only a death is logged here: a model failure the loop reports
+  // was logged where its call failed (`ModelInvoker`).
   let error: RunEndError | undefined = carried?.error;
   const { thrown } = verdict;
   if (thrown !== undefined) {
@@ -235,9 +213,6 @@ export const endRun = Effect.fn('endRun')(function* <E>(
         `execute ${agentIdentifier}`,
       );
   }
-  // The run's failure rides its report, the error its delivery reports: a
-  // run that died before returning one reports that, root or child; one
-  // with no failure of its own reports the rows the store refused.
   const report: RunReport = {
     outcome: verdict.outcome,
     output: carried?.output ?? emptyRunEndOutput(),
@@ -251,7 +226,6 @@ export const endRun = Effect.fn('endRun')(function* <E>(
         backend: null,
       }),
     }),
-    // What the run tells the runs it worked for.
     report: yield* childEndReport(
       ctx,
       report,

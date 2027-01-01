@@ -342,10 +342,6 @@ export const PLAN_SETTINGS = Object.freeze({
   'glm-coding-plan-subscription': GLM_CODING_PLAN_SETTING,
 }) satisfies Readonly<Record<PlanRoute, SettingRow<boolean>>>;
 
-// ============================================================================
-// The catalog — the harness's rows followed by an app's
-// ============================================================================
-
 /** The harness's own rows, in catalog order. */
 const HARNESS_SETTINGS = [
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,

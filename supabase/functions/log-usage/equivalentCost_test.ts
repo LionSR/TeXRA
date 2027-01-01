@@ -2,80 +2,56 @@ import { equal } from 'node:assert/strict';
 
 import { equivalentListCost } from './equivalentCost.ts';
 
-// gpt-5.6-sol list price: $4/M input, $20/M output, cache discount 0.1
-// (prompts here stay under its 272K long-context tier). Its fast tier
-// ($8/$40) must not be used.
-Deno.test('prices a known model at standard-tier list price', () => {
-  const cost = equivalentListCost({
-    model: 'gpt-5.6-sol',
-    inputTokens: 100_000,
-    outputTokens: 10_000,
-    cachedInputTokens: undefined,
-    reasoningTokens: undefined,
+/** One usage entry's tokens: input (cache misses), output, cached, reasoning. */
+type Tokens = readonly [
+  input: number,
+  output: number,
+  cached?: number,
+  reasoning?: number,
+];
+
+const CASES: ReadonlyArray<
+  readonly [name: string, model: string, tokens: Tokens, cost?: number]
+> = [
+  // $4/M input, $20/M output, cache discount 0.1 under the 272K long-context
+  // tier. The fast tier ($8/$40) must not be used.
+  ['standard-tier list price', 'gpt-5.6-sol', [100_000, 10_000], 0.6],
+  ['cached input at its discount', 'gpt-5.6-sol', [0, 0, 100_000], 0.04],
+  // OpenAI's output count already includes its reasoning tokens.
+  [
+    'reasoning tokens once',
+    'gpt-5.6-sol',
+    [0, 1_000_000, undefined, 400_000],
+    20,
+  ],
+  ['a model reported by short name', 'gpt-5.5', [100_000, 0], 0.5],
+  // A 300K prompt is above the 272K tier, so the whole request bills at
+  // $4 / $15 with the 0.05 cache factor: 0.8 + 0.02 + 0.15.
+  [
+    'a long prompt at the long-context tier',
+    'gpt-6.1-sol',
+    [200_000, 10_000, 100_000],
+    0.97,
+  ],
+  [
+    'nothing for a model without a registry entry',
+    'not-a-real-model',
+    [1_000_000, 1_000_000],
+  ],
+];
+
+for (const [name, model, tokens, expected] of CASES)
+  Deno.test(`prices ${name}`, () => {
+    const [inputTokens, outputTokens, cachedInputTokens, reasoningTokens] =
+      tokens;
+    equal(
+      equivalentListCost({
+        model,
+        inputTokens,
+        outputTokens,
+        cachedInputTokens,
+        reasoningTokens,
+      }),
+      expected,
+    );
   });
-
-  equal(cost, 0.6); // 0.4 + 0.2
-});
-
-Deno.test('bills cached input at the cache-read discount', () => {
-  const cost = equivalentListCost({
-    model: 'gpt-5.6-sol',
-    inputTokens: 0,
-    outputTokens: 0,
-    cachedInputTokens: 100_000,
-    reasoningTokens: undefined,
-  });
-
-  equal(cost, 0.04);
-});
-
-// OpenAI's output count already includes its reasoning tokens.
-Deno.test('does not bill reasoning tokens twice', () => {
-  const cost = equivalentListCost({
-    model: 'gpt-5.6-sol',
-    inputTokens: 0,
-    outputTokens: 1_000_000,
-    cachedInputTokens: undefined,
-    reasoningTokens: 400_000,
-  });
-
-  equal(cost, 20);
-});
-
-Deno.test('resolves models reported by short name', () => {
-  const cost = equivalentListCost({
-    model: 'gpt-5.5',
-    inputTokens: 100_000,
-    outputTokens: 0,
-    cachedInputTokens: undefined,
-    reasoningTokens: undefined,
-  });
-
-  equal(cost, 0.5);
-});
-
-// A 300K prompt (200K miss + 100K cached) is above gpt-6.1-sol's 272K tier,
-// so the whole request bills at $4 / $15 with the 0.05 cache factor.
-Deno.test('bills a long prompt at the long-context tier', () => {
-  const cost = equivalentListCost({
-    model: 'gpt-6.1-sol',
-    inputTokens: 200_000,
-    outputTokens: 10_000,
-    cachedInputTokens: 100_000,
-    reasoningTokens: undefined,
-  });
-
-  equal(cost, 0.97); // 0.8 + 0.02 + 0.15
-});
-
-Deno.test('returns undefined for models without a registry entry', () => {
-  const cost = equivalentListCost({
-    model: 'not-a-real-model',
-    inputTokens: 1_000_000,
-    outputTokens: 1_000_000,
-    cachedInputTokens: undefined,
-    reasoningTokens: undefined,
-  });
-
-  equal(cost, undefined);
-});

@@ -48,16 +48,15 @@ const CHANNEL = 'openProjectSession';
 /** How a host shows a warning, without waiting for the person. */
 type Warn = (message: string) => Effect.Effect<void>;
 
+const logWarning = (message: string) =>
+  Effect.logWarning(message).pipe(withLogChannel(CHANNEL));
+
 /** Log and show problems with values, file access or the scope of a setting.
  *  An unknown project key is logged separately and needs no dialog. */
 const tellConfigWarnings = (warnings: readonly string[], warn: Warn) =>
   Effect.forEach(
     warnings,
-    (message) =>
-      Effect.logWarning(message).pipe(
-        withLogChannel(CHANNEL),
-        Effect.andThen(warn(message)),
-      ),
+    (message) => Effect.andThen(logWarning(message), warn(message)),
     { discard: true },
   );
 
@@ -81,10 +80,7 @@ export const openGlobalConfig = Effect.fn('openGlobalConfig')(function* (
 /**
  * The directory a window works in: its project's folder; with no folder open
  * the home directory, not the app's own process directory (`/` when
- * launched from the dock). Where no home can be determined (some containers
- * and remote hosts) the process directory stands, and the warning says why.
- * A window's terminal opens there, and a relative path typed in the window
- * resolves there.
+ * launched from the dock).
  */
 export const windowWorkingDirectory = (
   workspace: string | undefined,
@@ -122,8 +118,7 @@ export const openProjectRoots = Effect.fn('openProjectRoots')(function* (
       storageRoot,
       workspaceRoot,
     );
-  for (const message of unknownKeys)
-    yield* Effect.logWarning(message).pipe(withLogChannel(CHANNEL));
+  yield* Effect.forEach(unknownKeys, logWarning, { discard: true });
   yield* tellConfigWarnings(warnings, warn);
   return nodeWorkspaceRoots({
     workspaceRoot,
@@ -166,8 +161,7 @@ export const openProjectSession = Effect.fn('openProjectSession')(function* (
     workspace !== undefined && Result.isFailure(reached)
       ? runsHereOnlyMessage('window', reached.failure.message)
       : null;
-  if (local !== null)
-    yield* Effect.logWarning(local).pipe(withLogChannel(CHANNEL));
+  if (local !== null) yield* logWarning(local);
   const session = yield* openLocalSession(yield* Sessions, roots);
   yield* session.continueWaiting;
   const hosts = yield* HostWindows;
@@ -192,10 +186,8 @@ export const damagedSettingsNotice = Effect.map(
 /**
  * Open the persistent session of the project at `roots` in this process,
  * closed with the caller's scope, and record the onboarding milestone its
- * first completed run marks: the one local open every host makes (a GUI
- * window, the CLI's platform, a project of the background service). A
- * damaged store moved aside at open is said here, to the first host that
- * attaches; the store's own warning is in the log.
+ * first completed run marks. A damaged store moved aside at open is said to
+ * the first host that attaches.
  */
 export const openLocalSession = (
   sessions: Context.Service.Shape<typeof Sessions>,
@@ -203,9 +195,6 @@ export const openLocalSession = (
 ): Effect.Effect<LocalSession, SessionOpenError, Scope.Scope | AppState> =>
   Effect.acquireRelease(
     sessions.open(roots, { persistent: true, answeredFromView: true }),
-    // The one close every session takes: its runs stopped under the
-    // shutdown deadline, the ones still live past it ended, its
-    // artifacts flushed, its entry released.
     (opened) => sessions.close(opened.roots),
   ).pipe(
     Effect.tap(recordFirstCompletedRun),

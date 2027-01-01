@@ -21,11 +21,7 @@ import { Logger, Record, type LogLevel } from 'effect';
 
 // Local imports
 import { formatLogData } from '@logger/formatLogData';
-import {
-  redactDisplayFields,
-  redactDisplayValue,
-  redactSecrets,
-} from '@logger/redaction';
+import { redactDisplayValue } from '@logger/redaction';
 
 /**
  * One diagnostic record, shaped by Effect's own structured formatter rather
@@ -39,20 +35,8 @@ export type LogEntry = Omit<
   'level'
 > & { readonly level: Uppercase<LogLevel.Severity> };
 
-const ENTRY_LEVEL = {
-  Fatal: 'FATAL',
-  Error: 'ERROR',
-  Warn: 'WARN',
-  Info: 'INFO',
-  Debug: 'DEBUG',
-  Trace: 'TRACE',
-} as const satisfies { [S in LogLevel.Severity]: Uppercase<S> };
-
-/**
- * The Effect severity an entry's level came from: the inverse of the
- * uppercasing {@link logEntryOf} applied, which the type holds it to, for a
- * sink that filters by severity (the CLI's `minimumLogLevel`).
- */
+/** The Effect severity of each entry level, for a sink that filters by
+ *  severity (the CLI's `minimumLogLevel`). */
 const ENTRY_SEVERITY = {
   FATAL: 'Fatal',
   ERROR: 'Error',
@@ -79,7 +63,8 @@ export function logEntryOf(
   if (logLevel === 'All' || logLevel === 'None') return undefined;
   return {
     ...Logger.formatStructured.log(options),
-    level: ENTRY_LEVEL[logLevel],
+    // cast: `toUpperCase` is typed `string`.
+    level: logLevel.toUpperCase() as LogEntry['level'],
   };
 }
 
@@ -147,47 +132,6 @@ export function entryDetail(
   ];
 }
 
-function redactEntry(entry: LogEntry): LogEntry {
-  return {
-    ...entry,
-    message: redactDisplayValue(entry.message),
-    cause: entry.cause === undefined ? undefined : redactSecrets(entry.cause),
-    annotations: redactDisplayFields(entry.annotations),
-  };
-}
-
-/**
- * Render every annotation before redaction, once, on the write path: the
- * order is load-bearing, because `redactDisplayValue` walks objects
- * recursively while `formatLogData` renders a cycle as `"[Circular]"`, so
- * the string the redactor sees is both finite and secret-redactable. A
- * producer that attached `null`/`undefined` (the raw combinator skips
- * nothing) leaves the annotation here rather than rendering "null"; a
- * present value is left complete for the redactor to inspect. A sink
- * therefore reads string annotations only.
- */
-function renderAnnotations(entry: LogEntry): LogEntry {
-  const annotations: Record<string, string> = {};
-  for (const [key, value] of Object.entries(entry.annotations)) {
-    if (value == null) continue;
-    annotations[key] = typeof value === 'string' ? value : formatLogData(value);
-  }
-  return { ...entry, annotations };
-}
-
-/** Bound the already-redacted annotations so truncation cannot split a
- * secret field before the redactor has seen its closing quote. */
-function truncateAnnotations(entry: LogEntry): LogEntry {
-  return {
-    ...entry,
-    annotations: Record.map(entry.annotations, (value) =>
-      typeof value === 'string' && value.length > MAX_ANNOTATION_LENGTH
-        ? `${value.slice(0, MAX_ANNOTATION_LENGTH)}… [truncated]`
-        : value,
-    ),
-  };
-}
-
 /**
  * The console as a sink: the fallback for entries written before a host
  * installs its own. Severity picks the console method, so even this path
@@ -231,12 +175,30 @@ export function setLogSink(
   sinkTrusted = options.trusted === true;
 }
 
-/** Write one entry to the installed sink. */
+/**
+ * Write one entry to the installed sink, its present annotations as strings.
+ * The order matters: each annotation is rendered first, so the redactor sees
+ * it whole with its cycles already `"[Circular]"`, and is cut last, so the
+ * cut cannot split a secret before the redactor has seen its closing quote.
+ */
 export function writeLogEntry(entry: LogEntry): void {
-  const rendered = renderAnnotations(entry);
-  sink.write(
-    truncateAnnotations(sinkTrusted ? rendered : redactEntry(rendered)),
-  );
+  const rendered: LogEntry = { ...entry, annotations: {} };
+  for (const [key, value] of Object.entries(entry.annotations))
+    if (value != null)
+      rendered.annotations[key] =
+        typeof value === 'string' ? value : formatLogData(value);
+  // cast: redaction replaces text and keeps every field.
+  const shown = sinkTrusted
+    ? rendered
+    : (redactDisplayValue(rendered) as LogEntry);
+  sink.write({
+    ...shown,
+    annotations: Record.map(shown.annotations, (value) =>
+      typeof value === 'string' && value.length > MAX_ANNOTATION_LENGTH
+        ? `${value.slice(0, MAX_ANNOTATION_LENGTH)}… [truncated]`
+        : value,
+    ),
+  });
 }
 
 /**

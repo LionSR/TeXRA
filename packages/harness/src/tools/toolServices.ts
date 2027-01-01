@@ -1,7 +1,5 @@
-// Third-party imports
 import type { Scope } from 'effect';
 
-// Local imports
 import type { ToolContext } from '@tools/core/ToolTypes';
 import type { PlatformServices } from '@platform/processRuntime';
 import type { ToolAvailability } from '@tools/toolAvailability';
@@ -9,11 +7,9 @@ import type { ToolRegistry } from '@tools/toolTable';
 import type { PlanQuotas } from '@model/planQuotas';
 
 /**
- * What a run's program requires of the process: the platform services every
- * process serves, the plugin table its offered tools are
- * rebuilt from, each workspace's last dependency probe and what is known of
- * each plan's quota. The composition's tool catalog (`ToolCatalog`) is not among
- * them: no run names it.
+ * What a run's program requires of the process: the platform services, the
+ * plugin table its offered tools are rebuilt from, each workspace's last
+ * dependency probe and what is known of each plan's quota.
  */
 export type RunServices =
   | PlatformServices

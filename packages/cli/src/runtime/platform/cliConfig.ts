@@ -77,28 +77,6 @@ export function resolveKnownCliModelId(model: string): string | undefined {
   return normalizedMatches.length === 1 ? normalizedMatches[0] : undefined;
 }
 
-/** The process's config provider, plus the workspace file's diagnostics. */
-export interface CliStartupConfig {
-  /**
-   * The one provider of this process: `buildCliContext` resolves the startup
-   * rows through it and `CliPlatform` installs this same instance as the
-   * workspace roots' config, so a value `texra config` writes is the value the
-   * next run reads.
-   */
-  readonly config: ConfigProvider;
-  /** The routine config problems only the CLI reads (its command sections,
-   *  its MCP server file), for the CLI and `texra doctor`. */
-  readonly warnings: readonly string[];
-  /**
-   * What the shared open found: a config file that could not be used at all
-   * (malformed JSON, not an object), and entries that cannot apply (an
-   * unknown project key, a rejected value, a key a project cannot set).
-   * Actionable degradation, not routine noise, so it is printed even under
-   * `--quiet`.
-   */
-  readonly degradations: readonly string[];
-}
-
 /**
  * The model for one command: its own `texra.chat` / `texra.run` section over
  * the top-level `texra.model` row.
@@ -113,12 +91,6 @@ export function cliCommandModel(
   );
 }
 
-/** The `texra.chat` / `texra.run` rows, each with the members it accepts. */
-const COMMAND_SECTION_MEMBERS = [CLI_CHAT_SETTING, CLI_RUN_SETTING].map(
-  (row) =>
-    [row, new Set(Object.keys(Schema.required(row.schema).fields))] as const,
-);
-
 /**
  * Names the members of the project file's command sections that no command
  * reads (a typo such as `texra.chat.modle`): the section's row ignores them,
@@ -126,7 +98,7 @@ const COMMAND_SECTION_MEMBERS = [CLI_CHAT_SETTING, CLI_RUN_SETTING].map(
  * are named by the shared open (`openTexraConfigStores`).
  */
 function commandSectionWarnings(store: JsonStore): string[] {
-  return COMMAND_SECTION_MEMBERS.flatMap(([row, members]) => {
+  return [CLI_CHAT_SETTING, CLI_RUN_SETTING].flatMap((row) => {
     const key = TEXRA_SETTINGS.catalog.storedKey(row.key);
     const value = store.get(key);
     if (
@@ -134,8 +106,9 @@ function commandSectionWarnings(store: JsonStore): string[] {
       Result.isFailure(Schema.decodeUnknownResult(row.schema)(value))
     )
       return [];
+    const members = Schema.required(row.schema).fields;
     return Object.keys(value)
-      .filter((member) => !members.has(member))
+      .filter((member) => !Object.hasOwn(members, member))
       .map(
         (member) =>
           `Ignoring unknown ${store.filePath} key "${key}.${member}".`,
@@ -144,45 +117,31 @@ function commandSectionWarnings(store: JsonStore): string[] {
 }
 
 /**
- * The CLI config provider's pre-runtime open, already provided with the file
- * services it needs: `buildCliContext` yields it before the command's runtime
- * exists, and `loadConfigAndWarn` is the one
- * place the whole pre-runtime program is run.
+ * The process's one config provider, opened before the command's runtime
+ * exists, with what the open found. `degradations` is a config file that
+ * could not be used at all and entries that cannot apply, so it is printed
+ * even under `--quiet`; `warnings` is the routine problems only the CLI reads
+ * (its command sections, its MCP server file).
  */
-export function loadCliStartupConfig(
-  cwd: string,
-  storageRoot: string,
-): Effect.Effect<CliStartupConfig, Error> {
-  return Effect.provide(
-    Effect.gen(function* () {
-      // A run that follows the project's settings sees what another window or
-      // terminal saves while it runs: the stores follow their files.
-      const { stores, warnings: degradations } = yield* openTexraConfigStores(
-        TEXRA_SETTINGS.catalog,
-        storageRoot,
-        cwd,
-      );
-      // The user's MCP server config, which only a run declaring MCP tools
-      // otherwise reads: a broken file warns here, not first mid-run.
-      const mcpConfig = yield* readMcpConfig(mcpConfigPathOf(storageRoot));
-      // A value its catalog row rejects stays in its tier, as in the other
-      // hosts: a read of it gets the row's default (and a fail-closed row its
-      // own reading), never a looser tier's value. The open names it once at
-      // startup.
-      return {
-        config: new JsonConfigProvider({
-          workspace: stores.workspace,
-          global: stores.global,
-          local: stores.local,
-          catalog: TEXRA_SETTINGS.catalog,
-        }),
-        warnings: [
-          ...commandSectionWarnings(stores.workspace),
-          ...(mcpConfig?.warnings ?? []),
-        ],
-        degradations,
-      };
-    }),
-    nodeFileServices,
-  );
-}
+export const loadCliStartupConfig = Effect.fn('loadCliStartupConfig')(
+  function* (cwd: string, storageRoot: string) {
+    const { catalog } = TEXRA_SETTINGS;
+    const { stores, warnings: degradations } = yield* openTexraConfigStores(
+      catalog,
+      storageRoot,
+      cwd,
+    );
+    // The user's MCP server config, which only a run declaring MCP tools
+    // otherwise reads: a broken file warns here, not first mid-run.
+    const mcpConfig = yield* readMcpConfig(mcpConfigPathOf(storageRoot));
+    return {
+      config: new JsonConfigProvider(stores),
+      warnings: [
+        ...commandSectionWarnings(stores.workspace),
+        ...(mcpConfig?.warnings ?? []),
+      ],
+      degradations,
+    };
+  },
+  Effect.provide(nodeFileServices),
+);

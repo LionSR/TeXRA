@@ -109,7 +109,6 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
       settings === null || reasoning === null
         ? reasoning
         : { ...reasoning, ...settings.baseline };
-    const sentPersistent = sent?.mode === 'persistent';
     const clock = settings?.clock ?? persistent;
     // A stored response keeps its reasoning, which the next request names by
     // id; OpenAI refuses to return it encrypted as well. A stateless request
@@ -124,36 +123,23 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
     const parameters: ResponseCreateParamsBase = {
       model: turn.requestedModel,
       ...wireInput,
-      ...(turn.controls.maxOutputTokens !== null
-        ? { max_output_tokens: turn.controls.maxOutputTokens }
-        : {}),
+      // Undefined fields are not serialized; a null would be sent.
+      max_output_tokens: turn.controls.maxOutputTokens ?? undefined,
       ...storage,
-      ...(turn.controls.temperature !== null
-        ? { temperature: turn.controls.temperature }
-        : {}),
-      ...(turn.controls.serviceTier !== null
-        ? { service_tier: turn.controls.serviceTier }
-        : {}),
-      ...(turn.controls.promptCacheKey !== undefined
-        ? { prompt_cache_key: turn.controls.promptCacheKey }
-        : {}),
-      ...(sent !== null
+      temperature: turn.controls.temperature ?? undefined,
+      service_tier: turn.controls.serviceTier ?? undefined,
+      prompt_cache_key: turn.controls.promptCacheKey,
+      reasoning: sent
         ? {
-            reasoning: {
-              ...(sent.effort !== null ? { effort: sent.effort } : {}),
-              ...(sentPersistent
-                ? {
-                    experimental: {
-                      persistent: { deadline: PERSISTENT_DEADLINE.wire },
-                    },
-                  }
-                : sent.mode === 'pro'
-                  ? { mode: sent.mode }
-                  : {}),
-              ...(sent.summary !== null ? { summary: sent.summary } : {}),
-            },
+            effort: sent.effort ?? undefined,
+            experimental:
+              sent.mode === 'persistent'
+                ? { persistent: { deadline: PERSISTENT_DEADLINE.wire } }
+                : undefined,
+            mode: sent.mode === 'pro' ? sent.mode : undefined,
+            summary: sent.summary ?? undefined,
           }
-        : {}),
+        : undefined,
       ...(turn.tools.length > 0 || clock
         ? {
             tools: [
@@ -163,12 +149,9 @@ const responseRequestParameters = Effect.fn('llm.responses.parameters')(
                 turn.tools.map((tool): OpenAI.Responses.FunctionTool => {
                   if (config.requestDialect.kind !== 'compatible')
                     return { type: 'function', ...tool, strict: false };
-                  const vendorTool: Omit<
-                    OpenAI.Responses.FunctionTool,
-                    'strict'
-                  > = { type: 'function', ...tool };
                   // The vendor endpoints take no `strict`, which the OpenAI
                   // typings require; the SDK sends the body as written.
+                  const vendorTool = { type: 'function' as const, ...tool };
                   // cast: a FunctionTool without `strict`.
                   return vendorTool as OpenAI.Responses.FunctionTool;
                 }),

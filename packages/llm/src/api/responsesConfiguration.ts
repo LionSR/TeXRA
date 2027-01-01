@@ -28,45 +28,6 @@ export const onOpenAiEndpoint = (
   (configuration.requestDialect.kind === 'openai' &&
     configuration.deployment.endpoint === OPENAI_DEFAULT_ENDPOINT);
 
-/** The request fields a vendor route sets for itself. */
-interface VendorFields extends Pick<
-  OpenAIResponsesConfiguration,
-  'supportsForcedToolChoice'
-> {
-  readonly stores: boolean;
-  readonly temperature: number | null;
-}
-
-/**
- * The Responses route of a vendor serving OpenAI's format on its own
- * endpoint: stateless unless the vendor stores and chains, no background,
- * socket, files or token count, and only the request fields it documents.
- */
-function vendorRoute(
-  { base, controls, acceptedEfforts, effort }: Facts,
-  fields: VendorFields,
-): OpenAIResponsesConfiguration {
-  return {
-    ...base,
-    protocol: 'openai-responses',
-    background: false,
-    supportsDocumentInput: false,
-    supportsAudioInput: false,
-    allowedReasoningEfforts: acceptedEfforts,
-    continuationInheritsInstructions: false,
-    supportsForcedToolChoice: fields.supportsForcedToolChoice,
-    requestDialect: { kind: 'compatible' },
-    defaults: {
-      maxOutputTokens: controls.maxOutputTokens,
-      temperature: fields.temperature,
-      store: fields.stores,
-      // Only the effort is named.
-      reasoning: { effort, mode: null, summary: null },
-      serviceTier: null,
-    },
-  };
-}
-
 /**
  * The Responses route of OpenAI, xAI and Meta on their own endpoints, and of
  * the ChatGPT subscription's Codex backend.
@@ -169,71 +130,87 @@ type ResponsesProviderId = {
 }[BackendProviderId];
 
 /**
- * Each Responses provider's route. Keyed by every provider whose backend
- * serves Responses, so a provider added to `BACKEND_PROTOCOLS` does not
- * compile until its row says which route it binds.
+ * The request fields each vendor serving OpenAI's format on its own endpoint
+ * sets for itself, or null for a provider on {@link firstPartyResponses}.
+ * Keyed by every provider whose backend serves Responses, so a provider added
+ * to `BACKEND_PROTOCOLS` does not compile until its row says which it is.
  */
-const RESPONSES_ROUTES: {
-  readonly [P in ResponsesProviderId]: (
-    facts: Facts,
-  ) => OpenAIResponsesConfiguration;
+const VENDORS: {
+  readonly [P in ResponsesProviderId]: {
+    readonly supportsForcedToolChoice: boolean;
+    readonly stores: boolean;
+    readonly temperature: (facts: Facts) => number | null;
+  } | null;
 } = {
-  openai: firstPartyResponses,
-  xai: firstPartyResponses,
-  meta: firstPartyResponses,
+  openai: null,
+  xai: null,
+  meta: null,
   // `none` turns thinking off. DeepSeek ignores temperature while thinking.
-  deepseek: (facts) =>
-    vendorRoute(facts, {
-      supportsForcedToolChoice: true,
-      stores: false,
-      temperature: facts.controls.temperature,
-    }),
+  deepseek: {
+    supportsForcedToolChoice: true,
+    stores: false,
+    temperature: ({ controls }) => controls.temperature,
+  },
   // Kimi fixes its sampling.
-  moonshot: (facts) =>
-    vendorRoute(facts, {
-      supportsForcedToolChoice: false,
-      stores: false,
-      temperature: null,
-    }),
+  moonshot: {
+    supportsForcedToolChoice: false,
+    stores: false,
+    temperature: () => null,
+  },
   // Zhipu stores for seven days; `none` turns thinking off.
-  glm: (facts) =>
-    vendorRoute(facts, {
-      supportsForcedToolChoice: false,
-      stores: true,
-      temperature:
-        facts.controls.temperature === null
-          ? null
-          : Math.min(1, facts.controls.temperature),
-    }),
+  glm: {
+    supportsForcedToolChoice: false,
+    stores: true,
+    temperature: ({ controls: { temperature } }) =>
+      temperature === null ? null : Math.min(1, temperature),
+  },
   // DashScope stores by default; `none` turns thinking off.
-  dashscope: (facts) =>
-    vendorRoute(facts, {
-      supportsForcedToolChoice: false,
-      stores: true,
-      temperature: facts.controls.temperature,
-    }),
+  dashscope: {
+    supportsForcedToolChoice: false,
+    stores: true,
+    temperature: ({ controls }) => controls.temperature,
+  },
   // `none` turns thinking off. MiniMax's temperature range is (0, 1].
-  minimax: (facts) => {
-    const { options } = facts;
-    return vendorRoute(facts, {
-      supportsForcedToolChoice: false,
-      stores: false,
-      temperature:
-        options.temperature === undefined
-          ? null
-          : Num.clamp(options.temperature, { minimum: 0.01, maximum: 1 }),
-    });
+  minimax: {
+    supportsForcedToolChoice: false,
+    stores: false,
+    temperature: ({ options: { temperature } }) =>
+      temperature === undefined
+        ? null
+        : Num.clamp(temperature, { minimum: 0.01, maximum: 1 }),
   },
 };
 
 /**
  * The Responses configuration of the provider's route. `configurationFor`
- * reaches this case only for a provider `BACKEND_PROTOCOLS` maps to it.
+ * reaches this case only for a provider `BACKEND_PROTOCOLS` maps to it. A
+ * vendor's is stateless unless the vendor stores and chains, with no
+ * background, socket, files or token count, and only the request fields it
+ * documents.
  */
 export function responsesConfiguration(
   facts: Facts,
 ): OpenAIResponsesConfiguration {
   // cast: a Responses backend, by the protocol lookup that chose this case.
-  const provider = facts.config.provider as ResponsesProviderId;
-  return RESPONSES_ROUTES[provider](facts);
+  const vendor = VENDORS[facts.config.provider as ResponsesProviderId];
+  if (vendor === null) return firstPartyResponses(facts);
+  return {
+    ...facts.base,
+    protocol: 'openai-responses',
+    background: false,
+    supportsDocumentInput: false,
+    supportsAudioInput: false,
+    allowedReasoningEfforts: facts.acceptedEfforts,
+    continuationInheritsInstructions: false,
+    supportsForcedToolChoice: vendor.supportsForcedToolChoice,
+    requestDialect: { kind: 'compatible' },
+    defaults: {
+      maxOutputTokens: facts.controls.maxOutputTokens,
+      temperature: vendor.temperature(facts),
+      store: vendor.stores,
+      // Only the effort is named.
+      reasoning: { effort: facts.effort, mode: null, summary: null },
+      serviceTier: null,
+    },
+  };
 }

@@ -65,9 +65,5 @@ out/
 # The headless service bundle the extension ships (packages/extension/scripts/build-serve.mjs).
 packages/extension/serve/
 
-# Real-model acceptance runs (`example:acceptance`): the session database a
-# run copies beside its text evidence stays local.
-.agents/docs/evidence/*-harness-real-model/**/store/
-
-# Raw DeepSeek acceptance records for the 2026-11-03 evidence summary stay local.
-.agents/docs/evidence/2026-11-03-harness-real-model/deepseek-deepseek-flash-*/
+# The records of each real-model acceptance run (`example:acceptance`) stay local.
+.agents/docs/evidence/*-harness-real-model/*/

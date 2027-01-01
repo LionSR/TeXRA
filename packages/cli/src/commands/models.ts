@@ -4,7 +4,6 @@ import { Argument, Command, Flag } from 'effect/cli';
 import { MODEL_CONFIGS, modelRefOf } from '@texra-ai/llm';
 
 import { modelOptionsFor, setModelEnabled } from '@texra-ai/worldline/host';
-import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   isModelOptionAvailable,
   toErrorMessage,
@@ -138,48 +137,35 @@ const listModels = Effect.fn('listModels')(function* (
   );
 });
 
-/**
- * The verdict `texra models show` describes: the catalog model a CLI
- * spelling names (`grok-4.7`, `Opus 5.6`), whether or not the picker lists it.
- */
-const readShownVerdict = Effect.fn('readShownVerdict')(function* (
-  model: string,
-  config: ConfigProvider,
-) {
-  const id = resolveKnownCliModelId(model);
-  if (id === undefined) return undefined;
-  const [verdict] = yield* (yield* modelOptionsFor(config)).named([id]);
-  return verdict;
-});
-
 function formatCliModelDetails(model: ModelOptionData): string {
-  const lines: string[] = [];
-  lines.push(`id: ${model.value}`);
-  lines.push(`label: ${model.label}`);
-  if (model.provider) lines.push(`provider: ${model.provider}`);
-  lines.push(`availability: ${modelAvailabilityLabel(model)}`);
-  // Why it cannot run is the verdict's own sentence; how to add a key
-  // from a shell is the terminal's.
-  if (model.unavailableReason) lines.push(`reason: ${model.unavailableReason}`);
-  if (model.availability === 'missing-key')
-    lines.push(`recovery: ${CLI_SETUP_RECOVERY}`);
-  if (model.context) lines.push(`context: ${model.context}`);
-  if (model.reasoning) lines.push(`reasoning: ${model.reasoning}`);
-  if (model.cost) lines.push(`cost: ${model.cost}`);
-  if (model.hint) {
-    lines.push('');
-    lines.push(model.hint);
-  }
-  return lines.join('\n');
+  return [
+    `id: ${model.value}`,
+    `label: ${model.label}`,
+    model.provider && `provider: ${model.provider}`,
+    `availability: ${modelAvailabilityLabel(model)}`,
+    // Why it cannot run is the verdict's own sentence; how to add a key
+    // from a shell is the terminal's.
+    model.unavailableReason && `reason: ${model.unavailableReason}`,
+    model.availability === 'missing-key' && `recovery: ${CLI_SETUP_RECOVERY}`,
+    model.context && `context: ${model.context}`,
+    model.reasoning && `reasoning: ${model.reasoning}`,
+    model.cost && `cost: ${model.cost}`,
+    model.hint && `\n${model.hint}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 const showModel = Effect.fn('showModel')(function* (id: string) {
-  const services = yield* cliPlatform;
-  const verdict = yield* readShownVerdict(id, services.roots.config);
-
-  if (!verdict) {
-    return yield* failUsage(unknownCliModelMessage(id));
-  }
+  const { roots } = yield* cliPlatform;
+  // The catalog model a CLI spelling names (`grok-4.7`, `Opus 5.6`), whether
+  // or not the picker lists it.
+  const known = resolveKnownCliModelId(id);
+  if (known === undefined) return yield* failUsage(unknownCliModelMessage(id));
+  const [verdict] = yield* (yield* modelOptionsFor(roots.config)).named([
+    known,
+  ]);
+  if (!verdict) return yield* failUsage(unknownCliModelMessage(id));
 
   // A reference with `@effort` or `+mode` is valid when a run's bind takes
   // it: the model's verdict carries that decision.

@@ -2,17 +2,13 @@
  * Input schema for the executions tool: one action per branch of a union.
  */
 
-// Third-party imports
 import { Schema } from 'effect';
 
-// Local imports
 import { RunIdSchema, NonNegativeIntSchema } from '@shared/schemas';
 import {
   EXECUTIONS_DEFAULT_ACTION,
   EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS,
 } from '@shared/toolUse';
-
-// Local file imports
 import {
   MAX_TIMEOUT_MS,
   nullishWithDefault,
@@ -23,8 +19,6 @@ import { LineRangeSchema } from '@builtins/formatting';
 /** Listing entries or conversation messages a call returns when it names no `limit`. */
 export const EXECUTIONS_DEFAULT_LIMIT = 100;
 
-/** A call's `limit`: how many listing entries or conversation messages it
- *  returns, at most 200. */
 const limitField = (description: string) =>
   nullishWithDefault(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })),
@@ -37,7 +31,6 @@ const PathFieldSchema = Schema.String.annotate({
   description: 'Path starting with /executions',
 });
 
-/** Which project's runs a listing shows. */
 export const projectField = optionalInput(
   Schema.NonEmptyString,
   'Another open project, by its path as the listing names it. Omit for this project.',
@@ -45,11 +38,10 @@ export const projectField = optionalInput(
 
 const ViewActionSchema = Schema.Struct({
   path: PathFieldSchema,
-  // `view` is the common no-op-preamble call, so an omitted `action` must
-  // dispatch to this branch, and a structured-output provider's explicit
-  // `action: null` (OpenAI-compatible APIs send null for an optional
-  // field) must too: a union picks the first branch that decodes, and this
-  // is the only one whose `action` takes null and absence.
+  // An omitted `action`, and the explicit null that OpenAI-compatible APIs send
+  // for an optional field, must dispatch to this branch: a union picks the
+  // first one that decodes, and this is the only one whose `action` takes null
+  // and absence.
   action: nullishWithDefault(
     Schema.Literal(EXECUTIONS_DEFAULT_ACTION),
     EXECUTIONS_DEFAULT_ACTION,
@@ -61,7 +53,6 @@ const ViewActionSchema = Schema.Struct({
     'Line range [start, end] for paginating file and background-command output. Use offset and limit for conversation pagination.',
   ),
 
-  /** Zero-based offset for list or conversation pagination. */
   offset: nullishWithDefault(
     NonNegativeIntSchema,
     0,
@@ -82,7 +73,6 @@ const WaitActionSchema = Schema.Struct({
       'Wait for a status change, then return the same data as view (avoids sleep-poll loops).',
   }),
 
-  /** Run IDs to wait on (with /executions only; ignored on /executions/{id}). */
   ids: optionalInput(
     Schema.Array(RunIdSchema).check(Schema.isMinLength(1)),
     'List of run IDs to wait on (with /executions only). ' +
@@ -98,7 +88,6 @@ const WaitActionSchema = Schema.Struct({
     `Max seconds to wait for a status change, up to a day. A new message to you also ends the wait. Default: ${EXECUTIONS_WAIT_DEFAULT_TIMEOUT_SECONDS}.`,
   ),
 
-  /** Zero-based offset for the /executions listing returned once the wait resolves. */
   offset: nullishWithDefault(
     NonNegativeIntSchema,
     0,

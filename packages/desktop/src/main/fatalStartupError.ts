@@ -23,10 +23,8 @@ export function reportFatalStartupError(error: unknown): void {
   reportFatalDesktopError(error, false);
 }
 
-/**
- * Installs the fatal post-startup rejection path. Unhandled main-process
- * failures cannot safely continue with a partially-updated Electron state.
- */
+/** An unhandled rejection after startup is fatal too: the process cannot
+ *  safely go on with a half-made change. */
 export function installPostStartupRejectionHandler(): void {
   process.on('unhandledRejection', (error) =>
     reportFatalDesktopError(error, app.isReady()),
@@ -43,33 +41,25 @@ function reportFatalDesktopError(error: unknown, running: boolean): void {
   const report = `${detail}\n\n${FATAL_ERROR_REPORT_LINE}`;
 
   const showFailureDialog = (): void => {
-    if (DESKTOP_HEADLESS) {
-      app.exit(1);
-      return;
+    if (DESKTOP_HEADLESS) return app.exit(1);
+    if (!running) {
+      dialog.showErrorBox(FATAL_ERROR_HEADLINE, report);
+      return app.quit();
     }
-    if (running) {
-      void dialog
-        .showMessageBox({
-          type: 'error',
-          message: FATAL_ERROR_HEADLINE,
-          detail: report,
-        })
-        .catch((dialogError: unknown) => {
-          console.error('Failed to display fatal TeXRA error:', dialogError);
-        })
-        .finally(() => app.quit());
-      return;
-    }
-    dialog.showErrorBox(FATAL_ERROR_HEADLINE, report);
-    app.quit();
+    void dialog
+      .showMessageBox({
+        type: 'error',
+        message: FATAL_ERROR_HEADLINE,
+        detail: report,
+      })
+      .catch((dialogError: unknown) => {
+        console.error('Failed to display fatal TeXRA error:', dialogError);
+      })
+      .finally(() => app.quit());
   };
 
-  if (app.isReady()) {
-    showFailureDialog();
-    return;
-  }
-
-  app.once('ready', showFailureDialog);
+  if (app.isReady()) showFailureDialog();
+  else app.once('ready', showFailureDialog);
 }
 
 export function installFatalStartupHandlers(): () => void {

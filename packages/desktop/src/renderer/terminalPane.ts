@@ -8,39 +8,10 @@ import { render } from 'lit';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { resolveXtermTheme, xtermStyles } from '@ui/wa/xtermTheme';
-
-interface TerminalPaneCallbacks {
-  /** Requests a pty for `sessionId` at the measured geometry. */
-  start(sessionId: string, cols: number, rows: number): void;
-  sendInput(sessionId: string, data: string): void;
-  resize(sessionId: string, cols: number, rows: number): void;
-  close(sessionId: string): void;
-}
-
-interface TerminalPane {
-  elementFor(sessionId: string): HTMLElement;
-  /**
-   * Re-fits `sessionId`, creating its terminal and pty on first use, without
-   * moving keyboard focus. A terminal with no layout box is skipped unless
-   * `background`, which starts its pty while the project is not shown.
-   */
-  activate(sessionId: string, background: boolean): void;
-  /** Types `input` at a tab whose shell has not been asked for yet: it is
-   *  sent when the shell starts, before anything the user types. */
-  holdInput(sessionId: string, input: string): void;
-  /** Feeds pty output into the matching terminal. */
-  write(sessionId: string, data: string): void;
-  /** Reports process exit in-band so the pane doesn't look merely idle,
-   *  and offers a restart that starts a new shell in the same tab. */
-  reportExit(sessionId: string, exitCode: number): void;
-  /** Reports a shell that failed to start, and offers Restart as an exit
-   *  does. */
-  reportError(sessionId: string, message: string): void;
-  /** Re-reads the colors from the document after the host theme changed;
-   *  an open terminal would otherwise keep the palette it was created in. */
-  refreshTheme(): void;
-  dispose(sessionId: string): void;
-}
+import {
+  DESKTOP_WORKSPACE_COMMANDS,
+  type DesktopWorkspaceRequest,
+} from '../shared/desktopWorkspaceMessages';
 
 interface TerminalSession {
   readonly terminal: Terminal;
@@ -57,11 +28,8 @@ interface TerminalSession {
     | { readonly state: 'exited' };
 }
 
-/**
- * xterm ships its CSS as a stylesheet rather than shadow-scoped styles. The
- * panes render in the light DOM, so the renderer's entry injects the kit's
- * copy of it once, at document level.
- */
+/** The panes render in the light DOM, so the kit's copy of xterm's stylesheet
+ *  is added to the document once. */
 export function injectXtermStyles(): void {
   const style = document.createElement('style');
   style.dataset.texraXterm = 'true';
@@ -69,9 +37,10 @@ export function injectXtermStyles(): void {
   document.head.append(style);
 }
 
+/** A project's terminals. `send` carries a request to their shells. */
 export function createTerminalPane(
-  callbacks: TerminalPaneCallbacks,
-): TerminalPane {
+  send: (request: DesktopWorkspaceRequest) => void,
+) {
   const sessions = new Map<string, TerminalSession>();
   /** Theme tokens this pane already reported missing. */
   const reportedTokens = new Set<string>();
@@ -90,11 +59,8 @@ export function createTerminalPane(
       cursorBlink: true,
       fontFamily,
       fontSize,
-      // Build logs and test output are long; a shallow buffer would discard the
-      // beginning of exactly the runs users need to read.
       scrollback: 10_000,
-      // Pty output is canvas-only without this; screen reader mode exposes the
-      // buffer (including the in-band exit/error lines) as text.
+      // Without it the output is only on a canvas.
       screenReaderMode: true,
       theme,
     });
@@ -105,13 +71,22 @@ export function createTerminalPane(
     terminal.onData((data) => {
       // Nothing reads what is typed at a shell that has exited.
       if (session.shell.state === 'running')
-        callbacks.sendInput(sessionId, data);
+        send({
+          command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT,
+          sessionId,
+          data,
+        });
       else if (session.shell.state === 'waiting')
         session.shell.heldInput += data;
     });
     terminal.onResize(({ cols, rows }) => {
       if (session.shell.state === 'running')
-        callbacks.resize(sessionId, cols, rows);
+        send({
+          command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_RESIZE,
+          sessionId,
+          cols,
+          rows,
+        });
     });
 
     const exitActions = document.createElement('div');
@@ -129,8 +104,12 @@ export function createTerminalPane(
     return session;
   }
 
-  /** Measure once. The shell starts with the screen's grid and follows
-   *  its resizes, including when a dock briefly shrinks to a few pixels. */
+  /**
+   * Fits `sessionId` to its layout box, creating its terminal and shell on
+   * first use, without moving the focus. With no box it does nothing, unless
+   * `background`: that starts a shell while the project is not shown. The
+   * grid keeps a minimum for a dock that briefly shrinks to a few pixels.
+   */
   function activate(sessionId: string, background: boolean): void {
     const session = sessions.get(sessionId) ?? createSession(sessionId);
     const { host, terminal, shell } = session;
@@ -147,8 +126,18 @@ export function createTerminalPane(
     // Hidden background commands keep the last grid (initially 80 by 24).
     if (shell.state !== 'waiting') return;
     session.shell = { state: 'running' };
-    callbacks.start(sessionId, terminal.cols, terminal.rows);
-    if (shell.heldInput) callbacks.sendInput(sessionId, shell.heldInput);
+    send({
+      command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START,
+      sessionId,
+      cols: terminal.cols,
+      rows: terminal.rows,
+    });
+    if (shell.heldInput)
+      send({
+        command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT,
+        sessionId,
+        data: shell.heldInput,
+      });
   }
 
   /** Mark a session's shell gone (it exited, or never started) and offer
@@ -160,35 +149,25 @@ export function createTerminalPane(
         icon: ACTION_ICON.retry,
         text: 'Restart',
         kind: 'secondary',
-        onClick: () => restart(sessionId, session),
+        // The new shell runs below the old one's output.
+        onClick: () => {
+          session.shell = { state: 'waiting', heldInput: '' };
+          render(null, session.exitActions);
+          activate(sessionId, false);
+          session.terminal.focus();
+        },
       }),
       session.exitActions,
     );
   }
 
-  /** Start a new shell for an exited session, below its old output. */
-  function restart(sessionId: string, session: TerminalSession): void {
-    session.shell = { state: 'waiting', heldInput: '' };
-    render(null, session.exitActions);
-    activate(sessionId, false);
-    session.terminal.focus();
-  }
-
-  function disposeSession(sessionId: string): void {
-    const session = sessions.get(sessionId);
-    if (!session) return;
-    callbacks.close(sessionId);
-    session.terminal.dispose();
-    session.host.remove();
-    sessions.delete(sessionId);
-  }
-
   return {
-    elementFor(sessionId) {
+    elementFor(sessionId: string): HTMLElement {
       return (sessions.get(sessionId) ?? createSession(sessionId)).host;
     },
 
-    refreshTheme() {
+    /** Repaints open terminals after the theme changed. */
+    refreshTheme(): void {
       if (!sessions.size) return;
       const { theme } = resolveXtermTheme(document.body, reportedTokens);
       for (const { terminal } of sessions.values())
@@ -197,36 +176,41 @@ export function createTerminalPane(
 
     activate,
 
-    holdInput(sessionId, input) {
+    /** Types `input` at a tab whose shell has not started: it is sent when
+     *  the shell starts, before anything the user types. */
+    holdInput(sessionId: string, input: string): void {
       const { shell } = sessions.get(sessionId) ?? createSession(sessionId);
       if (shell.state === 'waiting') shell.heldInput += input;
     },
 
-    write(sessionId, data) {
+    write(sessionId: string, data: string): void {
       sessions.get(sessionId)?.terminal.write(data);
     },
 
-    reportExit(sessionId, exitCode) {
+    reportExit(sessionId: string, exitCode: number): void {
       const session = sessions.get(sessionId);
       if (!session || session.shell.state === 'exited') return;
-      // Written into the buffer rather than shown as a toast: it belongs with
-      // the output it terminates.
       session.terminal.write(
         `\r\n\u001b[90m[process exited with code ${exitCode}]\u001b[0m\r\n`,
       );
       offerRestart(sessionId, session);
     },
 
-    reportError(sessionId, message) {
-      // A start that fails after the tab closed reports into nothing: the
-      // tab is gone, and a terminal created here would never be disposed.
+    /** The shell failed to start. */
+    reportError(sessionId: string, message: string): void {
       const session = sessions.get(sessionId);
       if (!session) return;
       session.terminal.write(`\r\n\u001b[31m${message}\u001b[0m\r\n`);
-      // The error is a start that failed, so no shell runs: offer another.
       offerRestart(sessionId, session);
     },
 
-    dispose: disposeSession,
+    dispose(sessionId: string): void {
+      const session = sessions.get(sessionId);
+      if (!session) return;
+      send({ command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_CLOSE, sessionId });
+      session.terminal.dispose();
+      session.host.remove();
+      sessions.delete(sessionId);
+    },
   };
 }

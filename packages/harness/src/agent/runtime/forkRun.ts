@@ -1,18 +1,10 @@
 /**
- * Fork: a new root run whose history is another run's model view at a
- * finished position. The new run's `run.start` names where its history came
- * from (`provenance: { from, at }`), and its first run history
- * row is the `context.edit` that seeds that view, followed by the loop state
- * a resume restores and a `waiting` position: the fork is a conversation
- * waiting for its user's next message, which any host's Resume or follow-up
- * continues. The source's offered system text and tools are not copied: a
- * run's offered set is
- * recorded only where a step opens, so the fork's first step records its
- * own. Nothing pending is copied (no follow-up, request or retry permit),
- * its usage starts at zero, and of the source's own plugin facts it starts
- * with the row it held at the cut of each kind the process's plugins read.
- * `forkSeed` is the same cut as a child its caller launches at once: a
- * script's `self()`.
+ * Fork: a new root run whose history is another run's model view at a finished
+ * position, then waiting for its user's next message. Its first run history row
+ * is the `context.edit` that seeds that view. The source's offered system text
+ * and tools are not copied: the fork's first step records its own. Nothing
+ * pending is copied, and its usage starts at zero. `forkSeed` is the same cut
+ * as a child its caller launches at once: a script's `self()`.
  */
 import { Effect, Option, Result, Schema } from 'effect';
 
@@ -50,10 +42,8 @@ import { positionRow } from './loop/rows';
 import { stored } from './run/requestContext';
 
 /**
- * Whether the run stands at a finished position: at a turn boundary,
- * with no request in flight (a person's request waits only inside a
- * response's call). A cut anywhere else would carry a result nobody
- * produced.
+ * Whether the run stands at a turn boundary with no request in flight. A cut
+ * anywhere else would carry a result nobody produced.
  */
 const isAtTurnBoundary = (state: RunState): boolean =>
   // Input taken for a turn that has not run (`turn.ready`) is inside it.
@@ -115,25 +105,28 @@ const cutOf = Effect.fn('forkRun.cut')(function* (
   return { ...found, record };
 });
 
-/**
- * The parts common to every copy of a conversation at this cut. Each fork
- * links the same media and copies the base system text and the plugin facts
- * its tools recognize. Its opening step records its own offered tools.
- */
+/** The parts common to every copy of a conversation at this cut. */
 const forkRows = Effect.fn('forkRun.rows')(function* (
   from: RunId,
   seq: number,
   state: RunState,
 ) {
   const { input, messageStats } = state;
+  const { system } = input;
   const kept = yield* (yield* SessionLog).pluginFactsAt(from, seq);
-  const system = input.system;
-  const named =
+  const base =
     system === undefined
       ? []
-      : [{ digest: system, value: stored(state, system, Schema.String) }];
-  // A fork can add text to the source messages. It cannot change their
-  // media, so all children can link the same addresses.
+      : [
+          {
+            type: 'context.blob' as const,
+            payload: {
+              digest: system,
+              value: stored(state, system, Schema.String),
+            },
+          },
+        ];
+  // A fork adds no media, so every copy links the same addresses.
   const blobs = mediaDigests(messageStats).map((digest) => ({ digest }));
   return (runId: RunId, history: RunState['messages']): RunHistoryDraft[] => [
     {
@@ -142,11 +135,7 @@ const forkRows = Effect.fn('forkRun.rows')(function* (
       payload: { cause: 'fork', messages: history, input },
       ...(blobs.length > 0 && { blobs }),
     },
-    ...named.map((payload): RunHistoryDraft => ({
-      type: 'context.blob',
-      aggregateId: runId,
-      payload,
-    })),
+    ...base.map((row) => ({ ...row, aggregateId: runId })),
     ...factRows(kept, runId),
   ];
 });
@@ -177,9 +166,8 @@ export const forkRun = Effect.fn('forkRun')(function* (
     takesFollowUps: true,
     provenance: { from, at: cut },
   });
-  // Registration, the source's title (by whoever wrote it) and history are
-  // one commit, through the fork's cell: a fork exists with its history or
-  // not at all.
+  // Registration, the source's title and history are one commit: a fork exists
+  // with its history or not at all.
   const cell = yield* (yield* RunHistory).open(runId, {
     registration:
       title === null

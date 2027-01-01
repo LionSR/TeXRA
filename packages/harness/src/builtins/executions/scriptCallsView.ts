@@ -1,10 +1,3 @@
-/**
- * Bounded projection of a background script's calls for the executions
- * tool's `/executions/{id}` summary: the slice worth a model's context, with
- * what it omitted reported so the reader knows the view is truncated.
- */
-
-// Local imports
 import type { ScriptCallCard } from '@shared/session/database';
 import { headExcerpt } from '@utils/text/excerpt';
 

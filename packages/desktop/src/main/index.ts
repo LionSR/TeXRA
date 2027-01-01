@@ -53,12 +53,9 @@ import type { DesktopDrainProgress } from '../shared/desktopProjectMessages.js';
 if (DESKTOP_HEADLESS && process.platform === 'darwin')
   app.setActivationPolicy('accessory');
 
-// The packaged renderer uses Lit style attributes and bundled font data URLs
-// (codicons/KaTeX). Keep script run locked to app files while allowing
-// those renderer primitives. A live view's sandboxed frame inherits the policy:
-// the nonce is for the scripts written into it, and `blob:` for its workers.
-// The development server's page also evaluates its modules and connects back
-// to the server.
+// Scripts run from the app's files only. The renderer uses Lit style attributes
+// and font data URLs. A live view's sandboxed frame inherits the policy: the
+// nonce is for the scripts written into it, and `blob:` for its workers.
 const contentPolicy = (development: boolean) =>
   [
     "default-src 'self'",
@@ -93,16 +90,10 @@ function serveAppScheme(rendererPage: string): void {
   });
 }
 
-/**
- * Sets the policies on the app's own responses: its page and assets, which a
- * development run takes from the renderer's dev server, and the PDFs, whose
- * viewer does not mind them. Every other response keeps the headers it came
- * with. The viewer's own pages are among them (`chrome-extension:`, loading
- * `chrome://resources`): they carry their own policy, and under this one
- * their scripts are blocked and the tab stays blank.
- */
+/** Sets the policies on the app's own responses. Every other keeps its own,
+ *  the PDF viewer's pages (`chrome-extension:`) among them: under this one
+ *  their scripts are blocked and the tab stays blank. */
 function installContentSecurityPolicy(): void {
-  const policy = contentPolicy(!app.isPackaged);
   const devServer = process.env.ELECTRON_RENDERER_URL;
   session.defaultSession.webRequest.onHeadersReceived(
     {
@@ -115,7 +106,7 @@ function installContentSecurityPolicy(): void {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': [policy],
+          'Content-Security-Policy': [contentPolicy(!app.isPackaged)],
           'Connection-Allowlist': [CONNECTIONS],
         },
       });
@@ -123,13 +114,9 @@ function installContentSecurityPolicy(): void {
   );
 }
 
-/**
- * The desktop entry: one program from Electron's `whenReady` to the wired
- * window. Its fatal report is the one handler, and it runs on the default
- * runner because it is what builds the process runtime. `mainDir` is the
- * entry module's directory, which `bootstrap.ts` knows and this split chunk
- * does not.
- */
+/** The desktop entry: one program from Electron's `whenReady` to the wired
+ *  window. `mainDir` is the entry module's directory, which `bootstrap.ts`
+ *  knows and this split chunk does not. */
 export const startDesktop = (mainDir: string): void => {
   // A startup that fails, or that a quit ends, closes the window it had
   // opened. That close must not quit the app: the failure's report does,
@@ -149,21 +136,14 @@ export const startDesktop = (mainDir: string): void => {
       // A rejection is a defect: nothing recovers it, and the fatal report
       // below prints the error Electron raised, not a wrapper around it.
       yield* Effect.promise(() => app.whenReady());
-      // Opened by the startup program below; a startup that fails before it
-      // runs the shutdown handlers that read it.
+      // Unset while the startup program below has not opened it.
       let projects: DesktopProjectRegistry | undefined;
-      // The shutdown handlers, the startup program, and every surface they
-      // wire run on the process runtime the platform builds.
       const { runtime, processScope, initialize, dataRoot, layout } =
         yield* initializeElectronPlatform(mainDir, Fiber.join(loginShell));
       // The process's shutdown is this scope's close. Its finalizers run in
-      // the reverse of their registration: the window releases everything it
-      // held including any recording, every session closes (its runs stopped
-      // and finished, its artifacts flushed), every project is released (or,
-      // before the registry opened, the fallback project's scope), and the
-      // runtime goes last. The window's release is registered once the
-      // windows exist, after every other step, so it runs first: the sessions
-      // never close under a window still tearing down.
+      // the reverse of their registration: the window releases what it held,
+      // every session closes (its runs stopped and finished), every project is
+      // released, and the runtime goes last.
       const shutdownScope = Scope.makeUnsafe();
       const shutdown = yield* Effect.cached(
         Scope.close(shutdownScope, Exit.void),
@@ -184,16 +164,15 @@ export const startDesktop = (mainDir: string): void => {
         ),
       );
 
-      // Until the initial window is fully wired, any startup failure (platform
-      // init included) runs the shutdown an ordinary application exit does.
-      // Once this program completes, the lifecycle owns that cleanup. The
-      // original failure is re-raised, not wrapped: the fatal report below
-      // prints `error.stack` from the `Cause.squash`'d error.
+      // A failure until the window is wired runs the shutdown an ordinary exit
+      // does.
       const quitAsked = yield* Deferred.make<void>();
       const startupOver = yield* Deferred.make<void>();
       yield* withProcessServices(
         runtime,
         Effect.gen(function* () {
+          const notice = noticeIn(processScope);
+          const warn = (message: string) => notice('warning', message);
           // The window opens first and loads its page while everything
           // below runs; it shows the projects once the registry is here.
           yield* carryPageState;
@@ -225,18 +204,13 @@ export const startDesktop = (mainDir: string): void => {
               ),
           });
           yield* Scope.addFinalizer(shutdownScope, windows.released);
-          // This process holds the single-instance lock (`bootstrap.ts`): a
-          // second launch focuses the running window and quits itself.
+          // A second launch focuses the running window and quits itself
+          // (`bootstrap.ts`).
           app.on('second-instance', () => windows.focus());
-          // Both are heard from here on, while the projects still open: a
-          // window closed in that time is reopened as one closed later is.
           app.on('activate', () => windows.focus());
-          // Ask the renderer to close before draining process services. A dirty
-          // editor can veto that close and remain fully operational. Once the
-          // window really closes, its handler calls app.quit() again and this
-          // listener proceeds with the ordinary shutdown chain. Installed
-          // before the window opens: a quit while the projects still open
-          // ends the startup first, then runs the same shutdown.
+          // A quit closes the window first, which an editor with unsaved
+          // changes can refuse. One while the projects still open ends the
+          // startup, then runs the same shutdown.
           const quit: ReturnType<typeof installDesktopBeforeQuitWiring> =
             installDesktopBeforeQuitWiring({
               app,
@@ -247,16 +221,11 @@ export const startDesktop = (mainDir: string): void => {
               ),
               continueAfterWindowClose: windows.continueQuitAfterClose,
             });
-          // A startup that fails or is quit closes this scope, and the
-          // opening window with it, before the shutdown runs.
           const opening = yield* Effect.forkScoped(windows.open);
-          // The app is a client of the one background service, so a
-          // folder's tasks keep running when it quits and other windows and
-          // terminals see them. An app that cannot reach it runs them here,
-          // and each folder's window says so (`openProjectSession`). A
-          // service that has to start takes about a second, so it is asked
-          // for before the login shell and the config are read; it reads
-          // its own environment and takes none of this process's.
+          // A folder's tasks run in the background service, so they outlive
+          // the app; one that cannot reach it runs them here. A service that
+          // has to start takes about a second, so it is asked for before the
+          // login shell and the config are read.
           const reaching = yield* reachBundledService(
             dataRoot,
             layout.serviceRoot,
@@ -292,25 +261,18 @@ export const startDesktop = (mainDir: string): void => {
               Effect.repeat(Schedule.spaced('6 hours')),
               Effect.forkIn(processScope),
             );
-          yield* followSlack(registry, windows, (message) =>
-            noticeIn(processScope)('warning', message),
-          ).pipe(Effect.forkIn(processScope));
+          yield* followSlack(registry, windows, warn).pipe(
+            Effect.forkIn(processScope),
+          );
           const damaged = yield* damagedSettingsNotice;
-          if (damaged) yield* noticeIn(processScope)('warning', damaged);
-          // The one-time telemetry notice, shown once the window exists.
-          const notice = yield* telemetryNoticeIfDue(
+          if (damaged) yield* warn(damaged);
+          const telemetry = yield* telemetryNoticeIfDue(
             platformInit.processRoots.config,
           );
-          // A sheet on the window, not an app-modal box: an app-modal one on
-          // a fresh profile keeps the first window from appearing.
-          if (notice) yield* noticeIn(processScope)('info', notice);
-          yield* Effect.forEach(
-            platformInit.configWarnings,
-            (message) => noticeIn(processScope)('warning', message),
-            { discard: true },
-          );
-          // For the process lifetime: the fallback project's scope is the
-          // last the shutdown releases.
+          if (telemetry) yield* notice('info', telemetry);
+          yield* Effect.forEach(platformInit.configWarnings, warn, {
+            discard: true,
+          });
           yield* followDesktopAttention(
             registry,
             electronAttentionPort(windows.revealRun),
@@ -324,14 +286,10 @@ export const startDesktop = (mainDir: string): void => {
             ),
             Effect.forkIn(processScope),
           );
-          if (unopenedProjects.length > 0) {
-            // Forked: startup does not wait on the user dismissing it; the
-            // process scope's close ends it with everything else.
-            yield* noticeIn(processScope)(
-              'warning',
+          if (unopenedProjects.length > 0)
+            yield* warn(
               `Some projects could not be reopened:\n${unopenedProjects.join('\n')}`,
             );
-          }
         }).pipe(
           Effect.onError(() =>
             Effect.sync(() => {
@@ -341,8 +299,6 @@ export const startDesktop = (mainDir: string): void => {
           Effect.scoped,
         ),
       ).pipe(
-        // A quit asked for meanwhile interrupts the startup, which releases
-        // what it had opened; the quit's own handler then shuts down.
         Effect.raceFirst(Deferred.await(quitAsked)),
         Effect.onError(() => shutdown),
         Effect.ensuring(Deferred.succeed(startupOver, undefined)),

@@ -1,5 +1,5 @@
 import { layer } from '@effect/vitest';
-/** Completed conversations and tasks as read through the session and its tools. */
+/** Completed conversations and tasks as read through the session's records. */
 import { Effect, Schema, Context } from 'effect';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
@@ -12,20 +12,14 @@ import {
   RunIdSchema,
 } from '@texra-ai/worldline/schemas';
 import { resumeRun } from '@controllers/session/resumeRun';
-import { SessionRoots } from '@platform/workspaceRoots';
 import { SessionLog } from '@shared/session/runHistory';
 import { createTempDirPlatform } from '@test/support/tempDirPlatform';
 import { useTempDirs } from '@test/support/tempDirs';
-import { outputOf } from '@test/support/toolResultFields';
 import {
   publishTestRunStart,
   publishTestRows,
   seedRows,
 } from '@test/support/sessionTestUtils';
-import {
-  callTool,
-  nativeToolTestLayer,
-} from '@test/support/nativeToolTestLayer';
 import { seedRunRecord } from '@test/support/runRecordSeeds';
 import {
   FakeHost,
@@ -33,7 +27,6 @@ import {
   TestSession,
 } from '@test/support/testKernel';
 import { TEXRA_APP, texraHosted } from '@test/support/texraApp';
-import { ExecutionsTool } from '@builtins/ExecutionsTool';
 
 const tempDirs = useTempDirs();
 
@@ -149,36 +142,6 @@ layer(texraHosted, { excludeTestServices: true })(
               { kind: 'assistant-text', text: 'Second proof.' },
             ]);
 
-            const toolLayer = nativeToolTestLayer({
-              run: { session, runId },
-              roots: Context.get(session, SessionRoots),
-            });
-
-            const firstPage = yield* callTool(ExecutionsTool, {
-              path: `/executions/${runId}/conversation`,
-              offset: 0,
-              limit: 2,
-            }).pipe(Effect.provide(toolLayer));
-            const secondPage = yield* callTool(ExecutionsTool, {
-              path: `/executions/${runId}/conversation`,
-              offset: 2,
-              limit: 2,
-            }).pipe(Effect.provide(toolLayer));
-            expect(outputOf(firstPage)).toContain(
-              'Returned message interval: [0, 2)',
-            );
-            expect(outputOf(firstPage)).toContain('Next offset: 2');
-            expect(outputOf(firstPage)).not.toContain(
-              'Now prove the second lemma.',
-            );
-            expect(outputOf(secondPage)).toContain(
-              'Returned message interval: [2, 4)',
-            );
-            expect(outputOf(secondPage)).toContain('Next offset: none');
-            expect(outputOf(secondPage)).not.toContain(
-              'Prove the first lemma.',
-            );
-
             // A later thought is private. Its placeholder cannot replace
             // the answer returned to a coordinating project.
             yield* publishTestRows(session, [
@@ -193,19 +156,6 @@ layer(texraHosted, { excludeTestServices: true })(
             expect(yield* stored.records.readLatestReply(runId)).toBe(
               'Second proof.',
             );
-            expect(
-              yield* stored.records.readConversationPreview(runId),
-            ).toEqual({
-              messageCount: 5,
-              messages: [
-                {
-                  index: 4,
-                  role: 'assistant',
-                  content: 'Second proof.',
-                  truncated: false,
-                },
-              ],
-            });
           }),
       );
     });

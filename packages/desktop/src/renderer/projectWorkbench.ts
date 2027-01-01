@@ -20,10 +20,6 @@ import {
   type DesktopShellState,
   type WorkbenchTab,
 } from '../shared/desktopShellState';
-import {
-  DESKTOP_WORKSPACE_COMMANDS,
-  type DesktopWorkspaceRequest,
-} from '../shared/desktopWorkspaceMessages';
 import { createEditorPane, EditorPaneError } from './editorPane';
 import { createFileTree } from './fileTree';
 import { createPdfPane } from './pdfPane';
@@ -57,7 +53,7 @@ export function createProjectWorkbench(options: {
     state = openWorkbenchTab(state, { kind: 'agent' });
 
   let disposed = false;
-  const getState = (): DesktopShellState => state;
+  const getState = () => state;
   function updateState(next: DesktopShellState): void {
     if (disposed || state === next) return;
     const previous = state;
@@ -73,20 +69,14 @@ export function createProjectWorkbench(options: {
       workbench.syncState();
     options.onLayoutChanged(session, previous);
   }
-  const send = (message: DesktopWorkspaceRequest) =>
-    postToMain({ ...message, session });
-  // The editor's file I/O is a host request answered to the pane, its
-  // rejection worded as the progress view words one; closing the pane
-  // interrupts whatever is still pending.
   const unexpected = (outcome: HostOutcome) =>
     Effect.fail(
       new EditorPaneError({
         message: `Unexpected response while reading file (${outcome.kind}).`,
       }),
     );
-  // A read or a list on a hung mount would otherwise leave the pane's refresh
-  // pending until the project closes. A write is never abandoned: the host
-  // cannot cancel it, and a retry must not race a write still in flight.
+  // A read or a list times out, for a hung mount. A write is never abandoned:
+  // the host cannot cancel it, and a retry must not race it.
   const workspaceFile = (
     action: Extract<HostCommand, { kind: 'workspaceFile' }>['action'],
   ) =>
@@ -120,16 +110,10 @@ export function createProjectWorkbench(options: {
     writeFile: (path, contents, base) =>
       Effect.flatMap(
         workspaceFile({ kind: 'write', path, contents, base }),
-        (outcome) => {
-          switch (outcome.kind) {
-            case 'changedOnDisk':
-              return Effect.succeed('changedOnDisk' as const);
-            case 'done':
-              return Effect.succeed('saved' as const);
-            default:
-              return unexpected(outcome);
-          }
-        },
+        (outcome) =>
+          outcome.kind === 'changedOnDisk' || outcome.kind === 'done'
+            ? Effect.succeed(outcome.kind)
+            : unexpected(outcome),
       ),
     onDirtyChange: (path) =>
       workbench.redrawTab(workbenchTabId('editor', path)),
@@ -145,30 +129,9 @@ export function createProjectWorkbench(options: {
     if (workbench.activeTabId() === id) void editors.get(id)?.open();
     updateState(openWorkbenchTab(getState(), { kind: 'editor', target }));
   }
-  const terminalPane = createTerminalPane({
-    start: (sessionId, cols, rows) =>
-      send({
-        command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_START,
-        sessionId,
-        cols,
-        rows,
-      }),
-    sendInput: (sessionId, data) =>
-      send({
-        command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_INPUT,
-        sessionId,
-        data,
-      }),
-    resize: (sessionId, cols, rows) =>
-      send({
-        command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_RESIZE,
-        sessionId,
-        cols,
-        rows,
-      }),
-    close: (sessionId) =>
-      send({ command: DESKTOP_WORKSPACE_COMMANDS.TERMINAL_CLOSE, sessionId }),
-  });
+  const terminalPane = createTerminalPane((request) =>
+    postToMain({ ...request, session }),
+  );
   const reviewPane = createReviewPane(() => workbench.refresh('review'));
   const renderReview = (_tab: WorkbenchTab, host: HTMLElement): void => {
     render(

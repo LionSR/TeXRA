@@ -1,23 +1,15 @@
 /**
  * The next steps a person can choose from, written while a run waits for one:
- * each is a whole message, and choosing it sends it. Writing their own is the
- * exception, so a finished turn offers steps unless the work is over.
+ * each is a whole message, and choosing it sends it.
  *
- * The request branches off the conversation without touching it: the run's own
- * model, system text, tools and history, then one instruction. It repeats the
+ * The request branches off the conversation without touching it. It repeats the
  * request the turn just made up to its last message, so the provider reads
  * nearly all of it from the prompt cache. That holds only while the system
  * text, tools, tool choice and effort are the run's, so none is changed here,
- * and whatever else the model should know goes in that last instruction: how
- * its offers fared, and the project's other work.
+ * and whatever else the model should know goes in the last instruction.
  *
- * The model decides what to offer: it reads how its earlier offers fared from
- * the run's rows. What is decided here is only what must be known before it is
- * asked: whether the run waits for its person at all, and whether the request
- * is wanted and cheap.
- *
- * What it answers is the run's `followup.suggested` row, which carries what
- * the request cost and is no part of the conversation the model reads.
+ * What it answers is the run's `followup.suggested` row, which carries what the
+ * request cost and is no part of the conversation the model reads.
  */
 import { Effect, ScopedRef } from 'effect';
 
@@ -74,16 +66,14 @@ const MAX_TASK_TEXT = 240;
 const MAX_OUTPUT_TOKENS = 4096;
 
 /**
- * The input tokens the turn's last request may have paid full price for. The
- * suggestion's request repeats that one, so where the provider caches little
- * of the conversation (a route without a prompt cache), it would be billed
- * for all of it again: a long conversation there gets no suggestions.
+ * The input tokens the turn's last request may have paid full price for: where
+ * the provider caches little of a long conversation, the suggestion's request
+ * would be billed for all of it again, so none is made.
  */
 const MAX_UNCACHED_TOKENS = 10_000;
 
 /**
- * What the model is told: what a choice does once taken, the work `elsewhere`
- * in the project, how `earlier` offers fared, and where to lead. Left to itself it offers the next small step after
+ * What the model is told. Left to itself it offers the next small step after
  * its last answer, so it is asked to judge the whole work first and to prefer
  * what explains more with less.
  */
@@ -206,11 +196,15 @@ function suggestionsIn(answer: string): string[] {
   return [...new Set(messages)].slice(0, MAX_SUGGESTIONS);
 }
 
+const warnFailure = (cause: unknown) =>
+  Effect.logWarning(
+    `No follow-up suggestions: ${runEndErrorMessage(classifyAgentError(cause))}`,
+  ).pipe(withLogChannel(CHANNEL));
+
 /**
  * Ask for the steps that may follow the finished turn of `state` and commit
- * them. `offered` is what the run's next request would send, and
- * `last` what the turn's last request used. Never fails: a request that does
- * is a warning, and the run waits without suggestions.
+ * them. `offered` is what the run's next request would send, and `last` what
+ * the turn's last request used. Never fails: the run waits without suggestions.
  */
 const suggest = Effect.fn('followUps.suggest')(
   function* (
@@ -273,20 +267,13 @@ const suggest = Effect.fn('followUps.suggest')(
       },
     ]);
   },
-  Effect.catch((error) => warnFailure(error)),
-  Effect.catchDefect((defect) => warnFailure(defect)),
+  Effect.catch(warnFailure),
+  Effect.catchDefect(warnFailure),
 );
 
-const warnFailure = (cause: unknown) =>
-  Effect.logWarning(
-    `No follow-up suggestions: ${runEndErrorMessage(classifyAgentError(cause))}`,
-  ).pipe(withLogChannel(CHANNEL));
-
 /**
- * When one activation of a run suggests: at the wait after a turn it
- * finished, once for each time the person wrote. A turn that a wake-up or a
- * child's report starts earns no request of its own, and neither does a wait
- * resumed or entered again.
+ * When one activation of a run suggests: at the wait after a turn it finished,
+ * once for each time the person wrote.
  */
 export const followUpSuggestions = Effect.gen(function* () {
   const { runId, entry } = yield* AgentRun;
@@ -309,10 +296,9 @@ export const followUpSuggestions = Effect.gen(function* () {
     answered: (usage: TokenUsageStats | null): void => {
       last = usage;
     },
-    /** What to run beside the wait of `state`, over the `input` it starts
-     *  from: the request for suggestions, or nothing. It never completes, so
-     *  whatever ends the wait drops a request still unfinished. Work still
-     *  running, or a note due later, goes on without the person: the
+    /** What to run beside the wait of `state`: the request for suggestions, or
+     *  nothing. It never completes, so whatever ends the wait drops a request
+     *  still unfinished. With work still running, or a note due later, the
      *  suggestions wait for the turn that ends it. */
     besideWait: (
       state: RunState,

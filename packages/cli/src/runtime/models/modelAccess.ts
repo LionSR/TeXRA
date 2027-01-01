@@ -4,16 +4,12 @@ import { Effect } from 'effect';
 import { LaunchRefused } from '@texra-ai/worldline';
 
 // Local imports
-import type {
-  RunModelCandidate,
-  RunModelDecision,
-} from '@texra-ai/worldline/host';
+import type { RunModelCandidate } from '@texra-ai/worldline/host';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 import { joinFacts } from '@texra-ai/worldline/schemas';
 import {
   isModelOptionData,
   type AgentModelOption,
-  type ModelOptionData,
 } from '@texra/shared/pickerOptions';
 import { chooseLaunchModel } from '@texra/model/modelOptions';
 
@@ -26,26 +22,6 @@ export interface CliPickerModel {
   readonly row: AgentModelOption;
   /** Why the model cannot be switched to now, when it cannot. */
   readonly disabledReason: string | undefined;
-}
-
-/**
- * The shape both success returns below satisfy. Not exported: the resolution
- * reaches callers as the success channel of `selectCliRunnableModel`'s
- * Effect, so there is no second name for it to travel under.
- */
-interface CliRunnableModelResolution {
-  readonly model: string;
-  /** Which candidate the choice ended on. */
-  readonly reason: RunModelDecision['reason'];
-  readonly notice?: string;
-}
-
-interface CliRunnableModelOptions {
-  readonly config: ConfigProvider;
-  /** What to do about a model that cannot run, as one sentence, on a surface
-   *  with its own way to add a key. With no model at all, the shell's
-   *  `texra setup` stands in for it. */
-  readonly recovery?: string;
 }
 
 /** The one sentence the terminal says when no model can run. */
@@ -81,28 +57,6 @@ export function cliModelItemDescription(
   return disabledReason ? `${disabledReason}; ${status}` : status;
 }
 
-type CliAvailableModelsMessageOptions = Pick<
-  CliRunnableModelOptions,
-  'recovery'
->;
-
-function formatUnavailableModelMessage(
-  model: string,
-  entry: ModelOptionData | undefined,
-  availableIds: readonly string[],
-  options: CliAvailableModelsMessageOptions,
-): string {
-  // With nothing to run on, what to set up matters and not which model.
-  if (availableIds.length === 0)
-    return formatCliNoRunnableModelsMessage(options.recovery);
-  const status = entry ? ` (${modelAvailabilityLabel(entry)})` : '';
-  return [
-    `Model "${model}" is not available${status}.`,
-    `Available models: ${availableIds.join(', ')}.`,
-    ...(options.recovery ? [options.recovery] : []),
-  ].join(' ');
-}
-
 /**
  * The model a CLI run takes, from its candidates: the app decides
  * (`chooseLaunchModel`), and this words a fallback's notice and a rejection.
@@ -112,7 +66,13 @@ function formatUnavailableModelMessage(
 export const selectCliRunnableModel = Effect.fn('selectCliRunnableModel')(
   function* (
     candidates: readonly RunModelCandidate[],
-    options: CliRunnableModelOptions,
+    options: {
+      readonly config: ConfigProvider;
+      /** What to do about a model that cannot run, as one sentence, on a
+       *  surface with its own way to add a key. With no model at all, the
+       *  shell's `texra setup` stands in for it. */
+      readonly recovery?: string;
+    },
   ) {
     const spelled = new Map<string, string>();
     const resolved = candidates.flatMap((candidate) => {
@@ -126,29 +86,30 @@ export const selectCliRunnableModel = Effect.fn('selectCliRunnableModel')(
       options.config,
       resolved,
     );
-    const unavailable = (model: string) =>
-      formatUnavailableModelMessage(
-        spelled.get(model) ?? model,
-        rows.find((row) => row.value === model),
-        runnable,
-        options,
-      );
-
-    if (decision?._tag === 'Chosen') {
+    const unavailable = (model: string): string => {
+      // With nothing to run on, what to set up matters and not which model.
+      if (runnable.length === 0)
+        return formatCliNoRunnableModelsMessage(options.recovery);
+      const entry = rows.find((row) => row.value === model);
+      const status = entry ? ` (${modelAvailabilityLabel(entry)})` : '';
+      return [
+        `Model "${spelled.get(model) ?? model}" is not available${status}.`,
+        `Available models: ${runnable.join(', ')}.`,
+        ...(options.recovery ? [options.recovery] : []),
+      ].join(' ');
+    };
+    if (decision?._tag === 'Chosen' || decision?._tag === 'Fallback')
       return {
         model: decision.model,
+        /** Which candidate the choice ended on. */
         reason: decision.reason,
-      } satisfies CliRunnableModelResolution;
-    }
-    if (decision?._tag === 'Fallback') {
-      // The rows know why the model cannot run, which the decision's own
-      // notice does not say.
-      return {
-        model: decision.model,
-        reason: decision.reason,
-        notice: `${unavailable(decision.from)} Using "${decision.model}" instead.`,
-      } satisfies CliRunnableModelResolution;
-    }
+        // The rows know why the model cannot run, which the decision's own
+        // notice does not say.
+        notice:
+          decision._tag === 'Fallback'
+            ? `${unavailable(decision.from)} Using "${decision.model}" instead.`
+            : undefined,
+      };
     const requestedModel = (decision?.model ?? resolved[0]?.model) || '<empty>';
     return yield* new LaunchRefused({ message: unavailable(requestedModel) });
   },

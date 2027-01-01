@@ -4,52 +4,13 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
 import { setTransientNotice } from '../state/cliState';
 import { appendLocalErrorTranscript } from '../state/transcript';
-import {
-  type SlashCommandContext,
-  type SlashCommandEffect,
-} from './handlers/slashContext';
+import type { SlashCommandContext } from './handlers/slashContext';
 import {
   appendSlashCommandEcho,
   openRegisteredCliSlashForm,
 } from './slashForms';
-import {
-  parseSlashInput,
-  type SlashCommand,
-  type SlashCommands,
-} from './slashRegistry';
+import { parseSlashInput } from './slashRegistry';
 import type { ProcessServices } from '@texra-ai/worldline/host';
-
-/**
- * Run a command body with centralized echo and error persistence. A typed
- * failure and a throw from the body alike reach the transcript. Interruption is not turned into a failure: a fiber the runtime is tearing down
- * did not fail the command.
- */
-function runGuardedSlashCommand(
-  commands: SlashCommands,
-  line: string,
-  command: SlashCommand,
-  action: () => SlashCommandEffect,
-): Effect.Effect<void, Error, ProcessServices> {
-  return Effect.suspend(() => {
-    let echoed = false;
-    const echo = (): void => {
-      if (echoed) return;
-      appendSlashCommandEcho(commands, line);
-      echoed = true;
-    };
-    if (command.echo) echo();
-    return Effect.suspend(action).pipe(
-      Effect.catchCauseIf(
-        (cause) => !Cause.hasInterruptsOnly(cause),
-        (cause) =>
-          Effect.sync(() => {
-            echo();
-            appendLocalErrorTranscript(toErrorMessage(cause));
-          }),
-      ),
-    );
-  });
-}
 
 export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
   function* (
@@ -57,6 +18,7 @@ export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
     context: SlashCommandContext,
   ): Effect.fn.Return<boolean, Error, ProcessServices> {
     const { commands } = context;
+    const echo = (): void => appendSlashCommandEcho(commands, line);
     const redactedIntent = commands.findRedacted(line);
     const parsed = parseSlashInput(line);
     if (!parsed) {
@@ -64,9 +26,7 @@ export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
       setTransientNotice(
         `For safety, /${redactedIntent.name} accepts credentials only through its masked form.`,
       );
-      openRegisteredCliSlashForm(redactedIntent, () =>
-        appendSlashCommandEcho(commands, line),
-      );
+      openRegisteredCliSlashForm(redactedIntent, echo);
       return true;
     }
 
@@ -78,14 +38,22 @@ export const handleTuiSlashCommand = Effect.fn('handleTuiSlashCommand')(
         handler === undefined ||
         (registered.formComponent !== undefined && !rest)
       ) {
-        openRegisteredCliSlashForm(registered, () =>
-          appendSlashCommandEcho(commands, line),
-        );
-      } else {
-        yield* runGuardedSlashCommand(commands, line, registered, () =>
-          handler(rest, context),
-        );
+        openRegisteredCliSlashForm(registered, echo);
+        return true;
       }
+      if (registered.echo) echo();
+      // A failure and a throw alike reach the transcript, under the line they
+      // answer. An interruption is the chat closing.
+      yield* Effect.suspend(() => handler(rest, context)).pipe(
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterruptsOnly(cause),
+          (cause) =>
+            Effect.sync(() => {
+              if (!registered.echo) echo();
+              appendLocalErrorTranscript(toErrorMessage(cause));
+            }),
+        ),
+      );
       return true;
     }
 

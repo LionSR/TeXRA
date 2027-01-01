@@ -79,19 +79,15 @@ export function TasksForm(props: TasksFormProps): React.JSX.Element {
         )
       }
       list={(tasks) => ({
-        items: {
-          values: tasks,
-          display: (entry) => ({
-            label: `${entry.live ? `${SERVICE_TASK_MARK.mark} ` : ''}${entry.label}`,
-            description: joinFacts([
-              runStatusLabel(entry.statusKey),
-              continuesLabel(entry.continuesAt),
-              entry.workspace === workspace
-                ? undefined
-                : projectName(entry.workspace),
-            ]),
-          }),
-        },
+        items: tasks.map((entry) => ({
+          value: entry,
+          label: `${entry.live ? `${SERVICE_TASK_MARK.mark} ` : ''}${entry.label}`,
+          description: joinFacts([
+            runStatusLabel(entry.statusKey),
+            continuesLabel(entry.continuesAt),
+            entry.workspace !== workspace && projectName(entry.workspace),
+          ]),
+        })),
       })}
       availableRows={props.availableRows}
       description={`Every project's tasks, with the folder of those outside this one. ${SERVICE_TASK_MARK.legend}.`}
@@ -220,12 +216,12 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   ]);
   // While a request is on screen its card owns Esc (skip);
   // detaching waits until it is answered.
-  const hints = [
-    ...(composing ? [{ key: 'Enter', action: 'send a follow-up' }] : []),
-    ...(answering
-      ? []
-      : [{ key: 'Esc', action: 'detach (task keeps running)' }]),
-  ];
+  const hints = answering
+    ? []
+    : [
+        ...(composing ? [{ key: 'Enter', action: 'send a follow-up' }] : []),
+        { key: 'Esc', action: 'detach (task keeps running)' },
+      ];
   const contentWidth = borderedPanelContentWidth(columns);
   const transcript = useTranscriptRows(level.transcript);
   const lines = useTranscriptLines(transcript, contentWidth);

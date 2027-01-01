@@ -1,14 +1,9 @@
 /**
- * Catalog-driven settings controls.
- *
- * Every state-backed control in this view writes through the one
- * `updateStateSetting` procedure keyed by a catalog row's key, and reads its
- * value from the host state by that row and its copy, bounds and allowed
- * values from that same row. These helpers own both halves so no tab
- * passes a value down or re-derives "read the control, post the write".
+ * Settings rows bound to a catalog row: its copy, bounds and allowed values,
+ * its value in the host state, and the write a change posts. The calling
+ * component must be a `SignalWatcher`, so a new value repaints the row.
  */
 
-// Local imports - shared webview
 import type { TemplateResult } from 'lit';
 
 import {
@@ -30,12 +25,8 @@ import {
   type SettingsNumberRowOptions,
 } from '@ui/wa/settingsSection';
 
-/**
- * Write one catalog row by its wire key. `null` clears it back to the catalog
- * default. `StateSettingValue` is the wire schema's own type, so the accepted
- * value shapes cannot drift from what the backend validates (the row's
- * schema performs the narrower per-row validation backend-side).
- */
+/** Write one catalog row by its wire key. `null` clears it back to the
+ *  catalog default. */
 export function postStateSetting(key: string, value: StateSettingValue): void {
   askHost((host) => host.updateStateSetting({ key, value }));
 }
@@ -44,14 +35,8 @@ export function postStateSetting(key: string, value: StateSettingValue): void {
 export const postSettingText = (row: SettingRow, text: string): void =>
   postStateSetting(row.key, settingTextValue(row, text));
 
-/**
- * The shared switch row, bound to a catalog row: the label and description
- * are the row's own (the same copy every other host shows for it), the value
- * is the row's in the host state, and flipping it posts the write itself, so a
- * tab supplies only the row. A row that needs a project says so while none is
- * open, as each row below does. The calling component must be a
- * `SignalWatcher` so a new value repaints it.
- */
+/** A switch. Like each row below, it says so when it needs a project and
+ *  none is open. */
 export function renderStateSettingToggleRow(
   row: SettingRow<boolean>,
   options: { readonly disabled?: boolean } = {},
@@ -66,30 +51,11 @@ export function renderStateSettingToggleRow(
   });
 }
 
-/** A number row's own options. The label and help text are the catalog
- *  row's (the words every host shows for it), as are the bounds, value,
- *  write and acknowledgement. */
-type StateSettingNumberRowOptions = Omit<
-  SettingsNumberRowOptions,
-  | 'label'
-  | 'description'
-  | 'unavailable'
-  | 'value'
-  | 'onChange'
-  | 'ackGeneration'
-  | 'min'
-  | 'max'
->;
-
-/**
- * The number counterpart of {@link renderStateSettingToggleRow}. A committed
- * value posts the write, and the row repaints on every send of the
- * settings page, so a rejected edit gives way to the saved value. The
- * bounds are the row schema's; step and unit stay the caller's.
- */
+/** A number. The row repaints on every send of the settings page, so a
+ *  rejected edit gives way to the saved value. */
 export function renderStateSettingNumberRow(
   row: SettingRow<number>,
-  options: StateSettingNumberRowOptions,
+  options: Pick<SettingsNumberRowOptions, 'step' | 'unit'>,
 ): TemplateResult {
   const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
   return renderSettingsNumberRow({

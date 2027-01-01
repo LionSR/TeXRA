@@ -14,9 +14,8 @@ import { skillActivationText } from '@skills/runtimeSkills';
 import { formatDelivery } from './deliveryEnvelope';
 
 /**
- * The task a run opens on: its instruction, led by the activation block of
- * each skill its user picked. A skill that is not enabled refuses the
- * launch.
+ * The task a run opens on: its instruction, led by the activation block of each
+ * skill its user picked. A skill that is not enabled refuses the launch.
  */
 export const openingRequest = Effect.fn('openingRequest')(function* (
   { instruction, skills }: Pick<AgentConfig, 'instruction' | 'skills'>,
@@ -31,11 +30,7 @@ export const openingRequest = Effect.fn('openingRequest')(function* (
   );
 });
 
-/**
- * A queued message's text at `now`: a child's delivery as its envelope, a
- * person's with where it came from, and a note the run wrote to itself
- * framed as its own.
- */
+/** A queued message's text at `now`. */
 export const followUpText = (row: QueuedFollowUp, now: number): string => {
   const { content } = row;
   if ('delivery' in content) return formatDelivery(content.delivery);

@@ -1,8 +1,6 @@
 /**
  * What a child agent is called: a name no other run of its conversation has,
- * so a person and the other agents can tell two children apart without their
- * ids. Its launch records it (`run.start.identity`), and every listing,
- * message and report reads it from there. The agent it runs
+ * recorded by its launch (`run.start.identity`). The agent it runs
  * (`AgentConfig.label`), which hooks match on, stays as launched.
  */
 import { Array as Arr, Effect } from 'effect';

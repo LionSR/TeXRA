@@ -1,10 +1,4 @@
-/**
- * Host-neutral Overleaf / ShareLaTeX git-remote domain logic.
- *
- * Pure parsing, token-spec derivation, and credential/URL construction
- * extracted from the VS Code clone command so the rules are unit-testable and
- * reusable by any host (CLI, desktop). No I/O, no `vscode`.
- */
+/** Overleaf / ShareLaTeX git remotes: their URLs, tokens and clone command. */
 
 const PROJECT_ID_PATTERN = /^[a-f0-9]{24}$/i;
 
@@ -31,17 +25,12 @@ const overleafRemote = (id: string): OverleafRemote => ({
   isOverleaf: true,
 });
 
-/** The hosts whose traffic stays on this machine. */
-const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
-
-/** Why a project cannot be cloned: the `CLONE_COPY` line that says so. */
-type ProjectRejection = 'invalidProject' | 'unencryptedProject';
-
 /**
- * Parse an Overleaf or ShareLaTeX URL into a clone target, or say why it is
- * none. A self-hosted `http:` URL is rejected unless its server is on this
- * machine: the clone sends a token, which would cross the network in the
- * clear. Overleaf itself is always cloned over `https:`. Accepts:
+ * Parse an Overleaf or ShareLaTeX URL into a clone target, or name the
+ * `CLONE_COPY` line that says why it is none. A self-hosted `http:` URL is
+ * rejected unless its server is on this machine: the clone sends a token,
+ * which would cross the network in the clear. Overleaf itself is always cloned
+ * over `https:`. Accepts:
  *   - https://git.overleaf.com/<24-char-hex>
  *   - https://sharelatex.example.com/git/<24-char-hex>
  *   - https://git@sharelatex.example.com/git/<24-char-hex>
@@ -51,7 +40,7 @@ type ProjectRejection = 'invalidProject' | 'unencryptedProject';
  */
 export function parseLatexGitUrl(
   input: string,
-): OverleafRemote | ProjectRejection {
+): OverleafRemote | 'invalidProject' | 'unencryptedProject' {
   const trimmed = input.trim();
 
   // Bare project ID -> Overleaf
@@ -77,7 +66,7 @@ export function parseLatexGitUrl(
   )
     return overleafRemote(id);
 
-  const local = LOCAL_HOSTS.includes(url.hostname);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (url.protocol === 'http:' && !local) return 'unencryptedProject';
   return {
     protocol: url.protocol === 'http:' ? 'http' : 'https',
@@ -87,17 +76,12 @@ export function parseLatexGitUrl(
   };
 }
 
-/** Where a remote's git token is stored and what one must look like. How a
- *  host asks for it is worded in `@ui/copy/clone`. */
-interface OverleafTokenSpec {
-  /** Secret-storage key the token is cached under. */
+/** The secret-storage key of a remote's git token, and its format rule if it
+ *  has one. */
+export function overleafTokenSpec(remote: OverleafRemote): {
   tokenKey: string;
-  /** Optional format check; rejects obviously-wrong tokens before cloning. */
   tokenValidator?: (token: string) => boolean;
-}
-
-/** The token storage key and format rule for a remote. */
-export function overleafTokenSpec(remote: OverleafRemote): OverleafTokenSpec {
+} {
   if (remote.isOverleaf) {
     return {
       tokenKey: 'overleaf.gitToken',

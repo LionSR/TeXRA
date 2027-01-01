@@ -1,22 +1,8 @@
 /**
- * The tool-use program: one plain Effect loop over the run history, no cursor
- * and no graph. Durable phases are row data; the loop never holds its own
- * copy of the conversation, it continues from the state its run cell folds
- * back from every batch, which makes the live path and the resume path the
- * same function. Every write point below is one `cell.append`.
- *
- * The write points, in order: the opening batch of a fresh run (its message
- * and input, its `run.config` binding, `turn.ready`); `turn.begin`; per round
- * the invoker's `response` row (and, for background work, its `accepted`);
- * per call its `tool.intent` as its body starts and its `tool.result` as it
- * finishes; the delivering `append` with the complete tool group; a
- * follow-up consumed at a request or a nudge, each an `append`; `waiting` at
- * the turn's end, with the follow-up consumption; and the `run.end` at every
- * exit that ends the run. Every branch reads the run state: a run `waiting`
- * re-enters the wait (a batch consumed at `turn.ready` runs its turn), an
- * accepted background operation is observed again, a pending response
- * dispatches what is unfinished, and a committed text response runs its
- * policy.
+ * The tool-use program: one plain Effect loop over the run history. It holds
+ * no copy of the conversation: it continues from the state its run cell
+ * applies from every batch and every branch reads, which makes the live path
+ * and the resume path the same function.
  *
  * A run opened on a script (`AgentConfig.script`: a background script, a
  * plugin's program) opens on that one call, handed down in its opening batch
@@ -92,8 +78,6 @@ import { applyPendingModelSwitch, rebindModel } from './modelSwitch';
 import type { AgentRunServices } from '../runRegistry';
 import type { RunReport } from '../childDelivery';
 
-const FINAL_TOOL_INSTRUCTION = 'Submit the final structured output now.';
-
 /** The run's cell, the commit that opened this activation and the
  *  reader that accepts commands for the loop. */
 export interface ToolUseOpening {
@@ -126,16 +110,15 @@ const foreignProtocol = (
   bound: Pick<BoundModel, 'backend' | 'origin'>,
 ): RunHistoryRefused | null => {
   const { protocol } = bound.origin;
-  const foreign = (candidate: typeof protocol | undefined) =>
-    candidate === protocol ? undefined : candidate;
-  let recorded;
-  for (const message of state.messages) {
-    if (message.role !== 'assistant') continue;
-    recorded = foreign(message.origin?.protocol);
-    if (recorded !== undefined) break;
-  }
-  recorded ??= foreign(state.pendingResponse?.assistant.origin?.protocol);
-  recorded ??= foreign(state.continuation?.origin.protocol);
+  const recorded = [
+    ...state.messages,
+    state.pendingResponse?.assistant,
+    state.continuation,
+  ]
+    .map((turn) =>
+      turn && 'origin' in turn ? turn.origin?.protocol : undefined,
+    )
+    .find((recordedOn) => recordedOn !== undefined && recordedOn !== protocol);
   if (recorded === undefined) return null;
   return new RunHistoryRefused({
     reason: 'foreign-protocol',
@@ -149,13 +132,6 @@ const foreignProtocol = (
 type TurnExit = {
   readonly state: RunState;
   readonly failure?: ModelFailure;
-};
-
-/** Where an activation's loop left: its state, and whether the run's input
- *  ended under its wait (a cancellation). */
-type LoopExit = {
-  readonly state: RunState;
-  readonly inputEnded: boolean;
 };
 
 /** Whether the run's last turn failed, as its rows say: its `waiting`
@@ -184,40 +160,6 @@ type OpeningError =
 
 /** A failed read, write or plugin prompt. */
 export type LoopError = CellError | StateReadFailed | PluginError;
-
-/**
- * The policy a committed text-only response runs: the terminal tool gets
- * one forced turn per turn, else the turn ends with its text. Each step is a
- * row (a resume finds it); `done` ends the turn.
- */
-const afterTextResponse = Effect.fn('toolUse.afterTextResponse')(function* (
-  cell: RunCell,
-  at: RunState,
-): Effect.fn.Return<
-  { readonly state: RunState; readonly done: boolean },
-  CellError,
-  AgentRun | RunHistory
-> {
-  const { runId, config } = yield* AgentRun;
-  if (
-    config.outputSchema != null &&
-    at.finalTool?.turn !== at.turn &&
-    at.structured === null
-  ) {
-    const row = appendRow(
-      runId,
-      [
-        {
-          role: 'user',
-          content: [{ kind: 'text', text: FINAL_TOOL_INSTRUCTION }],
-        },
-      ],
-      { reason: 'final-tool' },
-    );
-    return { state: yield* cell.append([row]), done: false };
-  }
-  return { state: at, done: true };
-});
 
 /**
  * Open the run's cell and commit what opens it, as the run's fiber opens
@@ -428,7 +370,6 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   const suggestions = yield* followUpSuggestions;
   const compactAtBoundary = yield* boundaryCompaction;
 
-  // ---------------------------------------------------------------- state
   const { cell, followUps } = opened;
 
   /** Take `batch` from the run's input into its conversation. */
@@ -438,9 +379,11 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
   };
 
   // ------------------------------------------------------------ the turn
-  const runTurn = Effect.fn('toolUse.turn')(function* (
-    cell: RunCell,
-  ): Effect.fn.Return<TurnExit, LoopError, TurnServices | ModelInvoker> {
+  const runTurn = Effect.fn('toolUse.turn')(function* (): Effect.fn.Return<
+    TurnExit,
+    LoopError,
+    TurnServices | ModelInvoker
+  > {
     let state = yield* cell.current;
     // A turn begins at a finished boundary; a resumed one where its rows left.
     if (state.at === 'turn.ready') {
@@ -476,9 +419,31 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
         const last =
           state.at === 'response.ready' ? state.messages.at(-1) : undefined;
         if (last?.role === 'assistant') {
-          const processed = yield* afterTextResponse(cell, state);
-          state = processed.state;
-          if (processed.done) return { state };
+          // It ends the turn, unless the terminal tool is still to have
+          // its one forced request of the turn.
+          if (
+            run.config.outputSchema == null ||
+            state.finalTool?.turn === state.turn ||
+            state.structured !== null
+          )
+            return { state };
+          state = yield* cell.append([
+            appendRow(
+              runId,
+              [
+                {
+                  role: 'user',
+                  content: [
+                    {
+                      kind: 'text',
+                      text: 'Submit the final structured output now.',
+                    },
+                  ],
+                },
+              ],
+              { reason: 'final-tool' },
+            ),
+          ]);
           continue;
         }
         const bound = yield* ScopedRef.get(run.model);
@@ -544,135 +509,10 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     }
   });
 
-  // ------------------------------------------------------------- the loop
-  const loopBody = Effect.fn('loopBody')(function* (
-    cell: RunCell,
-  ): Effect.fn.Return<LoopExit, LoopError, TurnServices | ModelInvoker> {
-    // Whether the turn before was a Stop hook's block, in this activation:
-    // that turn's own Stop hooks run with `stop_hook_active`.
-    let blocked = false;
-    for (;;) {
-      let state = yield* cell.current;
-      // Why the run could not bind its model again for the turn it starts.
-      let unbound: ModelFailure | null = null;
-      if (state.at === 'waiting') {
-        const input = yield* followUps.reader.read;
-        const queued = input.pending;
-        // Where a run ends: at a wait, a handed-down call's run however its
-        // turn ended, and a one-shot run unless a message queued for it
-        // starts its cycle (a child resumed for its parent's message).
-        if (state.handedDown !== null || (run.stopAfterCycle && !queued))
-          return { state, inputEnded: false };
-        const failed = state.failed ?? undefined;
-        const dropped =
-          failed?.resendAt !== undefined && !(yield* resendStands(failed));
-        // An activation clears the step the view shows: a wait it found
-        // idle is written again, unless the queued input starts a turn.
-        if (!queued && (dropped || isResuming(state)))
-          state = yield* cell.append([
-            positionRow(
-              runId,
-              state,
-              'waiting',
-              dropped ? { failure: failed.failure } : failed,
-            ),
-          ]);
-        // A wait opens a step, recorded like a request's. A one-shot run
-        // here takes the message queued for it at once, and its request
-        // opens the step.
-        const step = run.stopAfterCycle
-          ? null
-          : yield* stepFor(run, state, true);
-        if (step !== null && step.rows.length > 0)
-          state = yield* cell.append(step.rows);
-        // The host port stays attached: `/model`, `/compact` land here.
-        const resendAt = state.failed?.resendAt;
-        const batch = yield* Effect.raceAllFirst([
-          followUps.reader.next(input),
-          ...(step === null
-            ? []
-            : [
-                yield* suggestions.besideWait(
-                  state,
-                  { system: step.system, tools: step.tools.sent },
-                  input,
-                ),
-              ]),
-          ...(resendAt === undefined
-            ? []
-            : [Effect.as(sleepUntil(resendAt), { kind: 'reset' } as const)]),
-        ]);
-        // The input ended under the waiting loop: a cancellation.
-        if (batch === null) return { state, inputEnded: true };
-        // A switch asked of a waiting run is applied now, and it waits on.
-        if (batch.kind === 'model') {
-          yield* applyPendingModelSwitch(cell, followUps.reader);
-          continue;
-        }
-        // The person who goes on after a failure may have changed what failed
-        // it: a key, a sign-in, a plan. A plan's reset changes nothing.
-        if (batch.kind === 'retry' || batch.kind === 'reset') {
-          if (state.failed === null) continue;
-          // Turned off during the wait: the loop drops the time and waits on.
-          if (batch.kind === 'reset' && !(yield* resendStands(state.failed)))
-            continue;
-          if (batch.kind === 'retry') unbound = yield* rebindModel(run);
-          yield* cell.append([positionRow(runId, state, 'turn.ready')]);
-        } else {
-          if (state.failed !== null && isFromPerson(batch))
-            unbound = yield* rebindModel(run);
-          // The last selected note may have been cancelled before the write.
-          if ((yield* take(cell, batch)).at === 'waiting') continue;
-        }
-      }
-      const turn: TurnExit =
-        unbound === null
-          ? yield* runTurn(cell)
-          : { state: yield* cell.current, failure: unbound };
-      state = turn.state;
-      // A retry asked while this turn ran was asked of the one before it.
-      yield* followUps.reader.takeRetry;
-      // The turn boundary, in one batch: the steps, and a Stop hook's
-      // block or input already queued.
-      const failed = turn.failure && (yield* failedTurn(turn.failure));
-      const completed = !turnFailed({
-        failed: failed ?? null,
-        handedDown: state.handedDown,
-      });
-      const block: FollowUpBatch | null = completed
-        ? yield* (yield* hooksOf(run)).stop(turnResponse(state), blocked)
-        : null;
-      blocked = block !== null;
-      const goesOn = !run.stopAfterCycle && completed;
-      const ending = [positionRow(runId, state, 'waiting', failed)];
-      const next =
-        block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
-      const pin =
-        !run.stopAfterCycle && next !== null
-          ? yield* stepFor(run, state, true)
-          : null;
-      state =
-        next === null
-          ? yield* cell.append(ending)
-          : yield* take(cell, next, {
-              rows: [...ending, ...(pin?.rows ?? [])],
-            });
-      if (completed && run.onProgress) {
-        yield* run.onProgress(
-          `progress: ${formatResultCount(state.toolCalls, 'tool call')}, ${formatResultCount(state.edited.length, 'file')} changed`,
-        );
-      }
-      if (block !== null) continue;
-      // A one-shot run ends with its completed turn, before it takes what
-      // was queued meanwhile; a failed one goes on to its wait.
-      if (run.stopAfterCycle && completed) return { state, inputEnded: false };
-    }
-  });
-
   /** The run's report: how its rows say it ended (failed when its last turn
    *  did, else cancelled when its input ended, else completed), what it
    *  answered and edited, and its failure. */
-  const result = ({ state: at, inputEnded }: LoopExit): RunReport => ({
+  const report = (at: RunState, inputEnded = false): RunReport => ({
     outcome: turnFailed(at)
       ? RUN_OUTCOME.FAILED
       : inputEnded
@@ -691,5 +531,122 @@ export const runToolUse = Effect.fn('toolUse.run')(function* (
     }),
   });
 
-  return result(yield* loopBody(cell));
+  // ------------------------------------------------------------- the loop
+  // Whether the turn before was a Stop hook's block, in this activation:
+  // that turn's own Stop hooks run with `stop_hook_active`.
+  let blocked = false;
+  for (;;) {
+    let state = yield* cell.current;
+    // Why the run could not bind its model again for the turn it starts.
+    let unbound: ModelFailure | null = null;
+    if (state.at === 'waiting') {
+      const input = yield* followUps.reader.read;
+      const queued = input.pending;
+      // Where a run ends: at a wait, a handed-down call's run however its
+      // turn ended, and a one-shot run unless a message queued for it
+      // starts its cycle (a child resumed for its parent's message).
+      if (state.handedDown !== null || (run.stopAfterCycle && !queued))
+        return report(state);
+      const failed = state.failed ?? undefined;
+      const dropped =
+        failed?.resendAt !== undefined && !(yield* resendStands(failed));
+      // An activation clears the step the view shows: a wait it found
+      // idle is written again, unless the queued input starts a turn.
+      if (!queued && (dropped || isResuming(state)))
+        state = yield* cell.append([
+          positionRow(
+            runId,
+            state,
+            'waiting',
+            dropped ? { failure: failed.failure } : failed,
+          ),
+        ]);
+      // A wait opens a step, recorded like a request's. A one-shot run
+      // here takes the message queued for it at once, and its request
+      // opens the step.
+      const step = run.stopAfterCycle ? null : yield* stepFor(run, state, true);
+      if (step !== null && step.rows.length > 0)
+        state = yield* cell.append(step.rows);
+      // The host port stays attached: `/model`, `/compact` land here.
+      const resendAt = state.failed?.resendAt;
+      const batch = yield* Effect.raceAllFirst([
+        followUps.reader.next(input),
+        ...(step === null
+          ? []
+          : [
+              yield* suggestions.besideWait(
+                state,
+                { system: step.system, tools: step.tools.sent },
+                input,
+              ),
+            ]),
+        ...(resendAt === undefined
+          ? []
+          : [Effect.as(sleepUntil(resendAt), { kind: 'reset' } as const)]),
+      ]);
+      // The input ended under the waiting loop: a cancellation.
+      if (batch === null) return report(state, true);
+      // A switch asked of a waiting run is applied now, and it waits on.
+      if (batch.kind === 'model') {
+        yield* applyPendingModelSwitch(cell, followUps.reader);
+        continue;
+      }
+      // The person who goes on after a failure may have changed what failed
+      // it: a key, a sign-in, a plan. A plan's reset changes nothing.
+      if (batch.kind === 'retry' || batch.kind === 'reset') {
+        if (state.failed === null) continue;
+        // Turned off during the wait: the loop drops the time and waits on.
+        if (batch.kind === 'reset' && !(yield* resendStands(state.failed)))
+          continue;
+        if (batch.kind === 'retry') unbound = yield* rebindModel(run);
+        yield* cell.append([positionRow(runId, state, 'turn.ready')]);
+      } else {
+        if (state.failed !== null && isFromPerson(batch))
+          unbound = yield* rebindModel(run);
+        // The last selected note may have been cancelled before the write.
+        if ((yield* take(cell, batch)).at === 'waiting') continue;
+      }
+    }
+    const turn: TurnExit =
+      unbound === null
+        ? yield* runTurn()
+        : { state: yield* cell.current, failure: unbound };
+    state = turn.state;
+    // A retry asked while this turn ran was asked of the one before it.
+    yield* followUps.reader.takeRetry;
+    // The turn boundary, in one batch: the steps, and a Stop hook's
+    // block or input already queued.
+    const failed = turn.failure && (yield* failedTurn(turn.failure));
+    const completed = !turnFailed({
+      failed: failed ?? null,
+      handedDown: state.handedDown,
+    });
+    const block: FollowUpBatch | null = completed
+      ? yield* (yield* hooksOf(run)).stop(turnResponse(state), blocked)
+      : null;
+    blocked = block !== null;
+    const goesOn = !run.stopAfterCycle && completed;
+    const ending = [positionRow(runId, state, 'waiting', failed)];
+    const next =
+      block ?? (goesOn ? (yield* followUps.reader.read).batch('turn') : null);
+    const pin =
+      !run.stopAfterCycle && next !== null
+        ? yield* stepFor(run, state, true)
+        : null;
+    state =
+      next === null
+        ? yield* cell.append(ending)
+        : yield* take(cell, next, {
+            rows: [...ending, ...(pin?.rows ?? [])],
+          });
+    if (completed && run.onProgress) {
+      yield* run.onProgress(
+        `progress: ${formatResultCount(state.toolCalls, 'tool call')}, ${formatResultCount(state.edited.length, 'file')} changed`,
+      );
+    }
+    if (block !== null) continue;
+    // A one-shot run ends with its completed turn, before it takes what
+    // was queued meanwhile; a failed one goes on to its wait.
+    if (run.stopAfterCycle && completed) return report(state);
+  }
 });

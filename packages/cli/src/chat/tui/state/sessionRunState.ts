@@ -67,15 +67,18 @@ export type ChatExit =
 
 const rootLaunch = chatField('rootLaunch');
 
-/** What the launch on its way to the session ends, if one is. */
-const launchInFlight = (): Deferred.Deferred<RunId | null> | undefined => {
+/** What the launch on its way to the session ends, if one is: what a stop
+ *  waits for. */
+export const launchInFlight = ():
+  | Deferred.Deferred<RunId | null>
+  | undefined => {
   const launch = rootLaunch.get();
   return launch !== undefined && 'launched' in launch
     ? launch.launched
     : undefined;
 };
 
-/** The chat's root run as the session view shows it. */
+/** The chat's own task as the session view shows it. */
 const rootRun = (): RunView | undefined =>
   runViewOf(listing.get(), rootRunId.get());
 
@@ -134,13 +137,12 @@ export const waitingMessages = (
   if (run === undefined) return [];
   return run.queuedFollowUps.flatMap(({ followUpId: id }) => {
     const draft = drafts.get(id);
-    return draft === undefined ? [] : [{ runId: run.id, id, draft }];
+    return draft ? [{ runId: run.id, id, draft }] : [];
   });
 };
 
 /** The run on screen, which what is typed goes to. */
-const runOnScreen = (): RunView | undefined =>
-  visitedRun.get() ?? runViewOf(listing.get(), rootRunId.get());
+const runOnScreen = (): RunView | undefined => visitedRun.get() ?? rootRun();
 
 /** The newest message waiting for the run on screen: what ↑ takes back. */
 export const newestWaiting = computed(() =>
@@ -187,16 +189,6 @@ export function runLabelOf(run: RunView): string {
   if (isChildRun(run)) return run.label;
   return run.id === rootRunId.get() ? 'main' : run.title;
 }
-
-/** The root waits between turns in a launch the session holds. */
-const rootWaiting = (): boolean => {
-  const root = rootRun();
-  return (
-    launchInFlight() === undefined &&
-    root?.standing.kind === 'waiting' &&
-    root.standing.held
-  );
-};
 
 /** Whether a Ctrl-C stops the root run: a launch on its way, or a root the
  *  session holds that is not waiting between turns. Read by the SIGINT
@@ -249,11 +241,6 @@ export class TuiSession {
     return this.isResumableIdle()
       ? CliExitCode.Success
       : CliExitCode.AgentError;
-  }
-
-  /** The launch on its way to the session: what a stop waits for. */
-  get launched(): Deferred.Deferred<RunId | null> | undefined {
-    return launchInFlight();
   }
 
   /** No launch is on its way and the session holds no root of the chat:
@@ -339,6 +326,12 @@ export class TuiSession {
    */
   isResumableIdle(): boolean {
     // The service holds the task: the chat leaves it as it is, any time.
-    return this.runsElsewhere || rootWaiting();
+    if (this.runsElsewhere) return true;
+    const standing = rootRun()?.standing;
+    return (
+      launchInFlight() === undefined &&
+      standing?.kind === 'waiting' &&
+      standing.held
+    );
   }
 }

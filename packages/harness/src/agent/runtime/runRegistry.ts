@@ -3,23 +3,14 @@
  * a stop does with them.
  *
  * The registry's state is one entry per run id it knows (`RunEntry`), held
- * in transactional references. "Does this process run it" is one question,
- * is it live here ({@link SessionRuns.get}), which a launch, a stop, a
- * deletion and follow-up routing all ask, and which the session's view reads
- * as `runsHere`. Whoever must wait for an id (a launch behind a file
- * operation, a stop behind the stop before it) retries its transaction when
- * the entry it read changes.
+ * in transactional references. Whoever must wait for an id (a launch behind
+ * a file operation, a stop behind the stop before it) retries its transaction
+ * when the entry it read changes.
  *
  * A run is its fiber from the launch's first step
- * ({@link SessionRuns.register}): the fiber opens the run (acquiring its
- * resources in a scope of its own and committing its first rows), then runs
- * it, then ends it, and gives the id up as its last step. A launcher
- * awaiting its child can release that fiber. A stop commits the run's
- * `run.stop` row when it has rows, then the stops of every run held here
- * under it (by the stored parent edges, through an ended run between them),
- * then interrupts its fiber, whose end reads the reason from that row; a run
- * whose opening the stop cut ends on the rows that opening committed, and a
- * run no fiber here drives ends in the batch that records the stop.
+ * ({@link SessionRuns.register}): the fiber opens the run, runs it, ends it,
+ * and gives the id up as its last step. What a stop does is stated on
+ * {@link SessionRuns.stop}.
  */
 
 import {
@@ -147,7 +138,7 @@ export const openedRun = <A, B, E, F>(
 /** What a live run is doing, which its fiber and the stops of it change. */
 interface LiveState {
   /** `failed`: the opening did, and its resources are closing. */
-  readonly phase: 'opening' | 'failed' | 'running' | 'ending';
+  readonly phase: 'opening' | 'failed' | 'opened';
   readonly controls: RunControls | undefined;
   /** The first reason stands. */
   readonly stop: RunStopReason | null;
@@ -257,13 +248,10 @@ interface SessionRuns {
   /**
    * Claim the id and start the fiber in the session's context. A file
    * operation can delay the claim. Another holder or a stop still being
-   * written rejects it with RunLive. A stop that arrived before the
-   * launch rejects it with RunStopped.
-   *
-   * The fiber owns its resources, answers the launcher, and runs to its
-   * end. The launcher can release this exact fiber even if another run
-   * has since taken the id. A fresh child names its parent here so a stop
-   * can reach it before the store records that edge.
+   * written rejects it with RunLive, and a stop that arrived before the
+   * launch with RunStopped. The launcher can release this exact fiber even if
+   * another run has since taken the id. A fresh child names its parent here so
+   * a stop can reach it before the store records that edge.
    */
   readonly register: <A, O, E>(
     runId: RunId,
@@ -494,9 +482,7 @@ const makeRuns = Effect.fnUntraced(function* ({
     // launcher's branch stands for it.
     const branches = yield* Effect.forEach(held, (live) =>
       Effect.map(TxRef.get(live.state), ({ phase }) =>
-        phase === 'opening' || phase === 'failed'
-          ? (live.parent ?? live.runId)
-          : live.runId,
+        phase === 'opened' ? live.runId : (live.parent ?? live.runId),
       ),
     );
     const candidates = [...new Set(branches)].filter((id) => id !== runId);
@@ -582,12 +568,9 @@ const makeRuns = Effect.fnUntraced(function* ({
     );
 
   /**
-   * The run's fiber: the opening, once this process has the person's
-   * environment and the project's `.env` is read, interruptible, in the
-   * fiber's own scope; then the answer to its launcher and the run,
-   * interruptible, whose every exit reaches the run's end. A stop interrupts
-   * either: one that cuts the opening, or meets one that failed, ends the run
-   * on the rows the opening committed. An opening that did not succeed is this
+   * The run's fiber: the opening, in the person's environment with the
+   * project's `.env`; then the answer to its launcher and the run, whose
+   * every exit reaches the run's end. An opening that did not succeed is this
    * program's value, for {@link leave} to report once its resources close.
    */
   const drive = <A, O, E>(
@@ -623,10 +606,10 @@ const makeRuns = Effect.fnUntraced(function* ({
         return opened;
       }
       const { controls, run, answer: value, environment } = opened.value;
-      yield* Effect.tx(change(live, { phase: 'running', controls }));
+      yield* Effect.tx(change(live, { phase: 'opened', controls }));
       // A caller can issue a command as soon as the answer wakes it.
       yield* Deferred.succeed(answer, value);
-      yield* run(change(live, { phase: 'ending', controls: undefined })).pipe(
+      yield* run(change(live, { controls: undefined })).pipe(
         Effect.provide(environment),
       );
       return Exit.void;
@@ -635,11 +618,8 @@ const makeRuns = Effect.fnUntraced(function* ({
   /**
    * The end of a run whose opening a stop cut, or which failed with a stop
    * asked: its `run.stop` and CANCELLED end, if it has rows and no end. The
-   * stop wrote its row first when the run had rows then, and stopped the
-   * runs under it; an opening it cut may have committed rows after that
-   * (its batch is uninterruptible), which end here with the stop's reason.
-   * One the store refused is said: the run reads as interrupted at its
-   * next open.
+   * opening may have committed its uninterruptible batch after the stop wrote
+   * its row.
    */
   const endUnopened = Effect.fnUntraced(
     function* (runId: RunId, reason: RunStopReason) {
@@ -695,7 +675,7 @@ const makeRuns = Effect.fnUntraced(function* ({
     const { phase, recording, reportedTo } = yield* TxRef.get(live.state);
     if (recording) return yield* Effect.txRetry;
     yield* setEntry(runId, undefined);
-    if (phase === 'opening' || phase === 'failed') return;
+    if (phase !== 'opened') return;
     const parent = view.record(runId)?.start?.parent?.id;
     yield* Effect.forEach(
       new Set([
@@ -1117,11 +1097,9 @@ const changedBeforeStop = Effect.fail(
 );
 
 /**
- * A session's run registry: the launch door, the stops and the steps on an
- * inactive run, a loop's controls. Built by the session layer, for the
- * session's scope (`sessionOwners.ts`); the session's runs, its requests and
- * the SDK's reads of it take it from context. It never leaves the harness. A
- * host holds a `LocalSession`.
+ * A session's run registry, built by the session layer for the session's
+ * scope (`sessionOwners.ts`). It never leaves the harness: a host holds a
+ * `LocalSession`.
  */
 export class RunRegistry extends Context.Service<RunRegistry, SessionRuns>()(
   '@texra-ai/worldline/session/RunRegistry',

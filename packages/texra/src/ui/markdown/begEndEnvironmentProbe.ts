@@ -26,9 +26,9 @@ interface SourceRange {
   readonly end: number;
 }
 
-export interface BegEndEnvironmentProbe {
-  collect(content: string): readonly BegEndEnvironmentMatch[];
-}
+export type BegEndEnvironmentProbe = (
+  content: string,
+) => readonly BegEndEnvironmentMatch[];
 
 // Binary search over `items` in non-decreasing `valueOf` order: the first index
 // whose value is strictly greater than `target` (== the count of entries <=
@@ -125,70 +125,63 @@ export function createBegEndEnvironmentProbe(): BegEndEnvironmentProbe {
     alt: ['paragraph', 'reference', 'blockquote', 'list'],
   });
 
-  return {
-    collect(content: string): readonly BegEndEnvironmentMatch[] {
-      const matches: BegEndEnvironmentMatch[] = [];
-      // Most messages have no environment delimiters; skip both markdown
-      // parses entirely in that case.
-      if (!content.includes('\\begin{') || !content.includes('\\end{')) {
-        return matches;
-      }
+  return (content) => {
+    const matches: BegEndEnvironmentMatch[] = [];
+    // Most messages have no environment delimiters; skip both markdown
+    // parses entirely in that case.
+    if (!content.includes('\\begin{') || !content.includes('\\end{')) {
+      return matches;
+    }
 
-      // Cheap compatibility precheck: only pay for a markdown parse when at
-      // least one lowercase opener name also has a lowercase closer.
-      const openerNames = new Set(
-        Array.from(
-          content.matchAll(/\\begin\{([a-z]+)\}/g),
-          ([, name]) => name,
+    // Cheap compatibility precheck: only pay for a markdown parse when at
+    // least one lowercase opener name also has a lowercase closer.
+    const openerNames = new Set(
+      Array.from(content.matchAll(/\\begin\{([a-z]+)\}/g), ([, name]) => name),
+    );
+    const closersByEnv = Map.groupBy(
+      [...content.matchAll(/\\end\{([a-z]+)\}/g)].filter(([, name]) =>
+        openerNames.has(name),
+      ),
+      ([, name]) => name,
+    );
+    if (closersByEnv.size === 0) return matches;
+
+    active = {
+      matches,
+      closersByEnv,
+      excludedRanges: findDisplayMathRanges(content),
+    };
+    try {
+      probe.parse(content, {});
+    } finally {
+      active = undefined;
+    }
+
+    // An environment can hide a fence. Only parse again without the
+    // probe if both a match and a possible fence were present.
+    if (
+      matches.length === 0 ||
+      (!content.includes('```') && !content.includes('~~~'))
+    )
+      return matches;
+    const fenceTokens = probe.parse(content, {});
+    const fenceRanges: Array<readonly [number, number]> = [];
+    for (const token of fenceTokens) {
+      if (token.type === 'fence' && token.map !== null) {
+        fenceRanges.push([token.map[0], token.map[1]]);
+      }
+    }
+
+    // Keep the earlier deliberate fence-decline: texmath would match across
+    // a fenced-code boundary, but shielding that would swallow the fence and
+    // its prose into a math placeholder. Under-shield instead. This is the
+    // one documented divergence from the webview's beg_end parse.
+    return matches.filter(
+      (match) =>
+        !fenceRanges.some(
+          ([start, end]) => match.startLine < end && match.endLine >= start,
         ),
-      );
-      if (openerNames.size === 0) return matches;
-
-      const closersByEnv = Map.groupBy(
-        [...content.matchAll(/\\end\{([a-z]+)\}/g)].filter(([, name]) =>
-          openerNames.has(name),
-        ),
-        ([, name]) => name,
-      );
-      if (closersByEnv.size === 0) return matches;
-
-      active = {
-        matches,
-        closersByEnv,
-        excludedRanges: findDisplayMathRanges(content),
-      };
-      try {
-        probe.parse(content, {});
-      } finally {
-        active = undefined;
-      }
-
-      // An environment can hide a fence. Only parse again without the
-      // probe if both a match and a possible fence were present.
-      if (
-        matches.length === 0 ||
-        (!content.includes('```') && !content.includes('~~~'))
-      )
-        return matches;
-      const fenceTokens = probe.parse(content, {});
-      const fenceRanges: Array<readonly [number, number]> = [];
-      for (const token of fenceTokens) {
-        if (token.type === 'fence' && token.map !== null) {
-          fenceRanges.push([token.map[0], token.map[1]]);
-        }
-      }
-
-      // Keep the earlier deliberate fence-decline: texmath would match across
-      // a fenced-code boundary, but shielding that would swallow the fence and
-      // its prose into a math placeholder. Under-shield instead. This is the
-      // one documented divergence from the webview's beg_end parse.
-      return matches.filter(
-        (match) =>
-          !fenceRanges.some(
-            ([start, end]) => match.startLine < end && match.endLine >= start,
-          ),
-      );
-    },
+    );
   };
 }
 

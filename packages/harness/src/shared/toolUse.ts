@@ -72,10 +72,6 @@ export function toolCallOutput(log: ToolCallLog): {
   return { parsed, text: formatOutputText(output) };
 }
 
-// ============================================================================
-// Shared tool limits
-// ============================================================================
-//
 // Shared between the tool implementations and the transcript's tool row
 // model, which states a running call's limit (`ToolRowModel.timeoutMs`), so
 // the displayed limit always matches what the tool actually enforces.

@@ -1,25 +1,8 @@
 /**
- * One Lean LSP server for a workspace root, alive for the scope it is made
- * in.
- *
- * `makeLeanServer(root)` spawns `lake env lean --server` from the
- * project root through the `ChildProcessSpawner`, runs the JSON-RPC pipeline
- * over the child's stdio, completes the `initialize` handshake racing the
- * process exit (a spawn failure or early death fails the start with
- * {@link LeanFailed}, keeping the errno for the pool's file-table retry),
- * and handles `textDocument/didOpen` lazily on the first request that
- * touches a file. Diagnostics arrive via `publishDiagnostics` and are
- * kept in the file's state; Lean's `$/lean/fileProgress` says when the
- * file's current version is elaborated, which diagnostics and position
- * requests wait for first.
- *
- * Release is the scope's finalizers, in order: the shutdown protocol
- * (`shutdown` request under its bound, `exit`, SIGTERM, wait, SIGKILL, wait),
- * the JSON-RPC close, the process stop (a no-op once the protocol ran).
- * Every wait is on the runtime clock.
- *
- * Lives under `packages/texra/src/tools/lean/direct/` (host-neutral): Node-only, no `vscode`
- * imports, suitable for both the CLI and the desktop main process.
+ * One Lean LSP server (`lake env lean --server`) for a workspace root, alive
+ * for the scope it is made in. A spawn failure or early death fails the start
+ * with {@link LeanFailed}, keeping the errno for the pool's file-table retry.
+ * A file is opened on the first request that touches it.
  */
 
 import * as path from 'node:path';
@@ -68,7 +51,6 @@ const LspDiagnosticSchema = Schema.Struct({
   // LSP `DiagnosticSeverity`: Error=1, Warning=2, Information=3, Hint=4.
   severity: Schema.optional(Schema.Literals([1, 2, 3, 4])),
 });
-type LspDiagnostic = typeof LspDiagnosticSchema.Type;
 
 /** `textDocument/publishDiagnostics` as the server sends it. */
 const LspPublishDiagnosticsSchema = Schema.Struct({
@@ -98,18 +80,14 @@ const LeanFileProgressSchema = Schema.Struct({
 type LeanFileProgressParams = typeof LeanFileProgressSchema.Type;
 const decodeFileProgress = Schema.decodeUnknownResult(LeanFileProgressSchema);
 
-const LEAN_LANGUAGE_ID = 'lean4';
 const HANDSHAKE_TIMEOUT = Duration.millis(15_000);
 const SHUTDOWN_TIMEOUT = Duration.millis(2_000);
 const DIAGNOSTICS_WAIT = Duration.millis(10_000);
 const DIAGNOSTICS_QUIET_WINDOW = Duration.millis(400);
-const STDERR_TAIL_LIMIT = 4096;
 
-/** A Lean server for one Lake root, alive while the scope it was made in is
- *  open. Every file it takes is named by the absolute path the pool
- *  resolved. Each call fails with `LeanFailed`, worded for the model: a
- *  file it could not read, Lean's answer to a request, or the server's
- *  end under the call. */
+/** Each call fails with `LeanFailed`, worded for the model: a file it could
+ *  not read, Lean's answer to a request, or the server's end under the
+ *  call. */
 export interface LeanServer {
   /** The server's line on the Tools dashboard. */
   readonly info: Effect.Effect<LeanServerInfo>;
@@ -154,7 +132,6 @@ type ServerEnd =
   | {
       readonly status: 'error';
       readonly message: string;
-      /** The errno the exit carried, when that is what ended it. */
       readonly cause?: unknown;
     };
 
@@ -163,7 +140,6 @@ function endMessage(end: ServerEnd): string {
   return end.status === 'error' ? end.message : 'Server exited with code 0';
 }
 
-/** A call the server's end cut short or found already ended. */
 function stopped(reason: string, cause: unknown): LeanFailed {
   return new LeanFailed({
     message: `The Lean server stopped: ${reason}`,
@@ -171,20 +147,12 @@ function stopped(reason: string, cause: unknown): LeanFailed {
   });
 }
 
-/** A request's failure: Lean's answer to it, or the connection's close. */
 function requestFailure(
   error: JsonRpcRequestError | JsonRpcConnectionDisposed,
 ): LeanFailed {
   return error._tag === 'JsonRpcRequestError'
     ? new LeanFailed({ message: error.message, cause: error })
     : stopped(error.message, error);
-}
-
-function spawnFailure(error: PlatformError.PlatformError): LeanFailed {
-  return new LeanFailed({
-    message: `Failed to spawn 'lake env lean --server': ${toErrorMessage(error)}`,
-    cause: error,
-  });
 }
 
 function describeEnd(
@@ -201,8 +169,6 @@ function describeEnd(
           message: `Server exited with code ${result.success}`,
         };
   }
-  // A spawn errno (ENOENT, EMFILE, ...) never reaches here: the spawner
-  // fails the spawn itself, so `spawnFailure` reports it at the start below.
   const { reason } = result.failure;
   return {
     status: 'error',
@@ -226,11 +192,8 @@ export const makeLeanServer = (
       SubscriptionRef.SubscriptionRef<FileState>
     >();
 
-    // The spawner's scoped release signals the server, waits
-    // `SHUTDOWN_TIMEOUT`, then escalates to SIGKILL, so closing this scope
-    // stops it. Its environment is built as `lake build`'s is: no
-    // provider key for an elaborated `#eval` to print into a diagnostic, and
-    // the command directories the `lake` probe searched.
+    // `inheritedEnv` leaves no provider key for an elaborated `#eval` to
+    // print into a diagnostic.
     const handle = yield* ChildProcess.make(
       'lake',
       ['env', 'lean', '--server'],
@@ -240,7 +203,15 @@ export const makeLeanServer = (
         extendEnv: false,
         forceKillAfter: SHUTDOWN_TIMEOUT,
       },
-    ).pipe(Effect.mapError(spawnFailure));
+    ).pipe(
+      Effect.mapError(
+        (error) =>
+          new LeanFailed({
+            message: `Failed to spawn 'lake env lean --server': ${toErrorMessage(error)}`,
+            cause: error,
+          }),
+      ),
+    );
 
     const handlePublishDiagnostics = Effect.fn('handlePublishDiagnostics')(
       function* (params: LspPublishDiagnosticsParams) {
@@ -290,7 +261,7 @@ export const makeLeanServer = (
     // server is gone, and `exited` holds that end from then on.
     const { connection: rpc, exited } = yield* connectJsonRpcProcess(handle, {
       framing: 'content-length',
-      stderrTailLimit: STDERR_TAIL_LIMIT,
+      stderrTailLimit: 4096,
       onStderr: (text) =>
         Effect.logWarning(`[${root}] ${text.trimEnd()}`).pipe(
           withLogChannel(LOG_CHANNEL),
@@ -392,7 +363,6 @@ export const makeLeanServer = (
           ),
         );
         yield* rpc.notify('exit');
-        // With the grace its command names.
         yield* handle
           .kill()
           .pipe(
@@ -409,21 +379,17 @@ export const makeLeanServer = (
       }).pipe(Effect.withSpan('LeanServer.shutdown')),
     );
 
-    /** The live connection, or the server's end. */
-    const requireRpc = Effect.gen(function* () {
-      if (yield* Deferred.isDone(exited)) return yield* serverEnded;
-      return rpc;
-    });
+    /** Fails with the server's end once it has ended. */
+    const requireRunning = Effect.flatMap(Deferred.isDone(exited), (done) =>
+      done ? serverEnded : Effect.void,
+    );
 
     /**
-     * One writer per file for `openFiles` and the server's document stream.
-     * Every run on this Lake root shares the server, so two of them opening
-     * or restarting one file at once would both read it and both send
-     * `didOpen` at the same version.
+     * One writer per file for `openFiles` and the server's document stream:
+     * two runs opening one file at once would both send `didOpen` at the same
+     * version.
      */
     const fileLanes = new Map<string, PerKeyLane>();
-    const onFileLane = (absolute: string) =>
-      withPerKeyLane(fileLanes, absolute);
 
     /**
      * The file as it is on disk now, open at the server: nothing is sent
@@ -434,7 +400,7 @@ export const makeLeanServer = (
      */
     const openFile = Effect.fn('LeanServer.openFile')(
       function* (absolute: string, reopen: boolean) {
-        yield* requireRpc;
+        yield* requireRunning;
         // The process FileSystem is unrooted: it reads the bytes lean sees.
         const text = yield* fs.readFileString(absolute).pipe(
           Effect.mapError(
@@ -446,7 +412,7 @@ export const makeLeanServer = (
           ),
         );
         // Re-check after the read: the server may have ended meanwhile.
-        const live = yield* requireRpc;
+        yield* requireRunning;
         const opened = openFiles.get(absolute);
         const previous = opened && (yield* SubscriptionRef.get(opened));
         if (opened && previous?.text === text && !reopen) return opened;
@@ -460,28 +426,27 @@ export const makeLeanServer = (
         const file = opened ?? (yield* SubscriptionRef.make(state));
         if (opened) {
           yield* SubscriptionRef.set(opened, state);
-          yield* live.notify('textDocument/didClose', {
+          yield* rpc.notify('textDocument/didClose', {
             textDocument: { uri: pathToUri(absolute) },
           });
         } else openFiles.set(absolute, file);
-        yield* live.notify('textDocument/didOpen', {
+        yield* rpc.notify('textDocument/didOpen', {
           textDocument: {
             uri: pathToUri(absolute),
-            languageId: LEAN_LANGUAGE_ID,
+            languageId: 'lean4',
             version,
             text,
           },
         });
         return file;
       },
-      (effect, absolute) => effect.pipe(onFileLane(absolute)),
+      (effect, absolute) => effect.pipe(withPerKeyLane(fileLanes, absolute)),
     );
 
     /**
-     * Read progress and diagnostics from one version. A completed file
-     * needs no subscription. Otherwise each update, including a reopen,
-     * cancels the previous wait for a quiet interval. Only a server that
-     * reports diagnostics without progress can finish by being quiet.
+     * Open the file and wait for Lean to elaborate it. Each update, including
+     * a reopen, cancels the previous wait for a quiet interval. Only a server
+     * that reports diagnostics without progress can finish by being quiet.
      */
     const openElaborated = Effect.fn('LeanServer.openElaborated')(function* (
       absolute: string,
@@ -503,14 +468,14 @@ export const makeLeanServer = (
         );
         state = yield* SubscriptionRef.get(file);
       }
-      const live = yield* requireRpc;
-      return { state, live };
+      yield* requireRunning;
+      return state;
     });
 
     const diagnostics = Effect.fn('LeanServer.diagnostics')(function* (
       absolute: string,
     ) {
-      const { state } = yield* openElaborated(absolute);
+      const state = yield* openElaborated(absolute);
       return {
         diagnostics: state.diagnostics ?? [],
         complete: state.progress === 'elaborated',
@@ -525,8 +490,8 @@ export const makeLeanServer = (
         column: number,
         method: string,
       ) {
-        const { live } = yield* openElaborated(absolute);
-        return yield* live
+        yield* openElaborated(absolute);
+        return yield* rpc
           .request(method, {
             textDocument: { uri: pathToUri(absolute) },
             position: { line, character: column },
@@ -538,26 +503,24 @@ export const makeLeanServer = (
     const restartFile = (absolute: string) =>
       Effect.asVoid(openFile(absolute, true));
 
-    const base = { workspaceRoot: root };
-    const info = Effect.flatMap(
-      Deferred.poll(exited),
-      (end): Effect.Effect<LeanServerInfo> =>
-        Option.isNone(end)
-          ? Effect.succeed({ ...base, status: 'running', startedAt })
-          : Effect.map(end.value, (exit) => {
-              const end = describeEnd(exit);
-              return end.status === 'error'
-                ? { ...base, status: end.status, errorMessage: end.message }
-                : { ...base, status: end.status };
-            }),
-    );
+    const info = Effect.gen(function* (): Effect.fn.Return<LeanServerInfo> {
+      const workspaceRoot = root;
+      if (!(yield* Deferred.isDone(exited)))
+        return { workspaceRoot, status: 'running', startedAt };
+      const end = yield* ended;
+      return end.status === 'error'
+        ? { workspaceRoot, status: end.status, errorMessage: end.message }
+        : { workspaceRoot, status: end.status };
+    });
 
     return { info, diagnostics, requestElaborated, restartFile };
   }).pipe(Effect.withSpan('LeanServer.make'));
 
 const FROM_LSP_SEVERITY = { 1: 0, 2: 1, 3: 2, 4: 3 } as const;
 
-function toLeanDiagnostic(d: LspDiagnostic): GenericDiagnostic {
+function toLeanDiagnostic(
+  d: typeof LspDiagnosticSchema.Type,
+): GenericDiagnostic {
   return {
     // The LSP severity is the VS Code numeric severity (Error=0 … Hint=3)
     // that `GenericDiagnostic` uses, shifted by one: translate so Lean's
@@ -574,11 +537,8 @@ function pathToUri(absolute: string): string {
 
 function fileUriToPath(uri: string): Effect.Effect<string | null> {
   if (!uri.startsWith('file://')) return Effect.succeed(null);
-  // Malformed or non-local file URIs from an external Lean LSP server
-  // (e.g. `file://host/path`, bad percent-encoding) make fileURLToPath
-  // throw. This runs on the JSON-RPC notification path, so map to null
-  // (an untracked URI the caller skips) rather than letting the exception
-  // escape and break diagnostics handling.
+  // fileURLToPath throws on a malformed or non-local URI, which names no file
+  // the server was sent.
   return Effect.sync(() => fileURLToPath(uri)).pipe(
     Effect.catchDefect((defect) =>
       Effect.logDebug(`Ignoring unmappable file URI ${uri}`).pipe(

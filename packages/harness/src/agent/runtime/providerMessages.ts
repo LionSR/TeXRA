@@ -1,9 +1,8 @@
 /**
- * The history's media at the provider boundary. The history holds a media
- * part by its blob address, so every reader of the rows, a window's replay,
- * a resume, a child's history query, sees an address and never the bytes.
- * The loop addresses the bytes it appends here, and an invocation resolves
- * addresses here, once per request, right before the provider call.
+ * The history's media at the provider boundary. The history holds a media part
+ * by its blob address, so its readers never see the bytes. The loop addresses
+ * the bytes it appends here, and an invocation resolves addresses here, once
+ * per request.
  */
 import { Effect, Schema, absurd } from 'effect';
 

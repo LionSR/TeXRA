@@ -1,6 +1,4 @@
-// Desktop command palette: owns the wa-dialog shell, filter/keyboard wiring,
-// and Lit render loop over the desktop command surface and its accelerator
-// formatting.
+// The command palette: a searchable list of commands and tasks in a dialog.
 
 import '@awesome.me/webawesome/dist/components/button/button.js';
 import '@awesome.me/webawesome/dist/components/dialog/dialog.js';
@@ -63,66 +61,37 @@ const NO_LIST: CommandPaletteList = {
   noMatchLabel: 'No matching tasks or commands',
 };
 
-interface CommandPaletteController {
-  element: HTMLElement;
-  open(): void;
-  showBotHistory(): void;
-  /** Lists `projects` in place of the commands; choosing one runs `select`.
-   *  Opens the palette when it is closed. */
-  showProjects(
-    projects: readonly RailProject[],
-    select: (key: string) => void,
-  ): void;
-}
-
-interface DesktopCommandPaletteOptions {
-  actions: DesktopCommandActions;
-  /** The tasks of every open project, or Bot's alone: those waiting for the
-   *  person, those at work, then the newest. */
-  tasks(only?: 'bot'): readonly CommandPaletteEntry[];
-  platform: OsPlatform;
-}
-
-// Combobox wiring lives on the wa-input HOST, not its shadow input: ARIA
-// IDREFs (aria-controls/aria-activedescendant) cannot cross the shadow
-// boundary out to the light-DOM listbox, and wa-input delegates focus from
-// the host, so the host is where the combobox semantics resolve.
+// The combobox's ARIA lives on the wa-input host: its IDREFs cannot cross the
+// shadow boundary to the light-DOM listbox.
 const COMMAND_PALETTE_LIST_ID = 'desktop-command-palette-list';
 
-/** A row's DOM id, by its place in the shown list: a row's own id may be a
- *  folder path, which is not an id other attributes can refer to. */
-function commandPaletteOptionId(index: number): string {
-  return `desktop-command-palette-option-${index}`;
-}
-
-/** Search the visible labels as well as an exact command or task id. */
-function filterCommandPaletteEntries(
-  entries: readonly CommandPaletteEntry[],
-  query: string,
-): CommandPaletteEntry[] {
-  return entries.filter((entry) =>
-    matchesQuery(
-      `${entry.label} ${entry.category} ${entry.shortcut ?? entry.detail ?? ''} ${entry.id}`,
-      query,
-    ),
-  );
-}
+/** A row's DOM id, by its place: its own id may be a folder path. */
+const commandPaletteOptionId = (index: number) =>
+  `desktop-command-palette-option-${index}`;
 
 export function createDesktopCommandPalette({
   actions,
   tasks,
   platform,
-}: DesktopCommandPaletteOptions): CommandPaletteController {
+}: {
+  actions: DesktopCommandActions;
+  /** The tasks of every open project, or Bot's alone: those waiting for the
+   *  person, those at work, then the newest. */
+  tasks(only?: 'bot'): readonly CommandPaletteEntry[];
+  platform: OsPlatform;
+}) {
   const commandList = (): CommandPaletteList => {
     const history = tasks();
-    const commands = paletteEntries(platform).map((entry) => ({
-      id: entry.id,
-      label: entry.label,
-      icon: entry.icon,
-      shortcut: formatDesktopAccelerator(entry.accelerator, platform),
-      category: entry.category,
-      run: () => dispatchDesktopCommand(entry.id, actions),
-    }));
+    const commands = paletteEntries(platform).map(
+      ({ id, label, icon, accelerator, category }) => ({
+        id,
+        label,
+        icon,
+        shortcut: formatDesktopAccelerator(accelerator, platform),
+        category,
+        run: () => dispatchDesktopCommand(id, actions),
+      }),
+    );
     return {
       ...NO_LIST,
       entries: [
@@ -136,9 +105,7 @@ export function createDesktopCommandPalette({
     };
   };
 
-  // Reactive state: every mutation calls renderTemplate() to keep the DOM in
-  // sync. wa-dialog handles modal backdrop, focus trap, escape key, and focus
-  // restoration natively, so none of those are managed here.
+  // Each change to these is followed by renderTemplate().
   let list = NO_LIST;
   let visibleEntries: CommandPaletteEntry[] = [];
   let hiddenCount = 0;
@@ -157,25 +124,23 @@ export function createDesktopCommandPalette({
     if (!entry) return;
     const shown = list;
     entry.run();
-    if (list === shown) close();
+    if (list === shown) dialog.open = false;
   };
 
   const applyQuery = (nextQuery: string): void => {
     query = nextQuery;
-    const matches = filterCommandPaletteEntries(
-      query.trim() ? (list.searched ?? list.entries) : list.entries,
-      query,
+    const searched = query.trim() ? list.searched : undefined;
+    // The visible words, and an exact command or task id.
+    const matches = (searched ?? list.entries).filter((entry) =>
+      matchesQuery(
+        `${entry.label} ${entry.category} ${entry.shortcut ?? entry.detail ?? ''} ${entry.id}`,
+        query,
+      ),
     );
     visibleEntries = matches.slice(0, SHOWN_ROWS);
     hiddenCount = matches.length - visibleEntries.length;
     activeIndex = visibleEntries.length > 0 ? 0 : -1;
     renderTemplate();
-  };
-
-  const handleFilterInput = (event: Event): void => {
-    applyQuery(
-      event.target instanceof WaInput ? (event.target.value ?? '') : '',
-    );
   };
 
   const handleFilterKeydown = (event: KeyboardEvent): void =>
@@ -186,21 +151,17 @@ export function createDesktopCommandPalette({
       moveTo: (index) => {
         activeIndex = index;
         renderTemplate();
-        scrollActiveItemIntoView();
+        dialog
+          .querySelectorAll('.desktop-command-palette-item')
+          .item(index)
+          ?.scrollIntoView({ block: 'nearest' });
       },
     });
-
-  const handleItemMouseEnter = (index: number) => (): void => {
-    activeIndex = index;
-    renderTemplate();
-  };
 
   const renderTemplate = (): void => {
     const groups = [
       ...Map.groupBy(visibleEntries.entries(), ([, entry]) => entry.category),
     ];
-    const activeEntry =
-      activeIndex >= 0 ? visibleEntries[activeIndex] : undefined;
     render(
       html`
         <div class="desktop-command-palette-search">
@@ -220,10 +181,17 @@ export function createDesktopCommandPalette({
             aria-autocomplete="list"
             aria-controls=${COMMAND_PALETTE_LIST_ID}
             aria-activedescendant=${
-              activeEntry ? commandPaletteOptionId(activeIndex) : nothing
+              visibleEntries[activeIndex]
+                ? commandPaletteOptionId(activeIndex)
+                : nothing
             }
             .value=${query}
-            @input=${handleFilterInput}
+            @input=${(event: Event) =>
+              applyQuery(
+                event.target instanceof WaInput
+                  ? (event.target.value ?? '')
+                  : '',
+              )}
             @keydown=${handleFilterKeydown}
           ></wa-input>
         </div>
@@ -242,14 +210,17 @@ export function createDesktopCommandPalette({
                 )
               : nothing
           }
-          ${groups.map(
-            ([category, categoryEntries]) => html`
+          ${groups.map(([category, categoryEntries]) => {
+            const headingId = `command-group-${category
+              .toLowerCase()
+              .replaceAll(/[^a-z0-9]+/g, '-')}`;
+            return html`
               <section
                 class="desktop-command-palette-group"
-                aria-labelledby=${`command-group-${slugify(category)}`}
+                aria-labelledby=${headingId}
               >
                 <h2
-                  id=${`command-group-${slugify(category)}`}
+                  id=${headingId}
                   class="desktop-command-palette-group-label overline"
                 >
                   ${category}
@@ -257,53 +228,52 @@ export function createDesktopCommandPalette({
                 ${repeat(
                   categoryEntries,
                   ([, entry]) => entry.id,
-                  ([index, entry]) => {
-                    return html`
-                      <wa-button
-                        class="desktop-command-palette-item"
-                        id=${commandPaletteOptionId(index)}
-                        type="button"
-                        appearance="plain"
-                        size="s"
-                        role="option"
-                        data-command-id=${entry.id}
-                        aria-selected=${
-                          index === activeIndex ? 'true' : 'false'
-                        }
-                        tabindex="-1"
-                        @mouseenter=${handleItemMouseEnter(index)}
-                        @click=${() => runEntry(entry)}
-                      >
-                        <span class="desktop-command-palette-main">
-                          <span class="desktop-command-palette-item-icon">
-                            ${waIcon(entry.icon)}
-                          </span>
-                          <span class="desktop-command-palette-label truncate">
-                            ${entry.label}
-                          </span>
+                  ([index, entry]) => html`
+                    <wa-button
+                      class="desktop-command-palette-item"
+                      id=${commandPaletteOptionId(index)}
+                      type="button"
+                      appearance="plain"
+                      size="s"
+                      role="option"
+                      data-command-id=${entry.id}
+                      aria-selected=${index === activeIndex ? 'true' : 'false'}
+                      tabindex="-1"
+                      @mouseenter=${() => {
+                        activeIndex = index;
+                        renderTemplate();
+                      }}
+                      @click=${() => runEntry(entry)}
+                    >
+                      <span class="desktop-command-palette-main">
+                        <span class="desktop-command-palette-item-icon">
+                          ${waIcon(entry.icon)}
                         </span>
-                        ${
-                          entry.shortcut
-                            ? html`<kbd
+                        <span class="desktop-command-palette-label truncate">
+                          ${entry.label}
+                        </span>
+                      </span>
+                      ${
+                        entry.shortcut
+                          ? html`<kbd
+                              slot="end"
+                              class="desktop-command-palette-meta truncate"
+                              >${entry.shortcut}</kbd
+                            >`
+                          : entry.detail
+                            ? html`<span
                                 slot="end"
                                 class="desktop-command-palette-meta truncate"
-                                >${entry.shortcut}</kbd
+                                >${entry.detail}</span
                               >`
-                            : entry.detail
-                              ? html`<span
-                                  slot="end"
-                                  class="desktop-command-palette-meta truncate"
-                                  >${entry.detail}</span
-                                >`
-                              : nothing
-                        }
-                      </wa-button>
-                    `;
-                  },
+                            : nothing
+                      }
+                    </wa-button>
+                  `,
                 )}
               </section>
-            `,
-          )}
+            `;
+          })}
           ${
             hiddenCount > 0
               ? renderEmptyMessage(`${hiddenCount} more. Type to narrow them.`)
@@ -315,13 +285,6 @@ export function createDesktopCommandPalette({
     );
   };
 
-  const scrollActiveItemIntoView = (): void => {
-    const items = dialog.querySelectorAll<HTMLElement>(
-      '.desktop-command-palette-item',
-    );
-    items.item(activeIndex)?.scrollIntoView({ block: 'nearest' });
-  };
-
   const show = (next: CommandPaletteList): void => {
     list = next;
     applyQuery('');
@@ -330,47 +293,36 @@ export function createDesktopCommandPalette({
     else dialog.open = true;
   };
 
-  const open = (): void => {
-    if (!dialog.open) show(commandList());
-  };
-
-  const showProjects: CommandPaletteController['showProjects'] = (
-    projects,
-    select,
-  ) =>
-    show({
-      entries: projects.map(({ display, surface: { session: key } }) => ({
-        id: key,
-        label: display.name,
-        icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT),
-        category: 'Open projects',
-        run: () => select(key),
-      })),
-      searchLabel: 'Search open projects',
-      emptyLabel: 'No other project is open',
-      noMatchLabel: 'No matching projects',
-    });
-
-  const close = (): void => {
-    dialog.open = false;
-  };
-
   renderTemplate();
   return {
     element: dialog,
-    open,
-    showProjects,
-    showBotHistory: () => {
+    open(): void {
+      if (!dialog.open) show(commandList());
+    },
+    /** Lists `projects` in place of the commands; choosing one runs `select`.
+     *  Opens the palette when it is closed. */
+    showProjects: (
+      projects: readonly RailProject[],
+      select: (key: string) => void,
+    ): void =>
+      show({
+        entries: projects.map(({ display, surface: { session: key } }) => ({
+          id: key,
+          label: display.name,
+          icon: desktopCommandIcon(DESKTOP_LOCAL_COMMANDS.SWITCH_PROJECT),
+          category: 'Open projects',
+          run: () => select(key),
+        })),
+        searchLabel: 'Search open projects',
+        emptyLabel: 'No other project is open',
+        noMatchLabel: 'No matching projects',
+      }),
+    showBotHistory: (): void =>
       show({
         entries: tasks('bot'),
         searchLabel: 'Search Bot history',
         emptyLabel: 'No conversations yet',
         noMatchLabel: 'No matching conversations',
-      });
-    },
+      }),
   };
-}
-
-function slugify(value: string): string {
-  return value.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
 }

@@ -49,10 +49,6 @@ import type {
   ToolTextSection,
 } from './toolRowModel';
 
-// ---------------------------------------------------------------------------
-// Section builders
-// ---------------------------------------------------------------------------
-
 type ToolOutput = ReturnType<typeof toolCallOutput>;
 
 /**

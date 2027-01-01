@@ -259,9 +259,7 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
               role: 'assistant',
               id: part.evidence.itemId,
               status: part.evidence.status,
-              ...(part.evidence.phase !== undefined
-                ? { phase: part.evidence.phase }
-                : {}),
+              phase: part.evidence.phase,
               content: part.content.map((child) =>
                 child.kind === 'text'
                   ? { type: 'output_text', text: child.text, annotations: [] }
@@ -300,20 +298,12 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
               type: 'summary_text',
               text: child.text,
             })),
-            ...(part.content !== undefined
-              ? {
-                  content: part.content.map((child) => ({
-                    type: 'reasoning_text' as const,
-                    text: child.text,
-                  })),
-                }
-              : {}),
-            ...(part.evidence.status !== undefined
-              ? { status: part.evidence.status }
-              : {}),
-            ...(part.evidence.encryptedContent !== undefined
-              ? { encrypted_content: part.evidence.encryptedContent }
-              : {}),
+            content: part.content?.map((child) => ({
+              type: 'reasoning_text',
+              text: child.text,
+            })),
+            status: part.evidence.status,
+            encrypted_content: part.evidence.encryptedContent,
           });
           break;
         }
@@ -322,16 +312,11 @@ const lowerMessages = Effect.fn('llm.responses.lowerMessages')(function* (
             type: 'function_call',
             call_id: part.providerCallId,
             name: part.name,
-            ...(dialect.kind === 'chatgpt'
-              ? { namespace: dialect.toolNamespace }
-              : {}),
+            namespace:
+              dialect.kind === 'chatgpt' ? dialect.toolNamespace : undefined,
             arguments: part.argumentsText,
-            ...(part.evidence?.itemId !== undefined
-              ? { id: part.evidence.itemId }
-              : {}),
-            ...(part.evidence?.status !== undefined
-              ? { status: part.evidence.status }
-              : {}),
+            id: part.evidence?.itemId,
+            status: part.evidence?.status,
           });
           break;
         }

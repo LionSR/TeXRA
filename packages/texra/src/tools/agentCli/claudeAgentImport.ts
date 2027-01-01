@@ -1,12 +1,4 @@
-/**
- * Locating the native Claude Code CLI binary. The SDK bundles its own
- * platform binary as an optional dependency, but in a packaged Electron/VSIX
- * build it cannot resolve that binary via Node's package resolution. We
- * probe Electron's `app.asar.unpacked` resources, the local `node_modules`,
- * the global npm prefix, and PATH (in that priority order) and pass the
- * result as `pathToClaudeCodeExecutable` to `query()`. A found path is kept
- * while the plugin's process layer is up.
- */
+/** Locating the native Claude Code CLI binary. */
 
 import * as path from 'node:path';
 
@@ -51,15 +43,7 @@ const CLAUDE_BINARY =
         command: 'claude',
       });
 
-/**
- * Locate the native Claude Code CLI binary. A found path is kept while the
- * plugin's process layer is up and its file is there; a miss is retried, so
- * an install made meanwhile is picked up.
- *
- * The caller should pass the result as `pathToClaudeCodeExecutable` to the
- * SDK's `query()` options. Returning `undefined` lets the SDK fall back to
- * its own resolution.
- */
+/** `undefined` lets the SDK fall back to its own resolution. */
 export function findClaudeBinaryPath() {
   return CLAUDE_BINARY === undefined
     ? Effect.undefined

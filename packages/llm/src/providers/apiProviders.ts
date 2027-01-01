@@ -8,7 +8,7 @@ import { Effect, Redacted, Schema } from 'effect';
 import {
   type CredentialOrigin,
   type CredentialStore,
-  resolveCredential,
+  envVar,
   type SecretsFailed,
 } from './credentials.js';
 import {
@@ -95,28 +95,24 @@ export function exposeApiKey(key: Redacted.Redacted<string>): string {
 
 /**
  * The provider's key and where it came from: the secret store (the
- * authority; no copy of it is cached here),
- * then the provider's conventional environment variable. A program: a caller
- * yields it and matches {@link SecretsFailed} instead of catching `unknown`
- * from a rejected read.
+ * authority; no copy of it is cached here), then the provider's conventional
+ * variable in Effect's ambient `ConfigProvider`, which the host installs.
+ * Both are trimmed and a blank value reads as unset, so an empty variable
+ * does not mask anything. A program: a caller yields it and matches
+ * {@link SecretsFailed} instead of catching `unknown` from a rejected read.
  */
-export function apiKey(
+export const apiKey = Effect.fnUntraced(function* (
   credentials: CredentialStore,
   provider: ApiKeyProviderId,
-): Effect.Effect<ResolvedApiKey, SecretsFailed> {
-  return Effect.map(
-    resolveCredential(credentials, apiKeySecretName(provider), [
-      apiKeyEnvName(provider),
-    ]),
-    ({ value, origin }) => ({
-      value:
-        value === undefined
-          ? undefined
-          : Redacted.make(value, { label: provider }),
-      origin,
-    }),
-  );
-}
+): Effect.fn.Return<ResolvedApiKey, SecretsFailed> {
+  const sealed = (value: string) => Redacted.make(value, { label: provider });
+  const stored = (yield* credentials.get(apiKeySecretName(provider)))?.trim();
+  if (stored) return { value: sealed(stored), origin: 'secret' };
+  const set = (yield* envVar(apiKeyEnvName(provider)))?.trim();
+  return set
+    ? { value: sealed(set), origin: 'env' }
+    : { value: undefined, origin: 'none' };
+});
 
 /** Where every API-key provider's key comes from. */
 export function apiKeyOrigins(
@@ -146,7 +142,7 @@ export function apiKeyOrigins(
 
 /**
  * Check whether a usable API key is resolved for a provider (secret storage,
- * then environment, both trimmed and blank-filtered by `resolveCredential`).
+ * then environment, both trimmed and blank-filtered by {@link apiKey}).
  * This is the existence check every host shares.
  */
 export function hasUsableApiKey(

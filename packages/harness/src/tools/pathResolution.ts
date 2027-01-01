@@ -21,9 +21,8 @@ import {
 export interface ToolPathResolution {
   /** The path every filesystem call takes. */
   readonly absolute: string;
-  /** The real path behind `absolute` when it was resolved. A write that
-   *  waited for a person checks it again: a link put in the way meanwhile
-   *  would lead the write elsewhere. */
+  /** The real path behind `absolute` when it was resolved. A write that waited
+   *  for a person checks it again, in case a link was put in the way. */
   readonly real: string;
   /** The path as the run's children and commands are given it: relative to
    *  the workspace folder while the call works there, absolute otherwise. */
@@ -33,17 +32,14 @@ export interface ToolPathResolution {
 }
 
 /**
- * The call fields a tool path resolves against: the session's workspace
- * folder and the directory the call works in. A tool's `ToolContext.env`
- * satisfies it structurally.
+ * The call fields a tool path resolves against: the session's workspace folder
+ * and the directory the call works in (`ToolContext.env`).
  */
 export interface ToolPathCall {
   readonly roots: { readonly workspace: string | undefined };
   readonly cwd: string | undefined;
 }
 
-/** Why the file a tool shows as `display` could not be read, in the wording
- *  the tools that read or attach a file share. */
 export const fileReadFailure =
   (display: string) =>
   (error: PlatformError.PlatformError): ToolError =>
@@ -71,10 +67,8 @@ function inRoot(
 
 /**
  * Resolve a tool path, relative or absolute, against the call's working
- * directory when the run has one and its workspace folder otherwise. A path
- * outside that root resolves to itself: a call reaches any file the process
- * can. With no folder open and no working directory, only an absolute path
- * can resolve.
+ * directory. A path outside that root resolves to itself: a call reaches any
+ * file the process can. With no root, only an absolute path can resolve.
  */
 export const resolveToolPath = Effect.fn('resolveToolPath')(function* (
   call: ToolPathCall,
@@ -97,17 +91,14 @@ const resolveExactPath = Effect.fnUntraced(function* (
   const realOf = (target: string) =>
     Effect.mapError(canonicalPathIn(fs, target), asToolError);
   const root = call.cwd;
-  // An outside path displays as the full absolute path, so it never reads as
-  // a workspace one, even when basenames collide. Already forward-slashed;
-  // `toPosixPath` would drop the leading `/`.
+  // An outside path displays as the full absolute path. Already
+  // forward-slashed; `toPosixPath` would drop the leading `/`.
   const outside = (absolute: string, real: string): ToolPathResolution => ({
     absolute,
     real,
     named: absolute,
     display: normalizeFilePath(absolute),
   });
-  // With no root an absolute path is an outside one and a relative one
-  // throws.
   const resolved = yield* Effect.try({
     try: () => pathToLocationIn(root, input),
     catch: asToolError,
@@ -126,10 +117,9 @@ const resolveExactPath = Effect.fnUntraced(function* (
 });
 
 /**
- * Resolve the absolute entries of one walk. Check each entry's physical
- * path in the filesystem pool, keeping only the root for this walk. When
- * the spelling differs (links, mapped drives) or the entry has disappeared,
- * use the ordinary resolver, including its handling of dangling links.
+ * Resolve the absolute entries of one walk, checking each entry's physical path
+ * with one call. When the spelling differs (links, mapped drives) or the entry
+ * has disappeared, use the ordinary resolver.
  */
 export function listedToolPaths(call: ToolPathCall, fs: FileSystem.FileSystem) {
   const root = call.cwd;

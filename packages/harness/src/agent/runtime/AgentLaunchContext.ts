@@ -1,8 +1,6 @@
 /**
- * What a launch checks before its run exists: the tools its configuration
- * declares against this build, and its model. A miss is a `LaunchRefused`
- * here, so no run is registered for a launch that cannot run; an unknown
- * model's carries the notice its caller shows.
+ * What a launch checks before its run exists: a miss is a `LaunchRefused`, so
+ * no run is registered for a launch that cannot run.
  */
 import * as path from 'node:path';
 
@@ -23,14 +21,12 @@ import type { ToolEnv } from '@tools/core/ToolTypes';
 import { ToolRegistry } from '@tools/toolTable';
 
 /**
- * Check what a launch runs: its declared tools against this build's table,
- * and its model, each refused before any run is registered.
+ * Check a launch's declared tools against this build's table, and its model.
  */
 export const validateLaunch = Effect.fn('validateLaunch')(function* (
   config: AgentConfig,
 ) {
-  // A declared tool nothing could serve is a configuration error: the run
-  // is refused (a plugin switched off withholds its tools at the step).
+  // A plugin switched off withholds its tools at the step instead.
   const table = yield* ToolRegistry;
   const unknown = config.tools.filter(
     (name) => !table.get(name) && mcpServerOfToolName(name) === undefined,
@@ -39,11 +35,7 @@ export const validateLaunch = Effect.fn('validateLaunch')(function* (
     return yield* new LaunchRefused({
       message: `Run '${config.label}' declares ${pluralize(unknown.length, 'a tool', 'tools')} this build does not have: ${unknown.join(', ')}.`,
     });
-
   if (selectModel(config.model)) return;
-
-  // One wording, so a surface that shows only text says what the notice
-  // says.
   const message = unknownModelSentence(config.model);
   return yield* new LaunchRefused({
     message,
@@ -57,9 +49,7 @@ export const validateLaunch = Effect.fn('validateLaunch')(function* (
   });
 });
 
-/** A launch's working directory, trimmed: absolute when given. A run's
- *  launch decides it once, and the `subagent` tool's input is checked by the
- *  same rule before a child is launched. */
+/** A launch's working directory, trimmed: absolute when given. */
 export function parseWorkingDirectory(
   raw: string | null | undefined,
 ): Result.Result<string | undefined, ToolError> {
@@ -74,8 +64,7 @@ export function parseWorkingDirectory(
   return Result.succeed(trimmed);
 }
 
-/** Where a run of `config` works, decided once at its launch. Every tool
- *  call carries it and trusts it rather than checking it again. */
+/** Where a run of `config` works, decided once at its launch. */
 export const launchEnv = Effect.fn('launchEnv')(function* (
   config: AgentConfig,
 ): Effect.fn.Return<ToolEnv, ToolError, SessionRoots> {

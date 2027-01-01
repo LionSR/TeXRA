@@ -21,7 +21,6 @@
     "build": "corepack pnpm run build:main && corepack pnpm run build:preload && corepack pnpm run build:renderer && node ../extension/scripts/build-serve.mjs",
     "package:dist": "corepack pnpm exec electron-builder --config electron-builder.yml --publish never",
     "test:e2e": "playwright test --project=desktop",
-    "test:dev": "playwright test --project=development",
     "test:appearance": "playwright test --project=appearance"
   },
   "devDependencies": {

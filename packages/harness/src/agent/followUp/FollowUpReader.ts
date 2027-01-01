@@ -1,20 +1,12 @@
 /**
  * The rules of a run's input, and one run's reader. When a queued row is
- * readable and which readable rows a reader takes at each point of its loop
- * are decided here, and what a person's Stop does to each kind of input in
- * `followUp.ts` (`heldByStop`), which the session view reads too: the inbox
- * that accepts a send, the session that resumes a run for its input, the
- * stop that ends a run and every reader that takes a batch ask these rules,
- * and write none of their own.
+ * readable and which readable rows a reader takes are decided here alone, and
+ * what a person's Stop does to each kind of input in `followUp.ts`
+ * (`heldByStop`).
  *
- * At each step the reader selects the messages due from the durable queue.
- * They remain there until the step commits the corresponding
- * `followup.consumed` rows with the message it constructed.
- *
- * A model switch, a `/compact` or a request to send a failed turn again
- * belongs only to the running loop. The reader keeps these requests in
- * memory. When there is nothing to read, it waits for a new message, a
- * scheduled note or a request. Stopping the run interrupts the wait.
+ * Messages remain queued until a step commits their `followup.consumed` rows
+ * with the message it constructed. A model switch, a `/compact` or a request to
+ * send a failed turn again belongs only to the running loop, in memory.
  */
 import { Clock, Effect, Option, Stream, TxRef } from 'effect';
 
@@ -71,9 +63,8 @@ function taken(
   return followUps;
 }
 
-/** What a run that answers one turn per activation takes from its pending
- *  `rows` when the clock reads `now`: what a reader takes at a turn's end.
- *  What it leaves wakes the run again once the turn has ended. */
+/** What a run that answers one turn per activation takes: what a reader takes
+ *  at a turn's end. What it leaves wakes the run again. */
 export const turnInput = (
   rows: readonly QueuedFollowUp[],
   now: number,
@@ -97,9 +88,8 @@ export function needsWake(
 }
 
 /**
- * What a run reads from its input: the messages readable at this point, or
- * a text the loop itself supplies (a `/compact`, which goes before any
- * message, a Stop hook's block), which never shares a batch with messages.
+ * What a run reads from its input: messages, or a text the loop itself supplies
+ * (a `/compact`, a Stop hook's block), which never shares a batch with them.
  */
 export type FollowUpBatch =
   | {
@@ -116,9 +106,8 @@ export const isFromPerson = (batch: FollowUpBatch): boolean =>
   batch.followUps.some(({ content }) => content.from.kind === 'user');
 
 /**
- * A run's input as one read of its rows found it, with whether a `/compact`
- * waited then: what a step of the loop decides from, so a step reads the
- * input once.
+ * A run's input as one read of its rows found it, so a step reads the input
+ * once.
  */
 export interface InputReading {
   /** A request within a turn leaves held messages for the turn's end.
@@ -131,9 +120,7 @@ export interface InputReading {
   /** Where the log stood before the read: a later row is above it. */
   readonly from: CommitOrdinal;
   /** When the run's earliest note not yet due becomes readable, in epoch
-   *  milliseconds; undefined when none waits for its time. A time, not a
-   *  delay: a wait that starts after the read sleeps until it, never for
-   *  the delay the read saw. */
+   *  milliseconds. */
   readonly nextDue: number | undefined;
 }
 
@@ -179,11 +166,7 @@ interface Asked {
   readonly retrying: boolean;
 }
 
-/**
- * One run's reader over its pending rows: a row an earlier process left
- * queued and one sent while this run runs arrive the same way, in commit
- * order.
- */
+/** One run's reader over its pending rows, in commit order. */
 export const followUpReader = Effect.fnUntraced(function* (
   runId: RunId,
   log: Pick<SessionLogShape, 'inbox' | 'changed' | 'now'>,
@@ -194,7 +177,7 @@ export const followUpReader = Effect.fnUntraced(function* (
     retrying: false,
   });
 
-  /** Whether the failed turn was asked again since the last take, taken. */
+  /** Whether the failed turn was asked again since the last take. */
   const takeRetry = TxRef.modify(asked, (now) => [
     now.retrying,
     { ...now, retrying: false },
@@ -241,9 +224,7 @@ export const followUpReader = Effect.fnUntraced(function* (
           ),
         ),
         // A note the run wrote to itself becomes readable with no row
-        // committed: the wait ends when its time comes, measured from
-        // the clock as the wait starts (the step opened since the read
-        // takes time, and the clock may have moved past the due time).
+        // committed.
         ...(input.nextDue === undefined
           ? []
           : [Effect.as(sleepUntil(input.nextDue), true)]),
@@ -255,14 +236,9 @@ export const followUpReader = Effect.fnUntraced(function* (
   return {
     read,
     next,
-    /** Ask the loop to switch to `model` at its next model call; one
-     *  waiting for input switches at once. */
     switchModel: (model: string) =>
       TxRef.update(asked, (now) => ({ ...now, model })),
-    /** Ask the loop to compact its history at its next request; one waiting
-     *  for input wakes for it. */
     compact: TxRef.update(asked, (now) => ({ ...now, compacting: true })),
-    /** Ask the loop, waiting after a failed turn, to send it again. */
     retry: TxRef.update(asked, (now) => ({ ...now, retrying: true })),
     takeRetry,
     /** The model switch asked and not decided yet. The run's end commits one
@@ -274,7 +250,7 @@ export const followUpReader = Effect.fnUntraced(function* (
       TxRef.update(asked, (now) =>
         now.model === model ? { ...now, model: undefined } : now,
       ),
-    /** Whether a `/compact` was asked since the last take, taken. */
+    /** Whether a `/compact` was asked since the last take. */
     takeCompact: TxRef.modify(asked, (now) => [
       now.compacting,
       { ...now, compacting: false },

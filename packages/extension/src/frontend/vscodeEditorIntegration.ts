@@ -1,9 +1,5 @@
-/**
- * VS Code as the host's code editor: its extension registry and Marketplace
- * install, and the LaTeX settings TeXRA recommends in it. The composition
- * root passes it to the process layer (the setup tools) and to the settings
- * view.
- */
+/** VS Code as the host's code editor: its extension registry and Marketplace
+ *  install, and the LaTeX settings TeXRA recommends in it. */
 import {
   Effect,
   Option,

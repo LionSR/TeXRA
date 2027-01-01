@@ -1,9 +1,6 @@
 /**
- * The run's tools, as the package sees them and as the run history records
- * them: the uniform tool definitions of a `TurnRequest`, and the per-call
- * dispatch facts stamped on a `response` row so the run state and the resume
- * rule need no tool registry. Contiguous parallel calls run together; every
- * barrier runs alone.
+ * What a call's rows record of its tool, and the words for a call that left no
+ * result.
  */
 import { Result } from 'effect';
 import type { StepTool } from '@agent/runtime/agentToolResolution';
@@ -22,10 +19,8 @@ export function parseCallArguments(argumentsText: string): unknown {
 }
 
 /**
- * What is stamped at append time for a local call of tool `name`: its
- * tool's lane (a tool the step does not offer is a barrier), and its card
- * id, which the response opens its card under and its result
- * closes.
+ * What is stamped at append time for a local call of tool `name`: its tool's
+ * lane (a tool the step does not offer is a barrier), and its card id.
  */
 export function dispatchFact(
   name: string,
