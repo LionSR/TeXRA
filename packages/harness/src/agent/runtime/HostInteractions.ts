@@ -46,12 +46,12 @@ export interface HostInteractions {
     event: K,
     payload: RuntimePresentationEventPayloads[K],
   ): HostPresentation;
-  /**
-   * Whether this host cannot put a question to a person: true when it has no
-   * channel that can (a headless run), false when it answers them. Absent, the
-   * session's open decides.
-   */
-  readonly questionsUnavailable?: boolean;
+}
+
+/** An attached host, and whether it answers the runs' questions (an answer
+ *  handler). */
+interface AttachedHost extends HostInteractions {
+  readonly answers?: boolean;
 }
 
 /** A host that presents. A notice raised on one that does not waits for the
@@ -161,16 +161,14 @@ export function presenterOn(host: HostInteractions): Notices {
 
 interface SessionInteractions extends Notices {
   /** The attached host, while one is. */
-  readonly host: SubscriptionRef.SubscriptionRef<
-    Option.Option<HostInteractions>
-  >;
+  readonly host: SubscriptionRef.SubscriptionRef<Option.Option<AttachedHost>>;
   /**
    * Attach `host` for the caller's scope, once the notices that waited for one
    * are replayed to it. Attaching a second while one is attached is a defect. A
    * closed session attaches nothing.
    */
   readonly attach: (
-    host: HostInteractions,
+    host: AttachedHost,
   ) => Effect.Effect<void, never, Scope.Scope>;
 }
 
@@ -186,7 +184,7 @@ export class Interactions extends Context.Service<
     never,
     Scope.Scope
   > {
-    const host = yield* SubscriptionRef.make(Option.none<HostInteractions>());
+    const host = yield* SubscriptionRef.make(Option.none<AttachedHost>());
     const notices = yield* Queue.sliding<PresentationProgram>(
       MAX_PENDING_PRESENTATION_REPLAYS,
     );

@@ -1,13 +1,12 @@
 // Third-party imports
-import { Effect, type Scope } from 'effect';
+import { Effect } from 'effect';
 
 // Local imports
-import type {
-  Session,
-  RuntimePresentationEvent,
-  RuntimePresentationEventPayloads,
-} from '@texra-ai/worldline';
-import type { PresentationEventHandlers } from '@texra-ai/worldline/host';
+import type { Session } from '@texra-ai/worldline';
+import {
+  type PresentationEventHandlers,
+  presenterOn,
+} from '@texra-ai/worldline/host';
 import type { LogLevel, RunId } from '@texra-ai/worldline/schemas';
 import {
   formatInstructionActionHint,
@@ -19,24 +18,12 @@ import { writeNdjsonStdout, writeTextStderr } from '../platform/logSinks';
 import { createRunProgressRenderer } from './runProgressRenderer';
 import type { CliContext } from '../platform/cliContext';
 
-type Emit = <K extends RuntimePresentationEvent>(
-  event: K,
-  payload: RuntimePresentationEventPayloads[K],
-) => void;
-
 /**
- * Show `runId`'s progress and the session's notices until the scope closes;
- * answers the emit the notices go through. It answers no request: a question,
- * which only a person answers, is denied as it opens, and the operator reads
- * the reason the session logs as a warning on stderr, in either output format,
- * as well as in the tool result the model reads.
+ * Show `runId`'s progress until the scope closes, and answer what presents the
+ * command's own notices until then.
  */
 export const attachCliRuntimeHost = Effect.fn('attachCliRuntimeHost')(
-  function* (
-    context: CliContext,
-    session: Session,
-    runId: RunId,
-  ): Effect.fn.Return<Emit, never, Scope.Scope> {
+  function* (context: CliContext, session: Session, runId: RunId) {
     let closed = false;
     const ndjson = context.outputFormat === 'ndjson';
     const runProgress = createRunProgressRenderer(context);
@@ -66,10 +53,6 @@ export const attachCliRuntimeHost = Effect.fn('attachCliRuntimeHost')(
         });
       },
     };
-    const emit: Emit = (event, payload) => {
-      if (!closed) handlers[event](payload);
-    };
-
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         closed = true;
@@ -77,7 +60,10 @@ export const attachCliRuntimeHost = Effect.fn('attachCliRuntimeHost')(
       }),
     );
     if (runProgress) yield* runProgress.attach(session, runId);
-    yield* session.attach({ emit, questionsUnavailable: true });
-    return emit;
+    return presenterOn({
+      emit: (event, payload) => {
+        if (!closed) handlers[event](payload);
+      },
+    });
   },
 );

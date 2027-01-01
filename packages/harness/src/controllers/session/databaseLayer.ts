@@ -552,7 +552,8 @@ export const databaseLayer = (
               exec(
                 `SELECT t.paths FROM event e
                  CROSS JOIN tool_effect t ON t."commit" = e."commit"
-                 WHERE e.aggregate = ${OPEN_RUN} AND e.type = 'tool.result'
+                 WHERE e.aggregate = ${OPEN_RUN}
+                   AND e.type IN ('tool.result', 'tool.end')
                    AND t.paths IS NOT NULL`,
                 [id],
               ),

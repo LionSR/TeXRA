@@ -6,7 +6,9 @@
  *
  * A call goes to the window of the session's project that offers the
  * capability and was focused last, and fails, typed, when that window
- * detaches or does not answer in time. With no window a capability is absent,
+ * detaches or does not answer in time. A request that
+ * manages projects for a conversation goes to no window another client keeps
+ * out of it. With no window a capability is absent,
  * as it is in a headless process.
  */
 import { type PresentationEventHandlers } from '@texra-ai/worldline/host';
@@ -79,9 +81,10 @@ interface Window {
   /** The project folder, as the notices name it. */
   readonly project: string;
   readonly capabilities: ReadonlySet<HostCapability>;
-  /** Project management and its confirmation belong to the calling
-   *  conversation, even when another terminal has focus. */
-  readonly controls: (runId: RunId) => boolean;
+  /** Whether another client controls the run's conversation: its project
+   *  management and their confirmations then stay out of this window, even
+   *  when it has focus. */
+  readonly controlledElsewhere: (runId: RunId) => boolean;
   focusedAt: number;
   readonly calls: WindowCalls;
   /** One reply of a service window to its client here; a window of this
@@ -104,7 +107,7 @@ export const makeWindowTable = () => {
     let focused: Window | undefined;
     for (const window of windows.values()) {
       if (window.key !== key || !window.capabilities.has(capability)) continue;
-      if (runId !== undefined && !window.controls(runId)) continue;
+      if (runId !== undefined && window.controlledElsewhere(runId)) continue;
       if (focused === undefined || window.focusedAt > focused.focusedAt)
         focused = window;
     }
@@ -140,9 +143,9 @@ export const makeWindowTable = () => {
         return Effect.fail(
           new HostCallFailed({
             message:
-              runId === undefined
+              target(key, capability) === undefined
                 ? 'No TeXRA window is open for this project.'
-                : 'No attached TeXRA window controls this Bot chat.',
+                : 'Another TeXRA window or terminal controls this Bot chat.',
           }),
         );
       const within = ASKED_WITHIN[kind];
@@ -295,7 +298,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     session: Session,
     capabilities: readonly HostCapability[],
     calls: WindowCalls,
-    controls: Window['controls'],
+    controlledElsewhere: Window['controlledElsewhere'],
     reply?: Window['reply'],
   ) {
     const window: Window = {
@@ -303,7 +306,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       key: session.roots.storage,
       project: session.roots.workspace ?? session.roots.storage,
       capabilities: new Set(capabilities),
-      controls,
+      controlledElsewhere,
       focusedAt: yield* Clock.currentTimeMillis,
       calls,
       ...(reply !== undefined && { reply }),
@@ -321,7 +324,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
   const attach = (
     session: Session,
     capabilities: readonly HostCapability[],
-    controls: Window['controls'],
+    controlledElsewhere: Window['controlledElsewhere'],
   ): Stream.Stream<HostAttachFrame> =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -333,7 +336,13 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
           (message) =>
             Queue.offer(frames, { kind: 'call', message }).pipe(Effect.asVoid),
         );
-        const id = yield* list(session, capabilities, calls, controls, receive);
+        const id = yield* list(
+          session,
+          capabilities,
+          calls,
+          controlledElsewhere,
+          receive,
+        );
         return Stream.concat(
           Stream.succeed<HostAttachFrame>({ kind: 'attached', attachment: id }),
           Stream.fromQueue(frames),
@@ -358,7 +367,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       const calls = yield* RpcTest.makeClient(WindowRpcs).pipe(
         Effect.provide(windowHandlers(host)),
       );
-      const id = yield* list(session, capabilitiesOf(host), calls, () => true);
+      const id = yield* list(session, capabilitiesOf(host), calls, () => false);
       yield* Effect.forkScoped(Stream.runForEach(focused, () => focus(id)));
     }),
   };

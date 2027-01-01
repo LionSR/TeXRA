@@ -149,7 +149,7 @@ texra tasks stop <id>                             # can be resumed later
 
 ::: details The background service
 
-`texra service status` shows it, and `stop` or `restart` controls it. Set `TEXRA_NO_SERVICE=1` to run everything in your terminal instead. `texra run` does not use it.
+`texra service status` shows it, and `stop` or `restart` controls it. Set `TEXRA_NO_SERVICE=1` to run everything in your terminal instead. `texra run` uses the service when it is already running and never starts it. There, Ctrl-C stops the task, and `--source` is not available.
 
 :::
 

@@ -74,9 +74,9 @@ layer. Lint also refuses runtime import cycles.
 - A project store is held exclusively: a second layer or process over the same
   storage root is refused. Shut down by closing the session's scope before disposing
   the runtime (`packages/cli/src/runtime/platform/initPlatform.ts`).
-- Whether anyone can answer a question is asked again at every step
-  (`questionsUnavailable`), so attaching a host mid-run takes effect at the next
-  one. Until then the tools that would ask are not offered.
+- Whether anyone can answer a question is read as it is asked
+  (`Questions.answerable`), so a host attached mid-run answers the next one. A
+  client with nobody to ask (`texra run`) denies its run's questions itself.
 
 ## Run loop architecture
 
@@ -98,7 +98,7 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   `run.position` for every wait; a `run.end` for every end.
 - **A run's input queue is its own.** It opens its follow-up reader in its own
   scope (`claimFollowUps`), and a launch hands it nothing of the launcher's
-  context but its `LaunchKeys`. Only the run's reader delivers a scheduled note,
+  context. Only the run's reader delivers a scheduled note,
   once and no earlier than its due time. When a queued row is readable and
   which rows a reader takes are decided once, in
   `packages/harness/src/agent/followUp/FollowUpReader.ts`, and what a Stop

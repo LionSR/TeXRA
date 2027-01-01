@@ -4,7 +4,7 @@
  * helper call is priced and reported to the usage log like every model call,
  * and writes no row: it belongs to no run's history.
  */
-import { Effect, type Scope } from 'effect';
+import { Context, Effect, type Scope } from 'effect';
 
 import { servableHelperModel } from '@agent/runtime/helperModelName';
 import { ModelAccess } from '@agent/runtime/modelAccess/ModelAccess';
@@ -57,7 +57,11 @@ export const helperCall = Effect.fn('helperCall')(function* (
   | SubscriptionAccounts
   | PlanQuotas
 > {
-  const access = yield* Effect.provide(ModelAccess, ModelAccess.layer(config));
+  const access = yield* Effect.provide(
+    ModelAccess,
+    // The one binding is made now, in the caller's environment.
+    ModelAccess.layer(config, Effect.succeed(Context.empty())),
+  );
   const modelId = yield* Effect.mapError(
     servableHelperModel(config, runModel),
     RouteUnavailable.of,

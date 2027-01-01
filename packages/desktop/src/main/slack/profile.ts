@@ -136,11 +136,10 @@ export function slackTurn(
     if (row.kind === 'user' && !row.sender)
       return { event: id, text, continued: true, edits };
     if (row.kind === 'assistant' && !row.streaming) text = row.text.full;
-    if (row.kind === 'tool') {
-      const result = row.log.result;
-      if (result?.status === 'executed' && !result.reusedFrom)
-        for (const edit of result.edits ?? []) edits.add(edit.path);
-    }
+    if (row.kind === 'tool')
+      for (const { path, deleted } of row.log.edits ?? [])
+        if (deleted) edits.delete(path);
+        else edits.add(path);
   }
   return { event: id, text, continued: false, edits };
 }

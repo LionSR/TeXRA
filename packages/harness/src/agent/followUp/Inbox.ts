@@ -149,7 +149,7 @@ export function runMessages(
           // A message arriving during a stop must see the committed end.
           yield* live.drained;
         }
-        const { prepare, holdUntil, skills, apiKeys = {} } = options;
+        const { prepare, holdUntil, skills, apiKeys } = options;
         // A send may wait, so only a run that already existed at submission can
         // be the sender. A report naming a run of a different project must not
         // link to a matching local id.
@@ -171,7 +171,12 @@ export function runMessages(
         const commit = log.transact((append) =>
           Effect.gen(function* () {
             const rows = yield* message;
-            if (rows.length) yield* append(rows);
+            if (rows.length) {
+              yield* append(rows);
+              // Before the run can read the message: the model it binds for
+              // it takes them.
+              if (item.from.kind === 'user') runs.useKeys(runId, apiKeys);
+            }
             // The holder may have left during a wait above, and nothing
             // opens the run for this message before it commits.
             return { row: rows[0], held: runs.get(runId) !== undefined };
@@ -180,14 +185,7 @@ export function runMessages(
         return yield* commit.pipe(
           // Ask for the wake before releasing the sender, without waiting
           // for the new run.
-          Effect.tap(({ row }) =>
-            runs.wake(
-              runId,
-              row && item.from.kind === 'user'
-                ? { followUpId: row.followUpId, values: apiKeys }
-                : undefined,
-            ),
-          ),
+          Effect.tap(runs.wake(runId)),
           Effect.map(
             ({ row, held }) =>
               ({

@@ -46,7 +46,7 @@ const runHistoryShow = Effect.fn('runHistoryShow')(function* (
   scope: CliHistoryConversation['scope'],
 ) {
   const stores = yield* cliPlatform;
-  const session = yield* stores.history;
+  const session = yield* stores.session;
   const details = yield* readCliHistoryDetails(
     session,
     stores.roots.storage,
@@ -86,7 +86,7 @@ const runHistoryExport = Effect.fn('runHistoryExport')(function* (
   format: TranscriptFormat,
 ) {
   const stores = yield* cliPlatform;
-  const session = yield* stores.history;
+  const session = yield* stores.session;
   const { text } = yield* renderTranscript(session, id, format).pipe(
     Effect.catchTags({
       // Both formats read the run the same way, so one status reads one way.
@@ -128,7 +128,7 @@ const runHistoryDelete = Effect.fn('runHistoryDelete')(function* (
   // A deletion that fails reports its error and exits Usage, the way
   // every other rejection on this command does; a defect reaches the crash
   // handler.
-  const session = yield* stores.history;
+  const session = yield* stores.session;
   const deletion = yield* Effect.result(session.deleteRuns(options.target));
   if (Result.isFailure(deletion)) {
     writeErrorStderr(deletion.failure);
@@ -203,7 +203,7 @@ const TASK_ID_ARG = taskIdArgument('texra history list');
 /** The task `given` names in this project's store. */
 const taskGiven = Effect.fn('taskGiven')(function* (given: string) {
   const stores = yield* cliPlatform;
-  return yield* resolveTaskId(yield* stores.history, given);
+  return yield* resolveTaskId(yield* stores.session, given);
 });
 
 // `texra history` on its own is `texra history list`: the group takes the
@@ -226,7 +226,7 @@ const historyList = {
     { limit }: { readonly limit: Option.Option<number> },
   ) {
     const entries = yield* listCliHistoryEntries(
-      yield* (yield* cliPlatform).history,
+      yield* (yield* cliPlatform).session,
       Option.getOrUndefined(limit),
     );
     yield* emitPagedCliResult(

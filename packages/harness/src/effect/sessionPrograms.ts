@@ -5,7 +5,6 @@ import { resumeRun } from '@controllers/session/resumeRun';
 import { SessionRequests } from '@controllers/session/SessionRequests';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
 import {
-  LaunchKeys,
   RunAdmissionClosed,
   RunLive,
   RunRegistry,
@@ -86,6 +85,7 @@ const start = Effect.fn('start')(function* (
     return yield* new LaunchRefused({
       message: `Run ${runId} already exists in this session.`,
     });
+  (yield* RunRegistry).useKeys(runId, input.apiKeys);
   // A caller interrupted before the handle comes back gives up only the
   // wait: the run is its own fiber's, and a stop is how it ends.
   return yield* rootRun({
@@ -94,7 +94,6 @@ const start = Effect.fn('start')(function* (
     config,
     runId,
   }).pipe(
-    Effect.provideService(LaunchKeys, input.apiKeys ?? {}),
     Effect.mapError(launchFailure),
     Effect.flatMap((activation) => runView(runId, activation)),
   );
@@ -111,13 +110,11 @@ const resume = Effect.fn('resume')(function* (
   runId: RunId,
   { runTools, interactive, apiKeys }: ResumeInput = {},
 ): Effect.fn.Return<Run, ResumeError, SessionServices> {
+  (yield* RunRegistry).useKeys(runId, apiKeys);
   const resumed = yield* resumeRun(runId, {
     stopAfterCycle: interactive !== true,
     tools: runTools,
-  }).pipe(
-    Effect.provideService(LaunchKeys, apiKeys ?? {}),
-    Effect.mapError(launchFailure),
-  );
+  }).pipe(Effect.mapError(launchFailure));
   if ('failed' in resumed)
     return yield* new ResumeRefused({
       runId,

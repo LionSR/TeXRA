@@ -65,8 +65,8 @@ const PROJECTORS = {
     inputs: CONVERSATION_TYPES,
   },
   results: {
-    version: 1,
-    inputs: ['tool.result'],
+    version: 2,
+    inputs: ['tool.result', 'tool.end'],
   },
 } as const;
 
@@ -171,6 +171,14 @@ export function projectionUpkeep(
       )
         for (const { logId } of event.payload.calls)
           cards.push([commit, logId, null]);
+      if (type === 'tool.end') {
+        if (results && event.edits)
+          yield* exec(
+            'INSERT INTO tool_effect ("commit", paths) VALUES (?, ?)',
+            [commit, JSON.stringify(event.edits.map(({ path }) => path))],
+          );
+        continue;
+      }
       if (type === 'tool.result') {
         if (!results || event.payload.result.status !== 'executed') continue;
         const { reuseKey } = event.payload.result;

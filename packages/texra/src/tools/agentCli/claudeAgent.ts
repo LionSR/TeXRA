@@ -76,6 +76,7 @@ import {
   type AgentCliTurnRecord,
   agentPromptField,
   buildAgentWorkspaceOptions,
+  editedFile,
   threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
@@ -333,6 +334,21 @@ function describeToolInput(
   return typeof value === 'string' ? `${label} ${value}` : toolName;
 }
 
+/** The file a built-in tool's call changes; undefined for a tool that changes
+ *  none it names. */
+function editedPath(
+  toolName: string,
+  input: Readonly<Record<string, unknown>> | undefined,
+): string | undefined {
+  const path =
+    toolName === 'Edit' || toolName === 'Write'
+      ? input?.file_path
+      : toolName === 'NotebookEdit'
+        ? input?.notebook_path
+        : undefined;
+  return typeof path === 'string' ? path : undefined;
+}
+
 // ============================================================================
 // Streamed turn — drains the SDK's async generator into log entries and the
 // turn its follow-up delivers.
@@ -476,11 +492,13 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   prompt: string;
   turn: AgentCliTurnRecord;
   options: ClaudeTurnOptions;
+  /** Where the agent works. */
+  env: ToolEnv;
   /** Where each session's spend so far is kept. */
   values: CurrentValues;
   limits: ClaudeAccountLimits['Service'];
 }): Effect.fn.Return<void, ToolError, Scope.Scope> {
-  const { turn, prompt, options, values, limits } = params;
+  const { turn, prompt, options, env, values, limits } = params;
   const { logger } = turn;
 
   const { query } = yield* Effect.tryPromise({
@@ -516,7 +534,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         // Synthetic error messages (rate_limit, billing_error, etc.) repeat
         // the text the closing result reports as the turn's failure.
         if (raw.error === undefined || raw.error === 'max_output_tokens') {
-          yield* handleAssistantBlocks(raw.message.content, turn);
+          yield* handleAssistantBlocks(raw.message.content, turn, env);
         }
         break;
       case 'user':
@@ -700,6 +718,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
 const handleAssistantBlocks = Effect.fnUntraced(function* (
   blocks: SDKAssistantMessage['message']['content'],
   turn: AgentCliTurnRecord,
+  env: ToolEnv,
 ) {
   for (const block of blocks) {
     switch (block.type) {
@@ -718,6 +737,7 @@ const handleAssistantBlocks = Effect.fnUntraced(function* (
           yield* turn.logger.warn(
             `Claude tool "${block.name}" sent a non-object input (${typeof block.input}); expected a JSON object per the tool-use protocol.`,
           );
+        const edited = editedPath(block.name, input);
         yield* turn.show(block.id, {
           toolName: `claude:${block.name}`,
           summary: previewLabel(
@@ -726,6 +746,7 @@ const handleAssistantBlocks = Effect.fnUntraced(function* (
             ),
           ),
           input,
+          ...(edited !== undefined && { edits: [editedFile(env, edited)] }),
           status: 'in_progress',
         });
         break;
@@ -772,9 +793,10 @@ function toolErrorMessage(content: unknown): string {
  *  options the turn runs with. */
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
-  { roots, cwd }: ToolEnv,
+  place: ToolEnv,
   { answersPerson, mcp }: AgentCliAccess,
 ) {
+  const { roots, cwd } = place;
   const claudeRun = yield* agentCliRun(input, CLAUDE_CODE_MODEL_RULE);
   const values = yield* GlobalValues;
   const limits = yield* ClaudeAccountLimits;
@@ -839,7 +861,14 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
     modelRef: claudeRun.config.ref,
     launchedLine: `Claude Code agent launched (model: ${claudeRun.config.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${PERMISSION_MODE}).${claudeRun.choice.note ? ` ${claudeRun.choice.note}` : ''}`,
     turn: (turn: AgentCliTurnRecord) =>
-      runStreamedTurn({ prompt: input.prompt, turn, options, values, limits }),
+      runStreamedTurn({
+        prompt: input.prompt,
+        turn,
+        options,
+        env: place,
+        values,
+        limits,
+      }),
   };
 });
 

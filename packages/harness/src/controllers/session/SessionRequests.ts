@@ -441,6 +441,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
       };
     }
     case 'run.retry':
+      runs.useKeys(runId, req.apiKeys);
       return yield* retry(runId);
     case 'run.rename':
       return yield* rename(req);

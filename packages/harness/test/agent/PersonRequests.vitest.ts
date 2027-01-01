@@ -10,7 +10,6 @@ import {
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   FakeHost,
-  isolatedTestSession,
   SessionGraph,
   sessionHandleOf,
   TestSession,
@@ -43,9 +42,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
   (it) => {
     it.effect('denies a question where nobody can answer', () =>
       Effect.gen(function* () {
-        const session = yield* isolatedTestSession({
-          questionsUnavailable: true,
-        });
+        const { roots } = yield* FakeHost;
+        const session = yield* sessionHandleOf(
+          yield* TestSession.open({
+            ...roots,
+            storage: `${roots.storage}/${crypto.randomUUID()}`,
+          }),
+        );
         const runId = yield* publishTestRunStart(session);
         const { action } = yield* Questions.use((questions) =>
           questions.ask(runId, question),

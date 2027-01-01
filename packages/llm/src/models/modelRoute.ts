@@ -78,7 +78,7 @@ export type ModelRoute =
       readonly kind: 'session';
       readonly plan: 'chatgpt-subscription';
       readonly endpoint: string;
-      /** The input window: the user's override, else what the Codex backend grants. */
+      /** The most input tokens the plan's backend accepts. */
       readonly contextWindow: number;
     }
   | {
@@ -99,11 +99,9 @@ export type ModelRoute =
 export type CredentialRoute = Exclude<ModelRoute, { kind: 'no-api-key' }>;
 
 /**
- * Baseline input window, in tokens, granted to an OpenAI Responses
- * model on a ChatGPT subscription when llm-zoo has not recorded a
- * model-specific `codexSubscription` entry yet. Matches the Codex backend's
- * conservative 272K floor so compaction never overstates the budget; a
- * model-specific llm-zoo entry overrides it.
+ * The most input tokens a ChatGPT plan accepts for a model llm-zoo records
+ * no `codexSubscription` limit for: the lowest limit the Codex backend
+ * gives any model, so compaction never overstates the budget.
  */
 const DEFAULT_CHATGPT_SUBSCRIPTION_CONTEXT_WINDOW = 272_000;
 
@@ -245,9 +243,9 @@ const KIMI_CODE_SUBSCRIPTION_CONTEXT_WINDOW = 262_144;
  * The config `config` runs with on `route`. A route with a plan is paid by
  * its subscription, so its per-token prices are zero, and no tier is left
  * that would price it: not a long-prompt rate nor a fast one. The ChatGPT
- * plan also takes its granted context window, and a Kimi model on Kimi Code
- * its coding wire id and tier window. The endpoint is not part of it: the
- * route itself names it.
+ * plan also takes its input limit as the context window, and a Kimi model on
+ * Kimi Code its coding wire id and tier window. The endpoint is not part of
+ * it: the route itself names it.
  */
 export function routeConfig(
   config: ModelConfig,
@@ -257,10 +255,7 @@ export function routeConfig(
   let { id, contextWindow } = config;
   switch (route.plan) {
     case 'chatgpt-subscription':
-      contextWindow = Math.min(
-        route.contextWindow + config.maxOutputTokens,
-        contextWindow,
-      );
+      contextWindow = Math.min(route.contextWindow, contextWindow);
       break;
     case 'kimi-code-subscription':
       id = KIMI_CODE_WIRE_MODEL_IDS[id] ?? id;

@@ -1,4 +1,4 @@
-import { Effect, Option } from 'effect';
+import { Effect, Option, Result } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { failUsage, type CliContext } from '../runtime/platform/cliContext';
@@ -81,6 +81,10 @@ const runHeadless = Effect.fn('runHeadless')(function* (
       'Provide --instruction or --instruction-file, or a program name.',
     );
   const services = yield* cliPlatform;
+  if (Result.isSuccess(services.service) && context.skillSourcePaths.length > 0)
+    return yield* failUsage(
+      'The TeXRA service runs this task and reads no --source folder. Run `texra service stop` first, or omit --source.',
+    );
   if (name !== undefined && agentName !== undefined)
     return yield* failUsage(
       'A TeXRA program runs on its native model. Omit --agent or the program name.',

@@ -52,6 +52,7 @@ export {
 // a refused launch carries.
 export {
   presenterOn,
+  presentAgentFailure,
   presentRunFailure,
 } from '@agent/runtime/HostInteractions';
 // One program per pending request a host follows, while the view lists it.

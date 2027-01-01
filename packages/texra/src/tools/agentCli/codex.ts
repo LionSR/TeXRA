@@ -59,6 +59,7 @@ import {
   type AgentCliTurnRecord,
   agentPromptField,
   buildAgentWorkspaceOptions,
+  editedFile,
   threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
@@ -147,6 +148,7 @@ function buildCodexCommandToolLog(options: CommandExecutionItem): ToolUseLog {
 function buildCodexFileChangeToolLog(
   item: FileChangeItem,
   completed: boolean,
+  env: ToolEnv | undefined,
 ): ToolUseLog | null {
   const dedupedChanges = Arr.dedupeWith(
     item.changes.map(({ path, kind }) => ({ path, kind })),
@@ -176,6 +178,11 @@ function buildCodexFileChangeToolLog(
         },
       ],
     },
+    ...(env && {
+      edits: dedupedChanges.map(({ path, kind }) =>
+        editedFile(env, path, kind === 'delete'),
+      ),
+    }),
     ...(patchFailed && { error: 'Patch apply failed' }),
     status: patchFailed ? 'failed' : completed ? 'completed' : 'in_progress',
   };
@@ -307,6 +314,7 @@ const showCodexItem = Effect.fnUntraced(function* (
   completed: boolean,
   turn: AgentCliTurnRecord,
   unknownTypes: Set<string>,
+  env: ToolEnv | undefined,
 ) {
   const { logger } = turn;
   switch (item.type) {
@@ -314,7 +322,7 @@ const showCodexItem = Effect.fnUntraced(function* (
       yield* turn.show(item.id, buildCodexCommandToolLog(item));
       return;
     case 'file_change': {
-      const log = buildCodexFileChangeToolLog(item, completed);
+      const log = buildCodexFileChangeToolLog(item, completed, env);
       if (log) yield* turn.show(item.id, log);
       return;
     }
@@ -426,11 +434,12 @@ const threadEvents = (thread: Thread, prompt: string) =>
 export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
   events: Stream.Stream<ThreadEvent, ToolError>,
   turn: AgentCliTurnRecord,
-  /** When the thread Codex names can be continued. Codex on this computer
-   *  can name a thread before it saves the prompt, so only a turn that
-   *  completed (or failed, as Codex reported) keeps it. A Codex Cloud
-   *  thread exists from the moment it is named. */
-  kept: 'when-named' | 'after-a-turn',
+  /** Where Codex works on this computer, whose files it changes; undefined
+   *  for Codex Cloud, which changes none here. The thread it names can be
+   *  continued at once in the cloud. Codex on this computer can name a
+   *  thread before it saves the prompt, so only a turn that completed (or
+   *  failed, as Codex reported) keeps it. */
+  env: ToolEnv | undefined,
 ) {
   const { logger } = turn;
   // The thread Codex named, and the turn it is in.
@@ -469,7 +478,7 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
     switch (event.type) {
       case 'thread.started':
         thread = event.thread_id || undefined;
-        if (kept === 'when-named') yield* keepThread;
+        if (env === undefined) yield* keepThread;
         yield* logger.openToolCard({
           toolName: CODEX_THREAD_TOOL,
           summary: 'Created',
@@ -508,6 +517,7 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
           event.type === 'item.completed',
           turn,
           unknownItemTypes,
+          env,
         );
         return false;
       case 'turn.completed': {
@@ -588,11 +598,7 @@ const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
     modelRef: run.config.ref,
     launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${SANDBOX_MODE}).${run.choice.note ? ` ${run.choice.note}` : ''}`,
     turn: (record: AgentCliTurnRecord) =>
-      runStreamedTurn(
-        threadEvents(thread, input.prompt),
-        record,
-        'after-a-turn',
-      ),
+      runStreamedTurn(threadEvents(thread, input.prompt), record, env),
   };
 });
 

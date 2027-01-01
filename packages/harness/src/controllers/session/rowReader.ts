@@ -640,6 +640,11 @@ function callCard(row: SessionRow, input: CardInput): readonly DisplayRow[] {
             ? TOOL_CALL_STATUS.FAILED
             : TOOL_CALL_STATUS.COMPLETED,
         result,
+        ...(result.status === 'executed' &&
+        result.reusedFrom === undefined &&
+        result.edits?.length
+          ? { edits: result.edits }
+          : {}),
         ...(skipped === true ? { skipped } : {}),
       },
     ];

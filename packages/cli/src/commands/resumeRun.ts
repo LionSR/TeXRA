@@ -49,7 +49,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
   // A conversation continues in the service, which every chat is a client
   // of: the platform starts it when none runs.
   const stores = yield* cliPlatform;
-  const runSession = yield* stores.runSession;
+  const runSession = yield* stores.session;
   const id = yield* resolveTaskId(runSession, given);
   const setupResult = yield* Effect.result(
     readResumeSetup(runSession, id, context),

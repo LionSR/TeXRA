@@ -1,25 +1,13 @@
 // `texra chat`: one Ink session. This module composes it and owns the Ink
 // lifecycle; run start, resume and stop live in ../chatSessionController.
 
-import {
-  Cause,
-  Duration,
-  Effect,
-  Exit,
-  Result,
-  Scope,
-  Stream,
-  SubscriptionRef,
-} from 'effect';
+import { Effect, Exit, Result, Scope, Stream, SubscriptionRef } from 'effect';
 import { render } from 'ink';
 import { signal } from '@lit-labs/signals';
 
 import { runViewOf, toErrorMessage } from '@texra-ai/worldline/schemas';
 import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
-import {
-  SESSION_CLOSE_DEADLINE_MS,
-  ToolCatalog,
-} from '@texra-ai/worldline/plugins';
+import { ToolCatalog } from '@texra-ai/worldline/plugins';
 import { type CliContext } from '@cli/runtime/platform/cliContext';
 import { linkedClient, linkOutage } from '@texra/controllers/server/client';
 
@@ -118,7 +106,7 @@ export async function runChat(
       const { service } = services;
       const link = Result.getOrUndefined(service);
       // Where this chat's runs run: the service's session, or this one.
-      const runSession = yield* services.runSession;
+      const runSession = yield* services.session;
       // Said once the view is bound, which the transcript rows need.
       const startupNotices: string[] = [];
       // Without a usable credential the chat still opens: the "Connect a
@@ -428,24 +416,6 @@ export async function runChat(
     runtime,
     leaveProcess: services.leave,
     submitted: chatController.submitted,
-    // What the session's publisher still holds, when the session is this
-    // process's (the service's publisher is its own), drained before
-    // shutdown within the close budget; one that does not drain is said on
-    // stderr.
-    flushArtifacts: (link !== undefined
-      ? Effect.void
-      : Effect.flatMap(services.session, (local) => local.drained)
-    ).pipe(
-      Effect.timeoutOrElse({
-        duration: SESSION_CLOSE_DEADLINE_MS,
-        orElse: () =>
-          Effect.fail(
-            new Cause.TimeoutError(
-              `the session's rows were not all written within ${Duration.format(Duration.millis(SESSION_CLOSE_DEADLINE_MS))}`,
-            ),
-          ),
-      }),
-    ),
     interruptActive: () => chatController.stop(),
   });
 

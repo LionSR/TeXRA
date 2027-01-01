@@ -184,7 +184,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
                 // the child's own row, derived beside the line that applied
                 // them. Both runs land in one batch, so the projection's
                 // first sight of the parent already holds its child.
-                yield* attachCliSessionProgressProjection(session);
+                yield* attachCliSessionProgressProjection(session, parentId);
                 yield* publishTestRows(handle, [
                   runStart(parentId, { takesFollowUps: true }),
                   runStart(childRunId, {
