@@ -506,7 +506,7 @@ describe('MCP server plugins', () => {
 
           const moved = yield* open('/moved?key=secret');
           expect(moved.tools.sent).toEqual([]);
-          expect(moved.warnings.join('\n')).toContain('MCP HTTP status 307');
+          expect(moved.warnings.join('\n')).toContain('a redirect (HTTP 307)');
           expect(moved.warnings.join('\n')).not.toContain('secret');
           expect(asked).toEqual([
             '/mcp k1',

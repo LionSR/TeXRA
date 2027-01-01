@@ -144,6 +144,12 @@ function clientMessage(
   const { reason } = error;
   if (reason._tag === 'HttpError' && [401, 403].includes(reason.status))
     return `it refused the connection (HTTP ${reason.status}): it needs a credential, or another one, in its "headers"; signing in to a server is not supported yet`;
+  if (
+    reason._tag === 'HttpError' &&
+    reason.status >= 300 &&
+    reason.status < 400
+  )
+    return `it answered with a redirect (HTTP ${reason.status}), which is not followed: use the address it leads to as its "url"`;
   const cause = 'cause' in reason ? reason.cause : undefined;
   const text =
     cause === undefined
@@ -156,7 +162,8 @@ function clientMessage(
 
 /** Why a server did not accept the connection. The first request
  *  (`server/discover`) exists from the client's revision on, so a server that
- *  answers it with an error is an older one. */
+ *  answers it with an error is taken for an older one, whatever the code: the
+ *  Python SDK's 1.x answers an unknown method as invalid parameters. */
 function startMessage(
   config: McpServerConfig,
   error: McpClientError.McpClientError,

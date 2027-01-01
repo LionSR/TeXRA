@@ -7,7 +7,11 @@ import { Duration, Effect, type Schema } from 'effect';
 import { McpClient, McpProtocol, McpSchema } from 'effect/ai';
 import { HttpClient } from 'effect/http';
 
-import { serviceClient, ToolError } from '@texra-ai/worldline/plugins';
+import {
+  randomizedExponentialBackoff,
+  serviceClient,
+  ToolError,
+} from '@texra-ai/worldline/plugins';
 import { TEXRA_CLIENT } from '@texra/shared/constants/texraClient';
 
 const DELPHI_MCP_URL = 'https://delphi.science/mcp';
@@ -17,11 +21,16 @@ const DELPHI_TIMEOUT = Duration.seconds(30);
  *  (a query it cannot read, a path that is not there) as an error result. */
 export const callDelphi = Effect.fn('callDelphi')(
   function* (name: string, input: Schema.JsonObject) {
+    // Every tool called here only reads, so a request can be sent again.
+    const http = HttpClient.retryTransient(yield* serviceClient, {
+      schedule: randomizedExponentialBackoff('1 second'),
+      times: 2,
+    });
     const transport = yield* McpClient.http({
       url: DELPHI_MCP_URL,
       protocol: McpProtocol.v2026_07_28,
       headers: { 'User-Agent': TEXRA_CLIENT.name },
-    }).pipe(Effect.provideService(HttpClient.HttpClient, yield* serviceClient));
+    }).pipe(Effect.provideService(HttpClient.HttpClient, http));
     const client = yield* McpClient.make({
       name: TEXRA_CLIENT.id,
       version: '1',
