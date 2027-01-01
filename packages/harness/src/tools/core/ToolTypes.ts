@@ -54,8 +54,7 @@ export interface ITool<E = Error, R = never> {
     readonly positional: string;
     readonly withScript?: true;
   };
-  /** Its calls wait for a person: a question, or a change the host has them
-   *  confirm. An external agent is not offered it while nobody can answer. */
+  /** Its calls wait for a person: a question. An external agent is not offered it while nobody can answer. */
   readonly asksPerson?: true;
   /**
    * A description rendered from the other tools the run declares, the

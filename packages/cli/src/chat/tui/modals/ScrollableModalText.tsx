@@ -14,15 +14,9 @@ import { LinkedText } from '@cli/tui/ui/LinkedText';
 import {
   boundedScrollableLines,
   compactAwareMaxScrollOffset,
-  COMPACT_SCROLLABLE_CONTENT_ROWS,
-  scrolledBodyLines,
   scrollPageRows,
 } from '../render/scrollBounds';
 import { useScrollableOffset } from '../state/useScrollableOffset';
-
-/** The blank row above a spacious body that does not scroll; the card's
- *  footer has its own below. */
-const SPACIOUS_MARGIN_ROWS = 1;
 
 /** True while something else on screen owns the scroll keys (a question's
  *  card, a draft of several lines), so the text releases them. */
@@ -30,15 +24,12 @@ export const ScrollKeysTaken = createContext(false);
 
 interface ScrollableModalTextProps {
   /** Paint a reader's footer below the body: the scroll keys while there is
-   *  anything to scroll, then these. Replaces the scroll-only hint row. */
+   *  anything to scroll, then these. */
   readonly footerHints?: readonly KeyHint[];
   /** Qualifies single-row overflow markers (e.g. `prompt row`), in the singular. */
   readonly hiddenNoun?: string;
-  /** Rows the text may take, its blank row and scroll-hint row included. */
+  /** Rows the text may take. */
   readonly rows: number;
-  /** The text alone, for a reader that frames it: no blank row above and no
-   *  scroll-hint row below. */
-  readonly bare?: boolean;
   /** What counts as "new content" for the purpose of restoring the opening
    *  scroll position. Defaults to the text itself, which is right for a modal
    *  whose body is replaced wholesale. A view over a growing transcript passes
@@ -57,16 +48,8 @@ interface ScrollableModalTextProps {
 export function ScrollableModalText(
   props: ScrollableModalTextProps,
 ): React.JSX.Element {
-  const {
-    bare = false,
-    footerHints,
-    hiddenNoun,
-    resetKey,
-    rows,
-    scrollHint,
-    text,
-    width,
-  } = props;
+  const { footerHints, hiddenNoun, resetKey, rows, scrollHint, text, width } =
+    props;
   const lines = useMemo(() => {
     if (typeof text !== 'string') return text;
     return Chunk.fromArrayUnsafe(
@@ -77,14 +60,7 @@ export function ScrollableModalText(
         ),
     );
   }, [text, width]);
-  // A spacious body draws its blank row only while it does not scroll and its
-  // hint row only while it does; a compact one keeps room for the hint row.
-  const hintRows = bare ? 0 : 1;
-  const maxRows = scrolledBodyLines({
-    compactRows: hintRows,
-    rows,
-    spaciousRows: Math.max(bare ? 0 : SPACIOUS_MARGIN_ROWS, hintRows),
-  });
+  const maxRows = Math.max(1, rows);
   const maxScrollOffset = compactAwareMaxScrollOffset({
     maxDisplayLines: maxRows,
     totalLines: lines.length,
@@ -99,7 +75,6 @@ export function ScrollableModalText(
       maxDisplayLines: maxRows,
     }),
   });
-  const compactLayout = maxRows <= COMPACT_SCROLLABLE_CONTENT_ROWS;
   const displayLines = boundedScrollableLines({
     hiddenNoun,
     lines,
@@ -111,20 +86,14 @@ export function ScrollableModalText(
   const Line = typeof text === 'string' ? Text : LinkedText;
   return (
     <>
-      <Box
-        marginTop={
-          scrollable || compactLayout || bare ? 0 : SPACIOUS_MARGIN_ROWS
-        }
-        width={width}
-        flexDirection="column"
-      >
+      <Box width={width} flexDirection="column">
         {displayLines.map((line, index) => (
           <Line key={index} dimColor={typeof line !== 'string'}>
             {(typeof line === 'string' ? line : line.text) || ' '}
           </Line>
         ))}
       </Box>
-      {footerHints ? (
+      {footerHints && (
         <Box marginTop={1}>
           <KeyHints
             hints={[
@@ -134,11 +103,6 @@ export function ScrollableModalText(
             wrap
           />
         </Box>
-      ) : (
-        scrollable &&
-        maxRows > 1 &&
-        scrollActive &&
-        !bare && <KeyHints hints={scrollKeyHints(scrollHint)} />
       )}
     </>
   );

@@ -261,7 +261,6 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
       >
         <ScrollKeysTaken value={scrollKeysTaken}>
           <ScrollableModalText
-            bare
             resetKey={task.runId}
             rows={budget}
             scrollHint="scroll"

@@ -17,7 +17,7 @@ import { ProviderApiKeyForm } from '../forms/ProviderApiKeyForm';
 import { useAsyncResource } from '../forms/_shared/useAsyncListForm';
 import { modelConnectionNeeded } from '../modelConnection';
 import { setTransientNotice } from '../state/cliState';
-import { tuiNotices } from '../hosts/tuiUiHost';
+import { tuiNotices } from '../hosts/tuiNotices';
 import {
   applyCliModelAccessSelection,
   CLI_PLAN_SWITCH_PLACE,

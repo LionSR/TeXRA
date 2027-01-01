@@ -115,9 +115,8 @@ async function reply(prompt) {
   const account = resources.agents.find(({ agent }) => agent === 'antigravity');
   assert.equal(account.quota.windows[0].remainingPercent, 37);
   const start = (instruction) => result('coordinate', {action: 'start', project, instruction});
-  assert.equal((await start('Decline this task')).status, 'declined');
   assert.equal((await start('Run the worker')).status, 'started');
-  return 'Worker started with approval';
+  return 'Worker started';
 }
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n');
 let session = 'new session';
@@ -307,7 +306,7 @@ test('starts a task on a coding agent from the form, and a message continues its
     },
   );
   // A normal chat and the worker above get only `sessions`. A new
-  // Bot conversation can direct only an approved task and gets
+  // Bot conversation can direct a task in another project at once, and gets
   // its result on the original ACP thread.
   await page.locator('#shellBot').click();
   await expect(page.locator('.shell-workspace-project')).toHaveText('Bot');
@@ -319,18 +318,6 @@ test('starts a task on a coding agent from the form, and a message continues its
     .getByRole('textbox', { name: 'Instruction' })
     .fill('Coordinate here');
   await composer.getByRole('button', { name: 'Start task' }).click();
-  const review = page.locator('wa-dialog.desktop-review');
-  await expect(review).toContainText('Decline this task');
-  await review.getByRole('button', { name: 'Cancel' }).click();
-  await expect(review).toContainText('Run the worker');
-  await expect(review).toContainText(profile.workspaceRoot);
-  await expect(review).toContainText('antigravity');
-  await review.getByRole('button', { name: 'Start task' }).click();
-  await expect(review).toContainText('Continue the worker', {
-    timeout: 15_000,
-  });
-  await expect(review).toContainText('Run the worker');
-  await review.getByRole('button', { name: 'Send message' }).click();
   await expect(bot).toContainText('Worker reported to bot on resumed s-1', {
     timeout: 15_000,
   });

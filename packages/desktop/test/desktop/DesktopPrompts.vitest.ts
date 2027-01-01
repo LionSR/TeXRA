@@ -39,7 +39,6 @@ describe('desktop prompts', () => {
             Effect.provide(
               DesktopPromptRpcs.toLayer({
                 prompt: () => Effect.die(new Error('The overlay broke')),
-                reviewBot: () => Effect.succeed(false),
                 hasUnsavedChanges: () => Effect.succeed(false),
               }),
             ),

@@ -3,15 +3,7 @@ import { Buffer } from 'node:buffer';
 import { hash } from 'node:crypto';
 
 // Third-party imports
-import {
-  Effect,
-  FiberMap,
-  FileSystem,
-  Option,
-  Record,
-  Result,
-  Stream,
-} from 'effect';
+import { Effect, FiberMap, FileSystem, Record, Result, Stream } from 'effect';
 import { HttpClient } from 'effect/http';
 
 // Local imports - desktop projects and conversations
@@ -184,7 +176,6 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
   relay: SlackRelay,
 ) {
   const values = yield* GlobalValues;
-  const { run: selection } = thread;
   const pending = thread.replies[event];
   if (!pending) return;
   const announced = new Set(pending);
@@ -217,6 +208,25 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
   // working. Only a delivered answer or an expired receipt ends the wait.
   const finish = (text: string, buttons?: Parameters<SlackRelay['reply']>[2]) =>
     reply(text, buttons).pipe(Effect.andThen(save(null)), Effect.as(false));
+  const sendFile = Effect.fnUntraced(function* ({
+    name,
+    path,
+  }: {
+    readonly name: string;
+    readonly path: string;
+  }) {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.readFile(path).pipe(
+      Effect.flatMap((bytes) => relay.file(event, name, bytes)),
+      Effect.catch(() =>
+        warning('Could not send a file to Slack.').pipe(
+          Effect.andThen(
+            reply(`${name} could not be sent. Open the task in TeXRA.`),
+          ),
+        ),
+      ),
+    );
+  });
   yield* threadViews(session, thread).pipe(
     Stream.runForEachWhile(
       Effect.fnUntraced(function* (view) {
@@ -274,10 +284,8 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
           .join('\n\n');
         const files = yield* outputFiles(
           session,
-          selection,
           turn?.continued ? undefined : turn,
         ).pipe(
-          Effect.map(({ offers }) => offers),
           Effect.catch(() =>
             warning('Could not list Slack attachments.').pipe(Effect.as([])),
           ),
@@ -289,16 +297,19 @@ const followTurn = Effect.fn('slack.followTurn')(function* (
         ).replace(
           /(?<![\w/-])(`?)([0-9a-f]{12})\1(?![\w/-])/gu,
           (original, _quote: string, id: string) => {
-            const task = linkedTask(projects, selection, id);
+            const task = linkedTask(projects, thread.run, id);
             if (!task || (tasks.size >= 15 && !tasks.has(id))) return original;
             tasks.set(id, { label: `Open ${task.label}`, value: task.value });
             return `“${task.label.replace(/[\\*_`[\]<>]/gu, '\\$&')}”`;
           },
         );
-        return yield* finish(headExcerpt(answer, SLACK_MESSAGE_LIMIT), [
+        const done = yield* finish(headExcerpt(answer, SLACK_MESSAGE_LIMIT), [
           ...tasks.values(),
-          ...files,
         ]);
+        // After the answer is recorded as sent, so a restart never posts a
+        // file twice.
+        yield* Effect.forEach(files, sendFile, { discard: true });
+        return done;
       }),
     ),
     Effect.catch((error) =>
@@ -409,14 +420,12 @@ const receive = Effect.fn('slack.receive')(function* (
     if (prior && !run) return yield* new SlackFailed({ message: expired });
     return { session, historyId, key, prior, run };
   });
-  /** A pressed button opens a task, sends a file, or answers a review or a
-   *  pending request. */
+  /** A pressed button opens a task or answers a pending question. */
   const press = Effect.fn('slack.press')(function* (
     id: string,
     button: { readonly action: string },
     {
       session,
-      key,
       prior,
       run,
     }: NonNullable<Effect.Success<ReturnType<typeof conversationOf>>>,
@@ -432,29 +441,6 @@ const receive = Effect.fn('slack.receive')(function* (
         );
       return windows.revealRun(task.key, task.id);
     }
-    if (kind === 'file' && target !== undefined) {
-      const loaded = yield* Stream.runHead(threadViews(session, prior));
-      if (Option.isNone(loaded) || !selectedRunOf(loaded.value, prior.run))
-        return yield* relay.reply(id, expired);
-      const turn = slackTurn(loaded.value, prior, target);
-      const { read } = yield* outputFiles(session, prior.run, turn);
-      const file = yield* read(button.action);
-      if (!file)
-        return yield* relay.reply(
-          id,
-          'That request has already closed or the file changed. Check TeXRA for the latest version.',
-        );
-      // A DM can span many Slack threads. Use the original receipt for
-      // both the upload destination and the time limit on the offer.
-      return yield* relay.file(target, file.name, file.bytes).pipe(
-        Effect.catchIf(
-          (error) => error.status === 410,
-          () =>
-            relay.reply(id, 'This file offer expired. Ask Bot for a new copy.'),
-        ),
-      );
-    }
-    if (yield* projects.slack.answer(key, button.action)) return;
     const view = session.view.current();
     if (
       slackTurn(view, prior) &&

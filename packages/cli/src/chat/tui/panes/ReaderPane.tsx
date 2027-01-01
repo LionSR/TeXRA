@@ -61,7 +61,6 @@ function ReaderPane({
         <ScrollableModalText
           footerHints={layout.showFooter ? CLOSE_HINTS : undefined}
           hiddenNoun={hiddenNoun}
-          bare
           rows={layout.bodyRows}
           resetKey={runId}
           scrollHint="scroll"

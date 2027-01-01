@@ -7,7 +7,6 @@ import {
   dismissOnboarding,
   expect,
   type LaunchedApp,
-  pushToRenderer,
   setSettingsTab,
   test,
 } from './electronApp.js';
@@ -260,81 +259,6 @@ test('dictation requires an OpenAI key before accessing the microphone', async (
   await expect(dictate).toBeVisible();
   await expect(draft).toHaveValue('Keep this draft');
   await page.screenshot({ path: test.info().outputPath('dictation-key.png') });
-});
-
-test('Bot reviews long instructions without replacing a pending decision', async ({
-  launch,
-}) => {
-  const launched = await launch({ DEEPSEEK_API_KEY: 'synthetic-key' });
-  const { page } = launched;
-  await dismissOnboarding(page);
-  const project = '/projects/experiments/Atlas';
-  const instruction = [
-    '请整理实验记录，保留原始数据。',
-    ...Array.from(
-      { length: 18 },
-      (_, i) =>
-        'Section ' +
-        (i + 1) +
-        ': Review the tables and list any missing references.',
-    ),
-    '<strong>Leave this as text</strong>',
-  ].join(String.fromCharCode(10, 10));
-  const review = (id: string, payload: unknown) =>
-    pushToRenderer(launched, {
-      command: 'desktop:showPrompt',
-      message: {
-        _tag: 'Request',
-        tag: 'reviewBot',
-        id,
-        headers: [],
-        payload,
-      },
-    });
-  await review('91001', {
-    kind: 'start',
-    project,
-    name: 'Atlas',
-    model: 'GPT-6.3 Astra',
-    agent: 'texra',
-    instruction,
-  });
-  const dialog = page.locator('wa-dialog.desktop-review');
-  await expect(
-    page.getByRole('dialog', { name: 'Start a task in Atlas?' }),
-  ).toBeVisible();
-  await expect(dialog.getByText(project, { exact: true })).toBeVisible();
-  await expect(dialog.getByText('GPT-6.3 Astra')).toBeVisible();
-  const text = dialog.getByRole('region', { name: 'Instructions' });
-  await expect(text).toHaveText(instruction);
-  expect(await text.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
-    true,
-  );
-  await expect(
-    dialog.getByRole('button', { name: 'Start task' }),
-  ).toBeInViewport();
-  await review('91002', {
-    kind: 'send',
-    project,
-    name: 'Atlas',
-    title: 'Review tables',
-    task: 'abcdef123456',
-    instruction: 'Keep appendix B.',
-  });
-  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await page.screenshot({
-    path: test.info().outputPath('bot-review.png'),
-    animations: 'disabled',
-  });
-  await page.keyboard.press('Escape');
-  await expect(
-    page.getByRole('dialog', { name: 'Send a message in Atlas?' }),
-  ).toBeVisible();
-  const next = dialog;
-  await expect(next.getByText('Review tables')).toBeVisible();
-  await expect(next.getByText('abcdef123456')).toBeVisible();
-  await next.getByRole('button', { name: 'Send message' }).click();
-  await expect(next).toHaveCount(0);
 });
 
 test('pin Bot above other projects and keep its draft', async ({

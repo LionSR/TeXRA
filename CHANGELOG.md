@@ -188,7 +188,8 @@ Everything below is relative to 0.40.10.
 #### Apps
 
 - **Bot** is one conversation for all your projects in the desktop app, and it
-  answers in **Slack**.
+  answers in **Slack**. It starts and messages tasks, posts the files it writes and
+  sends Slack messages as you at once, without showing you the text first.
 - **A dockable desktop**: agent, files, editors, terminals and browser in movable
   tabs that each project remembers.
 - **Desktop updates** download in the background on supported builds and install

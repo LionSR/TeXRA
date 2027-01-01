@@ -35,7 +35,6 @@ import type { TexraProcessServices } from '@texra/controllers/texraProcessLayer'
 import { coordinateProjects } from '@texra/controllers/session/coordinateProjects';
 import type { CliContext } from '@cli/runtime/platform/cliContext';
 import type { CliPlatformServices } from '@cli/runtime/platform/initPlatform';
-import { reviewBot } from './tui/hosts/tuiUiHost';
 import { followProjectRequests } from './tui/state/questionQueue';
 import { appendLocalNotice } from './tui/state/transcript';
 
@@ -95,9 +94,14 @@ export const cliBot = Effect.fn('cliBot')(function* (
           Effect.fail(
             new Rejected({ reason: 'Slack is available in TeXRA Desktop.' }),
           ),
-        open: (root) =>
+        open: (root, show) =>
           changes.withPermit(
             Effect.gen(function* () {
+              if (show)
+                return yield* new Rejected({
+                  reason:
+                    'A terminal stays in its current project. Use open to add a project.',
+                });
               if (projects.has(root)) return;
               const child = yield* Scope.fork(scope);
               const session = yield* Effect.gen(function* () {
@@ -130,15 +134,6 @@ export const cliBot = Effect.fn('cliBot')(function* (
             }),
           ),
       },
-      (review) =>
-        review.kind === 'show'
-          ? Effect.fail(
-              new Rejected({
-                reason:
-                  'A terminal stays in its current project. Use open to add a project.',
-              }),
-            )
-          : reviewBot(review),
       request,
     ).pipe(Effect.provideContext(services));
   const attach: Session['attach'] = ({ emit }) =>

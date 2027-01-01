@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
-import { tuiNotices } from '@cli/chat/tui/hosts/tuiUiHost';
+import { tuiNotices } from '@cli/chat/tui/hosts/tuiNotices';
 import { CLI_PLAN_SWITCH_PLACE } from '@cli/chat/tui/commands/handlers/modelAccessCommands';
 import {
   commitProviderKey,

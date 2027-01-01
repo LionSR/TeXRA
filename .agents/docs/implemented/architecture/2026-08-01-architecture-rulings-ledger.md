@@ -141,6 +141,12 @@ documents as a second owner of run state, streamed text as rows.
   default, and under Ask the coding agents only half worked.
 - **The assistant's question is all a run asks a person.** It waits where a host can
   show it. With nobody to answer, it is denied, never answered for them.
+- **Bot confirms nothing** (owner, 2027-01-01). It starts and messages tasks, opens
+  and closes projects, sends Slack messages as the user and posts the files it wrote
+  at once. What limits it is who can reach it (the connected member alone), a request
+  from a channel, which reads that channel and sends nothing as the user, the account
+  check before a send, and its prompt. Text it reads in Slack or a file is the
+  accepted risk.
 - **A committed project file never answers for a person.**
 - **`web_fetch` has no per-host prompt.** Its protection is refusing non-public
   addresses on every hop. Behind a proxy, name resolution is the proxy's to

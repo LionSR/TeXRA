@@ -10,7 +10,7 @@ Change a setting once and all three apps follow it.
 
 The assistant runs shell commands and edits files without asking. Commit your files before a large task, so that `git diff` shows every change and you can undo it.
 
-It waits for you only when it has a question. Plugins that you or the assistant install run without asking too, and so do messages to tasks in your other open projects. [Bot](./desktop.md#bot) is the exception: it shows you the project and the text before it starts or messages a task.
+It waits for you only when it has a question. Plugins that you or the assistant install run without asking too, and so do messages to tasks in your other open projects. [Bot](./desktop.md#bot) starts and messages tasks, and [sends Slack messages as you](./desktop.md#slack), without asking.
 
 `texra run` has nobody to ask, so it turns questions down and goes on.
 
