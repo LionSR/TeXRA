@@ -521,7 +521,8 @@ export const serviceHandlers = (
                 // A question takes no control of the conversation.
                 if (
                   request.kind === 'request.preview' ||
-                  request.kind === 'run.modelCheck'
+                  request.kind === 'run.modelCheck' ||
+                  request.kind === 'run.rewriteDraft'
                 )
                   return command;
                 const id =

@@ -474,8 +474,20 @@ export class SessionComposer extends TexraSignalElement {
   private polish = (): void => {
     const text = this.draft.text.trim();
     if (text === '') return;
-    this.dispatchEvent(SessionUiEvents.host({ kind: 'polish', text }));
+    this.dispatchEvent(
+      SessionUiEvents.host({
+        kind: 'polish',
+        text,
+        ...(this.run && this.polishesInContext && { runId: this.run.id }),
+      }),
+    );
   };
+
+  /** Whether the conversation's own model polishes the draft over it. A
+   *  message that starts or reopens a conversation is corrected alone. */
+  private get polishesInContext(): boolean {
+    return this.run?.actions.includes('rewriteDraft') ?? false;
+  }
 
   private toggleRecording = (): void => {
     this.dispatchEvent(
@@ -930,7 +942,9 @@ export class SessionComposer extends TexraSignalElement {
               id: 'composer-polish',
               icon: 'wand-magic-sparkles',
               label: 'Polish',
-              tooltip: 'Polish with AI',
+              tooltip: this.polishesInContext
+                ? 'Polish using this conversation'
+                : 'Polish with AI',
               busy: this.surface.polishing.has(this.target),
               disabled: !hasText,
               onClick: this.polish,

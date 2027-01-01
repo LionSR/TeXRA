@@ -2,6 +2,9 @@
 // Third-party imports
 import type { Effect } from 'effect';
 
+// Local imports
+import type { RequestError } from '@shared/session/runtimeRequest';
+
 /**
  * What a host can ask of a running tool-use loop: the members something
  * reads, and nothing else. The loop attaches them to its run while it can
@@ -19,6 +22,9 @@ export interface RunControls {
   readonly compact: Effect.Effect<void>;
   /** Send the failed turn again, now: a loop waiting after one goes on. */
   readonly retry: Effect.Effect<void>;
+  /** Rewrite a message the person is writing, over the conversation. The
+   *  loop goes on meanwhile, and nothing enters its history. */
+  rewriteDraft(text: string): Effect.Effect<string, RequestError>;
 }
 
 /** A run held in this process, from registration through finalization. */

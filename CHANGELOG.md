@@ -158,6 +158,10 @@ Everything below is relative to 0.40.10.
   under **Settings → Agents → Advanced**. **New Task** offers steps too: the one
   recommended in each of your three latest tasks, which goes on in that task, and one that
   maps the project into its memory.
+- **Polish knows the conversation.** In an open task, the wand button has the task's
+  own model rewrite your draft over what you have discussed, so "do that for the
+  second one" names the lemma you mean. The result waits in the field for you to
+  send. It counts toward the task's spend.
 - **Conversations in different open projects can message each other.** TeXRA asks you
   before each message, also under Auto-approve, and the answer comes back by itself.
 - **A message you send is read at the agent's next step.** Until then you can edit or

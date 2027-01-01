@@ -96,6 +96,7 @@ const policyEdit = (
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
   'run.compact': 'compact',
+  'run.rewriteDraft': 'rewriteDraft',
   'run.retry': 'retry',
   'run.rename': 'rename',
   'policy.set': 'grant',
@@ -473,6 +474,12 @@ const request = Effect.fn('SessionRequests.request')(function* (
         kind: 'modelCheck' as const,
         refused: Object.fromEntries(refused.flat()),
       };
+    }
+    case 'run.rewriteDraft': {
+      const controls = yield* Effect.tx(controlsOf(runId));
+      if (controls === undefined) return yield* noLongerOpen(runId);
+      const text = yield* controls.rewriteDraft(req.text);
+      return { kind: 'draft' as const, text };
     }
     case 'run.retry':
       return yield* retry(runId);

@@ -44,6 +44,9 @@ const RUN_ACTIONS = [
   'grant',
   /** Compact a live conversation (not a program). */
   'compact',
+  /** Rewrite a message the person is writing, over a live conversation
+   *  (`run.rewriteDraft`). */
+  'rewriteDraft',
   /** Continue the run where it stopped. */
   'resume',
   /** Send the turn a failed model call ended again (`run.retry`). */

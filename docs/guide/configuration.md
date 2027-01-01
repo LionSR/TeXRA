@@ -71,7 +71,7 @@ Write `texra.model` as `provider/id`; see [Models](./models.md). API keys never 
 
 ## Usage logging
 
-TeXRA sends anonymous usage metadata for each model call: the model, provider API, billing route, token counts, cost at list prices, response time, time of the call, a task ID, the TeXRA version and the app. It includes the name of a built-in program, or `polish` when TeXRA polishes a draft message; a chat sends no name. It never sends prompts, document content, file paths or error text.
+TeXRA sends anonymous usage metadata for each model call: the model, provider API, billing route, token counts, cost at list prices, response time, time of the call, a task ID, the TeXRA version and the app. It includes the name of a built-in program, or `polish` when TeXRA polishes a draft message on its own; a chat, and a draft polished over its conversation, sends no name. It never sends prompts, document content, file paths or error text.
 
 Records carry a random install ID shared by the three apps on your computer. There is no TeXRA account to link it to.
 

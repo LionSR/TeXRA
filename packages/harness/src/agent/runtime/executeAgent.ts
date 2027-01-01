@@ -43,6 +43,7 @@ import {
   type AgentRunLayerInput,
   type RunLaunch,
 } from './run/AgentRun';
+import { rewriteDraft } from './run/draftRewrite';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
 import { type Launch, LaunchKeys, openedRun } from './runRegistry';
 import { launchEnv, validateLaunch } from './AgentLaunchContext';
@@ -302,7 +303,7 @@ export const executeAgent = (
     const opened = yield* withLaunchKeys(
       openAgent(runId, config, options),
     ).pipe(onTable(table));
-    const { activation, followUps } = opened.opening;
+    const { activation, cell, followUps } = opened.opening;
     return openedRun(
       activation,
       withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
@@ -314,6 +315,10 @@ export const executeAgent = (
             endRun(opened.launch, exit, model),
           ),
         ).pipe(onTable(table)),
-      followUps.controls,
+      {
+        ...followUps.controls,
+        rewriteDraft: (text) =>
+          Effect.provide(rewriteDraft(cell, text), opened.services),
+      },
     );
   });

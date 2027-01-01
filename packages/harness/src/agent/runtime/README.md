@@ -29,7 +29,9 @@ file, so `npm run gate:docs` fails when one moves.
   call off the run's rows), [`pricing`](run/pricing.ts),
   [`compaction`](run/compaction.ts),
   [`followUpSuggestions`](run/followUpSuggestions.ts) (what the person may send
-  next, asked beside the wait), [`contextTokens`](run/contextTokens.ts),
+  next, asked beside the wait), [`draftRewrite`](run/draftRewrite.ts) (a
+  message they are writing, rewritten over the conversation),
+  [`contextTokens`](run/contextTokens.ts),
   [`mediaInput`](run/mediaInput.ts) (a launch's media as model input,
   over the image and PDF conversion in
   [`utils/files/mediaConversion`](../../utils/files/mediaConversion.ts)),

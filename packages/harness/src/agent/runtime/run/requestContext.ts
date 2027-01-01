@@ -107,12 +107,21 @@ const offeredSystemText = (state: RunState): string | undefined =>
     ? undefined
     : stored(state, state.offeredSystem, Schema.String);
 
+/** The system text and tools the run's latest offer records: what its
+ *  requests send until a step changes them. */
+export const offeredRequest = (state: RunState) => ({
+  system: offeredSystemText(state),
+  tools: (state.offeredTools ?? []).flatMap(({ shown, sent }) =>
+    sent ? [stored(state, shown, ToolDefinitionSchema)] : [],
+  ),
+});
+
 /** A stored value, such as the base system text or the skill catalog a
  *  snapshot names. */
 export const stored = <T>(
   state: RunState,
   digest: string,
-  schema: Schema.Codec<T>,
+  schema: Schema.Codec<T, unknown>,
 ): T => Schema.decodeUnknownSync(schema)(blob(state, digest));
 
 /** One stored blob, verified against its address: a blob that is missing
@@ -155,15 +164,13 @@ export const acceptedTurn = (
   DatabaseReadFailed
 > =>
   Effect.map(providerMessages(state, blobs), (messages) => {
-    const system = offeredSystemText(state);
+    const { system, tools } = offeredRequest(state);
     const resolved = Schema.decodeUnknownSync(ResolvedTurnSchema)({
       ...operation.origin,
       mode: 'background',
       ...(system !== undefined && { system }),
       messages,
-      tools: (state.offeredTools ?? []).flatMap(({ shown, sent }) =>
-        sent ? [stored(state, shown, ToolDefinitionSchema)] : [],
-      ),
+      tools,
       controls,
     });
     if (resolved.mode !== 'background')

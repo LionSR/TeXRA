@@ -212,7 +212,7 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   // A request can reach the reader as soon as the activation is returned,
   // even when a child is still waiting for its turn to run.
   const reader = yield* followUpReader(runId, log);
-  const controls: RunControls = {
+  const controls: Omit<RunControls, 'rewriteDraft'> = {
     switchModel: reader.switchModel,
     compact: reader.compact,
     retry: reader.retry,

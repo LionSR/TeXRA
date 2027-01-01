@@ -158,7 +158,13 @@ export const HostCommandSchema = Schema.Union([
       Struct.omit(['inputFiles', 'contextFiles']),
     ),
   }),
-  Schema.Struct({ kind: Schema.Literal('polish'), text: Schema.String }),
+  /** With `runId`, that run's model rewrites the draft over its conversation
+   *  (`run.rewriteDraft`); without, the helper model corrects the text alone. */
+  Schema.Struct({
+    kind: Schema.Literal('polish'),
+    text: Schema.NonEmptyString,
+    runId: Schema.optional(RunIdSchema),
+  }),
   /** A pasted image, stored host-side; the outcome names the file the
    *  follow-up's `media` then carries. */
   Schema.Struct({

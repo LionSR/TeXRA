@@ -107,6 +107,15 @@ export const RuntimeCommandSchema = Schema.Union([
     ...runScoped,
     models: Schema.Array(Schema.NonEmptyString),
   }),
+  /** Rewrite a message the person is writing to the run, by the run's model
+   *  over its conversation: answered `draft`. It sends nothing and leaves the
+   *  conversation as it is; the request is part of the run's spend. Only a
+   *  run whose loop runs here can: a resume would go on with a cut turn. */
+  Schema.Struct({
+    kind: Schema.Literal('run.rewriteDraft'),
+    ...runScoped,
+    text: Schema.NonEmptyString,
+  }),
   /** A message to the run. Each send queues one message: a caller that
    *  sends again sends a second one. */
   Schema.Struct({
@@ -217,6 +226,7 @@ export const OutcomeSchema = Schema.Union([
     kind: Schema.Literal('preview'),
     preview: Schema.NullOr(ToolEditContentSchema),
   }),
+  Schema.Struct({ kind: Schema.Literal('draft'), text: Schema.String }),
   /** The models a `run.modelCheck` asked about that the run would refuse,
    *  each with the sentence a `run.model` for it would fail with now. */
   Schema.Struct({
@@ -234,6 +244,7 @@ const OUTCOME_KIND = {
   'followUp.report': 'followUp',
   'request.preview': 'preview',
   'run.modelCheck': 'modelCheck',
+  'run.rewriteDraft': 'draft',
 } as const satisfies Partial<Record<RuntimeCommand['kind'], Outcome['kind']>>;
 
 /** What a request of kind `K` is answered with: `done` unless it is one of

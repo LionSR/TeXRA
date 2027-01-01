@@ -743,8 +743,17 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           );
           return done;
         }
-        case 'record':
         case 'polish':
+          if (request.runId !== undefined) {
+            const { text } = yield* session.request({
+              kind: 'run.rewriteDraft',
+              runId: request.runId,
+              text: request.text,
+            });
+            return { kind: 'text', text };
+          }
+          return yield* ports.draftRequests.handle(roots, request, owner);
+        case 'record':
         case 'savePastedImage':
           return yield* ports.draftRequests.handle(roots, request, owner);
         case 'agentModels':
