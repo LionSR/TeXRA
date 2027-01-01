@@ -211,13 +211,15 @@ export {
   randomizedExponentialBackoff,
 } from '@utils/core/backoffSchedule';
 // A tool's requests: which HTTP statuses are worth retrying, the
-// transient-failure retry (each attempt under a deadline), and the scoped
-// client an attempt's scope aborts.
+// transient-failure retry (each attempt under a deadline), the scoped client
+// an attempt's scope aborts, and the same client for a connection of its own
+// (an MCP one).
 export {
   isTransientHttpStatus,
   retryTransientFetch,
   type RetryTransientFetchOptions,
   scopedOkClient,
+  serviceClient,
 } from '@tools/timeouts';
 // What a native plugin's entry module (`harness.mjs`) is: its default
 // export, and what the harness calls it with.

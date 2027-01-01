@@ -103,7 +103,7 @@ return judge.response;
 - **It continues after a crash.** Every step is saved in SQLite. [Resume a run, or fork it](https://texra.ai/api/durable-protocol) to try another route.
 - **It reads only the answer.** Results stay in the script, so a hundred calls do not fill the conversation.
 - **It is built on [Effect](https://effect.website).** Run agents side by side, set a deadline and handle each failure by name. The compiler tells you which ones you missed.
-- **It takes your tools.** [A tool](https://texra.ai/api/plugins-and-codemode) is one function with a typed input. Local MCP servers work too: list them in `mcp.json` in `storageDir`.
+- **It takes your tools.** [A tool](https://texra.ai/api/plugins-and-codemode) is one function with a typed input. MCP servers work too, on your computer or at an address: list them in `mcp.json` in `storageDir`.
 - **It shows its work.** [Follow every agent live](https://texra.ai/api/views-and-transcripts) from a browser, an editor or a terminal.
 - **It tests without a key.** Answer the model requests from a script. [Sixteen examples](https://github.com/LionSR/TeXRA/tree/main/packages/harness/example) do.
 

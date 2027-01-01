@@ -1,6 +1,6 @@
 /**
  * The tool catalog: every tool some plugin contributes, the services its
- * plugins' layers serve, and the MCP server processes it runs, each held
+ * plugins' layers serve, and the MCP servers it connects, each held
  * for exactly as long as something uses it.
  *
  * - **Built-in plugins** (the listed `ToolTable`'s) are on while their
@@ -39,6 +39,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import type { HttpClient } from 'effect/http';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { revisionKey } from '@common/plugins/mcpServers';
@@ -104,7 +105,7 @@ export const ToolCatalogOwner = Context.Service<
     readonly session: Effect.Effect<
       SessionTools,
       never,
-      Scope.Scope | SubscriptionAccounts
+      Scope.Scope | SubscriptionAccounts | HttpClient.HttpClient
     >;
   }
 >('@texra-ai/worldline/tools/ToolCatalogOwner');
@@ -115,7 +116,7 @@ export const ToolCatalogOwner = Context.Service<
  * `mcpConfigPath` a run's declared tools name, and the installed plugins as
  * each step reads them (their native plugins loaded once, at the first
  * read), whose native code is loaded as `native` says. `AppState` holds the switches, the plugin install record and the key
- * MCP env values are digested under.
+ * MCP env and header values are digested under.
  */
 export const toolCatalogLayer = (
   table: ToolTable,

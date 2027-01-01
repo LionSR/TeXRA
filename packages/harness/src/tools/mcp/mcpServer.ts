@@ -1,14 +1,15 @@
 /**
- * One stdio MCP server, brought up in a scope: spawned with a scrubbed
- * environment, connected through effect/ai's `McpClient`, its tools listed,
- * and stopped (stdin closed, then SIGTERM, then SIGKILL) when the scope
- * closes. The scope is its project's catalog entry for its spec and
- * revision (`ToolCatalog`), so the process lives while some open run or step
- * of that project holds it and for the catalog's idle time after the last
- * one lets go (`projectServers`, `./mcpConfig`).
+ * One MCP server, connected in a scope through effect/ai's `McpClient`, its
+ * tools listed. A stdio one is spawned with a scrubbed environment and
+ * stopped (stdin closed, then SIGTERM, then SIGKILL) when the scope closes;
+ * an HTTP one holds nothing open between requests. The scope is its project's
+ * catalog entry for its spec and revision (`ToolCatalog`), so the connection
+ * lives while some open run or step of that project holds it and for the
+ * catalog's idle time after the last one lets go (`projectServers`,
+ * `./mcpConfig`).
  *
- * The client speaks MCP 2025-11-25 and nothing older: a server that answers
- * an earlier revision does not start, and its failure names both. Each
+ * The client speaks MCP 2026-07-28 and nothing older: a server that rejects
+ * that revision does not start, and its failure says to update it. Each
  * listed tool becomes a runtime tool named `mcp__<server>__<tool>` whose
  * JSON Schema passes through as its parameters. Every call is never
  * parallel-safe, finishes as outcome unknown when a resume finds it
@@ -16,7 +17,7 @@
  * (`@tools/thirdPartyTool`) and an output cap. An interrupted call tells the
  * server it is cancelled.
  *
- * A server that fails to spawn, initialize or list answers its failure and
+ * A server that fails to start, connect or list answers its failure and
  * no tools, with a warning in the process log; the run that names it shows
  * the failure in its transcript.
  */
@@ -28,7 +29,6 @@ import {
   Schema,
   Scope,
   Stream,
-  Predicate,
 } from 'effect';
 import {
   McpClient,
@@ -36,12 +36,17 @@ import {
   McpProtocol,
   type McpSchema,
 } from 'effect/ai';
+import { FetchHttpClient, HttpClient } from 'effect/http';
 import { ChildProcessSpawner } from 'effect/process';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@tools/toolServices';
-import type { McpServerConfig } from '@common/plugins/mcpServers';
+import {
+  type McpHttpServer,
+  type McpServerConfig,
+  type McpStdioServer,
+} from '@common/plugins/mcpServers';
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
 import {
@@ -52,6 +57,7 @@ import {
 } from '@shared/tools/toolDisplayName';
 import { errorResult, executed } from '@tools/core/result';
 import { thirdPartyTool } from '@tools/thirdPartyTool';
+import { serviceClient } from '@tools/timeouts';
 import { inheritedEnv } from '@utils/system/envFlags';
 import {
   isPathName,
@@ -75,9 +81,10 @@ export interface LoadedPluginTools {
   readonly exited?: Effect.Effect<void>;
 }
 
-/** The revision the client speaks. A server answering another one fails
- *  the start; the official TypeScript SDK answers it from 1.25 on. */
-const PROTOCOL = McpProtocol.v2025_11_25;
+/** The revision the client speaks. A server that does not accept it fails
+ *  the start: one written on the official TypeScript SDK needs its 2.0 and
+ *  the `serveStdio` or `createMcpHandler` entry. */
+const PROTOCOL = McpProtocol.v2026_07_28;
 const START_TIMEOUT = Duration.seconds(30);
 /** How long the process group has after SIGTERM before SIGKILL, and how
  *  long an exited server's stderr may take to finish draining. */
@@ -90,7 +97,7 @@ const INVALID_NAME_CHARS = /[^A-Za-z0-9_-]/g;
  *  reach a third-party process implicitly. */
 const SENSITIVE_ENV_NAME = /KEY|PASSWORD|SECRET|TOKEN|CREDENTIAL/i;
 
-/** The server could not be spawned, initialized or listed. */
+/** The server could not be reached, connected or listed. */
 class McpStartError extends Schema.TaggedError<McpStartError>()(
   'McpStartError',
   { message: Schema.String },
@@ -115,7 +122,7 @@ function mcpToolName(server: string, tool: string): string {
  *  entry's, on the PATH its command is pinned on (`externalFiles`), so the
  *  pinned binary runs: the entry's own (`pathValue`), else the process's,
  *  extended either way. */
-const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
+const serverEnv = Effect.fn('serverEnv')(function* (config: McpStdioServer) {
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
   for (const [name, value] of Object.entries(yield* inheritedEnv))
     if (!SENSITIVE_ENV_NAME.test(name) && !isPathName(name)) env[name] = value;
@@ -131,10 +138,30 @@ const serverEnv = Effect.fn('serverEnv')(function* (config: McpServerConfig) {
  *  (the spawn error, the field a listing failed to decode). */
 function clientMessage(error: McpClientError.McpClientError): string {
   const { reason } = error;
+  if (reason._tag === 'HttpError') {
+    const { status } = reason;
+    if (status === 401 || status === 403)
+      return `it refused the connection (HTTP ${status}): it needs a credential, or another one, in its "headers"; signing in to a server is not supported yet`;
+    if (status >= 300 && status < 400)
+      return `it answered with a redirect (HTTP ${status}), which is not followed: use the address it leads to as its "url"`;
+  }
   const cause = 'cause' in reason ? reason.cause : undefined;
   return cause === undefined
     ? reason.message
     : `${reason.message}: ${toErrorMessage(cause)}`;
+}
+
+/** Why a server did not accept the connection. The first request
+ *  (`server/discover`) exists from the client's revision on, so a server that
+ *  answers it with an error is taken for an older one, whatever the code: the
+ *  Python SDK's 1.x answers an unknown method as invalid parameters. */
+function startMessage(error: McpClientError.McpClientError): string {
+  const { reason } = error;
+  const message = clientMessage(error);
+  return reason._tag === 'UnsupportedError' ||
+    ('code' in reason && reason.code !== undefined)
+    ? `it does not accept MCP ${PROTOCOL.protocolVersion}, which is required (${message}); update the server`
+    : message;
 }
 
 /** The text a call result carries. */
@@ -228,75 +255,67 @@ const stderrLogging = Effect.fn('stderrLogging')(function* (server: string) {
   return { spawner: logging, stopping, exited: Deferred.await(exited) };
 });
 
-/**
- * `transport` with the revision a server answers `initialize` with kept in
- * `answered`: the client refuses another revision without saying which.
- */
-const recordingRevision = (transport: McpClient.Transport) => {
-  let answered: string | undefined;
-  const recording: McpClient.Transport = {
-    ...transport,
-    request: (message, tool) =>
-      transport.request(message, tool).pipe(
-        Effect.tap((response) =>
-          Effect.sync(() => {
-            const result: unknown = response.result;
-            if (
-              message.method === 'initialize' &&
-              Predicate.hasProperty(result, 'protocolVersion') &&
-              typeof result.protocolVersion === 'string'
-            )
-              answered = result.protocolVersion;
-          }),
-        ),
-      ),
-  };
-  return { transport: recording, answered: () => answered };
-};
-
-/** Spawn, initialize and list, in the caller's scope. */
-const connect = Effect.fn('connect')(function* (config: McpServerConfig) {
+/** Spawn a stdio server in the caller's scope. */
+const stdioTransport = Effect.fn('stdioTransport')(function* (
+  config: McpStdioServer,
+) {
   const stderr = yield* stderrLogging(config.name);
-  const { transport, answered } = recordingRevision(
-    yield* McpClient.stdio({
-      command: argvCommand(config.command, config.args, {
-        env: yield* serverEnv(config),
-        extendEnv: false,
-        // After the client's own close: SIGTERM to the process group, then
-        // SIGKILL once this has passed.
-        forceKillAfter: STOP_TIMEOUT,
-        ...(config.cwd === undefined ? {} : { cwd: config.cwd }),
-      }),
-      protocol: PROTOCOL,
-    }).pipe(
-      Effect.provideService(
-        ChildProcessSpawner.ChildProcessSpawner,
-        stderr.spawner,
-      ),
+  const transport = yield* McpClient.stdio({
+    command: argvCommand(config.command, config.args, {
+      env: yield* serverEnv(config),
+      extendEnv: false,
+      // After the client's own close: SIGTERM to the process group, then
+      // SIGKILL once this has passed.
+      forceKillAfter: STOP_TIMEOUT,
+      ...(config.cwd === undefined ? {} : { cwd: config.cwd }),
+    }),
+    protocol: PROTOCOL,
+  }).pipe(
+    Effect.provideService(
+      ChildProcessSpawner.ChildProcessSpawner,
+      stderr.spawner,
     ),
   );
   // Runs before the transport's close, which ends the process.
   yield* Effect.addFinalizer(() => stderr.stopping);
+  return { transport, exited: stderr.exited };
+});
+
+/** Ask an HTTP server through the work's proxy policy. A redirect is not
+ *  followed: it would carry the entry's headers to an address nobody named. */
+const httpTransport = Effect.fn('httpTransport')(function* ({
+  url,
+  headers,
+}: McpHttpServer) {
+  const client = HttpClient.transform(yield* serviceClient, (response) =>
+    Effect.provideService(response, FetchHttpClient.RequestInit, {
+      redirect: 'manual',
+    }),
+  );
+  const transport = yield* McpClient.http({
+    // Parsed, so that a failure names the address without its query, which may
+    // hold a credential.
+    url: new URL(url),
+    headers,
+    protocol: PROTOCOL,
+  }).pipe(Effect.provideService(HttpClient.HttpClient, client));
+  return { transport, exited: undefined };
+});
+
+/** Connect and list, in the caller's scope. */
+const connect = Effect.fn('connect')(function* (config: McpServerConfig) {
+  const { transport, exited } = yield* config.type === 'http'
+    ? httpTransport(config)
+    : stdioTransport(config);
   const client = yield* McpClient.make({
     // The app the process runs, as it names itself to model providers.
     name: (yield* SubscriptionAccounts).client.id,
     version: '1',
   }).pipe(
     Effect.provideService(McpClient.Transport, transport),
-    // At initialization the client refuses only a server that answered
-    // another revision. Revisions are dates, so an earlier one is an older
-    // MCP SDK the server can update; a later one is ahead of this client.
-    Effect.mapError((error) => {
-      if (error.reason._tag !== 'UnsupportedError') return error;
-      const revision = answered();
-      const advice =
-        revision === undefined || revision < PROTOCOL.protocolVersion
-          ? 'update the server (its MCP SDK is older)'
-          : 'this client does not accept a newer revision yet';
-      return new McpStartError({
-        message: `it answered MCP revision ${revision ?? '(none)'}, but MCP ${PROTOCOL.protocolVersion} is required; ${advice}`,
-      });
-    }),
+    Effect.mapError(
+      (error) => new McpStartError({ message: startMessage(error) }),
+    ),
   );
   const tools = new Map<string, ITool<Error, PluginToolServices>>();
   // A server that declares no tools capability lists none.
@@ -304,7 +323,7 @@ const connect = Effect.fn('connect')(function* (config: McpServerConfig) {
     const tool = mcpTool(config.name, client, listed);
     tools.set(tool.definition.name, tool);
   }
-  return { tools, exited: stderr.exited };
+  return { tools, exited };
 });
 
 /**
@@ -316,7 +335,10 @@ export const acquireMcpServer = Effect.fn('acquireMcpServer')(function* (
 ): Effect.fn.Return<
   LoadedPluginTools,
   never,
-  Scope.Scope | ChildProcessSpawner.ChildProcessSpawner | SubscriptionAccounts
+  | Scope.Scope
+  | ChildProcessSpawner.ChildProcessSpawner
+  | HttpClient.HttpClient
+  | SubscriptionAccounts
 > {
   const scope = yield* Scope.fork(yield* Effect.scope, 'sequential');
   const result = yield* connect(config).pipe(

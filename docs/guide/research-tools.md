@@ -14,7 +14,15 @@ Check equation (12) numerically for N = 4 to 12 with exact diagonalization. Save
 Find papers that prove area laws for gapped 1D systems. Open each arXiv abstract page and give me the title, authors, and arXiv ID.
 ```
 
-Give it a starting point when you have one: an arXiv ID, a DOI, or a paper whose references to follow. Its web search is best for named topics and can miss narrow ones, and there is no literature database.
+Give it a starting point when you have one: an arXiv ID, a DOI, or a paper whose references to follow. Its web search is best for named topics and can miss narrow ones.
+
+For recent work it also searches [Delphi.science](https://delphi.science), an index of this year's arXiv in mathematics, quantum physics, high-energy theory and theoretical computer science, of Lean formalizations and of AI-written papers. Delphi links each paper to what others have published about it, such as replies, reported errors and reproductions:
+
+```text
+Has anyone responded to arXiv 2610.20058, or found an error in it?
+```
+
+What the assistant searches for and opens there is sent to delphi.science, but not your name or files. To stop that, turn off **Settings → Plugins → Delphi.science**.
 
 To discuss a paper, put the PDF in your project and choose a model that reads PDFs. For its LaTeX source, ask the assistant to download it, or run **Download arXiv Source** from the Command Palette in VS Code.
 

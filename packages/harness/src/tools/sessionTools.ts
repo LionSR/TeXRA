@@ -20,6 +20,7 @@ import {
   Scope,
   Stream,
 } from 'effect';
+import type { HttpClient } from 'effect/http';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import type { LoadablePlugin } from '@common/plugins/pluginLoad';
@@ -120,7 +121,7 @@ export interface ProcessCatalog {
   readonly servers: Effect.Effect<
     ProjectServers,
     never,
-    Scope.Scope | SubscriptionAccounts
+    Scope.Scope | SubscriptionAccounts | HttpClient.HttpClient
   >;
 }
 

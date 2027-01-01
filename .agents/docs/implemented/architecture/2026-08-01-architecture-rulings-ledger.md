@@ -121,9 +121,12 @@ documents as a second owner of run state, streamed text as rows.
   servers, the non-command handler types, async hooks, output rewriting and prompt
   blocking are not supported. There are no in-process hooks: typed extension points
   cover them.
-- **MCP is stdio only**, from the user's own `mcp.json` and from installed plugins
-  that are on. A checked-in `.texra/mcp.json` is not read: it would start processes
-  nobody asked for.
+- **MCP servers run over stdio or answer over Streamable HTTP**, on MCP 2026-07-28
+  alone, from the user's own `mcp.json` and from installed plugins that are on. A
+  checked-in `.texra/mcp.json` is not read: it would start processes, or send text
+  to addresses, nobody asked for. Signing in (OAuth) is not supported: a server that
+  needs a credential takes it in `headers`. MCP has deprecated the HTTP+SSE
+  transport, so it is not added.
 - **`defineTool`'s default `R` is SDK surface.** A cleanup does not retype it. It
   may carry guard kinds for network, process and MCP calls.
 - **No provider-hosted web tools.** The local `web_search` and `web_fetch` are

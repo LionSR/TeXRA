@@ -14,6 +14,11 @@ TeXRA 1.0 puts the AI subscriptions you already have to work on a whole research
   1,000 from one script.
 - **Tasks keep running** after you close the window, and can be resumed after a
   crash.
+- **It finds recent papers and the responses to them** on Delphi.science. This is on
+  from the start and sends the assistant's search words to delphi.science. Turn it
+  off under **Settings → Plugins**.
+- **MCP servers on the web work too**, in `mcp.json` and in plugins. Browser sign-in
+  to them is not supported yet.
 - **There is no TeXRA account.**
 
 Everything below is relative to 0.40.10.
@@ -64,8 +69,8 @@ Everything below is relative to 0.40.10.
 - **Zotero is now a skill.** Turn on **Enable skills for agents** under **Settings →
   Agents → Skills**. Skills from `.agents`, `.claude`, `.codex` and `.gemini` stay off
   until you turn on **Use imported skills**.
-- **MCP servers must speak MCP 2025-11-25** over stdio. An older server does not
-  start, and the task says which one to update.
+- **MCP servers must speak MCP 2026-07-28.** An older server does not start, and the
+  task says which one to update.
 - **A self-hosted Overleaf on `http` is refused** unless it is on your computer.
 - **Conversations export to HTML and Markdown**, no longer to PDF.
 - **Removed from the apps:** LaTeX formatting, word count, Compile TikZ Figures, Fix

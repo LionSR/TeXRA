@@ -1,14 +1,14 @@
 /**
  * MCP servers as loaded plugins: the storage root's `mcp.json`, in the
- * `.mcp.json` shape Claude Code reads (`{ "mcpServers": { "<name>": {
- * "command", "args"?, "env"? } } }`), stdio servers only.
+ * `.mcp.json` shape Claude Code reads (`{ "mcpServers": { "<name>": … } }`,
+ * `@common/plugins/mcpServers`).
  *
  * The file is read when a run declares an MCP tool (`mcp__<server>__<tool>`, or
  * `mcp__<server>__*` for every tool the server lists), and only the servers the
  * declarations name become plugins. An entry that does not validate is skipped
  * with a warning the resolving run shows in its transcript. No project-level
- * `mcp.json` is read: a checked-in file would start processes once the
- * project is opened.
+ * `mcp.json` is read: a checked-in file would start processes, or send text to
+ * an address, once the project is opened.
  */
 import {
   Duration,
@@ -73,9 +73,10 @@ interface McpServerPlugin {
   /** `mcp:<server>`, or the installed plugin's id. */
   readonly id: string;
   /**
-   * The digest of its spec (name, command, args, env names, cwd) and of a keyed
-   * digest of its env values, which its offered tools record. The env key is
-   * per install, so the revision reveals nothing about the values.
+   * The digest of its spec (name, command, args, env names, cwd; or name,
+   * address, header names) and of a keyed digest of its env or header values,
+   * which its offered tools record. The key is per install, so the revision
+   * reveals nothing about the values.
    */
   readonly revision: string;
   readonly config: McpServerConfig;
@@ -109,32 +110,41 @@ export type InstalledToolReader = Effect.Effect<{
 }>;
 
 /**
- * The plugin one server is, its env digested under `key`: a configured server
- * is its own plugin `mcp:<server>`; an installed plugin's servers go under that
- * plugin's `id`.
+ * The plugin one server is, its env or headers digested under `key`: a
+ * configured server is its own plugin `mcp:<server>`; an installed plugin's
+ * servers go under that plugin's `id`.
  */
 export function mcpPlugin(
   config: McpServerConfig,
   key: string,
   id = mcpPluginId(config.name),
 ): McpServerPlugin {
-  const spec = {
-    name: config.name,
-    command: config.command,
-    args: [...config.args],
-    envKeys: Object.keys(config.env).toSorted(),
-    ...(config.cwd === undefined ? {} : { cwd: config.cwd }),
-  };
-  return {
-    id,
-    // These bytes are every MCP tool's recorded identity: keep them.
-    revision: sha256({ spec, env: envDigest(key, config.env) }),
-    config,
-  };
+  // These bytes are every MCP tool's recorded identity: keep them.
+  const identity =
+    config.type === 'http'
+      ? {
+          spec: {
+            name: config.name,
+            url: config.url,
+            headerNames: Object.keys(config.headers).toSorted(),
+          },
+          headers: envDigest(key, config.headers),
+        }
+      : {
+          spec: {
+            name: config.name,
+            command: config.command,
+            args: [...config.args],
+            envKeys: Object.keys(config.env).toSorted(),
+            ...(config.cwd === undefined ? {} : { cwd: config.cwd }),
+          },
+          env: envDigest(key, config.env),
+        };
+  return { id, revision: sha256(identity), config };
 }
 
-/** The loader over the MCP config file at `file`; env values are digested under
- *  the key `revisionKey` reads, only when a run declares an MCP tool. */
+/** The loader over the MCP config file at `file`; env and header values are
+ *  digested under the key `revisionKey` reads, only when a run declares an MCP tool. */
 export const mcpPluginLoader =
   (
     fs: FileSystem.FileSystem,
@@ -186,9 +196,9 @@ export interface ProjectServers {
   ) => Effect.Effect<HeldPlugins, never, Scope.Scope>;
 }
 
-/** One MCP server process, equal by its plugin's id and revision and the
- *  installed plugin's load key: a changed one is a new process beside the open
- *  ones. */
+/** One connected MCP server, equal by its plugin's id and revision and the
+ *  installed plugin's load key: a changed one is a new connection beside the
+ *  open ones. */
 class ServerKey implements Equal.Equal {
   readonly id: string;
   readonly plugin: McpServerPlugin;

@@ -106,7 +106,12 @@ export {
 // The user's MCP servers: their config file, and a namespaced tool's server.
 export { readMcpConfig } from '@tools/mcp/mcpConfig';
 export { mcpConfigPathOf } from '@common/plugins/mcpServers';
-export type { McpServerConfig } from '@common/plugins/mcpServers';
+export { shownServerUrl } from '@common/plugins/mcpServers';
+export type {
+  McpHttpServer,
+  McpServerConfig,
+  McpStdioServer,
+} from '@common/plugins/mcpServers';
 // The skills a session's roots discover (the settings inventory, the enabled
 // ones a person activates) with their issues.
 export { Skills, type SkillRoots } from '@skills/runtimeSkills';

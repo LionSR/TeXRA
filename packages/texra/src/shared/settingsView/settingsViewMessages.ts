@@ -159,7 +159,7 @@ const PluginRowSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('mcp'),
     name: Schema.NonEmptyString,
-    command: Schema.NonEmptyString,
+    target: Schema.NonEmptyString,
   }),
 ]);
 export type PluginRow = typeof PluginRowSchema.Type;

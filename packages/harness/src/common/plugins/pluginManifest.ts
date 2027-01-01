@@ -262,7 +262,7 @@ export interface ResolvedPlugin {
    *  that declares nothing readable is not loaded, and said in
    *  `warnings`. */
   readonly native: NativeEntry | null;
-  /** Its stdio MCP servers, `${CLAUDE_PLUGIN_ROOT}` expanded, each run in
+  /** Its MCP servers, `${CLAUDE_PLUGIN_ROOT}` expanded, each program run in
    *  the plugin directory under the name `plugin_<plugin>_<server>`. */
   readonly mcpServers: readonly McpServerConfig[];
   /** Its command hooks the harness runs, and one line for each configured
@@ -378,7 +378,7 @@ const expandRoot = (dir: string, value: string) =>
   value.replaceAll('${CLAUDE_PLUGIN_ROOT}', () => dir);
 
 /**
- * The stdio MCP servers a plugin declares, inline in its manifest or in the
+ * The MCP servers a plugin declares, inline in its manifest or in the
  * files it names, else in `.mcp.json` when present; each file holds its
  * servers under `mcpServers` or as the whole object.
  */
@@ -439,13 +439,21 @@ const mcpServersOf = Effect.fn('mcpServersOf')(function* (
         return yield* failPlugin(
           `Plugin ${name} declares ${serverName} twice.`,
         );
-      servers.set(serverName, {
-        name: serverName,
-        command: expandRoot(dir, server.command),
-        args: server.args.map((arg) => expandRoot(dir, arg)),
-        env: EffectRecord.map(server.env, (value) => expandRoot(dir, value)),
-        cwd: dir,
-      });
+      servers.set(
+        serverName,
+        server.type === 'http'
+          ? { ...server, name: serverName }
+          : {
+              type: 'stdio',
+              name: serverName,
+              command: expandRoot(dir, server.command),
+              args: server.args.map((arg) => expandRoot(dir, arg)),
+              env: EffectRecord.map(server.env, (value) =>
+                expandRoot(dir, value),
+              ),
+              cwd: dir,
+            },
+      );
     }
   }
   return { servers: [...servers.values()], warnings };

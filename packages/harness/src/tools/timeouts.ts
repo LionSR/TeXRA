@@ -53,27 +53,27 @@ function isTransientRequestError(error: Error): boolean {
 
 /**
  * The process client for one attempt of a {@link retryTransientFetch}: the
- * attempt's scope aborts its requests. Every tool request takes its client from
- * here or {@link scopedOkClient}.
+ * attempt's scope aborts its requests.
  */
 export const scopedClient = Effect.map(
   HttpClient.HttpClient,
   HttpClient.withScope,
 );
 
-/**
- * {@link scopedClient} where a non-2xx status fails with a `StatusCodeError`,
- * through the work's proxy policy (a project's `.env` proxy over the
- * process's).
- */
-export const scopedOkClient = Effect.gen(function* () {
+/** The process client through the work's proxy policy (a project's `.env`
+ *  proxy over the process's). */
+export const serviceClient = Effect.gen(function* () {
   const fetchService = yield* serviceFetch('service', {});
-  return HttpClient.filterStatusOk(yield* scopedClient).pipe(
-    HttpClient.transform((response) =>
-      Effect.provideService(response, FetchHttpClient.Fetch, fetchService),
-    ),
+  return HttpClient.transform(yield* HttpClient.HttpClient, (response) =>
+    Effect.provideService(response, FetchHttpClient.Fetch, fetchService),
   );
 });
+
+/** {@link serviceClient} for one attempt, as {@link scopedClient}, where a
+ *  non-2xx status fails with a `StatusCodeError`. */
+export const scopedOkClient = Effect.map(serviceClient, (client) =>
+  HttpClient.filterStatusOk(HttpClient.withScope(client)),
+);
 
 /** Retries after the first attempt of a {@link retryTransientFetch}. */
 const TRANSIENT_FETCH_RETRIES = 2;

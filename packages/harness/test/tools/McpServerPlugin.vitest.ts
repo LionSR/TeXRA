@@ -5,8 +5,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer, type Server } from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { text } from 'node:stream/consumers';
 
 import { it } from '@effect/vitest';
 import {
@@ -55,7 +57,7 @@ const TEST_REVISION_KEY = Effect.succeed('00'.repeat(32));
  *  `default` that names no `items`. With
  *  `FIXTURE_MODE=hang` it never answers a call: it records the call's id
  *  beside its pid file, and the last cancellation it receives. With
- *  `FIXTURE_MODE=old` it answers MCP 2025-06-18 whatever it is asked. With
+ *  `FIXTURE_MODE=old` it knows only the methods of MCP 2025-11-25. With
  *  `FIXTURE_MODE=crash` a child of it writes the last of its stderr once it
  *  is gone (detached, or Windows would end it with its parent). */
 const FIXTURE_SERVER = `
@@ -78,14 +80,14 @@ require('node:readline')
   .createInterface({ input: process.stdin })
   .on('line', (line) => {
     const { id, method, params } = JSON.parse(line);
-    if (method === 'initialize')
+    if (method === 'server/discover' && process.env.FIXTURE_MODE !== 'old')
       send({ jsonrpc: '2.0', id, result: {
-        protocolVersion: process.env.FIXTURE_MODE === 'old' ? '2025-06-18' : params.protocolVersion,
+        resultType: 'complete', ttlMs: 0, cacheScope: 'private',
+        supportedVersions: ['2026-07-28'],
         capabilities: { tools: {} },
-        serverInfo: { name: 'fixture', version: '0' },
       } });
     else if (method === 'tools/list')
-      send({ jsonrpc: '2.0', id, result: { tools: [{
+      send({ jsonrpc: '2.0', id, result: { resultType: 'complete', ttlMs: 0, cacheScope: 'private', tools: [{
         name: 'echo',
         description: 'Echo the text.',
         inputSchema: { type: 'object', properties: { text: { type: 'string' }, default: { type: 'array' } }, anyOf: [{ required: ['text'] }, { required: ['default'] }] },
@@ -95,7 +97,7 @@ require('node:readline')
     else if (method === 'notifications/cancelled')
       record('.cancelled', JSON.stringify(params));
     else if (method === 'tools/call')
-      send({ jsonrpc: '2.0', id, result: { content: [{
+      send({ jsonrpc: '2.0', id, result: { resultType: 'complete', content: [{
         type: 'text',
         text: 'echo: ' + params.arguments.text + ' (key: ' + (process.env.FIXTURE_API_KEY ?? 'unset') + ')',
       }] } });
@@ -316,7 +318,7 @@ describe('MCP server plugins', () => {
 
           expect(
             JSON.parse(yield* writtenText(`${pidFile}.cancelled`)),
-          ).toStrictEqual({ requestId });
+          ).toMatchObject({ requestId });
         }).pipe(Effect.scoped, Effect.provide(nativeToolTestLayer())),
       20_000,
     );
@@ -402,8 +404,123 @@ describe('MCP server plugins', () => {
           );
           expect(tools.sent).toEqual([]);
           expect(warnings.join('\n')).toContain(
-            'it answered MCP revision 2025-06-18, but MCP 2025-11-25 is required',
+            'it does not accept MCP 2026-07-28, which is required (server/discover (code -32601)); update the server',
           );
+        }).pipe(Effect.scoped, Effect.provide(nativeToolTestLayer())),
+      20_000,
+    );
+  });
+
+  // Failure modes: an entry's credential header is not sent, or is carried to
+  // the address a redirect names; an address's query reaches a transcript.
+  it.layer(SessionGraph.hosted, { excludeTestServices: true })((it) => {
+    it.effect(
+      'offers the tools of a server at an address, and follows no redirect',
+      () =>
+        Effect.gen(function* () {
+          const asked: string[] = [];
+          const server = yield* Effect.acquireRelease(
+            Effect.callback<Server>((resume) => {
+              const started = createServer((request, response) => {
+                asked.push(`${request.url} ${request.headers['x-key']}`);
+                if (request.url?.startsWith('/moved')) {
+                  response.writeHead(307, { location: '/elsewhere' }).end();
+                  return;
+                }
+                void text(request).then((body) => {
+                  const { id, method, params } = JSON.parse(body);
+                  const result = {
+                    'server/discover': {
+                      supportedVersions: ['2026-07-28'],
+                      capabilities: { tools: {} },
+                    },
+                    'tools/list': {
+                      tools: [
+                        { name: 'echo', inputSchema: { type: 'object' } },
+                      ],
+                    },
+                    'tools/call': {
+                      content: [
+                        {
+                          type: 'text',
+                          text: `echo: ${params.arguments?.text}`,
+                        },
+                      ],
+                    },
+                  }[String(method)];
+                  response
+                    .writeHead(200, { 'content-type': 'application/json' })
+                    .end(
+                      JSON.stringify({
+                        jsonrpc: '2.0',
+                        id,
+                        result: {
+                          resultType: 'complete',
+                          ttlMs: 0,
+                          cacheScope: 'private',
+                          ...result,
+                        },
+                      }),
+                    );
+                });
+              }).listen(0, '127.0.0.1', () => resume(Effect.succeed(started)));
+            }),
+            (started) =>
+              Effect.sync(() => {
+                started.close();
+                started.closeAllConnections();
+              }),
+          );
+          const address = server.address();
+          assert(typeof address === 'object' && address !== null);
+          const origin = `http://127.0.0.1:${address.port}`;
+          const dir = yield* tempDir;
+          const services = yield* Layer.build(mcpToolTableLayer(dir));
+          const open = (at: string) =>
+            Effect.gen(function* () {
+              writeFileSync(
+                path.join(dir, 'mcp.json'),
+                JSON.stringify({
+                  mcpServers: {
+                    fixture: {
+                      type: 'http',
+                      url: new URL(at, origin).href,
+                      headers: { 'X-Key': 'k1' },
+                    },
+                  },
+                }),
+              );
+              return yield* openFixtureStep(yield* isolatedTestSession()).pipe(
+                Effect.provideContext(services),
+              );
+            });
+
+          const { tools, warnings } = yield* open('/mcp');
+          expect(warnings).toEqual([]);
+          const tool = tools.registry.get('mcp__fixture__echo')?.tool;
+          assert.exists(tool);
+          expect(yield* tool.call({ text: 'hi' })).toMatchObject({
+            status: 'executed',
+            output: 'echo: hi',
+          });
+
+          const exposed = yield* open('http://example.org/mcp');
+          expect(exposed.warnings.join('\n')).toContain('unencrypted');
+
+          // No server there: the failure names the address without its query.
+          const down = yield* open('http://127.0.0.1:1/mcp?sig=s&key=secret');
+          expect(down.warnings.join('\n')).toContain('127.0.0.1:1/mcp');
+          expect(down.warnings.join('\n')).not.toContain('secret');
+
+          const moved = yield* open('/moved?key=secret');
+          expect(moved.tools.sent).toEqual([]);
+          expect(moved.warnings.join('\n')).toContain('a redirect (HTTP 307)');
+          expect(asked).toEqual([
+            '/mcp k1',
+            '/mcp k1',
+            '/mcp k1',
+            '/moved?key=secret k1',
+          ]);
         }).pipe(Effect.scoped, Effect.provide(nativeToolTestLayer())),
       20_000,
     );
