@@ -392,8 +392,9 @@ export const makeLeanServer = (
           ),
         );
         yield* rpc.notify('exit');
+        // With the grace its command names.
         yield* handle
-          .kill({ forceKillAfter: SHUTDOWN_TIMEOUT })
+          .kill()
           .pipe(
             Effect.catch((error) =>
               Effect.logDebug(`[${root}] kill failed: ${error.message}`).pipe(

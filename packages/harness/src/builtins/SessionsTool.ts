@@ -23,12 +23,14 @@ import { projectField } from './executions/toolInput';
 
 /** An MCP client gives up on a call after about a minute. */
 const MAX_WAIT_SECONDS = 45;
+const DEFAULT_WAIT_SECONDS = 20;
+const DEFAULT_LIMIT = 20;
 
 const id = RunIdSchema.annotate({ description: 'The session, by its ID.' });
 const limit = nullishWithDefault(
   Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
-  20,
-  'Max entries to return. Default 20.',
+  DEFAULT_LIMIT,
+  `Max entries to return. Default ${DEFAULT_LIMIT}.`,
 );
 const messages = {
   offset: optionalInput(
@@ -57,8 +59,8 @@ const SessionsInputSchema = Schema.Union([
       Schema.Int.check(
         Schema.isBetween({ minimum: 1, maximum: MAX_WAIT_SECONDS }),
       ),
-      20,
-      `Max seconds to wait, up to ${MAX_WAIT_SECONDS}. Default 20.`,
+      DEFAULT_WAIT_SECONDS,
+      `Max seconds to wait, up to ${MAX_WAIT_SECONDS}. Default ${DEFAULT_WAIT_SECONDS}.`,
     ),
     ...messages,
   }),

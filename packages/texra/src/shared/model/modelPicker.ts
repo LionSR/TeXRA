@@ -7,6 +7,7 @@
 import {
   modelRefOf,
   nearestEffort,
+  PERSISTENT_DEADLINE,
   selectModel,
   type ReasoningEffort,
 } from '@texra-ai/llm';
@@ -33,12 +34,15 @@ export const REASONING_PICK_LABELS = Object.freeze({
   persistent: REASONING_MODE_LABELS.persistent,
 });
 
+/** How long a persistent turn may run, as the hint says it. */
+const PERSISTENT_SPAN = `${PERSISTENT_DEADLINE.ms / 3_600_000} hours`;
+
 /** Which account pays and who manages the turn's clock. */
 export function persistentHint(row: AgentModelOption | undefined): string {
   const usageRoute = row && isModelOptionData(row) ? row.usageRoute : undefined;
   return usageRoute === 'chatgpt-subscription'
-    ? 'Uses your ChatGPT subscription. TeXRA tracks up to 24 hours per turn. This can use more of your plan.'
-    : 'Uses your OpenAI API key for up to 24 hours. Token costs can be substantially higher.';
+    ? `Uses your ChatGPT subscription. TeXRA tracks up to ${PERSISTENT_SPAN} per turn. This can use more of your plan.`
+    : `Uses your OpenAI API key for up to ${PERSISTENT_SPAN}. Token costs can be substantially higher.`;
 }
 
 /** Choices available for the model, in display order. */
