@@ -11,8 +11,8 @@ import {
   LoopbackTransportUnavailableError,
 } from '../../src/oauth/loopbackLogin.js';
 import { SubscriptionAccounts } from '../../src/oauth/subscriptionAccounts.js';
+import { mapStore } from './mapStore.js';
 import type { ChatgptSession } from '../../src/oauth/chatgpt/chatgptProvider.js';
-import type { CredentialStore } from '../../src/providers/credentials.js';
 import type { SubscriptionAuthorizeRequest } from '../../src/oauth/subscriptionCoordinator.js';
 
 /** The app the sign-in registers as. */
@@ -42,19 +42,6 @@ const login = (
 // it.live throughout: the flow binds a real loopback socket on the ChatGPT
 // callback port (or any free one), answers real fetches, and its callback
 // wait sits under the live AUTH_CALLBACK_TIMEOUT.
-/** A credential store over `secrets`. */
-const mapStore = (secrets: Map<string, string>): CredentialStore => ({
-  get: (key) => Effect.sync(() => secrets.get(key)),
-  set: (key, value) =>
-    Effect.sync(() => {
-      secrets.set(key, value);
-    }),
-  delete: (key) =>
-    Effect.sync(() => {
-      secrets.delete(key);
-    }),
-  listStoredKeys: () => Effect.sync(() => [...secrets.keys()]),
-});
 
 describe('ChatGPT loopback login', () => {
   it.live(
