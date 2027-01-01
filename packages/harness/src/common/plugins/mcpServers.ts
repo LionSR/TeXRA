@@ -129,6 +129,9 @@ const httpEntryProblem = ({
     return 'its url is not an http or https address';
   if (parsed.username || parsed.password)
     return 'its url holds a user name or password, which belongs in headers';
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+  if (parsed.protocol === 'http:' && !local && Object.keys(headers).length > 0)
+    return 'its headers would cross the network unencrypted: use an https address';
   if ([url, ...Object.values(headers)].some((text) => text.includes('${')))
     return 'its url or headers name a ${variable}, which is not filled in here';
   const invalid = Object.entries(headers).find((header) =>

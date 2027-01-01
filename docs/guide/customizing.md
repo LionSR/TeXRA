@@ -97,7 +97,7 @@ Then ask for it: "start a helper with the tools `mcp__notes__*` and find my note
 
 ::: details Limits
 
-Servers must speak MCP 2026-07-28. Signing in to a server in the browser is not supported: put its key in `headers`, or leave them out if it needs none. A call stops after 60 seconds. Variables that look like credentials are passed only if you list them in `env`. A plugin can also bring a server, and then the assistant gets its tools directly.
+Servers must speak MCP 2026-07-28. Signing in to a server in the browser is not supported: put its key in `headers`, or leave them out if it needs none. With `headers`, an address that is not on your computer must be `https`. A call stops after 60 seconds. Variables that look like credentials are passed only if you list them in `env`. A plugin can also bring a server, and then the assistant gets its tools directly.
 
 :::
 

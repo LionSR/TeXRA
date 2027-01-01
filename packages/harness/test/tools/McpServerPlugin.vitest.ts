@@ -484,7 +484,7 @@ describe('MCP server plugins', () => {
                   mcpServers: {
                     fixture: {
                       type: 'http',
-                      url: `${origin}${at}`,
+                      url: new URL(at, origin).href,
                       headers: { 'X-Key': 'k1' },
                     },
                   },
@@ -503,6 +503,9 @@ describe('MCP server plugins', () => {
             status: 'executed',
             output: 'echo: hi',
           });
+
+          const exposed = yield* open('http://example.org/mcp');
+          expect(exposed.warnings.join('\n')).toContain('unencrypted');
 
           const moved = yield* open('/moved?key=secret');
           expect(moved.tools.sent).toEqual([]);
