@@ -143,7 +143,7 @@ export const serviceHandlers = (
                 message: 'The service is shutting down; start the task again.',
               });
             const held = yield* open(workspace);
-            yield* hosts.drive(client, id);
+            yield* hosts.drive(client, held, id);
             // The service's log keeps info lines and up. The VS Code E2E
             // waits for this one.
             yield* Effect.logInfo(`Starting run (runId: ${id})`);
@@ -248,13 +248,14 @@ export const serviceHandlers = (
               Effect.mapError(
                 (error) => new Rejected({ reason: error.message }),
               ),
-              Effect.flatMap((held) => held.request(request)),
-              Effect.tap(() =>
-                request.kind === 'followUp.send' ||
-                request.kind === 'followUp.report' ||
-                request.kind === 'request.decide'
-                  ? hosts.drive(client.id, request.runId)
-                  : Effect.void,
+              Effect.flatMap((held) =>
+                Effect.tap(held.request(request), () =>
+                  request.kind === 'followUp.send' ||
+                  request.kind === 'followUp.report' ||
+                  request.kind === 'request.decide'
+                    ? hosts.drive(client.id, held, request.runId)
+                    : Effect.void,
+                ),
               ),
               Effect.catchDefect(answerDefect('Service request')),
             ),

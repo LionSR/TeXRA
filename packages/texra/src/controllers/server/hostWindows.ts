@@ -90,6 +90,9 @@ interface Window {
   /** The service's client whose window it is; absent for a window of this
    *  process. */
   readonly client?: number;
+  /** The project's chats its client was the last to drive. A Bot chat's
+   *  calls on projects come here, even when another window has focus. */
+  readonly chats: Set<RunId>;
   focusedAt: number;
   readonly calls: WindowCalls;
   /** One reply of a service window to its client here; a window of this
@@ -112,10 +115,6 @@ const projectOf = (session: Session): string =>
  */
 export const makeWindowTable = () => {
   const windows = new Map<string, Window>();
-  /** The client that last drove each chat, while its window is attached. A
-   *  Bot chat's calls on projects go to that window,
-   *  even when another has focus. */
-  const drivers = new Map<RunId, number>();
 
   /** The window a call of `key`'s project goes to. */
   const target = (key: string, capability: HostCapability, runId?: RunId) => {
@@ -125,7 +124,7 @@ export const makeWindowTable = () => {
       if (
         runId !== undefined &&
         window.client !== undefined &&
-        window.client !== drivers.get(runId)
+        !window.chats.has(runId)
       )
         continue;
       if (focused === undefined || window.focusedAt > focused.focusedAt)
@@ -214,8 +213,6 @@ export const makeWindowTable = () => {
       () =>
         Effect.gen(function* () {
           windows.delete(window.id);
-          for (const [runId, client] of drivers)
-            if (client === window.client) drivers.delete(runId);
           if (
             !Iterable.some(
               windows.values(),
@@ -291,10 +288,14 @@ export const makeWindowTable = () => {
     });
   /** `client` started, resumed, messaged or answered `runId`. One with no
    *  window (`texra tasks send`) leaves the chat to the window it had. */
-  const drive = (client: number, runId: RunId) =>
+  const drive = (client: number, session: Session, runId: RunId) =>
     Effect.sync(() => {
-      if (Iterable.some(windows.values(), (w) => w.client === client))
-        drivers.set(runId, client);
+      const key = session.roots.storage;
+      const open = [...windows.values()].filter((w) => w.key === key);
+      if (!open.some((w) => w.client === client)) return;
+      for (const window of open)
+        if (window.client === client) window.chats.add(runId);
+        else window.chats.delete(runId);
     });
   return {
     register,
@@ -347,6 +348,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       key: session.roots.storage,
       project: projectOf(session),
       capabilities: new Set(capabilities),
+      chats: new Set(),
       focusedAt: yield* Clock.currentTimeMillis,
       calls,
       ...service,
