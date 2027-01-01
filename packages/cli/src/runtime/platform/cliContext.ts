@@ -149,25 +149,21 @@ function resolveStreamColor(streamIsTty: boolean): boolean {
 export const envOn = (name: string): boolean =>
   Effect.runSync(envFlag(name, process.env));
 
-let cachedAmbient: CliAmbientState | undefined;
-
+/** This process's streams and the environment's color and CI switches,
+ *  read now. */
 export function readCliAmbientState(): CliAmbientState {
-  if (cachedAmbient) return cachedAmbient;
   const stderrIsTty = process.stderr.isTTY === true;
   const stdinIsTty = process.stdin.isTTY === true;
   const stdoutIsTty = process.stdout.isTTY === true;
-  const stdoutColorEnabled = resolveStreamColor(stdoutIsTty);
-  const stderrColorEnabled = resolveStreamColor(stderrIsTty);
-  cachedAmbient = {
+  return {
     isCi: envOn('CI'),
     stdinIsTty,
     stdoutIsTty,
     stderrIsTty,
     termIsDumb: process.env.TERM === 'dumb',
-    stdoutColorEnabled,
-    stderrColorEnabled,
+    stdoutColorEnabled: resolveStreamColor(stdoutIsTty),
+    stderrColorEnabled: resolveStreamColor(stderrIsTty),
   };
-  return cachedAmbient;
 }
 
 export function cliEnvValue(key: string): string | undefined {
