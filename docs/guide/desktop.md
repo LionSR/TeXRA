@@ -92,7 +92,7 @@ Each Slack account connects to one computer at a time. **Disconnect** in **Setti
 
 ## Background service
 
-On macOS and Linux, tasks continue after you quit the app. You can watch them from the desktop app, VS Code or the terminal. To continue one elsewhere, quit the app that started it.
+On macOS and Linux, tasks continue after you quit the app. You can watch them from the desktop app, VS Code or the terminal. You can continue or stop one from any of them.
 
 ## Updates and logs
 

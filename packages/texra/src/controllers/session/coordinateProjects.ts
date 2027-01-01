@@ -251,7 +251,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     sessions().includes(source) &&
     run !== undefined &&
     isHeld(run) &&
-    !run.controlledElsewhere &&
     run.identity.kind === 'agent' &&
     (!run.identity.tool || runCodingAgent(run.identity) !== undefined) &&
     !run.program &&
@@ -261,8 +260,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   const caller = runViewOf(sourceListing, runId);
   if (!caller || !directs(caller) || !sourceId)
     return yield* new Rejected({
-      reason:
-        'Only top-level Bot chats controlled by this window can direct other projects.',
+      reason: 'Only top-level Bot chats can direct other projects.',
     });
 
   // A run ID may be reused after deletion. A request belongs to the
@@ -570,7 +568,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
           const recipient = selectedRunOf(view, chat);
           if (
             !recipient ||
-            recipient.controlledElsewhere ||
             outcomeOf(recipient) === 'cancelled' ||
             !sessions().includes(session) ||
             !sessions().includes(source)

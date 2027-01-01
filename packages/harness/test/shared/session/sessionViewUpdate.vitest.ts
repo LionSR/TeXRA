@@ -94,7 +94,7 @@ describe('session view update', () => {
     expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
   });
 
-  it('asks only the client that can answer a held run’s question', () => {
+  it('asks for a held run’s question and none once nobody holds it', () => {
     const updater = makeSessionViewUpdater();
     const held = local(ALL_RUNS, scenario.requests);
     const withOwner = updater.apply([...scenario.pending, held]).view;
@@ -117,18 +117,6 @@ describe('session view update', () => {
       kinds: { agent: 1 },
       outcomes: { completed: 1 },
     });
-
-    // Control can move without any change to the process's pending requests.
-    const peer = updater.apply({ ...held, controlledElsewhere: [ROOT] }).view;
-    expect(peer.listing.local.get(CHILD)).toBe(true);
-    expect(peer.listing.requests).toHaveLength(0);
-    expect(runView(peer, CHILD).asking).toBe('none');
-    expect(needsUser(runView(peer, ROOT))).toBe(false);
-    expect(peer.listing.rollup.waiting).toBe(0);
-    const returned = updater.apply(held).view;
-    expect(returned.listing.requests).toStrictEqual(withOwner.listing.requests);
-    expect(runView(returned, ROOT).asking).toBe('descendant');
-    expect(returned.listing.rollup.waiting).toBe(1);
 
     // The same log with nobody holding the owner: every in-flight run is
     // interrupted, never waiting. Nothing waits on a person (no process

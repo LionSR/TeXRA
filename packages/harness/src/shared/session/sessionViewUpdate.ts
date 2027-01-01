@@ -313,18 +313,15 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
         u.additions !== undefined ||
         state.runs.size !== HashMap.size(previous.runs);
       if (membershipChanged) ordered = undefined;
-      const controlledByPeer = (run: RunView) =>
-        state.controlledElsewhere.has(run.rootId);
-      // Requests can arrive before their runs. Publish the ones this client
-      // can answer once the batch has established each run's conversation.
+      // Requests can arrive before their runs. Publish each once the batch
+      // has established its run's conversation.
       if (
         (state.local.requests.length || previous.requests.length) &&
         (state.local !== previousLocal || membershipChanged)
       ) {
-        const requests = state.local.requests.filter(({ runId }) => {
-          const run = state.runs.get(runId)?.run;
-          return run && !controlledByPeer(run);
-        });
+        const requests = state.local.requests.filter(({ runId }) =>
+          state.runs.has(runId),
+        );
         const affected = indexRequests(previous.requests, requests);
         if (affected) {
           for (const id of affected) {
@@ -346,15 +343,6 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
               if (!work) {
                 HashMap.remove(runs, id);
                 continue;
-              }
-              const { run } = work;
-              const controlledElsewhere = controlledByPeer(run);
-              if (controlledElsewhere !== run.controlledElsewhere) {
-                const next = { ...run, controlledElsewhere };
-                work.run = { ...next, actions: runActions(next) };
-                // A Set iterator visits appended ids. Only a change of
-                // control needs to reach the rest of the conversation.
-                for (const child of run.childIds) u.changed.add(child);
               }
               HashMap.set(runs, id, work.run);
             }
@@ -586,8 +574,6 @@ interface SessionState {
   local: LocalSnapshot;
   /** The model calls waiting to be sent again, by run. */
   retrying: ReadonlyMap<RunId, ModelRetry>;
-  /** The conversation roots another client controls. */
-  controlledElsewhere: ReadonlySet<RunId>;
   /** Runs and pending deliveries named by this listing. */
   readonly listed: Set<string>;
   /** Each run the view holds, from its `run.start` to its removal. */
@@ -608,7 +594,6 @@ function emptySessionState(): SessionState {
   return {
     local: { runsHere: [], requests: [] },
     retrying: new Map(),
-    controlledElsewhere: new Set(),
     listed: new Set(),
     transcripts: new Map(),
     runs,
@@ -746,7 +731,6 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     workingDirectory: null,
     standing: INTERRUPTED,
     retrying: u.state.retrying.get(id) ?? null,
-    controlledElsewhere: false,
     statusNotice: null,
     createdAt: event.commit,
     activation: null,
@@ -1279,14 +1263,13 @@ function removeRuns(u: Update, removed: ReadonlySet<RunId>): void {
   }
 }
 
-/** Changes of holder and requests affect a run's ancestors. A change of
- *  control affects the root's descendants. */
+/** Changes of holder and requests affect a run's ancestors. */
 function applyLocal(u: Update, local: LocalSnapshot): boolean {
   const prior = u.state.local;
   if (Equal.equals(local, prior)) return false;
   u.state.local = local;
   u.view.historyId = local.historyId;
-  const { runsHere, requests, retrying = [], controlledElsewhere = [] } = local;
+  const { runsHere, requests, retrying = [] } = local;
   if (retrying.length || u.state.retrying.size) {
     const known = u.state.retrying;
     const next = new Map(retrying.map((retry) => [retry.runId, retry]));
@@ -1297,14 +1280,6 @@ function applyLocal(u: Update, local: LocalSnapshot): boolean {
       if (run && !Equal.equals(run.retrying, retry))
         setRun(u, { ...run, retrying: retry });
     }
-  }
-  if (controlledElsewhere.length || u.state.controlledElsewhere.size) {
-    const next = new Set(controlledElsewhere);
-    for (const id of u.state.controlledElsewhere)
-      if (!next.has(id)) u.changed.add(id);
-    for (const id of next)
-      if (!u.state.controlledElsewhere.has(id)) u.changed.add(id);
-    u.state.controlledElsewhere = next;
   }
   const previous = u.view.listing.local;
   const asking = new Set(requests.map(({ runId }) => runId));
