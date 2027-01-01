@@ -47,10 +47,12 @@ import {
 import {
   AgentConfigSchema,
   MESSAGE_TYPES,
+  normalizeFilePath,
   sumUsageStats,
   toErrorMessage,
   previewLabel,
   truncateWithEllipsis,
+  type EditRecord,
   type RunId,
   type TokenUsageStats,
   type ToolUseLog,
@@ -183,6 +185,28 @@ const agentCliTurnRecord = Effect.fnUntraced(function* (
 export type AgentCliTurnRecord = Effect.Success<
   ReturnType<typeof agentCliTurnRecord>
 >['record'];
+
+/** The files of an agent's change as a card's `edits` names them, from the
+ *  paths the CLI gave, absolute or relative to the directory it works in. A
+ *  file of the project is named by its path there, unless the run has a
+ *  working directory of its own, which relative paths would start from. */
+export const editedFile = (
+  { roots: { workspace }, workingDirectory, cwd }: ToolEnv,
+  file: string,
+  deleted = false,
+): EditRecord => {
+  const absolute = path.resolve(cwd ?? '', file);
+  const inProject =
+    workspace !== undefined &&
+    workingDirectory === undefined &&
+    isStrictlyWithin(path.resolve(workspace), absolute);
+  return {
+    path: inProject
+      ? normalizeFilePath(path.relative(workspace, absolute))
+      : absolute,
+    ...(deleted && { deleted }),
+  };
+};
 
 interface AgentWorkspaceOptions {
   workingDirectory?: string;

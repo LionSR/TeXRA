@@ -77,6 +77,7 @@ import {
   type AgentCliTurnRecord,
   agentPromptField,
   buildAgentWorkspaceOptions,
+  editedFile,
   threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
@@ -323,13 +324,16 @@ export function claudeTurnUsage(
 function buildClaudeToolUseLog(
   toolName: string,
   input: unknown,
+  env: ToolEnv,
 ): { readonly log: ToolUseLog; readonly violation?: string } {
+  const edited = editedPath(toolName, input);
   const log: ToolUseLog = {
     toolName: `claude:${toolName}`,
     summary: previewLabel(
       collapseWhitespace(describeToolInput(toolName, input)),
     ),
     input: Predicate.isObject(input) ? input : undefined,
+    ...(edited !== undefined && { edits: [editedFile(env, edited)] }),
     status: 'in_progress',
   };
   return input === undefined || Predicate.isObject(input)
@@ -406,6 +410,23 @@ const TOOL_SUMMARIES: {
   WebSearch: fieldSummary('query'),
   Write: fieldSummary('file_path'),
 });
+
+/** The file a built-in tool's call changes, by the SDK's input types;
+ *  undefined for a tool that changes none it names. */
+const editedPath = (toolName: string, input: unknown): string | undefined => {
+  if (!Predicate.isObject(input)) return undefined;
+  const {
+    file_path,
+    notebook_path,
+  }: Unchecked<FileEditInput> & Unchecked<NotebookEditInput> = input;
+  const path =
+    toolName === 'Edit' || toolName === 'Write'
+      ? file_path
+      : toolName === 'NotebookEdit'
+        ? notebook_path
+        : undefined;
+  return typeof path === 'string' ? path : undefined;
+};
 
 /**
  * Produce a short summary line for the supported built-in tools. Falls back
@@ -570,11 +591,13 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
   prompt: string;
   turn: AgentCliTurnRecord;
   options: ClaudeTurnOptions;
+  /** Where the agent works. */
+  env: ToolEnv;
   /** Where each session's spend so far is kept. */
   values: CurrentValues;
   limits: ClaudeAccountLimits['Service'];
 }): Effect.fn.Return<void, ToolError, Scope.Scope> {
-  const { turn, prompt, options, values, limits } = params;
+  const { turn, prompt, options, env, values, limits } = params;
   const { logger } = turn;
 
   const { query } = yield* Effect.tryPromise({
@@ -610,7 +633,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
         // Synthetic error messages (rate_limit, billing_error, etc.) repeat
         // the text the closing result reports as the turn's failure.
         if (raw.error === undefined || raw.error === 'max_output_tokens') {
-          yield* handleAssistantBlocks(raw.message.content, turn);
+          yield* handleAssistantBlocks(raw.message.content, turn, env);
         }
         break;
       case 'user':
@@ -790,6 +813,7 @@ const runStreamedTurn = Effect.fn('runStreamedTurn')(function* (params: {
 const handleAssistantBlocks = Effect.fnUntraced(function* (
   blocks: SDKAssistantMessage['message']['content'],
   turn: AgentCliTurnRecord,
+  env: ToolEnv,
 ) {
   for (const block of blocks) {
     switch (block.type) {
@@ -806,6 +830,7 @@ const handleAssistantBlocks = Effect.fnUntraced(function* (
         const { log, violation } = buildClaudeToolUseLog(
           block.name,
           block.input,
+          env,
         );
         if (violation !== undefined) yield* turn.logger.warn(violation);
         yield* turn.show(block.id, log);
@@ -856,9 +881,10 @@ function extractToolErrorMessage(content: unknown): string | undefined {
  *  turn runs with. */
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
-  { roots, cwd }: ToolEnv,
+  place: ToolEnv,
   { autoApproved, answersPerson, mcp }: AgentCliAccess,
 ) {
+  const { roots, cwd } = place;
   // File edits auto-accepted when a person approved the launch. When the
   // run's work is auto-approved, auto mode: its classifier runs what the
   // prompt asks for and refuses actions that go beyond it. No person
@@ -934,6 +960,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
         prompt: input.prompt,
         turn,
         options,
+        env: place,
         values,
         limits,
       }),

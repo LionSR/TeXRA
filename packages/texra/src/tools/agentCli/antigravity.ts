@@ -66,6 +66,7 @@ import {
   type AgentCliTurnRecord,
   agentPromptField,
   buildAgentWorkspaceOptions,
+  editedFile,
   threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
@@ -176,9 +177,15 @@ const ToolCallUpdateSchema = Schema.Struct({
           content: Schema.optional(
             Schema.Struct({ text: Schema.optional(Schema.String) }),
           ),
+          /** The file a `diff` shows the change of. */
+          path: Schema.optional(Schema.String),
         }),
       ),
     ),
+  ),
+  /** The files the call works on. */
+  locations: Schema.optional(
+    Schema.NullOr(Schema.Array(Schema.Struct({ path: Schema.String }))),
   ),
 });
 type ToolCallUpdate = typeof ToolCallUpdateSchema.Type;
@@ -232,7 +239,7 @@ const decodePermissionRequest = Schema.decodeUnknownResult(
 
 /** A tool call as its card: a command as the native bash card, anything
  *  else by its title. */
-function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
+function antigravityToolLog(call: ToolCallUpdate, env: ToolEnv): ToolUseLog {
   let status: ToolCallStatus = 'in_progress';
   if (call.status === 'completed') status = 'completed';
   if (call.status === 'failed') status = 'failed';
@@ -241,7 +248,19 @@ function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
     .join('\n')
     .trimEnd();
   const title = call.title ?? call.kind ?? 'tool';
+  // ACP names the files of an edit by the diffs it shows and the locations
+  // it works on, and those of a deletion by its locations alone.
+  const deleted = call.kind === 'delete';
+  const changed = new Set([
+    ...(call.content ?? []).flatMap((part) => part.path ?? []),
+    ...(deleted || call.kind === 'edit'
+      ? (call.locations ?? []).map(({ path }) => path)
+      : []),
+  ]);
   const shared = {
+    ...(changed.size > 0 && {
+      edits: [...changed].map((file) => editedFile(env, file, deleted)),
+    }),
     summary: previewLabel(collapseWhitespace(title)),
     ...(output && { output }),
     status,
@@ -265,6 +284,8 @@ function antigravityToolLog(call: ToolCallUpdate): ToolUseLog {
 }
 
 interface AntigravityLaunch {
+  /** Where the agent works. */
+  readonly env: ToolEnv;
   readonly mcp?: AgentMcp;
   readonly binary: string;
   readonly cwd: string;
@@ -361,7 +382,7 @@ function runTurn(
       if ('toolCallId' in update) {
         yield* closeMessage;
         const call = { ...calls.get(update.toolCallId), ...update };
-        const log = antigravityToolLog(call);
+        const log = antigravityToolLog(call, launch.env);
         if (log.status === 'in_progress') calls.set(update.toolCallId, call);
         else calls.delete(update.toolCallId);
         yield* turn.show(update.toolCallId, log);
@@ -630,6 +651,7 @@ const prepareLaunch = Effect.fn('antigravity.prepareLaunch')(function* (
   }
   const model = input.model ?? undefined;
   const launch: AntigravityLaunch = {
+    env,
     mcp,
     binary,
     cwd: workspace.workingDirectory,
