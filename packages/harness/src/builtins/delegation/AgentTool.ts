@@ -186,14 +186,13 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   // its system text and tools and a resume reads no file; its files are the
   // media on its prompt.
   let child: {
-    readonly agent: {
-      readonly name: string;
-      readonly revision?: string;
-      readonly system: string;
-      readonly tools: readonly string[];
-      readonly toolScope?: AgentConfig['toolScope'];
-      readonly script?: ProgramScript;
-    };
+    /** What its config records of it, as the config spells it. */
+    readonly agent: Pick<
+      AgentConfig,
+      'label' | 'system' | 'tools' | 'toolScope'
+    > & { readonly script?: ProgramScript };
+    /** An installed plugin's agent: the revision its file was read at. */
+    readonly revision?: string;
     readonly files: ProposalFileFields;
   };
   if (launch.program !== null) {
@@ -209,9 +208,8 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       programLaunch(name, args, call.env.roots),
     );
     if (Result.isFailure(known)) return errorResult(known.failure.message);
-    const { script } = known.success;
     child = {
-      agent: { name, system: '', tools: [], script },
+      agent: { ...known.success, system: '', tools: [] },
       files: launch.files,
     };
   } else {
@@ -225,11 +223,11 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
         pluginAgent(launch.agentName, step?.agents ?? []),
       );
       if (Result.isFailure(named)) return errorResult(named.failure.message);
-      child = { agent: named.success, files };
+      child = { ...named.success, files };
     } else
       child = {
         agent: {
-          name: launch.label?.trim() || 'agent',
+          label: launch.label?.trim() || 'agent',
           system: launch.system,
           tools: launch.tools ?? [],
         },
@@ -299,7 +297,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       ? yield* reuseKey(
           {
             prompt: launch.prompt,
-            agent: agent.name,
+            agent: agent.label,
             ...(!namedAgent && { system: agent.system, tools: agent.tools }),
             model: launch.model ?? null,
             schema: outputSchema ?? null,
@@ -317,7 +315,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
   // reads its code only on a reuse hit or after approval.
   const revision =
     agent.script === undefined
-      ? Effect.succeed(agent.revision)
+      ? Effect.succeed(child.revision)
       : programRevision(agent.script, step?.script).pipe(
           Effect.mapError(asToolError),
         );
@@ -328,7 +326,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 
   // A plugin's agent and a program are named for what they are unless the
   // call says otherwise; a custom agent has only the name its call gives.
-  const wanted = program !== null || namedAgent ? agent.name : undefined;
+  const wanted = program !== null || namedAgent ? agent.label : undefined;
   const name = yield* nameChild(parentId, launch.label?.trim() || wanted);
 
   const model = yield* childModel(call, launch.model);
@@ -339,13 +337,9 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     call,
     name,
     Schema.decodeUnknownSync(AgentConfigSchema)({
-      // The agent it runs, which hooks match on; its name is its identity's.
-      label: agent.name,
-      system: agent.system,
-      tools: agent.tools,
-      // What an installed plugin's agent's tool list means, read with it.
-      ...(agent.toolScope !== undefined && { toolScope: agent.toolScope }),
-      ...(agent.script !== undefined && { script: agent.script }),
+      // Its label is the agent it runs, which hooks match on; its name is its
+      // identity's.
+      ...agent,
       model,
       ...(workingDirectory !== undefined && { workingDirectory }),
       instruction: launch.prompt,
@@ -387,7 +381,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     return yield* awaitChild(call, runId, config, registration, {
       timeoutMs: launch.timeoutMs,
       ...(key !== undefined && {
-        reuse: { key, revision: programOf(config)?.revision ?? agent.revision },
+        reuse: { key, revision: programOf(config)?.revision ?? child.revision },
       }),
     });
   // Its report arrives later as a follow-up, and a follow-up to it is a

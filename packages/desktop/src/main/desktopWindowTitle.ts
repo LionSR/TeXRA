@@ -1,6 +1,10 @@
 import { type BrowserWindow } from 'electron';
 import { Effect, FiberHandle, Stream } from 'effect';
-import { sessionActivity } from '@texra-ai/worldline/schemas';
+import {
+  sessionActivity,
+  type SessionTitleState,
+} from '@texra-ai/worldline/schemas';
+import { runStatusLabel } from '@ui/copy/runStatus';
 import { formatSessionTitle, NATIVE_WINDOW_TITLE } from '@ui/copy/sessionTitle';
 import type { Session } from '@texra-ai/worldline';
 
@@ -19,11 +23,18 @@ type DesktopTitleWindow = Pick<
   'isDestroyed' | 'setTitle' | 'webContents'
 >;
 
+/** What the title says of each state; an idle session goes unmarked. */
+const STATE_MARKER: Readonly<Record<SessionTitleState, string | undefined>> = {
+  idle: undefined,
+  running: runStatusLabel('running'),
+  approval: runStatusLabel('waitingOnUser'),
+};
+
 function windowTitle(project: DesktopTitleProject): string {
   return formatSessionTitle(
     project.roots.workspace === undefined ? undefined : project.display.name,
-    sessionActivity(project.session.view.current().listing),
-    { style: NATIVE_WINDOW_TITLE },
+    STATE_MARKER[sessionActivity(project.session.view.current().listing)],
+    NATIVE_WINDOW_TITLE,
   );
 }
 

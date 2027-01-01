@@ -230,11 +230,15 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
       `Agent '${name}' does not match the revision offered in this step. Try again on the next step.`,
     );
   return {
-    name: entry.name,
+    agent: {
+      label: entry.name,
+      system: entry.system,
+      tools: entry.tools ?? CLAUDE_COUNTERPART_TOOLS,
+      toolScope:
+        entry.tools === undefined
+          ? ('topLevel' as const)
+          : ('declared' as const),
+    },
     revision: entry.revision,
-    system: entry.system,
-    tools: entry.tools ?? CLAUDE_COUNTERPART_TOOLS,
-    toolScope:
-      entry.tools === undefined ? ('topLevel' as const) : ('declared' as const),
   };
 });
