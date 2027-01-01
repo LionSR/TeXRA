@@ -15,7 +15,7 @@
 
 import * as path from 'node:path';
 
-import { Effect, type FileSystem } from 'effect';
+import { Duration, Effect, type FileSystem } from 'effect';
 
 import { inheritedProjectEnv } from '@texra-ai/worldline/node';
 import { asToolError, ToolError } from '@texra-ai/worldline/plugins';
@@ -24,6 +24,7 @@ import {
   findCliBinary,
   resolvePackageDir,
 } from './vendorPackages';
+import { BOT_REQUEST_WITHIN } from '@texra/shared/session/botReview';
 import type { AgentMcp } from './agentMcp';
 
 type PlatformInfo = { pkg: string; triple: string };
@@ -127,6 +128,13 @@ export function findCodexBinaryPath() {
  * SDK refuses to build (with no binary found it looks for its own, and
  * throws when there is none) is the call's error, as Claude Code's are.
  */
+/** How long Codex waits for a call of a TeXRA tool: past the time a window
+ *  has for one of the Bot's requests, so TeXRA's own answer, a failure
+ *  included, comes first. */
+const TOOL_TIMEOUT_SECONDS = Duration.toSeconds(
+  Duration.sum(BOT_REQUEST_WITHIN, Duration.seconds(10)),
+);
+
 export const openCodexClient = Effect.fn('codex.openClient')(function* (
   mcp?: AgentMcp,
 ) {
@@ -163,7 +171,7 @@ export const openCodexClient = Effect.fn('codex.openClient')(function* (
                 // names go to TeXRA, where the host reviews each change.
                 enabled_tools: [...mcp.tools],
                 default_tools_approval_mode: 'approve',
-                tool_timeout_sec: 610,
+                tool_timeout_sec: TOOL_TIMEOUT_SECONDS,
               },
             },
           },

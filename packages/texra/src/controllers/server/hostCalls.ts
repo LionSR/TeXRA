@@ -17,6 +17,7 @@ import {
   RequestShowErrorPayloadSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
+import { BOT_REQUEST_WITHIN } from '@texra/shared/session/botReview';
 import {
   PageLookSchema,
   PageReportSchema,
@@ -121,7 +122,7 @@ export const ASKED_WITHIN = Object.freeze({
   readDiagnostics: Duration.minutes(2),
   addCriticism: Duration.seconds(10),
   inlineComments: Duration.seconds(10),
-  coordinate: Duration.minutes(10),
+  coordinate: BOT_REQUEST_WITHIN,
   openPdf: Duration.seconds(30),
   drawPage: Duration.seconds(30),
 } satisfies Partial<Record<HostCapability, Duration.Duration>>);
