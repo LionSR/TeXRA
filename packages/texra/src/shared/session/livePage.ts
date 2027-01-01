@@ -51,14 +51,22 @@ export class PageFileUnreadable extends Schema.TaggedError<PageFileUnreadable>()
 /** How the note a message ends with begins, as the model is told. */
 export const PAGES_USED = 'Pages used';
 
+/** How the note says what the person points at, as the model is told. */
+export const POINTING_AT = 'pointing at';
+
 /** The longest state of a page that a message carries. */
 const MAX_PAGE_STATE = 4000;
 
+/** `message` as the person wrote or chose it, without {@link pagesUsed}. */
+export const withoutPagesUsed = (message: string): string =>
+  message.split(`\n\n[${PAGES_USED}: `, 1).join('');
+
 /**
- * What a message says of the pages used since the last one: their names, and
- * the state each keeps with `tell`. It is part of the message, so the person
- * sees what was sent. The page wrote its title and its state, which could say
- * anything, so each stays on one line in a code span that it cannot close.
+ * What a message says of the pages used since the last one: their names, the
+ * state each keeps with `tell`, and what the person points at in the last. It
+ * is part of the message, so the person sees what was sent. The page wrote
+ * all of it, which could say anything, so each stays on one line in a code
+ * span that it cannot close.
  */
 export function pagesUsed(
   pages: Iterable<{
@@ -67,6 +75,7 @@ export function pagesUsed(
       readonly state: string | undefined;
     };
   }>,
+  pointing?: string,
 ): string {
   const code = (text: string) =>
     `\`${text.replaceAll(/[\r\n\u2028\u2029]+/g, ' ').replaceAll('`', '\\u0060')}\``;
@@ -78,5 +87,7 @@ export function pagesUsed(
       return `${name} (its state is too long to send: ${state.length} characters)`;
     return `${name} ${code(state)}`;
   });
-  return uses.length === 0 ? '' : `\n\n[${PAGES_USED}: ${uses.join(', ')}]`;
+  if (uses.length === 0) return '';
+  if (pointing !== undefined) uses.push(`${POINTING_AT} ${code(pointing)}`);
+  return `\n\n[${PAGES_USED}: ${uses.join(', ')}]`;
 }

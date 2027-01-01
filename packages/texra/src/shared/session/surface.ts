@@ -357,6 +357,10 @@ export interface Surface {
   readonly drawerOpen: boolean;
   /** The drawer's filter. Never persisted. */
   readonly search: string;
+  /** What the person points at in the page that fills the conversation on
+   *  screen, as the page words it, which their next message says. Never
+   *  persisted. */
+  readonly pointing: string | undefined;
 }
 
 function entries<K extends Schema.Top, V extends Schema.Top>(key: K, value: V) {
@@ -452,6 +456,7 @@ export function loadSurface(
     launchImages: [],
     requestDrafts: new Map(persisted.requestDrafts),
     drawerOpen: persisted.drawerOpen,
+    pointing: undefined,
     search: '',
   };
 }

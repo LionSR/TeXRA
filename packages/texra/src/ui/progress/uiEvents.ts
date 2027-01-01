@@ -85,6 +85,11 @@ export interface PageSession {
   ) => Effect.Effect<string, PageFileUnreadable>;
   /** Put `text` in the message box, for the person to edit and send. */
   readonly reply: (text: string) => void;
+  /** Send `text` as the person's next message. Their draft stays. */
+  readonly send: (text: string) => void;
+  /** The person points at `what` in `page`, which their next message says;
+   *  undefined once they point at nothing in it. */
+  readonly point: (page: ShownPage, what: string | undefined) => void;
 }
 
 const SESSION_UI_EVENT = {

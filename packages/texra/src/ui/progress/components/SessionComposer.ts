@@ -250,6 +250,35 @@ export class SessionComposer extends TexraSignalElement {
         --textarea-max-height: clamp(var(--textarea-min-height), 32vh, 240px);
       }
 
+      /* Under a page the field is one line, with no card of its own. */
+      .composer.is-line {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        padding: var(--wa-space-2xs) 0;
+        border: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+      }
+      .composer.is-line textarea {
+        --textarea-min-height: calc(1lh + 2 * var(--wa-space-2xs));
+        flex: 1 1 12em;
+        width: auto;
+      }
+      /* What the run works on can be as long as a task. */
+      .composer.is-line textarea:placeholder-shown {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .pointing {
+        flex: 0 1 auto;
+        max-width: 40%;
+        ${captionDeclarations}
+        ${truncateDeclarations}
+      }
+
       .pasted {
         display: flex;
         flex-wrap: wrap;
@@ -324,6 +353,9 @@ export class SessionComposer extends TexraSignalElement {
   snapshots?: Signal.State<SessionView | null>;
   @property({ attribute: false }) surface!: Surface;
   @property({ attribute: false }) host: HostSnapshot | null = null;
+  /** What it says while empty as the one line under a page that fills the
+   *  conversation; absent anywhere else. */
+  @property({ attribute: false }) line?: string;
   /** The launcher is open on a program's proposal. */
   @property({ attribute: false }) program = false;
 
@@ -334,6 +366,10 @@ export class SessionComposer extends TexraSignalElement {
   private unsent = computed((): readonly string[] => []);
 
   @query('textarea') private textArea?: HTMLTextAreaElement;
+
+  override focus(): void {
+    this.textArea?.focus();
+  }
 
   /** Long pastes this composer shows as one chip each, by chip. The draft
    *  holds each paste in full, so a send, a saved draft and a reload take
@@ -876,9 +912,12 @@ export class SessionComposer extends TexraSignalElement {
     if (!compact && this.surface.shown._tag === 'Proposal')
       sendLabel = 'Approve';
     const sending = this.surface.sending.has(this.target);
-    const { steps } = this;
+    const line = this.line !== undefined;
+    // A page offers what to do next itself.
+    const steps = line ? [] : this.steps;
     let placeholder = compact ? 'Follow-up' : 'Ask TeXRA…';
     if (steps.length > 0) placeholder = 'Or write your own';
+    const { pointing } = this.surface;
 
     return html`
       ${run ? this.renderRouting(run) : nothing}
@@ -898,6 +937,7 @@ export class SessionComposer extends TexraSignalElement {
         class=${classMap({
           composer: true,
           'is-compact': compact,
+          'is-line': line,
         })}
       >
         <label for="composer-text" class="visually-hidden"
@@ -907,8 +947,8 @@ export class SessionComposer extends TexraSignalElement {
         <textarea
           id="composer-text"
           name=${compact ? 'follow-up-message' : 'instruction'}
-          placeholder=${placeholder}
-          rows="2"
+          placeholder=${this.line ?? placeholder}
+          rows=${line ? 1 : 2}
           autocomplete="off"
           spellcheck="true"
           aria-describedby="composer-text-hint"
@@ -922,19 +962,32 @@ export class SessionComposer extends TexraSignalElement {
           attach them. A long paste shows as one chip and is sent in full.
           ${compact && steps.length > 0 ? 'Press Down Arrow to step through the next steps.' : nothing}
         </div>
+        ${
+          !line || pointing === undefined
+            ? nothing
+            : html`<span class="pointing"
+                >${waIcon('arrow-pointer')} ${pointing}</span
+              >`
+        }
         <div class="row">
-          ${this.renderChips()}
+          ${line ? nothing : this.renderChips()}
           <span class="tools"
-            >${this.renderUnsent()}
-            ${renderIconActionButton({
-              id: 'composer-polish',
-              icon: 'wand-magic-sparkles',
-              label: 'Polish',
-              tooltip: 'Polish with AI',
-              busy: this.surface.polishing.has(this.target),
-              disabled: !hasText,
-              onClick: this.polish,
-            })}
+            ><slot></slot>${
+              line
+                ? nothing
+                : [
+                    this.renderUnsent(),
+                    renderIconActionButton({
+                      id: 'composer-polish',
+                      icon: 'wand-magic-sparkles',
+                      label: 'Polish',
+                      tooltip: 'Polish with AI',
+                      busy: this.surface.polishing.has(this.target),
+                      disabled: !hasText,
+                      onClick: this.polish,
+                    }),
+                  ]
+            }
             ${renderIconActionButton({
               id: 'composer-record',
               icon: recording ? ACTION_ICON.stop : 'microphone',

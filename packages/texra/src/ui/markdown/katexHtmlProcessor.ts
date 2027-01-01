@@ -42,7 +42,7 @@ const PLAIN_TOKENS: ReadonlySet<string> = new Set([
 
 /** The info string of a fence that holds an interactive view, as the entry
  *  agent's prompt names it. */
-const LIVE_VIEW_FENCE = 'html live';
+export const LIVE_VIEW_FENCE = 'html live';
 
 /** The delimiter set every host renders; texmath takes it verbatim. */
 const DELIMITERS = Object.freeze(['dollars', 'brackets', 'beg_end']);

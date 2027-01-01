@@ -131,21 +131,49 @@ const withProjectFiles = Effect.fnUntraced(function* (
     .replace(LOCAL_STYLES, () => Arr.getUnsafe(styles, sheet++));
 });
 
+/** Every script of `html` allowed to run under the app page's policy. */
+const withNonce = (html: string, nonce: string): string =>
+  html.replace(/<script\b/gi, `<script nonce=${nonce}`);
+
+/** What a frame loads to be given its document in parts, as they arrive.
+ *  Opening the document takes every listener off the window. */
+export const emptyDocument = (nonce: string): string =>
+  withNonce(
+    `<!doctype html><script>
+addEventListener('message', function take({ source, data }) {
+  if (source !== parent || data.kind !== 'write') return;
+  if (data.first) {
+    document.open();
+    addEventListener('message', take);
+  }
+  document.write(data.html);
+  if (data.last) document.close();
+});
+</script>`,
+    nonce,
+  );
+
 /**
- * The frame's document. `folder` is the page's own in the project, ending in
- * a slash (empty for the root), which its relative addresses start from.
+ * The next part of the frame's document, the frame's own before the `first`.
+ * `html` ends where a tag does, or where the page does. `folder` is the
+ * page's own in the project, ending in a slash (empty for the root), which
+ * its relative addresses start from.
  * `nonce` is the app page's, whose policy the frame inherits; the frame's own
  * holds wherever the page has none, an exported conversation opened from disk.
+ * A page that `scrolls` stands in a window of its own size.
  */
 export const pageDocument = Effect.fnUntraced(function* (page: {
   readonly html: string;
+  readonly first: boolean;
   readonly folder: string;
   readonly theme: string;
   readonly nonce: string;
+  readonly scrolls: boolean;
   readonly readFile: PageSession['readFile'];
 }) {
   const { folder, nonce, theme } = page;
   const html = yield* withProjectFiles(page.html, folder, page.readFile);
+  if (!page.first) return withNonce(html, nonce);
   // A script must pass this policy and the app page's. That one asks for the
   // nonce, which lets a script come from anywhere; this one says from where.
   const policy = [
@@ -165,6 +193,8 @@ export const pageDocument = Effect.fnUntraced(function* (page: {
     '<base href="about:srcdoc">',
     `<style>${FRAME_STYLES}</style>`,
     `<style id="live-view-theme">${theme}</style>`,
+    // `frame.css` hides the bar of a page whose frame is as tall as it is.
+    ...(page.scrolls ? ['<style>:root{scrollbar-width:thin}</style>'] : []),
     ...(yield* libraries).map(
       (library) => `<script>${library.default}</script>`,
     ),
@@ -172,8 +202,5 @@ export const pageDocument = Effect.fnUntraced(function* (page: {
   // The script counts the lines before the page, its own among them.
   const linesBefore = (before + FRAME_SCRIPT).split('\n').length;
   const script = `<script data-folder="${escapeAttr(folder)}" data-lines-before="${linesBefore}">${FRAME_SCRIPT}</script>`;
-  return `${before}\n${script}${html}`.replace(
-    /<script\b/gi,
-    `<script nonce=${nonce}`,
-  );
+  return withNonce(`${before}\n${script}${html}`, nonce);
 });

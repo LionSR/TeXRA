@@ -33,15 +33,17 @@ export class ProviderFailure {
 
 /** What the endpoint answers with: text, or one call of the `script` tool. */
 type Reply = string | { readonly title: string; readonly code: string };
-type Answer = Reply | ProviderFailure;
+/** Or text in the parts it is written in. */
+type Answer = Reply | AsyncIterable<string> | ProviderFailure;
 
-/** The reply stream of the Responses API for one answer. */
+/** The events of the Responses API's reply stream for one answer: those before
+ *  its text as that is written, and the rest. */
 function responseStream(
   id: number,
   model: string,
   answer: Reply,
   usage: object | null,
-): string {
+): readonly [opening: readonly object[], rest: readonly object[]] {
   const item =
     typeof answer === 'string'
       ? {
@@ -67,20 +69,18 @@ function responseStream(
     output: [item],
     usage,
   };
-  return [
+  const opening = [
     {
       type: 'response.created',
       response: { ...response, status: 'in_progress', output: [] },
     },
     { type: 'response.output_item.added', output_index: 0, item },
+  ];
+  const rest = [
     { type: 'response.output_item.done', output_index: 0, item },
     { type: 'response.completed', response },
-  ]
-    .map(
-      (frame, sequence_number) =>
-        `data: ${JSON.stringify({ ...frame, sequence_number })}\n\n`,
-    )
-    .join('');
+  ];
+  return [opening, rest];
 }
 
 /** Serve `answer` as a model endpoint on a local port, each reply reporting
@@ -111,8 +111,39 @@ export async function serveModel(
         .end(JSON.stringify({ error }));
       return;
     }
-    const stream = responseStream(++served, body.model, answered, usage);
-    reply.writeHead(200, { 'content-type': 'text/event-stream' }).end(stream);
+    reply.writeHead(200, { 'content-type': 'text/event-stream' });
+    const id = ++served;
+    const stream = (whole: Reply) =>
+      responseStream(id, body.model, whole, usage);
+    let sequence_number = 0;
+    const write = (...events: readonly object[]) => {
+      for (const event of events) {
+        const data = JSON.stringify({
+          ...event,
+          sequence_number: sequence_number++,
+        });
+        reply.write(`data: ${data}\n\n`);
+      }
+    };
+    if (typeof answered !== 'object' || !(Symbol.asyncIterator in answered)) {
+      write(...stream(answered).flat());
+      reply.end();
+      return;
+    }
+    write(...stream('')[0]);
+    let text = '';
+    for await (const delta of answered) {
+      text += delta;
+      write({
+        type: 'response.output_text.delta',
+        item_id: `msg_${id}`,
+        output_index: 0,
+        content_index: 0,
+        delta,
+      });
+    }
+    write(...stream(text)[1]);
+    reply.end();
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
