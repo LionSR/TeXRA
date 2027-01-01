@@ -21,8 +21,8 @@ interface Waiting {
   readonly answer: Deferred.Deferred<RequestDecision>;
 }
 
-/** The session's questions over its host. `answeredFromView` says whether,
- *  with no host attached, a person answers from the view. `list` publishes
+/** The session's questions over its host. `answeredFromView` says whether a
+ *  person answers from the view, whatever host is attached. `list` publishes
  *  the questions waiting here, whole, each time one starts or stops waiting:
  *  what the session's view lists. It reads them as it publishes, so the last
  *  to publish publishes the newest. */
@@ -32,12 +32,11 @@ export const sessionQuestions = (
 ): Effect.Effect<SessionQuestions, never, Interactions> =>
   Effect.gen(function* () {
     const { host } = yield* Interactions;
-    // An attached host says whether it answers; one that says nothing
-    // leaves it to the session's open.
     const answerable = (): boolean =>
-      !(
-        Option.getOrUndefined(SubscriptionRef.getUnsafe(host))
-          ?.questionsUnavailable ?? !answeredFromView
+      answeredFromView ||
+      Option.exists(
+        SubscriptionRef.getUnsafe(host),
+        ({ answers }) => answers === true,
       );
     // In the order they were asked; each one leaves as its asker stops
     // waiting.

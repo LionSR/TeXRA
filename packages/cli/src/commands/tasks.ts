@@ -194,7 +194,7 @@ const startCommand = cliCommand('start', {
       model,
       inputFiles: [],
       contextFiles: [],
-      // As typed: the service keeps a task open for `texra tasks send`,
+      // As typed: the task stays open for `texra tasks send`,
       // so `texra run`'s "this run exits" guidance would be false here.
       instruction,
       workingDirectory: context.cwd,
@@ -203,9 +203,10 @@ const startCommand = cliCommand('start', {
       yield* Schema.decodeUnknownEffect(AgentConfigSchema)(payload);
     // Started through the project's session in the service, as a window
     // starts one; this terminal's provider keys go with it.
-    const session = yield* services.runSession;
+    const session = yield* services.session;
     const { runId } = yield* session.start({
       config,
+      interactive: true,
       externalAgent: agent?.externalAgent,
     });
     yield* emitCliResult(

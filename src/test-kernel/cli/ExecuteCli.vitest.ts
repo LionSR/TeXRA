@@ -8,7 +8,7 @@
  */
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Result } from 'effect';
 import { describe, expect } from 'vitest';
 
 // Local imports
@@ -19,6 +19,7 @@ import {
   type CliContext,
 } from '@cli/runtime/platform/cliContext';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
+import { ServiceUnavailable } from '@texra/controllers/server/client';
 import { executeCliConfig } from '@cli/runtime/headless/executeCli';
 import { createTestCliContext } from '@test/cli/fixtures/cliContext';
 import { useCapturedStdio } from '@test/cli/fixtures/streamWriteSpy';
@@ -37,6 +38,12 @@ const runHeadless = (config: AgentConfigPayload, context: CliContext) =>
     return yield* executeCliConfig(config, context, {
       services: {
         session: Effect.succeed(session),
+        service: Result.fail(
+          new ServiceUnavailable({
+            reason: 'no service',
+            failure: { kind: 'none' },
+          }),
+        ),
         shutdownScope: (yield* FakeHost).platform.shutdownScope,
       },
       recoveryInputIsDurable: true,

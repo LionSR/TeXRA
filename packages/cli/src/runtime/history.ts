@@ -160,7 +160,7 @@ export const resolveTaskId = Effect.fn('cli.resolveTaskId')(function* (
 });
 
 /** The history readers take the project's records
- *  (`CliPlatformServices.history`): this process's own, or the
+ *  (`CliPlatformServices.session`): this process's own, or the
  *  service's, whichever holds the runs. */
 export const listCliHistoryEntries = Effect.fn('cli.listCliHistoryEntries')(
   function* (session: SessionHistory, limit?: number) {
