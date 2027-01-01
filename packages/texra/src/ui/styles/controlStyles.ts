@@ -585,10 +585,8 @@ export const iconSurfaceStyles: CSSResult = css`
 /**
  * Both input skins.
  *
- * The default skin covers `wa-input` / `wa-select` (via
- * {@link compactFormControlStyles}) and adds `wa-textarea`, which was absent —
- * which is why six textareas hand-rolled their sizing and why the instruction
- * panel's rendered mono while the follow-up input's rendered sans.
+ * The default skin covers `wa-input`, `wa-select` and `wa-textarea`, via
+ * {@link compactFormControlStyles}.
  *
  * `.input-plain` is the deliberate second skin: no box and larger type. It is
  * for a search field that owns its whole band (the command palette), where a
@@ -670,10 +668,6 @@ export const formControlStyles: CSSResult = css`
     font-size: inherit;
     margin-inline-start: -1.5em;
     margin-inline-end: 0.5em;
-  }
-
-  wa-dropdown-item::part(submenu-icon) {
-    inset-inline-end: var(--wa-space-xs);
   }
 
   /* Makes a form control fill its row. The min-width reset is the load-bearing

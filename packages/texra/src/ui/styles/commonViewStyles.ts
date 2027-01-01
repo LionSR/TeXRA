@@ -348,7 +348,6 @@ export const commonViewStyles: CSSResult = css`
   }
 
   wa-checkbox::part(base),
-  wa-radio::part(base),
   wa-switch::part(base) {
     align-items: center;
     gap: var(--wa-space-xs);
@@ -399,17 +398,6 @@ export const commonViewStyles: CSSResult = css`
   button.clickable-link {
     padding: 0;
     ${buttonResetDeclarations}
-  }
-
-  .detail-list {
-    list-style: none;
-    margin: 0;
-  }
-
-  .detail-item {
-    display: flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
   }
 
   .details-summary {

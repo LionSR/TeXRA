@@ -75,7 +75,7 @@ export const logEntryStyles = css`
     font-size: var(--font-size-caption);
   }
 
-  /* Web search result styles */
+  /* The files a tool card lists */
   .detail-list {
     list-style: none;
     margin: var(--wa-space-2xs) 0;
@@ -83,6 +83,12 @@ export const logEntryStyles = css`
     display: flex;
     flex-direction: column;
     gap: var(--wa-space-3xs);
+  }
+
+  .detail-item {
+    display: flex;
+    align-items: center;
+    gap: var(--wa-space-2xs);
   }
 
   /* Note: .details-summary base styles are in commonViewStyles */
@@ -121,10 +127,6 @@ export const logEntryStyles = css`
 
   .message-error {
     color: var(--color-error);
-  }
-
-  .message-debug {
-    color: var(--wa-color-text-preformat);
   }
 
   .message-info {

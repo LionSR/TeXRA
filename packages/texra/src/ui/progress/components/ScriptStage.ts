@@ -272,7 +272,7 @@ class ScriptStage extends LitElement {
       ${this.renderActions(call)}
     `;
     if (body !== undefined) {
-      return html`<div role="listitem" data-call-id=${call.id}>
+      return html`<div role="listitem">
         ${buildDetailsCard({
           summary: html`<div slot="summary" class="row tone-${look.tone}">
             ${content}
@@ -290,7 +290,6 @@ class ScriptStage extends LitElement {
       class="row is-linked tone-${look.tone}"
       role="listitem"
       title=${talk ? TALK_TO_AGENT : nothing}
-      data-call-id=${call.id}
       tabindex="0"
       @click=${() => this.select(target)}
       @keydown=${(event: KeyboardEvent) => {

@@ -2,10 +2,8 @@
 import { css } from 'lit';
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 
-// Local imports - shared styles
-
 /**
- * Code block styles for syntax highlighted code with language badge and copy button.
+ * Code block styles for syntax highlighted code with a copy button.
  * Used by buildCodeBlock() in htmlBuilders.
  */
 export const codeBlockStyles = css`

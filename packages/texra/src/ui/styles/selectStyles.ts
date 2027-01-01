@@ -12,15 +12,13 @@ export const fieldFocusDeclarations: CSSResult = css`
 `;
 
 /**
- * Compact wa-input / wa-select sizing — stricter IDE-density form controls.
+ * Compact wa-input / wa-select / wa-textarea sizing — stricter IDE-density
+ * form controls.
  * WA defaults to ~38px tall; the host's `--height-control` pulls that
  * down to editor-panel density in the extension and window density on desktop.
  *
- * Exported as a focused subset so file-select / main-view components can pull
- * just the input/select rules without inheriting the full select sheet. The
- * canonical skin (`formControlStyles` in controlStyles.ts) interpolates this
- * and adds `wa-textarea`, the option row, and `.input-plain`; import that
- * unless you specifically want only these two elements.
+ * `formControlStyles` in controlStyles.ts interpolates this and adds the
+ * option row and `.input-plain`; components take that sheet, not this one.
  */
 export const compactFormControlStyles: CSSResult = css`
   wa-input,

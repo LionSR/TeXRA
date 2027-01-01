@@ -36,8 +36,6 @@ import '@ui/wa/CopyButton';
 import { getComposedPathElement } from '@ui/progress/components/composedPath';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
 
-// Local imports - formatter helpers
-
 // Threshold constants for diff detection heuristics
 const DIFF_DETECTION_LINE_LIMIT = 20;
 const DIFF_MARKER_THRESHOLD = 2;
