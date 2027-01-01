@@ -28,8 +28,8 @@ export const showDesktopUpdate = Effect.fn('desktop.showUpdate')(function* (
       detail:
         'Your current version is unchanged. See View → Show Logs for details.',
       choices: [
-        { label: 'Try Again', value: 'retry', default: true },
-        { label: 'Open Downloads', value: 'manual' },
+        { label: 'Try again', value: 'retry', default: true },
+        { label: 'Open downloads', value: 'manual' },
       ],
       close: 'Later',
     });
@@ -64,8 +64,8 @@ export const showDesktopUpdate = Effect.fn('desktop.showUpdate')(function* (
       message: `TeXRA ${update.version} is ready.`,
       detail:
         'It will install when you quit. Restarting now closes your terminals and stops tasks running outside the background service.',
-      choices: [{ label: 'Restart and Install', value: true }],
-      close: 'Install on Quit',
+      choices: [{ label: 'Restart and install', value: true }],
+      close: 'Install on quit',
     });
     if (now && install) restart(install);
     return;
@@ -82,7 +82,7 @@ export const showDesktopUpdate = Effect.fn('desktop.showUpdate')(function* (
       message: `TeXRA ${update.version} is available.`,
       detail:
         'Keep working while TeXRA downloads the update. It will install when you quit.',
-      choices: [{ label: 'Download Update', value: true, default: true }],
+      choices: [{ label: 'Download update', value: true, default: true }],
       close: 'Later',
     });
     if (install) yield* updates.download(update.version);
@@ -93,7 +93,7 @@ export const showDesktopUpdate = Effect.fn('desktop.showUpdate')(function* (
     type: 'info',
     message: `TeXRA ${update.version} is available.`,
     detail: 'This update needs a manual install.',
-    choices: [{ label: 'Open Downloads', value: true, default: true }],
+    choices: [{ label: 'Open downloads', value: true, default: true }],
     close: 'Later',
   });
   if (download)
