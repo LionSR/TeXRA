@@ -15,47 +15,48 @@
 :root {
   color-scheme: light dark;
 
-  /* A cool neutral canvas, ink text, and one blue interaction accent.
+  /* The brand's paper and night sky, ink text, and lapis as the one
+     interaction accent, as on texra.ai (`docs/.vitepress/theme/custom.css`).
      All components receive this palette through the Web Awesome bridge. */
   /* The main process paints these two before the renderer loads
      (`desktopBrowserWindow.ts`); change them together. */
-  --desktop-color-background: light-dark(#fbfcfe, #16191d);
-  --desktop-color-foreground: light-dark(#202632, #e8ebef);
-  --desktop-color-muted: light-dark(#5c6778, #b2b7c0);
+  --desktop-color-background: light-dark(#fbfaf8, #0f1325);
+  --desktop-color-foreground: light-dark(#211e1a, #f1eee8);
+  --desktop-color-muted: light-dark(#635e56, #b1ab9f);
 
   /* Surface ladder. Opaque neutral steps keep nested panels legible without
      translucent blue layers compounding into unrelated colors. */
-  --desktop-color-sidebar: light-dark(#f0f2f6, #111317);
+  --desktop-color-sidebar: light-dark(#f3f1ec, #0b0e1c);
 
   /* Seams are intentionally quiet: enough contrast to explain containment,
      but never strong enough to make every region look like a card. */
-  --desktop-color-border: light-dark(#dfe4ec, #252930);
+  --desktop-color-border: light-dark(#e6e2da, #272e4a);
   --desktop-edge-highlight: inset 0 1px 0
     light-dark(transparent, rgb(255 255 255 / 6%));
 
   /* Inputs, and the composer with them: on the tinted canvas the composer is the
      one bright card, the place the eye should land. */
-  --desktop-color-input-background: light-dark(#ffffff, #1c1f24);
-  --desktop-color-input-border: light-dark(#cbd3df, #313640);
-  --desktop-color-input-foreground: light-dark(#202632, #e8ebef);
+  --desktop-color-input-background: light-dark(#ffffff, #171c33);
+  --desktop-color-input-border: light-dark(#d3cdc1, #353d5c);
+  --desktop-color-input-foreground: light-dark(#211e1a, #f1eee8);
 
-  /* The blue interaction accent remains separate from status colors defined in
+  /* The lapis interaction accent remains separate from status colors defined in
      the semantic palette below. Filled brand surfaces (`--desktop-color-accent`)
      stay rich enough for crisp white ink in both modes, while text/link/focus
      accents (`--desktop-color-accent-ink`) lift in dark mode for readability. */
-  --desktop-color-accent: light-dark(#3d61bf, #3b64c2);
-  --desktop-color-accent-hover: light-dark(#2f4f9e, #456dc9);
-  --desktop-color-accent-ink: light-dark(#3d61bf, #92b7ff);
-  --desktop-color-accent-ink-hover: light-dark(#2f4f9e, #b6cfff);
-  --desktop-color-accent-subtle: light-dark(#dce7ff, #202d49);
+  --desktop-color-accent: light-dark(#1d4796, #3563b4);
+  --desktop-color-accent-hover: light-dark(#16356f, #4170c0);
+  --desktop-color-accent-ink: light-dark(#1d4796, #9cbcf2);
+  --desktop-color-accent-ink-hover: light-dark(#16356f, #bdd3f8);
+  --desktop-color-accent-subtle: light-dark(#e1e9f7, #1d2c50);
   --desktop-color-focus: var(--desktop-color-accent-ink);
 
-  --desktop-color-menu-background: light-dark(#ffffff, #22262d);
-  --desktop-color-menu-border: light-dark(#dfe4ec, #323843);
+  --desktop-color-menu-background: light-dark(#ffffff, #1c2240);
+  --desktop-color-menu-border: light-dark(#e6e2da, #353d5c);
 
   /* Restrained elevation in the ink's own hue. No colored glow: raised
      surfaces should feel close to the canvas. */
-  --desktop-color-shadow: light-dark(rgb(32 38 50 / 12%), rgb(0 0 0 / 42%));
+  --desktop-color-shadow: light-dark(rgb(33 30 26 / 12%), rgb(0 0 0 / 42%));
 
   /* Status colors share one lightness band per theme (oklch 50 to 52% in
      light, 78 to 84% in dark), so no hue outweighs another, and each reads
@@ -84,7 +85,6 @@
     var(--desktop-color-background)
   );
   --desktop-color-orange: light-dark(#b33e14, #f4a474);
-  --desktop-color-purple: light-dark(#7149ca, #bda9fa);
 }
 
 /*
@@ -127,10 +127,10 @@
   --wa-color-surface-border: var(--desktop-color-border);
   --wa-color-surface-shadow: var(--desktop-color-shadow);
   --wa-surface-edge-highlight: var(--desktop-edge-highlight);
-  --wa-color-overlay-modal: light-dark(rgb(15 20 30 / 32%), rgb(6 8 11 / 62%));
-  --wa-shadow-s: 0 2px 8px light-dark(rgb(32 38 50 / 10%), rgb(0 0 0 / 38%));
-  --wa-shadow-m: 0 6px 20px light-dark(rgb(32 38 50 / 12%), rgb(0 0 0 / 48%));
-  --wa-shadow-l: 0 14px 36px light-dark(rgb(32 38 50 / 14%), rgb(0 0 0 / 54%));
+  --wa-color-overlay-modal: light-dark(rgb(33 30 26 / 32%), rgb(5 7 15 / 62%));
+  --wa-shadow-s: 0 2px 8px light-dark(rgb(33 30 26 / 10%), rgb(0 0 0 / 38%));
+  --wa-shadow-m: 0 6px 20px light-dark(rgb(33 30 26 / 12%), rgb(0 0 0 / 48%));
+  --wa-shadow-l: 0 14px 36px light-dark(rgb(33 30 26 / 14%), rgb(0 0 0 / 54%));
 
   --wa-color-focus: var(--desktop-color-focus);
   --wa-focus-ring-width: 2px;
@@ -162,7 +162,7 @@
     var(--desktop-color-accent-ink) 26%,
     transparent
   );
-  --wa-color-brand-on-quiet: light-dark(#2f4f9e, #a0c1ff);
+  --wa-color-brand-on-quiet: light-dark(#16356f, #a9c5f5);
 
   /* Warning variant. */
   --wa-color-warning-fill-loud: var(--desktop-color-warning-fill);
@@ -270,7 +270,7 @@
   --wa-color-symbol-class: var(--desktop-color-orange);
   --wa-color-symbol-constant: var(--desktop-color-info);
   --wa-color-symbol-function: var(--desktop-color-warning);
-  --wa-color-symbol-keyword: var(--desktop-color-purple);
+  --wa-color-symbol-keyword: var(--desktop-color-accent-ink);
   --wa-color-symbol-property: var(--desktop-color-info);
   --wa-color-symbol-variable: var(--desktop-color-input-foreground);
 
@@ -301,15 +301,15 @@
   --wa-color-terminal-ansi-blue: var(--desktop-color-accent-ink);
   --wa-color-terminal-ansi-cyan: light-dark(#1b7c83, #6ecfd0);
   --wa-color-terminal-ansi-green: var(--desktop-color-success);
-  --wa-color-terminal-ansi-magenta: light-dark(#8250df, #d9a6e8);
+  --wa-color-terminal-ansi-magenta: light-dark(#9c2f78, #e6a3cc);
   --wa-color-terminal-ansi-red: var(--desktop-color-error);
-  --wa-color-terminal-ansi-white: light-dark(#6e7781, #d4d9e1);
+  --wa-color-terminal-ansi-white: light-dark(#6c675f, #d9d5cc);
   --wa-color-terminal-ansi-yellow: var(--desktop-color-warning);
   --wa-color-terminal-ansi-bright-black: light-dark(#6e7781, #7b8494);
-  --wa-color-terminal-ansi-bright-blue: light-dark(#0550ae, #a6c4ff);
+  --wa-color-terminal-ansi-bright-blue: light-dark(#345fb0, #bdd3f8);
   --wa-color-terminal-ansi-bright-cyan: light-dark(#1b7c83, #8be0df);
   --wa-color-terminal-ansi-bright-green: var(--desktop-color-success);
-  --wa-color-terminal-ansi-bright-magenta: light-dark(#8250df, #e2b4ec);
+  --wa-color-terminal-ansi-bright-magenta: light-dark(#9c2f78, #f0b8da);
   --wa-color-terminal-ansi-bright-red: var(--desktop-color-error);
   --wa-color-terminal-ansi-bright-white: light-dark(#57606a, #f3f5f8);
   --wa-color-terminal-ansi-bright-yellow: var(--desktop-color-warning);

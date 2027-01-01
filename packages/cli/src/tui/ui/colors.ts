@@ -15,7 +15,7 @@ import { cliEnvValue } from '@cli/runtime/platform/cliContext';
 // A named ANSI colour carries no lightness guarantee — the terminal owns the
 // value, and the sixteen are tuned for dark backgrounds. Which roles need a
 // light-background substitute is measured, not assumed: against white, red,
-// blue, magenta and gray hold Lc 66-91 on the xterm, macOS Basic and VS Code
+// blue and gray hold Lc 66-91 on the xterm, macOS Basic and VS Code
 // Light+ palettes and are left alone, while green, yellow and cyan collapse to
 // Lc 30-47 (WCAG 1.70-2.56:1), under the Lc 60 floor for non-body text.
 //
@@ -54,7 +54,7 @@ export const COLOR_ERROR = 'red';
 export const COLOR_HINT = LIGHT_TERMINAL_BACKGROUND ? '#006980' : 'cyan';
 
 /** Distinctive one-off highlight: reverse-search mode. */
-export const COLOR_ACCENT = 'magenta';
+export const COLOR_ACCENT = LIGHT_TERMINAL_BACKGROUND ? 'blue' : 'blueBright';
 
 /** Neutral chrome with no semantic weight: the idle input box border and
  *  the neutral cancelled/stopped subagent status marker (a user stop is
