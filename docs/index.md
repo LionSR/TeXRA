@@ -48,16 +48,6 @@ const program = Effect.gen(function* () {
 
 </div>
 
-<section class="lead name">
-
-<img src="/favicon.svg" alt="" />
-
-<h2>Tex, the craft. Ra, the sun.</h2>
-
-Every night, the Egyptian sun god Ra sailed through the dark. He did not sail alone. [About the name](/guide/#the-name)
-
-</section>
-
 <section class="lead made">
 
 <FloatingWork>

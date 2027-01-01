@@ -114,7 +114,7 @@ export default {
       provider: 'local',
     },
     footer: {
-      message: `<a href="${base}changelog">Changelog</a> · <a href="${base}terms">Terms of Service</a> · <a href="${base}providers">Providers</a> · <a href="${base}work-using-texra#open-source">Open Source</a>`,
+      message: `<a href="${base}changelog">Changelog</a> · <a href="${base}terms">Terms of Service</a> · <a href="${base}providers">Providers</a> · <a href="${base}work-using-texra#open-source">Open Source</a> · <a href="${base}guide/#the-name">Tex, the craft. Ra, the sun.</a>`,
       copyright:
         'Copyright © 2024-2026 TeXRA Team. Code licensed under Apache-2.0.',
     },

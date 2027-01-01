@@ -23,7 +23,8 @@ are in `.agents/docs/`, and rules for working on the code in the `AGENTS.md` fil
 - The name is **"Tex, the craft. Ra, the sun."**: Greek _technē_, and the Egyptian
   sun god who crossed each night by boat with a crew. The reader is Ra and the
   agents are the crew: never call the AI a god or promise an answer by morning.
-  The story is in `guide/index.md`; do not expand "RA" as an abbreviation.
+  The story is in `guide/index.md`, and the home page only links to it: that page
+  says what the app does. Do not expand "RA" as an abbreviation.
 - The reason to use it is **the subscriptions you already pay for, on one problem**. Say
   "your ChatGPT plan" and "your Grok plan", not "many models": people have
   subscriptions.

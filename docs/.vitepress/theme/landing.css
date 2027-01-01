@@ -118,25 +118,3 @@
   margin: 1.5rem auto 0;
   font-size: 0.9rem;
 }
-/* The name, on lapis night. */
-.VPHome .name {
-  width: 100vw;
-  max-width: none;
-  margin: 6rem 0 0 calc(50% - 50vw);
-  padding: 5rem 1.5rem;
-  background: #151b45;
-}
-.VPHome .name img {
-  display: block;
-  width: 6rem;
-  margin: 0 auto 1.75rem;
-}
-.VPHome .name h2 {
-  color: #f5ebd3;
-}
-.VPHome .name p {
-  color: #cdd2e6;
-}
-.VPHome .name a {
-  color: #e5b45a;
-}
