@@ -26,7 +26,8 @@ export const ACTION_ICON = Object.freeze({
   fork: 'code-branch',
   /** Open a guide or the documentation. */
   guide: 'book',
-  /** Install an editor extension a plugin or the LaTeX tools use. */
+  /** Install an editor extension a plugin or the LaTeX tools use, or a
+   *  TeXRA update. */
   install: 'cloud-arrow-down',
   /** Open an overflow menu of further actions. */
   more: 'ellipsis',

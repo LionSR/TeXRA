@@ -45,7 +45,7 @@ function updateSettings({
       label: `TeXRA ${currentVersion}`,
       help: text?.help,
       control: renderLabeledActionButton({
-        text: text?.action ?? 'Check for Updates…',
+        text: text?.action ?? 'Check for updates…',
         kind: 'secondary',
         disabled: !!unavailable || update?.state === 'downloading',
         onClick: () =>

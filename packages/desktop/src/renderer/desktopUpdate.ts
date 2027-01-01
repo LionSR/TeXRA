@@ -11,13 +11,13 @@ export function desktopUpdateText({
     case 'manual':
       return {
         label: 'Update available',
-        action: 'Open Downloads…',
+        action: 'Open downloads…',
         help: `${name} needs a manual install.`,
       };
     case 'available':
       return {
         label: 'Update available',
-        action: 'Download Update…',
+        action: 'Download update…',
         help: `${name} is available.`,
       };
     case 'downloading': {
@@ -36,13 +36,13 @@ export function desktopUpdateText({
     case 'ready':
       return {
         label: 'Update ready',
-        action: 'Restart and Install…',
+        action: 'Restart and install…',
         help: `${name} will install when you quit.`,
       };
     case 'failed':
       return {
         label: 'Update failed',
-        action: 'Retry Update…',
+        action: 'Try again…',
         help: `${name} could not be prepared.`,
       };
   }

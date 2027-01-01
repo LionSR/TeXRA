@@ -79,14 +79,15 @@ export function renderDisclosureToggle(
 
 interface SettingsRowOptions {
   readonly label: string | TemplateResult;
-  /** The id of the control the label names. A control that carries its own
-   *  label (a radio group, a select) gives none, and the row's label is then
-   *  for the eye only. */
+  /** The id of the control the label names. */
   readonly labelFor?: string;
+  /** The control repeats the label itself (a radio group, a select), so the
+   *  row's label is for the eye only. So is the help, unless `helpId` lets the
+   *  control be described by it. Buttons do not repeat the label: leave this
+   *  out, and the label and help are read as text. */
+  readonly selfLabelled?: true;
   readonly help?: string | TemplateResult;
-  /** An id for the help text, for a self-labelled control it describes;
-   *  one that gives none carries its own hint, and the help is for the eye
-   *  only. */
+  /** An id for the help text, for a control it describes. */
   readonly helpId?: string;
   /** A switch row keeps its switch beside its text in a narrow view. */
   readonly toggle?: boolean;
@@ -102,10 +103,8 @@ export function renderSettingsRow(options: SettingsRowOptions): TemplateResult {
   // prettier-ignore
   const label = options.labelFor
     ? html`<label class="settings-row-label" for=${options.labelFor}>${options.label}</label>`
-    : html`<span class="settings-row-label" aria-hidden="true">${options.label}</span>`;
-  // A control that names itself and is not described by this text carries
-  // its own hint too, so the visible help would be read a second time.
-  const helpForEyeOnly = !options.labelFor && !options.helpId;
+    : html`<span class="settings-row-label" aria-hidden=${options.selfLabelled ? 'true' : nothing}>${options.label}</span>`;
+  const helpForEyeOnly = options.selfLabelled && !options.helpId;
   // prettier-ignore
   const help = options.help
     ? html`<span class="settings-row-help" id=${options.helpId ?? nothing} aria-hidden=${helpForEyeOnly ? 'true' : nothing}>${options.help}</span>`
@@ -278,6 +277,7 @@ export function renderSettingsChoiceRow<T extends string>(
     options.unavailable ?? chosen?.description ?? options.description;
   return renderSettingsRow({
     label: options.label,
+    selfLabelled: true,
     help,
     helpId: `${id}-help`,
     control: html`
