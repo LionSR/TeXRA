@@ -76,6 +76,16 @@ Keys are kept in `~/.texra/secrets/`. Only your user account can read the files,
 
 Two things do reach a server of ours: [Slack messages](./desktop.md#slack-privacy), if you connect Slack, and [anonymous usage counts](./configuration.md#usage-logging), which you can turn off. Usage counts never include your prompts or documents.
 
+## The name
+
+**Tex, the craft. Ra, the sun.**
+
+_Tex_ is the Greek _technē_, craft, the word behind _technology_ and the typesetting system TeX. It also recalls the Latin _texere_, to weave, which Virgil uses for building ships.
+
+_Ra_ is the sun god of ancient Egypt. Every night he sailed through the dark with a crew, past a serpent that tried to stop the sunrise.
+
+A hard problem is a long night too. You should not have to cross it alone.
+
 ## Get help
 
 Read [Troubleshooting](./troubleshooting.md), open an issue on [GitHub](https://github.com/LionSR/TeXRA/issues), or write to [contact@texra.ai](mailto:contact@texra.ai).

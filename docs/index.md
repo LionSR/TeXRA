@@ -48,6 +48,16 @@ const program = Effect.gen(function* () {
 
 </div>
 
+<section class="lead name">
+
+<svg viewBox="0 0 64 46" aria-hidden="true"><circle cx="32" cy="17" r="13.5" fill="#f2b34c" /><path d="M4 14C6 36 18 44 32 44S58 36 60 14C54 28 44 35 32 35S10 28 4 14z" fill="#f3eaf5" /></svg>
+
+<h2>Tex, the craft. Ra, the sun.</h2>
+
+Every night, the Egyptian sun god Ra sailed through the dark. He did not sail alone. [About the name](/guide/#the-name)
+
+</section>
+
 <section class="lead made">
 
 <FloatingWork>

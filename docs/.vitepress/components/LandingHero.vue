@@ -74,10 +74,10 @@ import AppShot from './AppShot.vue';
   background: var(--sky);
 
   --sky: var(--vp-c-bg);
-  --new: #b0186a;
+  --new: #b86a08;
 }
 .dark .lh {
-  --new: #ffc4e0;
+  --new: #ffd489;
 }
 .lh-text {
   position: relative;
