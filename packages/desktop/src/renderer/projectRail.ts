@@ -1,6 +1,6 @@
-// What the project rail does across every open project: a row's `+` and `⋯`
-// actions, the Files toggle, showing the next waiting task, and reopening a
-// collapsed rail when a request lands off screen.
+// What the project rail does across every open project: a row's actions, showing
+// the next waiting task, and reopening a collapsed rail when a request lands off
+// screen.
 
 import { postToMain } from './messageRoutes';
 import { shownRun } from '@texra/shared/session/surface';
@@ -37,8 +37,8 @@ export function createProjectRail(deps: {
   return {
     selectProject,
 
-    /** A project row's `+` and `×`: each acts on its own project, and a
-     *  new task shows that project. */
+    /** A project row's actions: each acts on its own project, and a new
+     *  task shows that project. */
     runProjectAction(key: string, action: ProjectAction): void {
       switch (action) {
         case 'close':

@@ -20,10 +20,8 @@ interface MonacoWorkerConstructors {
 }
 
 let monacoLoad: Promise<MonacoModule> | undefined;
-let workersConfigured = false;
 
 function setupMonacoWorkers(workers: MonacoWorkerConstructors): void {
-  if (workersConfigured) return;
   self.MonacoEnvironment = {
     getWorker(_workerId: string, label: string): Worker {
       switch (label) {
@@ -45,7 +43,6 @@ function setupMonacoWorkers(workers: MonacoWorkerConstructors): void {
       }
     },
   };
-  workersConfigured = true;
 }
 
 /**
@@ -104,8 +101,6 @@ export async function loadMonaco(): Promise<MonacoModule> {
   return monacoLoad;
 }
 
-let texLanguagesRegistered = false;
-
 /**
  * Registers `latex` and `bibtex` grammars.
  *
@@ -117,9 +112,6 @@ let texLanguagesRegistered = false;
  * scannable. Full TeX tokenization is not the goal.
  */
 function registerTexLanguages(monaco: MonacoModule): void {
-  if (texLanguagesRegistered) return;
-  texLanguagesRegistered = true;
-
   monaco.languages.register({
     id: 'latex',
     aliases: ['LaTeX', 'latex', 'TeX'],

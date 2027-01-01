@@ -1,7 +1,3 @@
-// Bundled product typeface. Imported before the token sheets so the faces are
-// registered by the time --wa-font-family-body resolves. Geist carries the UI,
-// JetBrains Mono the code/terminal/path surfaces; both are self-hosted rather
-// than fetched, since the app must render identically offline.
 import { Equal, Schema } from 'effect';
 import {
   decodingDefault,
@@ -14,6 +10,10 @@ import {
   type SelectedRunSchema,
   toErrorMessage,
 } from '@texra-ai/worldline/schemas';
+// Bundled product typeface. Imported before the token sheets so the faces are
+// registered by the time --wa-font-family-body resolves. Geist carries the UI,
+// JetBrains Mono the code/terminal/path surfaces; both are self-hosted rather
+// than fetched, since the app must render identically offline.
 import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
 
@@ -747,13 +747,11 @@ const desktopRendererCommandActions: DesktopCommandActions = {
     ),
 };
 const shortcuts = createDesktopShortcutRegistry({
-  document,
   actions: desktopRendererCommandActions,
   openCommands: () => palette.open(),
   platform,
 });
 const palette = createDesktopCommandPalette({
-  document,
   actions: desktopRendererCommandActions,
   tasks: (only) => {
     const now = Date.now();

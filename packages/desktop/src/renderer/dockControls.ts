@@ -14,12 +14,7 @@ import {
   type BareWorkbenchKind,
   type WorkbenchTab,
 } from '../shared/desktopShellState';
-import type {
-  DockviewApi,
-  DockviewGroupPanel,
-  IDockviewPanel,
-  ITabRenderer,
-} from 'dockview';
+import type { DockviewApi, DockviewGroupPanel, ITabRenderer } from 'dockview';
 
 /** The kinds a group's menu opens beside its tabs. */
 const GROUP_OPEN_KINDS = [
@@ -126,10 +121,8 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
   // into group-relative coordinates. The pointer anchor must live at the root.
   const menuRoot = document.createElement('div');
   menuRoot.className = 'shell-dock-context-root';
-  let panel: IDockviewPanel | undefined;
   let titleSubscription: { dispose(): void } | undefined;
   function draw() {
-    panel = actions.api().getPanel(id);
     const tab = actions.tab(id);
     if (!tab) return;
     element.dataset.kind = tab.kind;
@@ -167,7 +160,7 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
     );
   }
   function drawMenu() {
-    panel = actions.api().getPanel(id);
+    const panel = actions.api().getPanel(id);
     const groups = actions
       .api()
       .groups.filter((group) => group !== panel?.group);
@@ -248,7 +241,6 @@ export function dockTab(id: string, actions: DockActions): ITabRenderer {
   return {
     element,
     init(params) {
-      panel = params.containerApi.getPanel(id);
       titleSubscription = params.api.onDidTitleChange(draw);
       draw();
     },

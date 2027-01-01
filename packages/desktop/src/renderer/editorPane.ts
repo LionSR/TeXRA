@@ -127,7 +127,9 @@ export function createEditorPane(
     logDefect,
     run,
     dispose: closeScope,
-  } = componentScope(runtime, callbacks.onError, () =>
+  } = componentScope(
+    runtime,
+    callbacks.onError,
     Effect.gen(function* () {
       // Monaco and the pane's editor, made once; a load that failed is
       // tried again by the next open.
