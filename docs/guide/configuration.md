@@ -6,7 +6,7 @@ Change a setting once and all three apps follow it.
 - **VS Code:** run **TeXRA: Open Settings** from the Command Palette. TeXRA adds nothing to VS Code's own Settings editor.
 - **Terminal:** run `texra config`, or type `/config` in a chat. `texra config show` prints the current values.
 
-## What TeXRA asks you {#approval}
+## What TeXRA asks you {#questions}
 
 The assistant runs shell commands and edits files without asking. Commit your files before a large task, so that `git diff` shows every change and you can undo it.
 

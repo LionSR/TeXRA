@@ -665,7 +665,7 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
       ...sections,
       ...(deadline !== undefined && {
         'persistent mode':
-          'Work through the requested task and verify the result. If one approach fails, try another within the authorized scope. Respect approvals, user time limits and stop requests. Give brief progress updates during long work. Finish as soon as the goal is met or further progress needs the user. The turn deadline is an upper bound. Do not wait or invent extra work to fill it.',
+          'Work through the requested task and verify the result. If one approach fails, try another within the authorized scope. Respect user time limits and stop requests. Give brief progress updates during long work. Finish as soon as the goal is met or further progress needs the user. The turn deadline is an upper bound. Do not wait or invent extra work to fill it.',
       }),
     },
     ...(step.script && { script: step.script }),

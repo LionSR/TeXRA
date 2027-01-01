@@ -14,7 +14,7 @@ import { visibleControlText } from '@cli/runtime/terminal/terminalText';
 import { useTypingAhead } from '@cli/tui/typingPause';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { CANCEL_HINT } from '@cli/tui/ui/KeyHints';
-import { botReviewDetails } from '@ui/copy/delegationApproval';
+import { botReviewDetails } from '@ui/copy/botReview';
 import type { BotReview } from '@texra/shared/session/botReview';
 import { FormFrame, formFrameChromeRows } from '../forms/_shared/FormFrame';
 import { ScrollableModalText } from '../modals/ScrollableModalText';

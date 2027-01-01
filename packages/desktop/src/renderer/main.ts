@@ -662,7 +662,7 @@ function rerenderShell(): void {
         .map(({ display: { name, root }, surface: { session: key } }) => ({
           label: byName.get(name)?.length === 1 ? name : (root ?? name),
           activate: () => {
-            // Preserve a form already open (including a proposal edit).
+            // Preserve a form already open.
             // From a run, select the launcher without clearing its draft.
             if (projectSessions.get(key)?.surface$.get().shown._tag === 'Run')
               projectSessions.act(key, { kind: 'select', runId: null });

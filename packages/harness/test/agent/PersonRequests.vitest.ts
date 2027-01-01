@@ -54,7 +54,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
       }),
     );
 
-    // Failure mode: a question was denied unasked under Auto-approve, with a
+    // Failure mode: a question was denied unasked, with a
     // person there to answer it.
     it.effect('puts a question to the person who can answer', () =>
       Effect.gen(function* () {

@@ -13,7 +13,7 @@ import {
   type RunId,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
-import { finishedEditDiff } from '@frontend/approval/finishedEditDiff';
+import { finishedEditDiff } from '@frontend/finishedEditDiff';
 import { makeInlineComments } from '@frontend/comments/inlineComments';
 import { getLinterMessages } from '@frontend/latex/linter';
 import { executeVscodeCommand } from '@frontend/system/commandUtils';

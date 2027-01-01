@@ -244,8 +244,7 @@ function callView(
   let detail: ScriptCallView['detail'];
   if (request !== undefined) detail = { kind: 'question', request };
   else if (status === 'failed') {
-    // A failure with a person's note reads as their instruction.
-    const text = row.model.errorPreview ?? row.model.userInstruction;
+    const text = row.model.errorPreview;
     if (text !== undefined) detail = { kind: 'error', text: text.full };
   } else if (status === 'not run') detail = { kind: 'notRun' };
   else if (status === 'interrupted') detail = { kind: 'interrupted' };

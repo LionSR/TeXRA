@@ -3,7 +3,7 @@ import '@awesome.me/webawesome/dist/components/input/input.js';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { Effect, Semaphore, type ManagedRuntime } from 'effect';
 import { html, nothing, render } from 'lit';
-import { botReviewDetails } from '@ui/copy/delegationApproval';
+import { botReviewDetails } from '@ui/copy/botReview';
 import type { BotReview } from '@texra/shared/session/botReview';
 import { RpcServer, type RpcMessage } from 'effect/rpc';
 

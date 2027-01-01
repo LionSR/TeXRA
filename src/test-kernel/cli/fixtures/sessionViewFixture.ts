@@ -53,7 +53,7 @@ interface FixtureRun {
  * The view the updater states for `runs`, given parents first, and the requests
  * they wait on: each run's start, activation, config and first turn, and the
  * local snapshot listing its requests, applied through the production
- * updater, so every derived field (order, rollups, approval, actions) is the
+ * updater, so every derived field (order, rollups, asking, actions) is the
  * updater's own.
  */
 export function viewWith(

@@ -96,7 +96,7 @@ describe('session view update', () => {
     expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
   });
 
-  it('asks only the client that can answer a held run’s approval', () => {
+  it('asks only the client that can answer a held run’s question', () => {
     const updater = makeSessionViewUpdater();
     const held = local(ALL_RUNS, scenario.requests);
     const withOwner = updater.apply([...scenario.pending, held]).view;

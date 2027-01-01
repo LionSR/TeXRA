@@ -90,17 +90,6 @@ export function formatIssuesForDiagnostics(
 // ToolResult Schema
 // ============================================================================
 
-/**
- * The fields both result shapes share. Every field a tool wants surfaced to
- * the model must be declared on the shapes below — there is no catchall, so
- * an undeclared field is silently stripped rather than reaching
- * `formatToolResultAsText`.
- */
-const ToolResultSharedFields = {
-  /** User instruction that was processed */
-  userInstruction: Schema.optional(Schema.String),
-};
-
 /** A fact a tool's call states about its run, of one of its plugin's fact
  *  kinds (`Plugin.factKinds`): the plugin is the tool's. */
 const StatedFactSchema = Schema.Struct({
@@ -162,7 +151,6 @@ const ExecutedResultFieldsSchema = Schema.Struct({
   revision: Schema.optional(Sha256Schema),
   /** The call whose result this one took under its `reuseKey`. */
   reusedFrom: Schema.optional(Schema.NonEmptyString),
-  ...ToolResultSharedFields,
 });
 
 /** What a tool returns: the stored fields, its attachments, and what its
@@ -191,7 +179,6 @@ const ErrorToolResultSchema = Schema.Struct({
   name: Schema.optional(Schema.NonEmptyString),
   /** Brief summary for human-facing logs */
   summary: Schema.optional(Schema.String),
-  ...ToolResultSharedFields,
 });
 
 /** The synthetic tool a run with an output schema submits its structured

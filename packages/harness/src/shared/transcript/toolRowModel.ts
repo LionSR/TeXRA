@@ -106,7 +106,7 @@ export interface ToolFileSection extends ToolSectionBase {
   readonly hunks?: readonly DiffHunk[];
 }
 
-/** A section of files in labeled groups (a proposal's input, context and
+/** A section of files in labeled groups (a launch's input, context and
  *  media files). */
 export interface ToolFileGroupsSection extends ToolSectionBase {
   readonly kind: 'fileGroups';
@@ -201,9 +201,6 @@ export interface ToolRowModel {
   /** Untruncated error text, or the note of a call the run's end cut
    *  short (`ToolRow.cutByRunEnd`). Named `preview` because hosts cut it. */
   readonly errorPreview?: TranscriptText;
-  /** The instruction a user typed when rejecting or redirecting the call:
-   *  present exactly when the card reads as the user's feedback. */
-  readonly userInstruction?: TranscriptText;
   /** A completed shell or MCP call that printed nothing: "it ran and printed
    *  nothing" is a result for a call whose output is the point. */
   readonly showsNoOutputMarker: boolean;
@@ -429,7 +426,6 @@ export function toolRow(
     body,
     output,
     failed,
-    texts.userInstructionText !== '',
     prepared.mcp,
   );
   const shownOutput = rowOutput(
@@ -439,14 +435,8 @@ export function toolRow(
     sectionsOutput,
     live,
   );
-  // A user-feedback row shows the instruction, not the tool's error text: the
-  // "error" is the user's own rejection.
-  const errorPreview =
-    texts.errorText && !texts.userInstructionText
-      ? transcriptText(texts.errorText)
-      : undefined;
-  const userInstruction = texts.userInstructionText
-    ? transcriptText(texts.userInstructionText)
+  const errorPreview = texts.errorText
+    ? transcriptText(texts.errorText)
     : undefined;
   const status: ToolRowStatus =
     log.status === TOOL_CALL_STATUS.IN_PROGRESS && ctx.interrupted === true
@@ -464,7 +454,6 @@ export function toolRow(
     output: shownOutput,
     ...(body.kind === 'message' ? { sent: body.sent } : {}),
     ...(errorPreview ? { errorPreview } : {}),
-    ...(userInstruction ? { userInstruction } : {}),
     showsNoOutputMarker:
       shownOutput.kind === 'empty' &&
       log.status === TOOL_CALL_STATUS.COMPLETED &&

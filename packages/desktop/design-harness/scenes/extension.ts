@@ -1,7 +1,7 @@
 // Extension scenes: the real `<progress-app>` shell over folded SessionViews
 // and a Surface, never hand-built stream fixtures. Screenshots of these are
 // the verification for the extension boards (Real-ExtensionNew, -Session,
-// -Drawer, -Wide, -Tools, -Proposal, -Inline).
+// -Drawer, -Wide, -Tools, -Inline).
 import { Schema } from 'effect';
 import { html, type TemplateResult } from 'lit';
 

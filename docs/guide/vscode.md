@@ -36,7 +36,7 @@ TeXRA edits files and runs commands without asking. Commit before a large task t
 
 Each finished edit has an **Open diff** button that shows it as a VS Code diff. For a PDF with the changes marked, ask for [a latexdiff](./writing.md#compare-two-versions).
 
-When TeXRA [has a question](./configuration.md#approval), the task waits and shows a card.
+When TeXRA [has a question](./configuration.md#questions), the task waits and shows a card.
 
 TeXRA can also leave comments on lines of a file. **Reply** or **Resolve** them in the editor.
 

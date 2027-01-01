@@ -97,12 +97,10 @@ export {
   type WritableFileTarget,
 } from '@builtins/fileEditFlow';
 // The diff engine behind every edit card's counts and diff body: a change's
-// unified-diff hunks, their line counts, and the warning a diff that ran
-// past its bound logs.
+// unified-diff hunks, their line counts, and an edit taken back out.
 export {
   buildDiffHunks,
   countLineChanges,
-  reportDiffTimeout,
   undoHunks,
   type DiffHunks,
   type Hunk,

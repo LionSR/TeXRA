@@ -26,13 +26,7 @@ import { COLOR_HINT } from '@cli/tui/ui/colors';
 import { STATUS_DOT, TOOL_OUTPUT_PREFIX } from '@cli/tui/ui/glyphs';
 import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import type { ToolRow } from '@cli/chat/tui/state/sessionView';
-import {
-  TOOL_NO_OUTPUT,
-  TOOL_STATUS,
-  TOOL_USER_FEEDBACK_LABEL,
-  toolExitLabel,
-  toolRowLook,
-} from '@ui/copy/runStatus';
+import { TOOL_NO_OUTPUT, TOOL_STATUS, toolExitLabel } from '@ui/copy/runStatus';
 import { formatLineChanges, formatLineRange } from '@ui/copy/format';
 
 // Local imports - CLI TUI rendering
@@ -132,12 +126,10 @@ function labeledLines(
 /** The failure block: the error text when there is one (a call the run's
  *  end cut short reads its note), and the status word when a call failed
  *  without saying why, as an interrupted call says its own: the dot's
- *  colour alone does not survive a copy out of scrollback. A user-feedback
- *  rejection has no error of its own — its `Feedback:` block is the whole
- *  story. */
+ *  colour alone does not survive a copy out of scrollback. */
 function toolErrorLines({ model }: ToolRow, elide: boolean): readonly string[] {
   if (model.errorPreview) return elidedLines(model.errorPreview, elide);
-  return toolRowLook(model).tone === 'danger' ? [TOOL_STATUS.failed.word] : [];
+  return model.status === 'failed' ? [TOOL_STATUS.failed.word] : [];
 }
 
 // ---------------------------------------------------------------------------
@@ -298,7 +290,7 @@ function buildStyledLines(
   const elide = width !== undefined;
   const compact = elide && isScriptCall(toolRow);
   const indent = compact ? SCRIPT_CALL_INDENT : '';
-  const look = toolRowLook(model);
+  const look = TOOL_STATUS[model.status];
   // A script's call has no error block here, so its line says it failed: the
   // dot's color alone does not survive a copy out of scrollback.
   const outcome =
@@ -376,11 +368,6 @@ function buildStyledLines(
           TONE_PAINT[TOOL_STATUS.interrupted.tone].color,
         )
       : [];
-  const feedbackRows = model.userInstruction
-    ? cornerRows(
-        labeledLines(TOOL_USER_FEEDBACK_LABEL, model.userInstruction, elide),
-      )
-    : [];
 
   return [
     header,
@@ -397,7 +384,6 @@ function buildStyledLines(
       : []),
     ...errorRows,
     ...interruptedRows,
-    ...feedbackRows,
     ...(model.showsNoOutputMarker
       ? [row([CORNER_PREFIX_SPAN, { text: TOOL_NO_OUTPUT, dim: true }])]
       : []),

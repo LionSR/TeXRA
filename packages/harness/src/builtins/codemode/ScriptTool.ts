@@ -33,7 +33,6 @@ import {
 } from '@shared/schemas';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 import { errorResult, executed } from '@tools/core/result';
-import { userFeedbackText } from '@tools/core/toolResultText';
 import { WAKE_TOOL_NAME } from '@builtins/WakeTool';
 import { fencedBlock, formatResultCount } from '@utils/text/stringUtils';
 
@@ -164,9 +163,7 @@ const guestAnswerOf = (
     return Effect.succeed({
       _tag: 'Failure',
       name: result.name ?? 'ToolFailed',
-      message: result.userInstruction
-        ? `${result.error}\n\n${userFeedbackText(result.userInstruction)}`
-        : result.error,
+      message: result.error,
     });
   if (result.endTurn === true) return Effect.fail(new EndedTurn({ result }));
   return Effect.succeed({

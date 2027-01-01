@@ -17,7 +17,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import type {
   CompactionActivityStatus,
-  ToolRowModel,
   ToolRowStatus,
 } from '@texra-ai/worldline/transcript';
 import type { IconName } from '@ui/wa/iconNames';
@@ -136,7 +135,7 @@ export function statusGlyph(look: StatusLook): IconName {
 
 /** How a tool call's status reads: in a card's status section, and as the
  *  card's own state, where an open call of an interrupted run reads as its
- *  run does. */
+ *  run does. A card reads as an error exactly when the tone is `danger`. */
 export const TOOL_STATUS: Readonly<Record<ToolRowStatus, StatusWord>> =
   Object.freeze({
     in_progress: Object.freeze({ word: 'Running', tone: 'running' }),
@@ -145,33 +144,11 @@ export const TOOL_STATUS: Readonly<Record<ToolRowStatus, StatusWord>> =
     interrupted: RUN_STATUS.interrupted,
   });
 
-/** The label of what the user told the model when deciding a tool call. */
-export const TOOL_USER_FEEDBACK_LABEL = 'Feedback:';
-
 /** What a tool card shows for a finished call that printed nothing. */
 export const TOOL_NO_OUTPUT = '(no output)';
 
 /** The shell exit status a failed call reported, as a tool card states it. */
 export const toolExitLabel = (exitCode: number): string => `exit ${exitCode}`;
-
-/** The look of a call the user answered with an instruction: their word,
- *  neither a success nor a failure of the tool. */
-const TOOL_USER_FEEDBACK_LOOK: StatusLook = Object.freeze({
-  tone: 'neutral',
-  glyph: 'comment',
-});
-
-/**
- * How a tool card paints its state, in every host: the user's feedback
- * outranks the call's status (a rejection is their decision, not an error).
- * A card reads as an error exactly when this tone is `danger`.
- */
-export function toolRowLook(
-  model: Pick<ToolRowModel, 'status' | 'userInstruction'>,
-): StatusLook {
-  if (model.userInstruction !== undefined) return TOOL_USER_FEEDBACK_LOOK;
-  return TOOL_STATUS[model.status];
-}
 
 /** The tone of a context compaction's activity row; its words are the
  *  row's label (`COMPACTION_ACTIVITY_LABEL`). */

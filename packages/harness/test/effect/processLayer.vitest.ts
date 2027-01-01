@@ -11,7 +11,7 @@
  * - application state lives in memory beside the store the process opens, so
  *   every start digests an MCP server's env values under a new key;
  * - a host that only presents, attached to a session nobody answers from
- *   its view, counts as one that answers, so an approval-gated run tool is
+ *   its view, counts as one that answers, so a tool that asks a person is
  *   started and its request waits for an answer that never comes.
  */
 import { mkdtempSync } from 'node:fs';

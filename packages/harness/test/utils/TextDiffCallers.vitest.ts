@@ -32,9 +32,9 @@ const paper = (host: FakeHost['Service']) => {
   return resolveToolPath({ roots: { workspace }, cwd: workspace }, 'paper.tex');
 };
 
-layer(SessionGraph.hosted)('approved write', (it) => {
+layer(SessionGraph.hosted)('edit write', (it) => {
   it.effect(
-    'applies an approved edit over unrelated concurrent changes and refuses conflicting ones',
+    'applies an edit over unrelated concurrent changes and refuses conflicting ones',
     () =>
       Effect.gen(function* () {
         const original = 'alpha\nbeta\nomega\n';
@@ -56,8 +56,8 @@ layer(SessionGraph.hosted)('approved write', (it) => {
           ),
         ).toBe('alpha\nBETA\nomega\nlocal\n');
 
-        // A concurrent change to the approved hunk is a conflict, never an
-        // overwrite of that change with the approved content.
+        // A concurrent change to the edited hunk is a conflict, never an
+        // overwrite of that change with the edit's content.
         const second = yield* fakeHostWith({
           '/workspace/paper.tex': 'rewritten\nby another\nwriter\n',
         });

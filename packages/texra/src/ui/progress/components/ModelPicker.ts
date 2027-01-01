@@ -78,7 +78,7 @@ interface ModelChoice {
 /**
  * The models a choice offers over `selected`: the host's rows, the one
  * `selected` names among them whatever effort it carries. A model the host
- * does not list (a proposal's, say) leads the list as itself.
+ * does not list (a draft's, say) leads the list as itself.
  */
 function modelChoices(
   selected: string,

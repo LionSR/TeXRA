@@ -68,7 +68,7 @@ async function parkRunWaiting(
   });
 }
 
-// Unit tests exercise the tool directly — no approval host is wired.
+// Unit tests exercise the tool directly.
 const BASH_PLATFORM_OPTIONS = {
   workspaceRoot: '/workspace',
 } as const;
