@@ -15,7 +15,7 @@ import { useData } from 'vitepress';
 const props = defineProps({
   zoom: { type: Number, default: 1 },
   x: { type: Number, default: 0 },
-  y: { type: Number, default: -0.4 },
+  y: { type: Number, default: -0.47 },
   backdrop: Boolean,
 });
 const canvas = ref(null);

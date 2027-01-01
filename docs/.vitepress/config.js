@@ -85,7 +85,7 @@ export default {
   title: 'TeXRA',
   base,
   description:
-    'Open a new research direction. TeXRA puts the AI subscriptions you already have on one hard problem.',
+    'Open a direction. Grow a civilization. TeXRA puts the AI subscriptions you already have to work on a whole research direction.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
     logo: { light: '/logo.svg', dark: '/logo-dark.svg' },

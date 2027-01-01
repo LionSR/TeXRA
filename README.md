@@ -7,8 +7,8 @@
 
 # TeXRA
 
-**Open a new research direction.**<br />
-Put the AI subscriptions you already have on one hard problem. Open source, on the desktop, in VS Code and in the terminal.
+**Open a direction. Grow a civilization.**<br />
+Put the AI subscriptions you already have to work on a whole research direction: definitions, proofs, code and papers. Open source, on the desktop, in VS Code and in the terminal.
 
 [![GitHub Stars](https://img.shields.io/github/stars/LionSR/TeXRA?style=flat&color=1B3F94&logo=github)](https://github.com/LionSR/TeXRA)
 [![VS Code installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
@@ -30,16 +30,16 @@ Put the AI subscriptions you already have on one hard problem. Open source, on t
 You may pay for ChatGPT, Grok and Claude, and use each in its own window. None of
 them knows what the others found.
 
-TeXRA puts them on one problem, in one folder. GPT works on the proof with your
+TeXRA puts them to work together, in one folder. GPT works on the proof with your
 ChatGPT plan, Grok looks for a counterexample with your Grok plan, and Claude
 Code runs the numerics with its own sign-in. They read each other's results, and
-you get one answer.
+what holds up goes into files the next task builds on.
 
 - **Use what you already pay for.** Sign in to ChatGPT or Grok, add a Kimi Code or
   GLM plan, or use API keys. Codex, Claude Code and Antigravity join with their
   own sign-in. There is no TeXRA account, and requests go straight from your
   machine to the provider.
-- **Go as big as the problem.** Agents start agents of their own, up to 1,000 from
+- **Go as big as you need.** Agents start agents of their own, up to 1,000 from
   one script. Every task is saved: leave it running, come back after a crash, or
   fork it to try another route.
 - **Keep your tools.** Lean 4, Python, Wolfram, Zotero and LaTeX, on files that

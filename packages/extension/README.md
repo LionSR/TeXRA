@@ -4,8 +4,8 @@
 
 # TeXRA
 
-**Open a new research direction.**<br />
-Put the AI subscriptions you already have on one hard problem. In VS Code, Cursor, Windsurf and Antigravity.
+**Open a direction. Grow a civilization.**<br />
+Put the AI subscriptions you already have to work on a whole research direction. In VS Code, Cursor, Windsurf and Antigravity.
 
 [![Installs](https://vsmarketplacebadges.dev/installs-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)
 [![Rating](https://vsmarketplacebadges.dev/rating-short/texra-ai.texra.svg)](https://marketplace.visualstudio.com/items?itemName=texra-ai.texra)

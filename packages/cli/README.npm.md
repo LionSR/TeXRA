@@ -1,6 +1,6 @@
 # TeXRA in the terminal
 
-**Open a new research direction.** TeXRA puts the AI subscriptions you already have on one hard problem, in your own files.
+**Open a direction. Grow a civilization.** TeXRA puts the AI subscriptions you already have to work on a whole research direction, in your own files.
 
 ```sh
 npm install -g @texra-ai/cli@preview

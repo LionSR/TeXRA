@@ -18,15 +18,20 @@ are in `.agents/docs/`, and rules for working on the code in the `AGENTS.md` fil
 
 ## How we describe TeXRA
 
-- The line is **"Open a new research direction."** In the apps it is
-  `TEXRA_TAGLINE` (`packages/texra/src/ui/copy/onboarding.ts`).
+- The line is **"Open a direction. Grow a civilization."** In the apps it is
+  `TEXRA_TAGLINE` (`packages/texra/src/ui/copy/onboarding.ts`). A direction grows
+  as a civilization does: people explore, argue, build, keep records and repair.
+  So describe work on a whole direction, not on one conjecture. The reader
+  chooses the direction and the agents build: never write that the AI opened a
+  field. Where the line stands alone, as in a page title or a store listing, say
+  "research direction" in plain words instead.
 - The name is **"Tex, the craft. Ra, the sun."**: Greek _technē_, and the Egyptian
   sun god who crossed each night by boat with a crew. The reader is Ra and the
   agents are the crew: never call the AI a god or promise an answer by morning.
   The story is in `guide/index.md`, and the home page only links to it: that page
   says what the app does. Do not expand "RA" as an abbreviation.
-- The reason to use it is **the subscriptions you already pay for, on one problem**. Say
-  "your ChatGPT plan" and "your Grok plan", not "many models": people have
+- The reason to use it is **the subscriptions you already pay for, working together**.
+  Say "your ChatGPT plan" and "your Grok plan", not "many models": people have
   subscriptions.
 - Be exact about who signs in where. ChatGPT and Grok sign in to TeXRA. Kimi Code
   and GLM plans use a key. Codex, Claude Code and Antigravity run as their own

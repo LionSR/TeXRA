@@ -1,7 +1,7 @@
 {
   "name": "@texra-ai/cli",
   "version": "1.0.0-preview.14",
-  "description": "TeXRA CLI: put the AI subscriptions you already have on one hard problem, from the terminal.",
+  "description": "TeXRA CLI: put the AI subscriptions you already have to work on a whole research direction, from the terminal.",
   "license": "Apache-2.0",
   "author": "TeXRA.ai",
   "homepage": "https://texra.ai",

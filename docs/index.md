@@ -20,11 +20,11 @@ import { DESKTOP_RELEASE } from './.vitepress/downloads.js';
 <AppShot name="agents" :beats="4" :height="600" alt="The app's welcome page with ChatGPT, Grok, Kimi Code and GLM subscriptions connected, and Codex, Claude Code and Antigravity turned on." />
 </FeatureCard>
 
-<FeatureCard flip title="On the same problem." text="GPT proves, Grok refutes, Claude Code computes. Then they read each other's work." link="/guide/agents" more="Put them to work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
+<FeatureCard flip title="Many routes at once." text="GPT proves, Grok refutes, Claude Code computes. Then they read each other's work." link="/guide/agents" more="Put them to work" :view="{ zoom: 2.1, x: 0.2, y: 0.1 }">
 <AppShot name="script" :beats="4" alt="One conjecture in the app: GPT tries to prove it, Grok to refute it, Claude Code tests small cases, and Grok finds the gap in GPT's proof." />
 </FeatureCard>
 
-<FeatureCard title="Less slop. More theory." text="Agents refactor and tidy up: merge, shorten, delete. Lean checks that every result still holds." link="https://arxiv.org/abs/2607.07857" more="How agents did this for TNLean" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
+<FeatureCard title="Less slop. More theory." text="A theory grows, and agents keep it tidy: merge, shorten, delete. Lean checks that every result still holds." link="https://arxiv.org/abs/2607.07857" more="How agents did this for TNLean" :view="{ zoom: 2.4, x: -0.62, y: 0.05 }">
 <AppShot name="tidy" :beats="5" alt="The app after tidying a paper: from 61 pages to 23 and from 48 lemmas to 19, with every result rechecked in Lean." />
 </FeatureCard>
 

@@ -1,6 +1,6 @@
 # TeXRA
 
-TeXRA puts the AI subscriptions you already have on one hard problem, in your own files. ChatGPT, Grok, Claude Code and the rest can each take a part and read each other's work.
+TeXRA puts the AI subscriptions you already have to work on a whole research direction, in your own files. ChatGPT, Grok, Claude Code and the rest can each take a part and read each other's work.
 
 1. [**Install**](./installation.md) the desktop app, the VS Code extension or the terminal app.
 2. [**Connect a model**](./installation.md#setting-up-api-keys) with a subscription or an API key. Connect several to use them together.
@@ -59,7 +59,7 @@ The assistant edits files and runs commands without asking. Commit your files fi
 | I want to                             | Read                                       |
 | ------------------------------------- | ------------------------------------------ |
 | Use my subscriptions together         | [Models](./models.md)                      |
-| Put many agents on one hard problem   | [Agents](./agents.md#large-teams)          |
+| Put many agents to work at once       | [Agents](./agents.md#large-teams)          |
 | Keep working until a condition is met | [Long tasks](./agents.md#long-tasks)       |
 | Check a derivation or find papers     | [Research](./research-tools.md)            |
 | Prove a theorem in Lean               | [Lean 4](./lean.md)                        |
@@ -86,7 +86,7 @@ _Ra_ is the sun god of ancient Egypt. Every night he sailed through the dark wit
 
 Our logo is Ra as the Egyptians drew him: a falcon's head with the sun above it.
 
-A hard problem is a long night too. You should not have to cross it alone.
+Opening a new direction is a long voyage too. You should not have to make it alone.
 
 ## Get help
 

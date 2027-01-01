@@ -15,7 +15,7 @@ export const WELCOME_TITLE = 'Welcome to TeXRA';
 /**
  * What TeXRA is, in one line, wherever a first impression forms.
  */
-export const TEXRA_TAGLINE = 'Open a new research direction.';
+export const TEXRA_TAGLINE = 'Open a direction. Grow a civilization.';
 
 /** What an own API key connects, on the welcome page's key row and in the
  *  terminal's connect panel: one short line. */
