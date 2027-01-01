@@ -236,7 +236,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
         readDraft().attachments.get(reference)?.kind === 'image',
       probe: () =>
         Effect.map(attachClipboardImage(roots), (result): string | null => {
-          if (!result.ok) {
+          if ('reason' in result) {
             setTransientNotice(result.reason);
             return null;
           }

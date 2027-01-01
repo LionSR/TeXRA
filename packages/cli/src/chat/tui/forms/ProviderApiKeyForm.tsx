@@ -66,33 +66,15 @@ function providerApiKeyFormLabel({
     : displayName;
 }
 
-function buildProviderApiKeyItems(
-  view: ProviderKeyChoices,
-): Array<{ value: ApiKeyProviderId; label: string; description: string }> {
-  return choicesOf(view).map((choice) => ({
-    value: choice.provider,
-    label: providerApiKeyFormLabel(choice),
-    description: providerApiKeyStatusLabel(choice.status, view),
-  }));
-}
-
-function configuredProviderApiKeySummary(
-  choices: readonly ProviderKeyChoice[],
-): string {
-  const configured = choices
-    .filter(({ status }) => status === 'secret' || status === 'env')
-    .map(({ displayName }) => displayName);
-  return configured.length > 0
-    ? `Configured: ${configured.join(', ')}`
-    : 'No provider keys set';
-}
-
 export function formatProviderApiKeySummary(view: ProviderKeyChoices): string {
-  return resourceStatusSummary(
-    view,
-    'Checking configured keys',
-    configuredProviderApiKeySummary,
-  );
+  return resourceStatusSummary(view, 'Checking configured keys', (choices) => {
+    const configured = choices
+      .filter(({ status }) => status === 'secret' || status === 'env')
+      .map(({ displayName }) => displayName);
+    return configured.length > 0
+      ? `Configured: ${configured.join(', ')}`
+      : 'No provider keys set';
+  });
 }
 
 interface ProviderApiKeyFormProps {
@@ -122,13 +104,14 @@ export function ProviderApiKeyForm(
       <ListForm
         title={PROVIDER_KEY_COPY.add}
         availableRows={props.availableRows}
-        items={buildProviderApiKeyItems(props.status)}
+        items={choicesOf(props.status).map((choice) => ({
+          value: choice.provider,
+          label: providerApiKeyFormLabel(choice),
+          description: providerApiKeyStatusLabel(choice.status, props.status),
+        }))}
         description="Choose the service that issued the key."
         action="select"
-        onSelect={(candidate) => {
-          setError(undefined);
-          setProvider(candidate);
-        }}
+        onSelect={setProvider}
         onCancel={props.onCancel}
       />
     );

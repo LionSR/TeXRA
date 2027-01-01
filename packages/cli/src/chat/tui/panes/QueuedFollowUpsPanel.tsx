@@ -36,8 +36,7 @@ export function QueuedFollowUpsPanel({
   /** ↑ in the empty input brings the newest one back. */
   readonly canTakeBack: boolean;
   readonly followUps: readonly QueuedMessage[];
-}): React.JSX.Element | null {
-  if (followUps.length === 0 || maxRows <= 0) return null;
+}): React.JSX.Element {
   const messageSlots = maxRows - 1;
   const shown =
     followUps.length > messageSlots

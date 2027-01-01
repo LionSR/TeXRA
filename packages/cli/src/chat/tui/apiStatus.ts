@@ -11,7 +11,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { PlanQuotas } from '@texra-ai/worldline/host';
 import { Secrets, type ConfigProvider } from '@texra-ai/worldline/plugins';
-import type { PlanUsage } from '@texra-ai/worldline/schemas';
 import { formatSubscriptionUsageSummary } from '@ui/copy/subscriptionUsage';
 import { CODING_PLAN_SUBSCRIPTIONS } from '@texra/shared/model/codingPlans';
 import { SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
@@ -26,31 +25,30 @@ import {
   type ModelAccessStatus,
 } from '@texra/controllers/modelAccess/modelAccessPreference';
 
-const subscriptionLine = (
+/** One line per subscription and coding-plan preference, with what a plan has
+ *  used (`planUsage`, in the plans' order) where it was read, then what pays
+ *  for the rest. */
+const modelAccessLines = (
   access: ModelAccessStatus,
-  provider: (typeof SUBSCRIPTION_AUTH_PROVIDERS)[number],
-): string =>
-  `${SUBSCRIPTION_AUTH_COPY[provider].label}: ${subscriptionStatusText(provider, access.subscriptions[provider])}`;
+  planUsage: ReadonlyArray<string | undefined> = [],
+): readonly string[] => [
+  ...SUBSCRIPTION_AUTH_PROVIDERS.map(
+    (provider) =>
+      `${SUBSCRIPTION_AUTH_COPY[provider].label}: ${subscriptionStatusText(provider, access.subscriptions[provider])}`,
+  ),
+  ...CODING_PLAN_SUBSCRIPTIONS.map(({ displayName, usageRoute }, index) =>
+    joinFacts([
+      `${displayName}: ${codingPlanStatusText(access.codingPlans[usageRoute])}`,
+      planUsage[index],
+    ]),
+  ),
+  OTHERWISE_OWN_API_KEYS,
+];
 
-const codingPlanLine = (
-  access: ModelAccessStatus,
-  plan: (typeof CODING_PLAN_SUBSCRIPTIONS)[number],
-): string =>
-  `${plan.displayName}: ${codingPlanStatusText(access.codingPlans[plan.usageRoute])}`;
-
-/** One line per subscription and coding-plan preference, then what pays for the rest. */
-export const loadCliModelAccessLines = Effect.fn(
-  'apiStatus.loadCliModelAccessLines',
-)(function* (config: ConfigProvider) {
-  const access = yield* readModelAccessStatus(config);
-  return [
-    ...SUBSCRIPTION_AUTH_PROVIDERS.map((provider) =>
-      subscriptionLine(access, provider),
-    ),
-    ...CODING_PLAN_SUBSCRIPTIONS.map((plan) => codingPlanLine(access, plan)),
-    OTHERWISE_OWN_API_KEYS,
-  ];
-});
+export const loadCliModelAccessLines = (config: ConfigProvider) =>
+  Effect.map(readModelAccessStatus(config), (access) =>
+    modelAccessLines(access),
+  );
 
 /** Render each detailed account/access fact on its owning route. */
 export const loadCliDetailedAccountStatusLines = Effect.fn(
@@ -68,36 +66,12 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
   // asks its plan's endpoint.
   const quotas = yield* PlanQuotas;
   yield* quotas.invalidate;
-  const codingPlanUsageEntries = yield* Effect.forEach(
+  const usages = yield* Effect.forEach(
     CODING_PLAN_SUBSCRIPTIONS,
-    (plan) =>
-      Effect.map(
-        quotas.read(plan.usageRoute, config),
-        (usage) => [plan.usageRoute, usage] as const,
-      ),
+    ({ usageRoute }) => quotas.read(usageRoute, config),
     { concurrency: 'unbounded' },
   );
-  const codingPlanUsage = new Map(codingPlanUsageEntries);
   const now = yield* Clock.currentTimeMillis;
-  const lines: string[] = [];
-  const withUsage = (line: string, snapshot: PlanUsage | undefined): string => {
-    if (!snapshot) return line;
-    const summary = formatSubscriptionUsageSummary(snapshot, now);
-    return joinFacts([line, summary]);
-  };
-
-  for (const provider of SUBSCRIPTION_AUTH_PROVIDERS)
-    lines.push(subscriptionLine(access, provider));
-  for (const plan of CODING_PLAN_SUBSCRIPTIONS)
-    lines.push(
-      withUsage(
-        codingPlanLine(access, plan),
-        codingPlanUsage.get(plan.usageRoute),
-      ),
-    );
-
-  lines.push(OTHERWISE_OWN_API_KEYS);
-
   const otherPersonalKeys = API_KEY_PROVIDER_IDS.filter(
     (provider) =>
       keyStatuses[provider] !== 'none' &&
@@ -105,10 +79,17 @@ export const loadCliDetailedAccountStatusLines = Effect.fn(
         (plan) => plan.exclusiveCredential && plan.apiProvider === provider,
       ),
   );
-  if (otherPersonalKeys.length > 0) {
-    lines.push(
-      `Other API keys: ${otherPersonalKeys.map((provider) => providerDisplayName(provider)).join(', ')}`,
-    );
-  }
-  return lines;
+  return [
+    ...modelAccessLines(
+      access,
+      usages.map(
+        (usage) => usage && formatSubscriptionUsageSummary(usage, now),
+      ),
+    ),
+    ...(otherPersonalKeys.length > 0
+      ? [
+          `Other API keys: ${otherPersonalKeys.map((provider) => providerDisplayName(provider)).join(', ')}`,
+        ]
+      : []),
+  ];
 });

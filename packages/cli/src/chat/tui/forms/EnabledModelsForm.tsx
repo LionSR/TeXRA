@@ -24,15 +24,6 @@ interface EnabledModelsFormProps {
   readonly onError: (error: unknown) => void;
 }
 
-function formatEnabledModelDescription(model: EnableableModelRow): string {
-  return joinFacts([
-    enabledLabel(model.enabled),
-    // The harness refuses to switch off the last enabled model.
-    model.locked && 'the only enabled model',
-    model.providerLabel,
-  ]);
-}
-
 export function EnabledModelsForm(
   props: EnabledModelsFormProps,
 ): React.JSX.Element {
@@ -43,13 +34,16 @@ export function EnabledModelsForm(
       loadingLabel="Loading models…"
       load={() => enableableModelRows(roots.config)}
       list={(models) => ({
-        items: {
-          values: models,
-          display: (model) => ({
-            label: model.label,
-            description: formatEnabledModelDescription(model),
-          }),
-        },
+        items: models.map((model) => ({
+          value: model,
+          label: model.label,
+          description: joinFacts([
+            enabledLabel(model.enabled),
+            // The harness refuses to switch off the last enabled model.
+            model.locked && 'the only enabled model',
+            model.providerLabel,
+          ]),
+        })),
       })}
       availableRows={props.availableRows}
       description="The models /model offers. Does not change API keys or subscriptions."

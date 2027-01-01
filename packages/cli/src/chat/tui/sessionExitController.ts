@@ -53,12 +53,6 @@ import type { Instance as InkInstance } from 'ink';
 
 const EXIT_CONFIRMATION_TTL_MS = 2000;
 
-/**
- * Runtime session values the exit subsystem reads. Everything else it needs
- * (signals, resume-hint formatters, terminal-mode helpers, platform shutdown)
- * is a module-level import, so only these session-scoped bindings are threaded
- * through.
- */
 interface SessionExitControllerContext {
   /** The mounted Ink instance whose `unmount()` drives the exit. */
   readonly ink: InkInstance;
@@ -93,24 +87,12 @@ interface SessionExitControllerContext {
   readonly interruptActive: () => void;
 }
 
-/** The exit-subsystem handles `runChat` wires into Ink props and its `finally`. */
-interface SessionExitController {
-  /** SIGINT / Ctrl-C handler: the first stops a turn, the second leaves. */
-  readonly handleSigint: () => void;
-  /** Leave gracefully unless an exit was already decided (`/exit`, a
-   *  second Ctrl-C, Ink ending): the one exit's result, with
-   *  the code the chat ends with. */
-  readonly exit: () => Promise<CliExitCode>;
-}
-
 /**
  * The chat's exit controller. It holds the process signals under its policy
  * from the moment it is made, so the caller makes it exactly when the chat
  * takes the signals over from the platform.
  */
-export function createSessionExitController(
-  ctx: SessionExitControllerContext,
-): SessionExitController {
+export function createSessionExitController(ctx: SessionExitControllerContext) {
   const { ink, session } = ctx;
   /** Hold `policy` until the returned release runs, or until the process's
    *  shutdown, whichever comes first. */
@@ -266,20 +248,20 @@ export function createSessionExitController(
     }
   };
   // A signal stops no run: whatever the chat holds is left as it stands.
-  const handleTermSignal = (exitCode: number) => (): void => {
+  const leaveWith = (exitCode: number) => (): void => {
     void leave({ kind: 'signal', exitCode });
   };
-  // The newest holder answers, so this policy is the sole owner until
-  // `leave` releases it.
-  const policy: SignalPolicy = {
+  const releaseSignals = hold({
     SIGINT: handleSigint,
-    SIGTERM: handleTermSignal(SIGNAL_EXIT_CODE.SIGTERM),
-    SIGHUP: handleTermSignal(SIGNAL_EXIT_CODE.SIGHUP),
-  };
-  const releaseSignals = hold(policy);
+    SIGTERM: leaveWith(SIGNAL_EXIT_CODE.SIGTERM),
+    SIGHUP: leaveWith(SIGNAL_EXIT_CODE.SIGHUP),
+  });
 
   return {
+    /** Ctrl-C: the first stops a turn, the second leaves. */
     handleSigint,
+    /** Leave gracefully unless an exit was already decided: the one exit's
+     *  result, with the code the chat ends with. */
     exit: () => leave({ kind: 'graceful' }),
   };
 }

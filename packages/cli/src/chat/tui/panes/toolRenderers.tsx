@@ -49,10 +49,6 @@ const HEADER_CHROME_COLS = 5;
 // Below this many remaining columns, drop the preview instead of overflowing
 // the row.
 const MIN_HEADER_PREVIEW = 4;
-// The head/tail budget bounds line *count*. A tool's stdout can also be a
-// single, arbitrarily long "line" with no newlines to elide against (e.g. a
-// `rg` match inside a minified bundle) — cap each rendered line's width too,
-// so one pathological line can't blow past the budget it was bounded by.
 const OUTPUT_LINE_MAX_CHARS = 2000;
 
 /** One styled fragment of a tool row. */
@@ -82,17 +78,15 @@ export type ToolDisplayLine =
       readonly groups: readonly InlinePatchGroup[];
     };
 
-function row(spans: readonly ToolDisplaySpan[]): ToolDisplayLine {
-  return Object.freeze({
-    kind: 'row',
-    spans: Object.freeze(spans.map((span) => Object.freeze(span))),
-  });
-}
+const row = (spans: readonly ToolDisplaySpan[]): ToolDisplayLine => ({
+  kind: 'row',
+  spans,
+});
 
-const CORNER_PREFIX_SPAN: ToolDisplaySpan = Object.freeze({
+const CORNER_PREFIX_SPAN: ToolDisplaySpan = {
   text: TOOL_OUTPUT_PREFIX,
   dim: true,
-});
+};
 
 function cornerRows(
   lines: readonly string[],
@@ -101,11 +95,9 @@ function cornerRows(
   return lines.length ? [{ kind: 'block', lines, color }] : [];
 }
 
-/** The terminal's own budget over one of the row's untruncated texts. The
- * per-line cap only protects the head/tail *budgeted* rendering from one
- * pathological line — when elide is false (the Ctrl-T full print), the
- * caller already wraps every line to terminal columns, so leave lines
- * uncapped there rather than silently cutting the "full output" view. */
+/** One of the row's texts, elided. A tool's output can be one arbitrarily long
+ *  line with nothing to elide, so each line is capped too; the Ctrl-T reader
+ *  (`elide` off) wraps whole lines itself. */
 function elidedLines(text: TranscriptText, elide: boolean): readonly string[] {
   const lines = elidedTextLines(text, elide);
   return elide
@@ -123,18 +115,12 @@ function labeledLines(
   return lines.length === 1 ? [`${label} ${lines[0]}`] : [label, ...lines];
 }
 
-/** The failure block: the error text when there is one (a call the run's
- *  end cut short reads its note), and the status word when a call failed
- *  without saying why, as an interrupted call says its own: the dot's
- *  colour alone does not survive a copy out of scrollback. */
+/** The failure block: the error text when there is one, else the status
+ *  word. */
 function toolErrorLines({ model }: ToolRow, elide: boolean): readonly string[] {
   if (model.errorPreview) return elidedLines(model.errorPreview, elide);
   return model.status === 'failed' ? [TOOL_STATUS.failed.word] : [];
 }
-
-// ---------------------------------------------------------------------------
-// Sections
-// ---------------------------------------------------------------------------
 
 function labeled(label: string, value: string): string {
   return label ? `${label} ${value}` : value;
@@ -194,23 +180,11 @@ function sectionLines(section: ToolSection, elide: boolean): readonly string[] {
 }
 
 /**
- * Sections the header already says. Row density is the terminal's half of the
- * shared model's contract, and both of these restate the header preview rather
- * than adding anything to it:
- *
- *  - a `file` section with no line range — `deriveToolInputPreview` read the
- *    very same `path`/`file_path` key to build the preview;
- *  - the unlabeled `yaml` dump the shared default builder emits for a tool
- *    with no structured sections of its own, and its `shell` dump. A bash
- *    call keeps its command when a description heads the row, so its dump is
- *    redundant only when the header is that command; for any other tool the
- *    dump's `command` is a sub-command name (`list`), never worth a block.
- *
- * A file body (`file` language) and every labeled section carry content
- * of their own and always paint. A script's source is the exception: the card
- * names its title and shows its returned value, while the source stays in the
- * Ctrl-T reader (`elide` off), as on the other hosts, whose script card is
- * collapsed until opened.
+ * Sections the card leaves out because its header says them: a `file` with no
+ * line range, which the preview was built from; the unlabeled `yaml` dump of a
+ * tool with no sections of its own; and the `shell` dump, unless it is a bash
+ * call whose header shows a description instead. A script's source is left to
+ * the Ctrl-T reader (`elide` off).
  */
 function isHeaderRedundantSection(
   section: ToolSection,
@@ -266,10 +240,6 @@ function patchGroupsFromSections(
   return groups;
 }
 
-// ---------------------------------------------------------------------------
-// The card
-// ---------------------------------------------------------------------------
-
 interface ToolLayout {
   groups?: readonly InlinePatchGroup[];
   fitted?: {
@@ -309,7 +279,6 @@ function buildStyledLines(
     budget >= MIN_HEADER_PREVIEW && model.headerPreview
       ? truncateSummaryToWidth(safeTerminalText(model.headerPreview), budget)
       : '';
-  const isBashKind = model.kind === 'bash';
   const header = row([
     ...(indent ? [{ text: indent }] : []),
     {
@@ -321,8 +290,7 @@ function buildStyledLines(
       ? [
           {
             text: ` (${preview})`,
-            color: isBashKind ? COLOR_HINT : undefined,
-            dim: !isBashKind,
+            ...(model.kind === 'bash' ? { color: COLOR_HINT } : { dim: true }),
           },
         ]
       : []),
@@ -352,28 +320,14 @@ function buildStyledLines(
         ),
   );
 
-  const outputRows =
-    output.kind === 'shown' ? cornerRows(elidedLines(output.text, elide)) : [];
   const { exitCode } = model;
-  const errorRows = cornerRows(
-    toolErrorLines(toolRow, elide),
-    TONE_PAINT.danger.color,
-  );
-  // An open call of an interrupted run says so in words: the dot's colour
-  // alone does not survive a copy out of scrollback.
-  const interruptedRows =
-    model.status === 'interrupted'
-      ? cornerRows(
-          [TOOL_STATUS.interrupted.word],
-          TONE_PAINT[TOOL_STATUS.interrupted.tone].color,
-        )
-      : [];
-
   return [
     header,
     ...sectionRows,
     ...(groups.length > 0 ? [{ kind: 'patch' as const, groups }] : []),
-    ...outputRows,
+    ...(output.kind === 'shown'
+      ? cornerRows(elidedLines(output.text, elide))
+      : []),
     ...(exitCode !== undefined
       ? [
           row([
@@ -382,8 +336,15 @@ function buildStyledLines(
           ]),
         ]
       : []),
-    ...errorRows,
-    ...interruptedRows,
+    ...cornerRows(toolErrorLines(toolRow, elide), TONE_PAINT.danger.color),
+    // Said in words: the dot's colour alone does not survive a copy out of
+    // scrollback.
+    ...(model.status === 'interrupted'
+      ? cornerRows(
+          [TOOL_STATUS.interrupted.word],
+          TONE_PAINT[TOOL_STATUS.interrupted.tone].color,
+        )
+      : []),
     ...(model.showsNoOutputMarker
       ? [row([CORNER_PREFIX_SPAN, { text: TOOL_NO_OUTPUT, dim: true }])]
       : []),

@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 
 // Third-party imports
-import { Effect, LogLevel, Predicate, Schema } from 'effect';
+import { Effect, LogLevel, Schema } from 'effect';
 
 // Local imports
 import {
@@ -32,20 +32,12 @@ const closed = { stdout: false, stderr: false };
 
 type StreamKey = 'stdout' | 'stderr';
 
-function isCliPipeClosureError(error: unknown): boolean {
-  if (!Predicate.hasProperty(error, 'code')) return false;
-  const code = error.code;
-  return code === 'EPIPE' || code === 'ERR_STREAM_DESTROYED';
-}
-
 function installCliPipeErrorHandlers(): void {
   for (const key of ['stdout', 'stderr'] as const) {
-    process[key].on('error', (error) => {
-      if (isCliPipeClosureError(error)) {
-        closed[key] = true;
-        return;
-      }
-      throw error;
+    process[key].on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_DESTROYED')
+        throw error;
+      closed[key] = true;
     });
   }
 }
@@ -56,61 +48,31 @@ function openStream(key: StreamKey): (typeof process)[StreamKey] | undefined {
   return stream.destroyed ? undefined : stream;
 }
 
-/** A synchronous throw from `write` (including `JSON.stringify` in the
- *  thunk) goes to `onSyncThrow` and never crashes the process. */
-function bestEffortStreamWrite(
-  write: () => void,
-  onSyncThrow: (error: unknown) => void,
-) {
+// CLI output is best effort: Node's stream keeps call order and buffers under
+// backpressure, and the event loop stays alive until buffered writes land. A
+// throw from `stream.write`, or an error reported to its callback, marks the
+// stream closed; thrown on, it would bypass the command's error boundary.
+// `done` runs once `text` and everything queued before it is written.
+function writeRaw(key: StreamKey, text: string, done?: () => void): void {
+  const stream = openStream(key);
+  if (!stream) return done?.();
   try {
-    write();
-  } catch (error) {
-    onSyncThrow(error);
+    stream.write(text, (error) => {
+      if (error) closed[key] = true;
+      done?.();
+    });
+  } catch {
+    closed[key] = true;
+    done?.();
   }
 }
 
-// CLI output is best effort, and a fire-and-forget write has nothing to wait
-// for: Node's stream keeps call order and buffers under backpressure, and the
-// event loop stays alive until buffered writes land. A synchronous throw from
-// `stream.write` or a write error reported to its callback marks the stream
-// closed instead of propagating. Throwing from here would bypass the command
-// error boundary and can crash the process.
-function writeRaw(key: StreamKey, text: string): void {
-  const stream = openStream(key);
-  if (!stream) return;
-  bestEffortStreamWrite(
-    () =>
-      stream.write(text, (error) => {
-        if (error) closed[key] = true;
-      }),
-    () => {
-      closed[key] = true;
-    },
+// For the exit edges: `process.exit` drops what an asynchronous pipe still
+// buffers.
+const writeRawAndWait = (key: StreamKey, text: string): Effect.Effect<void> =>
+  Effect.callback<void>((resume) =>
+    writeRaw(key, text, () => resume(Effect.void)),
   );
-}
-
-// A waiting write resolves once the stream has written `text` and everything
-// queued before it. Its callers are the exit edges — the resume hint, the chat
-// TUI's teardown warning, and the shutdown sequence's final flushes before
-// `process.exit`, which drops whatever an asynchronous pipe still buffers. The
-// stream's write callback is the foreign edge, wrapped exactly once here.
-function writeRawAndWait(key: StreamKey, text: string): Effect.Effect<void> {
-  return Effect.callback<void>((resume) => {
-    const stream = openStream(key);
-    if (!stream) return resume(Effect.void);
-    bestEffortStreamWrite(
-      () =>
-        stream.write(text, (error) => {
-          if (error) closed[key] = true;
-          resume(Effect.void);
-        }),
-      () => {
-        closed[key] = true;
-        resume(Effect.void);
-      },
-    );
-  });
-}
 
 export function writeTextStdout(text: string): void {
   writeRaw('stdout', `${text}\n`);
@@ -332,24 +294,21 @@ export function writeNdjsonStdout(record: CliNdjsonRecord): void {
   if (ndjsonClosed) return;
   const stream = openStream('stdout');
   if (!stream) return;
-  bestEffortStreamWrite(
-    () =>
-      stream.write(
-        // Appended, never prepended: line-oriented consumers anchor on the
-        // record's leading `{"kind":`.
-        `${JSON.stringify({ ...record, ts: new Date().toISOString(), contract: CLI_NDJSON_CONTRACT })}\n`,
-        (error) => {
-          if (error) closed.stdout = true;
-        },
-      ),
-    (error) => {
-      // Closed first, so this report cannot re-enter the broken output. A
-      // throw here (including a stringify of a malformed record, which is a
-      // producer bug) must not pass without a trace.
-      ndjsonClosed = true;
-      writeTextStderr(
-        `[warn] [cli.output] An NDJSON record could not be written; NDJSON output is closed for the rest of this process: ${toErrorMessage(error)}`,
-      );
-    },
-  );
+  try {
+    stream.write(
+      // Appended, never prepended: line-oriented consumers anchor on the
+      // record's leading `{"kind":`.
+      `${JSON.stringify({ ...record, ts: new Date().toISOString(), contract: CLI_NDJSON_CONTRACT })}\n`,
+      (error) => {
+        if (error) closed.stdout = true;
+      },
+    );
+  } catch (error) {
+    // Closed first, so this report cannot re-enter the broken output. A
+    // malformed record is a producer's bug and must not pass without a trace.
+    ndjsonClosed = true;
+    writeTextStderr(
+      `[warn] [cli.output] An NDJSON record could not be written; NDJSON output is closed for the rest of this process: ${toErrorMessage(error)}`,
+    );
+  }
 }

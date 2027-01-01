@@ -19,67 +19,34 @@ import {
   type KeyHint,
   NAVIGATE_HINT,
 } from '@cli/tui/ui/KeyHints';
+import { LoadingIndicator } from '@cli/tui/ui/LoadingIndicator';
 import {
   Select,
   selectHotkeyRangeLabel,
-  type SelectItems,
-  selectItemCount,
+  type SelectItem,
 } from '@cli/tui/ui/Select';
-
-import {
-  FormFrame,
-  formFrameChromeRows,
-  renderAsyncListFormTransient,
-} from './FormFrame';
-import { useAsyncListForm } from './useAsyncListForm';
 import type { ProcessServices } from '@texra-ai/worldline/host';
-import { type Effect, Number as Num } from 'effect';
+import { joinFacts } from '@texra-ai/worldline/schemas';
+import type { Effect } from 'effect';
+
+import { useChatProcess } from '../../chatProcess';
+import { FormFrame, formFrameChromeRows } from './FormFrame';
+import {
+  runFormWrite,
+  useAsyncResource,
+  useHeldListInput,
+} from './useAsyncListForm';
 
 /** At or below this many rows a form drops to its compact layout: no
  *  description, and the list in the rows the frame, the compact detail and
  *  the key row leave. */
 const COMPACT_FORM_MAX_ROWS = 9;
 
-/**
- * How many list rows the form's `Select` may show and whether to spend rows
- * on overflow markers. The frame (`frameRows`), the wrapped description
- * (`descriptionRows`) and the measured detail rows come off the budget first; on a very
- * short terminal (fewer than 3 list rows) the active choice stays visible
- * instead of the whole budget going to overflow markers.
- */
-function listFormSelectWindow(args: {
-  readonly availableRows: number;
-  readonly itemCount: number;
-  readonly frameRows: number;
-  readonly descriptionRows: number;
-  readonly detailRows: number;
-  readonly footerRows: number;
-  readonly selectMarginTop: number;
-}): {
-  readonly maxVisibleItems: number;
-  readonly showOverflow: boolean;
-} {
-  const chromeRows =
-    args.frameRows +
-    args.descriptionRows +
-    args.detailRows +
-    args.footerRows +
-    args.selectMarginTop;
-  const selectRows = Math.max(1, args.availableRows - chromeRows);
-  if (args.itemCount <= selectRows) {
-    return { maxVisibleItems: args.itemCount, showOverflow: false };
-  }
-  if (selectRows < 3) {
-    return { maxVisibleItems: selectRows, showOverflow: false };
-  }
-  return { maxVisibleItems: selectRows - 2, showOverflow: true };
-}
-
 interface ListFormProps<T> {
   readonly title: string;
   readonly compactTitle?: string;
   readonly availableRows: number;
-  readonly items: SelectItems<T>;
+  readonly items: readonly SelectItem<T>[];
   readonly activeValue?: T;
   readonly highlightedValue?: T;
   readonly onHighlightChange?: (value: T) => void;
@@ -116,7 +83,7 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   // Zero until the first layout, and in the layouts that draw no detail/footer box.
   const detailRows = useBoxMetrics(detailRef).height;
   const footerRows = useBoxMetrics(footerRef).height;
-  const itemCount = selectItemCount(props.items);
+  const itemCount = props.items.length;
   const empty = itemCount === 0 && props.emptyMessage !== undefined;
   useInput(
     (input, key) => {
@@ -144,62 +111,40 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
   }
 
   const hotkeys = selectHotkeyRangeLabel(itemCount);
-  const primary = {
-    key: hotkeys === undefined ? 'Enter' : `${hotkeys}/Enter`,
-    action: props.action,
-  };
-  const escape = props.escape ?? CLOSE_HINT;
-
+  const compact = props.availableRows <= COMPACT_FORM_MAX_ROWS;
+  const title = (compact ? props.compactTitle : undefined) ?? props.title;
+  const description = compact ? undefined : props.description;
+  const selectMarginTop = compact ? 0 : (props.selectMarginTop ?? 0);
+  const hints = [
+    NAVIGATE_HINT,
+    {
+      key: hotkeys === undefined ? 'Enter' : `${hotkeys}/Enter`,
+      action: props.action,
+    },
+    ...((compact ? undefined : props.extraHints) ?? []),
+    props.escape ?? CLOSE_HINT,
+  ];
+  // Compact, the frame paints no footer: the key row is the last body row.
+  const frameHints = compact ? [] : hints;
   const contentWidth = borderedPanelContentWidth(columns);
-  if (props.availableRows <= COMPACT_FORM_MAX_ROWS) {
-    const title = props.compactTitle ?? props.title;
-    // The frame paints no footer of its own here; the key row is the last
-    // body row.
-    const keyRows = 1;
-    return (
-      <FormFrame title={title} hints={[]}>
-        <Box ref={detailRef} flexDirection="column" flexShrink={0}>
-          {props.compactDetail}
-        </Box>
-        <Select
-          items={props.items}
-          activeValue={props.activeValue}
-          highlightedValue={props.highlightedValue}
-          onHighlightChange={props.onHighlightChange}
-          maxVisibleItems={Num.clamp(
-            props.availableRows -
-              formFrameChromeRows(title, [], contentWidth) -
-              detailRows -
-              keyRows,
-            { minimum: 1, maximum: itemCount },
-          )}
-          showOverflow={false}
-          onSelect={props.onSelect}
-          onCancel={props.onCancel}
-        />
-        <KeyHints hints={[NAVIGATE_HINT, primary, escape]} />
-      </FormFrame>
-    );
-  }
-
-  const hints = [NAVIGATE_HINT, primary, ...(props.extraHints ?? []), escape];
-  const { selectMarginTop = 0 } = props;
-  const selectWindow = listFormSelectWindow({
-    availableRows: props.availableRows,
-    itemCount,
-    frameRows: formFrameChromeRows(props.title, hints, contentWidth),
-    descriptionRows: props.description
-      ? wrappedRowCount(props.description, contentWidth)
-      : 0,
-    detailRows,
-    footerRows,
-    selectMarginTop,
-  });
+  const selectRows = Math.max(
+    1,
+    props.availableRows -
+      formFrameChromeRows(title, frameHints, contentWidth) -
+      (compact ? 1 : 0) -
+      (description ? wrappedRowCount(description, contentWidth) : 0) -
+      detailRows -
+      footerRows -
+      selectMarginTop,
+  );
+  // On a very short terminal the choices take the rows the overflow markers
+  // would.
+  const showOverflow = !compact && itemCount > selectRows && selectRows >= 3;
   return (
-    <FormFrame title={props.title} hints={hints}>
-      {props.description ? <Text dimColor>{props.description}</Text> : null}
+    <FormFrame title={title} hints={frameHints}>
+      {description ? <Text dimColor>{description}</Text> : null}
       <Box ref={detailRef} flexDirection="column" flexShrink={0}>
-        {props.detail}
+        {compact ? props.compactDetail : props.detail}
       </Box>
       <Box flexDirection="column" marginTop={selectMarginTop}>
         <Select
@@ -207,31 +152,32 @@ export function ListForm<T>(props: ListFormProps<T>): React.JSX.Element {
           activeValue={props.activeValue}
           highlightedValue={props.highlightedValue}
           onHighlightChange={props.onHighlightChange}
-          maxVisibleItems={selectWindow.maxVisibleItems}
-          showOverflow={selectWindow.showOverflow}
+          maxVisibleItems={showOverflow ? selectRows - 2 : selectRows}
+          showOverflow={showOverflow}
           onSelect={props.onSelect}
           onCancel={props.onCancel}
         />
       </Box>
-      <Box ref={footerRef} flexDirection="column" flexShrink={0}>
-        {props.footer}
-      </Box>
+      {compact ? (
+        <KeyHints hints={hints} />
+      ) : (
+        <Box ref={footerRef} flexDirection="column" flexShrink={0}>
+          {props.footer}
+        </Box>
+      )}
     </FormFrame>
   );
 }
 
-interface AsyncListFormControls<TData> {
-  readonly data: TData;
-  /** Run a write, then reload the list, keeping the current data on screen
-   *  until it returns; a failed write goes to `onError`. */
-  readonly update: (
-    write: Effect.Effect<void, Error, ProcessServices>,
-    onError: (error: unknown) => void,
-  ) => void;
-}
+/** Runs a write, then reloads the list, keeping the current data on screen
+ *  until it returns; a failed write goes to `onError`. */
+type UpdateList = (
+  write: Effect.Effect<void, Error, ProcessServices>,
+  onError: (error: unknown) => void,
+) => void;
 
-/** What `list` may decide from the loaded data: every list prop except the
- *  three the loading and error frames read before any data exists. */
+/** What `list` may decide from the loaded data: every list prop except those
+ *  the loading and error frames read before any data exists. */
 type LoadedListProps<TValue> = Omit<
   ListFormProps<TValue>,
   'onSelect' | 'title' | 'onCancel' | 'emptyClosesOnEnter'
@@ -254,35 +200,44 @@ interface AsyncListFormProps<TData, TValue> extends Omit<
   readonly question?: ReactNode;
   readonly onSelect: (
     value: TValue,
-    controls: AsyncListFormControls<TData>,
+    controls: { readonly data: TData; readonly update: UpdateList },
   ) => void;
 }
 
 /**
- * The async lifecycle every `/`-form picker runs, over the shared picker
- * layout: load once, hold keystrokes typed before the list listens, render
- * the loading/error frame, and turn a selection into the caller's handler.
+ * A list that loads: it holds the keys typed before the list listens, and Esc
+ * closes it while it loads or once loading failed.
  */
 export function AsyncListForm<TData, TValue>(
   props: AsyncListFormProps<TData, TValue>,
 ): React.JSX.Element {
   const { loadingLabel, load, list, question, onSelect, ...listProps } = props;
-  const { data, loading, error, update } = useAsyncListForm<TData>({
-    load,
-    onClose: listProps.onCancel,
+  const { title, onCancel } = listProps;
+  const { chat } = useChatProcess();
+  const { data, error, reload } = useAsyncResource({ load });
+  useHeldListInput({
+    listShown: data !== undefined && error === undefined,
+    failed: error !== undefined,
+    onClose: onCancel,
   });
-  const transient = renderAsyncListFormTransient({
-    loading,
-    error,
-    title: listProps.title,
-    loadingLabel,
-  });
-  if (transient) return transient;
+  if (error !== undefined) {
+    return (
+      <FormFrame tone="danger" title={joinFacts([title, 'error'])}>
+        <Text>{error}</Text>
+      </FormFrame>
+    );
+  }
   if (data === undefined) {
-    throw new Error(`${listProps.title} list finished loading without data.`);
+    return (
+      <FormFrame title={title}>
+        <LoadingIndicator label={loadingLabel} />
+      </FormFrame>
+    );
   }
   if (question) return <>{question}</>;
 
+  const update: UpdateList = (write, onError) =>
+    runFormWrite(chat, () => write, { onSuccess: reload, onError });
   return (
     <ListForm
       {...listProps}

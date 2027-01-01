@@ -1,15 +1,8 @@
-// CLI host's ANSI markdown adapter — builds on the shared `@ui/markdown`
-// factory but swaps `MarkdownIt`'s HTML renderer rules for ANSI-emitting ones.
-//
-// Math is intentionally disabled in the CLI: terminals can't render KaTeX
-// HTML, and a text-mode math engine would only obscure the source. `$…$`
-// blocks fall through as plain markdown text (dim).
-//
-// The fence highlighter prints the spans `highlightSpans` marks, the ones the
-// webviews style, in terminal colors.
+// The shared `@ui/markdown` renderer with ANSI rules in place of its HTML ones.
+// Math stays source text: a terminal cannot render KaTeX.
 //
 // Model text carries HTML now and then (`<strong>`, `<br>`, `<p>`, …). The
-// terminal prints text, never HTML, so unlike the webview it lets markdown-it
+// terminal never prints HTML, so unlike the webview it lets markdown-it
 // tokenize tags (`html: true`) and turns the known ones into the tokens their
 // markdown equivalents produce (`applyHtmlTags`); every other tag prints as
 // its literal text.
@@ -25,6 +18,7 @@ import MarkdownIt, {
 import stringWidth from 'string-width';
 
 import { highlightSpans } from '@ui/highlighting/highlightCode';
+import { ANSI_ESCAPE_START } from '@cli/runtime/terminal/ansiEscapes';
 import { colorer } from '@cli/runtime/terminal/style';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { isTuiColorEnabled } from '@cli/tui/noColorOutput';
@@ -39,38 +33,21 @@ import {
 } from '@ui/markdown/createMarkdownRenderer';
 import { LIST_BULLET, QUOTE_BAR, RULE } from '@cli/tui/ui/glyphs';
 
-/** SGR open/close codes wrapped through String.fromCharCode so the ESC byte
- *  is never a literal in source (pre-commit hooks have been known to mangle
- *  raw control chars). */
-const ESC = String.fromCharCode(27);
-const sgr = (code: number): string => `${ESC}[${code}m`;
-
-interface AnsiMarkdownStyle {
-  readonly enabled: boolean;
-  bold(text: string): string;
-  cyan(text: string): string;
-  dim(text: string): string;
-  gray(text: string): string;
-  underline(text: string): string;
-  sgr(code: number): string;
-}
-
-// One color gate for the whole package: `colorer` hands back the identity
-// function when color is off, so there's no need to keep parallel on/off style
-// objects (same pattern as `runtime/terminal/style.ts`'s `createCliStyle`). Raw SGR codes
-// (strong/em/strikethrough/link) don't go through `colorer`, so `sgr`
-// stays explicitly gated.
-function ansiMarkdownStyle(colorEnabled: boolean): AnsiMarkdownStyle {
+function ansiMarkdownStyle(enabled: boolean) {
   return {
-    enabled: colorEnabled,
-    bold: colorer('bold', colorEnabled),
-    cyan: colorer('cyan', colorEnabled),
-    dim: colorer('dim', colorEnabled),
-    gray: colorer('gray', colorEnabled),
-    underline: colorer('underline', colorEnabled),
-    sgr: colorEnabled ? sgr : () => '',
+    enabled,
+    bold: colorer('bold', enabled),
+    cyan: colorer('cyan', enabled),
+    dim: colorer('dim', enabled),
+    gray: colorer('gray', enabled),
+    underline: colorer('underline', enabled),
+    /** A style code left open across tokens, which `colorer` cannot do. */
+    sgr: (code: number): string =>
+      enabled ? `${ANSI_ESCAPE_START}[${code}m` : '',
   };
 }
+
+type AnsiMarkdownStyle = ReturnType<typeof ansiMarkdownStyle>;
 
 /** The color of each highlight.js class that has one; text in any other
  *  keeps the color around it. */
@@ -145,10 +122,9 @@ type ColumnAlign = 'left' | 'center' | 'right';
 
 // markdown-it encodes GFM cell alignment as an inline `text-align` style on the
 // `th`/`td` open token; map it to cli-table3's `colAligns` vocabulary.
-function columnAlign(style: string | null): ColumnAlign {
-  if (style?.includes('right')) return 'right';
-  if (style?.includes('center')) return 'center';
-  return 'left';
+function columnAlign(style: string): ColumnAlign {
+  if (style.includes('right')) return 'right';
+  return style.includes('center') ? 'center' : 'left';
 }
 
 const TABLE_MIN_COL_WIDTH = 5;
@@ -157,52 +133,38 @@ const TABLE_MIN_COL_WIDTH = 5;
 // width is its content width + 2.
 const TABLE_CELL_PADDING = 2;
 
-// Size each column to its widest cell (display width, ANSI-aware) so a compact
-// table stays compact instead of being stretched to fill the terminal. Only
-// when the content-sized layout would overflow `width` do we fall back to an
-// even split — capping the total so the trailing `wrapAnsiToWidth` hard-wrap
-// can't shred the box-drawing borders. cli-table3's total width is the sum of
-// the column widths plus one border column per boundary (numCols + 1). Returns
-// no widths when there isn't room to cap, letting cli-table3 size to content.
+// Each column takes its widest cell, so a compact table stays compact. When
+// that overflows `width`, the columns share it evenly, so the later hard wrap
+// cannot break the borders (one column per boundary). Too narrow even for
+// that, it returns no widths and cli-table3 sizes each column to its content.
 function tableColWidths(
   head: readonly string[],
   rows: readonly (readonly string[])[],
   numCols: number,
   width: number,
 ): number[] {
-  const total = Math.floor(width);
-  const usable = total - (numCols + 1);
-  // No widths: cli-table3 sizes each column to its content. An `undefined`
-  // in their place would replace its default list and fail the layout.
+  const usable = Math.floor(width) - (numCols + 1);
   if (usable < numCols * TABLE_MIN_COL_WIDTH) return [];
 
-  // Natural width per column = widest cell content + padding (clamped to the
-  // minimum). `stringWidth` strips ANSI and counts wide glyphs as 2 cells.
-  const natural = Array.from({ length: numCols }, (_, col) => {
-    let widest = 0;
-    for (const row of [head, ...rows]) {
-      const cell = row[col];
-      if (cell !== undefined) widest = Math.max(widest, stringWidth(cell));
-    }
-    return Math.max(TABLE_MIN_COL_WIDTH, widest + TABLE_CELL_PADDING);
-  });
-
-  // Content fits — keep the table compact (no full-width dead gaps).
+  const columns = Array.from({ length: numCols }, (_, col) => col);
+  const natural = columns.map((col) =>
+    Math.max(
+      TABLE_MIN_COL_WIDTH,
+      ...[head, ...rows].map(
+        (row) => stringWidth(row[col] ?? '') + TABLE_CELL_PADDING,
+      ),
+    ),
+  );
   if (Num.sumAll(natural) <= usable) return natural;
 
-  // Content overflows — distribute the usable width evenly and cap at `width`.
-  // The leftmost columns take the floor remainder so the table fills `width`.
-  const base = Math.floor(usable / numCols);
-  const remainder = usable - base * numCols;
-  return Array.from({ length: numCols }, (_, col) =>
-    col < remainder ? base + 1 : base,
+  // The leftmost columns take the remainder, so the table fills `width`.
+  return columns.map((col) =>
+    Math.floor((usable + numCols - 1 - col) / numCols),
   );
 }
 
-// cli-table3 truncates a word that is wider than its cell, replacing the
-// omitted suffix with an ellipsis. Pre-wrap only affected cells with TeXRA's
-// ANSI- and display-width-aware wrapper; ordinary cells retain cli-table3's
-// word-boundary wrapping.
+// cli-table3 cuts a word wider than its cell, so such a cell is wrapped
+// before it gets there.
 function tableCell(content: string, colWidth: number | undefined): string {
   if (colWidth === undefined) return content;
   const contentWidth = colWidth - TABLE_CELL_PADDING;
@@ -212,8 +174,6 @@ function tableCell(content: string, colWidth: number | undefined): string {
   return content;
 }
 
-// Lay out a parsed markdown table through cli-table3 (borders, per-cell word
-// wrap, column widths) rather than hand-rolling alignment math.
 function renderAnsiTable(
   head: readonly string[],
   rows: readonly (readonly string[])[],
@@ -223,21 +183,17 @@ function renderAnsiTable(
 ): string {
   const numCols = Math.max(head.length, ...rows.map((row) => row.length), 1);
   const colWidths = tableColWidths(head, rows, numCols, width);
-  const styledHead = head
-    .map(style.bold)
-    .map((cell, col) => tableCell(cell, colWidths[col]));
+  const fitted = (row: readonly string[]): string[] =>
+    row.map((cell, col) => tableCell(cell, colWidths[col]));
   const table = new Table({
-    head: styledHead,
+    head: fitted(head.map(style.bold)),
     colWidths,
     colAligns: Array.from({ length: numCols }, (_, i) => aligns[i] ?? 'left'),
     wordWrap: true,
-    // No cli-table3 colorizing — cell content already carries its own ANSI and
-    // the border stays the terminal's default foreground.
+    // The cells carry their own ANSI; the border keeps the default color.
     style: { head: [], border: [] },
   });
-  for (const row of rows) {
-    table.push(row.map((cell, col) => tableCell(cell, colWidths[col])));
-  }
+  table.push(...rows.map(fitted));
   const lines = table.toString().split('\n');
   // Rows of one line each need no rule between them: only the head's stays.
   // A row whose cells wrapped is told from the next by its rule.
@@ -605,28 +561,17 @@ function configureAnsi(
   const quoteBlockStart = (
     tokens: Parameters<RendererRule>[0],
     idx: number,
-  ): string => {
-    if (quoteDepth === 0 || tokens[idx - 1]?.type === 'blockquote_open')
-      return '';
-    return quotePrefix();
-  };
+  ): string =>
+    tokens[idx - 1]?.type === 'blockquote_open' ? '' : quotePrefix();
 
   const withQuoteGutter = (
     tokens: Parameters<RendererRule>[0],
     idx: number,
     body: string,
-  ): string => {
-    if (quoteDepth === 0) return body;
-    return `${quoteBlockStart(tokens, idx)}${body.replaceAll(
-      '\n',
-      `\n${quotePrefix()}`,
-    )}`;
-  };
+  ): string =>
+    quoteBlockStart(tokens, idx) + body.replaceAll('\n', `\n${quotePrefix()}`);
 
-  // Styled sessions keep the tested no-visible-markers look (level is carried
-  // by styling in `styleHeadingText`). Without color there is no styling left
-  // at all — a heading would render as a plain paragraph — so the `#` markers
-  // are re-emitted as the only structure cue a bare terminal can show.
+  // Color carries a heading's level; a terminal without it keeps the `#`s.
   r.heading_open = (tokens, idx) => {
     headingLevel = Number(tokens[idx]?.tag.slice(1)) || 1;
     const gutter = quoteDepth === 0 ? '\n' : quoteBlockStart(tokens, idx);
@@ -638,13 +583,8 @@ function configureAnsi(
   };
 
   r.paragraph_open = (tokens, idx) => {
-    if (quoteDepth === 0) return '';
-    // markdown-it fires custom rules even for `hidden` paragraph tokens
-    // (only the default `renderToken` short-circuits on hidden). Tight
-    // lists inside blockquotes (`> - a\n> - b`) emit such hidden
-    // paragraphs right after `list_item_open` — re-prefixing here would
-    // inject the gutter after the bullet marker. The bullet rule already
-    // sits inside the blockquote run, so the gutter is intact.
+    // markdown-it runs custom rules on `hidden` paragraphs too: a tight list's,
+    // whose gutter is already behind the bullet.
     if (tokens[idx]?.hidden) return '';
     const prev = tokens[idx - 1]?.type;
     if (prev === 'blockquote_open' || prev === 'list_item_open') return '';
@@ -653,7 +593,7 @@ function configureAnsi(
   r.paragraph_close = (tokens, idx) => {
     if (tokens[idx]?.hidden) return '\n';
     if (tokens[idx + 1]?.type === 'blockquote_close') return '\n';
-    return quoteDepth > 0 ? `\n${quotePrefix()}\n` : '\n\n';
+    return `\n${quotePrefix()}\n`;
   };
 
   r.strong_open = () => style.sgr(1);
@@ -663,9 +603,7 @@ function configureAnsi(
   r.s_open = () => style.sgr(9);
   r.s_close = () => style.sgr(29);
 
-  // One rank per level instead of a single uniform heading look: h1 adds an
-  // underline, h2 keeps the classic bold cyan, h3+ steps down to plain bold —
-  // otherwise `#` and `####` are visually the same heading.
+  // One rank per level, so `#` and `####` differ on screen.
   const styleHeadingText = (text: string): string => {
     if (headingLevel === 0) return text;
     if (headingLevel === 1)
@@ -684,13 +622,10 @@ function configureAnsi(
     const token = tokens[idx];
     if (!token) return '';
     const langName = token.info.trim().split(/\s+/)[0] ?? '';
-    const body = md.options.highlight
-      ? md.options.highlight(token.content, langName, '')
-      : null;
     return `${withQuoteGutter(
       tokens,
       idx,
-      body || style.gray(token.content.replace(/\n+$/, '')),
+      highlightForTui(token.content, langName, style),
     )}\n\n`;
   };
   r.code_block = (tokens, idx) =>
@@ -705,18 +640,15 @@ function configureAnsi(
     return '';
   };
   const listClose = (): string => {
-    listDepth = Math.max(0, listDepth - 1);
+    listDepth -= 1;
     return '';
   };
   r.bullet_list_open = listOpen;
   r.bullet_list_close = listClose;
   r.ordered_list_open = listOpen;
   r.ordered_list_close = listClose;
-  // The first item in a list inherits the blockquote gutter from
-  // `blockquote_open`; continuation items follow a `list_item_close → \n`
-  // and need the gutter re-injected so the second bullet doesn't render
-  // at column 0. Indent scales with `listDepth` so nested items sit under
-  // their parent instead of flattening to one level.
+  // The first item of a list follows the gutter `blockquote_open` printed;
+  // each later one starts a row and needs its own.
   r.list_item_open = (tokens, idx) => {
     const token = tokens[idx];
     const marker = token?.info
@@ -724,7 +656,7 @@ function configureAnsi(
       : LIST_BULLET;
     const prev = tokens[idx - 1]?.type;
     const fresh = prev === 'bullet_list_open' || prev === 'ordered_list_open';
-    const indent = '  '.repeat(Math.max(1, listDepth));
+    const indent = '  '.repeat(listDepth);
     return `${fresh ? '' : quotePrefix()}${indent}${style.dim(marker)} `;
   };
   r.list_item_close = () => '';
@@ -736,7 +668,7 @@ function configureAnsi(
       : quotePrefix();
   };
   r.blockquote_close = () => {
-    quoteDepth = Math.max(0, quoteDepth - 1);
+    quoteDepth -= 1;
     return '\n';
   };
 
@@ -745,13 +677,8 @@ function configureAnsi(
       RULE.repeat(Num.clamp(width(), { minimum: 1, maximum: 40 })),
     )}\n`;
 
-  // Emit raw SGR codes so the styling stays open across the link body. The
-  // bracket characters are part of the styled run; if we styled `[` alone
-  // here the close-code would land immediately and the link text would render
-  // unstyled. Bright blue (94), not blue (34): non-bright
-  // ANSI blue is near-unreadable on stock dark palettes (~2.3:1 on xterm
-  // black). Print the destination beside the label so it can always be
-  // copied. Autolinks already show the address.
+  // Raw codes keep the style open across the link's text. Bright blue (94),
+  // because plain blue is near-unreadable on stock dark palettes.
   r.link_open = (tokens, idx) => {
     const token = tokens[idx];
     // Autolinks and linkified bare domains already show their destination as
@@ -784,11 +711,7 @@ function configureAnsi(
   r.image = (tokens, idx) =>
     style.dim(`[image: ${tokens[idx]?.content ?? ''}]`);
 
-  // The table-family tokens (table_open … table_close) have no ANSI rules, so
-  // we collapse each table's token range into a single pre-rendered
-  // `ansi_table` token before the default render loop runs — otherwise the
-  // in-cell `inline` tokens would stream into the output and the table tags
-  // would fall through to markdown-it's default HTML renderer.
+  // `render` below replaces each table's tokens with one laid-out token.
   r.ansi_table = (tokens, idx) => {
     // A tight list ends its last item without a blank line; a loose one's
     // paragraph has already written it.
@@ -807,80 +730,43 @@ function configureAnsi(
     listDepth = 0;
     linkHref = undefined;
     const collapsed: Token[] = [];
-    // The table being collected, from its `table_open` to its `table_close`.
-    // Every cell holds one inline, so `cells.length` is the open cell's column.
-    let inTable = false;
-    let head: string[] = [];
-    let rows: string[][] = [];
+    // The rows of the table being read, its head first.
+    let table: string[][] | undefined;
     let aligns: ColumnAlign[] = [];
-    let cells: string[] = [];
-    let inHeader = false;
     // The blockquotes open around the token being read.
     let enclosingQuotes = 0;
-    const pushTable = (): void => {
-      const tableToken = new MarkdownIt.Token('ansi_table', '', 0);
-      // The quote bars take their columns ahead of every row.
-      tableToken.content = renderAnsiTable(
-        head,
-        rows,
-        aligns,
-        width() - stringWidth(QUOTE_BAR) * enclosingQuotes,
-        style,
-      );
-      collapsed.push(tableToken);
-    };
     for (const token of tokens) {
-      if (!inTable) {
-        if (token.type === 'table_open') {
-          inTable = true;
-          head = [];
-          rows = [];
-          aligns = [];
-        } else {
-          if (token.type === 'blockquote_open') enclosingQuotes += 1;
-          if (token.type === 'blockquote_close') enclosingQuotes -= 1;
-          collapsed.push(token);
-        }
-        continue;
-      }
-      switch (token.type) {
-        case 'table_close':
-          pushTable();
-          inTable = false;
-          break;
-        case 'thead_open':
-          inHeader = true;
-          break;
-        case 'thead_close':
-          inHeader = false;
-          break;
-        case 'tr_open':
-          cells = [];
-          break;
-        case 'tr_close':
-          if (inHeader) head.push(...cells);
-          else rows.push(cells);
-          break;
-        case 'th_open':
-        case 'td_open': {
-          const alignAttr = token.attrGet('style');
-          if (inHeader)
-            aligns[cells.length] = columnAlign(
-              typeof alignAttr === 'string' ? alignAttr : null,
-            );
-          break;
-        }
-        case 'inline': {
-          // Columns are sized to the text they show, so a cell's protected
-          // LaTeX is restored before the table is laid out.
-          const cell = renderInline(token.children ?? [], options, env);
-          cells.push(latexRestorersOf(env)?.shown(cell) ?? cell);
-          break;
-        }
+      if (token.type === 'table_open') {
+        table = [];
+        aligns = [];
+      } else if (token.type === 'table_close') {
+        const [head = [], ...rows] = table ?? [];
+        const laidOut = new MarkdownIt.Token('ansi_table', '', 0);
+        // The quote bars take their columns ahead of every row.
+        laidOut.content = renderAnsiTable(
+          head,
+          rows,
+          aligns,
+          width() - stringWidth(QUOTE_BAR) * enclosingQuotes,
+          style,
+        );
+        collapsed.push(laidOut);
+        table = undefined;
+      } else if (table === undefined) {
+        if (token.type === 'blockquote_open') enclosingQuotes += 1;
+        if (token.type === 'blockquote_close') enclosingQuotes -= 1;
+        collapsed.push(token);
+      } else if (token.type === 'tr_open') {
+        table.push([]);
+      } else if (token.type === 'th_open') {
+        aligns.push(columnAlign(String(token.attrGet('style'))));
+      } else if (token.type === 'inline') {
+        // Columns are sized to the text they show, so a cell's protected
+        // LaTeX is restored before the table is laid out.
+        const cell = renderInline(token.children ?? [], options, env);
+        table.at(-1)?.push(latexRestorersOf(env)?.shown(cell) ?? cell);
       }
     }
-    // A table the token stream never closes still renders, up to its end.
-    if (inTable) pushTable();
     return render(collapsed, options, env);
   };
 }
@@ -945,14 +831,10 @@ function createAnsiProcessor() {
   });
   const render = createMarkdownProcessor({
     renderer,
-    // The CLI shows LaTeX refs as dim-underlined source (math rendering is
-    // disabled), e.g. `\ref{sec:x}`.
+    // LaTeX prints as its source.
     formatLatexReference: (refType, label) =>
       style.dim(style.underline(`\\${refType}{${label}}`)),
-    // The CLI shows LaTeX source verbatim (math rendering is disabled), so
-    // shield `$…$` / `$$…$$` / `\(…\)` / `\[…\]` spans and
-    // `\begin{env}…\end{env}` environments from markdown-it, which would
-    // otherwise strip `\(`→`(`, `\;`→`;` and eat `_{…}` subscripts.
+    // Without this, markdown-it turns `\\(` into `(` and eats `_{…}`.
     protectLatexMath: true,
   });
   const cache = new LRUCache<string, DisplayLines>(MARKDOWN_CACHE_LIMITS);

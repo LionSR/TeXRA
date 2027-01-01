@@ -29,7 +29,7 @@ export const ConversationPane = memo(function ConversationPane({
 }): React.JSX.Element {
   const from = scrollbackEnd(transcript, 0);
   const entries: React.JSX.Element[] = [];
-  let remaining = Number.isFinite(maxRows) ? maxRows : 0;
+  let remaining = maxRows;
   for (let i = transcript.length - 1; i >= from && remaining > 0; i -= 1) {
     const entry = transcript.rowAt(i);
     if (!isRenderableTranscriptEntry(entry)) continue;

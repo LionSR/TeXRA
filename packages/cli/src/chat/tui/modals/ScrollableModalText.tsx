@@ -61,19 +61,14 @@ export function ScrollableModalText(
     );
   }, [text, width]);
   const maxRows = Math.max(1, rows);
-  const maxScrollOffset = compactAwareMaxScrollOffset({
-    maxDisplayLines: maxRows,
-    totalLines: lines.length,
-  });
+  const maxScrollOffset = compactAwareMaxScrollOffset(maxRows, lines.length);
   const scrollActive = !useContext(ScrollKeysTaken);
   const { scrollOffset, scrollable } = useScrollableOffset({
     active: scrollActive,
     initialOffset: typeof text === 'string' ? 0 : Infinity,
     maxScrollOffset,
     resetKey: resetKey ?? text,
-    pageRows: scrollPageRows({
-      maxDisplayLines: maxRows,
-    }),
+    pageRows: scrollPageRows(maxRows),
   });
   const displayLines = boundedScrollableLines({
     hiddenNoun,

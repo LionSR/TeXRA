@@ -17,7 +17,7 @@ import {
 } from '@texra/controllers/modelAccess/subscriptionProviders';
 import { SIGN_IN_PROMPT, SUBSCRIPTION_AUTH_COPY } from '@ui/copy/accountAuth';
 
-import { presentCliSignInUrl, type CliSignInProgress } from './signInUrl';
+import { launchBrowser } from './browser';
 import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
 import { cliEnvValue, type CliContext } from '../platform/cliContext';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
@@ -38,6 +38,19 @@ export const SUBSCRIPTION_LOGIN_COMMANDS = Object.freeze(
 export const SUBSCRIPTION_LOGIN_HINT = SUBSCRIPTION_LOGIN_COMMANDS.map(
   ({ command }) => `\`${command}\``,
 ).join(' or ');
+
+/**
+ * Where a sign-in says how it is going. `copy` marks the instructions (the
+ * URL, the device code) apart from status lines, so a sink that shows only
+ * its latest message still keeps the instructions on screen, and is what its
+ * copy key puts on the clipboard.
+ * `persistent` marks guidance (a hint, a failed launch) that must outlive the
+ * next status line without being styled as text to copy.
+ */
+export type CliSignInProgress = (
+  message: string,
+  options?: { readonly copy?: string; readonly persistent?: boolean },
+) => void;
 
 /** Whether a sign-in link can be opened from this terminal: not in a remote
  *  shell, with non-text output, or in a non-TTY, headless or dumb one. */
@@ -86,14 +99,37 @@ export const signInCliSubscription = Effect.fn(
           copy: prompt.userCode,
         });
       }),
-    presentSignInUrl: (url) =>
-      presentCliSignInUrl({
-        writeProgress,
-        displayName: label,
-        sessionName,
-        url,
-        openBrowser: openBrowser && canOpenBrowser(context),
-      }).pipe(Effect.provideService(ChildProcessSpawner, spawner)),
+    // The URL is a loopback address on the machine running texra. It is always
+    // shown, once (transcript sinks append): the launcher may open a browser
+    // signed in to another account, or stay open until the browser exits. A
+    // launch that fails is the sign-in's to answer, with a one-time device
+    // code where the provider has one.
+    presentSignInUrl: Effect.fnUntraced(
+      function* (url) {
+        writeProgress(`${label} sign-in URL:\n${url}`, { copy: url });
+        if (!openBrowser || !canOpenBrowser(context)) {
+          writeProgress(
+            'Over SSH or in a container, forward the callback port to open it from your local browser.',
+            { persistent: true },
+          );
+          return;
+        }
+        writeProgress('Opening the browser…');
+        yield* launchBrowser(url).pipe(
+          Effect.tapError(() =>
+            Effect.sync(() =>
+              writeProgress('Could not open the browser.', {
+                persistent: true,
+              }),
+            ),
+          ),
+        );
+        writeProgress(
+          `Browser opened. ${SIGN_IN_PROMPT.otherBrowser(sessionName)}`,
+        );
+      },
+      Effect.provideService(ChildProcessSpawner, spawner),
+    ),
   };
 
   return yield* signInSubscription(providerId, {

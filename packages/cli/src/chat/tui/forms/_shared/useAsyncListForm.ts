@@ -1,7 +1,6 @@
 // Shared async lifecycle for `/` forms: the one write runner, the latest-wins
-// read every status view and list form holds, and the list-form layer that
-// holds the keys typed before its list listens and lets `Esc` close the panel
-// while it has nothing actionable to show.
+// read every status view and list form holds, and the keys a list form holds
+// until its list listens.
 
 import type { EventEmitter } from 'node:events';
 import { setImmediate } from 'node:timers';
@@ -11,7 +10,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { joinFacts, toErrorMessage } from '@texra-ai/worldline/schemas';
 import { useMountScope } from '@cli/chat/tui/state/useMountScope';
-import { useChatProcess } from '@cli/chat/tui/chatProcess';
 import type { ProcessServices } from '@texra-ai/worldline/host';
 import type { ScopeRunner } from '@cli/chat/scopeRunner';
 
@@ -55,22 +53,6 @@ export function resourceStatusSummary<T>(
   ]);
 }
 
-interface AsyncListFormState<T> extends AsyncResource<T> {
-  /** Run a write, then {@link AsyncResource.reload}; a failed write goes to
-   *  `onError` and leaves the loaded data as it is. */
-  readonly update: (
-    write: Effect.Effect<void, Error, ProcessServices>,
-    onError: (error: unknown) => void,
-  ) => void;
-}
-
-interface UseAsyncListFormOptions<T> {
-  /** Loads the form's data once on mount, as a program the hook runs. */
-  readonly load: () => Effect.Effect<T, Error, ProcessServices>;
-  /** Close handler invoked when `Esc` is pressed in a non-actionable state. */
-  readonly onClose: () => void;
-}
-
 /**
  * Hold the keys a form's list would take that arrive before the list listens,
  * and replay them, in order and as Ink read them, once it does.
@@ -94,7 +76,7 @@ interface UseAsyncListFormOptions<T> {
  * twice. The loading listener unsubscribes before replay, so only the
  * newly mounted list (including its empty state) handles those keys.
  */
-function useHeldListInput(args: {
+export function useHeldListInput(args: {
   readonly listShown: boolean;
   readonly failed: boolean;
   readonly onClose: () => void;
@@ -235,34 +217,4 @@ export function useAsyncResource<T, R extends ProcessServices>(options: {
   }, []);
 
   return { data, setData, loading, error, refresh, reload };
-}
-
-/**
- * {@link useAsyncResource} for a `/`-form list: `loading` covers only the
- * first read, a key typed before the list listens acts on it once it does
- * (Esc and Ctrl chords excepted), and `Esc` closes the panel while nothing
- * listens or when loading failed. Status views that must not close
- * their parent use the resource hook directly.
- */
-export function useAsyncListForm<T>(
-  options: UseAsyncListFormOptions<T>,
-): AsyncListFormState<T> {
-  const resource = useAsyncResource(options);
-  const { data, error } = resource;
-  const loading = resource.loading && data === undefined;
-  useHeldListInput({
-    listShown: data !== undefined && error === undefined,
-    failed: error !== undefined,
-    onClose: options.onClose,
-  });
-
-  const { chat } = useChatProcess();
-  const update: AsyncListFormState<T>['update'] = (write, onError) =>
-    runFormWrite(chat, () => write, { onSuccess: resource.reload, onError });
-
-  return {
-    ...resource,
-    loading,
-    update,
-  };
 }

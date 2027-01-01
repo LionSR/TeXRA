@@ -1,68 +1,25 @@
 import { Effect } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-import type { PlatformError } from 'effect/PlatformError';
 
 import { isWsl } from '@texra-ai/worldline/node';
 import { externalOpenFailed, type HostFailed } from '@texra/hosts/uiHosts';
 
-/**
- * Why the launcher did not open the URL: it could not start, or it exited
- * with a failure code. Facts only, never its argv, which is the URL (a
- * sign-in link can carry a code).
- */
-type LaunchFault = { readonly command: string } & (
-  | { readonly start: PlatformError['reason']['_tag'] }
-  | { readonly exitCode: number }
-);
-
-/** The app's failure for a browser open, worded from the fault alone so
- *  the cause cannot carry the URL. */
-function launchFailed(url: string, fault: LaunchFault): HostFailed {
-  const what =
-    'exitCode' in fault
-      ? `exited with code ${fault.exitCode}`
-      : `could not start (${fault.start})`;
-  return externalOpenFailed(
-    url,
-    fault.command,
-    `${fault.command} ${what}`,
-    fault,
-  );
-}
-
-interface BrowserLaunchCommand {
-  readonly command: string;
-  readonly args: string[];
-}
-
-function resolveBrowserLaunch(url: string, wsl: boolean): BrowserLaunchCommand {
-  // WSL usually has no `xdg-open`, and the browser the person uses is the
-  // Windows one: interop runs the same launcher `win32` uses.
-  if (process.platform === 'linux' && wsl) {
-    return {
-      command: 'rundll32.exe',
-      args: ['url.dll,FileProtocolHandler', url],
-    };
-  }
+/** The OS's URL launcher. WSL usually has no `xdg-open`, and the browser the
+ *  person uses is the Windows one, which interop's launcher opens. Never
+ *  `cmd /c start`: it would read percent-encoded URLs as environment-variable
+ *  expansions. */
+function browserLaunch(url: string): readonly [string, ...string[]] {
+  const windows = ['url.dll,FileProtocolHandler', url];
   switch (process.platform) {
     case 'darwin':
-      return {
-        command: 'open',
-        args: [url],
-      };
+      return ['open', url];
     case 'win32':
-      // Avoid `cmd /c start` so percent-encoded OAuth and compare URLs are not
-      // reparsed as cmd environment-variable expansions.
-      return {
-        command: 'rundll32',
-        args: ['url.dll,FileProtocolHandler', url],
-      };
+      return ['rundll32', ...windows];
     default:
-      return {
-        command: 'xdg-open',
-        args: [url],
-      };
+      return process.platform === 'linux' && isWsl
+        ? ['rundll32.exe', ...windows]
+        : ['xdg-open', url];
   }
 }
 
@@ -76,13 +33,18 @@ function resolveBrowserLaunch(url: string, wsl: boolean): BrowserLaunchCommand {
 export const launchBrowser = Effect.fn('launchBrowser')(function* (
   url: string,
 ): Effect.fn.Return<void, HostFailed, ChildProcessSpawner> {
-  const launch = resolveBrowserLaunch(url, isWsl);
+  const [command, ...args] = browserLaunch(url);
+  // Worded from the fault alone, never the `PlatformError` itself: its message
+  // embeds the argv, which is the URL, and a sign-in link can carry a code.
+  const failed = (what: string, fault: object) =>
+    externalOpenFailed(url, command, `${command} ${what}`, {
+      command,
+      ...fault,
+    });
   const spawner = yield* ChildProcessSpawner;
-  // Never the `PlatformError` itself: its message embeds the argv, and the
-  // argv is the URL.
-  const code = yield* spawner
+  const exitCode = yield* spawner
     .exitCode(
-      ChildProcess.make(launch.command, launch.args, {
+      ChildProcess.make(command, args, {
         stdin: 'ignore',
         stdout: 'ignore',
         stderr: 'ignore',
@@ -90,17 +52,10 @@ export const launchBrowser = Effect.fn('launchBrowser')(function* (
       }),
     )
     .pipe(
-      Effect.mapError((error: PlatformError) =>
-        launchFailed(url, {
-          command: launch.command,
-          start: error.reason._tag,
-        }),
+      Effect.mapError(({ reason: { _tag: start } }) =>
+        failed(`could not start (${start})`, { start }),
       ),
     );
-  if (code !== 0) {
-    return yield* launchFailed(url, {
-      command: launch.command,
-      exitCode: code,
-    });
-  }
+  if (exitCode !== 0)
+    return yield* failed(`exited with code ${exitCode}`, { exitCode });
 });

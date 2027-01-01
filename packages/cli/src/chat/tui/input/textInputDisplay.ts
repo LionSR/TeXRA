@@ -1,4 +1,5 @@
 // Third-party imports
+import { Number as Num } from 'effect';
 import stringWidth from 'string-width';
 
 // Local imports - terminal input
@@ -6,7 +7,7 @@ import {
   ANSI_C1_CSI_START,
   ANSI_ESCAPE_START,
 } from '@cli/runtime/terminal/ansiEscapes';
-import { clampCursor, graphemesOf } from './textInputEditing';
+import { graphemesOf } from './textInputEditing';
 
 interface TextInputDisplayWindow {
   readonly value: string;
@@ -20,46 +21,8 @@ interface TextInputDisplayRow {
   readonly soft: boolean;
 }
 
-interface LeadingEllipsisDisplay {
-  readonly text: string;
-  readonly removedPrefixCodeUnits: number;
-}
-
 function isSoftBreakChar(char: string): boolean {
   return !char.includes('\n') && /^\s/u.test(char);
-}
-
-function shouldWrapAtPreviousSoftBreak(
-  width: number,
-  column: number,
-  lastSoftBreakColumn: number | undefined,
-): boolean {
-  if (lastSoftBreakColumn === undefined) return false;
-  return column - lastSoftBreakColumn <= Math.max(8, Math.floor(width / 4));
-}
-
-function softBreakRunEnd(
-  value: string,
-  graphemeAt: ReturnType<typeof graphemesOf>,
-  start: number,
-): number {
-  let index = start;
-  while (index < value.length) {
-    const point = graphemeAt(index);
-    if (point === undefined || !isSoftBreakChar(point.text)) break;
-    index = point.end;
-  }
-  return index;
-}
-
-function appendSoftDisplayRow(
-  rows: TextInputDisplayRow[],
-  value: string,
-  start: number,
-  end: number,
-): void {
-  if (value.slice(start, end).trimEnd().length === 0) return;
-  rows.push({ start, end, soft: true });
 }
 
 function textInputDisplayRows(
@@ -70,16 +33,17 @@ function textInputDisplayRows(
   const graphemeAt = graphemesOf(value);
   let rowStart = 0;
   let column = 0;
-  let lastSoftBreakIndex: number | undefined;
-  let lastSoftBreakColumn: number | undefined;
+  /** The end of the row's last space, and the column after it. */
+  let softBreak:
+    | { readonly index: number; readonly column: number }
+    | undefined;
 
   let index = 0;
   const startRow = (start: number): void => {
     rowStart = start;
     index = start;
     column = 0;
-    lastSoftBreakIndex = undefined;
-    lastSoftBreakColumn = undefined;
+    softBreak = undefined;
   };
   while (index < value.length) {
     const point = graphemeAt(index);
@@ -97,23 +61,26 @@ function textInputDisplayRows(
     if (column + charWidth > width && column > 0) {
       let wrapIndex = index;
       if (isSoftBreakChar(point.text)) {
-        wrapIndex = softBreakRunEnd(value, graphemeAt, index);
+        let space: typeof point | undefined = point;
+        while (space && isSoftBreakChar(space.text)) {
+          wrapIndex = space.end;
+          space = graphemeAt(wrapIndex);
+        }
       } else if (
-        lastSoftBreakIndex !== undefined &&
-        lastSoftBreakIndex > rowStart &&
-        shouldWrapAtPreviousSoftBreak(width, column, lastSoftBreakColumn)
+        softBreak &&
+        column - softBreak.column <= Math.max(8, Math.floor(width / 4))
       ) {
-        wrapIndex = lastSoftBreakIndex;
+        wrapIndex = softBreak.index;
       }
-      appendSoftDisplayRow(rows, value, rowStart, wrapIndex);
+      if (value.slice(rowStart, wrapIndex).trim().length > 0)
+        rows.push({ start: rowStart, end: wrapIndex, soft: true });
       startRow(wrapIndex);
       continue;
     }
 
     column += charWidth;
     if (isSoftBreakChar(point.text)) {
-      lastSoftBreakIndex = point.end;
-      lastSoftBreakColumn = column;
+      softBreak = { index: point.end, column };
     }
     index = point.end;
   }
@@ -132,54 +99,49 @@ function textInputDisplayRowValue(
   return row.soft ? text.trimEnd() : text;
 }
 
+/** The row a cursor inside the draft is on: at a soft break, the next one. */
 function cursorDisplayRowIndex(
   rows: readonly TextInputDisplayRow[],
   cursor: number,
 ): number {
-  const rowIndex = rows.findIndex((row, index) => {
-    if (cursor < row.start || cursor > row.end) return false;
-    if (cursor === row.end && row.soft) {
-      return index === rows.length - 1;
-    }
-    return true;
-  });
-  return rowIndex < 0 ? Math.max(0, rows.length - 1) : rowIndex;
+  const index = rows.findIndex(
+    ({ start, end, soft }, row) =>
+      cursor >= start &&
+      (cursor < end || (cursor === end && (!soft || row === rows.length - 1))),
+  );
+  return index < 0 ? rows.length - 1 : index;
 }
 
+/** `text` behind an ellipsis, and how many code units it lost to fit. */
 function leadingEllipsisDisplay(
   text: string,
   width: number,
-): LeadingEllipsisDisplay {
-  if (width <= 1) {
-    return { text: '…', removedPrefixCodeUnits: text.length };
-  }
-  if (stringWidth(text) < width) {
-    return { text: `…${text}`, removedPrefixCodeUnits: 0 };
-  }
+): { readonly text: string; readonly removed: number } {
+  if (width <= 1) return { text: '…', removed: text.length };
+  if (stringWidth(text) < width) return { text: `…${text}`, removed: 0 };
 
-  const budget = width - stringWidth('…');
   const graphemeAt = graphemesOf(text);
+  const fits = (start: number) => stringWidth(text.slice(start)) < width;
   // The row already fits. Usually dropping its first grapheme makes room
   // for the ellipsis. Keep measuring from the end for terminal escapes,
   // since cutting an escape sequence can make a shorter suffix wider.
   const first = graphemeAt(0);
+  let start = text.length;
   if (
     first &&
     !text.includes(ANSI_ESCAPE_START) &&
-    !text.includes(ANSI_C1_CSI_START)
+    !text.includes(ANSI_C1_CSI_START) &&
+    fits(first.end)
   ) {
-    const suffix = text.slice(first.end);
-    if (stringWidth(suffix) <= budget)
-      return { text: `…${suffix}`, removedPrefixCodeUnits: first.end };
+    start = first.end;
+  } else {
+    let point = graphemeAt(start - 1);
+    while (point && fits(point.start)) {
+      start = point.start;
+      point = graphemeAt(start - 1);
+    }
   }
-  let start = text.length;
-  while (start > 0) {
-    const point = graphemeAt(start - 1);
-    if (point === undefined) break;
-    if (stringWidth(text.slice(point.start)) > budget) break;
-    start = point.start;
-  }
-  return { text: `…${text.slice(start)}`, removedPrefixCodeUnits: start };
+  return { text: `…${text.slice(start)}`, removed: start };
 }
 
 /** Wrap the draft once. Height and the caret window use these same rows,
@@ -205,61 +167,39 @@ export function textInputDisplayWindow(
   cursor: number,
   layout: ReturnType<typeof textInputLayout> | undefined,
 ): TextInputDisplayWindow {
-  const sourceCursor = clampCursor(cursor, value.length);
-  if (!layout) return { value, cursor: sourceCursor };
-  const { rows, columns: columnCount, height: rowCount, full } = layout;
-  const cursorRowIndex =
-    sourceCursor === value.length
-      ? rows.length - 1
-      : cursorDisplayRowIndex(rows, sourceCursor);
-  const caretNeedsExtraRow = sourceCursor === value.length && full;
-  const contentRowBudget =
-    caretNeedsExtraRow && rows.length >= rowCount
-      ? Math.max(1, rowCount - 1)
-      : rowCount;
+  if (!layout) return { value, cursor };
+  const { rows, columns, height, full } = layout;
+  const atEnd = cursor === value.length;
+  const cursorRow = atEnd
+    ? rows.length - 1
+    : cursorDisplayRowIndex(rows, cursor);
+  // Behind a full last row, the end-of-draft caret takes a row of its own.
+  const contentRows =
+    atEnd && full && rows.length >= height ? Math.max(1, height - 1) : height;
   let startRow = 0;
   let endRow = rows.length;
-  if (rows.length > contentRowBudget) {
-    const keepRowsAfterCursor = Math.min(
-      rows.length - cursorRowIndex - 1,
-      Math.floor(contentRowBudget / 4),
-    );
-    endRow = Math.min(rows.length, cursorRowIndex + keepRowsAfterCursor + 1);
-    startRow = Math.max(0, endRow - contentRowBudget);
+  if (rows.length > contentRows) {
+    endRow = Math.min(rows.length, cursorRow + Math.floor(contentRows / 4) + 1);
+    startRow = Math.max(0, endRow - contentRows);
   }
-  const visibleRows = rows.slice(startRow, endRow);
-  const rowTexts = visibleRows.map((row) =>
-    textInputDisplayRowValue(value, row),
-  );
-  const displayCursorRow = Math.max(0, cursorRowIndex - startRow);
-  const cursorRowTextLength = rowTexts[displayCursorRow]?.length ?? 0;
-  let firstRowEllipsisRemovedPrefixCodeUnits = 0;
+  const texts = rows
+    .slice(startRow, endRow)
+    .map((row) => textInputDisplayRowValue(value, row));
+  const before = texts.slice(0, cursorRow - startRow);
+  let column = Num.clamp(cursor - (rows[cursorRow]?.start ?? 0), {
+    minimum: 0,
+    maximum: texts[before.length]?.length ?? 0,
+  });
   if (startRow > 0) {
-    const firstRow = leadingEllipsisDisplay(rowTexts[0] ?? '', columnCount);
-    firstRowEllipsisRemovedPrefixCodeUnits = firstRow.removedPrefixCodeUnits;
-    rowTexts[0] = firstRow.text;
+    const first = leadingEllipsisDisplay(texts[0] ?? '', columns);
+    texts[0] = first.text;
+    // The ellipsis stands where the prefix it replaced was, so a caret on
+    // that prefix sits on the ellipsis.
+    if (before.length === 0) column = Math.max(0, column - first.removed + 1);
+    else before[0] = first.text;
   }
-  const displayValue = rowTexts.join('\n');
-  const cursorRow = visibleRows[displayCursorRow] ?? visibleRows.at(-1);
-  const cursorColumn =
-    cursorRow === undefined
-      ? 0
-      : clampCursor(sourceCursor - cursorRow.start, cursorRowTextLength);
-  // The ellipsis stands where the prefix it replaced was, so a caret on that
-  // prefix sits on the ellipsis.
-  const ellipsisCursorColumn =
-    startRow > 0 && displayCursorRow === 0
-      ? Math.max(0, cursorColumn - firstRowEllipsisRemovedPrefixCodeUnits + 1)
-      : cursorColumn;
-  const cursorPrefixLength = rowTexts
-    .slice(0, displayCursorRow)
-    .reduce((sum, row) => sum + row.length + 1, 0);
-
   return {
-    value: displayValue,
-    cursor: clampCursor(
-      cursorPrefixLength + ellipsisCursorColumn,
-      displayValue.length,
-    ),
+    value: texts.join('\n'),
+    cursor: before.reduce((sum, row) => sum + row.length + 1, column),
   };
 }

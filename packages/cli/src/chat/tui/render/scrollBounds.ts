@@ -28,48 +28,19 @@ export type ScrollableDisplayLine<K extends string> =
 
 /** At the bottom, one row reports how much came before the visible
  * content. A one-row pane shares that row with the content itself. */
-export function compactAwareMaxScrollOffset({
-  maxDisplayLines,
-  totalLines,
-}: {
-  readonly maxDisplayLines: number;
-  readonly totalLines: number;
-}): number {
+export function compactAwareMaxScrollOffset(
+  maxDisplayLines: number,
+  totalLines: number,
+): number {
   if (maxDisplayLines <= 0 || totalLines <= maxDisplayLines) return 0;
   return totalLines - Math.max(1, maxDisplayLines - 1);
 }
 
 /** Rows advanced by PgUp/PgDn, leaving a row of context where space allows. */
-export function scrollPageRows({
-  maxDisplayLines,
-}: {
-  readonly maxDisplayLines: number;
-}): number {
+export function scrollPageRows(maxDisplayLines: number): number {
   return maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS
     ? Math.max(1, maxDisplayLines - 1)
     : Math.max(1, maxDisplayLines - 2);
-}
-
-function compactHiddenLineText({
-  firstLine,
-  hiddenNoun,
-  hiddenLines,
-  width,
-}: {
-  readonly firstLine: string;
-  readonly hiddenNoun: string | undefined;
-  readonly hiddenLines: number;
-  readonly width: number;
-}): string {
-  const hiddenText = hiddenRowsText(hiddenLines, hiddenNoun);
-  const suffix = ` ${hiddenText}`;
-  const prefixWidth = width - stringWidth(suffix);
-  if (prefixWidth <= 0) return clipToWidth(hiddenText, width);
-
-  const prefix = clipToWidth(firstLine, prefixWidth).trimEnd();
-  if (prefix.length === 0) return clipToWidth(hiddenText, width);
-
-  return `${prefix}${suffix}`;
 }
 
 /**
@@ -98,11 +69,7 @@ export function boundedScrollableLines<
     return Chunk.toReadonlyArray(lines);
   }
 
-  const maxOffset = compactAwareMaxScrollOffset({
-    maxDisplayLines,
-    totalLines: lines.length,
-  });
-
+  const maxOffset = compactAwareMaxScrollOffset(maxDisplayLines, lines.length);
   const offset = Num.clamp(scrollOffset, { minimum: 0, maximum: maxOffset });
   const marker = (text: string): OverflowLine => ({
     kind: 'overflow',
@@ -113,17 +80,16 @@ export function boundedScrollableLines<
   if (maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS) {
     if (maxDisplayLines === 1) {
       const first = Chunk.getUnsafe(lines, offset);
-      return [
-        {
-          kind: 'overflow',
-          text: compactHiddenLineText({
-            firstLine: typeof first === 'string' ? first : first.text,
-            hiddenNoun,
-            hiddenLines: lines.length - 1,
-            width,
-          }),
-        },
-      ];
+      const hidden = hiddenRowsText(lines.length - 1, hiddenNoun);
+      const room = width - stringWidth(hidden) - 1;
+      const shown =
+        room > 0
+          ? clipToWidth(
+              typeof first === 'string' ? first : first.text,
+              room,
+            ).trimEnd()
+          : '';
+      return [marker(shown ? `${shown} ${hidden}` : hidden)];
     }
 
     const visible = windowLines(maxDisplayLines - 1);

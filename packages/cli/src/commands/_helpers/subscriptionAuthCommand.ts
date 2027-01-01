@@ -1,7 +1,7 @@
 import { Effect, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
-import { CliInvocation, failUsage } from '@cli/runtime/platform/cliContext';
+import { failUsage } from '@cli/runtime/platform/cliContext';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
 import { cliPlatform } from '@cli/runtime/platform/initPlatform';
 import { cliProgressWriter, emitCliResult } from '@cli/runtime/platform/output';
@@ -119,32 +119,6 @@ export function defineSubscriptionAuthCommand(
     },
   );
 
-  function runLogin(openBrowser: boolean, name: string | undefined) {
-    return Effect.gen(function* () {
-      const { context } = yield* CliInvocation;
-      const writeProgress = yield* cliProgressWriter;
-      const services = yield* cliPlatform;
-      const target =
-        name === undefined ? undefined : yield* resolveAccount(name);
-      const account = yield* signInCliSubscription(
-        services.roots.config,
-        providerId,
-        openBrowser,
-        context,
-        writeProgress,
-        target?.key,
-      );
-      const payload = {
-        authenticated: true,
-        account: account.key,
-        email: account.email ?? null,
-        accountId: account.accountId ?? null,
-        preferSubscription: true,
-      };
-      yield* report(payload, copy.signedInEnabled(account.label));
-    });
-  }
-
   const loginCommand = cliCommand('login', {
     description: copy.signInLabel,
     config: {
@@ -160,8 +134,29 @@ export function defineSubscriptionAuthCommand(
       ),
     },
     catchExitCode: CliExitCode.ModelOrNetworkError,
-    run: (_, flags) =>
-      runLogin(!flags.noBrowser, Option.getOrUndefined(flags.account)),
+    run: Effect.fn('subscriptionAuthCommand.login')(function* (context, flags) {
+      const writeProgress = yield* cliProgressWriter;
+      const { roots } = yield* cliPlatform;
+      const name = Option.getOrUndefined(flags.account);
+      const target =
+        name === undefined ? undefined : yield* resolveAccount(name);
+      const account = yield* signInCliSubscription(
+        roots.config,
+        providerId,
+        !flags.noBrowser,
+        context,
+        writeProgress,
+        target?.key,
+      );
+      const payload = {
+        authenticated: true,
+        account: account.key,
+        email: account.email ?? null,
+        accountId: account.accountId ?? null,
+        preferSubscription: true,
+      };
+      yield* report(payload, copy.signedInEnabled(account.label));
+    }),
   });
 
   const logoutCommand = cliCommand('logout', {

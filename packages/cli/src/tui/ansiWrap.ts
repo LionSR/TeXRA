@@ -23,80 +23,38 @@ function isAnsiControlStart(char: string | undefined): boolean {
   return char === ANSI_ESCAPE_START || char === ANSI_C1_CSI_START;
 }
 
-function splitRawAtVisiblePrefix(
-  line: string,
-  visiblePrefixLength: number,
-): { prefix: string; rest: string } {
-  let visible = 0;
+/** Where the first `visible` characters of `line` end, with the style
+ *  sequences that directly follow them. */
+function visiblePrefixEnd(line: string, visible: number): number {
   let index = 0;
-  while (index < line.length && visible < visiblePrefixLength) {
+  let seen = 0;
+  while (index < line.length) {
     if (isAnsiControlStart(line[index])) {
       index = ansiEscapeEnd(line, index);
-    } else {
-      visible += 1;
+    } else if (seen < visible) {
+      seen += 1;
       index += 1;
-    }
+    } else break;
   }
-  while (isAnsiControlStart(line[index])) {
-    index = ansiEscapeEnd(line, index);
-  }
-  return {
-    prefix: line.slice(0, index),
-    rest: line.slice(index),
-  };
-}
-
-function markdownContinuationPrefix(line: string):
-  | {
-      firstPrefix: string;
-      continuationPrefix: string;
-      content: string;
-      width: number;
-    }
-  | undefined {
-  const plain = stripVTControlCharacters(line);
-  const [, quote, marker] = plain.match(LIST_LINE) ?? [];
-  if (quote !== undefined && marker !== undefined) {
-    const first = splitRawAtVisiblePrefix(line, quote.length + marker.length);
-    const quotePrefix =
-      quote.length > 0
-        ? splitRawAtVisiblePrefix(line, quote.length).prefix
-        : '';
-    return {
-      firstPrefix: first.prefix,
-      continuationPrefix: `${quotePrefix}${' '.repeat(marker.length)}`,
-      content: first.rest,
-      width: quote.length + marker.length,
-    };
-  }
-
-  const quotePrefix = plain.match(QUOTE_LINE)?.[1];
-  if (quotePrefix !== undefined) {
-    const prefixWidth = quotePrefix.length;
-    const first = splitRawAtVisiblePrefix(line, prefixWidth);
-    return {
-      firstPrefix: first.prefix,
-      continuationPrefix: first.prefix,
-      content: first.rest,
-      width: prefixWidth,
-    };
-  }
-
-  return undefined;
+  return index;
 }
 
 function wrapMarkdownPrefixedLine(line: string, columns: number): string {
-  const prefix = markdownContinuationPrefix(line);
-  if (!prefix) return wrapLine(line, columns);
-  const contentWidth = Math.max(MIN_WRAP_WIDTH, columns - prefix.width);
-  const wrapped = wrapLine(prefix.content, contentWidth).split('\n');
-  return wrapped
-    .map((part, index) =>
-      index === 0
-        ? `${prefix.firstPrefix}${part}`
-        : `${prefix.continuationPrefix}${part}`,
-    )
-    .join('\n');
+  const plain = stripVTControlCharacters(line);
+  const [, quote, marker = ''] =
+    plain.match(LIST_LINE) ?? plain.match(QUOTE_LINE) ?? [];
+  if (quote === undefined) return wrapLine(line, columns);
+  const width = quote.length + marker.length;
+  const end = visiblePrefixEnd(line, width);
+  const gutter = quote && line.slice(0, visiblePrefixEnd(line, quote.length));
+  const rows = wrapLine(
+    line.slice(end),
+    Math.max(MIN_WRAP_WIDTH, columns - width),
+  );
+  return (
+    line.slice(0, end) +
+    rows.replaceAll('\n', `\n${gutter}${' '.repeat(marker.length)}`)
+  );
 }
 
 function wrapLine(line: string, columns: number): string {

@@ -25,7 +25,7 @@ import type { CliRunResult } from '@cli/schemas/cliOutput';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 
 import { attachCliSessionProgressProjection } from './sessionProgressSubscription';
-import { createCliRuntimeHost } from './cliPresentationHost';
+import { attachCliRuntimeHost } from './cliPresentationHost';
 import { CliExitCode } from '../platform/exitCodes';
 import {
   formatResumeCommand,
@@ -34,11 +34,7 @@ import {
 } from '../resumeCommand';
 import { writeTextStderr, writeTextStderrAndWait } from '../platform/logSinks';
 import { readCliPluginPins, runOutcomeExitCode } from './terminalStatus';
-import {
-  isQuiet,
-  type CliContext,
-  type CliInvocation,
-} from '../platform/cliContext';
+import { isQuiet, type CliContext } from '../platform/cliContext';
 import type { LocalSession, SessionOpenError } from '@texra-ai/worldline';
 
 export interface CliExecuteOptions {
@@ -64,7 +60,6 @@ interface CliConfigExecuteResult {
   /** The run's result, absent when the run reached no end (a rejected
    *  config, an interrupted wait, a failed launch). */
   readonly result?: CliRunResult;
-  /** The exit code the run's outcome maps to. */
   readonly exitCode: CliExitCode;
 }
 
@@ -83,20 +78,16 @@ interface CliConfigExecuteResult {
  * session's `RunFailure`: a write that failed, a defect) is unexpected and
  * reaches that handler.
  */
-export const executeCliConfig: (
-  config: AgentConfigPayload,
-  runContext: CliContext,
-  options: CliExecuteOptions,
-) => Effect.Effect<
-  CliConfigExecuteResult,
-  Error,
-  ProcessServices | CliInvocation
-> = Effect.fn('executeCliConfig')(
+export const executeCliConfig = Effect.fn('executeCliConfig')(
   function* (
     config: AgentConfigPayload,
     runContext: CliContext,
     options: CliExecuteOptions,
-  ) {
+  ): Effect.fn.Return<
+    CliConfigExecuteResult,
+    unknown,
+    ProcessServices | Scope.Scope
+  > {
     const parsed = yield* Effect.result(decodeLaunchConfig(config));
     if (Result.isFailure(parsed)) {
       writeTextStderr(parsed.failure.reason);
@@ -112,26 +103,9 @@ export const executeCliConfig: (
     // after the last result read, so the last line is on the wire before the
     // result record. The caller's scope also closes it on partial startup.
     const presentationScope = yield* Scope.fork(yield* Effect.scope);
-    const presentationHost = yield* Effect.acquireRelease(
-      Effect.sync(() => createCliRuntimeHost(runContext)),
-      (host) => host.close(),
-    ).pipe(Scope.provide(presentationScope));
-    yield* presentationHost
-      .attachRunProgressRenderer(session, runId)
-      .pipe(Scope.provide(presentationScope));
-    // The host shows the run's notices and answers no request: what only a
-    // person answers (a question) is denied
-    // as it opens, and the operator reads
-    // the reason the session logs as a warning on stderr, in either output
-    // format, as well as in the tool result the model reads.
-    yield* session
-      .attach({
-        emit: (event, payload) => {
-          presentationHost.emit(event, payload);
-        },
-        questionsUnavailable: true,
-      })
-      .pipe(Scope.provide(presentationScope));
+    const emit = yield* attachCliRuntimeHost(runContext, session, runId).pipe(
+      Scope.provide(presentationScope),
+    );
     if (runContext.outputFormat === 'ndjson') {
       yield* attachCliSessionProgressProjection(session).pipe(
         Scope.provide(presentationScope),
@@ -184,11 +158,8 @@ export const executeCliConfig: (
       // deadline below.
       yield* Deferred.await(finalized);
     });
-    // Registered only once `shutdownStatus` exists: a shutdown scope already
-    // closing runs this finalizer at once. A child of the process's shutdown
-    // scope, so a shutdown runs this step before it closes the sessions;
-    // closed with the step disarmed once the run's finalization is done, so
-    // a completed run leaves nothing behind.
+    // A child of the process's shutdown scope, so a shutdown runs this step
+    // before it closes the sessions; one already closing runs it at once.
     const shutdownStatusScope = yield* Scope.fork(
       options.services.shutdownScope,
     );
@@ -231,21 +202,12 @@ export const executeCliConfig: (
       // `LaunchRefused`.
       const err =
         failure instanceof RunFailure ? (failure.cause ?? failure) : failure;
-      // Only a refused launch resolves to a non-zero
-      // exit code here; anything else is unexpected and keeps propagating
-      // to the crash handler.
-      // A launch refused
-      // before its run opened is the caller's to present (the session
-      // presents none), as every host presents one (`presentRunFailure`).
-      // A run that opened never fails its launch: its end is its `run.end`
-      // row's.
+      // The session presents no launch it refused; anything else is unexpected
+      // and reaches the crash handler.
       if (err instanceof LaunchRefused)
         yield* presentRunFailure(
           {
-            emit: (event, payload) =>
-              Effect.sync(() => {
-                presentationHost.emit(event, payload);
-              }),
+            emit: (event, payload) => Effect.sync(() => emit(event, payload)),
           },
           err,
         );

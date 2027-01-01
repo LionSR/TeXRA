@@ -24,7 +24,7 @@ import {
 } from '@cli/chat/tui/state/cliState';
 import {
   appendLocalNotice,
-  appendLocalRequestRejection,
+  requestOrSay,
 } from '@cli/chat/tui/state/transcript';
 import { selectChatModel, type SlashCommandContext } from './slashContext';
 
@@ -126,18 +126,14 @@ const commitChatModelChange = Effect.fn('commitChatModelChange')(function* (
     return;
   }
 
-  const switched = yield* context.runSession
-    .request({ kind: 'run.model', runId: root.id, model })
-    .pipe(
-      Effect.match({
-        onFailure: (error) => {
-          appendLocalRequestRejection(error, root.id);
-          return false;
-        },
-        onSuccess: () => true,
-      }),
-    );
-  if (!switched) return;
+  if (
+    !(yield* requestOrSay(
+      context.runSession,
+      { kind: 'run.model', runId: root.id, model },
+      root.id,
+    ))
+  )
+    return;
   yield* remember;
   setCliSessionModelOverride(model);
   appendLocalNotice(`Model switched to ${model}; the next model call uses it.`);

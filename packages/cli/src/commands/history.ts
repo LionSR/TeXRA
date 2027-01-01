@@ -40,24 +40,6 @@ import {
   type CliContext,
 } from '../runtime/platform/cliContext';
 
-const runHistoryList = Effect.fn('runHistoryList')(function* (
-  limit: Option.Option<number>,
-) {
-  const stores = yield* cliPlatform;
-  const entries = yield* listCliHistoryEntries(
-    yield* stores.history,
-    Option.getOrUndefined(limit),
-  );
-
-  yield* emitPagedCliResult(
-    cliResult(
-      'history-entry',
-      entries,
-      entries.length ? formatCliHistoryText(entries) : EMPTY_TASK_LIST.line,
-    ),
-  );
-});
-
 const runHistoryShow = Effect.fn('runHistoryShow')(function* (
   context: CliContext,
   id: RunId,
@@ -239,8 +221,22 @@ const historyList = {
       Flag.optional,
     ),
   },
-  run: (_: CliContext, input: { readonly limit: Option.Option<number> }) =>
-    runHistoryList(input.limit),
+  run: Effect.fn('history.list')(function* (
+    _: CliContext,
+    { limit }: { readonly limit: Option.Option<number> },
+  ) {
+    const entries = yield* listCliHistoryEntries(
+      yield* (yield* cliPlatform).history,
+      Option.getOrUndefined(limit),
+    );
+    yield* emitPagedCliResult(
+      cliResult(
+        'history-entry',
+        entries,
+        entries.length ? formatCliHistoryText(entries) : EMPTY_TASK_LIST.line,
+      ),
+    );
+  }),
 };
 
 const historyShowCommand = cliCommand('show', {

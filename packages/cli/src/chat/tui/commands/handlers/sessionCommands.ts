@@ -3,12 +3,11 @@ import { Effect, Result, Stream } from 'effect';
 import {
   runViewOf,
   formatResultCount,
-  type RunView,
   topRuns,
   isHeld,
   isModelOptionAvailable,
 } from '@texra-ai/worldline/schemas';
-import { type Session } from '@texra-ai/worldline';
+import type { Session } from '@texra-ai/worldline';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import {
   codingAgent,
@@ -28,6 +27,7 @@ import {
   appendLocalErrorTranscript,
   appendLocalNotice,
   appendLocalRequestRejection,
+  requestOrSay,
 } from '@cli/chat/tui/state/transcript';
 import { forkRun } from '@texra/controllers/session/runActionPolicy';
 import { modelAvailabilityLabel } from '@ui/copy/modelAccess';
@@ -86,63 +86,38 @@ export const showCliSessionStatus = Effect.fn('showCliSessionStatus')(
   },
 );
 
-/** `/compact`: one runtime request on the chat's session; the outcome or
- *  rejection becomes a notice. */
-function requestCliSessionCompaction(runSession: Session): Effect.Effect<void> {
-  return Effect.suspend(() => {
-    const runId = selectedRunIdSignal.get();
-    if (runId === undefined) {
-      setTransientNotice('No agent to compact.');
-      return Effect.void;
-    }
-    return runSession.request({ kind: 'run.compact', runId }).pipe(
-      Effect.match({
-        onFailure: (error) => appendLocalRequestRejection(error, runId),
-        onSuccess: () => {
-          appendLocalNotice(
-            'Context compaction requested. The agent will process it on the next model call.',
-            runId,
-          );
-        },
-      }),
+/** `/compact`: the focused agent's context. */
+const compactAgent = Effect.fn('compactAgent')(function* (runSession: Session) {
+  const runId = selectedRunIdSignal.get();
+  if (runId === undefined) return setTransientNotice('No agent to compact.');
+  if (yield* requestOrSay(runSession, { kind: 'run.compact', runId }, runId))
+    appendLocalNotice(
+      'Context compaction requested. The agent will process it on the next model call.',
+      runId,
     );
-  });
-}
+});
 
 /** `/retry`: send the focused agent's failed turn again. The agent working
  *  is the answer, so only a rejection says anything. */
-const retryCliTurn = (runSession: Session): Effect.Effect<void> =>
-  Effect.suspend(() => {
-    const runId = selectedRunIdSignal.get();
-    const run = runId && runViewOf(listing.get(), runId);
-    if (!run?.actions.includes('retry')) {
-      setTransientNotice('No failed message to try again.');
-      return Effect.void;
-    }
-    return runSession.request({ kind: 'run.retry', runId: run.id }).pipe(
-      Effect.asVoid,
-      Effect.catch((error) =>
-        Effect.sync(() => appendLocalRequestRejection(error, run.id)),
-      ),
-    );
-  });
-
-/** The root tasks this window can resume that no process holds and that
- *  did not end, newest first. */
-function interruptedTasks(): RunView[] {
-  return topRuns(listing.get()).filter((run) => run.actions.includes('resume'));
-}
+const retryTurn = Effect.fn('retryTurn')(function* (runSession: Session) {
+  const run = runViewOf(listing.get(), selectedRunIdSignal.get());
+  if (!run?.actions.includes('retry'))
+    return setTransientNotice('No failed message to try again.');
+  yield* requestOrSay(runSession, { kind: 'run.retry', runId: run.id }, run.id);
+});
 
 /**
  * `/resume all`: every interrupted task resumes beside this chat
- * (`resumeTask`) and joins the agent list (Tab); one a resume refuses says
- * why on its own line, and the rest still resume.
+ * and joins the agent list (Tab); one a resume refuses says why on its own
+ * line, and the rest still resume.
  */
 export function resumeInterruptedTasks(
   resumeTask: SlashCommandContext['resumeTask'],
 ): SlashCommandEffect {
   return Effect.suspend(() => {
-    const tasks = interruptedTasks();
+    const tasks = topRuns(listing.get()).filter((run) =>
+      run.actions.includes('resume'),
+    );
     if (tasks.length === 0) {
       setTransientNotice('No interrupted tasks to resume.');
       return Effect.void;
@@ -173,31 +148,18 @@ export function resumeInterruptedTasks(
 
 /** `/rename <title>`: the focused task's own title, which a later model
  *  title does not replace. */
-function renameCliTask(
+const renameTask = Effect.fn('renameTask')(function* (
   runSession: Session,
   title: string,
-): Effect.Effect<void> {
-  return Effect.suspend(() => {
-    const runId = selectedRunIdSignal.get();
-    if (runId === undefined) {
-      setTransientNotice('No task to rename.');
-      return Effect.void;
-    }
-    const trimmed = title.trim();
-    if (trimmed === '') {
-      setTransientNotice('Usage: /rename <title>');
-      return Effect.void;
-    }
-    return runSession
-      .request({ kind: 'run.rename', runId, title: trimmed })
-      .pipe(
-        Effect.match({
-          onFailure: (error) => appendLocalRequestRejection(error, runId),
-          onSuccess: () => setTransientNotice(`Renamed to ${trimmed}.`),
-        }),
-      );
-  });
-}
+) {
+  const runId = selectedRunIdSignal.get();
+  if (runId === undefined) return setTransientNotice('No task to rename.');
+  if (title === '') return setTransientNotice('Usage: /rename <title>');
+  if (
+    yield* requestOrSay(runSession, { kind: 'run.rename', runId, title }, runId)
+  )
+    setTransientNotice(`Renamed to ${title}.`);
+});
 
 /**
  * `/fork`: a new task holding the focused conversation up to its latest
@@ -260,54 +222,43 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
     );
   });
 
-/** The task commands: compacting the focused agent's context, and leaving.
- *  The agent list (Tab) lists and focuses the task's agents; typing to a
- *  focused agent messages it. */
-export function sessionContributions(): SlashCommand[] {
-  return [
-    {
-      name: 'compact',
-      description: 'Request context compaction',
-      category: 'session',
-      echo: true,
-      handler: (_remainder, context) =>
-        requestCliSessionCompaction(context.runSession),
-    },
-    {
-      name: 'retry',
-      description: 'Try again after a model request failed',
-      category: 'session',
-      echo: true,
-      handler: (_remainder, context) => retryCliTurn(context.runSession),
-    },
-    {
-      name: 'fork',
-      description: 'Fork this conversation into a new task',
-      category: 'session',
-      echo: true,
-      handler: (_remainder, context) => context.inOrder(forkCliTask(context)),
-    },
-    {
-      name: 'rename',
-      description: 'Rename the current task',
-      category: 'session',
-      echo: true,
-      handler: (remainder, context) =>
-        renameCliTask(context.runSession, remainder),
-    },
-    {
-      name: 'exit',
-      description: 'Exit texra',
-      aliases: ['quit'],
-      category: 'session',
-      handler: (_remainder, context) =>
-        Effect.sync(() => {
-          // Deliberately does NOT interrupt: the graceful teardown owns
-          // that policy and skips the interrupt for a resumable-idle root,
-          // so `/exit` agrees with Ctrl-C by construction instead of
-          // pre-empting it.
-          context.requestInputExit();
-        }),
-    },
-  ];
-}
+/** The commands on the focused task, and leaving. Typing to a focused agent
+ *  messages it. */
+export const SESSION_COMMANDS: readonly SlashCommand[] = [
+  {
+    name: 'compact',
+    description: 'Request context compaction',
+    category: 'session',
+    echo: true,
+    handler: (_remainder, context) => compactAgent(context.runSession),
+  },
+  {
+    name: 'retry',
+    description: 'Try again after a model request failed',
+    category: 'session',
+    echo: true,
+    handler: (_remainder, context) => retryTurn(context.runSession),
+  },
+  {
+    name: 'fork',
+    description: 'Fork this conversation into a new task',
+    category: 'session',
+    echo: true,
+    handler: (_remainder, context) => context.inOrder(forkCliTask(context)),
+  },
+  {
+    name: 'rename',
+    description: 'Rename the current task',
+    category: 'session',
+    echo: true,
+    handler: (remainder, context) => renameTask(context.runSession, remainder),
+  },
+  {
+    name: 'exit',
+    description: 'Exit texra',
+    aliases: ['quit'],
+    category: 'session',
+    // The exit decides whether to interrupt a run, as it does for Ctrl-C.
+    handler: (_remainder, context) => Effect.sync(context.requestInputExit),
+  },
+];

@@ -123,9 +123,8 @@ const connectChatModel = Effect.fn('connectChatModel')(function* (
   const setupModel = yield* resolveSetupLaunchModel(config);
   if (setupModel === null) return;
   modelConnectionNeeded.set(false);
-  // The waiting messages go once the model is resolved, or once resolving it
-  // failed or stopped: a failure is said in the transcript, and a run
-  // resolves the chat's model again when it starts.
+  // The waiting messages go whether or not the model resolves: a failure is
+  // said in the transcript, and a run resolves the model again when it starts.
   yield* Effect.suspend(() => {
     // A resumed setup conversation keeps the model it ran on.
     const { chat, model } = sessionMeta.get();
@@ -135,18 +134,12 @@ const connectChatModel = Effect.fn('connectChatModel')(function* (
       reason: modelSource,
     });
   }).pipe(
-    // A typed failure is said here; a defect goes to the reporting below, and
-    // an interruption (the chat closing) goes on unreported.
-    Effect.match({
-      onFailure: (error) => appendLocalErrorTranscript(toErrorMessage(error)),
-      onSuccess: ({ model }) => {
-        patchSessionMeta({ model });
-        appendLocalNotice(`Model connected: ${model}.`);
-      },
+    Effect.map(({ model }) => {
+      patchSessionMeta({ model });
+      appendLocalNotice(`Model connected: ${model}.`);
     }),
-    Effect.onInterrupt(() => connection.open),
     reportInTranscript,
-    Effect.andThen(connection.open),
+    Effect.ensuring(connection.open),
   );
 }, reportInTranscript);
 
