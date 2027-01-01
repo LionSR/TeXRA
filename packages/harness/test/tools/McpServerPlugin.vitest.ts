@@ -507,10 +507,14 @@ describe('MCP server plugins', () => {
           const exposed = yield* open('http://example.org/mcp');
           expect(exposed.warnings.join('\n')).toContain('unencrypted');
 
+          // No server there: the failure names the address without its query.
+          const down = yield* open('http://127.0.0.1:1/mcp?sig=s&key=secret');
+          expect(down.warnings.join('\n')).toContain('127.0.0.1:1/mcp');
+          expect(down.warnings.join('\n')).not.toContain('secret');
+
           const moved = yield* open('/moved?key=secret');
           expect(moved.tools.sent).toEqual([]);
           expect(moved.warnings.join('\n')).toContain('a redirect (HTTP 307)');
-          expect(moved.warnings.join('\n')).not.toContain('secret');
           expect(asked).toEqual([
             '/mcp k1',
             '/mcp k1',

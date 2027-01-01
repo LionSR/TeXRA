@@ -68,8 +68,8 @@ const MCP_REVISION_KEY = {
 } as const satisfies StateKey<string>;
 
 /**
- * The key a server's env values are digested under: random per install,
- * created once in app state, never written to history. The same env values
+ * The key a server's env or header values are digested under: random per
+ * install, created once in app state, never written to history. The same values
  * digest the same across restarts, and a recorded digest cannot be checked
  * against a guessed value. A stored key is only read; an absent one is
  * created once (`Settings.stateOrCreate`, so a concurrent creator's key
@@ -118,12 +118,12 @@ const StdioEntrySchema = Schema.Struct({
   env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 
-/** Why `entry` names no server this client can ask, without quoting it: its
- *  address and headers may hold credentials. */
+/** Why an HTTP entry names no server this client can ask, without quoting it:
+ *  its address and headers may hold credentials. */
 const httpEntryProblem = ({
   url,
   headers = {},
-}: typeof HttpEntrySchema.Type): string | undefined => {
+}: Pick<McpHttpServer, 'url'> & Partial<McpHttpServer>): string | undefined => {
   const parsed = URL.parse(url);
   if (parsed?.protocol !== 'https:' && parsed?.protocol !== 'http:')
     return 'its url is not an http or https address';
@@ -144,28 +144,28 @@ const HttpEntrySchema = Schema.Struct({
   type: Schema.Literal('http'),
   url: Schema.NonEmptyString,
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-});
+}).check(Schema.makeFilter(httpEntryProblem));
 
 /** One entry as the server it names, or why it is skipped. */
-const readEntry = (
-  name: string,
-  raw: unknown,
-): Result.Result<McpServerConfig, string> =>
+const readEntry = (name: string, raw: unknown) =>
   Predicate.hasProperty(raw, 'type') && raw.type !== 'stdio'
-    ? Schema.decodeUnknownResult(HttpEntrySchema)(raw).pipe(
-        Result.mapError(({ message }) => message),
-        Result.flatMap((entry) => {
-          const problem = httpEntryProblem(entry);
-          return problem === undefined
-            ? Result.succeed({ ...entry, name, headers: entry.headers ?? {} })
-            : Result.fail(problem);
+    ? Result.map(
+        Schema.decodeUnknownResult(HttpEntrySchema)(raw),
+        ({ type, url, headers = {} }): McpServerConfig => ({
+          type,
+          name,
+          url,
+          headers,
         }),
       )
-    : Schema.decodeUnknownResult(StdioEntrySchema)(raw).pipe(
-        Result.mapBoth({
-          onSuccess: ({ command, args = [], env = {} }) =>
-            ({ type: 'stdio', name, command, args, env }) as const,
-          onFailure: ({ message }) => message,
+    : Result.map(
+        Schema.decodeUnknownResult(StdioEntrySchema)(raw),
+        ({ command, args = [], env = {} }): McpServerConfig => ({
+          type: 'stdio',
+          name,
+          command,
+          args,
+          env,
         }),
       );
 
@@ -182,11 +182,10 @@ export function parseMcpServers(
     Object.entries(servers),
     ([name, raw]) =>
       Schema.decodeUnknownResult(ServerNameSchema)(name).pipe(
-        Result.mapError(({ message }) => message),
         Result.flatMap(() => readEntry(name, raw)),
         Result.mapError(
-          (problem) =>
-            `MCP server "${name}" in ${where} is skipped (it needs a command to run, or "type": "http" and a url): ${problem}`,
+          ({ message }) =>
+            `MCP server "${name}" in ${where} is skipped (it needs a command to run, or "type": "http" and a url): ${message}`,
         ),
       ),
   );

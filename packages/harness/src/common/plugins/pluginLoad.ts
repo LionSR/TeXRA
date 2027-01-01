@@ -176,7 +176,7 @@ export interface LoadablePlugin {
   /** The digest of what it ships: a loader keyed on it restarts what it
    *  started when a file of the plugin changes. */
   readonly revision: string;
-  /** The per-install key its servers' env values are digested under. */
+  /** The per-install key its servers' env and header values are digested under. */
   readonly envKey: string;
 }
 

@@ -143,8 +143,8 @@ export function mcpPlugin(
   return { id, revision: sha256(identity), config };
 }
 
-/** The loader over the MCP config file at `file`; env values are digested under
- *  the key `revisionKey` reads, only when a run declares an MCP tool. */
+/** The loader over the MCP config file at `file`; env and header values are
+ *  digested under the key `revisionKey` reads, only when a run declares an MCP tool. */
 export const mcpPluginLoader =
   (
     fs: FileSystem.FileSystem,

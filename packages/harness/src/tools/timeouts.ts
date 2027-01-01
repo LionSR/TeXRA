@@ -53,8 +53,7 @@ function isTransientRequestError(error: Error): boolean {
 
 /**
  * The process client for one attempt of a {@link retryTransientFetch}: the
- * attempt's scope aborts its requests. Every tool request takes its client from
- * here or {@link scopedOkClient}.
+ * attempt's scope aborts its requests.
  */
 export const scopedClient = Effect.map(
   HttpClient.HttpClient,

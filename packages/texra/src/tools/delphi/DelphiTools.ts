@@ -3,7 +3,7 @@
  * of what has been published about them: search, get and log. Its server's
  * other tools post and vote in a person's name, and need an account.
  */
-import { Effect, Schema } from 'effect';
+import { Effect, Predicate, Record as EffectRecord, Schema } from 'effect';
 
 import {
   defineTool,
@@ -24,11 +24,7 @@ const askDelphi = Effect.fn('askDelphi')(function* (
   );
   const { text, failed } = yield* callDelphi(
     name,
-    Object.fromEntries(
-      Object.entries(input).flatMap(([key, value]) =>
-        value == null ? [] : [[key, value] as const],
-      ),
-    ),
+    EffectRecord.filter(input, Predicate.isNotNullish),
   );
   return failed
     ? errorResult(text || `Delphi.science could not answer ${name}.`)

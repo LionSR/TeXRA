@@ -1,6 +1,6 @@
 /**
  * The tool catalog: every tool some plugin contributes, the services its
- * plugins' layers serve, and the MCP server processes it runs, each held
+ * plugins' layers serve, and the MCP servers it connects, each held
  * for exactly as long as something uses it.
  *
  * - **Built-in plugins** (the listed `ToolTable`'s) are on while their
@@ -116,7 +116,7 @@ export const ToolCatalogOwner = Context.Service<
  * `mcpConfigPath` a run's declared tools name, and the installed plugins as
  * each step reads them (their native plugins loaded once, at the first
  * read), whose native code is loaded as `native` says. `AppState` holds the switches, the plugin install record and the key
- * MCP env values are digested under.
+ * MCP env and header values are digested under.
  */
 export const toolCatalogLayer = (
   table: ToolTable,

@@ -2,10 +2,11 @@
  * One MCP server, connected in a scope through effect/ai's `McpClient`, its
  * tools listed. A stdio one is spawned with a scrubbed environment and
  * stopped (stdin closed, then SIGTERM, then SIGKILL) when the scope closes;
- * an HTTP one holds nothing open between requests. The scope is its project's catalog entry for its spec and
- * revision (`ToolCatalog`), so the process lives while some open run or step
- * of that project holds it and for the catalog's idle time after the last
- * one lets go (`projectServers`, `./mcpConfig`).
+ * an HTTP one holds nothing open between requests. The scope is its project's
+ * catalog entry for its spec and revision (`ToolCatalog`), so the connection
+ * lives while some open run or step of that project holds it and for the
+ * catalog's idle time after the last one lets go (`projectServers`,
+ * `./mcpConfig`).
  *
  * The client speaks MCP 2026-07-28 and nothing older: a server that rejects
  * that revision does not start, and its failure says to update it. Each
@@ -16,7 +17,7 @@
  * (`@tools/thirdPartyTool`) and an output cap. An interrupted call tells the
  * server it is cancelled.
  *
- * A server that fails to spawn, initialize or list answers its failure and
+ * A server that fails to start, connect or list answers its failure and
  * no tools, with a warning in the process log; the run that names it shows
  * the failure in its transcript.
  */
@@ -45,7 +46,6 @@ import {
   type McpHttpServer,
   type McpServerConfig,
   type McpStdioServer,
-  shownServerUrl,
 } from '@common/plugins/mcpServers';
 import { withLogChannel } from '@logger/effectLog';
 import type { ToolResult } from '@shared/schemas';
@@ -135,41 +135,29 @@ const serverEnv = Effect.fn('serverEnv')(function* (config: McpStdioServer) {
 });
 
 /** A client failure as one line: the client's own wording, then its cause
- *  (the spawn error, the field a listing failed to decode), with an HTTP
- *  server's address as it may be shown. */
-function clientMessage(
-  config: McpServerConfig,
-  error: McpClientError.McpClientError,
-): string {
+ *  (the spawn error, the field a listing failed to decode). */
+function clientMessage(error: McpClientError.McpClientError): string {
   const { reason } = error;
-  if (reason._tag === 'HttpError' && [401, 403].includes(reason.status))
-    return `it refused the connection (HTTP ${reason.status}): it needs a credential, or another one, in its "headers"; signing in to a server is not supported yet`;
-  if (
-    reason._tag === 'HttpError' &&
-    reason.status >= 300 &&
-    reason.status < 400
-  )
-    return `it answered with a redirect (HTTP ${reason.status}), which is not followed: use the address it leads to as its "url"`;
+  if (reason._tag === 'HttpError') {
+    const { status } = reason;
+    if (status === 401 || status === 403)
+      return `it refused the connection (HTTP ${status}): it needs a credential, or another one, in its "headers"; signing in to a server is not supported yet`;
+    if (status >= 300 && status < 400)
+      return `it answered with a redirect (HTTP ${status}), which is not followed: use the address it leads to as its "url"`;
+  }
   const cause = 'cause' in reason ? reason.cause : undefined;
-  const text =
-    cause === undefined
-      ? reason.message
-      : `${reason.message}: ${toErrorMessage(cause)}`;
-  return config.type === 'http'
-    ? text.replaceAll(config.url, shownServerUrl(config.url))
-    : text;
+  return cause === undefined
+    ? reason.message
+    : `${reason.message}: ${toErrorMessage(cause)}`;
 }
 
 /** Why a server did not accept the connection. The first request
  *  (`server/discover`) exists from the client's revision on, so a server that
  *  answers it with an error is taken for an older one, whatever the code: the
  *  Python SDK's 1.x answers an unknown method as invalid parameters. */
-function startMessage(
-  config: McpServerConfig,
-  error: McpClientError.McpClientError,
-): string {
+function startMessage(error: McpClientError.McpClientError): string {
   const { reason } = error;
-  const message = clientMessage(config, error);
+  const message = clientMessage(error);
   return reason._tag === 'UnsupportedError' ||
     ('code' in reason && reason.code !== undefined)
     ? `it does not accept MCP ${PROTOCOL.protocolVersion}, which is required (${message}); update the server`
@@ -188,11 +176,10 @@ function resultText(result: McpSchema.CallToolResult): string {
 
 /** One listed tool as a runtime tool over the server's connection. */
 function mcpTool(
-  config: McpServerConfig,
+  server: string,
   client: McpClient.McpClient,
   listed: McpSchema.Tool,
 ): ITool<Error, PluginToolServices> {
-  const server = config.name;
   return thirdPartyTool(`MCP tool ${listed.name}`, {
     definition: {
       name: mcpToolName(server, listed.name),
@@ -216,7 +203,7 @@ function mcpTool(
           Effect.catch((error) =>
             Effect.succeed(
               errorResult(
-                `MCP server "${server}" failed ${listed.name}: ${clientMessage(config, error)}`,
+                `MCP server "${server}" failed ${listed.name}: ${clientMessage(error)}`,
               ),
             ),
           ),
@@ -306,7 +293,9 @@ const httpTransport = Effect.fn('httpTransport')(function* ({
     }),
   );
   const transport = yield* McpClient.http({
-    url,
+    // Parsed, so that a failure names the address without its query, which may
+    // hold a credential.
+    url: new URL(url),
     headers,
     protocol: PROTOCOL,
   }).pipe(Effect.provideService(HttpClient.HttpClient, client));
@@ -325,13 +314,13 @@ const connect = Effect.fn('connect')(function* (config: McpServerConfig) {
   }).pipe(
     Effect.provideService(McpClient.Transport, transport),
     Effect.mapError(
-      (error) => new McpStartError({ message: startMessage(config, error) }),
+      (error) => new McpStartError({ message: startMessage(error) }),
     ),
   );
   const tools = new Map<string, ITool<Error, PluginToolServices>>();
   // A server that declares no tools capability lists none.
   for (const listed of yield* client.listTools()) {
-    const tool = mcpTool(config, client, listed);
+    const tool = mcpTool(config.name, client, listed);
     tools.set(tool.definition.name, tool);
   }
   return { tools, exited };
@@ -356,7 +345,7 @@ export const acquireMcpServer = Effect.fn('acquireMcpServer')(function* (
     Effect.mapError((error) =>
       error._tag === 'McpStartError'
         ? error
-        : new McpStartError({ message: clientMessage(config, error) }),
+        : new McpStartError({ message: clientMessage(error) }),
     ),
     Effect.timeoutOrElse({
       duration: START_TIMEOUT,
