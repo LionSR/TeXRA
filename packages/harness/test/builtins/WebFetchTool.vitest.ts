@@ -178,4 +178,30 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
       expect(result).toContain('after');
     }),
   );
+
+  // KaTeX and Wikipedia write a formula several times over, and a page with
+  // bare MathML writes its fractions and powers only as structure.
+  it.effect('reads each formula once, as TeX', () =>
+    Effect.gen(function* () {
+      const annotated =
+        '<math><semantics><msup><mi>α</mi><mn>2</mn></msup>' +
+        '<annotation encoding="application/x-tex">\\alpha^{2}</annotation></semantics></math>';
+      const page =
+        `<p>K <span class="katex"><span class="katex-mathml">${annotated}</span>` +
+        '<span class="katex-html" aria-hidden="true">α2</span></span> end</p>' +
+        `<p>W <span><span>${annotated}</span><img src="a.svg" alt="\\alpha^{2}"` +
+        ' class="mwe-math-fallback-image-inline"></span> end</p>' +
+        '<p>M <math display="block"><mfrac><mi>a</mi><mi>b</mi></mfrac></math> end</p>' +
+        '<p>B <math><mfrac><mi>a</mi></mfrac></math> end</p>';
+      const result = yield* fetched('text/html', page);
+      for (const text of [
+        'K $\\alpha^{2}$ end',
+        'W $\\alpha^{2}$ end',
+        'M $$\\frac{a}{b}$$ end',
+        // A formula nothing can read keeps its text, and the page.
+        'B a end',
+      ])
+        expect(result).toContain(JSON.stringify(text).slice(1, -1));
+    }),
+  );
 });
