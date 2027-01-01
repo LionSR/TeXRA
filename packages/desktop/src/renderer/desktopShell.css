@@ -271,6 +271,8 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
 }
 .shell-sidebar-footer {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: var(--wa-space-2xs) var(--wa-space-s);
 }
 

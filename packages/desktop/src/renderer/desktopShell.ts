@@ -37,6 +37,8 @@ import {
   desktopCommandIcon,
 } from '../shared/desktopCommandSurface';
 import type { Shell } from './shell';
+import { desktopUpdateText } from './desktopUpdate';
+import type { DesktopUpdate } from '../shared/desktopShellMessages';
 
 /** One open project as the rail lists it: how its host names it, its session
  *  and its surface, whose `session` is the project's key. */
@@ -57,6 +59,7 @@ interface ShellSidebarModel {
   /** The command palette action's canonical name, from the command catalog,
    *  with its shortcut, for the tooltip. */
   readonly commandsTitle: string;
+  readonly update?: (DesktopUpdate & { onClick(): void }) | null;
 }
 
 /** The recent projects the empty rail offers; File › Open Recent has all. */
@@ -248,7 +251,8 @@ export function shellSidebarTemplate(
   model: ShellSidebarModel,
   callbacks: ShellSidebarCallbacks,
 ): TemplateResult {
-  const { projects } = model;
+  const { projects, update } = model;
+  const updateText = update && desktopUpdateText(update);
   const bot = projects.find(({ display }) => display.bot);
   const folders = projects.filter(({ display }) => !display.bot);
   // Bot's requests count too, as they do on the dock badge.
@@ -396,6 +400,27 @@ export function shellSidebarTemplate(
           label: SETTINGS_TITLE,
           onClick: callbacks.onOpenSettings,
         })}
+        <span role="status">
+          ${
+            update && updateText
+              ? renderLabeledActionButton({
+                  id: 'shellUpdate',
+                  kind: 'ghost',
+                  className: 'is-compact',
+                  icon:
+                    update.state === 'failed'
+                      ? ACTION_ICON.retry
+                      : desktopCommandIcon(
+                          DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES,
+                        ),
+                  text: updateText.label,
+                  tooltip: updateText.help,
+                  disabled: update.state === 'downloading',
+                  onClick: update.onClick,
+                })
+              : nothing
+          }
+        </span>
       </footer>
     </aside>
   `;

@@ -17,7 +17,7 @@ import {
   Stream,
   SubscriptionRef,
 } from 'effect';
-import { app, Menu } from 'electron';
+import { Menu } from 'electron';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import type { HostDraftRequests } from '@texra/controllers/session/hostDraftRequests';
@@ -67,9 +67,13 @@ import {
 import { createProjectNavigation } from './desktopProjectNavigation.js';
 import { desktopSlackSettings } from './slack/settings.js';
 import type { DesktopLayout } from './platform/paths.js';
-import { checkForDesktopUpdate } from './desktopUpdateChecker.js';
+import type { DesktopUpdates } from './desktopUpdateChecker.js';
+import { showDesktopUpdate } from './desktopUpdateDialog.js';
 import { createDesktopWindowHost } from './desktopWindowHost.js';
-import { bootstrapDesktopWindowLifecycle } from './desktopWindowLifecycle.js';
+import {
+  bootstrapDesktopWindowLifecycle,
+  type installDesktopBeforeQuitWiring,
+} from './desktopWindowLifecycle.js';
 import { openDesktopWindowTitle } from './desktopWindowTitle.js';
 import { NATIVE_WINDOW_TITLE } from '@ui/copy/sessionTitle';
 import type {
@@ -92,9 +96,13 @@ import type {
 } from './desktopProjects.js';
 
 interface DesktopWindowOptions {
+  readonly quit: ReturnType<typeof installDesktopBeforeQuitWiring>;
   /** The open projects, once they are: the launch's window loads its page
    *  while the background service is reached and the folders reopen. */
-  readonly projects: Effect.Effect<DesktopProjectRegistry>;
+  readonly opened: Effect.Effect<{
+    projects: DesktopProjectRegistry;
+    updates: DesktopUpdates;
+  }>;
   /** Updated by the service connection while its predecessor finishes. */
   readonly draining: SubscriptionRef.SubscriptionRef<DesktopDrainProgress>;
   /** Recording has one process owner, shared by every project and window. */
@@ -197,7 +205,10 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     },
     confirmDiscard: host.dialogs.confirmDiscard,
     isFatalShutdownRequested: isFatalDesktopShutdownRequested,
-    clearContinueQuitAfterWindowClose: hooks.cancelPendingQuit,
+    clearContinueQuitAfterWindowClose: () => {
+      hooks.cancelPendingQuit();
+      options.quit.cancelRestart();
+    },
   });
   const postStartup = () =>
     host.post({
@@ -223,23 +234,20 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
         Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }]));
     }),
   );
-  const projects = yield* options.projects;
+  const { projects, updates } = yield* options.opened;
   // Closed while the projects opened: nothing is left to wire.
   if (window.isDestroyed()) return { window, reveal: () => {} };
   const followTitle = yield* openDesktopWindowTitle(window);
   yield* followTitle(projects.state.active);
-  // Lightweight update check: at most once/day, notifies at most once per
-  // release via a native dialog linking to the GitHub release page. Not a full
-  // updater: no download, no install, no feed files. Disable with
-  // TEXRA_NO_UPDATE_CHECK=1. Its dialog is this window's: a check still
-  // running when the window closes stops with it, and the next window checks
-  // again.
-  spawn(
-    checkForDesktopUpdate({
-      currentVersion: app.getVersion(),
-      isPackaged: app.isPackaged,
-      notify: host.announceRelease,
-    }).pipe(Effect.catch(host.reportBackgroundError)),
+  const postUpdate = () =>
+    host.post({
+      command: DESKTOP_SHELL_COMMANDS.UPDATE_STATUS,
+      status: SubscriptionRef.getUnsafe(updates.status),
+    });
+  yield* Effect.forkScoped(
+    Stream.runForEach(SubscriptionRef.changes(updates.status), () =>
+      Effect.sync(postUpdate),
+    ),
   );
 
   const runMenuCommand = (id: DesktopCommandId): void => {
@@ -386,6 +394,13 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
     }),
     // The commands that reach the OS, whether the page or the native menu
     // asks.
+    [DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES]: () =>
+      showDesktopUpdate(host, updates, options.quit.restart),
+    [DESKTOP_SHELL_COMMANDS.SET_UPDATE_MODE]: ({ mode }) =>
+      updates.setMode(mode).pipe(
+        Effect.onError(() => Effect.sync(postUpdate)),
+        Effect.andThen(Effect.asVoid(updates.background)),
+      ),
     [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: () =>
       previewHost.openExternal(DESKTOP_DOCS_URL),
     [DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER]: () =>
@@ -411,6 +426,7 @@ export const openDesktopWindow = Effect.fn('desktop.openWindow')(function* (
           Effect.sync(() => {
             pageAskedForProjects = true;
             postProjects();
+            postUpdate();
           }),
         ),
       ),

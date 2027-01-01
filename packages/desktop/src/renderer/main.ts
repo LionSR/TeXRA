@@ -93,6 +93,7 @@ import {
 import {
   DESKTOP_SHELL_COMMANDS,
   DesktopThemePreferenceSchema,
+  type DesktopUpdate,
 } from '../shared/desktopShellMessages';
 import {
   resolveDesktopPushes,
@@ -220,6 +221,7 @@ let shell: Shell = {
  *  undefined until the first one. */
 let recentProjects: readonly string[] | undefined;
 let draining: DesktopDrainProgress = null;
+let desktopUpdate: DesktopUpdate = null;
 /** Set while a projects message is applied, which is synchronous: a layout
  *  or render signal that a disposal or adoption raises meanwhile would paint
  *  an intermediate owner. A callback the browser schedules (a frame, a
@@ -574,6 +576,13 @@ function shellTemplate(projects: readonly RailProject[]): TemplateResult {
                     recent: recentProjects ?? [],
                     shell,
                     commandsTitle,
+                    update: desktopUpdate && {
+                      ...desktopUpdate,
+                      onClick: () =>
+                        postToMain({
+                          command: DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES,
+                        }),
+                    },
                   },
                   {
                     onNewTask: returnToLauncher,
@@ -838,6 +847,11 @@ const routeMessage = createMessageRoutes({
       ?.workbench.refresh('files', 'editor');
   },
   'desktop:openSettings': (message) => settingsDialog.open(message.tab),
+  [DESKTOP_SHELL_COMMANDS.UPDATE_STATUS]: ({ status }) => {
+    settingsDialog.showUpdates(status);
+    desktopUpdate = status.update;
+    rerenderShell();
+  },
   'desktop:setLog': (message) => logsController.applySnapshot(message),
   'desktop:showDiff': (message) => {
     const project = projectWorkbenches.get(message.session);

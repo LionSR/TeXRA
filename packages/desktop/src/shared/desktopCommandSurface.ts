@@ -23,6 +23,7 @@ import { WORKBENCH_KIND_META } from './desktopShellState';
 
 export const DESKTOP_LOCAL_COMMANDS = Object.freeze({
   SHOW_LOGS: 'texra.desktop.showLogs',
+  CHECK_FOR_UPDATES: 'texra.desktop.checkForUpdates',
   TOGGLE_BOTTOM_BAR: 'texra.desktop.toggleBottomBar',
   TOGGLE_SIDE_PANEL: 'texra.desktop.toggleSidePanel',
   OPEN_LOG_FOLDER: 'texra.desktop.openLogFolder',
@@ -92,6 +93,10 @@ const DESKTOP_ONLY_COMMANDS = {
     title: 'Switch Project',
     category: 'File',
   },
+  [DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES]: {
+    title: 'Check for Updates…',
+    category: 'Help',
+  },
   [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: {
     title: 'Desktop Documentation',
     category: 'Help',
@@ -130,6 +135,7 @@ const DESKTOP_PALETTE_COMMANDS = [
   DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR,
   DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL,
   DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS,
+  DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES,
 ] as const satisfies readonly (DesktopLocalCommandId | CommandId)[];
 
 export type DesktopCommandId = (typeof DESKTOP_PALETTE_COMMANDS)[number];
@@ -144,6 +150,7 @@ export const DESKTOP_MAIN_COMMANDS = Object.freeze([
   DESKTOP_LOCAL_COMMANDS.OPEN_LOG_FOLDER,
   DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
   DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS,
+  DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES,
 ] as const satisfies readonly DesktopLocalCommandId[]);
 
 export type DesktopMainCommandId = (typeof DESKTOP_MAIN_COMMANDS)[number];
@@ -171,6 +178,7 @@ const DESKTOP_COMMAND_ICONS = {
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_BOTTOM_BAR]: WORKBENCH_KIND_META.terminal.icon,
   [DESKTOP_LOCAL_COMMANDS.TOGGLE_SIDE_PANEL]: WORKBENCH_KIND_META.files.icon,
   [DESKTOP_LOCAL_COMMANDS.OPEN_DESKTOP_DOCS]: ACTION_ICON.guide,
+  [DESKTOP_LOCAL_COMMANDS.CHECK_FOR_UPDATES]: ACTION_ICON.install,
 } as const satisfies Record<
   Exclude<DesktopCommandId, SettingsTabCommandId>,
   IconName

@@ -51,9 +51,12 @@ flag disagree, or when the newest `CI` or `Nightly` run on the commit is not gre
    already published are skipped, so a failed job can be re-run. Versions before 1.0
    are in `CHANGELOG-0.x.md`.
 5. **Desktop.** `.github/workflows/desktop-package.yml` is not triggered by a
-   release. Dispatch it on the tagged commit with `run_desktop_installers`,
-   `require_desktop_signing` and `publish_desktop_release_artifacts` all `true`, and
-   `release_tag` = `vX.Y.Z`. It publishes to `texra-ai/texra-desktop-releases`.
+   release. Dispatch it on the tagged commit with `run_desktop_installers` and
+   `publish_desktop_release_artifacts` both `true`, and `release_tag` = `vX.Y.Z`.
+   Publishing requires signed macOS artifacts. Set `require_desktop_signing` to
+   `true` to require Windows signing too. With no Windows credentials and that
+   option off, only macOS and Linux publish. Verify the installers, block maps
+   and `latest*.yml` files under `desktop-vX.Y.Z` in `LionSR/TeXRA` together.
 
 Then `version-bump.yml` opens a PR with the next version, against `main`, or against
 `release/X.Y` for a tag not on `main`. Take it as is: it rolls

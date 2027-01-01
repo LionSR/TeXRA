@@ -1,9 +1,14 @@
 appId: ai.texra.desktop
 productName: TeXRA
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
-# No update feed: the app only reads the release repo's latest tag
-# (src/main/desktopUpdateChecker.ts), so emit no latest*.yml or app-update.yml.
-publish: null
+# Every desktop tag has its own metadata. The app selects the tag before
+# asking for latest*.yml, including on the preview channel. CI uploads the
+# files alongside the installers, never through electron-builder.
+publish:
+  provider: generic
+  url: https://github.com/LionSR/TeXRA/releases/download/desktop-v${version}/
+  channel: latest
+  useMultipleRangeRequest: false
 asar: true
 asarUnpack:
   # node-pty loads a native .node binary at runtime, which cannot be read from
@@ -50,7 +55,15 @@ extraResources:
     to: serve
     filter:
       - '*.mjs'
+# Squirrel reads the ZIP. CI staples the DMG after packaging, which
+# changes its digest. Debian packages are updated by the package manager.
+dmg:
+  writeUpdateInfo: false
+deb:
+  publish: null
 mac:
+  # Only the signed config enables in-app updates on macOS and Windows.
+  publish: null
   category: public.app-category.productivity
   icon: build/icon.icns
   # node-pty ships a prebuild per platform+arch and picks one at runtime, so
@@ -67,6 +80,7 @@ mac:
       arch:
         - universal
 win:
+  publish: null
   icon: build/icon.ico
   target:
     - target: nsis

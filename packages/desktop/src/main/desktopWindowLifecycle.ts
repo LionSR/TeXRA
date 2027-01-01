@@ -59,7 +59,8 @@ export function installDesktopBeforeQuitWiring(options: {
   /** The process's shutdown, which closes the process scope. */
   shutdown: Effect.Effect<void>;
   continueAfterWindowClose(continueQuit: () => void): void;
-}): void {
+}) {
+  let restart: (() => void) | undefined;
   let quitPhase: 'idle' | 'draining' | 'ready' = 'idle';
   options.app.on('before-quit', (event) => {
     if (quitPhase === 'ready') return;
@@ -79,12 +80,31 @@ export function installDesktopBeforeQuitWiring(options: {
     void Effect.runPromise(
       options.shutdown.pipe(
         Effect.ensuring(
-          Effect.sync(() => {
+          Effect.try(() => {
             quitPhase = 'ready';
-            options.app.quit();
-          }),
+            // quitAndInstall closes windows itself. It can run only here,
+            // after a dirty editor's veto and the normal shutdown.
+            if (restart) restart();
+            else options.app.quit();
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.logError('Restart for update failed', error).pipe(
+                Effect.andThen(Effect.sync(() => options.app.quit())),
+              ),
+            ),
+          ),
         ),
       ),
     );
   });
+  return {
+    restart(install: () => void) {
+      if (quitPhase !== 'idle' || restart) return;
+      restart = install;
+      options.app.quit();
+    },
+    cancelRestart() {
+      restart = undefined;
+    },
+  };
 }

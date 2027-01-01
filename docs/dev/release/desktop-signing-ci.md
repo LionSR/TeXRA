@@ -47,6 +47,32 @@ Required Azure authentication secrets:
 The service principal must have permission to use the Trusted Signing
 certificate profile.
 
+## Automatic updates
+
+The desktop reads public `desktop-vX.Y.Z` and `desktop-vX.Y.Z-preview.N` releases in
+`LionSR/TeXRA`. Dispatch on the matching `v` tag with the installer and publish
+inputs enabled. The publish job checks the source commit and release channel,
+then uses the workflow token to publish a separate desktop tag. Publishing
+requires macOS signing. With no Windows credentials, leave
+`require_desktop_signing` off to publish macOS and Linux alone. Incomplete
+credentials still fail the build. The workflow refuses to replace an existing
+desktop tag because clients may already have cached its installer or metadata.
+
+Keep the update metadata beside the installer on the same tag, including for
+previews. The packaged smoke test checks the version, size and SHA-512
+before upload. The desktop selects a tag before it reads the platform file.
+
+| Installation   | Metadata           | Update payload                   |
+| -------------- | ------------------ | -------------------------------- |
+| Signed macOS   | `latest-mac.yml`   | Universal ZIP and its block map  |
+| Linux AppImage | `latest-linux.yml` | x86-64 AppImage                  |
+| Signed Windows | `latest.yml`       | NSIS installer and its block map |
+
+macOS verifies the app signature before reporting the update ready. The
+signed Windows build embeds the publisher for signature verification. Linux
+AppImages rely on the public release over HTTPS and the checksum in its
+metadata. The Debian package stays under package manager control.
+
 ## Verification
 
 Run the installer job manually from GitHub Actions with

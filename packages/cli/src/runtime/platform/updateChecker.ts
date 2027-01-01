@@ -253,7 +253,6 @@ export function notifyCliUpdate(
       ChildProcessSpawner | HttpClient.HttpClient
     >({
       currentVersion: context.version,
-      host: 'cli',
       fetchLatest:
         method === 'brew'
           ? fetchLatestHomebrewFormulaVersion()

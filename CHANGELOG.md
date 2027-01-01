@@ -189,6 +189,9 @@ Everything below is relative to 0.40.10.
   answers in **Slack**.
 - **A dockable desktop**: agent, files, editors, terminals and browser in movable
   tabs that each project remembers.
+- **Desktop updates** download in the background on supported builds and install
+  when you quit. In Settings → General → Updates, you can choose to be notified
+  instead or turn off automatic checks.
 - **A welcome page** shows which models you can already use and connects more. On the
   desktop it can also find projects you worked on with Claude Code and Codex.
 - **Settings are reorganized** into Models, Agents, Plugins, LaTeX, Memory and

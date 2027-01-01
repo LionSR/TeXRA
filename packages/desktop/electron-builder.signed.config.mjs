@@ -27,6 +27,7 @@ export default {
   ...baseConfig,
   mac: {
     ...baseConfig.mac,
+    publish: baseConfig.publish,
     hardenedRuntime: true,
     gatekeeperAssess: false,
     notarize: true,
@@ -40,6 +41,7 @@ export default {
   },
   win: {
     ...baseConfig.win,
+    publish: baseConfig.publish,
     forceCodeSigning: true,
     // Azure Trusted Signing runs where Windows is built; the macOS job has no
     // Azure settings to read.

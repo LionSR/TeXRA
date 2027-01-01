@@ -7,6 +7,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  Schedule,
   Schema,
   Scope,
   SubscriptionRef,
@@ -33,6 +34,11 @@ import {
   type DesktopProjectRegistry,
 } from './desktopProjects.js';
 import { SCRIPT_NONCE } from './desktopBrowserWindow.js';
+import { desktopInstaller } from './desktopInstaller.js';
+import {
+  makeDesktopUpdates,
+  type DesktopUpdates,
+} from './desktopUpdateChecker.js';
 import { openDesktopWindow } from './desktopWindow.js';
 import { installDesktopBeforeQuitWiring } from './desktopWindowLifecycle.js';
 import { createDesktopWindows } from './desktopWindows.js';
@@ -193,7 +199,10 @@ export const startDesktop = (mainDir: string): void => {
           yield* carryPageState;
           serveAppScheme(layout.rendererPage);
           installContentSecurityPolicy();
-          const opened = yield* Deferred.make<DesktopProjectRegistry>();
+          const opened = yield* Deferred.make<{
+            projects: DesktopProjectRegistry;
+            updates: DesktopUpdates;
+          }>();
           const draining =
             yield* SubscriptionRef.make<DesktopDrainProgress>(null);
           const inFront = yield* SubscriptionRef.make<DesktopProject | null>(
@@ -204,7 +213,8 @@ export const startDesktop = (mainDir: string): void => {
             open: (hooks) =>
               openDesktopWindow(
                 {
-                  projects: Deferred.await(opened),
+                  opened: Deferred.await(opened),
+                  quit,
                   draining,
                   draftRequests,
                   inFront,
@@ -227,15 +237,16 @@ export const startDesktop = (mainDir: string): void => {
           // listener proceeds with the ordinary shutdown chain. Installed
           // before the window opens: a quit while the projects still open
           // ends the startup first, then runs the same shutdown.
-          installDesktopBeforeQuitWiring({
-            app,
-            getMainWindow: windows.window,
-            shutdown: Deferred.succeed(quitAsked, undefined).pipe(
-              Effect.andThen(Deferred.await(startupOver)),
-              Effect.andThen(shutdown),
-            ),
-            continueAfterWindowClose: windows.continueQuitAfterClose,
-          });
+          const quit: ReturnType<typeof installDesktopBeforeQuitWiring> =
+            installDesktopBeforeQuitWiring({
+              app,
+              getMainWindow: windows.window,
+              shutdown: Deferred.succeed(quitAsked, undefined).pipe(
+                Effect.andThen(Deferred.await(startupOver)),
+                Effect.andThen(shutdown),
+              ),
+              continueAfterWindowClose: windows.continueQuitAfterClose,
+            });
           // A startup that fails or is quit closes this scope, and the
           // opening window with it, before the shutdown runs.
           const opening = yield* Effect.forkScoped(windows.open);
@@ -268,8 +279,19 @@ export const startDesktop = (mainDir: string): void => {
             });
           projects = registry;
 
-          yield* Deferred.succeed(opened, registry);
+          const updates = yield* makeDesktopUpdates({
+            currentVersion: app.getVersion(),
+            installer: app.isPackaged ? desktopInstaller() : undefined,
+          }).pipe(Scope.provide(processScope));
+          yield* Deferred.succeed(opened, { projects: registry, updates });
           yield* Fiber.join(opening);
+          // A long-lived app checks again without a new window or launch.
+          // The user can also check at any time from the application menu.
+          if (app.isPackaged)
+            yield* updates.background.pipe(
+              Effect.repeat(Schedule.spaced('6 hours')),
+              Effect.forkIn(processScope),
+            );
           yield* followSlack(registry, windows, (message) =>
             noticeIn(processScope)('warning', message),
           ).pipe(Effect.forkIn(processScope));
