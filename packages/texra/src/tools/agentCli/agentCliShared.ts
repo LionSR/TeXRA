@@ -27,6 +27,7 @@ import type { PlanQuotas } from '@texra-ai/worldline/host';
 import { isStrictlyWithin } from '@texra-ai/worldline/node';
 import type { PlatformServices } from '@texra-ai/worldline/host';
 import {
+  asToolError,
   defineTool,
   launchProcessChild,
   type AgentTrace,
@@ -46,10 +47,12 @@ import {
 import {
   AgentConfigSchema,
   MESSAGE_TYPES,
+  normalizeFilePath,
   sumUsageStats,
   toErrorMessage,
   previewLabel,
   truncateWithEllipsis,
+  type EditRecord,
   type RunId,
   type TokenUsageStats,
   type ToolUseLog,
@@ -85,6 +88,7 @@ interface FinishedTurn {
 const agentCliTurnRecord = Effect.fnUntraced(function* (
   logger: AgentTrace,
   continued: string | undefined,
+  keepThread: (id: string) => Effect.Effect<void, ToolError>,
 ) {
   const cards = yield* Ref.make<ReadonlyMap<string, ToolCardHandle>>(new Map());
   const responses = yield* Ref.make<readonly string[]>([]);
@@ -150,7 +154,8 @@ const agentCliTurnRecord = Effect.fnUntraced(function* (
       ),
     /** The thread a later call continues from now on, whatever becomes of
      *  the rest of the invocation: name it once the CLI has kept it. */
-    named: (id: string) => Ref.set(thread, { id, named: true }),
+    named: (id: string) =>
+      Effect.andThen(Ref.set(thread, { id, named: true }), keepThread(id)),
     /** The agent's guess at the person's next message, when it made one. */
     suggest: (text: string | undefined) => Ref.set(suggestion, text),
     /** End a turn: close its cards and record its charge now, as a later
@@ -180,6 +185,28 @@ const agentCliTurnRecord = Effect.fnUntraced(function* (
 export type AgentCliTurnRecord = Effect.Success<
   ReturnType<typeof agentCliTurnRecord>
 >['record'];
+
+/** The files of an agent's change as a card's `edits` names them, from the
+ *  paths the CLI gave, absolute or relative to the directory it works in. A
+ *  file of the project is named by its path there, unless the run has a
+ *  working directory of its own, which relative paths would start from. */
+export const editedFile = (
+  { roots: { workspace }, workingDirectory, cwd }: ToolEnv,
+  file: string,
+  deleted = false,
+): EditRecord => {
+  const absolute = path.resolve(cwd ?? '', file);
+  const inProject =
+    workspace !== undefined &&
+    workingDirectory === undefined &&
+    isStrictlyWithin(path.resolve(workspace), absolute);
+  return {
+    path: inProject
+      ? normalizeFilePath(path.relative(workspace, absolute))
+      : absolute,
+    ...(deleted && { deleted }),
+  };
+};
 
 interface AgentWorkspaceOptions {
   workingDirectory?: string;
@@ -332,21 +359,26 @@ function followUpInstructions<I, S, R>(
 
 /**
  * The provider as a task's own agent (`Plugin.externalAgents`): each turn
- * is the tool's launch with the task's prompt, on the thread the task's
- * last report names in its attribute after the provider's `idField` (`-`
- * for `_`); a failed turn's report repeats the thread it continued, so the
- * turn after it still finds it.
+ * is the tool's launch with the task's prompt, on the thread an earlier turn
+ * of the task kept.
  */
 function agentCliAgent<I extends { readonly prompt: string }, S, R>(
   provider: AgentCliProvider<I, S, R>,
 ): ExternalAgent<R | S> {
   const { family, attribute } = deliveryNames(provider);
   return {
-    turn: ({ logger, runId, prompt, asked, model, previous, env, tools }) => {
-      const thread = previous?.attributes?.find(
-        ({ name }) => name === attribute,
-      )?.value;
-      return childTurn<R | S>({
+    turn: ({
+      logger,
+      runId,
+      prompt,
+      asked,
+      model,
+      thread,
+      keepThread,
+      env,
+      tools,
+    }) =>
+      childTurn<R | S>({
         family,
         attribute,
         label: provider.label,
@@ -354,6 +386,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
         runId,
         logger,
         thread,
+        keepThread: (id) => Effect.mapError(keepThread(id), asToolError),
         claim: undefined,
         turn: (record) =>
           Effect.gen(function* () {
@@ -387,8 +420,7 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
                 claim === undefined ? Effect.void : Scope.close(claim, exit),
             );
           }).pipe(Effect.scoped),
-      });
-    },
+      }),
   };
 }
 
@@ -588,6 +620,9 @@ function childTurn<R = never>(params: {
   /** The thread the invocation continues, which a failure names until the
    *  CLI names one. A fork continues none. */
   thread: string | undefined;
+  /** Record the thread on the run itself, for a task whose own later turns
+   *  continue it. A tool's caller reads it in the delivery. */
+  keepThread?: (id: string) => Effect.Effect<void, ToolError>;
   /** A tool transfers its claim to the child. A direct task claims inside its turn. */
   claim: Scope.Closeable | undefined;
 }): ProcessTurn<R> {
@@ -611,6 +646,7 @@ function childTurn<R = never>(params: {
     const { record, reported } = yield* agentCliTurnRecord(
       logger,
       params.thread,
+      params.keepThread ?? (() => Effect.void),
     );
     // How the invocation ended, the same for every CLI: one that ends
     // without finishing a turn failed; one that fails after a finished turn

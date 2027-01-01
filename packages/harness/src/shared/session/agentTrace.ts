@@ -18,6 +18,7 @@ import {
   toJsonValue,
   type RunId,
   type ToolCallStatus,
+  type EditRecord,
   type ToolCardEnd,
   type ProcessOutputStream,
   type ToolUseLog,
@@ -168,16 +169,21 @@ export const openTrace = (
  * error; it reads failed unless it says it is still running.
  */
 function cardEnd(
-  { status: _status, ...log }: ToolUseLog,
+  { status: _status, edits, ...log }: ToolUseLog,
   status: ToolCallStatus,
 ): Effect.Effect<{
   readonly status: ToolCallStatus;
   readonly log: ToolCardEnd;
+  readonly edits?: readonly EditRecord[];
 }> {
   const json = toJsonValue(log);
   const decoded = Schema.decodeUnknownResult(ToolCardEndSchema)(json);
   if (Result.isSuccess(decoded))
-    return Effect.succeed({ status, log: decoded.success });
+    return Effect.succeed({
+      status,
+      log: decoded.success,
+      ...(status === 'completed' && edits?.length && { edits }),
+    });
   const fields = [
     ...new Set(
       formatIssuesForDiagnostics(decoded.failure)

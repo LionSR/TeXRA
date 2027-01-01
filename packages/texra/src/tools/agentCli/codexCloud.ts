@@ -297,7 +297,7 @@ const prepareLaunch = Effect.fn('codexCloud.prepareLaunch')(function* (
           cwd,
           prompt: input.prompt,
         });
-        yield* runStreamedTurn(events, record, 'when-named');
+        yield* runStreamedTurn(events, record, undefined);
       }).pipe(
         Effect.scoped,
         Effect.provideService(ChildProcessSpawner, spawner),

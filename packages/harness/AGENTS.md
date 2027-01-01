@@ -98,7 +98,7 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   `run.position` for every wait; a `run.end` for every end.
 - **A run's input queue is its own.** It opens its follow-up reader in its own
   scope (`claimFollowUps`), and a launch hands it nothing of the launcher's
-  context but its `LaunchKeys`. Only the run's reader delivers a scheduled note,
+  context. Only the run's reader delivers a scheduled note,
   once and no earlier than its due time. When a queued row is readable and
   which rows a reader takes are decided once, in
   `packages/harness/src/agent/followUp/FollowUpReader.ts`, and what a Stop

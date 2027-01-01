@@ -44,8 +44,13 @@ const ToolFileAttachmentSchema = Schema.StructWithRest(
 );
 export type ToolFileAttachment = typeof ToolFileAttachmentSchema.Type;
 
-const EditRecordSchema = Schema.Struct({
+/** One file a call changed. */
+export const EditRecordSchema = Schema.Struct({
+  /** Relative to the run's working directory when it has one and to the
+   *  project otherwise, or absolute. */
   path: Schema.String,
+  /** The call removed the file. */
+  deleted: Schema.optional(Schema.Literal(true)),
   lineChanges: Schema.optional(LineChangesSchema),
   /** 1-based line number where the edit starts (for navigation) */
   startLine: Schema.optional(PositiveIntSchema),
@@ -55,6 +60,9 @@ const EditRecordSchema = Schema.Struct({
    *  side, with no copy of the file kept from before. */
   hunks: Schema.optional(Schema.Array(DiffHunkSchema)),
 });
+
+/** One file a call changed (`EditRecordSchema`). */
+export type EditRecord = typeof EditRecordSchema.Type;
 
 // ============================================================================
 // Schema issues

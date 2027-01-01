@@ -7,9 +7,10 @@
  * in-process (`attachLocal`), its calls carried as values, never encoded.
  *
  * A call goes only to a window of the session's project: among those that
- * offer the capability, the one focused last. A call that waits for its
- * answer fails, typed, when that window detaches or does not answer in
- * time; nothing waits forever. A session holds the surface while a window of
+ * offer the capability, the one focused last. A request that manages
+ * projects for a conversation goes to none that another client keeps out of
+ * it. A call that waits for its answer fails, typed, when that window
+ * detaches or does not answer in time; nothing waits forever. A session holds the surface while a window of
  * it is attached: with none, a capability is absent, as it is in a headless
  * process, a notice waits for the next window when it asks to, and the
  * process says so once each time the project's last window goes. Nothing is
@@ -87,9 +88,10 @@ interface Window {
   /** The project folder, as the notices name it. */
   readonly project: string;
   readonly capabilities: ReadonlySet<HostCapability>;
-  /** Project management and its confirmation belong to the calling
-   *  conversation, even when another terminal has focus. */
-  readonly controls: (runId: RunId) => boolean;
+  /** Whether another client controls the run's conversation: its project
+   *  management and their confirmations then stay out of this window, even
+   *  when it has focus. */
+  readonly controlledElsewhere: (runId: RunId) => boolean;
   focusedAt: number;
   readonly calls: WindowCalls;
   /** One reply of a service window to its client here; a window of this
@@ -118,7 +120,7 @@ export const makeWindowTable = () => {
     let focused: Window | undefined;
     for (const window of windows.values()) {
       if (window.key !== key || !window.capabilities.has(capability)) continue;
-      if (runId !== undefined && !window.controls(runId)) continue;
+      if (runId !== undefined && window.controlledElsewhere(runId)) continue;
       if (focused === undefined || window.focusedAt > focused.focusedAt)
         focused = window;
     }
@@ -160,9 +162,9 @@ export const makeWindowTable = () => {
         return Effect.fail(
           new HostCallFailed({
             message:
-              runId === undefined
+              target(key, capability) === undefined
                 ? 'No TeXRA window is open for this project.'
-                : 'No attached TeXRA window controls this Bot chat.',
+                : 'Another TeXRA window or terminal controls this Bot chat.',
           }),
         );
       const within = ASKED_WITHIN[kind];
@@ -321,7 +323,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     session: Session,
     capabilities: readonly HostCapability[],
     calls: WindowCalls,
-    controls: Window['controls'],
+    controlledElsewhere: Window['controlledElsewhere'],
     reply?: Window['reply'],
   ) {
     const window: Window = {
@@ -329,7 +331,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       key: session.roots.storage,
       project: projectOf(session),
       capabilities: new Set(capabilities),
-      controls,
+      controlledElsewhere,
       focusedAt: yield* Clock.currentTimeMillis,
       calls,
       ...(reply !== undefined && { reply }),
@@ -347,7 +349,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
   const attach = (
     session: Session,
     capabilities: readonly HostCapability[],
-    controls: Window['controls'],
+    controlledElsewhere: Window['controlledElsewhere'],
   ): Stream.Stream<HostAttachFrame> =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -359,7 +361,13 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
           (message) =>
             Queue.offer(frames, { kind: 'call', message }).pipe(Effect.asVoid),
         );
-        const id = yield* list(session, capabilities, calls, controls, receive);
+        const id = yield* list(
+          session,
+          capabilities,
+          calls,
+          controlledElsewhere,
+          receive,
+        );
         return Stream.concat(
           Stream.succeed<HostAttachFrame>({ kind: 'attached', attachment: id }),
           Stream.fromQueue(frames),
@@ -392,7 +400,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       const calls = yield* RpcTest.makeClient(WindowRpcs).pipe(
         Effect.provide(windowHandlers(host)),
       );
-      const id = yield* list(session, capabilitiesOf(host), calls, () => true);
+      const id = yield* list(session, capabilitiesOf(host), calls, () => false);
       yield* Effect.forkScoped(Stream.runForEach(focused, () => focus(id)));
     }),
   };

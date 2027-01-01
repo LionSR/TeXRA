@@ -16,6 +16,7 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import { readRunReport } from '@agent/storage/runOwnership';
 import { RunIdSchema } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
+import { noticeOf } from '@shared/session/sessionEvents';
 import { CodexThreads } from '@texra/tools/agentCli/agentCliSessionStores';
 import { codexCli } from '@texra/tools/agentCli/codex';
 import {
@@ -194,6 +195,37 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
         expect(report).not.toContain('Working.');
         expect(yield* log.rows(id, ['usage'])).toMatchObject([
           { usage: { inputTokens: 10, outputTokens: 4 } },
+        ]);
+      }),
+  );
+
+  // The transcript listed a patch's files while the run's own record and the
+  // notice that refreshes the editor said it changed none.
+  it.effect.skipIf(process.platform === 'win32')(
+    "records the files of each patch Codex applied as the run's edits",
+    () =>
+      Effect.gen(function* () {
+        const { id, log } = yield* runScriptedCodex(
+          `{"type":"thread.started","thread_id":"patch-thread"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"p1","type":"file_change","status":"completed","changes":[{"path":"notes.md","kind":"add"},{"path":"/elsewhere/old.md","kind":"delete"}]}}
+{"type":"item.completed","item":{"id":"p2","type":"file_change","status":"failed","changes":[{"path":"refused.md","kind":"update"}]}}
+{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}`,
+        );
+        const notices = (yield* log.rows(id, ['tool.end'])).flatMap(
+          (row) => noticeOf(row) ?? [],
+        );
+        expect(notices).toMatchObject([
+          {
+            edits: [
+              { path: 'notes.md' },
+              { path: '/elsewhere/old.md', deleted: true },
+            ],
+          },
+        ]);
+        expect(yield* log.workspaceFiles(id)).toEqual([
+          '/elsewhere/old.md',
+          'notes.md',
         ]);
       }),
   );

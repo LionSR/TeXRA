@@ -36,4 +36,28 @@ describe('provider capabilities', () => {
       outputPrice: 0,
     });
   });
+
+  // Compaction and the overflow check read this window. Anything above what
+  // the plan accepts as input lets a run grow until every request is refused.
+  it('gives a ChatGPT plan its input limit as the context window', () => {
+    const codex: ModelConfig = {
+      ref: 'openai/gpt-test',
+      label: 'Test Model',
+      id: 'gpt-test',
+      shortName: 'gpt-test',
+      provider: ModelProvider.OPENAI,
+      maxOutputTokens: 128_000,
+      inputPrice: 1,
+      outputPrice: 1,
+      contextWindow: 400_000,
+      codexSubscription: { contextWindow: 272_000 },
+      capabilities: DEFAULT_MODEL_CAPABILITIES,
+      openRouterOnly: false,
+    };
+    const route = decideModelRoute(codex, {
+      ...OWN_KEY_ROUTE_FACTS,
+      plans: ['chatgpt-subscription'],
+    });
+    expect(routeConfig(codex, route).contextWindow).toBe(272_000);
+  });
 });

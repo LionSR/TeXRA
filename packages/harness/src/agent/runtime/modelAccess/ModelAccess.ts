@@ -6,19 +6,11 @@
  * `ModelError` as raised, or `RouteUnavailable` when no route can carry the
  * call; a run records either as its verdict (`modelFailureOf`).
  *
- * Built where a run's project environment is in force (its `.env` as the
- * `ConfigProvider`, its proxy as `ProjectEnvironment`): the layer captures
- * them, so every credential and every request of a binding follows the
- * project the run belongs to, whoever calls.
+ * Each binding reads the environment the layer is given anew (the project's
+ * `.env` and a client's keys as the `ConfigProvider`, its proxy as
+ * `ProjectEnvironment`), so a key that changed reaches the next binding.
  */
-import {
-  Clock,
-  ConfigProvider,
-  Context,
-  Effect,
-  Layer,
-  type Scope,
-} from 'effect';
+import { Clock, Context, Effect, Layer, type Scope } from 'effect';
 import { HttpClient } from 'effect/http';
 import type { CredentialRoute, ModelConfig, PlanRoute } from '@texra-ai/llm';
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
@@ -29,7 +21,6 @@ import { Secrets } from '@platform/secrets';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import { AppState } from '@shared/config/settings';
 import type { ModelBackend } from '@shared/schemas';
-import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { bindRoute } from './binding';
 import { PlanQuotas } from '@model/planQuotas';
@@ -118,12 +109,13 @@ export class ModelAccess extends Context.Service<
 >()('@texra-ai/worldline/ModelAccess') {
   /**
    * Model access over a session's `config`, the process's application state,
-   * {@link Secrets} and subscription accounts, for the project whose
-   * environment is in force where the layer is built. Its requests' replies
-   * tell the process's {@link PlanQuotas} what they say of a plan's quota.
+   * {@link Secrets} and subscription accounts, in `environment`, read at each
+   * binding. Its requests' replies tell the process's {@link PlanQuotas} what
+   * they say of a plan's quota.
    */
   static readonly layer = (
     config: WorkspaceRoots['config'],
+    environment: Effect.Effect<Context.Context<never>, Error>,
   ): Layer.Layer<
     ModelAccess,
     never,
@@ -137,39 +129,52 @@ export class ModelAccess extends Context.Service<
       ModelAccess,
       Effect.gen(function* () {
         const http = yield* HttpClient.HttpClient;
-        const env = yield* ConfigProvider.ConfigProvider;
-        const project = yield* ProjectEnvironment;
+        const readEnvironment = Effect.mapError(
+          environment,
+          RouteUnavailable.of,
+        );
         const state = yield* AppState;
         const secrets = yield* Secrets;
         const accounts = yield* SubscriptionAccounts;
         const quotas = yield* PlanQuotas;
-        const inProject = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          effect.pipe(
+        const inProject = Effect.fnUntraced(function* <A, E, R>(
+          effect: Effect.Effect<A, E, R>,
+        ) {
+          const variables = yield* readEnvironment;
+          return yield* effect.pipe(
             Effect.provideService(HttpClient.HttpClient, http),
-            Effect.provideService(ConfigProvider.ConfigProvider, env),
-            Effect.provideService(ProjectEnvironment, project),
+            Effect.provideContext(variables),
             Effect.provideService(AppState, state),
             Effect.provideService(Secrets, secrets),
             Effect.provideService(SubscriptionAccounts, accounts),
             Effect.provideService(PlanQuotas, quotas),
           );
+        });
         return {
           bind: (request) => inProject(bindRoute(request, settingsOf(config))),
-          planResetAt: Effect.fn('ModelAccess.planResetAt')(function* (
-            plan,
-            account,
-          ) {
-            yield* quotas.invalidate;
-            const usage = yield* quotas.read(plan, config, account);
-            if (usage === undefined || 'unknown' in usage) return undefined;
-            const now = yield* Clock.currentTimeMillis;
-            const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
-              percentUsed >= 100 && resetAt !== undefined && resetAt > now
-                ? [resetAt]
-                : [],
-            );
-            return resets.length > 0 ? Math.max(...resets) : undefined;
-          }, inProject),
+          planResetAt: Effect.fn('ModelAccess.planResetAt')(
+            function* (plan, account) {
+              yield* quotas.invalidate;
+              const usage = yield* quotas.read(plan, config, account);
+              if (usage === undefined || 'unknown' in usage) return undefined;
+              const now = yield* Clock.currentTimeMillis;
+              const resets = usage.windows.flatMap(({ percentUsed, resetAt }) =>
+                percentUsed >= 100 && resetAt !== undefined && resetAt > now
+                  ? [resetAt]
+                  : [],
+              );
+              return resets.length > 0 ? Math.max(...resets) : undefined;
+            },
+            (reading) =>
+              Effect.catchTag(inProject(reading), 'RouteUnavailable', (error) =>
+                Effect.as(
+                  Effect.logWarning(
+                    `The plan's reset time could not be read: ${error.message}`,
+                  ),
+                  undefined,
+                ),
+              ),
+          ),
         };
       }),
     );

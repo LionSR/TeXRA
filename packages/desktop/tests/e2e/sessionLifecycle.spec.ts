@@ -501,7 +501,11 @@ test('Activity separates outputs from sources and opens the selected file', asyn
                 result:
                   path === 'failed.tex'
                     ? { status: 'error' as const, error: 'Write failed' }
-                    : { status: 'executed' as const, output: 'ok' },
+                    : {
+                        status: 'executed' as const,
+                        output: 'ok',
+                        ...(toolName !== 'read_file' && { edits: [{ path }] }),
+                      },
               },
             },
           ];
@@ -532,6 +536,11 @@ test('Activity separates outputs from sources and opens the selected file', asyn
           aggregateId: WAITING_RUN,
           logId: 'patch',
           status: 'completed',
+          edits: [
+            { path: 'scratch.md', deleted: true },
+            { path: 'notes.md' },
+            { path: 'plot.py' },
+          ],
         },
         {
           type: 'run.position',

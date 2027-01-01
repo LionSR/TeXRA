@@ -66,7 +66,14 @@ export const RuntimeCommandSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('run.compact'), ...runScoped }),
   /** Send the turn a failed model call ended again, on the model, account
    *  and key the settings name now. A run nobody runs here resumes first. */
-  Schema.Struct({ kind: Schema.Literal('run.retry'), ...runScoped }),
+  Schema.Struct({
+    kind: Schema.Literal('run.retry'),
+    ...runScoped,
+    /** The provider API-key variables of the asking client's environment,
+     *  which replace the ones the run had (`StartInput.apiKeys`). Empty or
+     *  absent leaves those. Never stored. */
+    apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  }),
   /** The user's title for the run: a `run.description` row by the user,
    *  which a later model title does not replace. */
   Schema.Struct({
@@ -127,9 +134,7 @@ export const RuntimeCommandSchema = Schema.Union([
     /** `turn`: the run reads the message when its current turn ends, not
      *  at the turn's next model request. Absent: at the next request. */
     holdUntil: Schema.optional(Schema.Literal('turn')),
-    /** The provider API-key variables of the sender's environment, as a
-     *  start carries them (`StartInput.apiKeys`): what the run resumes
-     *  with if this message wakes it. Never stored. */
+    /** As `run.retry` carries them. */
     apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   }),
   /** Take the message `id` out of the run's queue, unread: one a person
@@ -287,8 +292,9 @@ export const StartOptionsSchema = Schema.Struct({
    *  from (`OPENAI_API_KEY`, …), by variable name: a key a terminal set for
    *  this invocation, which a task running in another process would not
    *  see. The run reads them after its project's `.env` and before that
-   *  process's environment, when its model binds and in what it hands a
-   *  child agent CLI. Never stored: a resume passes them again. */
+   *  process's environment, each time its model binds and in what it hands a
+   *  child agent CLI. The next client to continue the run (a message, a
+   *  resume, a retry) replaces them with its own. Never stored. */
   apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   /** The agent outside the harness that answers this task in place of the
    *  harness's loop, by the name a plugin registers it under

@@ -18,7 +18,8 @@
  * same turn as a task's main agent: a root run a plugin's agent
  * ({@link ExternalAgent}) answers, one turn per lifecycle. It takes
  * messages: one sent to it resumes it, and the resumed lifecycle's turn is
- * what was queued, on the thread its last report names.
+ * what was queued, on the thread an earlier turn kept (`EXTERNAL_THREAD`), or
+ * all the run was ever asked when none did.
  */
 import { Clock, Context, Deferred, Effect, Exit, Option, Schema } from 'effect';
 
@@ -41,18 +42,20 @@ import {
   RUN_LIFECYCLE_CHANNEL,
 } from '@agent/storage/runLifecycle';
 import { LaunchRefused } from '@common/errors/agentErrors';
-import { SessionRoots } from '@platform/workspaceRoots';
+import { SessionRoots, type WorkspaceRoots } from '@platform/workspaceRoots';
 import { AppState, type StateReadFailed } from '@shared/config/settings';
 import { ToolContext, type ToolEnv } from '@tools/core/ToolTypes';
 import { registeredAgent, switchedOff, ToolRegistry } from '@tools/toolTable';
 import { ToolAvailability } from '@tools/toolAvailability';
 import { convertToolSchema } from '@tools/core/toolSchema';
 import type { AgentTrace } from '@shared/session/agentTrace';
-import type {
-  ExternalTurn,
-  ProcessReport,
-  ProcessTurn,
+import {
+  EXTERNAL_THREAD,
+  type ExternalTurn,
+  type ProcessReport,
+  type ProcessTurn,
 } from '@tools/externalAgent';
+import { factRows } from '@tools/plugins';
 import { logFollowUp, logUserMessage } from '@agent/trace/traceLogs';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { logFailure } from '@logger/effectLog';
@@ -62,7 +65,6 @@ import { classifyAgentError } from '@common/errors/failureVerdict';
 import {
   exitFailure,
   type AgentConfig,
-  type ChildRunDelivery,
   type CommitOrdinal,
   asToolError,
   ToolError,
@@ -70,6 +72,7 @@ import {
   runEndErrorMessage,
   RUN_OUTCOME,
   externalAgentOf,
+  factName,
   type RunId,
   type RunIdentity,
   type RunRecord,
@@ -80,7 +83,10 @@ import {
   type RegisterRunOptions,
 } from '@shared/session/runFacts';
 import type { QueuedFollowUp } from '@shared/session/runRows';
-import type { LogWriteError } from '@shared/session/sessionLog';
+import type {
+  LogWriteError,
+  SessionLogShape,
+} from '@shared/session/sessionLog';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
 import { DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
@@ -279,7 +285,7 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
 
 /** How an external agent's conversation is entered: started, with what its
  *  registration records beside its identity, or resumed for the messages
- *  queued on it, on the thread its last report names. */
+ *  queued on it. */
 type ExternalEntry = {
   /** The agent: the name a plugin registers it under for a fresh run,
    *  and for a resumed one what its start recorded
@@ -294,8 +300,44 @@ type ExternalEntry = {
         'description' | 'maxCostUsd'
       >;
     }
-  | { readonly kind: 'resume'; readonly previous: ChildRunDelivery | null }
+  | { readonly kind: 'resume' }
 );
+
+/** The task a run opens on, as an agent outside the harness is sent it: no
+ *  media, which it reads by path from disk. */
+const openingPrompt = Effect.fn('openingPrompt')(function* (
+  config: AgentConfig,
+  roots: WorkspaceRoots,
+) {
+  const request = yield* openingRequest(config, roots);
+  return [
+    withMessageSource(request, config.messageSource),
+    ...(config.mediaFiles.length === 0
+      ? []
+      : [
+          'Attached files, to read from disk:',
+          ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
+        ]),
+  ].join('\n');
+});
+
+/** The messages earlier turns of `runId` were asked, in order. */
+const readMessages = Effect.fnUntraced(function* (
+  log: SessionLogShape,
+  runId: RunId,
+) {
+  const rows = yield* log.rows(runId, ['followup.queued', 'followup.consumed']);
+  const read = new Set(
+    rows.flatMap((row) =>
+      row.type === 'followup.consumed' && row.disposition === 'turn'
+        ? [row.followUpId]
+        : [],
+    ),
+  );
+  return rows.flatMap((row) =>
+    row.type === 'followup.queued' && read.has(row.followUpId) ? [row] : [],
+  );
+});
 
 /**
  * Open one turn on an external agent's thread and keep its plugin loaded
@@ -345,6 +387,21 @@ export const externalAgentRun = (
       env,
       logger,
     );
+    const threadFact = { plugin: registered.owner.id, ...EXTERNAL_THREAD };
+    const kept = (yield* log.facts(runId))?.facts[factName(threadFact)]?.value;
+    const thread = Schema.is(EXTERNAL_THREAD.schema)(kept) ? kept : undefined;
+    let recorded = thread;
+    const keepThread = (id: string) =>
+      Effect.suspend(() => {
+        if (id === recorded) return Effect.void;
+        const { plugin, kind, version } = threadFact;
+        return log
+          .transact(factRows([{ plugin, kind, version, value: id }], runId))
+          .pipe(
+            Effect.andThen(Effect.sync(() => void (recorded = id))),
+            Effect.uninterruptible,
+          );
+      });
     const turnFor = (prompt: string, asked: string) =>
       registered.agent.turn({
         logger,
@@ -352,14 +409,15 @@ export const externalAgentRun = (
         prompt,
         asked,
         model: config.model,
-        previous: entry.kind === 'resume' ? entry.previous : null,
+        thread,
+        keepThread,
         env,
         tools,
       });
     if (entry.kind === 'fresh') {
       // Read before the run is registered: a skill that is not enabled
       // refuses the launch and leaves no run behind.
-      const request = yield* openingRequest(config, env.roots);
+      const prompt = yield* openingPrompt(config, env.roots);
       const activation = yield* registerRun(runId, config, {
         ...entry.registration,
         identity: {
@@ -369,16 +427,6 @@ export const externalAgentRun = (
         },
         takesFollowUps: true,
       });
-      // An agent CLI is sent no media: it reads the attached files by path.
-      const prompt = [
-        withMessageSource(request, config.messageSource),
-        ...(config.mediaFiles.length === 0
-          ? []
-          : [
-              'Attached files, to read from disk:',
-              ...config.mediaFiles.map((file) => `- ${JSON.stringify(file)}`),
-            ]),
-      ].join('\n');
       const asked = getDisplayedInstruction(config);
       yield* logUserMessage(logger, asked, {
         from: { kind: 'user', source: config.messageSource },
@@ -391,6 +439,11 @@ export const externalAgentRun = (
         services,
       );
     }
+    // With no thread kept, the agent has seen nothing of this run.
+    const opening =
+      thread === undefined
+        ? yield* openingPrompt(config, env.roots)
+        : undefined;
     const turn = yield* Deferred.make<ProcessTurn>();
     let queued: readonly QueuedFollowUp[] = [];
     // The messages leave the queue with the activation, once the turn that
@@ -407,16 +460,19 @@ export const externalAgentRun = (
           return yield* new LaunchRefused({
             message: `The agent "${name}" has no message due to answer.`,
           });
-        const prompt = queued
-          .flatMap((row) => [
+        const earlier =
+          opening === undefined ? [] : yield* readMessages(log, runId);
+        const prompt = [
+          ...(opening === undefined ? [] : [opening]),
+          ...[...earlier, ...queued].flatMap((row) => [
             followUpText(row, now),
             ...('media' in row.content && row.content.media?.length
               ? [
                   '(This message had attachments, which are not passed to this agent.)',
                 ]
               : []),
-          ])
-          .join('\n\n');
+          ]),
+        ].join('\n\n');
         const asked = queued
           .map(({ content }) => followUpDisplay(content))
           .join('\n\n');

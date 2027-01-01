@@ -189,6 +189,7 @@ function record(
         ...(slot.log.card ? { card: slot.log.card } : {}),
         ...event.log,
         ...(event.result === undefined ? {} : { result: event.result }),
+        ...(event.edits === undefined ? {} : { edits: event.edits }),
         ...(event.skipped === true ? { skipped: true } : {}),
         status: event.status,
       };

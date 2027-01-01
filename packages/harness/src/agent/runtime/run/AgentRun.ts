@@ -6,7 +6,7 @@
 import {
   Context,
   Effect,
-  type FileSystem,
+  FileSystem,
   Layer,
   Scope,
   ScopedRef,
@@ -39,6 +39,7 @@ import { readRunBinding } from '@agent/storage/runOwnership';
 import type { AppState, StateReadFailed } from '@shared/config/settings';
 import type { CallFailure } from '@common/errors/agentErrors';
 import type { Alongside } from '@shared/session/sessionEvents';
+import { RunRegistry } from '@agent/runtime/runRegistry';
 import { buildTerminalTool } from '@agent/runtime/structuredOutput';
 import type { ToolRegistry } from '@tools/toolTable';
 import { ProjectTools, type OpenStep } from '../loop/step';
@@ -46,10 +47,22 @@ import { scriptCallOf, type ScriptCall } from '../programRun';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 import type { HttpClient } from 'effect/http';
 
-/** Model access over the session's roots. */
-const sessionModelAccess = Layer.unwrap(
-  Effect.map(SessionRoots, ({ config }) => ModelAccess.layer(config)),
-);
+/** Model access over the session's roots, each binding in the environment of
+ *  the run as it stands then. */
+const runModelAccess = (runId: RunId) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const { config } = yield* SessionRoots;
+      const project = Context.pick(
+        FileSystem.FileSystem,
+        SessionRoots,
+      )(yield* Effect.context<FileSystem.FileSystem | SessionRoots>());
+      return ModelAccess.layer(
+        config,
+        Effect.provideContext((yield* RunRegistry).environment(runId), project),
+      );
+    }),
+  );
 
 /**
  * How a launch enters its run's cell: the run's `run.start`, how its
@@ -177,8 +190,7 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
    * Build the run's service, and the model access its bindings go through,
    * from its launch context. A resumed run is on its newest `run.config`'s
    * model and backend, never a file's; a fresh run binds the launch's model
-   * under the route the launch context already resolved. Model access is
-   * built here, in the run's fiber, under its project's environment.
+   * under the route the launch context already resolved.
    */
   static readonly layer = (
     launch: RunLaunch,
@@ -190,6 +202,7 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
     | ProjectTools
     | ToolRegistry
     | SessionRoots
+    | RunRegistry
     | HttpClient.HttpClient
     | Secrets
     | SubscriptionAccounts
@@ -288,5 +301,5 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
           ),
         };
       }),
-    ).pipe(Layer.provideMerge(sessionModelAccess));
+    ).pipe(Layer.provideMerge(runModelAccess(launch.runId)));
 }

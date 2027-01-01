@@ -42,6 +42,7 @@ import {
 } from '@shared/schemas';
 import { programHeader } from '@common/plugins/pluginPrograms';
 import type { FactKind, FactKinds, Plugin } from '@tools/plugins';
+import { EXTERNAL_THREAD } from '@tools/externalAgent';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /** The process's tool catalog's identifier: what a program that reads the
@@ -339,8 +340,8 @@ const tableOf = (
     for (const [name, program] of own.success) programs.set(name, program);
   }
   const factKinds = new Map<FactName, FactKind>();
-  for (const { id, factKinds: own = [] } of plugins)
-    for (const factKind of own) {
+  for (const { id, factKinds: own = [], externalAgents } of plugins)
+    for (const factKind of externalAgents ? [...own, EXTERNAL_THREAD] : own) {
       const name = factName({ plugin: id, kind: factKind.kind });
       if (factKinds.has(name))
         return Result.fail(

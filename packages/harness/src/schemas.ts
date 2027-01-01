@@ -140,6 +140,7 @@ export type {
   ToolCard,
   ToolDefinition,
   LineChanges,
+  EditRecord,
   ToolUseLog,
 } from '@shared/schemas';
 // Default a schema field to a plain constant when it decodes from an absent
