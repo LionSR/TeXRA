@@ -1,6 +1,6 @@
 # TeXRA
 
-TeXRA puts the AI subscriptions you already have on one hard problem, in your own files. ChatGPT, Grok, Claude Code and the rest can each take a part and read each other's work.
+TeXRA puts the AI subscriptions you already have to work on a whole research direction, in your own files. ChatGPT, Grok, Claude Code and the rest can each take a part and read each other's work.
 
 1. [**Install**](./installation.md) the desktop app, the VS Code extension or the terminal app.
 2. [**Connect a model**](./installation.md#setting-up-api-keys) with a subscription or an API key. Connect several to use them together.
@@ -59,7 +59,7 @@ The assistant edits files and runs commands without asking. Commit your files fi
 | I want to                             | Read                                       |
 | ------------------------------------- | ------------------------------------------ |
 | Use my subscriptions together         | [Models](./models.md)                      |
-| Put many agents on one hard problem   | [Agents](./agents.md#large-teams)          |
+| Put many agents to work at once       | [Agents](./agents.md#large-teams)          |
 | Keep working until a condition is met | [Long tasks](./agents.md#long-tasks)       |
 | Check a derivation or find papers     | [Research](./research-tools.md)            |
 | Prove a theorem in Lean               | [Lean 4](./lean.md)                        |
@@ -75,6 +75,18 @@ Requests go straight from your computer to the model provider you chose. They do
 Keys are kept in `~/.texra/secrets/`. Only your user account can read the files, but they are not encrypted.
 
 Two things do reach a server of ours: [Slack messages](./desktop.md#slack-privacy), if you connect Slack, and [anonymous usage counts](./configuration.md#usage-logging), which you can turn off. Usage counts never include your prompts or documents.
+
+## The name
+
+**Tex, the craft. Ra, the sun.**
+
+_Tex_ is the Greek _technē_, craft, the word behind _technology_ and the typesetting system TeX.
+
+_Ra_ is the sun god of ancient Egypt. Every night he sailed through the dark with a crew, past a serpent that tried to stop the sunrise.
+
+Our logo is Ra as the Egyptians drew him: a falcon's head with the sun above it.
+
+Opening a new direction is a long voyage too. You should not have to make it alone.
 
 ## Get help
 

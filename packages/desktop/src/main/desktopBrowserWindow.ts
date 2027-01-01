@@ -16,12 +16,12 @@ import { DESKTOP_HEADLESS } from './desktopPresentation.js';
 const windowChrome = (dark: boolean) =>
   dark
     ? {
-        background: '#16191d',
-        titleBar: { color: '#111317', symbolColor: '#e8ebef', height: 44 },
+        background: '#0f1325',
+        titleBar: { color: '#0b0e1c', symbolColor: '#f1eee8', height: 44 },
       }
     : {
-        background: '#fbfcfe',
-        titleBar: { color: '#f0f2f6', symbolColor: '#202632', height: 44 },
+        background: '#fbfaf8',
+        titleBar: { color: '#f3f1ec', symbolColor: '#211e1a', height: 44 },
       };
 
 /** Keep Electron's native window frame, menus and dialogs aligned with the

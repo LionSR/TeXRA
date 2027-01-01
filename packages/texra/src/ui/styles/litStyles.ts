@@ -1,5 +1,5 @@
 import { css, unsafeCSS, type CSSResult } from 'lit';
-import { TEXRA_MARK_COLORS } from '@ui/copy/texraMark';
+import { TEXRA_MARK_HEAD } from '@ui/copy/texraMark';
 
 /**
  * The one definition of the semantic tokens every host renders with. It
@@ -18,13 +18,9 @@ export const designTokens: CSSResult = css`
     --color-text-link-active: var(--wa-color-text-link-active);
 
     /* The TeXRA mark on the startup and welcome screens. */
-    --texra-mark-brace: light-dark(
-      ${unsafeCSS(TEXRA_MARK_COLORS.light.brace)},
-      ${unsafeCSS(TEXRA_MARK_COLORS.dark.brace)}
-    );
-    --texra-mark-letter: light-dark(
-      ${unsafeCSS(TEXRA_MARK_COLORS.light.letter)},
-      ${unsafeCSS(TEXRA_MARK_COLORS.dark.letter)}
+    --texra-mark-head: light-dark(
+      ${unsafeCSS(TEXRA_MARK_HEAD.light)},
+      ${unsafeCSS(TEXRA_MARK_HEAD.dark)}
     );
 
     /* The one seam: between rows, regions, panels and cards. A field's edge is

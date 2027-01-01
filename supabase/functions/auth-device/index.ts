@@ -475,12 +475,12 @@ function verifyPageHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TeXRA device sign-in</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 4rem auto; padding: 0 1rem; color: #1a202c; }
+  body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 4rem auto; padding: 0 1rem; color: #211e1a; }
   h1 { font-size: 1.3rem; }
-  input { font-size: 1.4rem; letter-spacing: 0.2em; text-transform: uppercase; width: 100%; box-sizing: border-box; padding: 0.5rem; margin: 0.75rem 0; border: 1px solid #cbd5e0; border-radius: 6px; text-align: center; }
-  button { font-size: 1rem; padding: 0.55rem 1.1rem; margin: 0.25rem 0.5rem 0.25rem 0; border-radius: 6px; border: 1px solid #cbd5e0; background: #fff; cursor: pointer; }
-  button.primary { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
-  .muted { color: #718096; font-size: 0.9rem; }
+  input { font-size: 1.4rem; letter-spacing: 0.2em; text-transform: uppercase; width: 100%; box-sizing: border-box; padding: 0.5rem; margin: 0.75rem 0; border: 1px solid #d3cdc1; border-radius: 6px; text-align: center; }
+  button { font-size: 1rem; padding: 0.55rem 1.1rem; margin: 0.25rem 0.5rem 0.25rem 0; border-radius: 6px; border: 1px solid #d3cdc1; background: #fff; cursor: pointer; }
+  button.primary { background: #1d4796; border-color: #1d4796; color: #fff; }
+  .muted { color: #635e56; font-size: 0.9rem; }
   #status { margin-top: 1rem; }
   .error { color: #c53030; }
   .ok { color: #2f855a; }

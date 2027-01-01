@@ -7,7 +7,7 @@ import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { MAIN_VIEW_ID } from '@frontend/ui/mainView';
 import { TEXRA_SITE_URL } from '@ui/copy/guide';
 import { TEXRA_TAGLINE, WELCOME_TITLE } from '@ui/copy/onboarding';
-import { TEXRA_MARK_COLORS, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
+import { TEXRA_MARK_HEAD, TEXRA_MARK_SVG } from '@ui/copy/texraMark';
 
 function renderWelcomeHtml(): string {
   const openFolder = 'command:workbench.action.files.openFolder';
@@ -38,14 +38,12 @@ function renderWelcomeHtml(): string {
       display: block;
       height: 40px;
       margin-bottom: 12px;
-      --texra-mark-brace: ${TEXRA_MARK_COLORS.light.brace};
-      --texra-mark-letter: ${TEXRA_MARK_COLORS.light.letter};
+      --texra-mark-head: ${TEXRA_MARK_HEAD.light};
     }
     .mark svg { display: block; height: 100%; }
     .vscode-dark .mark,
     .vscode-high-contrast:not(.vscode-high-contrast-light) .mark {
-      --texra-mark-brace: ${TEXRA_MARK_COLORS.dark.brace};
-      --texra-mark-letter: ${TEXRA_MARK_COLORS.dark.letter};
+      --texra-mark-head: ${TEXRA_MARK_HEAD.dark};
     }
     h1 {
       margin: 0 0 4px;

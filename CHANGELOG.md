@@ -5,12 +5,12 @@ Changes in TeXRA 1.0 and later. Earlier versions are in the
 
 ## Unreleased
 
-TeXRA 1.0 puts the AI subscriptions you already have on one hard problem.
+TeXRA 1.0 puts the AI subscriptions you already have to work on a whole research direction.
 
 - **Your subscriptions work together.** One task can use your ChatGPT plan, your
   Grok plan and your API keys, with a different one for each agent. Codex, Claude
   Code and Antigravity join with their own sign-in.
-- **As many agents as the problem needs.** Agents start agents of their own, up to
+- **As many agents as the work needs.** Agents start agents of their own, up to
   1,000 from one script.
 - **Tasks keep running** after you close the window, and can be resumed after a
   crash.

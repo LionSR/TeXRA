@@ -2,7 +2,7 @@
   "display_information": {
     "name": "TeXRA",
     "description": "Message @texra to continue your conversation with Bot. Mention @texra in a channel to work in a separate thread.",
-    "background_color": "#1e385c"
+    "background_color": "#1B3F94"
   },
   "features": {
     "app_home": {
