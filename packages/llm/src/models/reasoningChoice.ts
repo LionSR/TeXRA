@@ -9,6 +9,7 @@
  */
 import { Array as Arr, Order, Result, Schema } from 'effect';
 import {
+  formatModelRef,
   EFFORT_SCALE,
   ModelProvider,
   ReasoningEffort,
@@ -18,6 +19,7 @@ import {
 } from 'llm-zoo';
 
 import type { ModelRoute } from './modelRoute.js';
+import type { SelectedModel } from './modelSelection.js';
 
 /** The effort used when neither the caller nor the user names one. */
 const DEFAULT_EFFORT = ReasoningEffort.MEDIUM;
@@ -215,6 +217,34 @@ export function chooseReasoning(
       effort === wanted
         ? undefined
         : `${label} has no ${wanted} effort; using ${effort} (accepts ${reasoning.efforts.join(', ')}).`,
+  });
+}
+
+/**
+ * `selected` with the effort `choice` runs it at written in, so the string
+ * runs the same whatever level the user saves later. One that names its
+ * effort, or has none to name (a persistent mode, a model whose reasoning no
+ * saved level changes), is itself.
+ */
+export function withChosenEffort(
+  { id, config, request }: SelectedModel,
+  choice: ReasoningChoice,
+): string {
+  const reasoning = controlsOf(config);
+  if (
+    reasoning === undefined ||
+    request.effort !== undefined ||
+    request.mode === 'persistent'
+  )
+    return id;
+  const effort = choice.thinking ? choice.effort : ReasoningEffort.NONE;
+  // A model with no levels can still be told not to think: naming a level
+  // keeps it thinking.
+  if (effort === null && reasoning.off === undefined) return id;
+  return formatModelRef({
+    ref: config.ref,
+    ...request,
+    effort: effort ?? DEFAULT_EFFORT,
   });
 }
 

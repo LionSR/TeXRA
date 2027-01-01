@@ -66,7 +66,13 @@ export function effectiveReasoningPick(
   if (request?.mode === 'persistent') return 'persistent';
   const named = request?.effort;
   if (named === undefined) return efforts?.sent;
-  return efforts === undefined ? named : nearestEffort(efforts.levels, named);
+  if (efforts === undefined || named === 'none') return named;
+  // Turning thinking off is no level of it: a model that has only that is
+  // thinking, at no level.
+  return nearestEffort(
+    efforts.levels.filter((level) => level !== 'none'),
+    named,
+  );
 }
 
 /**

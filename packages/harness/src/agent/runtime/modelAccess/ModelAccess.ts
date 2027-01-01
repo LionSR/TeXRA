@@ -28,7 +28,9 @@ import type { Binding } from '@texra-ai/llm/node';
  * One bound model: llm's `Binding` and the facts of the run the binding serves.
  */
 export interface BoundModel extends Binding {
-  /** The run's model string (`provider/id[@effort][+mode]`), as its rows name it. */
+  /** The run's model string (`provider/id[@effort][+mode]`), as its rows name
+   *  it: with the effort this binding runs at, which a level saved later does
+   *  not change (`withChosenEffort`). */
   readonly modelId: string;
   /** The catalog entry the model string names, before any route's overlay:
    *  the id and list prices the usage log reports each call under. */

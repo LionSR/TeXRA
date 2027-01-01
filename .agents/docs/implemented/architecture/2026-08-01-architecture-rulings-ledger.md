@@ -50,6 +50,15 @@ in [`refuted-candidates.md`](../../refuted-candidates.md).
   (`packages/harness/src/agent/runtime/loop/modelSwitch.ts`). The row naming the new
   model commits inside the swap. A switch still undecided when the run ends binds
   nothing: the run's end commits its row, and the next resume binds it.
+- **A run's model string names the effort it runs at** (`withChosenEffort`). The
+  level saved for a model is read for a launch or a pick that names none, never
+  for a run already bound.
+- **A stop is one `run.stop` row, and its reason is who asked**: a person
+  (`user`), the launcher (`released`, an agent's kill included) or a reached
+  `cap`. It holds back the input queued before it (`isHeldBack`). Every stopped
+  child is reported to its launcher, unless the launcher stopped it.
+- **A reached spend cap is a reason a run cannot continue** (`capRejection`),
+  not a stop to repeat. Its conversation goes on in a fork, which has no cap.
 - **`stream_id` in the `log-usage` edge function is frozen**, the one external
   spelling of the run id.
 

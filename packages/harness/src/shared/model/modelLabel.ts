@@ -5,6 +5,7 @@ import {
   modelConfig,
   ReasoningEffort,
   selectModel,
+  wireReasoning,
   type ReasoningMode,
 } from '@texra-ai/llm';
 
@@ -47,11 +48,20 @@ export const REASONING_MODE_LABELS: Readonly<Record<ReasoningMode, string>> =
  * only a picker holding the route's levels can say.
  */
 export function modelSelectionLabel(model: string): string {
-  const request = selectModel(model)?.request;
+  const selected = selectModel(model);
+  const request = selected?.request;
   const effort = request?.mode === 'persistent' ? undefined : request?.effort;
+  // A level named on a model that has none only says it thinks.
+  const levels = selected
+    ? wireReasoning(selected.config).acceptedEfforts.filter(
+        (level) => level !== ReasoningEffort.NONE,
+      )
+    : [];
+  const named =
+    effort === ReasoningEffort.NONE || levels.length > 0 ? effort : undefined;
   return joinFacts([
     getModelLabel(model),
-    effort && REASONING_LEVEL_LABELS[effort],
+    named && REASONING_LEVEL_LABELS[named],
     request?.mode && REASONING_MODE_LABELS[request.mode],
   ]);
 }

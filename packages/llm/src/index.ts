@@ -163,6 +163,7 @@ export {
   nearestEffort,
   ReasoningChoiceError,
   wireReasoning,
+  withChosenEffort,
 } from './models/reasoningChoice.js';
 export type {
   ChooseReasoningOptions,

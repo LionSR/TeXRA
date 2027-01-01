@@ -8,11 +8,14 @@ import { Effect, Layer, type Scope } from 'effect';
 import { expect } from 'vitest';
 
 // Package imports
+import { ReasoningEffort } from '@texra-ai/llm';
 import { ModelFetch, type LocalSession, Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
+import { setReasoningLevel } from '@texra-ai/worldline/host';
 import { runViewOf } from '@texra-ai/worldline/schemas';
 
 // Local imports
+import type { AppState } from '@shared/config/settings';
 import {
   EXAMPLE_CLIENT,
   formatAnthropicSse,
@@ -26,7 +29,7 @@ const withModel = <A, E>(
   use: (
     session: LocalSession,
     model: string,
-  ) => Effect.Effect<A, E, Scope.Scope>,
+  ) => Effect.Effect<A, E, Scope.Scope | AppState>,
 ) =>
   Effect.gen(function* () {
     const { platform, route } = yield* Effect.promise(() =>
@@ -133,3 +136,47 @@ it.live('a run at its spend cap rejects a message and is not opened', () =>
       }),
   ),
 );
+
+// The level saved for a model is the next task's. It once changed what a task
+// already running on the model sent, as soon as it was stopped and continued.
+it.live('a continued run keeps the effort it started at', () => {
+  const sent: string[] = [];
+  return withModel(
+    async (body) => {
+      if (body.includes('Go.'))
+        sent.push(JSON.parse(body).output_config.effort);
+      return { text: 'done' };
+    },
+    (session, model) =>
+      Effect.gen(function* () {
+        const run = yield* session.start({
+          label: 'chat',
+          system: 'Answer.',
+          tools: [],
+          instruction: 'Go.',
+          model,
+          interactive: true,
+        });
+        const { runId } = run;
+        yield* session.view.rest(runId);
+        yield* setReasoningLevel({
+          modelName: model,
+          level: ReasoningEffort.MAX,
+        });
+        yield* session.request({ kind: 'run.stop', runId });
+        yield* run.result;
+        yield* session.request({ kind: 'followUp.send', runId, text: 'More.' });
+        yield* session.view.rest(runId);
+        expect(new Set(sent)).toEqual(new Set(['medium']));
+        expect(runViewOf(session.view.current().listing, runId)?.model).toBe(
+          `${model}@medium`,
+        );
+
+        // Picked again, it takes the level saved by then.
+        yield* session.request({ kind: 'run.model', runId, model });
+        yield* session.request({ kind: 'followUp.send', runId, text: 'On.' });
+        yield* session.view.rest(runId);
+        expect(sent.at(-1)).toBe('max');
+      }),
+  );
+});
