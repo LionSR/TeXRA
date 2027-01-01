@@ -78,7 +78,7 @@ export type ServiceClient = RpcClient.FromGroup<
 
 /**
  * The provider API keys this process's environment holds, as a start, a
- * resume or a message sends them to the service (`StartInput.apiKeys`): a
+ * resume, a retry or a message sends them to the service (`StartInput.apiKeys`): a
  * key a terminal or a window was given reaches the task it asks for,
  * wherever the task runs.
  */
@@ -92,8 +92,8 @@ export const environmentApiKeys = (): Readonly<Record<string, string>> =>
 
 /**
  * `request` to the session of `workspace` the service holds: the outcome its
- * kind is answered with. A message carries this process's keys, which the
- * run resumes with if the message wakes it. An answer of another kind (a
+ * kind is answered with. A request that continues a run carries this
+ * process's keys, which the run uses from then on. An answer of another kind (a
  * service from another build) is `Rejected`, and so is a handler that died
  * in the service, worded for the user; a runtime rejection arrives as its
  * class.
@@ -106,7 +106,7 @@ export const requestOnService = <R extends RuntimeCommand>(
   client['task.request']({
     workspace,
     request:
-      request.kind === 'followUp.send'
+      request.kind === 'followUp.send' || request.kind === 'run.retry'
         ? { ...request, apiKeys: request.apiKeys ?? environmentApiKeys() }
         : request,
   }).pipe(

@@ -29,6 +29,7 @@ import {
   Effect,
   Exit,
   type Fiber,
+  type FileSystem,
   Layer,
   Option,
   Schema,
@@ -43,7 +44,11 @@ import { type EndError, stopRun } from '@agent/storage/runLifecycle';
 import { readActivationResult } from '@agent/storage/runOwnership';
 import { logFailure } from '@logger/effectLog';
 import { SessionRoots } from '@platform/workspaceRoots';
-import { workspaceEnvironmentLayer } from '@platform/defaults/nodeServices';
+import {
+  type ProjectEnvUnreadable,
+  workspaceEnvironment,
+  workspaceEnvironmentLayer,
+} from '@platform/defaults/nodeServices';
 import {
   type CommitOrdinal,
   type ModelRetry,
@@ -83,24 +88,6 @@ export class RunLive extends Schema.TaggedError<RunLive>()('RunLive', {
   runId: Schema.String,
 }) {
   override readonly message = `Run is already running: ${this.runId}`;
-}
-
-/**
- * The provider API-key variables a launch brought, by variable name
- * (`StartInput.apiKeys`), provided where the session starts or resumes
- * the run. A child it starts inherits those keys. A message that resumes
- * another run supplies only the keys from that message's client.
- */
-export const LaunchKeys = Context.Reference<Readonly<Record<string, string>>>(
-  '@texra-ai/worldline/LaunchKeys',
-  { defaultValue: () => ({}) },
-);
-
-/** The keys a user's message brought. They serve only a resume that finds
- *  the message still queued. */
-export interface MessageKeys {
-  readonly followUpId: string;
-  readonly values: Readonly<Record<string, string>>;
 }
 
 /** A stop reached the run before its opening answered: the launch is
@@ -229,14 +216,6 @@ interface Claim<A, O> {
   readonly release: Effect.Effect<void>;
 }
 
-/** A wake as the session's resumes take it up. */
-export interface Woken {
-  readonly id: RunId;
-  readonly keys: MessageKeys | undefined;
-  /** Whether another client's message arrived since: its keys go first. */
-  readonly superseded: Effect.Effect<boolean>;
-}
-
 /** What the session hands its registry. */
 interface RunRegistryInit {
   /** What every run started here reads. Read when a run starts: the
@@ -342,10 +321,28 @@ interface SessionRuns {
     never,
     Scope.Scope
   >;
-  /** `id`'s queue received a message, with the keys its client sent. Once
-   *  nothing here holds the run, it is opened for what its queue still has
-   *  ({@link openWoken}). */
-  readonly wake: (id: RunId, keys?: MessageKeys) => Effect.Effect<void>;
+  /** `id`'s queue received a message. Once nothing here holds the run, it is
+   *  opened for what its queue still has ({@link openWoken}). */
+  readonly wake: (id: RunId) => Effect.Effect<void>;
+  /** A client started or continued `id`, bringing the provider API-key
+   *  variables of its environment (`StartInput.apiKeys`): they replace the
+   *  ones the run had. None given (this process continued it by itself, or
+   *  for a caller that shares its environment) leaves those. */
+  readonly useKeys: (
+    id: RunId,
+    keys: Readonly<Record<string, string>> | undefined,
+  ) => void;
+  /** The environment of `id` as it stands now, read anew: the project's
+   *  `.env`, over the keys of the client that last started or continued the
+   *  run (of the nearest run above it that has any, for a child no client
+   *  has), over this process's. */
+  readonly environment: (
+    id: RunId,
+  ) => Effect.Effect<
+    Context.Context<never>,
+    ProjectEnvUnreadable,
+    FileSystem.FileSystem | SessionRoots
+  >;
   /** Wait out `pause` before a run's failed model call is sent again, the
    *  view showing `retry` meanwhile. */
   readonly retrying: (
@@ -363,7 +360,7 @@ interface SessionRuns {
    *  It answers whether another launch took the id first: a wake that launch
    *  does not serve is then asked again. */
   readonly openWoken: <R>(
-    open: (woken: Woken) => Effect.Effect<boolean, never, R>,
+    open: (id: RunId) => Effect.Effect<boolean, never, R>,
   ) => Effect.Effect<never, never, R | Scope.Scope>;
   /** Take the first name `nameAt` gives, counting from 0, that no run of
    *  `root`'s conversation is called. `listed` reads the names of its stored runs, once: a name is
@@ -400,13 +397,15 @@ const makeRuns = Effect.fnUntraced(function* ({
   /** The callers waiting to resume a run, each until it leaves or a stop
    *  withdraws it. */
   const requests = yield* TxHashMap.empty<symbol, RunId>();
-  /** The runs whose queue may hold what starts their reader, each with the
-   *  keys of the newest user message that asked. */
-  const wakes = yield* TxHashMap.empty<RunId, MessageKeys | undefined>();
+  /** The runs whose queue may hold what starts their reader. */
+  const wakes = yield* TxHashSet.empty<RunId>();
   /** The runs a wake is resuming, one resume at a time each. */
   const waking = yield* TxHashSet.empty<RunId>();
   /** The names taken in each conversation, by its root's id. */
   const names = yield* TxHashMap.empty<RunId, ReadonlySet<string>>();
+  /** The keys of the client that last started or continued each run. Held in
+   *  memory alone: no row names them. */
+  const clientKeys = new Map<RunId, Readonly<Record<string, string>>>();
   /** The process services a run reads, and the scope its fiber lives in. */
   const process = yield* Effect.context<RunServices>();
   const fibers = yield* Scope.fork(yield* Scope.Scope, 'parallel');
@@ -513,49 +512,38 @@ const makeRuns = Effect.fnUntraced(function* ({
 
   // ----------------------------------------------------------------- wakes
 
-  const wake: SessionRuns['wake'] = Effect.fnUntraced(function* (id, keys) {
+  const wake: SessionRuns['wake'] = Effect.fnUntraced(function* (id) {
     if ((yield* TxRef.get(session)) !== 'open') return;
-    yield* TxHashMap.modifyAt(wakes, id, (asked) =>
-      Option.some(keys ?? Option.getOrUndefined(asked)),
-    );
+    yield* TxHashSet.add(wakes, id);
   }, Effect.tx);
 
   /** The next run asked for that nothing here holds or already resumes. */
   const nextWoken = Effect.gen(function* () {
-    for (const [id, keys] of yield* TxHashMap.entries(wakes)) {
+    for (const id of yield* TxHashSet.toHashSet(wakes)) {
       if (!isFree(yield* entryOf(id)) || (yield* TxHashSet.has(waking, id)))
         continue;
-      yield* TxHashMap.remove(wakes, id);
+      yield* TxHashSet.remove(wakes, id);
       yield* TxHashSet.add(waking, id);
-      return {
-        id,
-        keys,
-        superseded: Effect.map(
-          TxHashMap.get(wakes, id),
-          (asked) => Option.getOrUndefined(asked) !== undefined,
-        ),
-      } satisfies Woken;
+      return id;
     }
     return yield* Effect.txRetry;
   }).pipe(Effect.tx);
 
-  /** The resume of `woken` is over, or gave way to another launch. */
+  /** The resume of the woken `id` is over, or gave way to another launch. */
   const finishWoken = Effect.fnUntraced(function* (
-    { id, keys }: Woken,
+    id: RunId,
     gaveWay: boolean,
   ) {
     yield* TxHashSet.remove(waking, id);
-    if (!gaveWay) return;
-    const asked = yield* TxHashMap.get(wakes, id);
-    yield* wake(id, Option.getOrUndefined(asked) ?? keys);
+    if (gaveWay) yield* wake(id);
   }, Effect.tx);
 
   const openWoken: SessionRuns['openWoken'] = (open) =>
     nextWoken.pipe(
-      Effect.flatMap((woken) =>
-        open(woken).pipe(
+      Effect.flatMap((id) =>
+        open(id).pipe(
           Effect.onExit((exit) =>
-            finishWoken(woken, Exit.isSuccess(exit) && exit.value),
+            finishWoken(id, Exit.isSuccess(exit) && exit.value),
           ),
           Effect.forkScoped,
         ),
@@ -715,7 +703,7 @@ const makeRuns = Effect.fnUntraced(function* ({
         ...(parent === undefined ? [] : [parent]),
         ...reportedTo,
       ]),
-      (id) => wake(id),
+      wake,
       { discard: true },
     );
   }, Effect.tx);
@@ -787,16 +775,12 @@ const makeRuns = Effect.fnUntraced(function* ({
         }
         if (claimed === 'stopped') return yield* new RunStopped({ runId });
         yield* publishHeld;
-        const keys = yield* LaunchKeys;
         const fiber = yield* Effect.flatMap(services, (context) =>
-          drive(live, launch, answer).pipe(
-            Effect.provideContext(context),
-            Effect.provideService(LaunchKeys, keys),
-          ),
+          Effect.provideContext(drive(live, launch, answer), context),
         ).pipe(
           Effect.onExit((exit) => leave(live, answer, drained, exit)),
           // The run belongs to the session: nothing of its caller's context
-          // but the keys reaches it.
+          // reaches it.
           Effect.updateContext((_: Context.Context<never>) => process),
           // A stop before the first step must still reach the run's end.
           Effect.forkIn(fibers, {
@@ -884,7 +868,7 @@ const makeRuns = Effect.fnUntraced(function* ({
   /** The runs asked for here that no fiber drives yet, `runId` aside. */
   const askedElsewhere = Effect.fnUntraced(function* (runId: RunId) {
     const asked = new Set([
-      ...(yield* TxHashMap.keys(wakes)),
+      ...(yield* TxHashSet.toHashSet(wakes)),
       ...(yield* TxHashSet.toHashSet(waking)),
       ...(yield* TxHashMap.values(requests)),
     ]);
@@ -1021,6 +1005,7 @@ const makeRuns = Effect.fnUntraced(function* ({
     );
     yield* withdraw(runIds);
     yield* TxHashMap.remove(names, run.id);
+    for (const id of runIds) clientKeys.delete(id);
     return runIds;
   });
 
@@ -1070,10 +1055,26 @@ const makeRuns = Effect.fnUntraced(function* ({
       };
     }),
     wake,
+    useKeys: (id, keys) => {
+      if (keys !== undefined) clientKeys.set(id, keys);
+    },
+    environment: Effect.fnUntraced(function* (id) {
+      const { workspace } = yield* SessionRoots;
+      let from: RunId | undefined = id;
+      // A child still opening is in no listing: its launcher named its parent.
+      while (from !== undefined && !clientKeys.has(from))
+        from =
+          view.record(from)?.start?.parent?.id ??
+          liveIn(entries.value.get(from))?.parent;
+      return yield* workspaceEnvironment(
+        workspace,
+        from === undefined ? undefined : clientKeys.get(from),
+      );
+    }),
     reported: Effect.fnUntraced(function* (sender, recipients) {
       const live = yield* liveOf(sender);
       if (live) yield* change(live, { reportedTo: recipients });
-      else yield* Effect.forEach(recipients, (id) => wake(id));
+      else yield* Effect.forEach(recipients, wake);
     }, Effect.tx),
     openWoken,
     takeName: Effect.fnUntraced(function* (root, nameAt, listed) {

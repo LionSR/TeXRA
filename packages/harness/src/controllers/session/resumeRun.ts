@@ -32,10 +32,8 @@ import {
 import { externalAgentRun } from '@agent/runtime/processRun';
 import type { LogWriteError } from '@shared/session/sessionLog';
 import {
-  LaunchKeys,
   type RunAdmissionClosed,
   RunRegistry,
-  type Woken,
 } from '@agent/runtime/runRegistry';
 
 /** What a resume answers: the commit of the activation it opened, which
@@ -149,43 +147,30 @@ export const resumeRun = Effect.fn('resumeRun')(function* (
   );
 }, Effect.scoped);
 
-/** The messages queued on `id`, or null when none starts its reader. */
-const waitingOn = Effect.fnUntraced(function* (id: RunId) {
+/** Whether a message queued on `id` starts its reader. */
+const hasInput = Effect.fnUntraced(function* (id: RunId) {
   const input = yield* (yield* SessionLog).inbox(id);
   const now = yield* Clock.currentTimeMillis;
-  return needsWake(input, now) ? input.followUps : null;
+  return needsWake(input, now);
 });
 
-/**
- * Resume each run its queued input asks for, for the session's lifetime. The
- * newest user message supplies its own credentials while it is queued, even
- * when it supplies none. A report never changes the client.
- */
+/** Resume each run its queued input asks for, for the session's lifetime. */
 export const resumeForInput = Effect.gen(function* () {
   const runs = yield* RunRegistry;
   const log = yield* SessionLog;
   const resume = Effect.fn('resumeForInput')(
-    function* ({ id, keys, superseded }: Woken) {
+    function* (id: RunId) {
       // The following read includes every send that completed while waiting.
       const through = log.now();
-      const waiting = yield* waitingOn(id);
-      if (waiting === null) return false;
-      const apiKeys =
-        keys && waiting.some(({ followUpId }) => followUpId === keys.followUpId)
-          ? keys.values
-          : {};
+      if (!(yield* hasInput(id))) return false;
       const opening = Effect.gen(function* () {
-        // A new client, a stop or another activation can intervene before
-        // the registry grants the id. Never launch for a newer client's input.
-        if (
-          (yield* superseded) ||
-          (log.now() !== through && (yield* waitingOn(id)) === null)
-        )
+        // A stop or another activation can intervene before the registry
+        // grants the id.
+        if (log.now() !== through && !(yield* hasInput(id)))
           return yield* Effect.interrupt;
         return yield* openResume(id, {}, through);
       });
       const answer = yield* activate(runs, id, opening).pipe(
-        Effect.provideService(LaunchKeys, apiKeys),
         // A host claimed the id after the check. Wait for its answer.
         Effect.catchTag('RunLive', () => Effect.succeed('taken' as const)),
         Effect.catchTag(
@@ -200,7 +185,7 @@ export const resumeForInput = Effect.gen(function* () {
         ).pipe(withLogChannel(CHANNEL));
       return false;
     },
-    (resumed, { id }) =>
+    (resumed, id) =>
       Effect.catchCause(resumed, (cause) =>
         Cause.hasInterruptsOnly(cause)
           ? Effect.succeed(false)

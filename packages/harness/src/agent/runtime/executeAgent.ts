@@ -8,10 +8,11 @@
  * through `resumeRun`, and a child through `startChild` or `awaitChild`
  * (`delegation/childLaunch.ts`).
  */
-import { Clock, ConfigProvider, Effect, Layer, Record, Ref } from 'effect';
+import { Clock, Effect, Layer, Ref } from 'effect';
 
 import { registrationRows, type EndError } from '@agent/storage/runLifecycle';
 import { openTrace, runEventDraft } from '@shared/session/agentTrace';
+import { RouteUnavailable } from '@common/errors/agentErrors';
 import { withLogChannel } from '@logger/effectLog';
 import type { StoredAgentEvent } from '@shared/session/agentEvent';
 import {
@@ -30,7 +31,6 @@ import {
 } from '@shared/session/runRowsShape';
 import { SessionLog } from '@shared/session/runHistory';
 import { ToolRegistry, type ToolTable } from '@tools/toolTable';
-import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 import { endRun } from './AgentRunLifecycle';
 import { ChildRunBudget } from './childRunBudget';
@@ -44,7 +44,7 @@ import {
   type RunLaunch,
 } from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
-import { type Launch, LaunchKeys, openedRun } from './runRegistry';
+import { type Launch, openedRun, RunRegistry } from './runRegistry';
 import { launchEnv, validateLaunch } from './AgentLaunchContext';
 
 const CHANNEL = 'executeAgent';
@@ -89,33 +89,6 @@ const identityOf = (
     ? { kind: 'agent', agent: name }
     : { kind: 'script', title: script.title };
 };
-
-/**
- * `effect` in the run's environment with the launch's keys in it
- * (`LaunchKeys`, which the registry carries onto the run's fiber): the
- * project's `.env` first, then the keys, then this process's, for the
- * model binding (`ModelAccess`, which captures the config provider where
- * its layer is built) and for what a child process inherits
- * (`ProjectEnvironment`). Without keys, the environment as it is.
- */
-const withLaunchKeys = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.flatMap(Effect.service(LaunchKeys), (apiKeys) => {
-    if (Record.isEmptyRecord(apiKeys)) return effect;
-    return Effect.flatMap(ProjectEnvironment, (project) => {
-      const variables = { ...apiKeys, ...project };
-      return effect.pipe(
-        Effect.provideService(ProjectEnvironment, variables),
-        Effect.updateService(ConfigProvider.ConfigProvider, (ambient) =>
-          ConfigProvider.orElse(
-            ConfigProvider.fromEnvRecord(variables),
-            ambient,
-          ),
-        ),
-      );
-    });
-  });
 
 /** A resumed run's start: the call that awaited its first activation has
  *  answered, so this one takes a permit and can receive replies. */
@@ -299,21 +272,27 @@ export const executeAgent = (
 ): Launch<CommitOrdinal, AgentOpeningError, LoopError | EndError> =>
   Effect.gen(function* () {
     const table = yield* (yield* ProjectTools).table;
-    const opened = yield* withLaunchKeys(
-      openAgent(runId, config, options),
-    ).pipe(onTable(table));
+    // What the run's tools and the processes it starts read, as the run
+    // launches. Its model bindings read it anew (`AgentRun.layer`).
+    const environment = yield* Effect.mapError(
+      (yield* RunRegistry).environment(runId),
+      RouteUnavailable.of,
+    );
+    const inRun = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(onTable(table), Effect.provideContext(environment));
+    const opened = yield* inRun(openAgent(runId, config, options));
     const { activation, followUps } = opened.opening;
     return openedRun(
       activation,
-      withLaunchKeys(runAgent(opened)).pipe(onTable(table)),
+      inRun(runAgent(opened)),
       // The loop has gone, and its controls with it: nobody asks a switch of
       // its reader any more.
       (exit) =>
-        withLaunchKeys(
+        inRun(
           Effect.flatMap(followUps.reader.askedModel, (model) =>
             endRun(opened.launch, exit, model),
           ),
-        ).pipe(onTable(table)),
+        ),
       followUps.controls,
     );
   });

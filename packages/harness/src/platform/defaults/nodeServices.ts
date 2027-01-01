@@ -75,6 +75,7 @@ import * as NodeChildProcessSpawner from '@effect/platform-node/NodeChildProcess
 import {
   Cause,
   ConfigProvider,
+  Context,
   Duration,
   Effect,
   Exit,
@@ -371,7 +372,7 @@ export const nodePlatformServices: Layer.Layer<
 );
 
 /** A project's `.env` exists but could not be read. */
-class ProjectEnvUnreadable extends Schema.TaggedError<ProjectEnvUnreadable>()(
+export class ProjectEnvUnreadable extends Schema.TaggedError<ProjectEnvUnreadable>()(
   'ProjectEnvUnreadable',
   {
     file: Schema.String,
@@ -384,44 +385,53 @@ class ProjectEnvUnreadable extends Schema.TaggedError<ProjectEnvUnreadable>()(
 }
 
 /**
- * A project's environment, read from `workspace`'s `.env` each time the
- * layer builds (as each run launches, so an edited or rotated key reaches
- * the next run) through the file system the project is on, and served over
- * this process's: as Effect's `ConfigProvider` (credentials, flags) and as
- * `ProjectEnvironment` (what children start from). The project's file wins,
- * as the more specific scope. No `.env` reads as none; one that cannot be
- * read is a defect, so no work starts without the keys it would lack.
+ * A project's environment as it stands now: `workspace`'s `.env`, read
+ * through the file system the project is on, over a client's provider keys
+ * (`clientKeys`), over this process's environment. Served as Effect's
+ * `ConfigProvider` (credentials, flags) and as `ProjectEnvironment` (what
+ * children start from). The project's file wins, as the more specific
+ * scope. No `.env` reads as none.
  */
+export const workspaceEnvironment = Effect.fn('workspaceEnvironment')(
+  function* (
+    workspace: string | undefined,
+    clientKeys: Readonly<Record<string, string>> = {},
+  ): Effect.fn.Return<
+    Context.Context<never>,
+    ProjectEnvUnreadable,
+    FileSystem.FileSystem
+  > {
+    const file = `${workspace}/.env`;
+    const text = yield* Effect.gen(function* () {
+      if (workspace === undefined) return '';
+      const fs = yield* FileSystem.FileSystem;
+      const found = yield* statIfPresent(fs, file);
+      // A directory of that name (a virtualenv made with `python -m venv .env`)
+      // holds no variables either.
+      if (found === undefined || found.type === 'Directory') return '';
+      return yield* fs.readFileString(file);
+    }).pipe(
+      Effect.mapError((cause) => new ProjectEnvUnreadable({ file, cause })),
+    );
+    const project: Record<string, string> = {
+      ...clientKeys,
+      // `FOO=` stays an empty value, which overrides the process's.
+      ...EffectRecord.filter(parseEnv(text), Predicate.isNotUndefined),
+    };
+    return Context.make(
+      ConfigProvider.ConfigProvider,
+      ConfigProvider.orElse(
+        ConfigProvider.fromEnvRecord(project),
+        ConfigProvider.fromEnvRecord(process.env),
+      ),
+    ).pipe(Context.add(ProjectEnvironment, project));
+  },
+);
+
+/** {@link workspaceEnvironment} read once, as the layer builds. A `.env` that
+ *  cannot be read is a defect, so no work starts without the keys it would
+ *  lack. */
 export const workspaceEnvironmentLayer = (
   workspace: string | undefined,
-): Layer.Layer<never, never, FileSystem.FileSystem> => {
-  const file = `${workspace}/.env`;
-  const read = Effect.gen(function* () {
-    if (workspace === undefined) return '';
-    const fs = yield* FileSystem.FileSystem;
-    const found = yield* statIfPresent(fs, file);
-    // A directory of that name (a virtualenv made with `python -m venv .env`)
-    // holds no variables either.
-    if (found === undefined || found.type === 'Directory') return '';
-    return yield* fs.readFileString(file);
-  }).pipe(
-    Effect.mapError((cause) => new ProjectEnvUnreadable({ file, cause })),
-    Effect.map((text): Record<string, string> =>
-      // `FOO=` stays an empty value, which overrides the process's.
-      EffectRecord.filter(parseEnv(text), Predicate.isNotUndefined),
-    ),
-  );
-  return Layer.unwrap(
-    Effect.map(read, (project) =>
-      Layer.mergeAll(
-        ConfigProvider.layer(
-          ConfigProvider.orElse(
-            ConfigProvider.fromEnvRecord(project),
-            ConfigProvider.fromEnvRecord(process.env),
-          ),
-        ),
-        Layer.succeed(ProjectEnvironment)(project),
-      ),
-    ),
-  ).pipe(Layer.orDie);
-};
+): Layer.Layer<never, never, FileSystem.FileSystem> =>
+  Layer.effectContext(Effect.orDie(workspaceEnvironment(workspace)));
