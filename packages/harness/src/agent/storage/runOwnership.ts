@@ -110,8 +110,8 @@ export const readActivationResult = Effect.fn('readActivationResult')(
   function* (held: RunRows | null, after?: CommitOrdinal) {
     if (!held) return null;
     const log = yield* SessionLog;
-    // Collect each child before its parent. Add a child's total after the
-    // parent's calls and title, newest child first, to preserve rounding.
+    // Each child before its parent. A child's total is added after the parent's
+    // calls and title, newest child first, to preserve rounding.
     const charges: {
       range: [fromSeq: number, endCommit: CommitOrdinal];
       additional: TokenUsageStats[];

@@ -1,10 +1,7 @@
 /**
- * Assemble a static trace: the run aggregate's own display events, in commit
- * order, plus the run's persisted record for the caller's filename.
- *
- * The creation row loses its parent and its follow-up support, because an
- * exported file has no siblings and no writable host (a visible composer
- * would be a dead control against a read-only bridge).
+ * Assemble a static trace: the run's own display events, in commit order, plus
+ * its record for the caller's filename. The creation row loses its parent and
+ * its follow-up support: an exported file has no siblings and no writable host.
  */
 import { Effect } from 'effect';
 import { readRunRecord } from '@agent/storage/runOwnership';
@@ -22,19 +19,17 @@ export const assembleTrace = Effect.fn('assembleTrace')(function* (
   if (!record) return { status: 'no_record' };
   const runId = facts.start.aggregateId;
   const events = yield* (yield* SessionLog).display(runId);
-  // The display read already excludes private rows and adds the response
-  // text that the store keeps inside each model message.
   if (events.length === 0) return { status: 'no_rows' };
   return {
     status: 'ok',
     record,
     trace: {
       runId,
-      events: events.map((event) => {
-        if (event.type === 'run.start')
-          return { ...event, parent: null, takesFollowUps: false };
-        return event;
-      }),
+      events: events.map((event) =>
+        event.type === 'run.start'
+          ? { ...event, parent: null, takesFollowUps: false }
+          : event,
+      ),
     },
   };
 });

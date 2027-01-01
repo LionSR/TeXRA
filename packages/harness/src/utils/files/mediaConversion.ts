@@ -23,14 +23,8 @@ import { executeOutsideProject, probeVersion } from '@utils/system/execUtils';
 
 const CHANNEL = 'MediaConversion';
 
-/** The version command of each image processor: GraphicsMagick has no
- *  `--version` flag. */
-const IMAGE_TOOL_COMMANDS = {
-  magick: ['magick', '--version'],
-  gm: ['gm', 'version'],
-} as const;
 /** One of the two interchangeable image processors. */
-type ImageTool = keyof typeof IMAGE_TOOL_COMMANDS;
+type ImageTool = 'magick' | 'gm';
 
 /**
  * Which of the two interchangeable image processors is installed, preferring
@@ -42,24 +36,17 @@ type ImageTool = keyof typeof IMAGE_TOOL_COMMANDS;
  */
 const detectImageTool = Effect.fn('mediaConversion.detectImageTool')(
   function* (): Effect.fn.Return<ImageTool | null, never, ChildProcessSpawner> {
-    const [hasMagick, hasGm] = yield* Effect.all(
-      (['magick', 'gm'] as const).map((tool) =>
-        Effect.map(
-          probeVersion(IMAGE_TOOL_COMMANDS[tool]),
-          ({ answered }) => answered,
-        ),
-      ),
+    const [magick, gm] = yield* Effect.all(
+      [
+        probeVersion(['magick', '--version']),
+        // GraphicsMagick has no `--version` flag.
+        probeVersion(['gm', 'version']),
+      ],
       { concurrency: 'unbounded' },
     );
-    return hasMagick ? 'magick' : hasGm ? 'gm' : null;
+    return magick.answered ? 'magick' : gm.answered ? 'gm' : null;
   },
 );
-
-/** DPI/density used when rasterizing a PDF page to PNG. */
-const PDF_RASTER_DENSITY = 300;
-
-/** Maximum [width, height] in px for a rasterized PDF page. */
-const PDF_RASTER_MAX_SIZE: [number, number] = [1024, 1024];
 
 /**
  * A media file that could not be turned into model input for a reason other
@@ -207,11 +194,7 @@ export const getBase64EncodedMedia = Effect.fn(
   return toBase64(mediaBytes);
 }, withLogChannel(CHANNEL));
 
-/**
- * Convert a single page of an already-resolved PDF to a base64 encoded PNG.
- * The caller owns resolving the path, verifying the image tool, and creating
- * the temp directory once per conversion, so none is re-probed per page.
- */
+/** One page of a PDF as a base64 encoded PNG, rasterized in `tempDir`. */
 const singlePagePdf2Png = Effect.fn('mediaConversion.singlePagePdf2Png')(
   function* (
     absolutePath: string,
@@ -221,17 +204,17 @@ const singlePagePdf2Png = Effect.fn('mediaConversion.singlePagePdf2Png')(
   ) {
     const fs = yield* FileSystem.FileSystem;
     const outputPath = path.join(tempDir, `page-${pageNum}.png`);
-    // Density is an input option; `>` fits the page inside 1024×1024.
+    // Density (DPI) is an input option; `>` fits the page inside the size.
     yield* convertImage(
       tool,
       [
         '-density',
-        `${PDF_RASTER_DENSITY}x${PDF_RASTER_DENSITY}`,
+        '300x300',
         `${absolutePath}[${pageNum - 1}]`,
         '-units',
         'PixelsPerInch',
         '-resize',
-        `${PDF_RASTER_MAX_SIZE[0]}x${PDF_RASTER_MAX_SIZE[1]}>`,
+        '1024x1024>',
         outputPath,
       ],
       'PDF conversion failed: No output path returned',

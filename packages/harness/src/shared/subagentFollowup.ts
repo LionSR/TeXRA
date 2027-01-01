@@ -106,8 +106,8 @@ function deliverySummary(delivery: ChildRunDelivery): string {
     const failed = message !== undefined || outcome !== undefined;
     const head = joinFacts([
       `${failed ? '✗' : '✓'} ${label(DELIVERY_ATTRIBUTE.description) || `$ ${label(DELIVERY_ATTRIBUTE.command) || 'background command'}`}`,
-      ...(outcome === undefined ? [] : [outcome]),
-      ...(message === undefined ? [] : ['failed']),
+      outcome,
+      message !== undefined && 'failed',
       wallTime,
     ]);
     return message ? `${head}\n${stripControlCharacters(message, ' ')}` : head;

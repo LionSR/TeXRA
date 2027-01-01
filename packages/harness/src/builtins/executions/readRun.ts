@@ -1,9 +1,7 @@
 /** Resolving a run id a tool call names, for every action that takes one. */
 
-// Third-party imports
 import { Effect } from 'effect';
 
-// Local imports
 import { openProject, projectOfRun } from '@agent/runtime/peerSessions';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { ToolError, type RunId } from '@shared/schemas';
@@ -17,11 +15,8 @@ export const runNotFound = (runId: RunId) =>
   );
 
 /**
- * The run and its status as of this call. No path needs its transcript
- * to resolve a target.
- * A run the view does not hold is rejected, as not found unless it was
- * launched here and has not opened yet (it is born with its opening, so it
- * has no rows, but it is no unknown run).
+ * The run and its status as of this call. A run the view does not hold is
+ * rejected, as not found unless it was launched here and has not opened yet.
  */
 export const readRun = Effect.fn('ExecutionsTool.readRun')(function* (
   runId: RunId,

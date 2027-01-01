@@ -1,18 +1,14 @@
 /**
  * A session's history query store: the model's SQL runs against a separate
- * in-memory database that holds the session's runs, as the view has them,
- * and their call facts (each model request, each tool call and each message
- * sent to a run), all as of the first view that applied the commit the query
- * was asked at. The tables are `views.ts`'s, each cell filled from a decoded
- * value, so nothing a statement names reaches the session database or a
- * stored row's encoding.
+ * in-memory database of the session's runs and their call facts, as of the
+ * commit the query was asked at. The tables are `views.ts`'s, each cell filled
+ * from a decoded value, so no statement reaches the session database.
  *
- * The store is a child process (`childSource.ts`), started on the first
- * query and closed once none has come for a while, or with the session's
- * scope. Each query first feeds it the call rows committed since the last one
- * and lists the runs anew. Queries run one at a time; a query past its
- * deadline, or one whose caller is interrupted, kills the process, and the
- * next query rebuilds the store from the start.
+ * The store is a child process (`childSource.ts`), started on the first query
+ * and closed once idle, or with the session's scope. Each query first feeds it
+ * the call rows committed since the last one and lists the runs anew. A query
+ * past its deadline, or one whose caller is interrupted, kills the process, and
+ * the next query rebuilds the store.
  */
 import {
   HashMap,
@@ -145,7 +141,7 @@ function modelWrites(
       ];
     case 'retired':
       return [modelEnd(runId, at, p.invocation, 'retired', {})];
-    case 'response': {
+    case 'response':
       return [
         // A background request's accepted row opened it already.
         modelAttempt(
@@ -160,7 +156,6 @@ function modelWrites(
         }),
         ...issuedCalls(p).map(issue),
       ];
-    }
     case 'handed-down':
       return issuedCalls(p).map(issue);
     // The messages a run appends end no request and issue no call.
@@ -211,16 +206,9 @@ function rowWrites(store: Store, row: SessionRow): HistoryWrite[] {
     ];
   }
   if (row.type === 'tool.intent') {
-    return [
-      {
-        statement: 'toolStart',
-        params: {
-          started_at: at,
-          run_id: runId,
-          call_id: row.payload.callId,
-        },
-      },
-    ];
+    const { callId: call_id } = row.payload;
+    const params = { started_at: at, run_id: runId, call_id };
+    return [{ statement: 'toolStart', params }];
   }
   if (row.type === 'tool.result') {
     const { skipped, result, callId } = row.payload;
@@ -306,8 +294,7 @@ const lostRuns = (
       (run, id) => runViewOf(now, id)?.createdAt !== run.createdAt,
     ));
 
-/** The session's history query (`executions` `query`): one read over the
- *  session's display rows and runs as of the call, in a store closed with
+/** The session's history query (`executions` `query`), its store closed with
  *  the session. */
 export class HistoryQuery extends Context.Service<
   HistoryQuery,
@@ -400,14 +387,13 @@ export class HistoryQuery extends Context.Service<
     return {
       query(sql, params) {
         const rejection = statementRejection(sql);
-        if (rejection !== null) {
+        if (rejection !== null)
           return Effect.fail(
             new HistoryQueryRefused({
               reason: 'not-a-read',
               message: rejection,
             }),
           );
-        }
         return lane.withPermit(
           run(sql, params).pipe(
             Effect.onInterrupt(() => discard('its caller was interrupted')),

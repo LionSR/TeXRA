@@ -18,21 +18,12 @@ interface SaveDebugParams {
   readonly logger: AgentTrace;
   readonly modelName: string;
   readonly runId: RunId;
-  /**
-   * The run's session roots, passed as data: the file lands under the
-   * storage root, and the config provider is the session's own, so the
-   * `debug.saveModelIO` guard below cannot throw before platform init.
-   */
   readonly roots: WorkspaceRoots;
 }
 
 /**
- * Save debug objects (messages or responses) to a JSON file when
- * `debug.saveModelIO` is enabled.
- *
- * Takes the process filesystem from context: the target is an absolute path
- * built from the run's own roots, and the write is a plain (non-atomic) one.
- * A failure is caught and logged and never propagates into the run.
+ * Save a model request or response to a JSON file when `debug.saveModelIO` is
+ * enabled. A failure is logged and never propagates into the run.
  */
 export function saveModelIOIfEnabled({
   object,
@@ -50,8 +41,6 @@ export function saveModelIOIfEnabled({
     `${objectType}_${modelPart}_${invocation.invocationId}_a${invocation.attempt}.json`,
   );
 
-  // A typed failure (the filesystem) and a thrown defect (a non-serializable
-  // `object`) are both reported here, and neither is left to kill the run.
   const reportSaveFailure = (error: unknown) =>
     logger.error(`Failed to save ${objectType} object`, { data: error });
 

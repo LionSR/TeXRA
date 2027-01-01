@@ -1,31 +1,19 @@
 /**
- * A plugin: what one unit of the harness contributes (its tools, the probe
- * of its dependency, its switch, its prompt section and layers). The harness's built-ins are `harnessBuiltins`; an app
- * passes its list, built-ins included, to `processLayer`, and the
- * process's `ToolRegistry` holds it, which every
- * reader takes it from: availability probes, the first-install switch seed,
- * the switches, a run's injected tools, and the bundled skills at
- * `resources/plugins/<id>/skills`, which a switched-off plugin withholds with
- * its tools. How the app shows a plugin is its own record, keyed by id. An
- * installed plugin's native entry (`harness.mjs`) returns one too. The
- * process loads these entries once, at the first read of the plugin table
- * (`@tools/liveTools`). They have no row kinds, switch, probe or injected
- * tools.
+ * A plugin: what one unit of the harness contributes (its tools, the probe of
+ * its dependency, its switch, its prompt section and layers). The harness's
+ * built-ins are `harnessBuiltins`; an app passes its list, built-ins included,
+ * to `processLayer`, and the process's `ToolRegistry` holds it. An installed
+ * plugin's native entry (`harness.mjs`) returns one too, with no row kinds,
+ * switch, probe or injected tools.
  *
- * Rules: an id is persisted (the disabled-tools key, and the plugin a run's
- * offered tool records), so it never changes and is never reused; every
- * tool belongs to exactly one plugin (checked when the table is built). No
- * hooks or second event channels. A program is one of its script modules,
- * started by name, that begins with a program file's header. A plugin
- * holds state only in its process or session layer and writes rows only of
- * its own kinds (`factKinds`), through the one publisher.
+ * Rules: an id is persisted, so it never changes and is never reused; every
+ * tool belongs to exactly one plugin. A plugin holds state only in its process
+ * or session layer and writes rows only of its own kinds (`factKinds`), through
+ * the one publisher.
  */
-
-// Third-party imports
 import { type Effect, type FileSystem, type Layer, Schema } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-// Local imports
 import type { ITool } from '@tools/core/ToolTypes';
 import type { PluginToolServices } from '@tools/toolServices';
 import type { ExternalAgent } from '@tools/externalAgent';
@@ -46,30 +34,25 @@ import type {
 
 /**
  * The version and value schema a plugin reads and writes for one kind of
- * `plugin.fact`. The store indexes the latest fact of each kind per run.
- * A reader skips a different version or an invalid value with a warning.
- * If no loaded plugin registers the kind, the reader keeps the fact as
- * written and marks it `unavailable`. The run cannot resume here.
- * Fact kinds live beside their readers, in modules webviews can import.
+ * `plugin.fact`. The store indexes the latest fact of each kind per run. A
+ * reader skips a different version or an invalid value with a warning. If no
+ * loaded plugin registers the kind, the reader keeps the fact as written and
+ * marks it `unavailable`, and the run cannot resume here. Fact kinds live
+ * beside their readers, in modules webviews can import.
  */
 export interface FactKind {
   /** The kind's name within the plugin that lists it, whose id its rows
-   *  carry: a fact kind is its own plugin's, never another's. */
+   *  carry. */
   readonly kind: string;
   readonly version: number;
   readonly schema: Schema.Codec<unknown, unknown>;
 }
 
-/**
- * One plugin: what it contributes to a run. How an app shows it (a
- * dashboard card's copy, its setup guide, its settings rows) is the app's
- * own record, keyed by `id`.
- */
+/** One plugin. How an app shows it is the app's own record, keyed by `id`. */
 export interface Plugin {
-  /** Stable, persisted identifier (the switch key, the plugin a run's
-   *  offered tool records, and the name of its `resources/plugins/<id>/`
-   *  directory): lowercase letters, digits and dashes, starting with a
-   *  letter or digit. A list with any other id is refused. */
+  /** Stable, persisted identifier (the switch key, the plugin a run's offered
+   *  tool records, and the name of its `resources/plugins/<id>/` directory):
+   *  lowercase letters, digits and dashes, starting with a letter or digit. */
   readonly id: string;
   /** Its tools, registered by each tool's `definition.name`, in order. */
   readonly tools?: readonly ITool<Error, PluginToolServices>[];
@@ -78,16 +61,13 @@ export interface Plugin {
    *  through ToolContext or its host. No command, script or loop dispatch. */
   readonly externalTools?: readonly ITool<Error, PluginToolServices>[];
   /**
-   * Whether the program this plugin depends on is here, with a short badge
-   * and an explanation for a dashboard; `ToolAvailability` runs it. While
-   * the program is missing a run is offered none of the plugin's tools, is
-   * told of none of its programs and reads no prompt section of its. A
-   * failure is logged and withholds nothing. Without a probe the plugin is
-   * always available.
+   * Whether the program this plugin depends on is here, with a short badge and
+   * an explanation for a dashboard. While it is missing a run is offered none
+   * of the plugin's tools, is told of none of its programs and reads no prompt
+   * section of its. A failure is logged and withholds nothing.
    *
-   * It runs outside any step, whether or not the plugin is on, on the file
-   * system and the child-process spawner alone. The plugin's own process
-   * services are there while its layer is up: read one with
+   * It runs outside any step, whether or not the plugin is on. The plugin's own
+   * process services are there while its layer is up: read one with
    * `Effect.serviceOption`.
    */
   readonly availability?: Effect.Effect<
@@ -110,8 +90,7 @@ export interface Plugin {
   /** Its section of each request's system text, pinned while it is on. */
   readonly prompt?: PromptSection;
   /** Process-lifetime services, up while the plugin is switched on or a step
-   *  pins it. A host-supplied one (VS Code's setup commands) is passed with
-   *  the host's plugin value. */
+   *  pins it. */
   readonly processLayer?: ProcessPluginLayer;
   /** Session-lifetime services, one per open session, up while the plugin
    *  is switched on or a step of that session pins it. */
@@ -134,10 +113,9 @@ export interface Plugin {
 /**
  * A plugin as its author writes it: its tools may require `RProcess`, the
  * services its process layer serves, and `RSession`, those its session layer
- * serves, beside the harness's. `definePlugin` checks that at compile time
- * (a tool that needs a service neither layer of its plugin serves does not
- * compile) and erases them: the table holds every plugin alike, and the step
- * that pins a plugin provides both its layers' services to its calls. */
+ * serves, beside the harness's. `definePlugin` checks that at compile time and
+ * erases them; the step that pins a plugin provides both to its calls.
+ */
 export interface PluginDefinition<RProcess, RSession = never> extends Omit<
   Plugin,
   'tools' | 'externalTools' | 'processLayer' | 'sessionLayer' | 'externalAgents'
@@ -157,10 +135,9 @@ export interface PluginDefinition<RProcess, RSession = never> extends Omit<
   readonly sessionLayer?: Layer.Layer<RSession, never, PluginHold>;
 }
 
-/** `value` with every array and object literal it is built of frozen, down
- *  to the first value of another kind (a schema, a layer, a function), which
- *  is its own module's to keep. One its owner froze at the top is still
- *  read through; `seen` ends a cycle. */
+/** `value` with every array and object literal it is built of frozen, down to
+ *  the first value of another kind (a schema, a layer, a function), which is
+ *  its own module's to keep. `seen` ends a cycle. */
 export const frozenLiterals = <T>(
   value: T,
   seen = new WeakSet<object>(),
@@ -178,18 +155,14 @@ export const frozenLiterals = <T>(
   return value;
 };
 
-/** A plugin value from its definition, its own services erased: the
- *  harness's built-ins and an app's plugins are written the same way. The
- *  value is `plugin` itself, frozen with the arrays and records it is
- *  written with (its tools, its probe, its modules): every session of the
- *  process shares the one definition, and none can change it for the
- *  others. */
+/** A plugin value from its definition, its own services erased. The value is
+ *  `plugin` itself, frozen: every session of the process shares the one
+ *  definition. */
 export const definePlugin = <RProcess = never, RSession = never>(
   plugin: PluginDefinition<RProcess, RSession>,
 ): Plugin =>
-  // The step that pins the plugin serves its layers' services to its calls.
   // cast: `RProcess` and `RSession` are checked by the parameter type and
-  // erased here.
+  // erased here; the step that pins the plugin serves them.
   frozenLiterals(plugin) as unknown as Plugin;
 
 /** The plugin fact kinds a store reads, by `plugin/kind`: each kind's

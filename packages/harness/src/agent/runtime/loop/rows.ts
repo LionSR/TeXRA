@@ -1,10 +1,7 @@
 /**
- * The loops' row constructors: every run history draft a loop appends, built
- * from the applied `RunState` and nothing else. A `run.position` is the one
- * record of where the loop stands. An `append` carries what its messages change
- * about the run's input. Every fact a row already carries (the pending
- * response, its intents, the invocation's attempts
- * and failures) is applied from that row and never restated here.
+ * The loop's row constructors: every run history draft it appends, built from
+ * the applied `RunState` and nothing else. No fact an earlier row carries is
+ * restated here.
  */
 
 import { Effect, ScopedRef } from 'effect';
@@ -73,10 +70,9 @@ export function appendRow(
 }
 
 /**
- * The row of a script's run's one call (`AgentConfig.script`): the call the
- * application handed it, which no model produced, so it records no attempt,
- * origin or usage. It stands as the pending response the loop dispatches.
- * Committed once, in the run's opening batch.
+ * The row of a script's run's one call (`AgentConfig.script`), which no model
+ * produced, so it records no attempt, origin or usage. It stands as the pending
+ * response the loop dispatches.
  */
 export const handedDown = Effect.fn('rows.handedDown')(function* (
   run: Pick<AgentRunShape, 'steps' | 'runId'>,

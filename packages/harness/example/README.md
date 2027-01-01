@@ -52,7 +52,7 @@ TEXRA_EXAMPLE_MODEL=anthropic/claude-haiku-5-5 \
   corepack pnpm --filter @texra-ai/worldline run example:acceptance
 ```
 
-Each run writes its evidence (`_evidence.ts`) to a new directory, `.agents/docs/evidence/<date>-harness-real-model/<provider>-<model>-<HHMM>/` (`TEXRA_ACCEPTANCE_OUT` names another): `summary.md` and `run.json` (route, model, harness version and commit, each scenario's result, failed checks, tokens and the spend the runs report), and per scenario `config.json`, `scripts/` (every program the model wrote), `conversation.json`, `children.json`, `runs.json`, `calls.json` (each tool call with how it ended), `outputs/` (script returns, run end, reply, facts) and `result.json`. Each scenario's session database is copied to `store/`, which git ignores.
+Each run writes its evidence to a new directory, `.agents/docs/evidence/<date>-harness-real-model/<provider>-<model>-<HHMM>/` (`TEXRA_ACCEPTANCE_OUT` names another): `summary.md` and `run.json` with the route, model, harness version and commit, and each scenario's checks, tokens and spend, and per scenario a copy of its session database. Git ignores the directory.
 
 ## How `scripts/example-packed.mjs` runs
 

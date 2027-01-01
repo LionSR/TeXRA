@@ -1,16 +1,9 @@
 /**
- * The run's follow-up input: the `followup.queued` rows that have no
- * `followup.consumed` (the session publisher's pending set), the blocking
- * wait and the non-blocking probe, and `consume`, which delivers the items
- * still pending. It commits their `followup.consumed` rows with the user
- * message they become, and, when the batch starts a turn, `run.position
- * turn.ready`, in one batch of the run's cell. A crash before that commit
- * leaves the rows queued, so the next consumer delivers them again; after
- * it, nothing re-delivers them.
- *
- * One batch enters the conversation as one user message. Its parts keep
- * the queued items in order. A later batch can follow an unanswered user
- * message when the run resumes before the model has replied.
+ * The run's follow-up input: its reader, and `consume`, which delivers the
+ * items still pending. It commits their `followup.consumed` rows with the one
+ * user message they become, and, when the batch starts a turn, `run.position
+ * turn.ready`, in one batch of the run's cell, so a crash delivers them
+ * again or not at all.
  *
  * The run's conversation opens its own reader (`claimFollowUps`, from its
  * own `AgentRun`); it is never a context service. A child's launch opens in
@@ -46,7 +39,6 @@ import {
 } from '@shared/session/runHistory';
 import { followUpDisplay } from '@shared/subagentFollowup';
 import { followUpText } from './messageText';
-import type { RunControls } from './runs';
 import { skippedMediaPart, storedMediaParts } from './run/mediaInput';
 import type { InputPart } from '@texra-ai/llm';
 import { appendRow, positionRow } from './loop/rows';
@@ -76,15 +68,8 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   const log = yield* SessionLog;
 
   /** Keep what each item adds to the turn together (its text, media and
-   *  badges, the context the step's UserPromptSubmit hooks give what a
-   *  person typed, and the skills activated with it) until the reader
-   *  knows which messages it can still deliver. The media is the row's by
-   *  address; a PDF for
-   *  a model that takes images but no PDF is sent as its pages, as an
-   *  opening message's is. A medium the model does not take, or one whose
-   *  pages cannot be rendered, is a text part saying so
-   *  (`skippedMediaPart`): the model is told, in the row that carries the
-   *  message. */
+   *  badges, its hooks' context and the skills activated with it) until the
+   *  reader knows which messages it can still deliver. */
   const prepareMessages = Effect.fn('FollowUps.prepareMessages')(function* (
     followUps: readonly QueuedFollowUp[],
   ) {
@@ -212,10 +197,5 @@ export const claimFollowUps = Effect.fn('FollowUps.claim')(function* (
   // A request can reach the reader as soon as the activation is returned,
   // even when a child is still waiting for its turn to run.
   const reader = yield* followUpReader(runId, log);
-  const controls: RunControls = {
-    switchModel: reader.switchModel,
-    compact: reader.compact,
-    retry: reader.retry,
-  };
-  return { reader, consume, controls };
+  return { reader, consume };
 });

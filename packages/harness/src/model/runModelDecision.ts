@@ -1,4 +1,4 @@
-import { Data, Predicate, Struct } from 'effect';
+import { Data, Struct } from 'effect';
 
 /** Where a run's model may come from, highest precedence first (the
  *  table's order is the precedence), and what happens when that candidate
@@ -26,10 +26,6 @@ export interface RunModelCandidate {
   readonly reason: RunModelDecisionReason;
 }
 
-type NormalizedRunModelCandidate = RunModelCandidate & {
-  readonly model: string;
-};
-
 /**
  * The model a run takes and why. `Fallback` runs another model than the one
  * its candidate named and carries the sentence that tells the person;
@@ -56,13 +52,6 @@ export type RunModelDecision = Data.TaggedEnum<{
 
 const { Chosen, Fallback, Unavailable } = Data.taggedEnum<RunModelDecision>();
 
-function normalizeCandidate(
-  candidate: RunModelCandidate,
-): NormalizedRunModelCandidate | null {
-  const model = candidate.model?.trim();
-  return model ? { ...candidate, model } : null;
-}
-
 /**
  * A run's model from its candidates: the highest-precedence one decides
  * alone, and when `isRunnable` refuses it, the access-list default replaces
@@ -74,8 +63,10 @@ export function decideRunModel(
   isRunnable: (model: string) => boolean = () => true,
 ): RunModelDecision | null {
   const ordered = candidates
-    .map(normalizeCandidate)
-    .filter(Predicate.isNotNullish)
+    .flatMap(({ model, reason }) => {
+      const named = model?.trim();
+      return named ? [{ model: named, reason }] : [];
+    })
     .toSorted(
       (left, right) =>
         PRECEDENCE.indexOf(left.reason) - PRECEDENCE.indexOf(right.reason),
@@ -89,24 +80,13 @@ export function decideRunModel(
   const primary = ordered.find(
     (candidate) => candidate.reason !== 'access-list-default',
   );
-  if (!primary) {
-    return fallback
-      ? Chosen({ model: fallback.model, reason: fallback.reason })
-      : null;
-  }
-  if (isRunnable(primary.model)) {
-    return Chosen({ model: primary.model, reason: primary.reason });
-  }
+  if (!primary) return fallback ? Chosen(fallback) : null;
+  if (isRunnable(primary.model)) return Chosen(primary);
   const mode = RUN_MODEL_REASONS[primary.reason];
-  if (mode === 'reject' || !fallback) {
-    return Unavailable({ model: primary.model, reason: primary.reason });
-  }
-  if (mode === 'silent') {
-    return Chosen({ model: fallback.model, reason: fallback.reason });
-  }
+  if (mode === 'reject' || !fallback) return Unavailable(primary);
+  if (mode === 'silent') return Chosen(fallback);
   return Fallback({
-    model: fallback.model,
-    reason: fallback.reason,
+    ...fallback,
     from: primary.model,
     notice: `Model "${primary.model}" is not available. Using "${fallback.model}" instead.`,
   });

@@ -1,18 +1,13 @@
 /**
- * The /executions listing: every run in the session, most recent first,
- * each marked with where it stands relative to the caller, how much
- * input it has not read yet and when it continues by itself. Any listed tool-use run can be messaged
- * (tmux's `list-sessions`).
- *
- * Not `listRuns` in `@agent/storage/runListing`: that is the history list, the
- * runs a user started themselves, with their records. This one is the live
- * session's view of every run, for an agent to address.
+ * The /executions listing: every run in the session, for an agent to address,
+ * most recent first, each marked with where it stands relative to the caller,
+ * how much input it has not read yet and when it continues by itself. The
+ * history list, the runs a user started themselves, is `listRuns` in
+ * `@agent/storage/runListing`.
  */
 
-// Third-party imports
 import { HashMap, Effect, Predicate } from 'effect';
 
-// Local imports
 import { openProject, openProjects } from '@agent/runtime/peerSessions';
 import { projectName, SessionRoots } from '@platform/workspaceRoots';
 import type { RunId } from '@shared/schemas';
@@ -25,8 +20,6 @@ import {
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { executed } from '@tools/core/result';
 import { formatLocalTime } from '@utils/text/stringUtils';
-
-// Local file imports
 import { formatListingLine } from '@builtins/executionFormatters';
 
 /** The runs of the caller's project, as the run asking (`caller`) relates
@@ -80,9 +73,7 @@ const listRuns = Effect.fn('listRuns')(function* (
     if (inRunTree(view, run, caller)) return '(your downstream subagent)';
     return undefined;
   };
-  // A note a run wrote itself for a later time is not unread input: the
-  // run continues by itself at that time, which a caller about to message
-  // or wait for it needs to know.
+  // A note a run wrote itself for a later time is not unread input.
   const marks = (run: RunView): string => {
     const due = continuesAt(run);
     const unread = run.queuedFollowUps.filter(

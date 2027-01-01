@@ -2,24 +2,17 @@ import { Effect } from 'effect';
 import { modelRefOf } from '@texra-ai/llm';
 import { withLogChannel } from '@logger/effectLog';
 import { getEnabledModels, modelOptionsFor } from '@model/computeModelOptions';
-import { Settings } from '@shared/config/settings';
-import type { ConfigProvider } from '@shared/config/settings';
+import { Settings, type ConfigProvider } from '@shared/config/settings';
 import { HELPER_MODEL_SETTING } from '@shared/state/stateSettings';
 
 const CHANNEL = 'helperModel';
 
 /**
- * The helper model a run, a merge, or the Models tab uses: the configured
- * choice while it is enabled, else the catalog's default for the setting;
- * `undefined` when neither names one, and a run's helper calls use its own
- * model. The harness names no default: an app's catalog supplies its own
- * (`settingsCatalog`'s `defaults`). That default is always accepted because it
- * serves internal auxiliary tasks, not user-facing generation; a disabled
- * choice falls back to it, never to the first picker model, which is a
+ * The helper model: the configured choice while it is enabled, else the app
+ * catalog's default for the setting; `undefined` when neither names one. The
+ * default is accepted without being enabled, as it serves auxiliary tasks; a
+ * disabled choice falls back to it, never to the first picker model, which is a
  * premium default.
- *
- * The one resolution of the chain: every surface that shows or uses the
- * helper model reads it here, from the config the caller holds.
  */
 export const getHelperModelName = Effect.fn('getHelperModelName')(function* (
   config: ConfigProvider,
@@ -32,15 +25,10 @@ export const getHelperModelName = Effect.fn('getHelperModelName')(function* (
 });
 
 /**
- * The model a helper task runs on: the helper model ({@link getHelperModelName})
- * while it can serve, else `fallback`, the model the asking run or launch
- * already has. A user who can reach only that model's provider still gets
- * the helper task without the setting being rewritten for them; the swap
- * from a helper they chose is logged. With no helper model the answer is
- * `fallback`, and with neither `undefined`.
- *
- * `config` is the asking session's, so the preference and the availability
- * answer are the ones the run itself reads.
+ * The model a helper task runs on: the helper model ({@link
+ * getHelperModelName}) while it can serve, else `fallback`, the model the
+ * asking run or launch already has. The swap from a helper the person chose is
+ * logged.
  */
 export const servableHelperModel = Effect.fn('servableHelperModel')(function* (
   config: ConfigProvider,

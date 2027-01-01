@@ -122,20 +122,6 @@ export interface Binding {
   readonly acceptsContinuation: boolean;
 }
 
-/** The key of a connection only a fixed API key serves: a non-Responses
- *  protocol's, or the Responses WebSocket's. */
-const fixedKey = (bearer: string | SessionToken, connection: string) => {
-  if (typeof bearer !== 'string')
-    return Effect.fail(
-      invalidRequest(
-        `A subscription session token cannot authenticate ${connection}.`,
-      ),
-    );
-  return bearer === ''
-    ? Effect.fail(invalidRequest(`An API key is required for ${connection}.`))
-    : Effect.succeed(bearer);
-};
-
 /** The model one configuration builds, over its protocol's module. */
 const construct = Effect.fn('llm.construct')(function* (
   configuration: ModelConfiguration,
@@ -143,39 +129,43 @@ const construct = Effect.fn('llm.construct')(function* (
   webSocket: boolean,
   fetch: typeof globalThis.fetch | undefined,
 ): Effect.fn.Return<Model, ModelError, Scope.Scope> {
+  if (configuration.protocol === 'openai-responses' && !webSocket) {
+    const { openaiResponsesModel } = yield* Effect.promise(
+      () => import('./api/openaiResponses.js'),
+    );
+    return yield* openaiResponsesModel(configuration, { bearer, fetch });
+  }
+  // Every other connection is one only a fixed API key serves.
+  const connection = webSocket
+    ? 'the Responses WebSocket'
+    : `the ${configuration.protocol} protocol`;
+  if (typeof bearer !== 'string')
+    return yield* invalidRequest(
+      `A subscription session token cannot authenticate ${connection}.`,
+    );
+  if (bearer === '')
+    return yield* invalidRequest(`An API key is required for ${connection}.`);
   switch (configuration.protocol) {
     case 'anthropic-messages': {
-      const apiKey = yield* fixedKey(
-        bearer,
-        `the ${configuration.protocol} protocol`,
-      );
       const { anthropicMessagesModel } = yield* Effect.promise(
         () => import('./api/anthropicMessages.js'),
       );
-      return yield* anthropicMessagesModel(configuration, { apiKey, fetch });
+      return yield* anthropicMessagesModel(configuration, {
+        apiKey: bearer,
+        fetch,
+      });
     }
     case 'google-interactions': {
-      const apiKey = yield* fixedKey(
-        bearer,
-        `the ${configuration.protocol} protocol`,
-      );
       const { googleInteractionsModel } = yield* Effect.promise(
         () => import('./api/googleInteractions.js'),
       );
-      return googleInteractionsModel(configuration, { apiKey, fetch });
+      return googleInteractionsModel(configuration, { apiKey: bearer, fetch });
     }
     case 'openai-responses': {
-      if (webSocket) {
-        const apiKey = yield* fixedKey(bearer, 'the Responses WebSocket');
-        const { openaiResponsesWebSocketModel } = yield* Effect.promise(
-          () => import('./api/openaiResponsesWebSocket.js'),
-        );
-        return yield* openaiResponsesWebSocketModel(configuration, apiKey);
-      }
-      const { openaiResponsesModel } = yield* Effect.promise(
-        () => import('./api/openaiResponses.js'),
+      const { openaiResponsesWebSocketModel } = yield* Effect.promise(
+        () => import('./api/openaiResponsesWebSocket.js'),
       );
-      return yield* openaiResponsesModel(configuration, { bearer, fetch });
+      return yield* openaiResponsesWebSocketModel(configuration, bearer);
     }
   }
 });

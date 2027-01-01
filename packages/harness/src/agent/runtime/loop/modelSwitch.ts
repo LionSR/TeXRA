@@ -40,14 +40,8 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
     // The run's model is its newest `run.config`, the run state's; the binding
     // is the resource bound for it. A switch to that model changes nothing.
     if (model === undefined || state.modelId === model) return state;
-    let switched = state;
     yield* bindAgain(run, model, (next) =>
-      Effect.map(
-        cell.append([configRow(run.runId, run.config, next)]),
-        (committed) => {
-          switched = committed;
-        },
-      ),
+      cell.append([configRow(run.runId, run.config, next)]),
     ).pipe(
       Effect.catchTag(['ModelError', 'RouteUnavailable'], (error) => {
         const message = `The switch to ${model} was not applied: ${error.message}`;
@@ -57,7 +51,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
         );
       }),
     );
-    return switched;
+    return yield* cell.current;
   },
   (applying, _cell, reader) =>
     Effect.flatMap(reader.askedModel, (model) =>
@@ -74,7 +68,7 @@ export const applyPendingModelSwitch = Effect.fn('toolUse.applyModelSwitch')(
 const bindAgain = <E>(
   run: AgentRunShape,
   model: string,
-  record: (next: BoundModel) => Effect.Effect<void, E>,
+  record: (next: BoundModel) => Effect.Effect<unknown, E>,
 ) =>
   Effect.gen(function* () {
     const access = yield* ModelAccess;

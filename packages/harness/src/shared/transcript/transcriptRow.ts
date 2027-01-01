@@ -35,10 +35,6 @@ import {
 import type { ToolRowModel } from './toolRowModel';
 import type { TranscriptText } from './transcriptText';
 
-// ---------------------------------------------------------------------------
-// Envelope
-// ---------------------------------------------------------------------------
-
 /**
  * Fields every row carries, stamped by the transcript projection from the event
  * that wrote it. Optional keys are spread-omitted rather than set to
@@ -64,10 +60,6 @@ export interface TranscriptRowBase {
    *  place in the order where the host merges it into the run's rows. */
   readonly origin?: 'local';
 }
-
-// ---------------------------------------------------------------------------
-// Row variants
-// ---------------------------------------------------------------------------
 
 /** Model text and thinking share one shape: streaming markdown. */
 export interface StreamingTextRow extends TranscriptRowBase {
@@ -254,10 +246,6 @@ export type TranscriptRow =
 /** The `kind` of a {@link TranscriptRow}. */
 export type TranscriptRowKind = TranscriptRow['kind'];
 
-// ---------------------------------------------------------------------------
-// Result
-// ---------------------------------------------------------------------------
-
 /** A completed or failed tool, including one the end of its run cut short. */
 export const isFinishedTool = (row: TranscriptRow): boolean =>
   row.kind === 'tool' &&
@@ -312,10 +300,6 @@ export function rowHeadline(row: ReadonlyDeep<TranscriptRow>): string {
       return '';
   }
 }
-
-// ---------------------------------------------------------------------------
-// Compaction activity
-// ---------------------------------------------------------------------------
 
 /**
  * The row for one projected compaction block: its id, ordering key and label,

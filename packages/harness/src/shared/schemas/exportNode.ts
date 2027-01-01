@@ -14,10 +14,6 @@ import { RunIdSchema } from './identifiers.js';
 import { CommitOrdinalSchema } from './sessionEvent.js';
 import { MediaAttachmentKindSchema } from './toolCard';
 
-// ============================================================
-// Intermediate representation — format-agnostic
-// ============================================================
-
 const UserPartSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal('text'), text: Schema.String }),
   Schema.Struct({

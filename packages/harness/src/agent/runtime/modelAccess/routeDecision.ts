@@ -1,8 +1,7 @@
 /**
- * Which route serves a model: llm's pure `decideModelRoute` over the facts
- * one {@link ModelSettings} read holds, and a resumed run's backend, which
- * constrains the decision so a preference turned on since never changes
- * its billing. Also whether a model switch can take the run's route.
+ * Which route serves a model: llm's pure `decideModelRoute` over the facts one
+ * {@link ModelSettings} read holds, constrained by a resumed run's backend, so
+ * a preference turned on since never changes its billing.
  */
 import { Effect } from 'effect';
 
@@ -20,10 +19,7 @@ import { unknownModelSentence } from '@model/computeModelOptions';
 import { type ModelSettings } from '@model/modelSettings';
 import { isModelBackend, type ModelBackend } from '@shared/schemas';
 
-/** What one route decision found: the catalog entry and the effort,
- *  thinking and mode the model string names, llm's route, which bills a
- *  credential, and the backend it serves the model from, the model's own
- *  provider. */
+/** What one route decision found. */
 export interface RouteDecision {
   readonly selected: SelectedModel;
   readonly route: CredentialRoute;
@@ -33,14 +29,10 @@ export interface RouteDecision {
 const unavailable = (message: string) => new RouteUnavailable({ message });
 
 /**
- * Decide the route the model string `modelId` binds under: llm's decision.
- * A resumed conversation's `backend`, as its rows name it, constrains the
- * facts: a subscription serves it only from its own provider, and the
- * decision fails when this build has no such backend or today's route would
- * serve the model from another one. The routes nothing can bind fail as the
- * user's instruction: a model this build does not register, or one whose
- * provider is none of llm's backends, which has no key route either
- * (`no-api-key`).
+ * Decide the route the model string `modelId` binds under. A resumed
+ * conversation's `backend` constrains the facts: a subscription serves it only
+ * from its own provider, and the decision fails when this build has no such
+ * backend or today's route would serve the model from another one.
  */
 export const decideRoute = Effect.fn('decideRoute')(function* (
   modelId: string,
@@ -81,10 +73,7 @@ export const decideRoute = Effect.fn('decideRoute')(function* (
   return { selected, route: decided, backend: served };
 });
 
-/**
- * The reasoning `decision`'s model asks for on its route: what a bind sends
- * and what a switch is checked against.
- */
+/** The reasoning `decision`'s model asks for on its route. */
 export const decideReasoning = (
   { selected, route }: RouteDecision,
   settings: ModelSettings,
@@ -98,11 +87,8 @@ export const decideReasoning = (
 
 /**
  * Why `modelId` cannot carry a conversation on `backend` (undefined for one
- * that never bound), decided as the bind at the run's next model boundary
- * will decide it, as a sentence; null when it can. A model this build does
- * not register, a route that would serve it from another backend, or a
- * reasoning request the route cannot carry (`@none` on a model that always
- * thinks) is refused as it is asked, before that bind.
+ * that never bound), decided as the run's next bind will decide it; null when
+ * it can.
  */
 export const acceptSwitch = Effect.fn('acceptSwitch')(
   function* (

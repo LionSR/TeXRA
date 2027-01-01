@@ -1,10 +1,8 @@
 /**
- * What a run's requests are built from besides its history. The system
- * text, the context told and each tool declaration are stored once per run,
- * as a `context.blob` row under the sha256 of its canonical JSON, and a
- * step's `tools.offered` row names what it sends by address, both committed
- * before the request leaves. An accepted background operation is observed
- * under the turn those rows rebuild ({@link acceptedTurn}).
+ * What a run's requests are built from besides its history. The system text,
+ * the context told and each tool declaration are stored once per run, as a
+ * `context.blob` row under the sha256 of its canonical JSON, and a step's
+ * `tools.offered` row names what it sends by address.
  */
 import { Effect, Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
@@ -30,17 +28,15 @@ import { sha256, sha256Hex } from '@utils/core/idHash';
 import { providerMessages } from '../providerMessages';
 
 /** The continuation a request bound to `origin` chains on, as a spreadable
- *  field; empty when the origin differs or the run holds none (a failed
- *  attempt whose chained response the vendor dropped retires it). */
+ *  field; empty when the origin differs or the run holds none. */
 export const chainedContinuation = (state: RunState, origin: ModelOrigin) =>
   state.continuation !== null &&
   sameModelOrigin(state.continuation.origin, origin)
     ? { continuation: state.continuation }
     : {};
 
-/** One batch of context references. A step already knows the addresses
- *  of the declarations it offers. New content is serialized once to
- *  produce both its address and its row. */
+/** One batch of context references. New content is serialized once to produce
+ *  both its address and its row. */
 export function contextBlobs(runId: RunId, state: RunState) {
   const rows: RunHistoryDraft[] = [];
   const included = new Set<string>();
@@ -107,24 +103,20 @@ const offeredSystemText = (state: RunState): string | undefined =>
     ? undefined
     : stored(state, state.offeredSystem, Schema.String);
 
-/** A stored value, such as the base system text or the skill catalog a
- *  snapshot names. */
+/** A stored value, verified against its address: a blob that is missing or does
+ *  not hash to its digest is a corrupt record. */
 export const stored = <T>(
   state: RunState,
   digest: string,
   schema: Schema.Codec<T>,
-): T => Schema.decodeUnknownSync(schema)(blob(state, digest));
-
-/** One stored blob, verified against its address: a blob that is missing
- *  or does not hash to its digest is a corrupt record. */
-function blob(state: RunState, digest: string): unknown {
+): T => {
   const value = state.contents[digest];
   if (value === undefined)
     throw new Error(`The run's rows hold no context blob ${digest}`);
   if (sha256(value) !== digest)
     throw new Error(`The context blob ${digest} does not hash to its address`);
-  return value;
-}
+  return Schema.decodeUnknownSync(schema)(value);
+};
 
 /** What an invocation sends besides the history. */
 export interface InvokeRequest {
@@ -135,18 +127,13 @@ export interface InvokeRequest {
 }
 
 /**
- * The background turn the provider accepted, as its rows hold it: the
- * history, the system text and tools its step offered, and the controls its
- * `accepted` row carries. It is never prepared again, so nothing current
- * code or settings would render plays a part, and the observed completion
- * anchors the next round as a live submission does. It names no
- * continuation: the request that chained on one has left, and finishing the
- * turn reads none. Dies on rows that cannot rebuild it.
+ * The background turn the provider accepted, as its rows hold it. It is never
+ * prepared again, so nothing current code or settings would render plays a
+ * part. Dies on rows that cannot rebuild it.
  */
 export const acceptedTurn = (
   state: RunState,
   { operation, controls }: AcceptedOperation,
-  /** The session log's blob read: how the media addresses resolve. */
   blobs: (
     digests: readonly string[],
   ) => Effect.Effect<StoredBlobs, DatabaseReadFailed>,

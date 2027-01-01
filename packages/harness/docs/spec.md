@@ -46,7 +46,7 @@ its kind is its `type` column.
 - **Turn**: One loop cycle, from `turn.begin` to the `waiting` it ends at; usually
   one input answered by the model, but a script's handed-down call or a failed
   or cancelled invocation ends a turn with no answer
-  (`agent/runtime/loop/runLoop.ts#runTurn`, `#loopBody`).
+  (`agent/runtime/loop/runLoop.ts#runTurn`, `#runToolUse`).
 - **Invocation**: One model call of a turn, a compaction summary or a helper,
   identified by `invocationId`; a helper's invocation lives in memory only and
   records no rows (`shared/schemas/runHistoryEvent.ts#InvocationRefSchema`,
@@ -783,7 +783,7 @@ applies it.
 
 The loop holds no copy of the conversation. It reads every branch off the fold,
 so the live path and the resume path are the same steps
-(`agent/runtime/loop/runLoop.ts#loopBody`, `#runTurn`). A resume enters the
+(`agent/runtime/loop/runLoop.ts#runToolUse`, `#runTurn`). A resume enters the
 same program, `runToolUse`, opening with an activation instead of a
 registration (`agent/runtime/loop/runLoop.ts#openToolUse`), through the same
 run program as a fresh launch, `executeAgent`
@@ -1039,8 +1039,7 @@ none, or `deny`, which the harness gives where nobody can answer
 - The first decision a waiting request is given wins. A later one, or one for
   a request that does not wait here (answered already, never asked, or of a
   run this process does not run), is rejected with the reason
-  (`controllers/session/SessionRequests.ts#decideSurfaceRequest`,
-  `#notWaiting`).
+  (`controllers/session/SessionRequests.ts#request`).
 - An interrupted asker (its run stopped, its session closed, its process
   gone) leaves nothing behind: its request leaves the view with it. A
   question is asked inside its call's body, so after a restart that call

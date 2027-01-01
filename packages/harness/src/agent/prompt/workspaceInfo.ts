@@ -1,68 +1,42 @@
-// Standard library imports
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-// Third-party imports
 import { DateTime, Effect } from 'effect';
 import isWsl from 'is-wsl';
 
-// Local imports
 import { escapeTextStrict } from '@shared/utils/xmlEscape';
 import { workTreeStatus } from '@utils/system/git';
 import { commandShell } from '@utils/system/execUtils';
 
-/** The shell the model's commands run in, by name ("sh", "cmd",
- *  "PowerShell"), so it writes that shell's syntax. */
-const commandShellName: Effect.Effect<string> = Effect.map(
-  commandShell,
-  (shell) => {
-    const name = path
-      .basename(shell)
-      .toLowerCase()
-      .replace(/\.exe$/, '');
-    if (name === 'powershell' || name === 'pwsh') return 'PowerShell';
-    return name;
-  },
-);
+/** The shell the model's commands run in, by name, so it writes that shell's
+ *  syntax. */
+const shellName = (shell: string): string => {
+  const name = path
+    .basename(shell)
+    .toLowerCase()
+    .replace(/\.exe$/, '');
+  return name === 'powershell' || name === 'pwsh' ? 'PowerShell' : name;
+};
 
-/** Get a human-readable platform name. */
-function getPlatformLabel(): string {
-  let base: string;
-  switch (process.platform) {
-    case 'darwin':
-      base = 'macOS';
-      break;
-    case 'win32':
-      base = 'Windows';
-      break;
-    case 'linux':
-      base = isWsl ? 'Linux/WSL' : 'Linux';
-      break;
-    default:
-      base = process.platform;
-  }
-  return `${base} (${os.arch()})`;
-}
+const PLATFORM_NAMES: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: 'macOS',
+  win32: 'Windows',
+  linux: isWsl ? 'Linux/WSL' : 'Linux',
+};
 
 /**
- * Build a formatted workspace info block for system prompt injection.
- *
- * Returns a `<workspace_info>` XML block with key environment details
- * that help the LLM understand the user's workspace context.
- *
- * @param wsPath - The run's workspace root, or undefined when no folder is open.
- * @param cwd - The directory the run's commands and relative paths start
- *   from, listed when it is not the workspace root.
- * @param offered - The tools the run offers, by name: the advice before a
- *   git command is only for a run offered `bash`.
+ * The `<workspace_info>` block of a run's system text: its workspace root, the
+ * directory its commands start from when that is another one, and its host.
+ * `offered` are the tools the run offers, by name: the advice before a git
+ * command is only for a run offered `bash`.
  */
 export const buildWorkspaceInfoBlock = Effect.fn(function* (
   wsPath: string | undefined,
   cwd: string | undefined,
   offered: readonly string[],
 ) {
-  const platform = getPlatformLabel();
-  const shell = yield* commandShellName;
+  const platform = `${PLATFORM_NAMES[process.platform] ?? process.platform} (${os.arch()})`;
+  const shell = shellName(yield* commandShell);
   const date = DateTime.formatIsoDateUtc(yield* DateTime.now);
   const git = wsPath ? yield* workTreeStatus(wsPath) : null;
 
@@ -71,13 +45,11 @@ export const buildWorkspaceInfoBlock = Effect.fn(function* (
   if (wsPath) lines.push(`Workspace: ${escapeTextStrict(wsPath)}`);
   if (cwd !== undefined && cwd !== wsPath)
     lines.push(`Working directory: ${escapeTextStrict(cwd)}`);
-
-  lines.push(`Platform: ${escapeTextStrict(platform)}`);
-
-  lines.push(`Shell: ${escapeTextStrict(shell)}`);
-
-  lines.push(`Date: ${date} (UTC)`);
-
+  lines.push(
+    `Platform: ${escapeTextStrict(platform)}`,
+    `Shell: ${escapeTextStrict(shell)}`,
+    `Date: ${date} (UTC)`,
+  );
   if (git) {
     const branchPart = git.branch
       ? `branch=${escapeTextStrict(git.branch)}`
@@ -86,7 +58,6 @@ export const buildWorkspaceInfoBlock = Effect.fn(function* (
     if (git.dirty) parts.push('uncommitted changes');
     lines.push(parts.join(', '));
   } else if (wsPath && offered.includes('bash')) {
-    // Only a run that can run git is told to check before it does.
     lines.push(
       'Git: this workspace is not a git work tree, or git could not be checked. Confirm a repository exists before running git history or status checks.',
     );

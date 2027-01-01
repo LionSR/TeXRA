@@ -9,10 +9,6 @@ import { FollowUpSenderSchema } from './followUp';
 import { StoredMediaSchema } from './historyMessage';
 import type { FinishedToolResult } from './toolResult';
 
-// ============================================================
-// Shared Field Schemas
-// ============================================================
-
 /** Coarse media-attachment classification: `image` vs everything else. */
 export const MediaAttachmentKindSchema = Schema.Literals(['image', 'document']);
 /** An attachment's media kind: `image` or `document`. */

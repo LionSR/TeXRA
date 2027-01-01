@@ -1,24 +1,15 @@
 /**
- * A process child: a run whose one turn an external process is (a
- * background shell, a coding agent's CLI). The tool launching it supplies
- * the turn ({@link ProcessChildLaunch}); the harness registers the run
- * under the launching call, builds and forks the turn under the run's id on
- * the session's registry, and ends the run with what the turn reports: its
- * delivery (`run.report`, queued on the parent's input by the end's
- * transaction), the process's exit (on its `run.end`), and its failure: an
- * exit other than 0, or, with no exit of its own, a report that carries a
- * failure (`message`, as a provider's SDK reported it). The process's output goes to the run's trace as it
- * arrives (`AgentTrace.output`); a row of it the store refused fails the
- * run, as it fails any run (`endVerdict`). A stop interrupts the turn, and
- * a stopped process run delivers nothing: its interruption is the fact. A
- * process child is never resumed: a later turn of the same thread is a new
- * run, and a message to one is refused (`takesFollowUps: false`).
+ * A run whose one turn an external process is (a background shell, a coding
+ * agent's CLI). The tool launching a process child supplies the turn ({@link
+ * ProcessChildLaunch}); the harness registers the run under the launching call,
+ * runs the turn, and ends the run with what it reports: its delivery, the
+ * process's exit, and its failure. A stopped process run delivers nothing. A
+ * process child is never resumed.
  *
- * An external agent's own conversation ({@link externalAgentRun}) is the
- * same turn as a task's main agent: a root run a plugin's agent
- * ({@link ExternalAgent}) answers, one turn per lifecycle. It takes
- * messages: one sent to it resumes it, and the resumed lifecycle's turn is
- * what was queued, on the thread its last report names.
+ * An external agent's own conversation ({@link externalAgentRun}) is the same
+ * turn as a task's main agent: a root run a plugin's agent answers, one turn
+ * per lifecycle. A message sent to it resumes it, on the thread its last report
+ * names.
  */
 import { Clock, Context, Deferred, Effect, Exit, Option, Schema } from 'effect';
 
@@ -101,30 +92,20 @@ import { Interactions } from './HostInteractions';
 import { PeerSessions } from './peerSessions';
 
 /**
- * A process child as the tool launching it describes it: how it reads
- * (`identity`), its record, its task label, and the turn built around the
- * trace of the run the launch registered. An agent's transcript opens with
- * its record's displayed instruction, from the calling run: the turn does
- * not log it.
+ * A process child as the tool launching it describes it. Its transcript opens
+ * with its record's displayed instruction: the turn does not log it.
  */
 export interface ProcessChildLaunch {
   readonly identity: Extract<RunIdentity, { kind: 'agent' | 'process' }>;
   readonly config: RunRecord;
   readonly description: string;
-  /** The turn, built around the trace of the run the launch registered. */
   readonly turn: (ctx: {
     readonly logger: AgentTrace;
     readonly runId: RunId;
   }) => ProcessTurn;
 }
 
-/**
- * The run's terminal, from every exit of its turn (a stop landing
- * mid-turn included): the end every run program commits (`commitEnd`),
- * on the verdict every run program reads (`endVerdict`). The end's
- * transaction delivers the report; one that never wrote fails the fiber,
- * its terminal fact gone.
- */
+/** The run's terminal, from every exit of its turn. */
 const endProcessChild = Effect.fnUntraced(function* (
   runId: RunId,
   kind: RunIdentity['kind'],
@@ -184,7 +165,6 @@ const endProcessChild = Effect.fnUntraced(function* (
     // A guess follows an answer: a failed or stopped turn offers none.
     ...(outcome === RUN_OUTCOME.COMPLETED &&
       suggestedFollowUp !== undefined && { suggestedFollowUp }),
-    // An agent's answer is the run's reply, as a loop run's is.
     ...(report.response !== undefined && {
       output: { response: report.response, files: [] },
     }),
@@ -206,9 +186,9 @@ const failureOf = ({ exit, report }: ProcessReport): string | undefined => {
 };
 
 /**
- * The run of one turn, over its plugin's `services`, and its end. `build`
- * calls the plugin's code inside the run, so one that throws ends the run as
- * a turn that throws does.
+ * The run of one turn, over its plugin's `services`, and its end. `build` calls
+ * the plugin's code inside the run, so one that throws ends the run as a turn
+ * that throws does.
  */
 const turnRun = <A>(
   answer: A,
@@ -229,11 +209,9 @@ const turnRun = <A>(
 };
 
 /**
- * Launch a process child of the calling run on the session's registry: its
- * fiber registers it under the call, then builds its turn around its trace
- * and runs it. Answers its run id once the registration committed, so a launch
- * that fails before the run exists fails here with no run behind it; the
- * turn's own failure is the run's end, never the launch's.
+ * Launch a process child of the calling run. Answers its run id once the
+ * registration committed, so a launch that fails before the run exists fails
+ * here with no run behind it; the turn's own failure is the run's end.
  */
 export const launchProcessChild = Effect.fn('launchProcessChild')(
   (launch: ProcessChildLaunch): Effect.Effect<RunId, ToolError, ToolContext> =>
@@ -277,13 +255,11 @@ export const launchProcessChild = Effect.fn('launchProcessChild')(
     }).pipe(Effect.mapError(asToolError)),
 );
 
-/** How an external agent's conversation is entered: started, with what its
- *  registration records beside its identity, or resumed for the messages
- *  queued on it, on the thread its last report names. */
+/** How an external agent's conversation is entered: started, or resumed for the
+ *  messages queued on it, on the thread its last report names. */
 type ExternalEntry = {
-  /** The agent: the name a plugin registers it under for a fresh run,
-   *  and for a resumed one what its start recorded
-   *  (`run.start.identity.tool`), `<plugin id>:<name>`. */
+  /** The name a plugin registers it under for a fresh run, and for a resumed
+   *  one what its start recorded, `<plugin id>:<name>`. */
   readonly agent: string;
   readonly config: AgentConfig;
 } & (
@@ -332,9 +308,8 @@ export const externalAgentRun = (
             ? `No plugin that is on runs the agent "${name}". Turn its plugin on in the settings.`
             : `This task runs on the agent "${name}" of the plugin "${plugin}", which is not on. Turn it on in the settings; the task answers what is queued at its next message.`,
       });
-    // The agent supplies its own tools. A listed plugin may explicitly
-    // share additional tools. Opening this turn loads no project MCP
-    // configuration, installed plugin or script.
+    // Opening this turn loads no project MCP configuration, installed plugin or
+    // script.
     const services = yield* (yield* ProjectTools).services(registered.owner);
     const env = yield* launchEnv(config);
     const logger = yield* openTrace((event) => log.publish(runId, event));
@@ -395,8 +370,7 @@ export const externalAgentRun = (
     let queued: readonly QueuedFollowUp[] = [];
     // The messages leave the queue with the activation, once the turn that
     // answers them is built and before it starts: a crash mid-turn does not
-    // send them twice, and an activation that fails leaves them queued. The
-    // turn reads what any reader takes at a turn's end, when it commits.
+    // send them twice, and an activation that fails leaves them queued.
     const cell = yield* (yield* RunHistory).open(runId, {
       activation: () => Effect.void,
       claim: Effect.gen(function* () {

@@ -1,12 +1,8 @@
 /**
  * One completed model call off a run's rows: a compaction summary or a
- * follow-up suggestion on its run's binding, or a helper call (a session
- * description, a draft polish) on a binding of its own. No row records the
- * call, so no resume continues it: one cut short is made anew. Like a turn
- * each attempt's usage goes to the usage log, and it is resent while llm says
- * the same request can succeed, up to the binding's automatic retries. A
- * subscription token the provider rejects is llm's to renew, inside the
- * request.
+ * follow-up suggestion on its run's binding, or a helper call on a binding of
+ * its own. No row records the call, so one cut short is made anew. Each
+ * attempt's usage goes to the usage log.
  */
 import { Duration, Effect, Result } from 'effect';
 import {
@@ -42,10 +38,6 @@ interface ModelCall {
   readonly retries?: number;
 }
 
-/**
- * One completed call off a run's rows: prepared in the foreground, streamed
- * to its completed result, reported and priced.
- */
 export const callModel = Effect.fn('ModelInvoker.call')(function* (
   call: ModelCall,
 ): Effect.fn.Return<ModelCallResult, ModelError, UsageLog> {

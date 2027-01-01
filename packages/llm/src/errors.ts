@@ -306,7 +306,6 @@ export function sdkModelError(
   http: SdkHttpFailure | undefined,
   fallbackMessage: string,
 ): ModelError {
-  const retryAfterMs = retryAfterMsOf(http?.headers);
   // The server's own word that repeating cannot help, which the SDKs obey
   // too. Its `true` is not taken over a status that cannot succeed again.
   const doNotRetry = http?.headers?.get('x-should-retry') === 'false';
@@ -320,10 +319,10 @@ export function sdkModelError(
   return new ModelError({
     kind,
     message: cause instanceof Error ? cause.message : fallbackMessage,
-    ...(http?.status === undefined ? {} : { status: http.status }),
-    ...(http?.requestId == null ? {} : { requestId: http.requestId }),
-    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
-    ...(doNotRetry ? { retryable: false } : {}),
+    status: http?.status,
+    requestId: http?.requestId ?? undefined,
+    retryAfterMs: retryAfterMsOf(http?.headers),
+    retryable: doNotRetry ? false : undefined,
     cause,
   });
 }

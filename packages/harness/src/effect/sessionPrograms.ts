@@ -1,11 +1,6 @@
-/**
- * Each local session reads from the services the process built for its
- * workspace. The attached host answers requests. Starting or resuming a
- * run hands it to the registry and returns a view of that activation.
- */
+/** The programs behind a {@link LocalSession}. */
 import { Clock, Context, Effect, Schema, type Scope } from 'effect';
 
-// Each runtime value comes from the module that defines it.
 import { resumeRun } from '@controllers/session/resumeRun';
 import { SessionRequests } from '@controllers/session/SessionRequests';
 import { rootRun, type SessionServices } from '@agent/runtime/rootLaunch';
@@ -19,8 +14,6 @@ import {
 import { LaunchRefused, RouteUnavailable } from '@common/errors/agentErrors';
 import { logFailure } from '@logger/effectLog';
 
-// The composition root supplies its existing scoped services privately;
-// public Session capabilities carry no process implementation types.
 import { SessionRoots } from '@platform/workspaceRoots';
 import {
   AgentConfigSchema,
@@ -44,10 +37,9 @@ import type {
   StartInput,
 } from './sessions.js';
 
-/** A failure of the launch path: a refused launch as itself, and as one the
- *  registry's rejections (a stop that cut it before it started, its id
- *  already running, a session closing) and a model that no route can carry
- *  (a missing key, a lapsed sign-in); anything else as the run's own. */
+/** A failure of the launch path: a registry's rejection, and a model that no
+ *  route can carry (a missing key, a lapsed sign-in), as a refused launch;
+ *  anything else as the run's own. */
 const launchFailure = (cause: Error): LaunchRefused | RunFailure => {
   if (cause instanceof LaunchRefused) return cause;
   if (
@@ -61,31 +53,24 @@ const launchFailure = (cause: Error): LaunchRefused | RunFailure => {
   return new RunFailure({ cause, message: toErrorMessage(cause) });
 };
 
-/** An input its schema rejects, refused as the caller's. */
-const inputRefused = (cause: Schema.SchemaError): LaunchRefused =>
-  new LaunchRefused({ message: cause.message });
-
 /** The run's configuration, or the rejection that stops it before any model
- *  work. A host's whole configuration is the config; otherwise the system
- *  text, tools and instruction the start names are recorded on a config
- *  its schema validates. */
+ *  work. */
 const acceptInput = Effect.fn('acceptInput')(function* (
   input: StartInput,
 ): Effect.fn.Return<typeof AgentConfigSchema.Type, LaunchRefused> {
   if ('config' in input) return input.config;
-  // The schema is the launch's last check, and what it rejects is a
-  // rejection rather than a defect: an input this surface will not accept is the caller's.
+  // What the schema rejects is the caller's input, not a defect.
   return yield* Schema.decodeUnknownEffect(AgentConfigSchema)({
     label: input.label ?? 'agent',
     system: input.system,
     tools: input.tools ?? [],
     instruction: input.instruction,
     model: input.model,
-  }).pipe(Effect.mapError(inputRefused));
+  }).pipe(
+    Effect.mapError((cause) => new LaunchRefused({ message: cause.message })),
+  );
 });
 
-/** Start one run on the session: a root launch, with the run id minted here
- *  when the input names none. */
 const start = Effect.fn('start')(function* (
   input: StartInput,
 ): Effect.fn.Return<Run, LaunchRefused | RunFailure, SessionServices> {
@@ -119,11 +104,8 @@ const start = Effect.fn('start')(function* (
 type ResumeError = ResumeRefused | LaunchRefused | RunFailure;
 
 /**
- * Continue a persisted run of the session through the one resume path every
- * host takes (`resumeRun`), with the caller's custom tools. A run already
- * running here answers the handle of the activation it runs. A rejection
- * arrives before the run is activated, so it fails this, naming the run
- * refused.
+ * Continue a persisted run of the session. A run already running here answers
+ * the handle of the activation it runs.
  */
 const resume = Effect.fn('resume')(function* (
   runId: RunId,
@@ -162,9 +144,8 @@ const resumePending = Effect.fn('resumePending')(function* (
   return { working, nextAt };
 });
 
-/** Resume, each in the caller's scope and none waited for, the
- *  conversations that go on by themselves later (`pendingWork`'s
- *  `waiting`), so their loops here wait for that time. */
+/** Resume, each in the caller's scope and none waited for, the conversations
+ *  that go on by themselves later, so their loops here wait for that time. */
 const continueWaiting = Effect.fn('continueWaiting')(
   function* (): Effect.fn.Return<void, never, SessionServices | Scope.Scope> {
     const { latest } = yield* SessionViewAccess;
@@ -185,10 +166,8 @@ const continueWaiting = Effect.fn('continueWaiting')(
   Effect.asVoid,
 );
 
-/** The session as this package works on it: a pure function of the
- *  session's services the session map built, holding nothing the map
- *  already holds. The programs read those services from their context;
- *  this is where they are given them. */
+/** The session as this package works on it, over the services the session map
+ *  built. */
 export function sessionOf(
   session: Context.Context<SessionServices | SessionRequests>,
 ): LocalSession {
@@ -203,7 +182,6 @@ export function sessionOf(
     continueWaiting: own(continueWaiting()),
     runResult: (runId, activation) => own(runResult(runId, activation)),
     deleteRuns: (target) => own(deleteRuns(target)),
-    // The command switch returns the outcome specific to each command.
     request: Context.get(session, SessionRequests)
       .request as LocalSession['request'],
     attach: (host) => own(attachHost(host)),

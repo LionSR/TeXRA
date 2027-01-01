@@ -1,8 +1,8 @@
 /**
  * The credential one decided route bills: a provider key, or a signed-in
- * subscription session (ChatGPT, Grok) standing in for the provider's key.
- * The secret reaches the binding's transport and never a row. Every failure
- * is a {@link RouteUnavailable} the user can act on.
+ * subscription session (ChatGPT, Grok). The secret reaches the binding's
+ * transport and never a row. Every failure is a {@link RouteUnavailable} the
+ * user can act on.
  */
 import { Effect } from 'effect';
 
@@ -33,34 +33,24 @@ import { Secrets } from '@platform/secrets';
 import type { ConfigProvider } from '@shared/config/settings';
 
 /**
- * The credential of one route: `bearer` is what the transport sends, a key
- * or a session's token, which llm reads per request and renews once when
- * the provider rejects it. A session names the account it is pinned to, and
- * a ChatGPT session the plan its token carries (`plan`, display-only).
- * Which route it bills is the route's own.
+ * `bearer` is what the transport sends, a key or a session's token. A session
+ * names the account it is pinned to, and a ChatGPT session the plan its token
+ * carries (`plan`, display-only).
  */
 type RouteCredential =
-  | KeyCredential
+  | { readonly bearer: string }
   | {
       readonly bearer: SessionToken;
       readonly account: string;
       readonly plan?: string;
     };
 
-/** An API-key route's credential: its key. */
-interface KeyCredential {
-  readonly bearer: string;
-}
-
 /**
- * The OAuth session a subscription route bills. The preference and model
- * eligibility chose the route. Binding reads the active account's session
- * once, for its plan, and fails here if there is none; the transport then
- * reads that account's token before each request and renews it once when
- * the provider rejects it. The binding stays with that account when another
- * becomes active; the next binding takes the new one. A session failure
- * inside a request is a `ModelError`, its cause this route's
- * {@link RouteUnavailable}.
+ * The OAuth session a subscription route bills. Binding reads the active
+ * account's session once, for its plan, and fails here if there is none; the
+ * transport then reads that account's token before each request and renews it
+ * once when the provider rejects it. The binding stays with that account when
+ * another becomes active.
  */
 const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
   route: SessionPlanRoute,
@@ -113,13 +103,12 @@ const subscriptionCredential = Effect.fn('credentials.subscription')(function* (
 });
 
 /**
- * The key of an API-key route: the provider key the decision named. The one
- * producer of the missing-credential failure; an unreadable key store fails
- * as itself, not as a missing key.
+ * The key of an API-key route. An unreadable key store fails as itself, not as
+ * a missing key.
  */
 const apiKeyCredential = Effect.fn('credentials.apiKey')(function* (
   route: Extract<CredentialRoute, { kind: 'api-key' }>,
-): Effect.fn.Return<KeyCredential, RouteUnavailable, Secrets> {
+) {
   const { provider } = route;
   const { value: key } = yield* apiKey(yield* Secrets, provider).pipe(
     Effect.mapError(

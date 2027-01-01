@@ -1,8 +1,6 @@
 /**
- * The {@link Run} of `@texra-ai/worldline`: one activation of a run, as a
- * view over its session's rows. Its event and result readers share the
- * committed result of this activation. An interrupted read leaves the
- * session's own run alone.
+ * The {@link Run} of `@texra-ai/worldline`: one activation of a run, as a view
+ * over its session's rows.
  */
 import { Context, Effect, Fiber, Stream } from 'effect';
 
@@ -20,8 +18,6 @@ import type { Run } from './sessions.js';
 
 /** Read one activation, including the exact commit a remote reader must see. */
 export const runResult = (runId: RunId, activation: CommitOrdinal) =>
-  // A run with no end failed on what its fiber did (an end the store
-  // refused), which the failure carries; one with none carries nothing.
   awaitRunEnd(runId, activation).pipe(
     Effect.mapError((error) =>
       error._tag === 'RunEndMissing'
@@ -33,9 +29,6 @@ export const runResult = (runId: RunId, activation: CommitOrdinal) =>
     ),
   );
 
-/** The event stream can finish before the caller reads the result or
- * alongside that read. Share the work for this handle alone. A failed
- * database read can be tried again. */
 export const runView = Effect.fnUntraced(function* (
   runId: RunId,
   activation: CommitOrdinal,

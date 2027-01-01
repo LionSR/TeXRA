@@ -1,20 +1,13 @@
 /**
- * An agent's memory: two folders of Markdown notes that outlast a
- * conversation, one the person's own across every project and one the
- * project's. They are ordinary files. A run reads and writes them with its
- * file tools, as it does any other file, and the only thing
- * the harness does with them is show each folder's index, `MEMORY.md`, in
- * the system text of every step, so what was written reaches the next
- * request and the next conversation without a tool call.
+ * An agent's memory: two folders of Markdown notes that outlast a conversation,
+ * one the person's own across every project and one the project's. A run reads
+ * and writes them with its file tools; the harness only shows each folder's
+ * index, `MEMORY.md`, in the system text of every step.
  */
-
-// Node imports
 import * as path from 'node:path';
 
-// Third-party imports
 import { Effect, FileSystem } from 'effect';
 
-// Local imports
 import { WORKSPACE_STORAGE_LAYOUT } from '@common/storage/storageLayout';
 import { withLogChannel } from '@logger/effectLog';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
@@ -26,18 +19,13 @@ import { headOf } from '@utils/text/excerpt';
 /** The file of a memory folder a step shows its model. */
 const MEMORY_INDEX = 'MEMORY.md';
 
-/**
- * How much of one index a step shows. The text is sent with every request,
- * so it is bounded however long the file grows: about four thousand tokens,
- * cut at a line.
- */
+/** How much of one index a step shows: the text is sent with every request. */
 const MEMORY_INDEX_MAX_CHARS = 16_000;
 
 /**
- * The tools that read and write a note. A step that offers none of them has
- * no memory: nothing could open a note its index lists. Each is a file tool
- * of the built-ins, which `builtins/builtinPlugins.ts` checks at compile time,
- * so a renamed tool cannot switch memory off unseen.
+ * The tools that read and write a note. A step that offers none of them has no
+ * memory: nothing could open a note its index lists.
+ * `builtins/builtinPlugins.ts` checks the names at compile time.
  */
 export const MEMORY_FILE_TOOLS = Object.freeze([
   'read_file',
@@ -59,10 +47,8 @@ export const projectMemoryDir = (storage: string): string =>
   path.join(storage, WORKSPACE_STORAGE_LAYOUT.memory);
 
 /**
- * The memory folders of the project stored at `roots`: the person's, under
- * the storage root beside their `AGENTS.md` and skills, and the project's,
- * beside its runs. Neither is in the repository, so a cloned project brings
- * none.
+ * The memory folders of the project stored at `roots`. Neither is in the
+ * repository, so a cloned project brings none.
  */
 export const memoryFolders = (
   roots: Pick<WorkspaceRoots, 'storage' | 'storageRoot'>,
@@ -90,14 +76,9 @@ const bounded = (text: string): string => {
 };
 
 /**
- * The memory section of a step's system text: how to use the folders, where
- * each one is, and each index as it reads now. The paths are stated here and
- * nowhere else: the section is built again at every step, so a step that
- * turns memory on mid-run, or a run resumed with its storage somewhere else,
- * names the folders as they are now. A folder with no index says
- * so. An index that is there and cannot be read is named with its error, and
- * logged, because a section that silently dropped it would read as a folder
- * the agent never wrote to.
+ * The memory section of a step's system text, built again at every step. An
+ * index that cannot be read is named with its error, since a section that
+ * silently dropped it would read as a folder the agent never wrote to.
  */
 export const memorySection = Effect.fn('memory.section')(function* ({
   user,

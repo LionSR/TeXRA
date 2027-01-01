@@ -14,8 +14,6 @@ import http from 'node:http';
 
 import { Deferred, Effect, Exit, Option, Result, Schema } from 'effect';
 
-import { toErrorMessage } from '../errors.js';
-
 import type { SubscriptionCallback } from './subscriptionCoordinator.js';
 
 /**
@@ -46,7 +44,7 @@ export class LoopbackTransportUnavailableError extends Schema.TaggedError<Loopba
  *  arrived in time. */
 export class LoopbackSignInFailed extends Schema.TaggedError<LoopbackSignInFailed>()(
   'LoopbackSignInFailed',
-  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+  { message: Schema.String },
 ) {}
 
 /** Keep the authorization query out of browser history and referrers. */
@@ -131,63 +129,6 @@ const bindLoopbackServer = Effect.fnUntraced(function* (
 });
 
 /**
- * What one callback request asks the login flow to do. Parsed as a pure
- * decision so the Node `http` request callback — a foreign-runtime edge that
- * cannot return an Effect — only interprets it: the URL parse, the one throw
- * risk, sits in `Result.try`, and every fallible branch is a success value.
- */
-type CallbackDecision =
-  | { readonly kind: 'not-found' }
-  | { readonly kind: 'stale-state' }
-  | { readonly kind: 'oauth-error'; readonly error: string }
-  | { readonly kind: 'missing-code' }
-  | {
-      readonly kind: 'code';
-      readonly code: string;
-      /** The client a registering provider issued, when the callback names one. */
-      readonly clientId: string | undefined;
-    };
-
-function decideCallback(
-  rawUrl: string | undefined,
-  base: string,
-  callbackPath: string,
-  expectedState: string,
-): Result.Result<CallbackDecision, LoopbackSignInFailed> {
-  return Result.try({
-    try: (): CallbackDecision => {
-      const url = new URL(rawUrl ?? '', base);
-      if (url.pathname !== callbackPath) {
-        return { kind: 'not-found' };
-      }
-      // A stale or foreign callback answers with the error page but keeps
-      // the wait open; only a state-matched callback finishes it.
-      if (url.searchParams.get('state') !== expectedState) {
-        return { kind: 'stale-state' };
-      }
-      const oauthError = url.searchParams.get('error');
-      if (oauthError) {
-        return { kind: 'oauth-error', error: oauthError };
-      }
-      const authCode = url.searchParams.get('code');
-      if (!authCode) {
-        return { kind: 'missing-code' };
-      }
-      return {
-        kind: 'code',
-        code: authCode,
-        clientId: url.searchParams.get('client_id') ?? undefined,
-      };
-    },
-    catch: (cause) =>
-      new LoopbackSignInFailed({
-        message: `Unreadable OAuth callback URL: ${toErrorMessage(cause)}`,
-        cause,
-      }),
-  });
-}
-
-/**
  * The loopback sign-in flow end to end: bind, open the browser, wait for the
  * callback, and exchange its code.
  */
@@ -234,58 +175,54 @@ export function loginWithLoopback<
         LoopbackSignInFailed
       >();
 
+      const failed = (message: string) =>
+        Effect.fail(new LoopbackSignInFailed({ message }));
       const onRequest = (
         req: http.IncomingMessage,
         res: http.ServerResponse,
       ): void => {
-        const decision = decideCallback(
-          req.url,
-          `http://127.0.0.1:${port}`,
-          callbackPath,
-          request.state,
-        );
-        if (Result.isFailure(decision)) {
+        const url = URL.parse(req.url ?? '', `http://127.0.0.1:${port}`);
+        if (url === null) {
           res.statusCode = 500;
           res.end('Internal error');
-          Deferred.doneUnsafe(code, Effect.fail(decision.failure));
+          Deferred.doneUnsafe(
+            code,
+            failed('Unreadable OAuth callback URL: Invalid URL'),
+          );
           return;
         }
-        switch (decision.success.kind) {
-          case 'not-found':
-            res.statusCode = 404;
-            res.end('Not found');
-            return;
-          case 'stale-state':
-          case 'missing-code':
-            respond(res, displayName, false);
-            return;
-          case 'oauth-error':
-            respond(res, displayName, false);
+        if (url.pathname !== callbackPath) {
+          res.statusCode = 404;
+          res.end('Not found');
+          return;
+        }
+        const query = url.searchParams;
+        const error = query.get('error');
+        const authCode = query.get('code');
+        // A stale or foreign callback answers with the error page but keeps
+        // the wait open; only a state-matched callback finishes it.
+        const current = query.get('state') === request.state;
+        if (current && !error && authCode) {
+          const callback = {
+            code: authCode,
+            // The client a registering provider issued, when it names one.
+            clientId: query.get('client_id') ?? undefined,
+          };
+          // The first code's page waits for its exchange.
+          if (
             Deferred.doneUnsafe(
               code,
-              Effect.fail(
-                new LoopbackSignInFailed({
-                  message: `${displayName} sign-in failed: ${decision.success.error}`,
-                }),
-              ),
-            );
-            return;
-          case 'code':
-            if (
-              !Deferred.doneUnsafe(
-                code,
-                Effect.succeed({
-                  callback: {
-                    code: decision.success.code,
-                    clientId: decision.success.clientId,
-                  },
-                  response: res,
-                }),
-              )
+              Effect.succeed({ callback, response: res }),
             )
-              respond(res, displayName, false);
+          )
             return;
         }
+        respond(res, displayName, false);
+        if (current && error)
+          Deferred.doneUnsafe(
+            code,
+            failed(`${displayName} sign-in failed: ${error}`),
+          );
       };
       yield* Effect.acquireRelease(
         Effect.sync(() => server.on('request', onRequest)),
@@ -301,10 +238,8 @@ export function loginWithLoopback<
         Effect.timeoutOrElse({
           duration: AUTH_CALLBACK_TIMEOUT,
           orElse: () =>
-            Effect.fail(
-              new LoopbackSignInFailed({
-                message: `Timed out waiting for the ${displayName} sign-in callback.`,
-              }),
+            failed(
+              `Timed out waiting for the ${displayName} sign-in callback.`,
             ),
         }),
         Effect.flatMap(({ callback, response }) =>

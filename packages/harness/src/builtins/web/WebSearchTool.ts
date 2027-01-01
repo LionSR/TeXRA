@@ -1,7 +1,5 @@
-// Third-party imports
 import { Duration, Effect, Result, Schema } from 'effect';
 
-// Internal imports
 import {
   retryTransientFetch,
   scopedOkClient,
@@ -27,15 +25,7 @@ const WebSearchInputSchema = Schema.Struct({
 
 type WebSearchInput = typeof WebSearchInputSchema.Type;
 
-// ============================================================================
-// Response schemas (DuckDuckGo is an external network boundary — validate it)
-// ============================================================================
-
-/**
- * `RelatedTopics` entries are self-referential (a topic group nests further
- * `Topics`), so the interface is kept and the recursive schema is typed
- * against it (`Schema.suspend`).
- */
+/** A `RelatedTopics` entry: a topic group nests further `Topics`. */
 interface DuckDuckGoResult {
   readonly Text?: string | null;
   readonly FirstURL?: string | null;
@@ -52,12 +42,6 @@ const DuckDuckGoResultSchema: Schema.Codec<DuckDuckGoResult> = Schema.suspend(
       ),
     }),
 );
-
-const DuckDuckGoInfoboxContentItemSchema = Schema.Struct({
-  label: Schema.optional(Schema.NullOr(Schema.String)),
-  /** Text for a fact; an object or a list for a link to another record. */
-  value: Schema.optional(Schema.Unknown),
-});
 
 const DuckDuckGoResponseSchema = Schema.Struct({
   /** A direct answer in words; an object for one its page would compute. */
@@ -76,15 +60,21 @@ const DuckDuckGoResponseSchema = Schema.Struct({
         Schema.Literal(''),
         Schema.Struct({
           content: Schema.optional(
-            Schema.NullOr(Schema.Array(DuckDuckGoInfoboxContentItemSchema)),
+            Schema.NullOr(
+              Schema.Array(
+                Schema.Struct({
+                  label: Schema.optional(Schema.NullOr(Schema.String)),
+                  /** Text for a fact; other JSON links to another record. */
+                  value: Schema.optional(Schema.Unknown),
+                }),
+              ),
+            ),
           ),
         }),
       ]),
     ),
   ),
 });
-
-type DuckDuckGoResponse = typeof DuckDuckGoResponseSchema.Type;
 
 /** Query the DuckDuckGo Instant Answers API with transient retries. */
 const searchDuckDuckGo = Effect.fn('WebSearchTool.searchDuckDuckGo')(
@@ -102,9 +92,6 @@ const searchDuckDuckGo = Effect.fn('WebSearchTool.searchDuckDuckGo')(
           acceptJson: true,
         });
         const raw = yield* response.json;
-        // Validate the body at the boundary. A malformed shape is not
-        // transient, so it is not retried; the classification below surfaces
-        // it as a tool error.
         const parsed = Schema.decodeUnknownResult(DuckDuckGoResponseSchema)(
           raw,
         );
@@ -136,10 +123,8 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
   query,
   max_results,
 }: WebSearchInput) {
-  const data: DuckDuckGoResponse = yield* searchDuckDuckGo(query);
-
+  const data = yield* searchDuckDuckGo(query);
   const results: string[] = [];
-
   if (typeof data.Answer === 'string' && data.Answer) results.push(data.Answer);
   if (data.AbstractText && data.AbstractURL) {
     const source = data.AbstractSource ? ` [${data.AbstractSource}]` : '';
@@ -148,35 +133,22 @@ const searchWeb = Effect.fn('WebSearchTool.execute')(function* ({
     results.push(`${data.Abstract} (${data.AbstractURL})`);
   }
 
-  function extractTopics(
-    topics: readonly DuckDuckGoResult[],
-    limit: number,
-  ): void {
+  const extractTopics = (topics: readonly DuckDuckGoResult[]) => {
     for (const item of topics) {
-      if (results.length >= limit) break;
-      if (item.Text && item.FirstURL) {
+      if (results.length >= max_results) break;
+      if (item.Text && item.FirstURL)
         results.push(`${item.Text} (${item.FirstURL})`);
-      }
-      if (item.Topics) {
-        extractTopics(item.Topics, limit);
-      }
+      if (item.Topics) extractTopics(item.Topics);
     }
-  }
-
-  if (data.RelatedTopics) {
-    extractTopics(data.RelatedTopics, max_results);
-  }
-
+  };
+  if (data.RelatedTopics) extractTopics(data.RelatedTopics);
   if (data.Infobox && data.Infobox.content && results.length < max_results) {
     const facts = data.Infobox.content
       .filter((c) => c.label && typeof c.value === 'string' && c.value)
       .slice(0, max_results - results.length)
       .map((c) => `${c.label}: ${c.value}`);
-    if (facts.length > 0) {
-      results.push(`Key facts: ${facts.join('; ')}`);
-    }
+    if (facts.length > 0) results.push(`Key facts: ${facts.join('; ')}`);
   }
-
   if (results.length === 0) {
     return executed(
       'No results found. This search uses the DuckDuckGo Instant Answers API, which answers entity and factual queries only. Try the plain name of the entity or term, or fetch a known page.',
@@ -195,8 +167,5 @@ export const WebSearchTool = defineTool({
   description:
     'Look up an entity, term or short factual question through the DuckDuckGo Instant Answers API. Returns an abstract with its source link, related topics and key facts. It is not a full web search.',
   schema: WebSearchInputSchema,
-  // The owning agent run's cancellation enters here as interruption —
-  // without it, a cancelled run would wait out searches (and their
-  // retries) that only observe the internal timeout.
   execute: searchWeb,
 });

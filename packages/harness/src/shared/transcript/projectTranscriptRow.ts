@@ -32,16 +32,9 @@ import {
   ERROR_DETAIL_KEYS,
   type ErrorDetailKey,
   type ErrorRow,
-  type ErrorRowDetail,
-  type LogRow,
-  type StatItem,
   type TranscriptRow,
   type TranscriptRowBase,
 } from './transcriptRow';
-
-// ---------------------------------------------------------------------------
-// Text rows
-// ---------------------------------------------------------------------------
 
 /** The zero-width characters and blank lines a text leads with. */
 const BLANK_LEAD = /^(?:\u200B|\u200C|\u200D|\uFEFF|[ \t]*\r?\n)+/;
@@ -53,21 +46,6 @@ export function shownText(text: string): TranscriptText | undefined {
   const shown = text.slice(BLANK_LEAD.exec(text)?.[0].length ?? 0);
   return paintsNothing(shown) ? undefined : transcriptText(shown);
 }
-
-/** A plain log row, or no row when the text paints nothing. */
-function plainLogRow(
-  base: TranscriptRowBase,
-  text: string,
-): LogRow | undefined {
-  const shown = shownText(text);
-  return shown === undefined
-    ? undefined
-    : { ...base, kind: 'log', text: shown };
-}
-
-// ---------------------------------------------------------------------------
-// Error
-// ---------------------------------------------------------------------------
 
 /**
  * An error's detail fields, by key: a model failure's from its verdict (its
@@ -90,50 +68,34 @@ function errorFields(
   };
 }
 
-function errorDetails(
-  data: ErrorLogData | undefined,
-  summary: string,
-): ErrorRowDetail[] {
-  if (!data) return [];
-  const fields = errorFields(data);
-  return ERROR_DETAIL_KEYS.flatMap((key) => {
-    const value = fields[key];
-    // The message is the summary on most failures; repeating it under the
-    // summary says nothing.
-    if (value == null || (key === 'message' && value === summary)) return [];
-    const text = String(value);
-    return text.trim() === '' ? [] : [{ key, value: text }];
-  });
-}
-
 function errorRow(
   base: TranscriptRowBase,
   summary: string,
   data: ErrorLogData | undefined,
 ): ErrorRow {
+  const fields = data ? errorFields(data) : {};
   return {
     ...base,
     kind: 'error',
     // An error logged with no words still reads as one, on every host.
     summary: transcriptText(summary.trim() === '' ? 'Error occurred' : summary),
-    details: errorDetails(data, summary),
+    details: ERROR_DETAIL_KEYS.flatMap((key) => {
+      const value = String(fields[key] ?? '');
+      // The message is the summary on most failures; repeating it under the
+      // summary says nothing.
+      return value.trim() === '' || (key === 'message' && value === summary)
+        ? []
+        : [{ key, value }];
+    }),
     ...(data?.failure !== undefined && { failure: data.failure }),
   };
 }
-
-// ---------------------------------------------------------------------------
-// Context management
-// ---------------------------------------------------------------------------
 
 /**
  * A reduced output ceiling whose adjusted ceiling is still this high is a
  * minor housekeeping detail, not something to interrupt a reader with.
  */
 const MAX_TOKENS_REDUCED_DISPLAY_THRESHOLD = 32_768;
-
-// ---------------------------------------------------------------------------
-// Log payload rows
-// ---------------------------------------------------------------------------
 
 /** Payloads shown as individual logs. Text and compaction updates
  *  have their own rows. */
@@ -215,30 +177,31 @@ export function logPayloadRow(
       if (data.reducedMaxTokens >= MAX_TOKENS_REDUCED_DISPLAY_THRESHOLD) {
         return undefined;
       }
-      const items: StatItem[] = [
-        {
-          label: 'Max tokens reduced',
-          value: `${formatCompactTokenCount(data.originalMaxTokens)} → ${formatCompactTokenCount(data.reducedMaxTokens)}`,
-        },
-        {
-          label: 'Context utilization',
-          value: `${data.utilizationBefore.toFixed(1)}%`,
-        },
-      ];
-      items.push({
-        label: 'Context window',
-        value: formatCompactTokenCount(data.contextWindow),
-      });
       return {
         ...base,
         kind: 'contextManagement',
         label: 'Max tokens reduced',
-        items,
+        items: [
+          {
+            label: 'Max tokens reduced',
+            value: `${formatCompactTokenCount(data.originalMaxTokens)} → ${formatCompactTokenCount(data.reducedMaxTokens)}`,
+          },
+          {
+            label: 'Context utilization',
+            value: `${data.utilizationBefore.toFixed(1)}%`,
+          },
+          {
+            label: 'Context window',
+            value: formatCompactTokenCount(data.contextWindow),
+          },
+        ],
       };
     }
 
-    case MESSAGE_TYPES.DEFAULT:
-      return plainLogRow(base, text);
+    case MESSAGE_TYPES.DEFAULT: {
+      const shown = shownText(text);
+      return shown && { ...base, kind: 'log', text: shown };
+    }
 
     default:
       // A persisted payload can carry a messageType this build does not

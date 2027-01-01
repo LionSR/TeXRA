@@ -1,27 +1,16 @@
 /**
  * Shapes and field spellings shared by tool input schemas.
  */
-
-// Third-party imports
 import { Option, Schema, SchemaGetter } from 'effect';
 
 /**
  * An optional tool-input field whose absence resolves to `fallback` before
  * `execute` ever sees it.
  *
- * The encoded side is `Schema.optional(Schema.NullOr(schema))`, deliberately
- * not `Schema.optional(schema)` with a decoding default. OpenAI-compatible
- * providers (DeepSeek, Kimi, …) represent an omitted optional field as an
- * explicit `null` in structured output, so the field must be nullable as well
- * as optional; `withDecodingDefault` substitutes only for an absent or
- * `undefined` field and would hand `null` straight through. The `?? fallback`
- * covers absent, `undefined` and `null` alike, which is why the decoded field
- * is required and not nullable, and use sites need no `== null` check of
- * their own.
- *
- * `description` is written on the encoded side: that is the side the model's
- * JSON Schema is generated from, and an annotation on the decoded side of a
- * transformation never reaches it.
+ * The encoded side is nullable because OpenAI-compatible providers (DeepSeek,
+ * Kimi, …) send an omitted optional field as an explicit `null`, which
+ * `withDecodingDefault` would hand straight through. `description` is written
+ * on the encoded side, which the model's JSON Schema is generated from.
  */
 export function nullishWithDefault<S extends Schema.Top>(
   schema: S,
@@ -41,21 +30,9 @@ export function nullishWithDefault<S extends Schema.Top>(
 }
 
 /**
- * An optional, nullable tool-input field with no default. The decoded value
- * stays nullish: it is `undefined` when the field is absent and `null` when the
- * model sends an explicit `null`, so `execute` coalesces it with `?? fallback`
- * (which covers both) or tests `== null`.
- *
- * Like {@link nullishWithDefault}, the encoded side is
- * `Schema.optional(Schema.NullOr(schema))`, not `Schema.optional(schema)`:
- * OpenAI-compatible providers (DeepSeek, Kimi, …) send an omitted optional
- * field as an explicit `null` in structured output, so the field must be
- * nullable as well as optional, and plain `Schema.optional(schema)` would fail
- * to decode that `null`. Unlike `nullishWithDefault`, this applies no decoding
- * transformation, so a `null` is kept rather than replaced by a fallback.
- * Naming the shape keeps every tool-input field that takes no default on the
- * one rule. `description` is written on the encoded side, which is where the
- * model's JSON Schema is generated from.
+ * An optional tool-input field with no default: `undefined` when absent and
+ * `null` when the model sends one, so `execute` tests `== null`. Nullable and
+ * described on the encoded side as {@link nullishWithDefault} is.
  */
 export function optionalInput<S extends Schema.Top>(
   schema: S,
@@ -64,23 +41,15 @@ export function optionalInput<S extends Schema.Top>(
   return Schema.optional(Schema.NullOr(schema)).annotate({ description });
 }
 
-/**
- * A file tool's `path` field, as `resolveToolPath` (`@tools/pathResolution`)
- * reads it: absolute, or relative to the run's working directory.
- */
+/** A file tool's `path` field, as `resolveToolPath` reads it. */
 export const toolPathField = Schema.String.annotate({
   description: 'Absolute path or path relative to the run’s working directory.',
 });
 
 /**
- * A required tool-input string field that arrives trimmed and non-empty.
- *
- * The model sees a plain string carrying `description`, written on the encoded
- * side because that is the side the model's JSON Schema is generated from.
- * Decoding trims surrounding whitespace and rejects an empty result, so
- * `execute` receives a non-empty, trimmed value and needs no trim or presence
- * check of its own. Naming the shape keeps every described path/text field a
- * tool requires on the one spelling.
+ * A required tool-input string field that arrives trimmed and non-empty,
+ * `description` on the encoded side, which the model's JSON Schema is generated
+ * from.
  */
 export function describedString(
   description: string,

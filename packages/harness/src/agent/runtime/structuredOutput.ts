@@ -1,4 +1,3 @@
-// Third-party imports
 import {
   Effect,
   JsonSchema,
@@ -7,7 +6,6 @@ import {
   SchemaRepresentation,
 } from 'effect';
 
-// Internal imports
 import type { ITool, ToolContext } from '@tools/core/ToolTypes';
 import { inRunSession } from '@agent/runtime/RunCall';
 import {
@@ -20,8 +18,6 @@ import {
   STRUCTURED_OUTPUT_TOOL_NAME,
   type ToolResult,
 } from '@shared/schemas';
-
-// Local file imports
 import { formatBytes } from '@utils/text/stringUtils';
 import { defineTool } from '@tools/core/definition';
 
@@ -30,16 +26,11 @@ type StructuredOutputSchema = {
   readonly schema: Schema.Codec<unknown, unknown>;
 };
 
-// A sandbox schema is compiled on the host (`SchemaRepresentation.fromJsonSchemaDocument`),
-// so an unbounded tree is a host DoS. These caps keep compilation cheap; 12
-// levels / 1000 nodes comfortably cover real structured-output shapes while
-// refusing pathological input.
+// A sandbox schema is compiled on the host, so an unbounded tree is a host DoS.
+// The depth and node caps count objects only; the size cap bounds scalar-heavy
+// keywords (a million-element `enum`).
 const MAX_SANDBOX_SCHEMA_DEPTH = 12;
 const MAX_SANDBOX_SCHEMA_NODES = 1000;
-// The node/depth caps count object nodes only, so scalar-heavy keywords the
-// walker does not recurse into (a million-element `enum`, huge `required` /
-// `examples` / `description`) would still reach the compiler unbounded. A
-// serialized-size cap bounds the whole payload; 128 KiB dwarfs any real schema.
 const MAX_SANDBOX_SCHEMA_BYTES = 128 * 1024;
 
 // Property names that could reach Object.prototype when the compiler builds
@@ -51,12 +42,10 @@ const FORBIDDEN_SCHEMA_PROPERTY_KEYS = [
 ];
 
 /**
- * Guard a JSON Schema a model or a sandboxed script authored (untrusted)
- * before it is compiled on the host. Walking the schema it rejects:
- * `pattern`/`patternProperties`/`format` (compiled to host RegExps, a
- * catastrophic-backtracking ReDoS vector); `$ref`/`$dynamicRef`
- * (external/recursive resolution surprises; inline the definition instead);
- * prototype-polluting property keys; and trees past the node/depth caps.
+ * Guard a JSON Schema a model or a sandboxed script authored (untrusted) before
+ * it is compiled on the host. Rejects `pattern`/`patternProperties`/`format`
+ * (compiled to host RegExps: a ReDoS vector), `$ref`/`$dynamicRef`,
+ * prototype-polluting property keys, and trees past the caps.
  */
 function assertSafeSandboxSchema(schema: unknown): void {
   if (JSON.stringify(schema).length > MAX_SANDBOX_SCHEMA_BYTES) {
@@ -78,22 +67,17 @@ function assertSafeSandboxSchema(schema: unknown): void {
         `Structured output JSON Schema exceeds the ${MAX_SANDBOX_SCHEMA_NODES}-node limit.`,
       );
     }
-    const record = node;
-    if ('pattern' in record || 'patternProperties' in record) {
+    if ('pattern' in node || 'patternProperties' in node)
       throw new Error(
         'Structured output JSON Schema cannot use pattern or patternProperties.',
       );
-    }
-    if ('format' in record) {
+    if ('format' in node)
       throw new Error('Structured output JSON Schema cannot use format.');
-    }
-    if ('$ref' in record || '$dynamicRef' in record) {
+    if ('$ref' in node || '$dynamicRef' in node)
       throw new Error(
         'Structured output JSON Schema cannot use $ref; inline the definition instead.',
       );
-    }
-
-    mapSubschemas(record, (child, _keyword, name) => {
+    mapSubschemas(node, (child, _keyword, name) => {
       if (name !== undefined && FORBIDDEN_SCHEMA_PROPERTY_KEYS.includes(name))
         throw new Error(
           `Structured output JSON Schema cannot declare a "${name}" property.`,
@@ -133,14 +117,10 @@ export function normalizeStructuredOutputSchema(
 }
 
 /**
- * Build a terminal tool from a normalized structured-output schema.
- *
- * The guarantee is the tool layer's own guarantee: the run loop decodes
- * the model's call before `execute` runs, and an invalid call surfaces a
- * `SchemaError` the model self-corrects. `execute` then enforces the persisted
- * JSON-value contract and returns it as the result's `value`, marked
- * `submitsOutput`: the finished result is the run's structured output
- * (`RunState.structured`).
+ * The tool a run with an output schema ends by calling. The run loop decodes
+ * the call first, so an invalid one surfaces a `SchemaError` the model
+ * self-corrects. The finished result, marked `submitsOutput`, is the run's
+ * structured output (`RunState.structured`).
  */
 export function buildTerminalTool(
   input: Record<string, unknown>,
@@ -152,8 +132,6 @@ export function buildTerminalTool(
     description:
       'Submit the final result. Call this exactly once, with the complete result, when the task is done.',
     schema,
-    // A repeated call and a malformed payload are the call's own failures,
-    // the latter keeping its schema issues for the model's diagnostics.
     // Whether the run has submitted is its rows' answer, so a resumed run
     // refuses a second submission as the live one does.
     execute: Effect.fn('structuredOutput.execute')(function* (input) {

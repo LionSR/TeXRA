@@ -93,14 +93,24 @@ import { readRecipient, readRun, runNotFound } from './executions/readRun';
 import { sendToRun } from './executions/send';
 import { scriptCallsView } from './executions/scriptCallsView';
 
-/** Format entries as right-aligned "<size>  <path>" lines (`<dir>` for
- *  directories), for `/files` and `/workspace-files` alike. */
-function formatSizedEntryLines(entries: readonly RunFileEntry[]): string[] {
-  return entries.map(
-    ({ isDirectory, size, path }) =>
-      `${(isDirectory ? '<dir>' : formatBytes(size)).padStart(8)}  ${path}`,
+/** `entries` as right-aligned "<size>  <path>" lines (`<dir>` for
+ *  directories) under `heading`, or `none`. */
+const fileListing = (
+  entries: readonly RunFileEntry[],
+  heading: string,
+  none: string,
+) =>
+  executed(
+    entries.length === 0
+      ? none
+      : `${heading}\n\n${entries
+          .map(
+            ({ isDirectory, size, path }) =>
+              `${(isDirectory ? '<dir>' : formatBytes(size)).padStart(8)}  ${path}`,
+          )
+          .join('\n')}`,
   );
-}
+
 /** What a script's call resolves to: a query's page, any other action's
  *  output. */
 const ExecutionsReturnsSchema = Schema.Union([
@@ -206,11 +216,8 @@ const RUN_ROUTES: readonly RunRoute[] = [
     actions: {
       view: Effect.fn('ExecutionsTool.showConfig')(function* ({ run, facts }) {
         const record = yield* readRunRecord(facts);
-
-        if (!record) {
+        if (!record)
           return yield* new ToolError(`Config not found for run: ${run.id}.`);
-        }
-
         return executed(serializeFilteredConfig(record));
       }),
     },
@@ -237,12 +244,10 @@ const RUN_ROUTES: readonly RunRoute[] = [
     actions: {
       view: Effect.fn('ExecutionsTool.showReport')(function* ({ run, facts }) {
         const report = yield* readRunReport(facts);
-        if (!report) {
-          return executed(
+        return executed(
+          report ||
             `No report found for run ${run.id}. Reports are persisted when subagents or background processes complete.`,
-          );
-        }
-        return executed(report);
+        );
       }),
     },
   },
@@ -257,12 +262,11 @@ const RUN_ROUTES: readonly RunRoute[] = [
         facts,
       }) {
         const result = yield* readRunEnd(facts);
-        if (!result) {
-          return executed(
-            `No structured result recorded for ${run.id} yet. It is written when the run completes.`,
-          );
-        }
-        return executed(JSON.stringify(result, null, 2));
+        return executed(
+          result
+            ? JSON.stringify(result, null, 2)
+            : `No structured result recorded for ${run.id} yet. It is written when the run completes.`,
+        );
       }),
     },
   },
@@ -279,7 +283,16 @@ const RUN_ROUTES: readonly RunRoute[] = [
     path: '/executions/{id}/files',
     summary: 'Generated files',
     kinds: ALL_KINDS,
-    actions: { view: ({ run }) => listFiles(run.id) },
+    actions: {
+      view: Effect.fn('ExecutionsTool.listFiles')(function* ({ run }) {
+        const { storage } = yield* SessionRoots;
+        return fileListing(
+          yield* listRunGeneratedFiles(run.id, storage),
+          `Files in /executions/${run.id}/files:`,
+          'No files generated for this run.',
+        );
+      }),
+    },
   },
   {
     path: '/executions/{id}/files/{path}',
@@ -295,7 +308,17 @@ const RUN_ROUTES: readonly RunRoute[] = [
     summary: 'Workspace files edited by tool-use runs',
     kinds: CALLING_KINDS,
     actions: {
-      view: ({ run, facts }) => listWorkspaceFiles(run.id, facts),
+      view: Effect.fn('ExecutionsTool.listWorkspaceFiles')(function* ({
+        run,
+        facts,
+      }) {
+        const [root, paths] = yield* readRecordedWorkspaceFiles(run.id, facts);
+        return fileListing(
+          yield* listRunWorkspaceFiles(root, paths),
+          `Workspace files for /executions/${run.id}/workspace-files:`,
+          `No workspace files recorded for run ${run.id}.`,
+        );
+      }),
     },
   },
   {
@@ -369,11 +392,6 @@ function pathsBelow(run: RunView): string[] {
   );
 }
 
-/**
- * Every line of logic below is one Effect program. A storage or filesystem
- * read failure stays in the error channel: nothing here recovers from one,
- * and the tool runner surfaces the collaborator's own error.
- */
 const executeExecutionsTool = Effect.fn('ExecutionsTool.call')(function* (
   { run }: RunToolCall,
   input: ExecutionsToolInput,
@@ -501,14 +519,12 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
   run,
   facts,
 }: RunTarget) {
-  const runId = run.id;
   // The report is a private record row, never part of the session view.
   const report = yield* readRunReport(facts);
-  const category = runDisplayCategory(run);
   const lines = [
     `Run ID: ${run.id}`,
     `Agent: ${run.label}`,
-    `Category: ${category}`,
+    `Category: ${runDisplayCategory(run)}`,
     ...(run.modelLabel === null ? [] : [`Model: ${run.model}`]),
     `Timestamp: ${formatUtcSecond(run.launchedAt)}`,
     `Status: ${formatRunStatus(run)}`,
@@ -520,7 +536,7 @@ const showSummary = Effect.fn('ExecutionsTool.showSummary')(function* ({
 
   // A background script's calls, from its rows, under the same bounds.
   if (run.identity.kind === 'script') {
-    const { calls } = yield* (yield* SessionLog).scriptCalls(runId);
+    const { calls } = yield* (yield* SessionLog).scriptCalls(run.id);
     lines.push(
       '',
       'Script:',
@@ -589,56 +605,20 @@ export const showConversation = Effect.fn('ExecutionsTool.showConversation')(
   },
 );
 
-const listFiles = Effect.fn('ExecutionsTool.listFiles')(function* (
-  runId: RunId,
-) {
-  const { storage } = yield* SessionRoots;
-  const files = yield* listRunGeneratedFiles(runId, storage);
-  if (files.length === 0) {
-    return executed('No files generated for this run.');
-  }
-
-  const lines = formatSizedEntryLines(files);
-
-  return executed(
-    `Files in /executions/${runId}/files:\n\n${lines.join('\n')}`,
-  );
-});
-
 const readFile = Effect.fn('ExecutionsTool.readFile')(function* (
   runId: RunId,
   filePath: string,
   viewRange?: LineRange,
 ) {
-  const displayPath = `/executions/${runId}/files/${filePath}`;
   if (getPathSegments(filePath).includes('..'))
     return yield* new ToolError(`path must not contain '..': ${filePath}`);
   const { storage } = yield* SessionRoots;
   return yield* readFileContent(
-    yield* FileSystem.FileSystem,
     nodePath.join(runDirUnder(storage, runId), filePath),
-    displayPath,
+    `/executions/${runId}/files/${filePath}`,
     viewRange,
   );
 });
-
-const listWorkspaceFiles = Effect.fn('ExecutionsTool.listWorkspaceFiles')(
-  function* (runId: RunId, facts: RunRows | null) {
-    const [root, paths] = yield* readRecordedWorkspaceFiles(runId, facts);
-    const entries = yield* listRunWorkspaceFiles(root, paths);
-
-    if (entries.length === 0) {
-      return executed(`No workspace files recorded for run ${runId}.`);
-    }
-
-    const lines = formatSizedEntryLines(entries);
-
-    return executed(
-      `Workspace files for /executions/${runId}/workspace-files:\n\n` +
-        lines.join('\n'),
-    );
-  },
-);
 
 const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
   function* (
@@ -648,23 +628,19 @@ const readWorkspaceFile = Effect.fn('ExecutionsTool.readWorkspaceFile')(
     viewRange?: LineRange,
   ) {
     const [root, paths] = yield* readRecordedWorkspaceFiles(runId, facts);
-    const recordedPaths = new Set(
-      paths.flatMap((candidate) => {
-        const resolvedCandidate = resolveRunWorkspaceFilePath(root, candidate);
-        return resolvedCandidate ? [resolvedCandidate.path] : [];
-      }),
-    );
-    const candidate = resolveRunWorkspaceFilePath(root, filePath);
-    const resolved =
-      candidate && recordedPaths.has(candidate.path) ? candidate : undefined;
-    if (!resolved) {
+    const resolved = resolveRunWorkspaceFilePath(root, filePath);
+    if (
+      !resolved ||
+      !paths.some(
+        (recorded) =>
+          resolveRunWorkspaceFilePath(root, recorded)?.path === resolved.path,
+      )
+    )
       return yield* new ToolError(
         `Workspace file not found: /executions/${runId}/workspace-files/${filePath}`,
       );
-    }
 
     return yield* readFileContent(
-      yield* FileSystem.FileSystem,
       resolved.absolutePath,
       `/executions/${runId}/workspace-files/${resolved.path}`,
       viewRange,
@@ -702,13 +678,14 @@ Background results arrive as follow-ups. For an independent task, wait for a sta
  * reads in the result and in an error alike.
  */
 const readFileContent = Effect.fn('ExecutionsTool.readFileContent')(function* (
-  fs: FileSystem.FileSystem,
   fullPath: string,
   displayPath: string,
   viewRange: LineRange | undefined,
 ) {
-  const unreadable = fileReadFailure(displayPath);
-  const stats = yield* fs.stat(fullPath).pipe(Effect.mapError(unreadable));
+  const fs = yield* FileSystem.FileSystem;
+  const stats = yield* fs
+    .stat(fullPath)
+    .pipe(Effect.mapError(fileReadFailure(displayPath)));
   // A symlink to a directory counts: `stat` follows the link.
   if (stats.type === 'Directory') {
     return yield* new ToolError(

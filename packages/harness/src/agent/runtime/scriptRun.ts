@@ -1,12 +1,6 @@
 /**
- * A background script's run: the `script` call a parent sent to the
- * background, made by a child run of its own (`AgentConfig.script`). The run
- * is the native tool-use program whose one response is that call, which a
- * resume settles as outcome unknown as it does a foreground script's. This
- * is what it tells its parent at its end (`childEndReport`): the reading of
- * its rows that summarizes it (its calls, the files they wrote, what its
- * children spent), as its result, its failure, or the notice a person's stop
- * leaves.
+ * What a background script's run (the `script` call a parent sent to the
+ * background, made by a child run of its own) tells its parent at its end.
  */
 import { Effect } from 'effect';
 
@@ -30,11 +24,9 @@ const RUN_AGAIN_HINT =
   'Nothing continues it on its own. Call the script again if its work is still needed.';
 
 /**
- * What a background script's run delivers at its end: its calls' result
- * and summary when the script ran to its result; its failure otherwise
- * (the script call's error, the run's own, or a run that ended with no
- * result); and, stopped, the notice a person's stop leaves (what it had
- * done), or nothing when the call awaiting it released it.
+ * Its calls' result and summary when the script ran to its result; its failure
+ * otherwise; and, stopped, the notice a person's stop leaves, or nothing when
+ * the call awaiting it released it.
  */
 export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   runId: RunId,
@@ -58,24 +50,8 @@ export const scriptEndDelivery = Effect.fn('scriptRun.endDelivery')(function* (
   const view = yield* (yield* SessionViewAccess).latest;
   // A call with no result is counted cancelled.
   const tally = { completed: 0, failed: 0, cancelled: 0, skipped: 0 };
-  for (const call of calls) {
-    switch (call.status) {
-      case 'unfinished':
-        tally.cancelled += 1;
-        break;
-      case 'completed':
-      case 'failed':
-      case 'skipped':
-        tally[call.status] += 1;
-        break;
-      default:
-        call satisfies never;
-    }
-  }
-  // The summary line, applied from its rows: the tally of its calls, what
-  // the runs under it spent, how long this launch or resume has run (never
-  // an idle gap), the files its subagent calls wrote, and the cause when it
-  // failed.
+  for (const { status } of calls)
+    tally[status === 'unfinished' ? 'cancelled' : status] += 1;
   const summary = (
     ended: ScriptDeliverySummary['outcome'],
     errorCause: string | null,

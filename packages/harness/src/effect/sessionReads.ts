@@ -1,9 +1,6 @@
 /**
- * What a {@link LocalSession} reads over its owner's handle, in the public
- * vocabulary: its view (levels, a view reader's inputs, a cold read, the
- * display rows), one run's committed records, the runs this process holds,
- * the user's run listing and its deletion, and the notices it presents. No
- * row type the run history keeps private and no store facet leaves here.
+ * What a {@link LocalSession} reads. No row type the run history keeps private
+ * and no store service leaves here.
  */
 import { Context, Effect, Result, Schema, Struct } from 'effect';
 
@@ -72,8 +69,6 @@ export const deleteRuns = Effect.fn('deleteRuns')(function* (
   return { deleted, active, failed };
 });
 
-/** The members of the {@link LocalSession} over `session` (its owners'
- *  services) that read it. */
 export function sessionReads(
   session: Context.Context<SessionServices>,
 ): Pick<
@@ -92,12 +87,11 @@ export function sessionReads(
   const log = Context.get(session, SessionLog);
   const runs = Context.get(session, RunRegistry);
   const interactions = Context.get(session, Interactions);
-  /** Reads over this session's services. */
   const read = <A, E>(effect: Effect.Effect<A, E, SessionServices>) =>
     Effect.provide(effect, session);
-  // The reader can be a window behind on notifications. Check its
-  // selection here, where the database and listing share an owner. If
-  // a write crossed the read, check again before returning the answer.
+  // The reader can be a window behind on notifications, so its selection is
+  // checked here. If a write crossed the read, it is checked again before
+  // returning the answer.
   const record = <A, E>(
     run: RunReference,
     query: (

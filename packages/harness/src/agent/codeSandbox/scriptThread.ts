@@ -1,8 +1,6 @@
 /**
- * Where a script runs: a thread that holds its realm and takes it from one
- * wait on the host to the next. What a script is, how its calls are answered
- * and when it has taken too long are the code sandbox's (`codeSandbox.ts`) and
- * the same on every thread.
+ * Where a script runs: a thread that holds its realm and takes it from one wait
+ * on the host to the next.
  */
 import { Context, Effect, Schema, type Scope } from 'effect';
 
@@ -43,9 +41,9 @@ export const readReport = (
   );
 
 /**
- * One script's realm. It advances only inside a step, and one step at a time:
- * `begin` once, then a `deliver` for each result, each after the report of the
- * step before it. A report that carries an `end` is the last.
+ * One script's realm: `begin` once, then a `deliver` for each result, each
+ * after the report of the step before it. A report that carries an `end` is the
+ * last.
  */
 export interface OpenScript {
   /** Evaluate the script and run it to its first wait. */

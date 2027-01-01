@@ -6,11 +6,6 @@ import { truncatedHexId } from '@utils/core/idHash';
 import { meansAbsent, meansUnreadable } from '@utils/files/fsEntryExists';
 import { IS_WINDOWS } from '@utils/system/platformPaths';
 
-const STORAGE_LAYOUT = {
-  global: 'global-storage',
-  workspace: 'workspace-storage',
-} as const;
-
 function sanitizeWorkspaceBasename(workspaceRoot: string): string {
   const slug = basename(workspaceRoot)
     .replaceAll(/[^A-Za-z0-9._-]/g, '-')
@@ -65,12 +60,12 @@ function workspaceStorageId(
  */
 /** The process-wide storage directory under a storage root. */
 export function resolveGlobalStoragePath(storageRoot: string): string {
-  return join(storageRoot, 'v1', STORAGE_LAYOUT.global);
+  return join(storageRoot, 'v1', 'global-storage');
 }
 
 /** The directory of every workspace's storage under a storage root. */
 export function resolveWorkspaceStoresPath(storageRoot: string): string {
-  return join(storageRoot, 'v1', STORAGE_LAYOUT.workspace);
+  return join(storageRoot, 'v1', 'workspace-storage');
 }
 
 /** One workspace's storage directory under a storage root, keyed by the

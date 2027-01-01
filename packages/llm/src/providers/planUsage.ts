@@ -16,16 +16,14 @@ import {
   Order,
   Predicate,
   Redacted,
-  Result,
   Schema,
   SchemaGetter,
-  SchemaIssue,
   Stream,
 } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
-import type { Cause, SchemaAST } from 'effect';
+import type { Cause } from 'effect';
 import type { HttpClientError } from 'effect/http';
 
 import type { PlanRoute } from '../errors.js';
@@ -168,83 +166,35 @@ const looseFiniteNumber = Schema.Union([
   ),
 ]);
 
-const timestampIssue = (
-  message: string,
-  value: unknown,
-  options: SchemaAST.ParseOptions,
-) => Effect.fail(new SchemaIssue.InvalidValue({ message }, value, options));
+const readNumber = Schema.decodeUnknownOption(looseFiniteNumber);
 
-/** A wire timestamp expressed as an epoch number (seconds or milliseconds,
- *  whichever `looseFiniteNumber` resolves to) or an ISO 8601 (or otherwise
- *  `Date.parse`-able) string, normalized to epoch ms. A value that parses as
- *  a number commits to the numeric interpretation — a negative epoch is
- *  rejected outright rather than falling through to `Date.parse`, which
- *  accepts some non-ISO numeric-looking strings as dates (`Date.parse('-1')`
- *  resolves to 2001-01-01). */
-const timestampMsField = Schema.Unknown.pipe(
-  Schema.decodeTo(Schema.Number, {
-    decode: SchemaGetter.transformEffect((value, options) => {
-      const numeric = Schema.decodeUnknownResult(looseFiniteNumber)(value);
-      if (Result.isSuccess(numeric)) {
-        if (numeric.success < 0) {
-          return timestampIssue('negative epoch timestamp', value, options);
-        }
-        return Effect.succeed(
-          Math.trunc(
-            numeric.success < 100_000_000_000
-              ? numeric.success * 1000
-              : numeric.success,
-          ),
-        );
-      }
-      if (typeof value !== 'string') {
-        return timestampIssue('not a timestamp', value, options);
-      }
-      const parsed = Date.parse(value);
-      if (Number.isNaN(parsed)) {
-        return timestampIssue('not a parseable date string', value, options);
-      }
-      return Effect.succeed(parsed);
-    }),
-    // A provider response is read one way; nothing encodes a timestamp back.
-    encode: SchemaGetter.forbidden(() => 'decode-only'),
-  }),
-);
+/** A wire timestamp as epoch ms: an epoch number (seconds or milliseconds)
+ *  or a string `Date.parse` takes. A value that reads as a number is never
+ *  handed to `Date.parse`, which takes some numeric strings as dates
+ *  (`Date.parse('-1')` is 2001-01-01), so a negative epoch is none. */
+function readTimestamp(value: unknown): Option.Option<number> {
+  const numeric = readNumber(value);
+  if (Option.isSome(numeric)) {
+    const epoch = numeric.value;
+    return epoch < 0
+      ? Option.none()
+      : Option.some(Math.trunc(epoch < 100_000_000_000 ? epoch * 1000 : epoch));
+  }
+  const parsed = typeof value === 'string' ? Date.parse(value) : NaN;
+  return Number.isNaN(parsed) ? Option.none() : Option.some(parsed);
+}
 
-/** Pick the first field, by alias, that parses against `schema`. Each plan
- *  reads the same concept under several wire spellings (`reset_at` /
+/** A reader of the first field, by alias, that `read` takes. Each plan
+ *  states the same concept under several wire spellings (`reset_at` /
  *  `resets_at` / `resetTime` / …). */
-function pickField<Value>(
-  schema: Schema.Codec<Value, unknown>,
-  object: JsonObject | undefined,
-  keys: readonly string[],
-): Value | undefined {
-  const decode = Schema.decodeUnknownOption(schema);
-  return Option.getOrUndefined(
-    Arr.findFirst(keys, (key) => decode(object?.[key])),
-  );
-}
+const fieldReader =
+  <Value>(read: (value: unknown) => Option.Option<Value>) =>
+  (object: JsonObject | undefined, ...keys: readonly string[]) =>
+    Option.getOrUndefined(Arr.findFirst(keys, (key) => read(object?.[key])));
 
-function stringField(
-  object: JsonObject | undefined,
-  ...keys: readonly string[]
-): string | undefined {
-  return pickField(nonBlankString, object, keys);
-}
-
-function numberField(
-  object: JsonObject | undefined,
-  ...keys: readonly string[]
-): number | undefined {
-  return pickField(looseFiniteNumber, object, keys);
-}
-
-function timestampField(
-  object: JsonObject | undefined,
-  ...keys: readonly string[]
-): number | undefined {
-  return pickField(timestampMsField, object, keys);
-}
+const stringField = fieldReader(Schema.decodeUnknownOption(nonBlankString));
+const numberField = fieldReader(readNumber);
+const timestampField = fieldReader(readTimestamp);
 
 function usageWindow(
   name: string,
@@ -518,73 +468,44 @@ function parseKimiCodeUsage(body: unknown): PlanUsage {
 // GLM Coding Plan
 // ============================================================================
 
-interface GlmLimitEntry {
-  readonly value: JsonObject;
-  readonly resetAt?: number;
-}
-
-function classifyGlmLimits(values: readonly unknown[]): {
-  readonly fiveHour?: GlmLimitEntry;
-  readonly weekly?: GlmLimitEntry;
-} {
-  let fiveHour: GlmLimitEntry | undefined;
-  let weekly: GlmLimitEntry | undefined;
-  const unclassified: GlmLimitEntry[] = [];
-
-  for (const value of values) {
-    const item = asObject(value);
-    if (!item) continue;
-    const type = stringField(item, 'type')?.toUpperCase();
-    if (type !== 'TOKENS_LIMIT' && type !== 'CREDIT_LIMIT') continue;
-    const entry = {
-      value: item,
-      resetAt: timestampField(item, 'nextResetTime', 'resetTime', 'resets_at'),
-    };
-    const unit = numberField(item, 'unit');
-    if (unit === 3 && !fiveHour) fiveHour = entry;
-    else if (unit === 6 && !weekly) weekly = entry;
-    else unclassified.push(entry);
-  }
-
-  // Soonest reset first; entries that state none lead, in the reply's order.
-  const byReset = Order.mapInput(
-    Order.Number,
-    (entry: GlmLimitEntry) => entry.resetAt ?? -Infinity,
-  );
-  for (const entry of Arr.sort(unclassified, byReset)) {
-    if (!fiveHour) fiveHour = entry;
-    else if (!weekly) weekly = entry;
-  }
-  return { fiveHour, weekly };
-}
+const glmReset = (limit: JsonObject) =>
+  timestampField(limit, 'nextResetTime', 'resetTime', 'resets_at');
 
 function parseGlmCodingPlanUsage(body: unknown): PlanUsage {
   const root = asObject(body);
   if (root?.success === false) return { windows: [] };
   const data = asObject(root?.data) ?? root;
-  const windows: PlanUsageWindow[] = [];
-  const classified = classifyGlmLimits(
-    Array.isArray(data?.limits) ? data.limits : [],
+  const limits = (Array.isArray(data?.limits) ? data.limits : []).filter(
+    (value): value is JsonObject =>
+      ['TOKENS_LIMIT', 'CREDIT_LIMIT'].includes(
+        stringField(asObject(value), 'type')?.toUpperCase() ?? '',
+      ),
   );
-
-  for (const [name, entry] of [
-    ['five_hour', classified.fiveHour],
-    ['weekly', classified.weekly],
-  ] as const) {
-    if (!entry) continue;
-    const window = usageWindow(
-      name,
-      {
-        used: numberField(entry.value, 'percentage', 'used_percent'),
-        remaining: numberField(entry.value, 'remaining_percent'),
-      },
-      entry.resetAt,
+  const ofUnit = (unit: number) =>
+    limits.find((limit) => numberField(limit, 'unit') === unit);
+  const named = { five_hour: ofUnit(3), weekly: ofUnit(6) };
+  // A window its unit does not name takes the soonest reset left; one that
+  // states none leads, in the reply's order.
+  const rest = limits
+    .filter((limit) => limit !== named.five_hour && limit !== named.weekly)
+    .toSorted((a, b) =>
+      Order.Number(glmReset(a) ?? -Infinity, glmReset(b) ?? -Infinity),
     );
-    if (window) windows.push(window);
-  }
-
   return {
     planName: stringField(data, 'level', 'plan', 'plan_name'),
-    windows,
+    windows: (['five_hour', 'weekly'] as const).flatMap((name) => {
+      const limit = named[name] ?? rest.shift();
+      const window =
+        limit &&
+        usageWindow(
+          name,
+          {
+            used: numberField(limit, 'percentage', 'used_percent'),
+            remaining: numberField(limit, 'remaining_percent'),
+          },
+          glmReset(limit),
+        );
+      return window ? [window] : [];
+    }),
   };
 }

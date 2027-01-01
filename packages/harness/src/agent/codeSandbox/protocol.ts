@@ -15,12 +15,11 @@ const ScriptInputSchema = Schema.Struct({
   source: Schema.String,
   /** Names the realm installs as `tools.<name>(args)`. */
   tools: Schema.Array(Schema.String),
-  /** The tools that are also global functions, each with the field its
-   *  first argument fills: `name(first, opts)` issues the tool's own op,
-   *  `{ ...opts, [field]: first }`. */
+  /** The tools that are also global functions, each with the field its first
+   *  argument fills. */
   toolGlobals: Schema.Record(Schema.String, Schema.String),
-  /** Names the realm installs as global functions: `name(...args)` issues
-   *  an op named `name()` whose input is the argument list. */
+  /** Names the realm installs as global functions, whose input is the argument
+   *  list. */
   globals: Schema.Array(Schema.String),
   /** Text the realm installs as the frozen global `inputs`, by name. */
   inputs: Schema.Record(Schema.String, Schema.String),
@@ -93,9 +92,9 @@ const ScriptEndSchema = Schema.Union([
 export type ScriptEnd = typeof ScriptEndSchema.Type;
 
 /**
- * What one step reports: the ops the guest issued while the job queue
- * drained, in issue order, the tail of the lines it logged (and how many
- * earlier ones the tail dropped), and how it ended if it did.
+ * What one step reports: the ops the guest issued, in issue order, the tail of
+ * the lines it logged (and how many earlier ones the tail dropped), and how it
+ * ended if it did.
  */
 export const StepReportSchema = Schema.Struct({
   ops: Schema.Array(IssuedOpSchema),

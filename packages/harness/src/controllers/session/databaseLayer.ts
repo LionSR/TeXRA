@@ -14,7 +14,16 @@
  */
 import * as Reactivity from 'effect/reactivity/Reactivity';
 import { isSqlError } from 'effect/sql/SqlError';
-import { Clock, Effect, Exit, Layer, Option, Schema, Stream } from 'effect';
+import {
+  Clock,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Schema,
+  Stream,
+  Struct,
+} from 'effect';
 import {
   DISPLAY_ROW_TYPES,
   isDisplayRow,
@@ -67,7 +76,6 @@ import {
   prepareEventDraft,
   listedConfig,
   listedEnd,
-  type SqlRow,
 } from './rowCodec';
 import {
   AGGREGATE,
@@ -166,13 +174,12 @@ WHERE s.id IN (${AGGREGATE_LIST})`;
 
 /** The kinds a run's record reads, as the JSON list its read binds. */
 const RECORD_TYPES = JSON.stringify(RECORD_ROW_TYPES);
-const inputStatus = (rows: readonly SessionRow[]) => {
-  const { start, pausedAt, inputClosed } = rows.reduce(
-    recordAfter,
-    NO_RUN_ROWS,
-  );
-  return { start, pausedAt, inputClosed };
-};
+const inputStatus = (rows: readonly SessionRow[]) =>
+  Struct.pick(rows.reduce(recordAfter, NO_RUN_ROWS), [
+    'start',
+    'pausedAt',
+    'inputClosed',
+  ]);
 /** A run's aggregate `logical_id` column as the `RunId` it is. */
 const runIdOf = Schema.decodeUnknownSync(RunIdSchema);
 const editedPaths = Schema.decodeUnknownSync(
@@ -276,8 +283,6 @@ export const databaseLayer = (
       );
       const { path } = store;
       const highWater = "SELECT seq FROM sqlite_sequence WHERE name = 'event'";
-      const commitFromRows = ([row]: readonly SqlRow[]) =>
-        row === undefined ? 0 : readOrdinal(row.seq);
       const table = yield* ToolRegistry;
       const { factKinds } = table;
       const shown = shownOver(table);
@@ -294,8 +299,8 @@ export const databaseLayer = (
       const reader = rowReader(store, factKinds);
       const decodedRows = (statement: string, params: readonly unknown[]) =>
         exec(statement, params).pipe(Effect.flatMap(reader.read));
-      const currentCommit = exec(highWater, []).pipe(
-        Effect.map(commitFromRows),
+      const currentCommit = Effect.map(execOne(highWater), (row) =>
+        row === undefined ? 0 : readOrdinal(row.seq),
       );
       // An aggregate and its open descendants. A descendant an earlier
       // deletion closed belongs to that deletion's marker alone, which
@@ -404,21 +409,19 @@ export const databaseLayer = (
         if (reader.damaged.size) yield* upkeep.repair;
         const rows: SessionRow[] = [];
         for (const { draft, blobs } of prepared) {
-          const columns = [draft.aggregateId];
+          const { aggregateId } = draft;
           const next = yield* draft.type === 'run.start'
-            ? execOne(START_SEQUENCE, [...columns, crypto.randomUUID()])
-            : execOne(NEXT_SEQ, columns);
+            ? execOne(START_SEQUENCE, [aggregateId, crypto.randomUUID()])
+            : execOne(NEXT_SEQ, [aggregateId]);
           const seq = next?.seq;
           const aggregate = next?.id;
           if (typeof seq !== 'number' || typeof aggregate !== 'number') {
-            if ((yield* readState([draft.aggregateId]))[0]?.closed)
-              return yield* new DatabaseAggregateClosed({
-                aggregateId: draft.aggregateId,
-              });
+            if ((yield* readState([aggregateId]))[0]?.closed)
+              return yield* new DatabaseAggregateClosed({ aggregateId });
             return yield* invariant(
               draft.type === 'run.start'
-                ? `Run ${draft.aggregateId} already has a start.`
-                : `Cannot append ${draft.type} before run.start on ${draft.aggregateId}.`,
+                ? `Run ${aggregateId} already has a start.`
+                : `Cannot append ${draft.type} before run.start on ${aggregateId}.`,
             );
           }
           // The recorded uid and the deletion edge must name the same
@@ -440,8 +443,8 @@ export const databaseLayer = (
               : draft.type === 'run.removed'
                 ? {
                     ...draft,
-                    runIds: (yield* exec(deletionRuns, columns)).map((r) =>
-                      runIdOf(r.runId),
+                    runIds: (yield* exec(deletionRuns, [aggregateId])).map(
+                      (r) => runIdOf(r.runId),
                     ),
                   }
                 : draft;
@@ -456,7 +459,7 @@ export const databaseLayer = (
           ]))?.commit;
           if (typeof commit !== 'number')
             return yield* invariant(
-              `No commit assigned for aggregate ${draft.aggregateId}`,
+              `No commit assigned for aggregate ${aggregateId}`,
             );
           if (encoded.links.size > 0) {
             const links = JSON.stringify([...encoded.links]);
@@ -482,28 +485,24 @@ export const databaseLayer = (
               [commit, parentAggregate, aggregate],
             );
           if (draft.type === 'run.removed') {
-            yield* exec(detachClosed, columns);
-            yield* exec(closeDependents, [...columns, commit]);
+            yield* exec(detachClosed, [aggregateId]);
+            yield* exec(closeDependents, [aggregateId, commit]);
           }
           const child = next?.parent != null;
-          if (body.type === 'run.start') {
-            rows.push({ ...body, uid: readUid(next?.uid), seq, commit, at });
-          } else if (body.type === 'run.config') {
-            rows.push({
-              ...body,
-              config: listedConfig(body.config, child),
-              seq,
-              commit,
-              at,
-            });
-          } else if (body.type === 'run.end') {
-            rows.push({
-              ...listedEnd(body, child),
-              seq,
-              commit,
-              at,
-            });
-          } else rows.push({ ...body, seq, commit, at });
+          const envelope = { seq, commit, at };
+          rows.push(
+            body.type === 'run.start'
+              ? { ...body, uid: readUid(next?.uid), ...envelope }
+              : body.type === 'run.config'
+                ? {
+                    ...body,
+                    config: listedConfig(body.config, child),
+                    ...envelope,
+                  }
+                : body.type === 'run.end'
+                  ? { ...listedEnd(body, child), ...envelope }
+                  : { ...body, ...envelope },
+          );
         }
         yield* upkeep.follow(rows);
         return yield* reader.withStages(rows);
@@ -628,12 +627,11 @@ export const databaseLayer = (
         asking: (id) =>
           snapshot(
             Effect.gen(function* () {
-              const aggregate = [id];
               // An earlier message can be consumed after the last end.
               const [last] = yield* exec(
                 `SELECT "commit" FROM event WHERE aggregate = ${AGGREGATE}
                  AND type = 'run.end' ORDER BY seq DESC LIMIT 1`,
-                aggregate,
+                [id],
               );
               // A new run can reuse a deleted sender's id. It earns a report
               // only if work from that run was consumed in this activation.
@@ -644,7 +642,7 @@ export const databaseLayer = (
                      AND s.closed_by IS NULL
                  WHERE f.aggregate = ${AGGREGATE} AND f.sender IS NOT NULL AND f.consumed > ?
                  GROUP BY name, project, asker ORDER BY MIN(f.consumed)`,
-                [...aggregate, last?.commit ?? 0],
+                [id, last?.commit ?? 0],
               );
               return {
                 since: senders.map(({ name, project, asker, current }) => ({
@@ -669,24 +667,23 @@ export const databaseLayer = (
         delivery: (id, deliveryId, expectedStart) =>
           query(
             Effect.gen(function* () {
-              const aggregate = [id];
               if (expectedStart !== undefined) {
                 const recipient = yield* execOne(
                   'SELECT start_commit FROM event_sequence WHERE logical_id = ? AND closed_by IS NULL',
-                  aggregate,
+                  [id],
                 );
                 if (recipient?.start_commit !== expectedStart) return null;
               }
               const rows = yield* decodedRows(
                 `${READ_INPUT_STATUS} ORDER BY "commit"`,
-                aggregate,
+                [id],
               );
               const prior =
                 deliveryId === undefined
                   ? undefined
                   : yield* execOne(
                       `SELECT 1 FROM follow_up WHERE aggregate = ${AGGREGATE} AND id = ?`,
-                      [...aggregate, deliveryId],
+                      [id, deliveryId],
                     );
               return {
                 ...inputStatus(rows),
@@ -763,11 +760,11 @@ export const databaseLayer = (
         displayRows: (rows) => rows.flatMap(shown),
         readDisplay: (fromCommit, top, deleted) =>
           Stream.suspend(() => {
-            const removals = new Map<number, SessionRow>();
-            for (const row of deleted) {
-              if (row.commit > fromCommit && row.commit <= top)
-                removals.set(row.commit, row);
-            }
+            const removals = new Map(
+              deleted
+                .filter(({ commit }) => commit > fromCommit && commit <= top)
+                .map((row): [number, SessionRow] => [row.commit, row]),
+            );
             return Stream.paginate(fromCommit, (from) =>
               snapshot(
                 Effect.gen(function* () {
@@ -788,17 +785,11 @@ export const databaseLayer = (
                       [through, top],
                     ))
                       removals.set(row.commit, row);
-                  const missing: SessionRow[] = [];
-                  if (removals.size) {
-                    for (const row of rows)
-                      if (row.type === 'run.removed')
-                        removals.delete(row.commit);
-                    for (const [commit, row] of removals) {
-                      if (commit > through) continue;
-                      removals.delete(commit);
-                      missing.push(row);
-                    }
-                  }
+                  for (const { commit } of rows) removals.delete(commit);
+                  const missing = [...removals.values()].filter(
+                    ({ commit }) => commit <= through,
+                  );
+                  for (const { commit } of missing) removals.delete(commit);
                   const page = missing.length
                     ? [...rows, ...missing].sort((a, b) => a.commit - b.commit)
                     : rows;
@@ -900,18 +891,13 @@ export const databaseLayer = (
           pending: () =>
             query(decodedRows(`${pendingDeletions} ORDER BY e."commit"`, [])),
           collect: Effect.fn('collect')(function* (removal, cleanup) {
-            const columns = [removal.aggregateId];
+            const closed = [removal.aggregateId, removal.commit];
             // Already collected: the open's pass and the collector can both
             // hold a marker.
-            if (
-              (yield* query(
-                execOne(closedBy, [...columns, removal.commit]),
-              )) === undefined
-            )
-              return;
+            if ((yield* query(execOne(closedBy, closed))) === undefined) return;
             // Filesystem promises cannot be undone by fiber interruption.
             yield* cleanup(removal.runIds).pipe(Effect.uninterruptible);
-            yield* transact(exec(collectClosed, [...columns, removal.commit]));
+            yield* transact(exec(collectClosed, closed));
             // Not interrupted, as the collection is not: a session that closes
             // first would leave the space.
             yield* reclaim.pipe(

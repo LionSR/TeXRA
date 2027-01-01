@@ -11,8 +11,6 @@ import { BACKEND_PROTOCOLS } from '@texra-ai/llm';
 import { ActivatedSkillsSchema } from './activeSkills';
 import { Sha256Schema } from './identifiers';
 
-// ---------------------------------------------------------- model backend
-
 /**
  * Who serves a run's conversation: the model's own provider, one of llm's
  * backends (`BACKEND_PROTOCOLS`, whose plugin names the protocol). A run
@@ -26,8 +24,6 @@ export const ModelBackendSchema = Schema.Literals(
 export type ModelBackend = typeof ModelBackendSchema.Type;
 /** Whether a provider id, or a stored backend name, is one this build serves. */
 export const isModelBackend = Schema.is(ModelBackendSchema);
-
-// ------------------------------------------------------------ run input
 
 /**
  * What a run's turns answer besides their messages, recorded on the row that

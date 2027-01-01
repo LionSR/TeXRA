@@ -221,8 +221,6 @@ export const chatgptPolicy = (
       callbackPath: CHATGPT_CALLBACK_PATH,
       url: CHATGPT_AUTHORIZE_URL,
       scope: CHATGPT_SCOPE,
-      redirectUri: (port: number) =>
-        `http://127.0.0.1:${port}${CHATGPT_CALLBACK_PATH}`,
       params: Object.freeze({ resource: CHATGPT_RESOURCE }),
       registration: Effect.fnUntraced(function* (secrets, account) {
         const params: Record<string, string> = {

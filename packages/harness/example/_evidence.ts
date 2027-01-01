@@ -1,8 +1,7 @@
 /**
- * The evidence a real-model acceptance run writes (`acceptance.ts`): per
- * scenario, what its session holds about the run and the checks it made;
- * per run, `run.json` and a `summary.md`. The format is described in
- * `README.md`, "Real-model acceptance".
+ * The evidence a real-model acceptance run writes (`acceptance.ts`): a copy
+ * of each scenario's session database, and `run.json` and `summary.md` with
+ * every check. See `README.md`, "Real-model acceptance".
  */
 import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,8 +9,6 @@ import { join } from 'node:path';
 import { HashMap, Effect } from 'effect';
 import type { LocalSession } from '@texra-ai/worldline';
 import type { RunId, ExportNode } from '@texra-ai/worldline/schemas';
-
-import { scriptReturnsOf } from './_support.ts';
 
 /** One named check and what it saw. */
 export interface Check {
@@ -36,8 +33,7 @@ export interface ScenarioResult {
   readonly seconds: number;
 }
 
-export const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
-const clip = (text: string, limit = 4000) =>
+const clip = (text: string, limit: number) =>
   text.length > limit
     ? `${text.slice(0, limit)}… [${text.length} chars]`
     : text;
@@ -47,7 +43,7 @@ const callsOf = (session: LocalSession, runId: RunId) =>
   Effect.gen(function* () {
     const exported = yield* session.records.readTrace(runId);
     if (exported.status !== 'ok') return [];
-    const ends = new Map<string, { status: string; result?: unknown }>();
+    const ends = new Map<string, { status: string }>();
     for (const event of exported.trace.events)
       if (event.type === 'tool.end') ends.set(event.logId, event);
     return exported.trace.events.flatMap((event) =>
@@ -58,7 +54,6 @@ const callsOf = (session: LocalSession, runId: RunId) =>
               tool: event.toolName,
               input: event.input,
               status: ends.get(event.logId)?.status ?? 'open',
-              result: ends.get(event.logId)?.result,
             },
           ]
         : [],
@@ -75,12 +70,8 @@ const scriptsOf = (conversation: readonly ExportNode[]): string[] =>
       : [],
   );
 
-/**
- * Writes what a scenario's session holds about its run under `dir`: the
- * run's config, every run's identity, outcome and spend, the scripts the
- * model wrote, each conversation, the trace's tool calls, the script
- * returns and final reply, and a copy of the session database.
- */
+/** Copies the scenario's session database under `dir` and reads from the
+ *  session what the checks look at. */
 export const writeEvidence = (
   dir: string,
   session: LocalSession,
@@ -88,74 +79,19 @@ export const writeEvidence = (
   workspace: string,
 ) =>
   Effect.gen(function* () {
-    const { records } = session;
-    const conversation = yield* records.readConversation(runId);
-    const runs = [...HashMap.values(session.view.current().listing.runs)];
-    const children: Record<string, readonly ExportNode[]> = {};
-    for (const run of runs)
-      if (run.id !== runId)
-        children[run.id] = yield* session.records.readConversation(run.id);
-    const scripts = scriptsOf(conversation);
-    const end = yield* records.readRunEnd(runId);
-    yield* Effect.promise(async () => {
-      await mkdir(join(dir, 'scripts'), { recursive: true });
-      await mkdir(join(dir, 'outputs'), { recursive: true });
-      for (const [index, code] of scripts.entries())
-        await writeFile(join(dir, 'scripts', `${index + 1}.js`), `${code}\n`);
-      await writeFile(join(dir, 'conversation.json'), json(conversation));
-      await writeFile(join(dir, 'children.json'), json(children));
-      await writeFile(
-        join(dir, 'runs.json'),
-        json(
-          runs.map((run) => ({
-            id: run.id,
-            parentId: run.parentId,
-            identity: run.identity,
-            model: run.model,
-            standing: run.standing,
-            usage: run.usage,
-          })),
-        ),
-      );
-      await writeFile(
-        join(dir, 'outputs', 'script-returns.json'),
-        json(scriptReturnsOf(conversation)),
-      );
-      await writeFile(join(dir, 'outputs', 'run-end.json'), json(end ?? null));
-      await writeFile(
-        join(dir, 'outputs', 'response.md'),
-        `${end?.output.response ?? ''}\n`,
-      );
-    });
-    const config = (yield* records.readSetup(runId))?.config ?? null;
-    yield* Effect.promise(() =>
-      writeFile(join(dir, 'config.json'), json(config)),
-    );
+    const conversation = yield* session.records.readConversation(runId);
+    const end = yield* session.records.readRunEnd(runId);
     const calls = yield* callsOf(session, runId);
     yield* Effect.promise(async () => {
-      await writeFile(
-        join(dir, 'calls.json'),
-        json(
-          calls.map((call) => ({
-            ...call,
-            result:
-              call.result === undefined
-                ? undefined
-                : clip(JSON.stringify(call.result)),
-          })),
-        ),
-      );
-      // The database, kept beside the text evidence and out of git.
       const storage = join(workspace, 'storage');
-      await mkdir(join(dir, 'store'), { recursive: true });
       for (const entry of await readdir(storage, { recursive: true }))
         if (/\.project-v\d+\.db(-wal|-shm)?$/.test(entry))
           await copyFile(
             join(storage, entry),
-            join(dir, 'store', entry.replaceAll('/', '__')),
+            join(dir, entry.replaceAll('/', '__')),
           );
     });
-    return { conversation, calls, scripts, runs, end };
+    return { conversation, calls, scripts: scriptsOf(conversation), end };
   });
 
 /** Sums what every run of the session spent. */
@@ -170,8 +106,8 @@ const spendOf = (session: LocalSession) =>
     { costUsd: 0, inputTokens: 0, outputTokens: 0, runs: 0 },
   );
 
-/** Runs one scenario's program, writes its evidence, and states its result
- *  whatever happened, a thrown error included. */
+/** Runs one scenario's program and states its result whatever happened, a
+ *  thrown error included. */
 export async function runScenario(
   out: string,
   name: string,
@@ -199,7 +135,6 @@ export async function runScenario(
     ...result,
     seconds: Math.round((Date.now() - started) / 1000),
   };
-  await writeFile(join(dir, 'result.json'), json(full));
   console.log(
     `[acceptance] ${name}: ${full.passed ? 'pass' : `FAIL (${full.reason})`}`,
   );
@@ -262,7 +197,7 @@ export interface RunReport {
 /** Writes `run.json` and `summary.md` for a whole run under `out`. */
 export async function writeReport(out: string, run: RunReport): Promise<void> {
   await mkdir(out, { recursive: true });
-  await writeFile(join(out, 'run.json'), json(run));
+  await writeFile(join(out, 'run.json'), `${JSON.stringify(run, null, 2)}\n`);
   const { results } = run;
   const total = results.reduce((sum, r) => sum + r.costUsd, 0);
   await writeFile(

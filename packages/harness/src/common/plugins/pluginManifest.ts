@@ -361,13 +361,10 @@ const markdownFiles = Effect.fn('markdownFiles')(function* (
               .toSorted()
               .map((name) => path.join(resolved, name))
           : [resolved];
-      // Every entry is checked together; the first failure in listing order
-      // is the one reported.
-      const checked = yield* Effect.all(
-        entries.map((entry) => containedPath(dir, path.relative(dir, entry))),
-        { concurrency: 16, mode: 'result' },
+      const checked = yield* Effect.forEach(entries, (entry) =>
+        containedPath(dir, path.relative(dir, entry)),
       );
-      return (yield* Effect.fromResult(Result.all(checked))).flatMap((file) =>
+      return checked.flatMap((file) =>
         file === undefined ? [] : [path.relative(dir, file)],
       );
     }),
@@ -573,52 +570,36 @@ export const readPlugin = Effect.fn('readPlugin')(function* (
       `Plugin name "${name.success}" is too long: use at most 32 characters.`,
     );
   }
-  // The components are read at once and taken in order, so the failure
-  // reported is the first a sequential read would meet. Hooks, which
-  // warn, are read only once the parts before them have succeeded.
-  const parts = yield* Effect.all(
-    {
-      skills: readComponent(
-        dir,
-        'skills',
-        manifests.flatMap((source) => source.skills ?? []),
-        (candidate) =>
-          `Plugin ${name.success} declares skills at "${candidate}", which does not exist.`,
-        (resolved) => Effect.succeed(path.relative(dir, resolved) || '.'),
-      ),
-      mcp: mcpServersOf(dir, name.success, found),
-      commands: markdownFiles(
-        dir,
-        'commands',
-        found.flatMap((manifest) => manifest.commands ?? []),
-      ),
-      agents: markdownFiles(
-        dir,
-        'agents',
-        found.flatMap((manifest) => manifest.agents ?? []),
-      ),
-      programs: readPluginPrograms(dir, name.success),
-      native: readNativeEntry(dir, name.success),
-      code: presentComponents(dir, found, CODE_COMPONENTS),
-      ignored: presentComponents(dir, found, IGNORED_COMPONENTS),
-    },
-    { concurrency: 'unbounded', mode: 'result' },
-  );
-  const mcp = yield* Effect.fromResult(parts.mcp);
-  const native = yield* Effect.fromResult(parts.native);
+  const mcp = yield* mcpServersOf(dir, name.success, found);
+  const native = yield* readNativeEntry(dir, name.success);
   return {
     name: name.success,
     version: primary.version,
     description: primary.description,
-    skills: yield* Effect.fromResult(parts.skills),
-    commands: yield* Effect.fromResult(parts.commands),
-    agents: yield* Effect.fromResult(parts.agents),
-    programs: yield* Effect.fromResult(parts.programs),
+    skills: yield* readComponent(
+      dir,
+      'skills',
+      manifests.flatMap((source) => source.skills ?? []),
+      (candidate) =>
+        `Plugin ${name.success} declares skills at "${candidate}", which does not exist.`,
+      (resolved) => Effect.succeed(path.relative(dir, resolved) || '.'),
+    ),
+    commands: yield* markdownFiles(
+      dir,
+      'commands',
+      found.flatMap((manifest) => manifest.commands ?? []),
+    ),
+    agents: yield* markdownFiles(
+      dir,
+      'agents',
+      found.flatMap((manifest) => manifest.agents ?? []),
+    ),
+    programs: yield* readPluginPrograms(dir, name.success),
     native: native.entry,
     mcpServers: mcp.servers,
     hooks: yield* hooksOf(dir, name.success, found),
-    code: yield* Effect.fromResult(parts.code),
-    ignored: yield* Effect.fromResult(parts.ignored),
+    code: yield* presentComponents(dir, found, CODE_COMPONENTS),
+    ignored: yield* presentComponents(dir, found, IGNORED_COMPONENTS),
     warnings: [...mcp.warnings, ...native.warnings],
   } satisfies ResolvedPlugin;
 });

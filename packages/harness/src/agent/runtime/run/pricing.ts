@@ -1,9 +1,6 @@
 /**
- * The run's priced usage for one completed turn. The package prices the
- * turn's usage evidence; the price is a runtime fact stamped on the
- * `response` row beside the dispatch facts, so a resumed run's cost is
- * the sum of its rows and nothing else. Each call is also reported to the
- * process usage log, at its list price.
+ * A call's priced usage, stamped on the row that records it, so a resumed run's
+ * cost is the sum of its rows, and its report to the process usage log.
  */
 import { Effect } from 'effect';
 import { listCost, turnCost, type TurnResult } from '@texra-ai/llm';
@@ -43,11 +40,9 @@ export function priceTurnUsage(
 }
 
 /**
- * The program name a usage entry may carry (`agentName`). Telemetry is
- * metadata only, and a run's label, an installed plugin's program name or
- * an agent's own program name can be any private string, so only the name
- * of a program the app wrote goes out; a chat run, or any other program's,
- * carries none.
+ * The program name a usage entry may carry. Telemetry is metadata only, and a
+ * run's label or an own program's name can be any private string, so only the
+ * name of a program the app wrote goes out.
  */
 export function usageAgentName(
   config: Pick<AgentConfig, 'script'>,
@@ -68,12 +63,9 @@ export interface UsageAttribution {
 }
 
 /**
- * Report one call's usage to the process usage log, under the catalog entry
- * and at its list price whatever the route billed, so a plan's call reads
- * what it would have cost on an API key. It writes no session row: a turn's
- * usage is its `response` row and a compaction's its `context.edit` row.
- * The log cannot fail: its sender owns delivery (queued, batched, retried)
- * and says so when it gives up.
+ * Report one call's usage to the process usage log, at its list price whatever
+ * the route billed, so a plan's call reads what it would have cost on an API
+ * key.
  */
 export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
   usageLog: UsageLog['Service'],

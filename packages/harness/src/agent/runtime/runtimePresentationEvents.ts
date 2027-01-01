@@ -8,10 +8,7 @@ import type {
 /**
  * The notices the runtime and an embedder's tools show a person through the
  * session's host, each named for what it says, never for a screen of one
- * application. They are not progress facts and are not stored. Hosts may
- * render them, ignore them, or route them to their own presentation channel
- * without changing the agent loop. Presentation is fire-and-forget: a host
- * that cannot render an event logs the cause itself.
+ * application. They are not stored.
  */
 export interface RuntimePresentationEventPayloads {
   requestShowInstruction: RequestShowInstructionPayload;
@@ -31,30 +28,22 @@ const RuntimePresentationEventSchema = Schema.Literals([
 export interface AgentRuntimeEmitOptions {
   /**
    * Shown through `requestShowError` on the same host when presenting this
-   * event throws, live or on replay: for a notice that is a failure's only
-   * surface.
+   * event throws: for a notice that is a failure's only surface.
    */
   readonly fallbackMessage?: string;
 }
 
 /**
  * What a host answers an `emit` with: the program that presents the notice,
- * or nothing when the host already presented it. Presentation is
- * fire-and-forget, so the runtime forks that program and reports its
- * failure — which is why a host hands it over rather than running a fiber
- * of its own.
+ * which the runtime forks and reports the failure of, or nothing when the host
+ * already presented it.
  */
 export type HostPresentation = Effect.Effect<void, Error> | void;
 
 /**
- * One handler per {@link RuntimePresentationEventPayloads} key, each typed to
- * that event's own payload. A host builds this as an object literal and
- * dispatches with `handlers[event](payload)` from a generic
- * `emit<K extends RuntimePresentationEvent>`: the mapped type correlates the
- * handler to the key, so no per-event payload cast is needed, and omitting
- * a key is a compile error rather than a dropped event.
- * `Result` is what the host's own dispatch answers with — {@link
- * HostPresentation} for a host behind `HostInteractions.emit`.
+ * One handler per {@link RuntimePresentationEventPayloads} key. A host builds
+ * this as an object literal and dispatches with `handlers[event](payload)`: no
+ * per-event payload cast is needed, and omitting a key is a compile error.
  */
 export type PresentationEventHandlers<Result = unknown> = {
   [K in keyof RuntimePresentationEventPayloads]: (
@@ -63,12 +52,8 @@ export type PresentationEventHandlers<Result = unknown> = {
 };
 
 /**
- * A host could not present one runtime notice: its `emit` threw. The
- * presentation layer's one failure, so the fallback notice and the warn logs
- * that consume it report the same cause the raw `catch` they replaced
- * reported. A failure of the program `emit` answers with is not this one:
- * nothing waits on a presentation, so `presentOn` warn-logs it on the
- * detached fiber that runs it and no `fallbackMessage` follows.
+ * A host's `emit` threw. A failure of the program it answers with is not this
+ * one: `presentOn` logs it on the fiber that runs it.
  */
 export class HostPresentationFailed extends Schema.TaggedError<HostPresentationFailed>()(
   'HostPresentationFailed',

@@ -1,13 +1,10 @@
 /**
- * The session event layer over its root's SQLite database. Each job commits
- * one transaction, then keeps the rows it wrote, in commit order, for the
- * session's readers. Listing and aggregate reads are finite; a tail reads
- * from the store what the publisher no longer keeps. What a reader is
- * handed beside the rows is held here too, written in the same turns: the
- * text its runs stream between those rows (`liveText.ts`) and what this
- * process knows of them. A reader is signalled only for the facts it follows.
+ * The session event layer over its root's SQLite database. Each job commits one
+ * transaction, then keeps the rows it wrote for the session's readers; a tail
+ * reads from the store what is no longer kept. What a reader is handed beside
+ * the rows is written in the same turns: the text its runs stream between those
+ * rows (`liveText.ts`) and what this process knows of them.
  */
-// Third-party imports
 import { Effect, Layer, Option, PubSub, Scheduler, Stream } from 'effect';
 import * as Reactivity from 'effect/reactivity/Reactivity';
 
@@ -40,17 +37,12 @@ import {
 } from '@shared/session/sessionEvents';
 
 /** The budget one session close spends waiting for its runs to end before it
- *  logs the ones still live (`Sessions.close`). A hung run
- *  must not wedge desktop quit, eat the extension's ~5s deactivate budget, or
- *  stall a CLI SIGTERM indefinitely. The closes of a process's sessions start
- *  together, so they finish under one deadline for the process, not one each. */
+ *  logs the ones still live (`Sessions.close`): a hung run must not wedge
+ *  desktop quit, the extension's ~5s deactivate budget or a CLI SIGTERM. */
 export const SESSION_CLOSE_DEADLINE_MS = 5_000;
 
-/** The jobs whose rows the publisher keeps for its readers, newest last.
- *  Few, since they stay in memory while the session is open: a reader
- *  wakes within a few commits of each, and one further behind (it starts
- *  from an older position, or a long stretch of jobs ran before it did)
- *  reads the older commits from the store. */
+/** The newest jobs' rows stay in memory: a reader wakes within a few commits of
+ *  each, and one further behind reads the store. */
 const KEPT_COMMITS = 64;
 
 /** A job that opened another would publish the inner one's rows before its
@@ -62,18 +54,13 @@ const reentered = Effect.die(
 );
 
 /**
- * The publisher and public event readers over the root's database. Each
- * reader supplies its own starting position.
+ * The publisher and public event readers over the root's database.
  *
- * A publication is one SQLite transaction (`Database.job`) and the
- * publication of its rows, run where it is called as one uninterrupted
- * turn: the driver is synchronous, a job awaits nothing, and the scheduler
- * does not take the fiber off in between. So the table's commit order and
- * the order subscribers see are the order of the calls, whichever fiber
- * made them, and no publication waits behind another. A job that fails
- * rolls back whole and publishes nothing. A publication after
- * {@link SessionEventsShape.close} is the caller's defect, as is a job that
- * opens another.
+ * A publication is one SQLite transaction (`Database.job`) and the publication
+ * of its rows, run where it is called as one uninterrupted turn: the driver is
+ * synchronous, a job awaits nothing, and the scheduler does not take the fiber
+ * off in between. So commit order and the order subscribers see are the order
+ * of the calls. A job that fails rolls back whole and publishes nothing.
  */
 export const sessionEventsLayer = Layer.effect(
   SessionEvents,
@@ -189,8 +176,6 @@ export const sessionEventsLayer = Layer.effect(
     ): Effect.Effect<A, E | DatabaseWriteFailed> =>
       Effect.suspend(() => {
         const appended: SessionRow[] = [];
-        // Both of `appendAll`'s rejections (a closed aggregate, a failed
-        // write) pass through typed, not as defects.
         const append: Append = (events) =>
           Effect.tap(log.appendAll(events), (rows) =>
             Effect.sync(() => appended.push(...rows)),
@@ -209,9 +194,8 @@ export const sessionEventsLayer = Layer.effect(
             Effect.provideService(Scheduler.PreventSchedulerYield, true),
           );
       });
-    /** `work`, unless the session events has closed or a job is asking: decided in
-     *  the same uninterrupted turn that runs it, so a close cannot land
-     *  between the answer and the transaction. */
+    /** `work`, unless the session events have closed or a job is asking:
+     *  decided in the turn that runs it, so a close cannot land between. */
     const awaited = <A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> =>
       Effect.gen(function* () {
         if (closed) {
@@ -222,7 +206,6 @@ export const sessionEventsLayer = Layer.effect(
         if (yield* InPublisherJob) return yield* reentered;
         return yield* work;
       }).pipe(Effect.provideService(Scheduler.PreventSchedulerYield, true));
-    // The tails end with the session events, each after one more step.
     const close = Effect.sync(() => {
       if (closed) return;
       closed = true;

@@ -282,12 +282,11 @@ export const openaiResponsesModel = Effect.fn('llm.responses.model')(function* (
         finishResponsesTurn(responseHistory(config, turn), turn, result),
       ),
   });
-  const background = supportsBackground ? lifecycle : undefined;
 
   return Object.freeze({
     prepareTurn,
     streamTurn,
-    ...(uploads !== null ? { uploadFile: uploads.uploadFile } : {}),
-    ...(background === undefined ? {} : { background }),
+    ...(uploads && { uploadFile: uploads.uploadFile }),
+    ...(supportsBackground && { background: lifecycle }),
   });
 });

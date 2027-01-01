@@ -8,66 +8,37 @@
  * instead of building a Node layer of its own. Module paths, never the
  * `@effect/platform-node` barrel, so loading this pulls in only these services.
  *
- * The spawner is the pinned `@effect/platform-node` one under a supervisor
- * that adds three things it lacks:
+ * The spawner is `@effect/platform-node`'s under a supervisor that adds
+ * three things it lacks:
  *
  * - One SIGKILL grace. Upstream sends no SIGKILL unless the command names a
- *   `forceKillAfter`; this spawner gives every command and every
- *   `handle.kill` that names none {@link FORCE_KILL_AFTER}, so a stop is
- *   SIGTERM, then SIGKILL five seconds later. A command names its own only
- *   where its protocol bounds the stop more tightly (an MCP or Lean server).
- * - A bounded teardown. The upstream release signals the child, waits
- *   `forceKillAfter`, sends SIGKILL and waits a grace, then awaits the exit
- *   event with no limit, so a child that sleeps uninterruptibly would hold
- *   Stop, a shutdown phase and runtime disposal forever. Each spawn runs in
- *   a child scope the supervisor closes on a detached fiber and awaits under
- *   a budget. Only
- *   the wait is bounded, never the close: a timeout straight on the close
- *   would interrupt the upstream finalizer mid-teardown (its wait for the
- *   exit event), abandoning the child instead of reaping it.
- *   Past the budget a still-running child gets one SIGKILL and a warning
- *   naming its pid; the detached close keeps running and reaps a late exit.
- *   `handle.kill` gets the same budget. The close runs on a detached fiber: a
- *   failure inside the budget is re-raised to the caller's scope, and one
- *   that lands later is logged at warn. The budget is upstream's own bounded
- *   tail (`forceKillAfter` plus its grace) plus slack, so a shutdown phase
- *   now waits at most one bounded close per child. With the default grace
- *   that is 7 s on POSIX and 9 s on Windows (wider slack), finite but past
- *   the 5 s lifecycle phase deadline.
- * - Parent-exit cleanup. Every child still registered when the process emits
- *   `exit` gets SIGTERM from a synchronous listener, its process group when it
- *   leads one. Every child, detached or not: the POSIX default is detached,
- *   and nothing the harness starts through this spawner is meant to outlive it
- *   (background runs are drained). A child leaves the set when it exits or
- *   its scope closes. On Windows this is TerminateProcess on the child alone
- *   (taskkill is asynchronous and cannot run in `exit`).
+ *   `forceKillAfter`; every command and `handle.kill` that names none gets
+ *   {@link FORCE_KILL_AFTER}.
+ * - A bounded teardown. Upstream awaits the exit event with no limit, so a
+ *   child that sleeps uninterruptibly would hold a stop, a shutdown phase and
+ *   the runtime's disposal forever. Each spawn has a child scope, closed on a
+ *   detached fiber and awaited under a budget. Only the wait is bounded: a
+ *   timeout on the close itself would interrupt upstream's finalizer, and
+ *   abandon the child instead of reaping it. Past the budget a child still
+ *   running gets one SIGKILL and a warning naming its pid, while the close
+ *   keeps running. A close that fails inside the budget fails the caller's
+ *   scope; one that fails later is logged. With the default grace a close is
+ *   waited for 7 s at most on POSIX and 9 s on Windows, past the 5 s deadline
+ *   of a lifecycle phase.
+ * - Parent-exit cleanup. Every child still live when the process emits `exit`
+ *   gets SIGTERM from a synchronous listener, its process group when it leads
+ *   one: nothing started here is meant to outlive the process. On Windows
+ *   this ends the child alone. Node emits `exit` for a normal exit only, so a
+ *   host that dies from a signal it does not handle leaves its children
+ *   running, but for the shells `executeCommand` starts (see execUtils).
+ *   Handling signals is each host's own.
  *
- *   Node emits `exit` only for a normal exit (`process.exit`, an empty event
- *   loop, an uncaught error), not for a death by a signal no one handles. So
- *   this is narrower than execa's `cleanup: true`, whose `signal-exit` also
- *   hooked SIGHUP, SIGINT and SIGTERM: a host that dies from an unhandled
- *   signal (the CLI on SIGHUP when its terminal closes, the extension host or
- *   Electron main on a bare SIGTERM) or from SIGKILL still leaves its
- *   group-leading children running, except a POSIX shell `executeCommand`
- *   starts, whose group dies with this process through its lifeline (see
- *   execUtils). Handling those signals belongs to each host's signal owner
- *   (the CLI's in `initPlatform.ts`), which ends in a normal exit and so
- *   reaches this listener.
- *
- * The layer's release only removes the `exit` listener and never kills a
- * live child: `nodePlatformServices` is also provided per call (the CLI
- * external opener, the degraded doctor report) and per test runtime in the
- * test kernel, so a release-time kill would end a child as its spawn
- * returned. Runtime disposal already closes the scopes that own the children.
+ * The layer's release only removes the `exit` listener: this layer is also
+ * provided per call and per test runtime, where a release that killed live
+ * children would end one as its spawn returned.
  *
  * A piped command's handle carries only its last stage's pid, so only that
- * stage is registered for the `exit` listener and signalled past the budget;
- * earlier stages keep upstream's own release under the same bounded wait.
- * Nothing in production pipes commands today.
- *
- * The double taskkill after a non-zero Windows exit lives inside the upstream
- * spawner, on a `ChildProcess` the handle never exposes, so no wrapper here
- * can remove it; that fix belongs to the upstream module.
+ * stage gets the `exit` signal and the SIGKILL past the budget.
  */
 import { writeSync } from 'node:fs';
 import { parseEnv } from 'node:util';
@@ -340,8 +311,7 @@ const supervisedSpawner = Layer.effect(
                 ...asked,
                 forceKillAfter:
                   asked?.forceKillAfter ??
-                  lastStage(command).options.forceKillAfter ??
-                  FORCE_KILL_AFTER,
+                  lastStage(command).options.forceKillAfter,
               };
               const budgetMs = teardownBudgetMillis(command, () => options);
               return handle.kill(options).pipe(

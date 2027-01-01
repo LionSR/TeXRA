@@ -1,10 +1,10 @@
+import { Predicate } from 'effect';
 import { ModelError } from '@texra-ai/llm';
 
 import type { ModelFailure, RunEndError } from '@shared/schemas';
-import { toErrorMessage } from '@utils/errors/errorMessage';
+import { causeChain, toErrorMessage } from '@utils/errors/errorMessage';
 
 import { type CallFailure, RouteUnavailable } from './agentErrors';
-import { findInCauseChain, isDiskFullError } from './errorPredicates';
 
 /**
  * A model call's failure as a run records it: llm's verdict on the vendor's
@@ -45,10 +45,23 @@ export function modelFailureOf(
 
 /** The model call's failure `err` is or was caused by. */
 export const callFailureIn = (err: unknown): CallFailure | undefined =>
-  findInCauseChain(err, (cause) =>
-    cause instanceof ModelError || cause instanceof RouteUnavailable
-      ? cause
-      : undefined,
+  causeChain(err).find(
+    (cause) => cause instanceof ModelError || cause instanceof RouteUnavailable,
+  );
+
+/** SQLite's primary result code for a full disk (`SQLITE_FULL`). */
+const SQLITE_FULL = 13;
+
+/** Whether an error is a full disk: an `ENOSPC` errno, or SQLite reporting
+ *  `SQLITE_FULL` (`node:sqlite` puts the extended result code on `errcode`;
+ *  the low byte is the primary one). */
+const isDiskFullError = (err: unknown): boolean =>
+  causeChain(err).some(
+    (current) =>
+      (Predicate.hasProperty(current, 'code') && current.code === 'ENOSPC') ||
+      (Predicate.hasProperty(current, 'errcode') &&
+        Predicate.isNumber(current.errcode) &&
+        (current.errcode & 0xff) === SQLITE_FULL),
   );
 
 /** The words of a full disk, wherever one is met. */

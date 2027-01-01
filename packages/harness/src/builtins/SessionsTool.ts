@@ -1,18 +1,12 @@
 /**
  * `sessions`: the part of `executions` a coding agent's own chat is offered
  * over MCP, so it can talk to the project's other chats and to those of the
- * other open projects. It lists, reads, waits and sends through the same
- * functions, and has no way to stop a run, read files or query the history.
+ * other open projects.
  */
-
-// Third-party imports
 import { Effect, Schema } from 'effect';
 
-// Local imports
 import { inToolSession } from '@agent/runtime/RunCall';
 import { NonNegativeIntSchema, RunIdSchema } from '@shared/schemas';
-
-// Local file imports
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault, optionalInput } from '@tools/core/inputSchema';
 import { showConversation, waitForRuns } from './ExecutionsTool';

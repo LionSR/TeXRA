@@ -28,10 +28,6 @@ import {
 } from './transcriptState';
 import type { RunView, TranscriptView } from './sessionView';
 
-// ---------------------------------------------------------------------------
-// Run facts read from the transcript (here, never by a host)
-// ---------------------------------------------------------------------------
-
 function nonEmpty(text: string | undefined): string | undefined {
   return text !== undefined && text.trim().length > 0 ? text : undefined;
 }

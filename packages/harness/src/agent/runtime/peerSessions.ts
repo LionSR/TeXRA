@@ -1,10 +1,7 @@
 /** The other projects open in this process, as a session's tools reach
  *  them: enough to list a project's runs and queue a message on one. */
-
-// Third-party imports
 import { Context, Effect } from 'effect';
 
-// Local imports
 import type { Inbox } from '@agent/followUp/Inbox';
 import { projectName, SessionRoots } from '@platform/workspaceRoots';
 import { ToolError, type RunId } from '@shared/schemas';

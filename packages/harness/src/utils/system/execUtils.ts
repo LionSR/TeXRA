@@ -48,9 +48,8 @@ export type ExecEnd =
 export interface ExecResult {
   /** It exited with code 0. */
   readonly success: boolean;
-  /** Empty or whitespace-only output is normalized to the empty string. */
+  /** Trimmed, as `stderr` is. */
   readonly stdout: string;
-  /** Normalized as `stdout` is. */
   readonly stderr: string;
   readonly end: ExecEnd;
 }
@@ -235,10 +234,7 @@ export const commandShell: Effect.Effect<string> = Effect.sync(() =>
 export type Command = string | readonly [program: string, ...args: string[]];
 
 /** Output kept so far; partial text survives a deadline. */
-interface Captured {
-  stdout: string;
-  stderr: string;
-}
+type Captured = { -readonly [S in 'stdout' | 'stderr']: string };
 
 /**
  * Every command leads its own process group on POSIX, the spawner's default,
@@ -266,13 +262,9 @@ function buildCommand(
   }
   // cmd.exe has neither the sentinel's syntax nor POSIX process groups.
   if (IS_WINDOWS) return ChildProcess.make(command, { ...common, shell: true });
-  // A POSIX shell also carries a lifeline: fd 3 is a pipe only this process
-  // holds the write end of. The sentinel (`withLifeline`) blocks reading it;
-  // when this process dies by any means, a SIGKILL or a crash included, the
-  // kernel closes the write end and the sentinel kills the whole group. The
-  // shell closes its own copy before the command runs, so nothing the
-  // command starts inherits it. A stop is still the scope's release, which
-  // ends the sentinel with the rest of the group.
+  // fd 3 is a pipe only this process holds the write end of: when it dies by
+  // any means the kernel closes that end, and `withLifeline`'s sentinel kills
+  // the group.
   return ChildProcess.make(withLifeline(command), {
     ...common,
     shell: true,
@@ -326,54 +318,45 @@ function displayCommand(command: Command): string {
 function resultFromOutcome(
   { end: outcome, stdout, stderr }: ProcessRun,
   command: Command,
-  options: ExecuteCommandBaseOptions,
+  timeout: number,
 ): ExecResult {
+  /** The command's own stderr says more than `why`, when it wrote any. */
+  const ended = (why: string, end: ExecEnd) =>
+    execResult(stdout, stderr || why, end);
   switch (outcome._tag) {
     case 'Exited':
-      return execResult(stdout, stderr, outcome);
+      return ended('', outcome);
     case 'Signalled':
-      return execResult(
-        stdout,
-        stderr || `Command was killed: ${toErrorMessage(outcome.error)}`,
-        { _tag: 'NoExit' },
-      );
+      return ended(`Command was killed: ${toErrorMessage(outcome.error)}`, {
+        _tag: 'NoExit',
+      });
     case 'ReadFailed':
-      return execResult(
-        stdout,
-        stderr ||
-          `Could not read the command's output: ${toErrorMessage(outcome.error)}`,
+      return ended(
+        `Could not read the command's output: ${toErrorMessage(outcome.error)}`,
         { _tag: 'NoExit' },
       );
     case 'OutputHeld':
-      return execResult(
-        stdout,
-        stderr ||
-          `Command exited, but a process it started kept its output open: ${displayCommand(command)}`,
+      return ended(
+        `Command exited, but a process it started kept its output open: ${displayCommand(command)}`,
         { _tag: 'NoExit' },
       );
     case 'TimedOut':
-      return execResult(
-        stdout,
-        stderr ||
-          `Command timed out after ${options.timeout} milliseconds: ${displayCommand(command)}`,
+      return ended(
+        `Command timed out after ${timeout} milliseconds: ${displayCommand(command)}`,
         outcome,
       );
     case 'LimitExceeded':
-      return execResult(
-        stdout,
-        stderr ||
-          `Command's ${outcome.stream} was larger than ${outcome.limit} characters: ${displayCommand(command)}`,
+      return ended(
+        `Command's ${outcome.stream} was larger than ${outcome.limit} characters: ${displayCommand(command)}`,
         outcome,
       );
     case 'SpawnFailed': {
       // Never `error.message`: it embeds the argv, which can carry a token.
       const { reason } = outcome.error;
       const detail = reason.description ? `: ${reason.description}` : '';
-      return execResult(
-        '',
-        `Command could not start: ${reason._tag}${detail}`,
-        { _tag: 'NotStarted' },
-      );
+      return ended(`Command could not start: ${reason._tag}${detail}`, {
+        _tag: 'NotStarted',
+      });
     }
   }
 }
@@ -449,8 +432,7 @@ const awaitEnd = Effect.fnUntraced(function* (
  * output-limit trip or an interrupted fiber closes that scope, and that is
  * the whole teardown: SIGTERM to the process (its group when it has one),
  * SIGKILL after the spawner's grace, and a join on its exit. A child that
- * ends by itself gets the same release. Its stdin is this runner's, whatever
- * the command says.
+ * ends by itself gets the same release, so what it left running ends with it.
  */
 export const runProcess = Effect.fn('runProcess')(function* (
   command: ChildProcess.StandardCommand,
@@ -502,10 +484,10 @@ const runCommand = Effect.fn('executeCommand')(function* (
 
   const timeout = options.timeout ?? 0;
   const run = yield* runProcess(buildCommand(command, options.cwd, env), {
-    ...(timeout > 0 && { timeout: timeout }),
+    ...(timeout > 0 && { timeout }),
     ...options.output,
   });
-  const result = resultFromOutcome(run, command, options);
+  const result = resultFromOutcome(run, command, timeout);
   if (run.end._tag === 'SpawnFailed') {
     if (!options.quiet)
       yield* Effect.logError(`Error executing command: ${result.stderr}`);
@@ -519,17 +501,8 @@ const runCommand = Effect.fn('executeCommand')(function* (
  * Execute an external command in `cwd`, over the process's
  * `ChildProcessSpawner`. Its lines take the caller's log channel.
  *
- * Never fails: how the command ended (an exit code, a timeout, a max-buffer
- * trip, no start at all, or no exit of its own: a signal or an unreadable
- * stream) is the {@link ExecResult}'s `end`.
- *
- * The process lives exactly as long as this call's scope. A deadline, an
- * output-limit trip or an interrupted fiber closes that scope, and
- * that is the whole teardown: SIGTERM to the command's process group (its
- * tree on Windows), SIGKILL after five seconds, and a join on its exit. A
- * command that ends by itself gets the same release, so what it left running
- * ends with it. On POSIX the string form's shell also runs on a lifeline
- * that ends the group if this process dies without running the release.
+ * Never fails: how the command ended is the {@link ExecResult}'s `end`. The
+ * process lives as long as this call's scope ({@link runProcess}).
  */
 export const executeCommand = (
   command: Command,
