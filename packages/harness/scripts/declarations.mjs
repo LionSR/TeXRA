@@ -33,6 +33,15 @@ export function parseDeclaration(file, source) {
   return { syntax, imports };
 }
 
+/** The declaration a relative `specifier` in `declaration` names, as spelled:
+ *  one without an extension is still without it. */
+export function besideDeclaration(declaration, specifier) {
+  return path.resolve(
+    path.dirname(declaration),
+    specifier.replace(/\.mjs$/u, '.d.mts').replace(/\.js$/u, '.d.ts'),
+  );
+}
+
 const uncommented = ts.createPrinter({ removeComments: true });
 
 /** The declarations reachable from the published entries, all regular files in dist. */
@@ -54,10 +63,7 @@ export async function reachableDeclarations(entries, available) {
     visited.set(declaration, { text: uncommented.printFile(syntax), imports });
     for (const { specifier } of imports) {
       if (!specifier.startsWith('.')) continue;
-      let target = path.resolve(
-        path.dirname(declaration),
-        specifier.replace(/\.mjs$/u, '.d.mts').replace(/\.js$/u, '.d.ts'),
-      );
+      let target = besideDeclaration(declaration, specifier);
       if (!available.has(target) && path.extname(target) === '') {
         target = `${target}.d.ts`;
       }

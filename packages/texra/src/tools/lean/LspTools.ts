@@ -37,6 +37,15 @@ const leanRun = ({ env, runScope }: ToolContextShape): LeanRun => ({
   scope: runScope,
 });
 
+/** What a call on one file needs: the services, the file the model named, and
+ *  the run that asks. */
+const leanFile = Effect.fn('leanFile')(function* (file: string) {
+  const call = yield* ToolContext;
+  const services = yield* LeanLanguageServices;
+  const { absolute, display } = yield* resolveToolPath(call.env, file);
+  return { services, absolute, display, run: leanRun(call) };
+});
+
 const PROJECT_COMMAND_NAMES: LeanProjectCommand[] = Struct.keys(
   LEAN_PROJECT_COMMANDS,
 );
@@ -144,11 +153,9 @@ const diagnose = Effect.fn('LeanDiagnosticsTool.execute')(function* (
   file: string,
   command: LeanDiagnosticsInput['command'],
 ) {
-  const call = yield* ToolContext;
-  const services = yield* LeanLanguageServices;
-  const { absolute, display } = yield* resolveToolPath(call.env, file);
+  const { services, absolute, display, run } = yield* leanFile(file);
   const { complete, diagnostics, axioms } =
-    yield* services.fetchDiagnosticsForFile(absolute, leanRun(call));
+    yield* services.fetchDiagnosticsForFile(absolute, run);
   const report = diagnosticReport(command, diagnostics);
   const output = (text: string, summary: string): LeanDiagnosticsAnswer => ({
     ...executed(text, summary),
@@ -205,10 +212,8 @@ Call it when a file it imports has changed. Edits to the file itself are picked 
   schema: LeanFileInputSchema,
   execute: ({ file }: LeanFileInput) =>
     Effect.gen(function* () {
-      const call = yield* ToolContext;
-      const services = yield* LeanLanguageServices;
-      const { absolute, display } = yield* resolveToolPath(call.env, file);
-      yield* services.restartFile(absolute, leanRun(call));
+      const { services, absolute, display, run } = yield* leanFile(file);
+      yield* services.restartFile(absolute, run);
       return executed(
         `Restarted ${display}`,
         'Restarted Lean server for this file',
@@ -259,12 +264,10 @@ const inspectAt = Effect.fn('LeanInspectTool.execute')(
         location: string,
       ) => Effect.Effect<ToolResult, ToolError>,
     ) {
-      const call = yield* ToolContext;
-      const services = yield* LeanLanguageServices;
-      const { absolute, display } = yield* resolveToolPath(call.env, file);
+      const { services, absolute, display, run } = yield* leanFile(file);
       const location = `${display}:${line}:${column}`;
       const answer = yield* services
-        .inspect(kind, absolute, line0, col0, leanRun(call))
+        .inspect(kind, absolute, line0, col0, run)
         .pipe(
           Effect.mapError(
             (error) =>

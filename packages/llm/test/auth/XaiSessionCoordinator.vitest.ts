@@ -5,6 +5,8 @@ import { describe, expect } from 'vitest';
 
 import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
+import { mapStore } from './mapStore.js';
+
 describe('xAI subscription session coordinator', () => {
   it.effect(
     'fails an unreadable stored account as fatal, and lists it as signed out',
@@ -15,15 +17,10 @@ describe('xAI subscription session coordinator', () => {
           ['auth.xai-grok.account.k1', JSON.stringify({ accessToken: 'only' })],
           ['auth.xai-grok.active', 'k1'],
         ]);
-        const accounts = yield* SubscriptionAccounts.make(
-          {
-            get: (key) => Effect.succeed(values.get(key)),
-            set: () => Effect.void,
-            delete: () => Effect.void,
-            listStoredKeys: () => Effect.succeed([...values.keys()]),
-          },
-          { name: 'Synthetic', id: 'synthetic' },
-        );
+        const accounts = yield* SubscriptionAccounts.make(mapStore(values), {
+          name: 'Synthetic',
+          id: 'synthetic',
+        });
         const grok = accounts['xai-subscription'];
         const failure = yield* Effect.flip(grok.getFreshSession()).pipe(
           Effect.provide(FetchHttpClient.layer),

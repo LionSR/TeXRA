@@ -21,7 +21,7 @@ import { expect } from 'vitest';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { launchProcessChild } from '@agent/runtime/processRun';
 import { readRunReport, readRunEnd } from '@agent/storage/runOwnership';
-import { AgentConfigSchema } from '@shared/schemas';
+import { AgentConfigSchema, type RunId } from '@shared/schemas';
 import { SessionLog } from '@shared/session/runHistory';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import { publishTestRunStart } from '@test/support/sessionTestUtils';
@@ -30,6 +30,17 @@ import {
   failNextAppend,
 } from '@test/support/storeFaults';
 import { FakeHost, SessionGraph } from '@test/support/testKernel';
+
+/** The end a run's rows record, and what its parent was told of it. */
+const readEndAndReport = Effect.fnUntraced(function* (
+  session: Effect.Success<ReturnType<typeof persistentTestSession>>,
+  runId: RunId,
+) {
+  const facts = yield* Context.get(session, SessionLog).facts(runId);
+  return yield* Effect.all([readRunEnd(facts), readRunReport(facts)]).pipe(
+    Effect.provide(session),
+  );
+});
 
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'process run',
@@ -70,11 +81,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             Context.get(session, RunRegistry).get(runId)?.drained ?? Effect.void
           );
 
-          const facts = yield* Context.get(session, SessionLog).facts(runId);
-          const [end, report] = yield* Effect.all([
-            readRunEnd(facts),
-            readRunReport(facts),
-          ]).pipe(Effect.provide(session));
+          const [end, report] = yield* readEndAndReport(session, runId);
           expect(end).toMatchObject({
             outcome: 'failed',
             error: {
@@ -113,11 +120,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             Context.get(session, RunRegistry).get(runId)?.drained ?? Effect.void
           );
 
-          const facts = yield* Context.get(session, SessionLog).facts(runId);
-          const [end, report] = yield* Effect.all([
-            readRunEnd(facts),
-            readRunReport(facts),
-          ]).pipe(Effect.provide(session));
+          const [end, report] = yield* readEndAndReport(session, runId);
           expect(end).toMatchObject({ outcome: 'failed' });
           expect(report).toContain('No shell to run it.');
         }),
@@ -198,11 +201,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           yield* runs.stop(runId, 'user');
           yield* drained;
 
-          const facts = yield* Context.get(session, SessionLog).facts(runId);
-          const [end, report] = yield* Effect.all([
-            readRunEnd(facts),
-            readRunReport(facts),
-          ]).pipe(Effect.provide(session));
+          const [end, report] = yield* readEndAndReport(session, runId);
           // The end keeps the failure; the parent asked for no answer.
           expect(end).toMatchObject({
             outcome: 'cancelled',

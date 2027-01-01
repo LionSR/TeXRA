@@ -13,7 +13,7 @@ import {
   showLauncher,
   test,
 } from './electronApp.js';
-import { serveModel, useModelAt } from './modelEndpoint.js';
+import { serveModel, startTask, useModelAt } from './modelEndpoint.js';
 
 /**
  * Codex Cloud, as TeXRA's own agent calls it and as a person gives it a whole
@@ -169,20 +169,11 @@ test("TeXRA's agent starts a cloud thread and continues it by its id after the c
     const { page } = launched;
     await dismissOnboarding(page);
     await turnOnCodexCloud(launched);
-    await showLauncher(launched);
-    const form = page.locator('progress-app session-composer.launch-composer');
-    await form
-      .getByRole('textbox', { name: 'Instruction' })
-      .fill('Have Codex Cloud check Lemma 3');
-    await form.locator('#composer-model').click();
-    await form
-      .getByRole('option', { name: /^DeepSeek .*Flash/ })
-      .first()
-      .click();
-    await page.keyboard.press('Escape');
-    await form.getByRole('button', { name: 'Start task' }).click();
+    const conversation = await startTask(
+      launched,
+      'Have Codex Cloud check Lemma 3',
+    );
 
-    const conversation = page.locator('run-conversation');
     await expect(conversation).toContainText('The cloud confirms it.', {
       timeout: 60_000,
     });

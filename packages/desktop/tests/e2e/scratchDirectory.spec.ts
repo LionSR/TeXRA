@@ -3,13 +3,8 @@ import { join } from 'node:path';
 
 import { rememberOpenProject } from '../../../../scripts/desktop-package-smoke-environment.mjs';
 
-import {
-  dismissOnboarding,
-  expect,
-  showLauncher,
-  test,
-} from './electronApp.js';
-import { serveModel, useModelAt } from './modelEndpoint.js';
+import { dismissOnboarding, expect, test } from './electronApp.js';
+import { serveModel, startTask, useModelAt } from './modelEndpoint.js';
 
 /**
  * An agent's scratch directory, as a person who reviews every edit meets it:
@@ -68,18 +63,7 @@ return await tools.executions({ path: '/executions/current/files' });`,
     const launched = await launch();
     const { page } = launched;
     await dismissOnboarding(page);
-    await showLauncher(launched);
-    const form = page.locator('progress-app session-composer.launch-composer');
-    await form
-      .getByRole('textbox', { name: 'Instruction' })
-      .fill('Check the bound');
-    await form.locator('#composer-model').click();
-    await form
-      .getByRole('option', { name: /^DeepSeek .*Flash/ })
-      .first()
-      .click();
-    await page.keyboard.press('Escape');
-    await form.getByRole('button', { name: 'Start task' }).click();
+    await startTask(launched, 'Check the bound');
 
     // The first question is about the project's file: the working file is
     // written already, and nobody was asked.

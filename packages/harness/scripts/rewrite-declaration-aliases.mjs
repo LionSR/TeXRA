@@ -5,7 +5,11 @@ import ts from 'typescript';
 
 import { compilerOptions } from '../../../scripts/tsProject.mjs';
 import { posixRelative, walkFiles } from '../../../scripts/walkFiles.mjs';
-import { isFile, parseDeclaration } from './declarations.mjs';
+import {
+  besideDeclaration,
+  isFile,
+  parseDeclaration,
+} from './declarations.mjs';
 
 const packageRoot = path.resolve(import.meta.dirname, '..');
 const repositoryRoot = path.resolve(packageRoot, '../..');
@@ -48,10 +52,7 @@ function emittedPath(sourcePath) {
 async function resolveDeclarationSpecifier(specifier, declaration) {
   let emitted;
   if (specifier.startsWith('.')) {
-    const candidate = path.resolve(
-      path.dirname(declaration),
-      specifier.replace(/\.mjs$/u, '.d.mts').replace(/\.js$/u, '.d.ts'),
-    );
+    const candidate = besideDeclaration(declaration, specifier);
     emitted = (await isFile(candidate))
       ? candidate
       : (await isFile(`${candidate}.d.ts`))

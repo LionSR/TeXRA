@@ -9,31 +9,15 @@ import {
   SecretsFailed,
 } from '@texra-ai/llm';
 
+import { FakeSecrets } from '@test/support/FakePlatform';
 import { withEnv } from '@test/support/testEnv';
-import type { CredentialStore } from '@texra-ai/llm';
-
-function createSecrets(initial: Record<string, string> = {}): CredentialStore {
-  const store = new Map(Object.entries(initial));
-  return {
-    get: (key) => Effect.sync(() => store.get(key)),
-    set: (key, value) =>
-      Effect.sync(() => {
-        store.set(key, value);
-      }),
-    delete: (key) =>
-      Effect.sync(() => {
-        store.delete(key);
-      }),
-    listStoredKeys: () => Effect.sync(() => [...store.keys()]),
-  };
-}
 
 describe('API provider key resolution', () => {
   it.effect(
     'falls through blank stored values to a usable environment key',
     () =>
       Effect.gen(function* () {
-        const secrets = createSecrets({
+        const secrets = new FakeSecrets({
           [apiKeySecretName('openai')]: '   ',
         });
 
@@ -49,10 +33,9 @@ describe('API provider key resolution', () => {
         const readFailure = new SecretsFailed({
           message: 'credential store unavailable',
         });
-        const secrets: CredentialStore = {
-          ...createSecrets(),
+        const secrets = Object.assign(new FakeSecrets(), {
           get: () => Effect.fail(readFailure),
-        };
+        });
 
         expect(yield* Effect.flip(apiKey(secrets, 'openai'))).toBe(readFailure);
       }).pipe(withEnv({})),

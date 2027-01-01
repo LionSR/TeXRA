@@ -16,6 +16,7 @@ import type {
 } from '@texra-ai/llm/node';
 import { chatgptPolicy } from '../../src/oauth/chatgpt/chatgptProvider.js';
 import { SubscriptionOAuthCoordinator } from '../../src/oauth/SubscriptionOAuthCoordinator.js';
+import { mapStore } from './mapStore.js';
 import type { SubscriptionTokenResponse } from '../../src/oauth/subscriptionCoordinator.js';
 import type { CredentialStore } from '@texra-ai/llm';
 import type { HttpClient } from 'effect/http';
@@ -60,16 +61,7 @@ function memoryStorage(initial?: ChatgptSession): CredentialStore & {
       : [],
   );
   return {
-    get: (name) => Effect.sync(() => values.get(name)),
-    set: (name, v) =>
-      Effect.sync(() => {
-        values.set(name, v);
-      }),
-    delete: (name) =>
-      Effect.sync(() => {
-        values.delete(name);
-      }),
-    listStoredKeys: () => Effect.sync(() => [...values.keys()]),
+    ...mapStore(values),
     peek: () => {
       const value = values.get(RECORD);
       return value === undefined ? undefined : JSON.parse(value);

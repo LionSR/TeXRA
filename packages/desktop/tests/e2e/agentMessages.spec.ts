@@ -1,12 +1,7 @@
 import { rememberOpenProject } from '../../../../scripts/desktop-package-smoke-environment.mjs';
 
-import {
-  dismissOnboarding,
-  expect,
-  showLauncher,
-  test,
-} from './electronApp.js';
-import { serveModel, useModelAt } from './modelEndpoint.js';
+import { dismissOnboarding, expect, test } from './electronApp.js';
+import { serveModel, startTask, useModelAt } from './modelEndpoint.js';
 
 /**
  * Agents that message each other, as a person follows it: every agent a task
@@ -76,24 +71,12 @@ test('names the agents of a task and shows their messages at both ends', async (
         animations: 'disabled',
       });
     await dismissOnboarding(page);
-    await showLauncher(launched);
-    const form = page.locator('progress-app session-composer.launch-composer');
-    await form
-      .getByRole('textbox', { name: 'Instruction' })
-      .fill('Check the proof');
-    await form.locator('#composer-model').click();
-    await form
-      .getByRole('option', { name: /^DeepSeek .*Flash/ })
-      .first()
-      .click();
-    await page.keyboard.press('Escape');
-    await form.getByRole('button', { name: 'Start task' }).click();
+    const conversation = await startTask(launched, 'Check the proof');
 
     // Every agent has a name of its own: the label it was launched with, made
     // distinct, or one it was given. The two reviews start at once, so either
     // can be the first to take the label.
     const task = page.locator('.shell-project-runs run-tab').first();
-    const conversation = page.locator('run-conversation');
     const activity = page.getByRole('complementary', { name: 'Activity' });
     await page.locator('#shell-activity').click();
     const reviewer = activity.getByRole('listitem', {

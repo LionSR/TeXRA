@@ -292,17 +292,14 @@ export const serve = Effect.fn('server.serve')(function* (
   // This service's own socket: a retired one that exits later can only
   // remove its own file, never this one's.
   const socket = paths.socketFor(process.pid);
-  yield* prepareServiceDirectories(paths).pipe(
-    Effect.mapError((cause) => new ServiceListenFailed({ socket, cause })),
+  const listenFailed = Effect.mapError(
+    (cause: unknown) => new ServiceListenFailed({ socket, cause }),
   );
+  yield* prepareServiceDirectories(paths).pipe(listenFailed);
   yield* removeDeadSockets(paths);
   // A socket of this pid is a dead process's whose pid this one reuses: no
   // other live process can have it.
-  yield* fs
-    .remove(socket, { force: true })
-    .pipe(
-      Effect.mapError((cause) => new ServiceListenFailed({ socket, cause })),
-    );
+  yield* fs.remove(socket, { force: true }).pipe(listenFailed);
 
   const startedAt = yield* Clock.currentTimeMillis;
   const record: ServiceRecord = { pid: process.pid, socket, startedAt };
@@ -343,13 +340,9 @@ export const serve = Effect.fn('server.serve')(function* (
     ),
   ).pipe(
     Effect.map((context) => Context.get(context, RpcServer.Protocol)),
-    Effect.mapError((cause) => new ServiceListenFailed({ socket, cause })),
+    listenFailed,
   );
-  yield* fs
-    .chmod(socket, 0o600)
-    .pipe(
-      Effect.mapError((cause) => new ServiceListenFailed({ socket, cause })),
-    );
+  yield* fs.chmod(socket, 0o600).pipe(listenFailed);
   // Each project's control of its conversations follows the clients
   // connected to this socket, and hears each one leave.
   const departures = yield* PubSub.unbounded<number>();
