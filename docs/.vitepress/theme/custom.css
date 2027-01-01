@@ -1,10 +1,10 @@
-/* Sunrise gold for links and accents. The logo and the dark pages keep the
-   purple of the night. */
+/* Lapis for links and dark pages. Gold (#d9a036) is kept for the sun and for
+   what is new. */
 :root {
-  --vp-c-brand-1: #8f5208;
-  --vp-c-brand-2: #a9650f;
-  --vp-c-brand-3: #733f04;
-  --vp-c-brand-soft: rgba(233, 162, 59, 0.2);
+  --vp-c-brand-1: #2a3f94;
+  --vp-c-brand-2: #3f56b0;
+  --vp-c-brand-3: #1f2f73;
+  --vp-c-brand-soft: rgba(42, 63, 148, 0.12);
 
   /* Warm paper and ink. */
   --vp-c-bg: #fbfaf8;
@@ -28,21 +28,21 @@
 }
 
 .dark {
-  --vp-c-brand-1: #f2b34c;
-  --vp-c-brand-2: #e3a038;
-  --vp-c-brand-3: #c9861f;
-  --vp-c-brand-soft: rgba(242, 179, 76, 0.16);
+  --vp-c-brand-1: #aab8f2;
+  --vp-c-brand-2: #94a5ea;
+  --vp-c-brand-3: #7c8edb;
+  --vp-c-brand-soft: rgba(170, 184, 242, 0.16);
 
-  --vp-c-bg: #100a18;
-  --vp-c-bg-alt: #150e1f;
-  --vp-c-bg-soft: #1b1327;
+  --vp-c-bg: #0b0e1c;
+  --vp-c-bg-alt: #0f1325;
+  --vp-c-bg-soft: #151a30;
   --vp-c-text-1: #f1eee8;
   --vp-c-text-2: #aba59b;
-  --vp-c-divider: #31263f;
-  --vp-c-gutter: #211830;
+  --vp-c-divider: #272e4a;
+  --vp-c-gutter: #1a2036;
 
   --tx-image-outline: 0 0 0 1px rgba(255, 255, 255, 0.1);
-  --tx-on-brand: #16101a;
+  --tx-on-brand: #0b0e1c;
 }
 
 /* Caption under the demo on the guide's first page. */

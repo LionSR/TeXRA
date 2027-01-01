@@ -70,7 +70,7 @@
   background: var(--vp-c-bg);
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
-  box-shadow: 0 30px 70px -24px rgb(30 10 40 / 35%);
+  box-shadow: 0 30px 70px -24px rgb(16 20 45 / 35%);
 }
 .VPHome .sheet.pad {
   padding: 0.5rem 1.25rem;
@@ -118,25 +118,25 @@
   margin: 1.5rem auto 0;
   font-size: 0.9rem;
 }
-/* The name: Ra's boat on a night that ends in sunrise. */
+/* The name, on lapis night. */
 .VPHome .name {
   width: 100vw;
   max-width: none;
   margin: 6rem 0 0 calc(50% - 50vw);
-  padding: 5rem 1.5rem 6rem;
-  background: linear-gradient(#170a24, #3a1548 55%, #8c4651 85%, #e9a23b);
+  padding: 5rem 1.5rem;
+  background: #151b45;
 }
 .VPHome .name svg {
   display: block;
-  width: 7.5rem;
+  width: 6rem;
   margin: 0 auto 1.75rem;
 }
 .VPHome .name h2 {
-  color: #fff6e6;
+  color: #f5ebd3;
 }
 .VPHome .name p {
-  color: #eadcf0;
+  color: #cdd2e6;
 }
 .VPHome .name a {
-  color: #ffd489;
+  color: #e5b45a;
 }

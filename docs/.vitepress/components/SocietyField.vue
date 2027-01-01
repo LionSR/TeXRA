@@ -63,7 +63,7 @@ const DENSITY = INSTANTONS.map(
 const GROUP_POINTS = 1250;
 // The new group: where it forms, and how many each group sends.
 const NEW = [1.6, 1.35, 0.7];
-const NEW_HUE = [1, 0.66, 0.2];
+const NEW_HUE = [1, 0.74, 0.28];
 const RECRUITS = 13;
 const TILT = 0.34;
 const CAMERA = 8.2;
@@ -102,7 +102,7 @@ void main() {
     float glow = smoothstep(0.05, 0.7, sqrt(s));
     vec3 color = mix(
       mix(vec3(0.36, 0.28, 0.6), vec3(1.0, 0.84, 0.6), glow),
-      mix(vec3(0.6, 0.52, 0.76), vec3(0.86, 0.43, 0.04), glow),
+      mix(vec3(0.6, 0.52, 0.76), vec3(0.86, 0.6, 0.12), glow),
       u_light);
     project(a_offset, 1.6 + 3.2 * glow, color, 0.55 + 0.45 * glow);
     return;
@@ -125,7 +125,7 @@ vec3 place = a_center + a_offset;
     way.xz = mat2(cos(turn * t), sin(turn * t), -sin(turn * t), cos(turn * t)) * way.xz;
     place = a_next + way * (1.0 - t);
     place.y += 0.5 * sin(3.1416 * t);
-    color = mix(color, vec3(1.0, 0.66, 0.2), 0.65 * t) + 0.5 * sin(3.1416 * t) * (1.0 - u_light);
+    color = mix(color, vec3(1.0, 0.74, 0.28), 0.65 * t) + 0.5 * sin(3.1416 * t) * (1.0 - u_light);
   }
   project(place + drift, 1.0 + 3.2 * joined + a_seed.z * a_seed.z * 1.5 + think * 1.3, color + think * mix(0.3, -0.25, u_light), 0.42 + 0.4 * joined + think * 0.5);
 }`;
