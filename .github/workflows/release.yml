@@ -91,7 +91,7 @@ jobs:
         run: node scripts/verify-vsix-contents.mjs
 
       - name: Publish to Visual Studio Marketplace
-        # Trusted Publishing over OIDC, not a stored PAT: Azure DevOps retires
+        # Trusted Publishing over OIDC, not a stored PAT: Azure DevOps retired
         # global PATs on 2026-12-01, and a Marketplace PAT is one. Needs a
         # Trusted Publishing policy for this repository and `release.yml` on
         # the publisher's management page. vsce does not fall back to a PAT.
