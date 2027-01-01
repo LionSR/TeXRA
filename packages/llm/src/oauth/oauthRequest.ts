@@ -10,7 +10,7 @@
  * at their run edge.
  */
 // Third-party imports
-import { Effect, Option, Schema } from 'effect';
+import { type Duration, Effect, Option, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 
 // Local imports
@@ -49,14 +49,19 @@ interface OAuthResponse {
   readonly text: string;
 }
 
+/** How long one request may take, its body read included, unless its
+ *  caller gives it less. */
+const REQUEST_TIMEOUT = '30 seconds';
+
 /**
  * A form-encoded POST that expects a JSON answer, read whole. Fails with
  * a transient error without a status when the request or its body cannot
- * complete within the timeout; status handling is the caller's.
+ * complete within `timeout`; status handling is the caller's.
  */
 export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
   url: string,
   body: URLSearchParams,
+  timeout: Duration.Input = REQUEST_TIMEOUT,
 ): Effect.fn.Return<
   OAuthResponse,
   SubscriptionOAuthError,
@@ -90,7 +95,7 @@ export const postOAuthForm = Effect.fn('oauthRequest.postOAuthForm')(function* (
       });
     }),
     Effect.timeoutOrElse({
-      duration: '30 seconds',
+      duration: timeout,
       orElse: () =>
         Effect.fail(
           new SubscriptionOAuthError({
