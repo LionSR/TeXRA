@@ -74,6 +74,10 @@ const NOTICE_OF: PresentationEventHandlers<Notice> = {
  *  yet: a run that calls past them waits until the window reads. */
 const CALLS_AHEAD = 64;
 
+/** The clients remembered for one chat: each `texra tasks send` is a new
+ *  one. */
+const DRIVERS_KEPT = 16;
+
 /** The service's client of one window's `WindowRpcs`. */
 type WindowCalls = RpcClient.FromGroup<
   typeof WindowRpcs,
@@ -87,9 +91,9 @@ interface Window {
   /** The project folder, as the notices name it. */
   readonly project: string;
   readonly capabilities: ReadonlySet<HostCapability>;
-  /** Project management and its confirmation belong to the calling
-   *  conversation, even when another terminal has focus. */
-  readonly controls: (runId: RunId) => boolean;
+  /** The service's client whose window it is; absent for a window of this
+   *  process. */
+  readonly client?: number;
   focusedAt: number;
   readonly calls: WindowCalls;
   /** One reply of a service window to its client here; a window of this
@@ -112,13 +116,23 @@ const projectOf = (session: Session): string =>
  */
 export const makeWindowTable = () => {
   const windows = new Map<string, Window>();
+  /** The clients that drove each chat, last first. A Bot chat's calls on
+   *  projects go to the first with a window, even when another has focus. */
+  const drivers = new Map<RunId, readonly number[]>();
 
   /** The window a call of `key`'s project goes to. */
   const target = (key: string, capability: HostCapability, runId?: RunId) => {
+    const able = [...windows.values()].filter(
+      (window) => window.key === key && window.capabilities.has(capability),
+    );
+    const driver =
+      runId &&
+      drivers
+        .get(runId)
+        ?.find((client) => able.some((window) => window.client === client));
     let focused: Window | undefined;
-    for (const window of windows.values()) {
-      if (window.key !== key || !window.capabilities.has(capability)) continue;
-      if (runId !== undefined && !window.controls(runId)) continue;
+    for (const window of able) {
+      if (runId !== undefined && window.client !== driver) continue;
       if (focused === undefined || window.focusedAt > focused.focusedAt)
         focused = window;
     }
@@ -162,7 +176,7 @@ export const makeWindowTable = () => {
             message:
               runId === undefined
                 ? 'No TeXRA window is open for this project.'
-                : 'No attached TeXRA window controls this Bot chat.',
+                : 'This Bot chat has no open TeXRA window. Send it a message from one.',
           }),
         );
       const within = ASKED_WITHIN[kind];
@@ -278,11 +292,26 @@ export const makeWindowTable = () => {
       const window = windows.get(attachment);
       if (window) window.focusedAt = now;
     });
+  /** `client` started, resumed, messaged or answered the chat `runId`. Its
+   *  window may attach later, or never (`texra tasks send`), so the earlier
+   *  clients stay behind it. */
+  const drive = (client: number, runId: RunId) =>
+    Effect.sync(() => {
+      const earlier = drivers.get(runId) ?? [];
+      drivers.set(
+        runId,
+        [client, ...earlier.filter((other) => other !== client)].slice(
+          0,
+          DRIVERS_KEPT,
+        ),
+      );
+    });
   return {
     register,
     interactionsOf,
     answer,
     focus,
+    drive,
     /** Files a task wrote past the editor's own write path, as this
      *  process's announcer heard them from the task's rows: every window
      *  whose project holds one hears it, so its file tree and decorations
@@ -321,18 +350,16 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     session: Session,
     capabilities: readonly HostCapability[],
     calls: WindowCalls,
-    controls: Window['controls'],
-    reply?: Window['reply'],
+    service?: Required<Pick<Window, 'client' | 'reply'>>,
   ) {
     const window: Window = {
       id: crypto.randomUUID(),
       key: session.roots.storage,
       project: projectOf(session),
       capabilities: new Set(capabilities),
-      controls,
       focusedAt: yield* Clock.currentTimeMillis,
       calls,
-      ...(reply !== undefined && { reply }),
+      ...service,
     };
     yield* register(window);
     // After the window is listed, so what the session queued while it
@@ -347,7 +374,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
   const attach = (
     session: Session,
     capabilities: readonly HostCapability[],
-    controls: Window['controls'],
+    client: number,
   ): Stream.Stream<HostAttachFrame> =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -359,7 +386,10 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
           (message) =>
             Queue.offer(frames, { kind: 'call', message }).pipe(Effect.asVoid),
         );
-        const id = yield* list(session, capabilities, calls, controls, receive);
+        const id = yield* list(session, capabilities, calls, {
+          client,
+          reply: receive,
+        });
         return Stream.concat(
           Stream.succeed<HostAttachFrame>({ kind: 'attached', attachment: id }),
           Stream.fromQueue(frames),
@@ -371,6 +401,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
     filesWritten: table.filesWritten,
     /** A window was focused: its project's calls go to it first. */
     focus,
+    drive: table.drive,
     /** A window's answer to one call. */
     answer,
     /**
@@ -392,7 +423,7 @@ const make = Effect.fn('make')(function* (table: WindowTable) {
       const calls = yield* RpcTest.makeClient(WindowRpcs).pipe(
         Effect.provide(windowHandlers(host)),
       );
-      const id = yield* list(session, capabilitiesOf(host), calls, () => true);
+      const id = yield* list(session, capabilitiesOf(host), calls);
       yield* Effect.forkScoped(Stream.runForEach(focused, () => focus(id)));
     }),
   };

@@ -17,7 +17,6 @@ import { currentUsageWindows } from '@ui/copy/subscriptionUsage';
 import { codingPlanForUsageRoute } from '@texra/shared/model/codingPlans';
 import { loadModelOptions } from '@texra/model/modelOptions';
 import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
-import { TASK_VIEW_ONLY } from '@ui/copy/nestedRuns';
 import { modelChipFacts } from '@texra/shared/model/modelPicker';
 
 import {
@@ -219,12 +218,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     subscriptionQuota,
     width: columns,
     canStop,
-    visiting:
-      visited &&
-      joinFacts([
-        runLabelOf(visited),
-        visited.controlledElsewhere && TASK_VIEW_ONLY,
-      ]),
+    visiting: visited && runLabelOf(visited),
     foregroundInputActive: props.foregroundInputActive,
     childList: {
       focused: childListFocused,

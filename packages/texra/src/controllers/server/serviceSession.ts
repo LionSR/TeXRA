@@ -206,8 +206,8 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
       ),
     );
   // The host and pages without a selected transcript need the same
-  // listing. A new service connection can give this window different
-  // control, so never replay from an earlier connection.
+  // listing. A new service connection may hold another history, so never
+  // replay from an earlier connection.
   const listings = yield* RcMap.make({
     lookup: (args: Parameters<typeof watch>) =>
       watch(...args).pipe(

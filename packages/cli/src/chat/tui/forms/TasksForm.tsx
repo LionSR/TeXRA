@@ -19,11 +19,7 @@ import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
 import { chordTextInput } from '../appInteractionPolicy';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 import type { ProjectRun } from '@texra-ai/worldline';
-import {
-  EMPTY_TASK_LIST,
-  SERVICE_TASK_MARK,
-  TASK_VIEW_ONLY,
-} from '@ui/copy/nestedRuns';
+import { EMPTY_TASK_LIST, SERVICE_TASK_MARK } from '@ui/copy/nestedRuns';
 import { continuesLabel } from '@ui/copy/queuedMessages';
 import { runStatus, runStatusLabel } from '@ui/copy/runStatus';
 
@@ -213,11 +209,7 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
 
   const runWord = level.run && runStatus(level.run).word;
   const status = ended ? `detached: ${ended}` : (runWord ?? 'connecting…');
-  const title = joinFacts([
-    task.label,
-    status,
-    level.run?.controlledElsewhere && TASK_VIEW_ONLY,
-  ]);
+  const title = joinFacts([task.label, status]);
   // While a request is on screen its card owns Esc (skip);
   // detaching waits until it is answered.
   const hints = [
