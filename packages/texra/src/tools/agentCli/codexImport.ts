@@ -105,8 +105,8 @@ const CODEX_BINARY =
 
 /**
  * Locate the native Codex CLI binary. A found path is kept while the
- * plugin's process layer is up; a miss is retried, so an install made
- * meanwhile is picked up.
+ * plugin's process layer is up and its file is there; a miss is retried, so
+ * an install made meanwhile is picked up.
  *
  * The caller should pass the result as `codexPathOverride` to the Codex
  * constructor.
