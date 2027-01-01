@@ -76,8 +76,8 @@ export const RuntimeCommandSchema = Schema.Union([
     kind: Schema.Literal('run.retry'),
     ...runScoped,
     /** The provider API-key variables of the asking client's environment,
-     *  which replace the ones the run had (`StartInput.apiKeys`). Never
-     *  stored. */
+     *  which replace the ones the run had (`StartInput.apiKeys`). Empty or
+     *  absent leaves those. Never stored. */
     apiKeys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   }),
   /** The user's title for the run: a `run.description` row by the user,

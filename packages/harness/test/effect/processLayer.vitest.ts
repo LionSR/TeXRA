@@ -156,6 +156,10 @@ describe('Sessions.layer', () => {
         });
         expect(yield* Queue.take(sent)).toBe('Bearer new');
         yield* failed;
+        // A client whose environment holds no key takes none away.
+        yield* session.request({ kind: 'run.retry', runId, apiKeys: {} });
+        expect(yield* Queue.take(sent)).toBe('Bearer new');
+        yield* failed;
         writeFileSync(join(dir, '.env'), 'ANTHROPIC_API_KEY=project');
         yield* session.request({ kind: 'run.retry', runId });
         expect(yield* Queue.take(sent)).toBe('Bearer project');

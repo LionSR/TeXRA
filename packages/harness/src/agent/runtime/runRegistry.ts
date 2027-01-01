@@ -326,8 +326,8 @@ interface SessionRuns {
   readonly wake: (id: RunId) => Effect.Effect<void>;
   /** A client started or continued `id`, bringing the provider API-key
    *  variables of its environment (`StartInput.apiKeys`): they replace the
-   *  ones the run had. None given (this process continued it by itself, or
-   *  for a caller that shares its environment) leaves those. */
+   *  ones the run had. A client whose environment holds none, or a caller
+   *  that gives none, leaves those. */
   readonly useKeys: (
     id: RunId,
     keys: Readonly<Record<string, string>> | undefined,
@@ -1056,7 +1056,8 @@ const makeRuns = Effect.fnUntraced(function* ({
     }),
     wake,
     useKeys: (id, keys) => {
-      if (keys !== undefined) clientKeys.set(id, keys);
+      if (keys !== undefined && Object.keys(keys).length > 0)
+        clientKeys.set(id, keys);
     },
     environment: Effect.fnUntraced(function* (id) {
       const { workspace } = yield* SessionRoots;
