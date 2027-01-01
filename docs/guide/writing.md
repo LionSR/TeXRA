@@ -20,7 +20,7 @@ For comments without a rewrite, ask for the [`annotate` program](./agents.md#pro
 Show me a latexdiff PDF of main.tex against the last commit.
 ```
 
-To see an edit before it happens, set the approval policy to **Ask**. **Open diff** shows the text, and **Preview PDF** shows the page with the changes marked.
+To check a single edit, choose **Open diff** on it in the conversation.
 
 ## Draw a figure
 

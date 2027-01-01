@@ -1,7 +1,6 @@
 import { layer } from '@effect/vitest';
 import { Effect, FiberSet, FileSystem, Option, Stream } from 'effect';
-import { expect, vi } from 'vitest';
-import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
+import { expect } from 'vitest';
 import type { DesktopSettingsIpcOptions } from '@desktop/main/desktopSettingsIpc';
 import { fakeConfig } from '@test/support/FakePlatform';
 import { FakeHost, SessionGraph, TestSession } from '@test/support/testKernel';
@@ -77,31 +76,6 @@ const createSettingsFixture = (config: ConfigProvider) =>
 layer(SessionGraph.hosted, { excludeTestServices: true })(
   'desktop settings IPC',
   (it) => {
-    it.effect(
-      'writes the approval policy to the local config scope, not global or the project file',
-      () =>
-        Effect.gen(function* () {
-          const config = fakeConfig();
-          const update = vi.spyOn(config, 'update');
-
-          const settings = yield* createSettingsFixture(config);
-
-          yield* settings.updateStateSetting({
-            key: APPROVAL_POLICY_SETTING.key,
-            value: 'yolo',
-          });
-          expect(config.get(APPROVAL_POLICY_SETTING.key)).toBe('yolo');
-          // Security-adjacent scope pin: a per-workspace approval bypass must
-          // never be written to the global config target (see issue #7085),
-          // nor to the project file a cloned repository controls.
-          expect(update).toHaveBeenCalledWith(
-            APPROVAL_POLICY_SETTING.key,
-            'yolo',
-            'local',
-          );
-        }),
-    );
-
     // One desktop process holds several projects, so its own environment never
     // had the key, and settings called a provider unset that runs could use.
     it.effect("shows a key the project's .env sets", () =>

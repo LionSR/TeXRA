@@ -20,8 +20,8 @@ file, so `npm run gate:docs` fails when one moves.
   [`rows`](loop/rows.ts) (every draft the loop appends);
   [`step`](loop/step.ts) (where tools and prompt contributions change, and
   the change is recorded); [`hooks`](loop/hooks.ts) (plugin hooks at loop
-  points); [`toolGuard`](loop/toolGuard.ts) (hooks and command approval
-  before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
+  points); [`toolGuard`](loop/toolGuard.ts) (hooks, and the person one
+  asks for, before a tool body); [`modelSwitch`](loop/modelSwitch.ts) (a
   host's model switch, held in memory and applied at the next model call,
   or at once while the run waits).
 - `run/`: the per-run services the loop takes from context.
@@ -107,11 +107,10 @@ file, so `npm run gate:docs` fails when one moves.
   [`childDelivery`](childDelivery.ts) (what a child's end delivers, typed)
   and [`deliveryEnvelope`](deliveryEnvelope.ts) (the one renderer of a
   delivery's XML envelope).
-- **Control**: [`runGrants`](runGrants.ts) (a run's grants, and the
-  requests waiting on a person here, held in memory and published to the
-  view); [`requests`](requests.ts) (a run's questions to a person: the
-  policy's answer as one opens, else a person's, decided once, gone with
-  the call that asked).
+- **Control**: [`waitingRequests`](waitingRequests.ts) (the requests waiting
+  on a person here, held in memory and published to the view);
+  [`requests`](requests.ts) (what a run asks a person: decided once, gone
+  with the call that asked).
 - **Helper model**: [`helperModel`](helperModel.ts) (`helperCall`, the
   gated, priced and logged one-shot path through `ModelAccess`);
   [`helperModelName`](helperModelName.ts) (the configured helper model,

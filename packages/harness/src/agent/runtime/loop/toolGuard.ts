@@ -2,13 +2,13 @@
  * Whether one call proceeds, decided once, in an order that makes a
  * permission cover the operation that actually runs: what the call's
  * `PreToolUse` hooks said and how they rewrote it (`StepHooks.preToolUse`),
- * the final input as its tool's schema reads it (`readCallInput`), then the
- * policy's one reading (`requestApproval`) over that input, whose ask
- * opens the call's request. The hooks' answer is on `RunCall.hook`
- * for the whole call: a tool whose body opens its own request (an edit's
- * review, a delegation proposal) is decided there, after its
- * proposal exists; a question it asks is no permission. A body's own
- * requests read the same hook from the calling fiber.
+ * the final input as its tool's schema reads it (`readCallInput`), then a
+ * person's answer over that input where a hook asked for one
+ * (`requestApproval`). That a hook asked is on `RunCall.hookAsks` for the
+ * whole call: a tool whose body opens its own request (an edit's review, a
+ * delegation proposal) waits there, after its proposal exists; a question
+ * it asks is no permission. A body's own requests read the same answer from
+ * the calling fiber.
  */
 import { isDeepStrictEqual } from 'node:util';
 
@@ -19,13 +19,11 @@ import {
   toJsonValue,
   type HookOutcome,
   type RequestPayload,
-  type RunId,
   type ToolDefinition,
   type ToolResult,
 } from '@shared/schemas';
 import { declineResult } from '@tools/core/declineCopy';
 import type { Approvals, CellError } from '@shared/session/runHistory';
-import type { HookAnswer } from '@shared/session/sessionApprovals';
 import { previewLabel } from '@utils/text/stringUtils';
 
 import { requestApproval } from '../requests';
@@ -37,15 +35,14 @@ import type { ToolCallHooks } from './hooks';
 /** Ask about one call before its body starts: `undefined` once it is
  *  approved, else the result that replaces the call's. */
 const callApproval = Effect.fn('callApproval')(function* (
-  runId: RunId,
-  hook: HookAnswer,
+  call: Pick<RunToolCall, 'runId' | 'hookAsks'>,
   request: Extract<RequestPayload, { kind: 'bash' | 'toolCall' }>,
 ): Effect.fn.Return<
   Extract<ToolResult, { status: 'error' }> | undefined,
   never,
   Approvals
 > {
-  const decision = yield* requestApproval({ runId, hook }, request);
+  const decision = yield* requestApproval(call, request);
   if (decision.action === 'approve') return undefined;
   const [subject, target] =
     request.kind === 'bash'
@@ -60,11 +57,11 @@ const callApproval = Effect.fn('callApproval')(function* (
 /** Ask about a tool call itself, showing the person its `input` as the JSON
  *  the tool takes. */
 export const toolCallApproval = (
-  call: Pick<RunToolCall, 'runId' | 'hook'>,
+  call: Pick<RunToolCall, 'runId' | 'hookAsks'>,
   tool: string,
   input: unknown,
 ) =>
-  callApproval(call.runId, call.hook, {
+  callApproval(call, {
     kind: 'toolCall',
     data: { tool, input: toJsonValue(input) },
   });
@@ -105,8 +102,8 @@ export const readCallInput = (
   };
 };
 
-/** What a call's `PreToolUse` hooks said together, `deny` over `ask` over
- *  `allow`, and the input they rewrote it to. Two different rewrites deny:
+/** What a call's `PreToolUse` hooks said together, `deny` over `ask`, and
+ *  the input they rewrote it to. Two different rewrites deny:
  *  the hooks disagree about what would run. */
 const answerOf = (outcomes: readonly HookOutcome[]) => {
   const rewritten = outcomes.find((o) => o.updatedInput)?.updatedInput ?? null;
@@ -120,17 +117,9 @@ const answerOf = (outcomes: readonly HookOutcome[]) => {
     )
   )
     denials.push('the hooks rewrote the call to different inputs');
-  // An `allow` about the input another hook then rewrote is about a
-  // different operation.
-  const hook = (['ask', 'allow'] as const).find((answer) =>
-    outcomes.some(
-      (o) =>
-        o.decision === answer &&
-        (answer === 'ask' || !rewritten || o.updatedInput !== null),
-    ),
-  );
+  const hookAsks = outcomes.some(({ decision }) => decision === 'ask');
   const deny = denials.length === 0 ? null : denials.join('\n');
-  return { deny, hook, rewritten };
+  return { deny, hookAsks, rewritten };
 };
 
 const hookDenied = (why: string): ToolResult => ({
@@ -143,21 +132,17 @@ const hookDenied = (why: string): ToolResult => ({
 const rejection = Effect.fn('toolUse.guard')(function* (
   tool: ITool<Error, PluginToolServices>,
   input: CallInput,
-  hook: HookAnswer,
+  hookAsks: boolean,
   rewritten: boolean,
 ): Effect.fn.Return<
   ToolResult | undefined,
   Error,
   PluginToolServices | SessionServices
 > {
-  const { command: declared, definition, requiresApproval } = tool;
-  // The loop asks about a command, a tool that requires approval, and a call
-  // a hook asked about. A call whose body opens its own request (`inBody`)
-  // answers the hook there, from `RunCall.hook`.
-  const asks =
-    declared !== undefined ||
-    requiresApproval === true ||
-    (hook === 'ask' && requiresApproval !== 'inBody');
+  const { command: declared, definition, asksInBody } = tool;
+  // The loop asks about a call a hook asked about. One whose body opens its
+  // own request answers the hook there, from `RunCall.hookAsks`.
+  const asks = hookAsks && asksInBody !== true;
   if (!asks && !rewritten) return undefined;
   // The chain reads the call's input as its tool reads it. A tool that
   // declares a command and no schema would have its text read the input
@@ -193,8 +178,7 @@ const rejection = Effect.fn('toolUse.guard')(function* (
 
   if (!asks) return undefined;
   if (declared === undefined) {
-    if (typeof requiresApproval === 'object' && requiresApproval.inBody(read))
-      return undefined;
+    if (asksInBody?.(read)) return undefined;
     // The person reads what the tool reads, as the JSON its schema takes: a
     // decoded value can be one that JSON has no text for. A schema that only
     // decodes leaves the input as issued.
@@ -205,16 +189,19 @@ const rejection = Effect.fn('toolUse.guard')(function* (
         )
       : read;
     return yield* toolCallApproval(
-      { runId: call.runId, hook },
+      { runId: call.runId, hookAsks },
       definition.name,
       shown,
     );
   }
   const cwd = call.env.cwd?.trim();
-  return yield* callApproval(call.runId, hook, {
-    kind: 'bash',
-    data: { command: declared(read), ...(cwd && { cwd }) },
-  });
+  return yield* callApproval(
+    { runId: call.runId, hookAsks },
+    {
+      kind: 'bash',
+      data: { command: declared(read), ...(cwd && { cwd }) },
+    },
+  );
 });
 
 /** One call through the chain, over the `issued` input and its recorded
@@ -231,7 +218,7 @@ export const guardedToolCall = (
 ): ReturnType<
   ITool<Error, PluginToolServices | SessionServices | RunCall>['call']
 > => {
-  const { deny, hook, rewritten } = answerOf(hooks.outcomes);
+  const { deny, hookAsks, rewritten } = answerOf(hooks.outcomes);
   if (deny !== null) return Effect.succeed(hookDenied(deny));
   // The hooks' answer is the call's: its command's request reads it as it
   // opens, and so does every request its body opens.
@@ -240,7 +227,7 @@ export const guardedToolCall = (
       rewritten === null
         ? issued
         : readCallInput(tool.definition, hooks.fromHook(rewritten));
-    return rejection(tool, input, hook, rewritten !== null).pipe(
+    return rejection(tool, input, hookAsks, rewritten !== null).pipe(
       Effect.flatMap((rejected) =>
         rejected
           ? Effect.succeed(rejected)
@@ -254,5 +241,5 @@ export const guardedToolCall = (
             ),
       ),
     );
-  }).pipe(Effect.updateService(RunCall, (call) => ({ ...call, hook })));
+  }).pipe(Effect.updateService(RunCall, (call) => ({ ...call, hookAsks })));
 };

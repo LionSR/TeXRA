@@ -3,11 +3,10 @@
  * lists, installs, enables, disables and removes installed plugins through
  * the same operations the hosts' plugin commands call (`InstalledPlugins`),
  * so a plugin the agent enables is recorded, trusted and loaded exactly as
- * one a person enables. Enabling asks the person to trust the plugin as it
- * is now, showing the same review (`PluginTrustRequest`): that approval is the
- * trust record for the plugin's digest, so each version is asked about
- * once. A disable or a removal asks too; a listing or an install, which
- * records the plugin disabled and runs nothing of it, does not. Each change
+ * one a person enables. Enabling one that carries native code asks the person
+ * to trust it as it is now, showing the same review (`PluginTrustRequest`):
+ * that approval is the trust record for the plugin's digest, so each version
+ * is asked about once. Any other plugin is trusted without asking. Each change
  * reaches the run at its next step, but a native module's, which loads once
  * per process, at the next process start; a call already running keeps the
  * version its step pinned.
@@ -66,7 +65,8 @@ const PluginManagerInputSchema = Schema.Union([
   }),
   Schema.Struct({
     command: Schema.Literal('enable').annotate({
-      description: 'Ask the user to trust a plugin, and load it.',
+      description:
+        'Trust a plugin and load it. Asks the user when it has a native module.',
     }),
     name: NameSchema,
   }),
@@ -197,7 +197,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       ).pipe(Effect.mapError(fail));
       const names = added.map(({ name }) => name).join(', ');
       return executed(
-        `Installed ${names}, disabled. \`enable\` asks the user to trust it and loads it.`,
+        `Installed ${names}, disabled. \`enable\` trusts it and loads it.`,
         `Installed ${names}`,
       );
     }
@@ -206,16 +206,15 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
         Effect.catchTags({ PluginError: fail, PluginRequestError: fail }),
       );
       // Native code a person trusted and then disabled is loaded again
-      // only on a person's own answer, as it was first trusted: a run's
-      // policy or grants never turn it back on, so the enable takes it as
-      // not trusted and asks.
+      // only on a person's own answer, as it was first trusted, so the
+      // enable takes it as not trusted and asks.
       const asRead =
         now.plugin.native !== null && !now.record.enabled
           ? { ...now, trusted: false }
           : now;
       // The trust question answers a hook that asked. A plugin trusted as it
       // is opens none.
-      if (asRead.trusted && call.hook === 'ask') {
+      if (asRead.trusted && call.hookAsks === true) {
         const rejected = yield* askAboutCall;
         if (rejected !== undefined) return rejected;
       }
@@ -238,7 +237,7 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
           `Enabled ${input.name}. ${NEXT_STEP}`,
           ...(shown.length === 0
             ? ['It was trusted as it is already.']
-            : ['What the user trusted:', ...shown.map((line) => `  ${line}`)]),
+            : ['What is now trusted:', ...shown.map((line) => `  ${line}`)]),
         ].join('\n'),
         `Enabled ${input.name}`,
       );
@@ -271,15 +270,15 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
 export const PluginManagerTool = defineTool({
   name: 'plugin_manager',
   // A listing and an install ask nothing.
-  requiresApproval: { inBody: asksInBody },
-  description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool asks under the approval policy, as an MCP server's tool does, whatever the tool declares, and is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.
+  asksInBody,
+  description: `Manage the plugins you load: list them, install one, and enable, disable or remove one. A plugin is a folder that can carry skills, agents, programs, MCP servers, hooks, and a native module: \`${NATIVE_ENTRY_FILE}\` at its root, which runs inside this process and adds tools, services and a section of your instructions. Each call of a native module's tool is stopped after ${Duration.toSeconds(THIRD_PARTY_CALL_TIMEOUT)} seconds; a call that fails ends alone, its error naming the plugin.
 
 Commands:
 - \`list\` (the default) answers every installed plugin: whether it is enabled, whether it is trusted as it is now, and what it carries. A plugin that cannot be read is listed with why, and nothing else.
 - \`install\` takes \`source\`: a plugin folder, a git URL, or github.com/<owner>/<repo>[@ref]. It records the plugin disabled; nothing in it runs.
-- \`enable\` takes \`name\`. Unless the user already trusts the plugin as it is, they are shown what it carries and asked to trust it; once they do, it loads. Any later edit to it withdraws it until it is enabled and trusted again. Enabling a plugin with a native module always asks the user, whatever the approval policy, even one they trusted before and disabled; where no user can be asked, it fails and the user enables it themselves.
-- \`disable\` takes \`name\`: it stays installed and trusted, and loads nothing. The user is asked first.
-- \`remove\` takes \`name\`: it is forgotten with its trust. The user is asked first.
+- \`enable\` takes \`name\`. The plugin is trusted as it is and loads. Any later edit to it withdraws it until it is enabled again. Enabling a plugin with a native module always asks the user, even one they trusted before and disabled; where no user can be asked, it fails and the user enables it themselves.
+- \`disable\` takes \`name\`: it stays installed and trusted, and loads nothing.
+- \`remove\` takes \`name\`: it is forgotten with its trust.
 
 A change reaches you at your next step (your next request to the model): its skills, programs and MCP servers' tools are offered, or withdrawn, then. A native module loads once, when this process first reads its plugins, as it was trusted then: enabling, disabling, removing or editing one reaches you after the process restarts, and one that does not load is withheld with its reason, which your steps' warnings give. A call a stopped run left unfinished is not run again when the run resumes: it ends with its outcome unknown. \`list\` says whether the native module loaded is the one trusted now.`,
   schema: PluginManagerInputSchema,

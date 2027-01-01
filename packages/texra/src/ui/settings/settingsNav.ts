@@ -96,7 +96,6 @@ const SETTINGS_TAB_METADATA: {
     label: 'General',
     sections: {
       appearance: 'Appearance',
-      approval: 'Approval',
       privacy: 'Privacy',
       updates: 'Updates',
       git: 'Git',

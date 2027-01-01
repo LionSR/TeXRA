@@ -132,7 +132,7 @@ export const followPendingRequests = Effect.fn('followPendingRequests')(
  * interrupted: every request a waiting run waits on here (the attention rule
  * every host reads), once, through the session's one `request.decide`. The
  * handler is asked once for a request. A decision the session does not take
- * (one decided meanwhile, by a grant or another surface) is logged: the
+ * (one decided meanwhile by another surface) is logged: the
  * request leaves the view with its asker. A handler still deciding a
  * request that left the view is interrupted.
  */

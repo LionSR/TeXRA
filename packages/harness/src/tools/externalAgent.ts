@@ -54,8 +54,6 @@ export interface ExternalTurn {
   /** The run's last report (its `run.report`), null before its first turn
    *  ended: where the agent reads the thread it continues. */
   readonly previous: ChildRunDelivery | null;
-  /** Whether the run's work runs unasked (`workAutoApproved`). */
-  readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */
   readonly env: ToolEnv;
   /** The offered tools and their contributing plugins' prompt sections.

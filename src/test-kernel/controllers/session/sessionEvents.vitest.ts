@@ -92,7 +92,7 @@ const append = Effect.flatMap(Database, (db) =>
   db.appendAll([{ type: 'run.start', aggregateId: run,
     identity: { kind: 'agent', agent: 'chat' }, takesFollowUps: false,
     parent: null, provenance: null,
-    grants: { own: {} }, maxCostUsd: null }]));
+    maxCostUsd: null }]));
 await Effect.runPromise(append.pipe(Effect.provide(databaseLayer('persistent', storage).pipe(
   Layer.provide(Layer.succeed(ToolRegistry)(toolTable([]))),
   Layer.provide(Layer.succeed(AppNamespace)('texra')),
@@ -678,7 +678,7 @@ describe('the session event table and its one publisher', () => {
         );
         // A start row that does not decode: the run keeps its place in the
         // list, but its record reads as none, so nothing resumes it from an
-        // identity, parent, grants and budget no row states.
+        // identity, parent and budget no row states.
         yield* corrupt(1, '{}');
         expect(
           yield* Effect.flatMap(Database, (db) =>
@@ -694,37 +694,6 @@ describe('the session event table and its one publisher', () => {
           Effect.provide(graph([], substrate(storage).pipe(Layer.orDie))),
           Effect.scoped,
         );
-      });
-    },
-  );
-
-  it.effect(
-    'asks for everything when it cannot read the grants a person set last',
-    () => {
-      const storage = workspace();
-      const grants = (value: 'on' | 'off'): SessionRowDraft => ({
-        type: 'approval.policy',
-        aggregateId: RUN,
-        snapshot: { own: { bash: value, toolEdit: value, all: value } },
-      });
-      return Effect.gen(function* () {
-        yield* Effect.flatMap(Database, (db) =>
-          db.appendAll([runStartRow, grants('on'), grants('off')]),
-        ).pipe(Effect.provide(substrate(storage)));
-        // The later row is of a version this build does not read, and the
-        // listing is rebuilt without it, as after an upgrade.
-        execOn(
-          storage,
-          `UPDATE event SET version = 1 WHERE "commit" = 3;
-           DELETE FROM projection_state;`,
-        );
-        const facts = yield* Effect.flatMap(Database, (db) =>
-          db.reads.facts(RUN),
-        ).pipe(Effect.provide(substrate(storage)));
-        expect(facts?.grants).toEqual({
-          own: { bash: 'off', toolEdit: 'off', all: 'off' },
-          limit: 'ask',
-        });
       });
     },
   );

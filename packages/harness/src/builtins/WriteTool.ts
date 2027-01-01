@@ -51,7 +51,7 @@ const write = Effect.fn('WriteFileTool.execute')(function* (
 
 export const WriteFileTool = defineTool({
   name: 'write_file',
-  requiresApproval: 'inBody',
+  asksInBody: true,
   description:
     'Overwrite a file with the provided content. Creates the file if it does not exist.',
   schema: WriteInputSchema,

@@ -32,8 +32,7 @@ import { readRecipient } from './readRun';
  * wakes it, as it does one that ended. A run's message to a run its user
  * stopped is refused, and the sender is told: only the user's own message
  * continues that run. A person approves each message to another project: its
- * text enters that project's work, so no policy or grant of this run answers
- * for them.
+ * text enters that project's work.
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   caller: RunId,
@@ -59,7 +58,7 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
         `'${recipient.label}' (${target}) takes no messages.`,
       );
     const decision = yield* requestApproval(
-      { runId: caller, hook: 'ask' },
+      { runId: caller, hookAsks: true },
       {
         kind: 'toolCall',
         data: {

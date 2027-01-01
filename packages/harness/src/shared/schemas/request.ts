@@ -1,7 +1,7 @@
 /**
  * The one request vocabulary for everything a run asks a person: what a
- * request shows (`RequestPayload`), who answers it (`AnsweredBy`) and how a
- * surface answers it (`RequestDecision`). A request lives in the process
+ * request shows (`RequestPayload`) and how a surface answers it
+ * (`RequestDecision`). A request lives in the process
  * whose run asks it, for as long as the call that asked waits
  * ({@link PendingRequestSchema}, which the session view lists); nothing of
  * it is stored, and its outcome reaches the model as the call's result.
@@ -21,10 +21,6 @@
 import { Schema } from 'effect';
 
 import {
-  APPROVAL_BYPASS_KINDS,
-  type ApprovalBypassKind,
-} from '@shared/approvalBypassKind';
-import {
   AgentProposalRequestSchema,
   BashRequestSchema,
   PluginTrustRequestSchema,
@@ -34,7 +30,6 @@ import {
   UserQuestionRequestSchema,
 } from './requestPayloads';
 import { RunIdSchema } from './identifiers';
-import type { RunAction } from './run';
 
 /** What a person changed in a proposal's launch form before approving it:
  *  its model when it is not the proposal's, its instruction and file lists
@@ -157,47 +152,13 @@ export type DecisionOf<K extends RequestKind> =
       : never)
   | DeclineDecision;
 
-/**
- * Who answers a request: a person, or the run grant that answers it
- * unasked, as it opens or, turned on while it waits, once the grant is
- * recorded. Decided once as the request opens (`openRequest`), from the
- * operation it asks about and what the call's hooks said: a request a hook
- * asked about and a question are a person's.
- */
-const AnsweredBySchema = Schema.Union([
-  Schema.Literal('person'),
-  Schema.Literals(APPROVAL_BYPASS_KINDS),
-]);
-/** Who answers a request ({@link AnsweredBySchema}). */
-export type AnsweredBy = typeof AnsweredBySchema.Type;
-
 /** A run awaiting a decision. Its request id stays the same across windows
  *  and reconnects. A call that asks again receives a new id. */
 export const PendingRequestSchema = Schema.Struct({
   runId: RunIdSchema,
   requestId: Schema.NonEmptyString,
   payload: RequestPayloadSchema,
-  answeredBy: AnsweredBySchema,
 });
-
-/** Whether a grant `held` answers a request `answeredBy` names: that grant,
- *  or `all`. None answers a person's. */
-export const grantAnswering = (
-  held: (bypass: ApprovalBypassKind) => boolean,
-  answeredBy: AnsweredBy,
-): boolean => answeredBy !== 'person' && (held(answeredBy) || held('all'));
-
-/** The run grant a request offers to turn on ("approve all in this
- *  task"): the one that answers it, none for a person's, and none while
- *  its run takes no grant (a decision that carries a grant is rejected
- *  there). The one reading every surface renders the offer from. */
-export const offeredGrant = (
-  request: { readonly answeredBy: AnsweredBy },
-  run: { readonly actions: readonly RunAction[] } | undefined,
-): ApprovalBypassKind | null =>
-  request.answeredBy === 'person' || run?.actions.includes('grant') !== true
-    ? null
-    : request.answeredBy;
 
 /** Whether `decision` is one `request` takes ({@link DecisionOf}): one of
  *  its actions, an approval's edit being its own kind's. */
@@ -216,32 +177,14 @@ export function decisionFits<P extends { readonly kind: RequestKind }>(
   );
 }
 
-/**
- * Why `request` cannot take this answer, or null when it can: a decision
- * it does not offer, or a run grant that is not an approval under a grant
- * that answers it ({@link grantAnswering}).
- */
+/** Why `request` does not take `decision`, or null when it does. */
 export function answerMismatch(
-  request: {
-    readonly payload: RequestPayload;
-    readonly answeredBy: AnsweredBy;
-  },
+  { payload: { kind } }: { readonly payload: RequestPayload },
   decision: RequestDecision,
-  grant?: ApprovalBypassKind,
 ): string | null {
-  const { action } = decision;
-  const { payload, answeredBy } = request;
-  const { kind } = payload;
   const edit = decision.action === 'approve' ? decision.edit : undefined;
-  if (!decisionFits(payload, decision))
-    return edit !== undefined
-      ? `A ${kind} request's approval cannot carry a ${edit.kind} edit.`
-      : `A ${kind} request is not answered with "${action}".`;
-  if (
-    grant !== undefined &&
-    (action !== 'approve' ||
-      !grantAnswering((held) => held === grant, answeredBy))
-  )
-    return `A ${kind} request's "${action}" cannot grant the ${grant} bypass.`;
-  return null;
+  if (decisionFits({ kind }, decision)) return null;
+  return edit !== undefined
+    ? `A ${kind} request's approval cannot carry a ${edit.kind} edit.`
+    : `A ${kind} request does not take that answer.`;
 }

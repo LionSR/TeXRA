@@ -3,7 +3,7 @@
  *
  * A run usually has one pending request, but several can wait at once.
  * Every card answers its own keys: single-character shortcuts
- * (y, a, n, d, …) fire only while focus is inside a card (WCAG 2.1.4), and
+ * (y, n, d, …) fire only while focus is inside a card (WCAG 2.1.4), and
  * act on that card. So the shortcuts are reachable, a newly appeared request
  * moves focus to its primary action unless the user is typing elsewhere.
  */
@@ -16,10 +16,8 @@ import { html as staticHtml, literal } from 'lit/static-html.js';
 
 // Local imports - shared schemas
 import {
-  offeredGrant,
   type PendingRequest,
   type RequestPayload,
-  type RunView,
 } from '@texra-ai/worldline/schemas';
 import type { RequestDraft, Surface } from '@texra/shared/session/surface';
 import {
@@ -72,9 +70,6 @@ export class RequestPanels extends LitElement {
 
   @property({ attribute: false }) requests: readonly PendingRequest[] = [];
 
-  /** The run whose actions determine which grants are available. */
-  @property({ attribute: false }) run!: RunView;
-
   /** Pass each card only its own answer so typing updates one card. */
   @property({ attribute: false }) drafts!: Surface['requestDrafts'];
 
@@ -96,7 +91,6 @@ export class RequestPanels extends LitElement {
         data-request-panel
         .request=${request}
         .draft=${this.drafts.get(request.requestId) ?? EMPTY_DRAFT}
-        .grantKind=${offeredGrant(request, this.run)}
       ></${tag}>`;
     })}`;
   }

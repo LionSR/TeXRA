@@ -11,10 +11,7 @@ import { SessionViewAccess } from '@shared/session/runHistory';
 import { decideRequest } from '@test/agent/progressTestUtils';
 import { ToolContext } from '@tools/core/ToolTypes';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
-import {
-  publishTestRunStart,
-  setTestApprovalPolicy,
-} from '@test/support/sessionTestUtils';
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { withEnv } from '@test/support/testEnv';
 import {
   FakeHost,
@@ -78,7 +75,6 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
     // command, edit or plan does.
     it.effect("a rejected delegation carries the person's feedback", () =>
       Effect.gen(function* () {
-        yield* setTestApprovalPolicy('ask');
         const session = yield* isolatedTestSession();
         const runId = yield* publishTestRunStart(session);
         const opened = yield* Effect.forkScoped(
@@ -105,7 +101,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             const parent = {
               ...(yield* ToolContext),
               ...(yield* RunCall),
-              hook: 'ask' as const,
+              hookAsks: true,
             };
             return yield* decideDelegation(parent, 'review', config);
           }).pipe(

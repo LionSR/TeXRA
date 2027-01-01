@@ -8,9 +8,8 @@ import { Effect } from 'effect';
 import { useEffect, useRef, useState } from 'react';
 
 import {
-  runViewOf,
+  type RequestDecision,
   acceptsFollowUp,
-  offeredGrant,
   toErrorMessage,
   joinFacts,
 } from '@texra-ai/worldline/schemas';
@@ -18,10 +17,7 @@ import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { borderedPanelContentWidth } from '@cli/tui/ui/BorderedPanel';
 import { ToneLine, toneLineText } from '@cli/tui/ui/ToneLine';
 import { chordTextInput } from '../appInteractionPolicy';
-import {
-  runDecisionRequest,
-  type RunDecision,
-} from '@texra/shared/session/surfaceDecision';
+import {} from '@texra/shared/session/surfaceDecision';
 import { projectName } from '@texra/shared/session/hostSnapshot';
 import type { ProjectRun } from '@texra-ai/worldline';
 import {
@@ -187,13 +183,13 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
   );
   const presentable = pending && presentedPayload(pending, level.previews);
 
-  const decide = (decision: RunDecision): void => {
+  const decide = (decision: RequestDecision): void => {
     if (!pending) return;
-    const command = runDecisionRequest(pending, decision);
-    const { requestId } = pending;
+    const { runId, requestId } = pending;
     setDecided((held) => new Set(held).add(requestId));
     act(
-      (ready) => ready.request(command),
+      (ready) =>
+        ready.request({ kind: 'request.decide', runId, requestId, decision }),
       // Refused: the request is still open, so it comes back.
       () =>
         setDecided((held) => {
@@ -318,7 +314,6 @@ function AttachedTask(props: AttachedTaskProps): React.JSX.Element {
           // feedback never carry into the next one.
           key={pending.requestId}
           payload={presentable}
-          grant={offeredGrant(pending, runViewOf(level, pending.runId))}
           availableRows={REQUEST_CARD_ROWS}
           onDecide={decide}
           onTypedAhead={(input, key) => {

@@ -2,7 +2,7 @@
 import { Effect, Schema, type Scope } from 'effect';
 
 // Local imports
-import type { ITool, RequiresApproval } from '@tools/core/ToolTypes';
+import type { AsksInBody, ITool } from '@tools/core/ToolTypes';
 import type { ToolCard, ToolDefinition, ToolResult } from '@shared/schemas';
 import { executed, type ToolAnswer } from '@tools/core/result';
 
@@ -12,12 +12,12 @@ import { executed, type ToolAnswer } from '@tools/core/result';
  */
 export type DefinedTool<T, R = never, Name extends string = string> = Omit<
   ITool<Error, R>,
-  'call' | 'command' | 'definition' | 'requiresApproval'
+  'asksInBody' | 'call' | 'command' | 'definition'
 > & {
   readonly definition: ToolDefinition & { readonly name: Name };
   call(input: T): Effect.Effect<ToolResult, Error, Exclude<R, Scope.Scope>>;
   readonly command?: (input: T) => string;
-  readonly requiresApproval?: RequiresApproval<T>;
+  readonly asksInBody?: AsksInBody<T>;
 };
 
 /** What `defineTool` builds a tool from: its name and description, the
@@ -36,11 +36,12 @@ export type DefineToolOptions<
      *  declaration is rendered from it. A tool without one is declared as
      *  resolving to `{ output, summary }`. */
     returns?: Schema.Codec<unknown, V>;
-    /** The shell command a call runs, which the run loop gets approved
-     *  before the body ({@link ITool.command}). */
+    /** The shell command a call runs, as a person reads it
+     *  ({@link ITool.command}). */
     command?: (input: T) => string;
-    /** Whether a call needs a person's approval, and who asks. */
-    requiresApproval?: RequiresApproval<T>;
+    /** Which calls ask a person in their own body
+     *  ({@link ITool.asksInBody}). */
+    asksInBody?: AsksInBody<T>;
     /** The card a call states from its decoded input (`ToolUseLog.card`).
      *  A call whose input does not decode gets none. */
     card?: (input: T) => ToolCard | undefined;

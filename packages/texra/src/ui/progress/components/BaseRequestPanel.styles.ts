@@ -109,8 +109,7 @@ export const requestCardStyles: CSSResult = css`
   }
 
   /* Buttons hug their label and wrap to the next row rather than clip. */
-  .request-card__actions .action-button,
-  .request-card__actions .split-group {
+  .request-card__actions .action-button {
     flex: 0 1 auto;
     min-width: auto;
     max-width: min(16rem, 100%);

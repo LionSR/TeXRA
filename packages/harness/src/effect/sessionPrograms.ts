@@ -17,7 +17,6 @@ import {
   RunStopped,
 } from '@agent/runtime/runRegistry';
 import { LaunchRefused, RouteUnavailable } from '@common/errors/agentErrors';
-import { asksApproval } from '@agent/runtime/agentToolResolution';
 import { logFailure } from '@logger/effectLog';
 
 // The composition root supplies its existing scoped services privately;
@@ -29,15 +28,10 @@ import {
   type RunId,
   generateRunId,
 } from '@shared/schemas';
-import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
+import { SessionViewAccess } from '@shared/session/runHistory';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
-import {
-  ResumeRefused,
-  RunFailure,
-  ToolsRefused,
-  type LaunchError,
-} from './errors.js';
+import { ResumeRefused, RunFailure } from './errors.js';
 import { pendingWork } from './pendingWork.js';
 import { attachHost } from './requestAnswerer.js';
 import { runView, runResult } from './runHandle.js';
@@ -71,32 +65,13 @@ const launchFailure = (cause: Error): LaunchRefused | RunFailure => {
 const inputRefused = (cause: Schema.SchemaError): LaunchRefused =>
   new LaunchRefused({ message: cause.message });
 
-/**
- * The rejection the package states from the caller's own input, before
- * anything of the process is touched: on a session nobody answers, a tool
- * that requires approval cannot run whatever the agent turns out to be.
- * {@link acceptInput} states it first, before the input's schema.
- */
-const acceptTools = Effect.fnUntraced(function* (
-  tools: NonNullable<StartInput['runTools']>,
-) {
-  const needApproval = tools
-    .filter(asksApproval)
-    .map((tool) => tool.definition.name);
-  if (needApproval.length > 0 && !(yield* Approvals).answerable)
-    return yield* new ToolsRefused({
-      message: `A session no host can answer cannot run approval-requiring tools: ${needApproval.join(', ')}`,
-    });
-});
-
 /** The run's configuration, or the rejection that stops it before any model
  *  work. A host's whole configuration is the config; otherwise the system
  *  text, tools and instruction the start names are recorded on a config
  *  its schema validates. */
 const acceptInput = Effect.fn('acceptInput')(function* (
   input: StartInput,
-): Effect.fn.Return<typeof AgentConfigSchema.Type, LaunchError, Approvals> {
-  yield* acceptTools(input.runTools ?? []);
+): Effect.fn.Return<typeof AgentConfigSchema.Type, LaunchRefused> {
   if ('config' in input) return input.config;
   // The schema is the launch's last check, and what it rejects is a
   // rejection rather than a defect: an input this surface will not accept is the caller's.
@@ -113,7 +88,7 @@ const acceptInput = Effect.fn('acceptInput')(function* (
  *  when the input names none. */
 const start = Effect.fn('start')(function* (
   input: StartInput,
-): Effect.fn.Return<Run, LaunchError | RunFailure, SessionServices> {
+): Effect.fn.Return<Run, LaunchRefused | RunFailure, SessionServices> {
   const config = yield* acceptInput(input);
   const runId = input.runId ?? generateRunId();
   // A supplied id already in the session is refused here; one a launch
@@ -141,7 +116,7 @@ const start = Effect.fn('start')(function* (
 });
 
 /** What a resume fails with before its run is handed over. */
-type ResumeError = ResumeRefused | LaunchError | RunFailure;
+type ResumeError = ResumeRefused | LaunchRefused | RunFailure;
 
 /**
  * Continue a persisted run of the session through the one resume path every
@@ -154,7 +129,6 @@ const resume = Effect.fn('resume')(function* (
   runId: RunId,
   { runTools, interactive, apiKeys }: ResumeInput = {},
 ): Effect.fn.Return<Run, ResumeError, SessionServices> {
-  yield* acceptTools(runTools ?? []);
   const resumed = yield* resumeRun(runId, {
     stopAfterCycle: interactive !== true,
     tools: runTools,

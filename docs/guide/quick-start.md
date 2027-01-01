@@ -36,7 +36,7 @@ Name a file and say what must not change:
 Check every derivation in main.tex. Fix sign errors, and keep the notation and citations as they are. List what you changed.
 ```
 
-By default the assistant edits files and runs commands without asking. To approve each one, set **Settings → General → Approval** to **Ask**. Commit your files first, so that `git diff` shows every change and you can undo it.
+The assistant edits files and runs commands without asking. Commit your files first, so that `git diff` shows every change and you can undo it.
 
 ## Next
 

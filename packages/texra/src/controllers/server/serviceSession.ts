@@ -33,7 +33,6 @@ import type { RpcClientError } from 'effect/rpc';
 import {
   LaunchRefused,
   RunFailure,
-  ToolsRefused,
   type ProjectRun,
   type RunHandle,
   type RunRecords,
@@ -456,10 +455,10 @@ export const serviceSession = Effect.fn('serviceSession')(function* (
    *  one serves. */
   const windowTools = (
     tools: StartInput['runTools'],
-  ): ToolsRefused | undefined =>
+  ): LaunchRefused | undefined =>
     tools === undefined || tools.length === 0
       ? undefined
-      : new ToolsRefused({
+      : new LaunchRefused({
           message: `The TeXRA service cannot run a window's own tools: ${tools.map((tool) => tool.definition.name).join(', ')}`,
         });
   return {

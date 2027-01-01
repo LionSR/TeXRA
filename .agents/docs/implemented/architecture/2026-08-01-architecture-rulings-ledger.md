@@ -24,8 +24,7 @@ in [`refuted-candidates.md`](../../refuted-candidates.md).
 - **One launch path.** Every run is forked from the session's context, never
   from its parent's fiber. The link to a parent is data.
 - **A child is not bounded by its parent's tools.** It is offered what its own
-  definition declares, under the session's gates. What it may do is the approval
-  policy's. Do not pass a parent's offered list into a launch.
+  definition declares. Do not pass a parent's offered list into a launch.
 - **When a parent resumes, children that a dead process left open are ended**, with
   their outcome unknown. Any child can be resumed as itself.
 - **Background children share one count budget per session**, held for a whole
@@ -81,8 +80,8 @@ documents as a second owner of run state, streamed text as rows.
   order.
 - **Only finished agent calls are reused** by a corrected script, keyed by
   prompt, options and the bytes of the files they name.
-- **Starting an agent asks nobody.** The agent's own commands and edits follow the
-  approval policy. Only a hook's `ask` puts a delegation to a person.
+- **Starting an agent asks nobody.** Only a hook's `ask` puts a delegation to a
+  person.
 - **A script the model writes has no file.** A program is a file, started by name.
 - **No per-call restart.** Stopping a child and asking again covers it.
 - **Script-only is the only mode** (2026-11-14). In the two rounds measured, at
@@ -130,8 +129,14 @@ documents as a second owner of run state, streamed text as rows.
 
 ## Approval, identity and privacy
 
-- **A committed project file never grants approvals.** Users keep project scope
-  through their own override.
+- **There is one approval behavior, and no setting for it.** Commands, edits, tool
+  calls and delegations run unasked. The Ask mode, the run grants ("approve all in
+  this task") and the launch approval are gone (2027-01-01): Auto-approve was the
+  default, and under Ask the coding agents only half worked.
+- **A person still answers** a question, trust in native code, a message to another
+  project, and a call a plugin's hook asks about. With nobody to answer, each is
+  denied, never allowed.
+- **A committed project file never answers for a person.**
 - **`web_fetch` has no per-host prompt.** Its protection is refusing non-public
   addresses on every hop. Behind a proxy, name resolution is the proxy's to
   police.

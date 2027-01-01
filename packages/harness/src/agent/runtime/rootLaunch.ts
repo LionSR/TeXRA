@@ -2,20 +2,14 @@ import { Effect, type FileSystem } from 'effect';
 
 import { Inbox } from '@agent/followUp/Inbox';
 import type { SessionRoots } from '@platform/workspaceRoots';
-import {
-  APPROVAL_BYPASS_KINDS,
-  NO_APPROVAL_GRANTS,
-  type ApprovalPolicyLimit,
-} from '@shared/approvalBypassKind';
 import type { AgentConfig, CommitOrdinal, RunId } from '@shared/schemas';
 import type { StartOptionsSchema } from '@shared/session/runtimeRequest';
 import {
   type Approvals,
-  SessionViewAccess,
+  type SessionViewAccess,
   type RunHistory,
   type SessionLog,
 } from '@shared/session/runHistory';
-import { humanGrant, inheritedGrants } from './runGrants';
 import {
   type AgentOpeningError,
   executeAgent,
@@ -78,29 +72,8 @@ export const rootRun = Effect.fn('rootRun')(function* (
   SessionServices
 > {
   const runs = yield* RunRegistry;
-  const { runId, continues, approval } = launch;
-  // A chat round takes the human grants of the round it continues, never
-  // its launch limit: the round asks with the chat's policy now. A launch
-  // that asks for Auto-approve turns every grant on over them.
-  const inherited =
-    continues !== undefined && continues !== runId
-      ? inheritedGrants(
-          (yield* SessionViewAccess).reader.current().listing,
-          continues,
-        )
-      : NO_APPROVAL_GRANTS;
-  const autoApprove = approval === 'autoApprove';
-  const { limit: _previous, ...grants } = autoApprove
-    ? humanGrant(APPROVAL_BYPASS_KINDS, true)(inherited)
-    : inherited;
-  // A policy the launch narrows to is the run's limit whatever the
-  // project's is now, so widening the project's policy later never widens
-  // this run.
-  const limit: ApprovalPolicyLimit | undefined = autoApprove
-    ? undefined
-    : approval;
+  const { runId } = launch;
   const registration = {
-    grants: limit === undefined ? grants : { ...grants, limit },
     description: launch.title,
     maxCostUsd: launch.maxCostUsd,
   };

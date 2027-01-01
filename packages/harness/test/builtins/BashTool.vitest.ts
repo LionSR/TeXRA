@@ -11,7 +11,6 @@ import { afterEach, vi } from 'vitest';
 // Local imports
 
 import {
-  APPROVAL_POLICY_SETTING,
   RUN_OUTCOME,
   type RunId,
   RunIdSchema,
@@ -72,7 +71,6 @@ async function parkRunWaiting(
 // Unit tests exercise the tool directly — no approval host is wired.
 const BASH_PLATFORM_OPTIONS = {
   workspaceRoot: '/workspace',
-  config: { [APPROVAL_POLICY_SETTING.key]: 'yolo' },
 } as const;
 
 /** The run id a background launch reports in its output. */

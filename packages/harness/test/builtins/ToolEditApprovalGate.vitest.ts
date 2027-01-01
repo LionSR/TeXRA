@@ -18,10 +18,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { requestToolEditApproval } from '@builtins/approval/toolEditApproval';
 import { seedEditedFiles } from '@test/support/runRecordSeeds';
-import {
-  setTestApprovalPolicy,
-  publishTestRunStart,
-} from '@test/support/sessionTestUtils';
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import { nativeToolTestLayer } from '@test/support/nativeToolTestLayer';
 import {
   FakeHost,
@@ -41,10 +38,10 @@ import {
  * Every case's start, for the test's scope: a host over a real workspace
  * directory (the edit flow reads the current content through the process
  * filesystem, so a file a case stubs has to exist where the workspace says
- * it does), a session of its own over the host's roots with the policy at
- * `ask`, and a freshly started run whose requests a surface answers with
- * `decide`. A case that must leave a request pending returns null and decides
- * it later with `decideRequest`.
+ * it does), a session of its own over the host's roots, and a freshly
+ * started run whose calls a hook asks about, and whose requests a surface
+ * answers with `decide`. A case that must leave a request pending returns null
+ * and decides it later with `decideRequest`.
  */
 const setUp = (
   decide: () => RequestDecision | null = () => ({ action: 'approve' }),
@@ -54,11 +51,6 @@ const setUp = (
     const workspaceRoot = host.path('workspace');
     const api = yield* TestSession.open(host.roots, { answeredFromView: true });
     const session = yield* sessionHandleOf(api);
-    const approvalPolicy = (
-      policy: Parameters<typeof setTestApprovalPolicy>[0],
-    ) =>
-      setTestApprovalPolicy(policy).pipe(Effect.provideService(FakeHost, host));
-    yield* approvalPolicy('ask');
     const runId = yield* publishTestRunStart(session);
     const decisions = yield* autoDecideRequests(session, decide);
 
@@ -67,7 +59,6 @@ const setUp = (
       api,
       session,
       runId,
-      approvalPolicy,
       // The tool edits the run asked, as the session view listed them.
       openedEdits: () =>
         decisions.opened.filter((event) => event.payload.kind === 'toolEdit'),
@@ -80,6 +71,7 @@ const setUp = (
             callId: 'write',
             workingDirectory: workspaceRoot,
             run: { runId, session },
+            origin: { hookAsks: true },
           }),
         ),
     };

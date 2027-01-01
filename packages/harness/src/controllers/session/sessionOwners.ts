@@ -31,7 +31,7 @@ import {
   presentAgentFailure,
 } from '@agent/runtime/HostInteractions';
 import { HistoryQuery } from '@agent/runtime/historyQuery/HistoryQuery';
-import { sessionApprovals } from '@agent/runtime/runGrants';
+import { sessionApprovals } from '@agent/runtime/waitingRequests';
 import { ProjectTools } from '@agent/runtime/loop/step';
 import { PeerSessions } from '@agent/runtime/peerSessions';
 import { makeRunHistory } from '@agent/runtime/makeRunHistory';
@@ -167,10 +167,7 @@ export const sessionOwnersLayer = (
       const approvals = yield* sessionApprovals(
         open.answeredFromView === true,
         (requests) => events.setLocal(() => ({ requests: requests() })),
-      ).pipe(
-        Effect.provide(project),
-        Effect.provideService(Interactions, interactions),
-      );
+      ).pipe(Effect.provideService(Interactions, interactions));
       // The child-run budget, sized from the setting at open.
       const budget = yield* Semaphore.make(
         resolveChildRunConcurrencyBudget(roots.config),

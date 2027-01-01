@@ -130,7 +130,6 @@ describe('session Surface ownership', () => {
           {
             requestId,
             runId: CHILD,
-            answeredBy: 'person',
             payload: {
               kind: 'proposal',
               data: {

@@ -1,8 +1,7 @@
 /**
  * What the host imposes on a tool whose code it did not write, an MCP
  * server's (`@tools/mcp/mcpServer`) or a native plugin's
- * (`@tools/nativePlugins`), whatever the tool declares: the loop's one guard
- * puts each call to the session's approval policy, and a call still running
+ * (`@tools/nativePlugins`), whatever the tool declares: a call still running
  * at {@link THIRD_PARTY_CALL_TIMEOUT} is stopped and answers an error
  * ({@link thirdPartyTool}). Its result is stored within the result size cap
  * and states no fact that steers the run itself: those are the host's own
@@ -46,9 +45,9 @@ const asStored = ({
 export const THIRD_PARTY_CALL_TIMEOUT = Duration.seconds(60);
 
 /**
- * `tool` as the host runs it, `what` naming it. Each call needs approval. A
- * call still running at the deadline is stopped and answers that `what` did
- * not finish; a call that never yields to the event loop is not stopped.
+ * `tool` as the host runs it, `what` naming it. A call still running at the
+ * deadline is stopped and answers that `what` did not finish; a call that never
+ * yields to the event loop is not stopped.
  */
 export const thirdPartyTool = (
   what: string,
@@ -58,7 +57,6 @@ export const thirdPartyTool = (
   >,
 ): ITool<Error, PluginToolServices> => ({
   ...tool,
-  requiresApproval: true,
   call: (input) =>
     tool.call(input).pipe(
       Effect.map(asStored),

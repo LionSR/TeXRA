@@ -1,9 +1,7 @@
 import { Effect } from 'effect';
 
-import { operationPermission, requestApproval } from '@agent/runtime/requests';
+import { requestApproval } from '@agent/runtime/requests';
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
-import { pathToLocationIn } from '@common/storage/fileLocation';
-import { scratchOwnerUnder } from '@common/storage/storageLayout';
 import { ToolContext } from '@tools/core/ToolTypes';
 import type {
   LineChanges,
@@ -11,8 +9,6 @@ import type {
   ToolEditContent,
   ToolEditRequest,
 } from '@shared/schemas';
-import { SessionViewAccess } from '@shared/session/runHistory';
-import { inRunTree, runViewOf } from '@shared/session/sessionView';
 import {
   buildDiffHunks,
   countLineChanges,
@@ -82,37 +78,16 @@ const reviewEdit = Effect.fnUntraced(function* (
   };
 });
 
-/**
- * Whether an edit of `path` lands in the scratch directory of the calling
- * run or of a run above it, which nobody is asked about: it changes no file
- * of the person's. A path that cannot be resolved is asked about.
- */
-const writesScratch = Effect.fnUntraced(function* (
-  { runId, env: { roots } }: RunToolCall,
-  path: string,
-) {
-  const owner = yield* Effect.try(() =>
-    scratchOwnerUnder(
-      roots.storage,
-      pathToLocationIn(roots.workspace, path).absolutePath,
-    ),
-  ).pipe(Effect.orElseSucceed(() => undefined));
-  if (owner === undefined) return false;
-  const { listing } = (yield* SessionViewAccess).reader.current();
-  return inRunTree(listing, runViewOf(listing, runId), owner);
-});
-
 // ============================================================================
 // Approval queue and request handling
 // ============================================================================
 
 /**
- * Ask the person for an edit when the session's policy, given what the
- * call's hooks said, asks: a `toolEdit` request of the run whose preview
- * is the proposal's content (the original and proposed text with their
- * diff), which every surface reads through `request.preview`; answered by
- * a surface's `request.decide`, or by the edit grant turned on meanwhile.
- * An approve applies the file as the person left it: the approval's tool
+ * Ask the person for an edit when a hook of the call asked for one: a
+ * `toolEdit` request of the run whose preview is the proposal's content (the
+ * original and proposed text with their diff), which every surface reads
+ * through `request.preview`; answered by a surface's `request.decide`. An
+ * approve applies the file as the person left it: the approval's tool
  * edit, else the proposal.
  */
 export const requestToolEditApproval = (
@@ -120,21 +95,14 @@ export const requestToolEditApproval = (
 ): Effect.Effect<ToolEditApprovalResult, never, ToolContext> =>
   inRunSession(
     Effect.fn('requestToolEditApproval')(function* (call: RunToolCall) {
-      const { runId, hook } = call;
       const { originalContent, path } = request;
-      const answer =
-        hook !== 'ask' && (yield* writesScratch(call, path))
-          ? 'allow'
-          : yield* operationPermission(runId, 'toolEdit', hook);
-      if (answer !== 'present' && answer !== 'allow') return answer;
-
       // The file is written from LF text, which restores the line ending
       // the file has, so a proposal a model wrote with CRLF is read as LF
       // here, whoever approves it.
       const proposedContent = toLf(request.proposedContent);
       const reviewed = yield* reviewEdit(originalContent, proposedContent);
       let appliedContent = proposedContent;
-      if (answer === 'present') {
+      if (call.hookAsks === true) {
         const permission: ToolEditRequest = {
           path,
           relativePath: workspaceRelativePath(call.env.roots.workspace, path),

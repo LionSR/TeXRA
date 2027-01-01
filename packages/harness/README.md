@@ -96,7 +96,7 @@ const judge = await self(`Which of these holds?\n${all}`, {
 return judge.response;
 ```
 
-> **Agents act without asking.** If you give them tools that run commands or edit files, they use them. To review each one, set `approval: 'ask'` and [attach a handler](https://texra.ai/api/durable-protocol#approvals-commands-and-resume-in-code).
+> **Agents act without asking.** If you give them tools that run commands or edit files, they use them. Give an agent only the tools it may use.
 
 ## What you get
 

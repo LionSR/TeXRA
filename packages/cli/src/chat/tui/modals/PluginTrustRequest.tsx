@@ -24,7 +24,6 @@ export function PluginTrustRequest(
       availableRows={props.availableRows}
       title={pluginTrustAsk(payload)}
       kind="pluginTrust"
-      grant={props.grant}
       noNote={props.noNote}
       onDecide={props.onDecide}
     >

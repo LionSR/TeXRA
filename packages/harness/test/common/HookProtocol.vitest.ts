@@ -38,25 +38,7 @@ describe('the Claude Code hooks protocol at our edge', () => {
     });
   });
 
-  it('reads allow and deny as the hook answered them, whatever the exit code', () => {
-    const allow = interpretHookRun(
-      { hook_event_name: 'PreToolUse' },
-      ran(
-        0,
-        json({
-          hookSpecificOutput: {
-            hookEventName: 'PreToolUse',
-            permissionDecision: 'allow',
-            permissionDecisionReason: 'fine',
-          },
-        }),
-      ),
-    );
-    expect(allow).toMatchObject({
-      decision: 'allow',
-      reason: 'fine',
-      context: null,
-    });
+  it('reads a deny as the hook answered it, whatever the exit code', () => {
     const deny = interpretHookRun(
       { hook_event_name: 'PreToolUse' },
       ran(

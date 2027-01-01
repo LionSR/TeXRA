@@ -219,7 +219,7 @@ export const WAKE_TOOL_NAME = 'wake';
 export const WakeTool = defineTool({
   name: WAKE_TOOL_NAME,
   // Only setting a wake starts another turn.
-  requiresApproval: { inBody: ({ command }) => command === 'set' },
+  asksInBody: ({ command }) => command === 'set',
   returns: WakeReturnsSchema,
   description: `Schedule a future turn with a note to yourself. This call returns immediately without waiting. When due, the note is delivered as input marked with its creation, due, and delivery times, and you take a turn as if receiving a message. To repeat a job, schedule the next wake during that turn.
 

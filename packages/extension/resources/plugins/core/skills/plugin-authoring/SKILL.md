@@ -57,7 +57,7 @@ export default ({ plugins, effect }) => {
 
 ## How its tools run
 
-Each call of a native module's tool asks under the approval policy, whatever the tool declares, and is stopped after 60 seconds. A call that fails ends alone, with an error that names the plugin.
+Each call of a native module's tool is stopped after 60 seconds. A call that fails ends alone, with an error that names the plugin.
 
 ## Installing and changing it
 

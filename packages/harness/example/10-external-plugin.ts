@@ -135,9 +135,6 @@ const runId = await Effect.runPromise(
       interactive: true,
       instruction: 'Note the draft.',
       model: route.model,
-      // Starting a program asks a person first; nobody is attached here to
-      // answer, so the embedder approves the run's work at its start.
-      approval: 'autoApprove',
     });
     yield* session.view.rest(run.runId);
     yield* InstalledPlugins.disable('note-sync');

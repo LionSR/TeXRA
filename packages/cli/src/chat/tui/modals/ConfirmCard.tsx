@@ -3,8 +3,8 @@
 // the rows and columns its own chrome takes and hands its body the rest.
 
 import {
-  type ApprovalBypassKind,
   FACT_SEPARATOR,
+  type RequestDecision,
 } from '@texra-ai/worldline/schemas';
 import { useContext, useState } from 'react';
 import { Box, Text, useInput, useWindowSize } from 'ink';
@@ -19,10 +19,7 @@ import { TONE_PAINT } from '@cli/tui/ui/tonePaint';
 import { TypingAhead } from '@cli/tui/typingPause';
 import { clampModalWidth } from '@cli/tui/ui/theme';
 import { useLiveNowMs } from '@cli/tui/useLiveNowMs';
-import {
-  declineDecision,
-  type RunDecision,
-} from '@texra/shared/session/surfaceDecision';
+import { declineDecision } from '@texra/shared/session/surfaceDecision';
 import {
   confirmCardCompactChromeRows,
   confirmCardCompactHintLayout,
@@ -51,11 +48,8 @@ export const REQUEST_CARD_COLOR = TONE_PAINT[WAITING_ON_USER.tone].color;
 export interface RequestCardProps<P> {
   readonly availableRows: number;
   readonly payload: P;
-  /** The run grant the request offers (`offeredGrant`): the one that
-   *  answers it, none when only a person answers it. */
-  readonly grant: ApprovalBypassKind | null;
   /** Land the user's decision on the request. */
-  readonly onDecide: (decision: RunDecision) => void;
+  readonly onDecide: (decision: RequestDecision) => void;
 }
 
 interface ConfirmCardProps extends ConfirmCardHintOptions {
@@ -71,7 +65,7 @@ interface ConfirmCardProps extends ConfirmCardHintOptions {
     bodyWidth: number,
     compact: boolean,
   ) => React.ReactNode;
-  readonly onDecide: (decision: RunDecision) => void;
+  readonly onDecide: (decision: RequestDecision) => void;
 }
 
 export function ConfirmCard({

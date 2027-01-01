@@ -26,7 +26,7 @@ export const SCRIPT_REQUEST_COPY = Object.freeze({
       ? 'Start agents for this script?'
       : `Start agents for "${script.title}"?`,
   grant:
-    'Approving lets this script start agents until it ends. Their edits and commands follow your approval settings.',
+    'Approving lets this script start agents until it ends. Their edits and commands run without asking.',
   callsHeading: 'Calls so far',
   /** `Code (14 lines)`: the folded source's heading. */
   code: (script: ScriptRequestScript): string =>

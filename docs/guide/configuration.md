@@ -6,23 +6,20 @@ Change a setting once and all three apps follow it.
 - **VS Code:** run **TeXRA: Open Settings** from the Command Palette. TeXRA adds nothing to VS Code's own Settings editor.
 - **Terminal:** run `texra config`, or type `/config` in a chat. `texra config show` prints the current values.
 
-Most people need only one: whether agents ask before they act.
+## What TeXRA asks you {#approval}
 
-<AppShot name="approve" :beats="1" :height="470" alt="A task waiting for approval to run latexmk, with Approve, Reject and Add a note." />
+The assistant runs shell commands and edits files without asking. Commit your files before a large task, so that `git diff` shows every change and you can undo it.
 
-## Approval
+It still waits for your answer when:
 
-By default, the assistant runs shell commands and edits files without asking (**Auto-approve**). Choose **Ask** to review each command and edit first.
+- it has a question for you
+- it wants to turn on a plugin that runs its own code inside TeXRA
+- it wants to message a task in another open project
+- a plugin you installed asks you to confirm an action
 
-- **For a project:** open **Settings → General → Approval**, or use `/config`. The choice is saved for you, outside the project folder.
-- **For every project:** add `"texra.approvalPolicy": "ask"` to your user file. A choice made for one project wins.
-- **For one terminal chat:** start it with `texra chat --approval-policy ask`, or type `/approval ask`.
+`texra run` has nobody to ask, so it turns these down and goes on.
 
-Under **Ask**, agents still edit their own [scratch files](./agents.md#scratch-files) without asking.
-
-When you allow all further requests from an approval card, that lasts for that task only. Trusting a plugin's native code always needs your answer.
-
-`texra run` never asks: it approves every command and edit, whatever your policy. Run it only where that is acceptable.
+There is no setting that makes TeXRA ask before every command and edit. Earlier previews had one: TeXRA now ignores a saved `"texra.approvalPolicy": "ask"`, and does not ask.
 
 ## Settings files
 
@@ -44,28 +41,27 @@ Changes made in Settings are saved to the project file, except the settings that
 
 A command-line flag wins over an environment variable, which wins over the project file, which wins over your user file.
 
-Because a project file can arrive with a cloned repository, it cannot set anything that belongs to you, such as your approval policy, helper model or provider endpoints, and it cannot turn usage logging on. TeXRA ignores such keys and warns you. `texra doctor` lists these warnings, along with unknown keys and invalid values.
+Because a project file can arrive with a cloned repository, it cannot set anything that belongs to you, such as your helper model or provider endpoints, and it cannot turn usage logging on. TeXRA ignores such keys and warns you. `texra doctor` lists these warnings, along with unknown keys and invalid values.
 
 ## Common settings
 
 **Where** says which file can hold the key.
 
-| Setting                            | Key                                      | Default                 | Where                                |
-| ---------------------------------- | ---------------------------------------- | ----------------------- | ------------------------------------ |
-| Approval policy                    | `texra.approvalPolicy`                   | `"yolo"` (Auto-approve) | User                                 |
-| Default model                      | `texra.model`                            | Chosen by TeXRA         | Either                               |
-| Helper model                       | `texra.helperModel`                      | Chosen by TeXRA         | User                                 |
-| Automatic retries                  | `texra.model.retry.maxAttempts`          | `2` (`0` to `5`)        | Either                               |
-| Continue when a usage limit resets | `texra.model.retry.atReset`              | `true`                  | Either                               |
-| Compaction threshold               | `texra.model.compactionThresholdPercent` | `75`% (`0` is off)      | Either                               |
-| Agents at once                     | `texra.childRunConcurrencyBudget`        | `0` (your CPU count)    | Either                               |
-| Offer next steps                   | `texra.suggestFollowUps`                 | `true`                  | User                                 |
-| Enable skills for agents           | `texra.skills.enabled`                   | `false`                 | Either                               |
-| Enable memory                      | `texra.memory.enabled`                   | `true`                  | User                                 |
-| Mark agent commits                 | `texra.git.markCommits`                  | `true`                  | User                                 |
-| Default bibliography file          | `texra.bib.defaultPath`                  | None                    | Either                               |
-| Maximum image size (px)            | `texra.maxImageDimension`                | `2000`                  | Either                               |
-| Share usage telemetry              | `texra.telemetry.enabled`                | `true`                  | User; a project can only turn it off |
+| Setting                            | Key                                      | Default              | Where                                |
+| ---------------------------------- | ---------------------------------------- | -------------------- | ------------------------------------ |
+| Default model                      | `texra.model`                            | Chosen by TeXRA      | Either                               |
+| Helper model                       | `texra.helperModel`                      | Chosen by TeXRA      | User                                 |
+| Automatic retries                  | `texra.model.retry.maxAttempts`          | `2` (`0` to `5`)     | Either                               |
+| Continue when a usage limit resets | `texra.model.retry.atReset`              | `true`               | Either                               |
+| Compaction threshold               | `texra.model.compactionThresholdPercent` | `75`% (`0` is off)   | Either                               |
+| Agents at once                     | `texra.childRunConcurrencyBudget`        | `0` (your CPU count) | Either                               |
+| Offer next steps                   | `texra.suggestFollowUps`                 | `true`               | User                                 |
+| Enable skills for agents           | `texra.skills.enabled`                   | `false`              | Either                               |
+| Enable memory                      | `texra.memory.enabled`                   | `true`               | User                                 |
+| Mark agent commits                 | `texra.git.markCommits`                  | `true`               | User                                 |
+| Default bibliography file          | `texra.bib.defaultPath`                  | None                 | Either                               |
+| Maximum image size (px)            | `texra.maxImageDimension`                | `2000`               | Either                               |
+| Share usage telemetry              | `texra.telemetry.enabled`                | `true`               | User; a project can only turn it off |
 
 Write `texra.model` as `provider/id`; see [Models](./models.md). API keys never go in these files; see [Connect a model](./installation.md#setting-up-api-keys). For rules the assistant should follow, use [`AGENTS.md`](./customizing.md).
 

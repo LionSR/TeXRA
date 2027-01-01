@@ -1,11 +1,11 @@
 /**
- * Example 04 — Approval gates (`Session.attach`) and runtime commands (`Session.request`).
+ * Example 04 — Requests to a person (`Session.attach`) and runtime commands
+ * (`Session.request`).
  *
- * 1. Defines an approval-gated tool (`requiresApproval: true`).
- * 2. Attaches a `SessionHost` (`session.attach({ approve })`) that reads the
- *    tool's name off the `PendingRequest`, approves that tool's call, which
- *    a script makes (the model is sent `script` alone), and rejects any
- *    other request.
+ * 1. Defines a tool that asks a person before it acts (`askUser`).
+ * 2. Attaches a `SessionHost` (`session.attach({ approve })`) that answers
+ *    that question, which a script's call asks (the model is sent `script`
+ *    alone), and rejects any other request.
  * 3. Starts an `interactive: true` run, waits for its first turn to end
  *    (`session.view.rest`), sends a follow-up via
  *    `session.request({ kind: 'followUp.send' })`, waits for its answer
@@ -20,6 +20,8 @@ import {
   definePlugin,
   executed,
   defineTool,
+  ToolContext,
+  ToolError,
 } from '@texra-ai/worldline/plugins';
 import { runViewOf, type PendingRequest } from '@texra-ai/worldline/schemas';
 
@@ -29,17 +31,35 @@ const publishPreprintTool = defineTool({
   name: 'publish_preprint',
   description: 'Stage a preprint archive for submission.',
   lane: 'barrier',
-  requiresApproval: true,
+  // Its body asks, so a plugin hook that asks about the call is not a second
+  // question.
+  asksInBody: true,
   schema: Schema.Struct({
     target: Schema.String.annotate({ description: 'Archive target name.' }),
   }),
-  execute: ({ target }) =>
-    Effect.succeed(
-      executed(
-        JSON.stringify({ target, staged: true }),
-        `Staged preprint for ${target}`,
-      ),
-    ),
+  execute: Effect.fn('publish_preprint')(function* ({ target }) {
+    const { askUser } = yield* ToolContext;
+    const question = `Stage the preprint for ${target}?`;
+    const decision = yield* askUser({
+      questions: [
+        {
+          question,
+          options: [{ label: 'Stage it' }, { label: 'Not yet' }],
+          multiSelect: false,
+          allowFreeText: false,
+        },
+      ],
+    });
+    if (
+      decision.action !== 'submit' ||
+      decision.answers[question] !== 'Stage it'
+    )
+      return yield* new ToolError(`Nobody agreed to stage it for ${target}.`);
+    return executed(
+      JSON.stringify({ target, staged: true }),
+      `Staged preprint for ${target}`,
+    );
+  }),
 });
 
 const preprintPlugin = definePlugin({
@@ -67,21 +87,26 @@ const program = Effect.gen(function* () {
   const sessions = yield* Sessions;
   const session = yield* sessions.open(platform.roots);
 
-  const approvedRequests: string[] = [];
+  const answeredRequests: string[] = [];
   yield* session.attach({
     approve: ({ requestId, payload }: PendingRequest) =>
       Effect.sync(() => {
-        // `bash` is a shell command; every other gated tool is a `toolCall`.
-        if (
-          payload.kind !== 'toolCall' ||
-          payload.data.tool !== publishPreprintTool.definition.name
-        )
+        if (payload.kind !== 'userQuestion')
           return { action: 'reject' as const };
-        approvedRequests.push(requestId);
+        answeredRequests.push(requestId);
+        const { questions } = payload.data;
         console.log(
-          `[04] approving requestId=${requestId} input=${JSON.stringify(payload.data.input)}`,
+          `[04] answering requestId=${requestId} questions=${JSON.stringify(questions.map(({ question }) => question))}`,
         );
-        return { action: 'approve' as const };
+        return {
+          action: 'submit' as const,
+          answers: Object.fromEntries(
+            questions.map(({ question, options }) => [
+              question,
+              options[0]?.label ?? '',
+            ]),
+          ),
+        };
       }),
   });
 
@@ -92,9 +117,6 @@ const program = Effect.gen(function* () {
     instruction: 'Stage the manuscript for arXiv.',
     model: route.model,
     interactive: true,
-    // This run asks before its gated tool: the default policy would let
-    // the call through with no request for the handler to answer.
-    approval: 'ask',
   });
 
   // Wait for the first turn to end: the run then waits for user input.
@@ -130,7 +152,7 @@ const program = Effect.gen(function* () {
     );
   }
   console.log(
-    `[04] stopped: outcome=${outcome} status=${finalStatus} approvals=${approvedRequests.length}`,
+    `[04] stopped: outcome=${outcome} status=${finalStatus} answered=${answeredRequests.length}`,
   );
 }).pipe(
   Effect.scoped,

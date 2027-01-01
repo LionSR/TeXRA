@@ -79,7 +79,9 @@ export function nativeToolTestLayer(
   options: Partial<Omit<ToolEnv, 'cwd'>> &
     Partial<Pick<ToolContextShape, 'callId' | 'emit'>> & {
       run?: TestCallRun;
-      origin?: Partial<Pick<RunCallShape, 'responseId' | 'logId' | 'script'>>;
+      origin?: Partial<
+        Pick<RunCallShape, 'responseId' | 'logId' | 'script' | 'hookAsks'>
+      >;
     } = {},
 ) {
   return Layer.unwrap(

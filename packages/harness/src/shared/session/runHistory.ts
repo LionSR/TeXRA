@@ -263,8 +263,7 @@ export class RunHistory extends Context.Service<
   }
 >()('@texra-ai/worldline/session/RunHistory') {}
 
-/** The session's approvals: approval policy, prompt lanes and each run's
- *  grants. */
+/** The session's approvals: the requests its runs wait on a person for. */
 export class Approvals extends Context.Service<Approvals, SessionApprovals>()(
   '@texra-ai/worldline/session/Approvals',
 ) {}

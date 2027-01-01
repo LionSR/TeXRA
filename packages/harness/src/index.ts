@@ -17,7 +17,7 @@
  *    `run.events` for its progress (`run.events.pipe(responseText)` for
  *    just the answer's text) and `run.result` for how it ended.
  * 4. `session.resume(runId)` continues a run a persistent session stored.
- * 5. `session.attach({ approve })` answers the approvals a run asks for.
+ * 5. `session.attach({ approve })` answers what a run asks a person.
  *
  * Model requests go through the harness's own HTTP transport. To answer them
  * yourself (a scripted model in a test), merge {@link ModelFetch} beneath
@@ -135,13 +135,7 @@ export { RouteUnavailable } from '@common/errors/agentErrors';
 export { HISTORY_TABLES } from '@agent/runtime/historyQuery/views';
 
 // Why starting, resuming or opening fails, and why a store read or write does.
-export {
-  PluginsRefused,
-  ResumeRefused,
-  RunFailure,
-  ToolsRefused,
-} from './effect/errors.js';
-export type { LaunchError } from './effect/errors.js';
+export { PluginsRefused, ResumeRefused, RunFailure } from './effect/errors.js';
 export { LaunchRefused } from '@common/errors/agentErrors';
 export {
   DatabaseOpenFailed,

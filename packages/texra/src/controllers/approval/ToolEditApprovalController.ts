@@ -54,8 +54,6 @@ import { type HostCommandFailure } from '@texra/controllers/session/hostCallFail
 const CHANNEL = 'ToolEditApproval';
 
 type PreviewCall<A> = Effect.Effect<A, HostCommandFailure, PreviewServices>;
-/** An approval's session bypass, sent with its `request.decide`. */
-type Grant = Extract<HostCommand, { kind: 'toolEdit' }>['grant'];
 
 /** What a tool edit's prompt shows: the session's preview of the edit, or
  *  why there is none. No surface stands an empty diff in for a missing
@@ -251,7 +249,7 @@ export class ToolEditApprovalController {
   handleAction(
     payload: Pick<
       Extract<HostCommand, { kind: 'toolEdit' }>,
-      'requestId' | 'action' | 'grant'
+      'requestId' | 'action'
     >,
   ): Effect.Effect<void, never, PreviewServices> {
     return Effect.suspend(() => {
@@ -265,14 +263,12 @@ export class ToolEditApprovalController {
           .listing.requests.find((r) => r.requestId === payload.requestId);
         return pending === undefined
           ? Effect.void
-          : this.decide(pending, payload.grant).pipe(
-              Effect.catch((e) => this.report(e)),
-            );
+          : this.decide(pending).pipe(Effect.catch((e) => this.report(e)));
       }
       const action = (): PreviewCall<void> => {
         switch (payload.action) {
           case 'approve':
-            return this.approve(entry, payload.grant);
+            return this.approve(entry);
           case 'openDiff':
             return Effect.uninterruptible(
               this.options.host.showDiff(entry.preview),
@@ -384,17 +380,14 @@ export class ToolEditApprovalController {
 
   /** The session already holds the proposal. Only send a replacement when
    *  this window has an edited copy, including an intentionally empty one. */
-  private approve(
-    entry: StagedPreview,
-    grant: Grant | undefined,
-  ): PreviewCall<void> {
+  private approve(entry: StagedPreview): PreviewCall<void> {
     return Effect.gen({ self: this }, function* () {
       const proposed = entry.preview.request.proposedContent;
       const staged = yield* entry.preview.staged;
       const content = staged
         ? yield* editedContent(this.options.host, staged.proposedPath, proposed)
         : undefined;
-      yield* this.decide(entry.pending, grant, content);
+      yield* this.decide(entry.pending, content);
       yield* Ref.set(entry.applied, true);
     });
   }
@@ -440,7 +433,6 @@ export class ToolEditApprovalController {
 
   private decide(
     pending: PendingRequest,
-    grant: Grant | undefined,
     content?: string,
   ): Effect.Effect<void, HostCommandFailure> {
     const { runId, requestId } = pending;
@@ -453,7 +445,6 @@ export class ToolEditApprovalController {
           action: 'approve',
           ...(content !== undefined && { edit: { kind: 'toolEdit', content } }),
         },
-        grant,
       })
       .pipe(Effect.asVoid);
   }

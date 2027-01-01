@@ -31,11 +31,11 @@ anonymous.
   in the shared credential folder (`~/.texra/secrets/`).
 - **Authentication flows** — OAuth callbacks and deep links, the device-code
   flow, and the auth bridge.
-- **Agent tool execution** — shell, file-write, and edit tools, including the
-  per-stream approval gate and anything that bypasses it.
+- **Agent tool execution** — shell, file-write, and edit tools, including
+  anything that gets past a request a person has to answer.
 - **Prompt injection that escalates privilege** — content in a user's documents,
-  tool results, or fetched pages that makes an agent take an action the approval
-  gate should have covered.
+  tool results, or fetched pages that makes an agent take an action a person
+  has to approve.
 - **Hosted services** — the anonymous usage-reporting endpoint at
   `remote.texra.ai` and the Slack relay, which current versions use, and the authentication and
   remote-agent catalog services used by earlier versions.

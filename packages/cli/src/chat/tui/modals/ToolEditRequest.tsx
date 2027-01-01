@@ -47,7 +47,6 @@ export function ToolEditRequest(
       availableRows={props.availableRows}
       title={title}
       kind="toolEdit"
-      grant={props.grant}
       onDecide={props.onDecide}
     >
       {(bodyRows, bodyWidth, compact) =>

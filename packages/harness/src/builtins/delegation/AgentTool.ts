@@ -365,8 +365,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
     if (limited !== null) return limited;
   }
 
-  const { grants } = decided;
-  let { config } = decided;
+  let config = decided;
   // After approval, hold a reusable child to the revision a later call
   // compares. Even a background launch of an installed program must run
   // the code checked against this step's trust decision.
@@ -382,7 +381,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
       },
     };
   const runId = generateRunId();
-  const registration = { name, grants, maxCostUsd: launch.maxCostUsd };
+  const registration = { name, maxCostUsd: launch.maxCostUsd };
   if (awaited)
     return yield* awaitChild(call, runId, config, registration, {
       timeoutMs: launch.timeoutMs,
@@ -417,7 +416,7 @@ const agentCall = Effect.fn('AgentTool.agentCall')(function* (
 export const AgentTool: DefinedTool<AgentInput, PluginToolServices> =
   defineTool({
     name: AGENT_TOOL_NAME,
-    requiresApproval: 'inBody',
+    asksInBody: true,
     // A script's calls run beside each other, held to the child-run budget.
     lane: 'own',
     scriptGlobal: { positional: 'prompt' },

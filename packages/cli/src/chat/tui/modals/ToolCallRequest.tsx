@@ -16,7 +16,6 @@ export function ToolCallRequest(
       availableRows={props.availableRows}
       title={visibleControlText(ask)}
       kind="toolCall"
-      grant={props.grant}
       onDecide={props.onDecide}
     >
       {(bodyRows, bodyWidth, compact) => (

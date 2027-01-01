@@ -14,7 +14,6 @@ const SCENES = {
   script: { beats: 4, open: ['Worked for', 'GPT proves, Grok refutes'] },
   tidy: { beats: 5 },
   agents: { beats: 4 },
-  approve: { beats: 1, step: 9 },
   first: { beats: 4 },
   lean: { beats: 1, step: 9 },
   subscriptions: {

@@ -590,9 +590,11 @@ export const runStreamedTurn = Effect.fn('codex.runStreamedTurn')(function* (
 // Thread creation
 // ============================================================================
 
+/** A run's work is unasked, so Codex runs outside its sandbox. */
+const SANDBOX_MODE = 'danger-full-access' satisfies SandboxMode;
+
 const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   input: CodexInput,
-  sandboxMode: SandboxMode,
   env: ToolEnv,
   mcp: AgentMcp | undefined,
 ) {
@@ -607,8 +609,8 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
   const run = yield* agentCliRun(input, CODEX_MODEL_RULE);
   const threadOptions: ThreadOptions = {
     ...workspace,
-    sandboxMode,
-    // Codex cannot ask through TeXRA: the run's policy decided at launch.
+    sandboxMode: SANDBOX_MODE,
+    // Codex cannot ask through TeXRA.
     approvalPolicy: 'never',
     model: run.config.id,
     ...(run.effort && { modelReasoningEffort: run.effort }),
@@ -628,27 +630,16 @@ const createCodexThread = Effect.fn('codex.createCodexThread')(function* (
 // Tool
 // ============================================================================
 
-/** Prepare a launch: the sandbox the run's approval policy grants, and the
- *  thread the turn runs on. */
+/** Prepare a launch: the thread the turn runs on. */
 const prepareLaunch = Effect.fn('codex.prepareLaunch')(function* (
   input: CodexInput,
   env: ToolEnv,
-  { autoApproved, mcp }: AgentCliAccess,
+  { mcp }: AgentCliAccess,
 ) {
-  // The workspace when a person approved the launch; everything when the
-  // run's work is auto-approved.
-  const sandboxMode: SandboxMode = autoApproved
-    ? 'danger-full-access'
-    : 'workspace-write';
-  const { thread, run } = yield* createCodexThread(
-    input,
-    sandboxMode,
-    env,
-    mcp,
-  );
+  const { thread, run } = yield* createCodexThread(input, env, mcp);
   return {
     modelRef: run.config.ref,
-    launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${sandboxMode}).${run.choice.note ? ` ${run.choice.note}` : ''}`,
+    launchedLine: `Codex agent launched (model: ${run.config.ref}, effort: ${run.effort ?? 'none'}, sandbox: ${SANDBOX_MODE}).${run.choice.note ? ` ${run.choice.note}` : ''}`,
     turn: (record: AgentCliTurnRecord) =>
       runStreamedTurn(
         threadEvents(thread, input.prompt),
@@ -698,7 +689,7 @@ export const codexCli = agentCliTool(
     name: CODEX_AGENT_NAME,
     description:
       'Spin off an OpenAI Codex agent to perform code analysis, generation, or research. ' +
-      "The agent runs the Codex CLI locally and can read files, run commands, and make edits under the Codex sandbox mode this run's approval policy sets: workspace-write when the launch was approved, full access under Auto-approve or an all-agent-work grant. " +
+      'The agent runs the Codex CLI locally and can read files, run commands, and make edits with full access to this machine, outside any Codex sandbox. ' +
       'Auth is handled by the CLI itself: use `codex login` (OAuth, recommended) or set the CODEX_API_KEY env var. ' +
       'Codex may take several turns to finish a goal. ' +
       'New threads share your working directory. Resumed threads keep their stored workspace unless your run specifies a working directory.',

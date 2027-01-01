@@ -18,7 +18,6 @@
  *   does that to every earlier conversation that holds such a row, so from
  *   the first release on a change to these kinds, or to a schema inside
  *   them, only adds optional fields.
- * - `approval.policy`: the run asks for every approval.
  * - Any other kind: only what the row said is missing.
  */
 import type { SessionRow, SessionRowDraft } from './sessionEvent';
@@ -74,7 +73,6 @@ export const ROW_KINDS: Readonly<Record<SessionRowDraft['type'], RowKind>> =
     'followup.consumed': Object.freeze({ version: 2, listing: 'pending' }),
     'followup.paused': Object.freeze({ ...V1, listing: 'own' }),
     'followup.suggested': Object.freeze({ ...V1, listing: 'own' }),
-    'approval.policy': Object.freeze({ version: 3, listing: 'own' }),
     'run.position': Object.freeze({ ...V1, listing: 'own' }),
     log: Object.freeze({ version: 4, listing: 'none' }),
     'tool.start': Object.freeze({ ...V1, listing: 'none' }),

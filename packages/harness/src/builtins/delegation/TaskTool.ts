@@ -107,7 +107,7 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
   if (typeof model !== 'string') return model;
   const { label, tools, toolScope } = run.config;
   const workingDirectory = input.working_directory ?? call.env.workingDirectory;
-  const decided = yield* decideDelegation(
+  const config = yield* decideDelegation(
     call,
     label,
     Schema.decodeUnknownSync(AgentConfigSchema)({
@@ -120,27 +120,23 @@ const taskCall = Effect.fn('TaskTool.taskCall')(function* (
       instruction: input.prompt,
     }),
   );
-  if ('status' in decided) return decided;
-  const { config } = decided;
+  if ('status' in config) return config;
   const runId = generateRunId();
   // No parent edge: the task is a root, which waits for input after each
-  // answer as a person's task does. With no edge to inherit through, it
-  // starts with the approvals the person has given the calling run, as a
-  // chat's next round does (`continues`).
+  // answer as a person's task does.
   yield* rootRun({
     config,
     ...(input.title != null && { title: input.title }),
     ...(input.maxCostUsd != null && { maxCostUsd: input.maxCostUsd }),
     runId,
     interactive: true,
-    continues: run.runId,
   });
   return receipt(runId, config.model);
 });
 
 export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   name: TASK_TOOL_NAME,
-  requiresApproval: 'inBody',
+  asksInBody: true,
   // Not replayed: a call cut short after its task started has an unknown
   // outcome, and running it again would start a second task.
   lane: 'own',
@@ -148,7 +144,7 @@ export const TaskTool: DefinedTool<TaskInput, PluginToolServices> = defineTool({
   returns: TaskReturnsSchema,
   description: `Start an independent task, a new conversation in this project, and return only its \`{ runId }\`. Replies stay in that task. Use \`subagent\` when you need the result, or \`executions\` to inspect, wait for or message a task.
 
-The task inherits your tools and defaults to your working directory and system text, with no conversation history. It handles its own approvals and costs and continues if you stop. Start it from a conversation, outside one-shot runs, programs and background scripts.`,
+The task inherits your tools and defaults to your working directory and system text, with no conversation history. It bears its own costs and continues if you stop. Start it from a conversation, outside one-shot runs, programs and background scripts.`,
   schema: TaskInputSchema,
   execute: (input: TaskInput) =>
     inRunSession((call) => taskCall(call, input)).pipe(

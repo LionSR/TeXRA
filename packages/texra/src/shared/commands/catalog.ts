@@ -83,11 +83,6 @@ export const COMMAND_CATALOG = Object.freeze([
     settingsTab: 'plugins',
   }),
   Object.freeze({
-    id: 'texra.showApprovalSettings',
-    title: 'Approval Settings',
-    settingsTab: 'general/approval',
-  }),
-  Object.freeze({
     id: 'texra.showGitSettings',
     title: 'Git Settings',
     settingsTab: 'general/git',

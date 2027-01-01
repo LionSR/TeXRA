@@ -67,12 +67,11 @@ its kind is its `type` column.
   which its opening `model.message` `handed-down` carries
   (`shared/schemas/runHistoryEvent.ts#DispatchFactsSchema`,
   `#ScriptCallPayloadSchema`).
-- **Request**: A decision that may wait on a person, naming who answers it
-  (`answeredBy`): held in the memory of the process whose run asks it for as
+- **Request**: A decision that waits on a person: held in the memory of the process whose run asks it for as
   long as the asking call waits, and listed in the session view. Nothing of
   it is stored; its outcome reaches the model as the call's result
   (`agent/runtime/requests.ts#openRequest`,
-  `agent/runtime/runGrants.ts#sessionApprovals`).
+  `agent/runtime/waitingRequests.ts#sessionApprovals`).
 - **Fold**: `applyRunRows`, the pure function from a run's rows to the
   `RunState` the loop continues from
   (`shared/session/runState.ts#applyRunRows`).
@@ -320,10 +319,7 @@ A stored row this build cannot read is skipped
 version (lower or higher), or a payload or blob that does not decode. The reader logs one warning per kind
 and reason and returns the rest. A skipped `run.start` reads as a
 bare one of `unknown` identity, so its run still lists
-(`controllers/session/rowReader.ts#bareStart`). A skipped `approval.policy`
-reads as one that grants nothing and limits the run to `ask`
-(`controllers/session/rowReader.ts#strictestPolicy`): the grants it replaced
-MUST NOT stand again. A run with an unreadable row its state is rebuilt from still
+(`controllers/session/rowReader.ts#bareStart`). A run with an unreadable row its state is rebuilt from still
 lists and shows the others, but MUST NOT resume or fork
 (`shared/session/runHistory.ts#unusableRows`): it would go on without what the
 row said. From the first release on, a change to
@@ -498,7 +494,7 @@ the first argument of its `durable(...)` arm there). Kinds marked "folded" are
 also read by `applyRunRows`.
 
 - `run.start` (folded: no): The run's existence: identity, parent edge,
-  provenance, launch approval policy.
+  provenance, spend cap.
 - `run.activate` begins a launch or a resume. Its commit identifies the
   activation for the launcher and every caller that joins it. The opening
   transaction can also write a configuration, prompt and position, each
@@ -554,7 +550,6 @@ also read by `applyRunRows`.
   (`agent/followUp/FollowUpReader.ts#followUpReader`). A switch of a run
   nobody runs is its `run.config`, and so is one the run ends before taking,
   committed with its `run.end`.
-- `approval.policy` (folded: no): A change of the run's approval policy.
 - `run.position` (folded: yes): Where the loop stands.
 
 The transcript tier is display rows too
@@ -650,8 +645,9 @@ helper call, which records no row (W1).
 
 **W3.** A call's `tool.intent` MUST commit after its PreToolUse hooks and its
 guard, and before its body (`agent/runtime/loop/toolCall.ts#bodyStarts`,
-`agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks for the
-call's approval (`agent/runtime/loop/toolGuard.ts#callApproval`). The
+`agent/runtime/loop/toolGuard.ts#guardedToolCall`). The guard asks a
+person where a hook asked for one
+(`agent/runtime/loop/toolGuard.ts#callApproval`). The
 intent names the call (its origin and id) and nothing else: the call's tool,
 input and card are the row that issued it, a `response` or a `script.call`,
 which a display read shows as the card's `tool.start`
@@ -1038,32 +1034,25 @@ A decision is one of `approve`, `submit`, `skip`,
 ### 8.3 Protocol
 
 - Each request that waits for a person gets a fresh, opaque `requestId`
-  (`agent/runtime/runGrants.ts#sessionApprovals`). Every window sees that
+  (`agent/runtime/waitingRequests.ts#sessionApprovals`). Every window sees that
   same id for as long as the request waits. A window uses it with the
   `runId` to read the preview or send a decision. If the same call asks
   again, even about identical content, an answer to the earlier request
   cannot approve the new one.
 - A request lives in the memory of the process whose run asks it, for as
-  long as its asker waits (`agent/runtime/runGrants.ts#sessionApprovals`),
+  long as its asker waits (`agent/runtime/waitingRequests.ts#sessionApprovals`),
   as in Codex and opencode. It is listed in the session view's local
   snapshot beside the runs held there, which crosses to every window
   attached to the service (`shared/session/sessionEvents.ts#SessionEvents`,
   its `local`). A client lists and counts only the requests it can answer
   (`shared/session/sessionViewUpdate.ts#requestsForRun`). The outcome reaches
-  the model as the asking call's result. A grant ("approve all in this task") stays durable as the
-  run's `approval.policy` row.
-- The approval policy answers a request as it opens when it can, and then
-  nothing is listed (`agent/runtime/requests.ts#openRequest`). A grant turned
-  on answers every waiting request it covers once its `approval.policy` row
-  is durable, and a request listed after its asker read the policy is checked
-  against the grants as it is listed
-  (`agent/runtime/runGrants.ts#sessionApprovals`).
-- The runtime sets `answeredBy` when the request opens
-  (`agent/runtime/requests.ts#answererOf`). A user question, a request to
-  trust native code and an explicit `ask` from a `PreToolUse` hook require
-  a person. The shell grant answers a shell command and nothing else; a call
-  of any other gated tool takes the delegated-work grant. The initial check and any change to the run's grants while
-  the request waits use the same `answeredBy`.
+  the model as the asking call's result.
+- A command, an edit, a tool call and a delegation ask nobody. A user
+  question, a request to trust native code, a message to another project and
+  an explicit `ask` from a `PreToolUse` hook require a person
+  (`agent/runtime/requests.ts#requestApproval`).
+- Where nobody can answer, a request MUST be denied as it opens, and nothing
+  is listed (`agent/runtime/waitingRequests.ts#sessionApprovals`).
 - The first decision a waiting request is given wins. A later one, or one for
   a request that does not wait here (answered already, never asked, or of a
   run this process does not run), is rejected with the reason
@@ -1111,7 +1100,7 @@ No suite is written for I1, I3, I7, I8 or I9. The guarantees:
 - **I2**: A call settled before the crash is not executed again, and no call
   settles twice.
 - **I3**: One model invocation has at most one committed response.
-- **I4**: A command subject to approval runs only after its approval, given
+- **I4**: A command a person must approve runs only after that approval, given
   in the process that runs it; no call whose body started and did not finish
   runs again by itself: it settles as outcome unknown, and only a new call
   the model or a person makes runs it, which asks again (section 8.3).
@@ -1126,8 +1115,6 @@ No suite is written for I1, I3, I7, I8 or I9. The guarantees:
 - **I8**: A run's halt commits with its end; a run a person stopped never
   reads as interrupted. A run its process left, by a crash or by exiting, has
   neither stop nor end and reads as interrupted.
-- **I9**: Turning off a run's shell bypass is acknowledged only after its row is
-  durable.
 
 Against a live model, a resent attempt (section 6) may answer differently;
 what recovery preserves is every committed row; it reaches a terminal outcome
@@ -1238,8 +1225,7 @@ its title.
 ## 12. Open questions
 
 1. `packages/harness/AGENTS.md` says `tool.intent` commits after a call's hooks,
-   guard and approval. The guard asks only for tools with a declared
-   `command` or `requiresApproval: true`, or when a `PreToolUse` hook asks; a tool
+   guard. The guard asks a person only when a `PreToolUse` hook asks; a tool
    whose body opens its own request, such as a file edit's review
    (`builtins/approval/toolEditApproval.ts#requestToolEditApproval`), asks after
    its intent committed (`agent/runtime/loop/toolGuard.ts#guardedToolCall`),

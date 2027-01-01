@@ -11,9 +11,8 @@
  *      (`mcp__<server>__<tool>`, or `mcp__<server>__*` for all it lists)
  *      come from the loaded plugin the declaration names; a server that is
  *      not configured or failed to start is reported. A tool whose plugin a
- *      dependency probe found missing, that needs a host capability the
- *      host does not serve, or that is approval-gated while approval prompts
- *      are unavailable is withheld; so is one whose plugin is off (not
+ *      dependency probe found missing, or that needs a host capability the
+ *      host does not serve, is withheld; so is one whose plugin is off (not
  *      pinned).
  *   2. The injected tools not already declared, under the same gates: the
  *      plugins' (`injected`), and every tool of an installed plugin (its
@@ -31,8 +30,6 @@
  *      not offered.
  *
  * A child run resolves like any other: its launcher's tools do not bound it.
- * What it may do with them is the approval policy's, which reads the launch
- * edge (`resolveBypass`).
  *
  * The plugins the probe found missing are returned (`unavailable`), so the
  * step withholds their programs and prompt sections with their tools.
@@ -67,10 +64,6 @@ import {
 import { ToolAvailability } from '@tools/toolAvailability';
 import { ToolRegistry } from '@tools/toolTable';
 
-/** Whether `tool` may ask a person, so a run nobody can ask withholds it. */
-export const asksApproval = <E, R>(
-  tool: Pick<ITool<E, R>, 'command' | 'requiresApproval'>,
-): boolean => tool.command !== undefined || tool.requiresApproval !== undefined;
 /**
  * The host capabilities a session's host serves now (`ITool.hostCapability`
  * names one), by the session's storage root: what a plugin whose tools need
@@ -88,8 +81,6 @@ export class HostCapabilities extends Context.Service<
 export interface StepToolInputs {
   /** The tool names the run declares (`AgentConfig.tools`, or a script's). */
   readonly tools: readonly string[];
-  /** When true, approval-gated tools are withheld: read live each step. */
-  readonly approvalPromptsUnavailable: boolean;
   /** What the session's host serves now, read live each step: a tool that
    *  needs a capability missing here is withheld. */
   readonly hostCapabilities: ReadonlySet<string>;
@@ -186,7 +177,6 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   };
 
   const selected = new Map<string, ToolEntry>();
-  const withheldForApproval: string[] = [];
   const offer = (name: string, declared: boolean): void => {
     if (selected.has(name)) return;
     const entry = catalog.get(name);
@@ -202,17 +192,12 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
       return;
     }
     const { tool, plugin } = entry;
-    // Before the approval check: a plugin that is not here needs no approval.
     if (missing.has(plugin)) return;
     if (
       tool.hostCapability !== undefined &&
       !input.hostCapabilities.has(tool.hostCapability)
     )
       return;
-    if (input.approvalPromptsUnavailable && asksApproval(tool)) {
-      if (declared) withheldForApproval.push(name);
-      return;
-    }
     // The contract the model is shown is the catalog's own: a declaration
     // names a tool, it does not redefine it.
     selected.set(name, entry);
@@ -270,7 +255,6 @@ export const resolveStepTools = Effect.fn('resolveStepTools')(function* (
   return {
     registry,
     warnings,
-    withheldForApproval,
     // What else a step takes from a plugin (its programs, its prompt
     // section) is withheld with its tools.
     unavailable: missing,

@@ -8,7 +8,6 @@
  */
 import { HashMap, Iterable, Option, Schema, Struct } from 'effect';
 
-import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
   ListedMessageSourceSchema,
@@ -212,9 +211,6 @@ const RunViewSchema = Schema.Struct({
   /** The messages it has yet to read, in the order they were sent, each
    *  under its own `followUpId`. */
   queuedFollowUps: Schema.Array(QueuedMessageSchema),
-  /** Its own approval grants (`RunRows.grants`): what it decided, never
-   *  what it inherits (`resolveBypass` reads the ancestry). */
-  grants: ApprovalGrantsSchema,
   /** Latest `context.state`. */
   context: Schema.NullOr(ContextStateDataSchema),
   /** The run it is listed under: its launcher, while the view lists

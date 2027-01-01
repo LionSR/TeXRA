@@ -1,6 +1,6 @@
 // `/config` and `texra config` — view and edit host-neutral settings.
 //
-// Unlike the single-Select pickers (`/approval`, `/login`), this is a list +
+// Unlike the single-Select pickers (`/model`, `/login`), this is a list +
 // drill-in: the outer list shows every catalog entry the CLI consumes with its
 // current value and store; selecting a boolean toggles it inline, an enum opens
 // an inner value picker, and a string/number opens an inline text editor.

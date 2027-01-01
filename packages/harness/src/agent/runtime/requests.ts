@@ -1,54 +1,26 @@
 /**
- * A tool can ask the user a question. The runtime says who can approve an
- * operation, from the request itself and the call's hooks; the session's
- * `Approvals` decides it, as the request opens and while it waits. Only the
- * result of the call reaches stored history.
+ * What a run asks a person. Its commands, edits and delegations run unasked:
+ * only a question, a call a plugin's hook asked about, and trust in native
+ * code are a person's, and the session's `Approvals` holds those while they
+ * wait. Only the result of the call reaches stored history.
  */
-import { Context, Effect, HashMap, Option, Scope } from 'effect';
+import { Context, Effect, Option, Scope } from 'effect';
 import { SessionRoots } from '@platform/workspaceRoots';
-import { Approvals, SessionViewAccess } from '@shared/session/runHistory';
+import { Approvals } from '@shared/session/runHistory';
 
-import { ancestry } from '@shared/approvalBypassKind';
 import {
   decisionFits,
-  type AnsweredBy,
   type DecisionOf,
   type RequestPayload,
   type RequestDecision,
   type RunId,
   type ToolEditContent,
 } from '@shared/schemas';
-import type {
-  ApprovalAsk,
-  ApprovalDecision,
-  HookAnswer,
-} from '@shared/session/sessionApprovals';
 import type { ToolContextShape } from '@tools/core/ToolTypes';
 import type { ToolStep } from '@tools/sessionTools';
 
 import { HostCapabilities } from './agentToolResolution';
 import type { RunToolCall } from './RunCall';
-import type { AgentRunShape } from './run/AgentRun';
-
-/** What a run's approval-gated tools ask the policy: whether the run's work
- *  runs unasked. A run granted `all` (an Auto-approve launch) is asked
- *  nothing: every approval it would open is granted. */
-const EXECUTABLE: ApprovalAsk = {
-  kind: 'operation',
-  answeredBy: 'all',
-  hook: undefined,
-};
-
-/** Whether `runId`'s work runs unasked under the session's own policy:
- *  what a plugin hook's `permission_mode` and a coding agent's own sandbox
- *  or permissions follow. */
-export const workAutoApproved = (
-  runId: RunId,
-): Effect.Effect<boolean, never, Approvals> =>
-  Effect.map(
-    Approvals,
-    (approvals) => approvals.decide(runId, EXECUTABLE) === 'allow',
-  );
 
 // A pending edit has a separate preview, which the published payload lacks.
 type Approval =
@@ -58,63 +30,6 @@ type Approval =
   | Exclude<RequestPayload, { kind: 'toolEdit' | 'userQuestion' }>;
 
 type Question = Extract<RequestPayload, { kind: 'userQuestion' }>;
-
-/** Only a shell command can use the shell grant. Trusting native code and
- * answering questions always take a person, as does a hook's explicit ask. */
-function answererOf(
-  request: Approval | Question | { readonly kind: 'toolEdit' | 'proposal' },
-  hook: HookAnswer,
-): AnsweredBy {
-  if (hook === 'ask') return 'person';
-  switch (request.kind) {
-    case 'bash':
-      return 'bash';
-    case 'toolEdit':
-      return 'toolEdit';
-    case 'toolCall':
-    case 'proposal':
-      return 'all';
-    case 'pluginTrust':
-      return request.data.native ? 'person' : 'all';
-    case 'userQuestion':
-      return 'person';
-  }
-}
-
-/** Check before computing an edit preview or sharing a script's proposal.
- * A request that goes on to open is decided again as it opens. */
-export const operationPermission = (
-  runId: RunId,
-  kind: 'toolEdit' | 'proposal',
-  hook: HookAnswer,
-): Effect.Effect<ApprovalDecision, never, Approvals> =>
-  Effect.map(Approvals, (approvals) =>
-    approvals.decide(runId, {
-      kind: 'operation',
-      answeredBy: answererOf({ kind }, hook),
-      hook,
-    }),
-  );
-
-/** Whether a step's approval-gated tools are withheld, read live from its
- *  session's policy, its grants and its host. A fresh run's opening reads
- *  its uncommitted `run.start`. */
-export const approvalPromptsUnavailable = Effect.fn(
-  'approvalPromptsUnavailable',
-)(function* ({
-  runId,
-  entry,
-}: Pick<AgentRunShape, 'runId'> & {
-  readonly entry: Pick<AgentRunShape['entry'], 'start' | 'opening'>;
-}): Effect.fn.Return<boolean, never, SessionViewAccess | Approvals> {
-  const view = (yield* SessionViewAccess).reader.current().listing;
-  const start = entry.opening.kind === 'register' ? entry.start : null;
-  const line =
-    start !== null && !HashMap.has(view.runs, runId)
-      ? [start.grants, ...ancestry(view, start.parent?.id)]
-      : undefined;
-  return typeof (yield* Approvals).decide(runId, EXECUTABLE, line) === 'object';
-});
 
 /** What the session's host serves now: the union of what each plugin of
  *  the step's capability-gated tools says (`HostCapabilities`), each read
@@ -159,11 +74,10 @@ export const recordedDecision = <P extends Parameters<typeof decisionFits>[0]>(
         ),
       );
 
-/** Ask the session's approvals, which decide the request as it would be
- *  listed and wait for a person or a newly recorded grant where it waits. */
+/** Put the request to a person and wait for the answer. */
 function openRequest<P extends Approval | Question>(
   approvals: Approvals['Service'],
-  { runId, hook }: Pick<RunToolCall, 'runId' | 'hook'>,
+  runId: RunId,
   request: P,
 ): Effect.Effect<DecisionOf<P['kind']>> {
   const payload: RequestPayload =
@@ -172,39 +86,33 @@ function openRequest<P extends Approval | Question>(
       : request;
   return approvals
     .ask(
-      { runId, payload, answeredBy: answererOf(request, hook), hook },
+      { runId, payload },
       request.kind === 'toolEdit' ? request.preview : undefined,
     )
     .pipe(Effect.flatMap((decision) => recordedDecision(request, decision)));
 }
 
-/** Built-in tools ask under the hook of the call making the request. */
+/** Ask about an operation under the hook of the call making it: a person,
+ *  where a hook asked for one or the operation trusts native code, and
+ *  otherwise nobody, as it is approved. */
 export function requestApproval<P extends Approval>(
-  call: Pick<RunToolCall, 'runId' | 'hook'>,
+  { runId, hookAsks }: Pick<RunToolCall, 'runId' | 'hookAsks'>,
   request: P,
 ): Effect.Effect<DecisionOf<P['kind']>, never, Approvals> {
-  return Effect.flatMap(Approvals, (approvals) =>
-    openRequest(approvals, call, request),
-  );
+  return hookAsks === true ||
+    (request.kind === 'pluginTrust' && request.data.native)
+    ? Effect.flatMap(Approvals, (approvals) =>
+        openRequest(approvals, runId, request),
+      )
+    : recordedDecision(request, { action: 'approve' });
 }
 
-/** The two interactions a plugin can use directly, shared by a response.
- * Read grants at use time so changes apply to the next call. */
+/** The question channel a plugin's tool uses directly, shared by a
+ *  response. */
 export const callRequests = (
   runId: RunId,
-): Effect.Effect<
-  Pick<ToolContextShape, 'autoApproved' | 'askUser'>,
-  never,
-  Approvals
-> =>
+): Effect.Effect<Pick<ToolContextShape, 'askUser'>, never, Approvals> =>
   Effect.map(Approvals, (approvals) => ({
-    autoApproved: Effect.sync(
-      () => approvals.decide(runId, EXECUTABLE) === 'allow',
-    ),
     askUser: (data) =>
-      openRequest(
-        approvals,
-        { runId, hook: undefined },
-        { kind: 'userQuestion', data },
-      ),
+      openRequest(approvals, runId, { kind: 'userQuestion', data }),
   }));

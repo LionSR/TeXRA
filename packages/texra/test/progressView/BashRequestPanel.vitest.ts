@@ -30,7 +30,6 @@ describe('bash-request-panel', () => {
           runId: 'run-1' as RunId,
           requestId: 'bash-request-1',
           payload: { kind: 'bash', data: { command: 'echo hi' } },
-          answeredBy: 'person',
         },
       },
     );

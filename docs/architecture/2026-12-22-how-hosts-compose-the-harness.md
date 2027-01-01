@@ -27,18 +27,16 @@ started, flushes artifacts and closes the project store; dispose the runtime aft
 
 ## When nobody can answer
 
-Each step asks whether the attached host can answer under the session's policy
-(`liveToolGates`, `packages/harness/src/agent/runtime/requests.ts`), and
-`resolveStepTools` drops every tool that would ask before the model sees it. So
-attaching a host mid-run, or changing the policy, takes effect at the next step, for
-children too. Under Auto-approve those tools are offered and the policy approves
-them. A run's own `runTools` are refused at the start instead (`ToolsRefused`).
+Commands, edits and tool calls ask nobody. What does need a person (a question, trust
+in native code, a message to another project, a call a plugin's hook asked about) is
+denied as it opens when the session has nobody to answer
+(`packages/harness/src/agent/runtime/waitingRequests.ts`), and the model reads why. So
+attaching a host mid-run takes effect at the next request, for children too.
 
 A request lasts as long as the call waiting on it. To give up on one, stop the run.
 
-The headless CLI starts each run with `approval: 'autoApprove'` and a host that
-cannot prompt, so what the grants do not cover, such as a question or trust in a
-plugin's native code, is denied
+The headless CLI attaches a host that cannot prompt, so a question or trust in a
+plugin's native code is denied
 (`packages/cli/src/runtime/headless/executeCli.ts`).
 
 ## Sharp edges

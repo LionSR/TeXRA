@@ -148,21 +148,18 @@ export type ProgramOrigin = 'listed' | 'installed' | 'own';
  * Where the program `name` comes from, which decides what its launch
  * grants its run:
  *
- * | origin      | name              | its tools            | what it starts         | a child's files   |
- * | ----------- | ----------------- | -------------------- | ---------------------- | ----------------- |
- * | `listed`    | `<name>`          | fixed past switches  | approved by its launch | passed as written |
- * | `installed` | `<plugin>:<name>` | through the switches | approved by the review | resolved          |
- * | `own`       | `own:<name>`      | through the switches | asked about            | resolved          |
+ * | origin      | name              | its tools            | imports own programs | a child's files   |
+ * | ----------- | ----------------- | -------------------- | -------------------- | ----------------- |
+ * | `listed`    | `<name>`          | fixed past switches  | no                   | passed as written |
+ * | `installed` | `<plugin>:<name>` | through the switches | no                   | resolved          |
+ * | `own`       | `own:<name>`      | through the switches | yes                  | resolved          |
  *
  * A `listed` program is one the app's plugin list registers: the app wrote
  * it. An `installed` one is read from an installed plugin's file, whose
- * programs a person reviewed when they enabled it, but whose text is not
- * the app's: its tools pass the user's switches, and the files it hands a
- * child are resolved as a model's script's are. An `own` one is a file the
- * agent wrote into its memory, which nobody reviewed: beside that, what it
- * starts is asked about under the approval policy as a model's own
- * script's is, and where no prompt can show, the tools that ask are
- * withheld from it.
+ * text is not the app's: its tools pass the user's switches, and the files it
+ * hands a child are resolved as a model's script's are. An `own` one is a file
+ * the agent wrote into its memory, which nobody reviewed: it alone may import
+ * the agent's other own programs.
  */
 export const programOrigin = (name: string): ProgramOrigin => {
   const qualified = splitQualifiedName(name);
@@ -177,29 +174,29 @@ interface ProgramGrants {
    *  written; an `installed` or `own` program's follow the switches and
    *  resolve like a model's. */
   readonly appAuthored: boolean;
-  /** The program is one a person reviewed (the app's own or an installed
-   *  plugin's), so the runs it starts stand approved by its launch; a
-   *  program the agent wrote for itself (`own`) is asked about. */
-  readonly startsApproved: boolean;
+  /** The program is one a plugin ships (the app's own or an installed
+   *  plugin's), so it imports none of the programs the agent wrote for
+   *  itself (`own`). */
+  readonly shipped: boolean;
 }
 
 /**
  * What a program's launch grants its run, read where its origin
- * ({@link programOrigin}) decides its tools, the approval the runs it starts
- * stand on, and how the files it hands a child resolve. A run that opened on
- * no program is granted neither. One owner for the three reads the loop, the
- * delegation proposal and the file resolver each make of this fact.
+ * ({@link programOrigin}) decides its tools, the modules it may import, and
+ * how the files it hands a child resolve. A run that opened on no program is
+ * granted neither. One owner for the reads the loop and the file resolver
+ * each make of this fact.
  */
 export const programGrants = (
   config: Pick<AgentConfig, 'script'> | typeof RunRecordFieldsSchema.Encoded,
 ): ProgramGrants => {
   const program = programOf(config);
-  if (program === null) return { appAuthored: false, startsApproved: false };
+  if (program === null) return { appAuthored: false, shipped: false };
   return (
     {
-      listed: { appAuthored: true, startsApproved: true },
-      installed: { appAuthored: false, startsApproved: true },
-      own: { appAuthored: false, startsApproved: false },
+      listed: { appAuthored: true, shipped: true },
+      installed: { appAuthored: false, shipped: true },
+      own: { appAuthored: false, shipped: false },
     } satisfies Record<ProgramOrigin, ProgramGrants>
   )[programOrigin(program.name)];
 };

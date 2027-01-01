@@ -274,7 +274,7 @@ const tableOf = (
         return Result.fail(
           `external tool ${name} of plugin ${plugin.id} is already registered.`,
         );
-      if (!schema || tool.command || tool.requiresApproval === true)
+      if (!schema || tool.command)
         return Result.fail(
           `external tool ${name} of plugin ${plugin.id} must decode its input and handle its own review.`,
         );

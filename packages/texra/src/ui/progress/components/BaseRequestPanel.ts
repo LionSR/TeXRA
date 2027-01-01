@@ -2,8 +2,8 @@
  * The one request card every pending request renders as: a one-sentence ask,
  * the evidence the decision needs, and the same action row on every kind.
  *
- *   primary (y)  ·  optional ▾ "Approve all <kind> in this run" (a)
- *   ·  kind-specific secondaries  ·  Reject / Skip (n)  ·  Add a note…
+ *   primary (y)  ·  kind-specific secondaries  ·  Reject / Skip (n)
+ *   ·  Add a note…
  *
  * The negative answers in one click; "Add a note…" opens an optional note
  * that rides on the same decision. Esc only closes that note: it never
@@ -22,15 +22,10 @@ import {
 import { property, query } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 
-// Side-effect imports - register WA components used by the card
-import '@awesome.me/webawesome/dist/components/button-group/button-group.js';
-import '@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js';
 import WaTextarea from '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 // Local imports - shared schemas
 import {
-  runDecisionRequest,
-  APPROVE_SESSION_ACTION,
   declineDecision,
   REQUEST_ACTIONS,
   type SurfaceDecision,
@@ -41,36 +36,16 @@ import type { IconName } from '@ui/wa/iconNames';
 import { isSendChord } from '@ui/wa/keyActivation';
 import { TexraElement } from '@ui/litBase';
 import { requestCardStyles } from './BaseRequestPanel.styles';
-import {
-  renderLabeledActionButton,
-  renderActionButtonParts,
-} from '@ui/wa/actionButtons';
-import {
-  renderSplitButtonMenuParts,
-  splitButtonTriggerStyles,
-} from '@ui/wa/splitButton';
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import type {
-  ApprovalBypassKind,
   PendingRequest,
   RequestPayload,
 } from '@texra-ai/worldline/schemas';
-import {
-  DELEGATION_APPROVAL_COPY,
-  runGrantLabel,
-} from '@ui/copy/delegationApproval';
 import {
   declineNotePrompt,
   requestDeclineLabel,
   requestPrimaryLabel,
 } from '@ui/copy/requestCards';
-
-/** A run-scoped grant the primary's ▾ menu offers: approve this request and
- *  stop asking about its kind for the rest of the run. */
-interface RunGrant {
-  readonly label: string;
-  /** What else the grant turns on, when the label alone undersells it. */
-  readonly scope?: string;
-}
 
 /** Card chrome shared by every panel; a panel appends its own rules. */
 const requestCardHostStyles: CSSResult = css`
@@ -84,7 +59,6 @@ export abstract class BaseRequestPanel<
 > extends TexraElement {
   static override styles: CSSResultGroup = [
     TexraElement.styles,
-    splitButtonTriggerStyles,
     requestCardStyles,
     requestCardHostStyles,
   ];
@@ -98,9 +72,6 @@ export abstract class BaseRequestPanel<
   protected get permission(): Extract<RequestPayload, { kind: K }> {
     return this.request.payload;
   }
-
-  /** The approval the run offers for the rest of the task. */
-  @property({ attribute: false }) grantKind: ApprovalBypassKind | null = null;
 
   /** This card's unsent answer, held across run switches by the surface. */
   @property({ attribute: false }) draft: RequestDraft = {};
@@ -142,20 +113,6 @@ export abstract class BaseRequestPanel<
     if ('y' in actions) this.emitAction(actions.y);
   }
 
-  /** The run-scoped grant on the primary's ▾ menu: the one that answers the
-   *  request on its run (`offeredGrant`). The scope of `all` names
-   *  the edits and commands it also turns on. */
-  private get grant(): RunGrant | null {
-    const kind = this.grantKind;
-    if (kind === null) return null;
-    return {
-      label: runGrantLabel(kind),
-      ...(kind === 'all' && {
-        scope: DELEGATION_APPROVAL_COPY.progressViewToggle,
-      }),
-    };
-  }
-
   /** Kind-specific keys (`d`, `e`). */
   protected handleExtraKey(_key: string): boolean {
     return false;
@@ -169,7 +126,7 @@ export abstract class BaseRequestPanel<
    *  (`applyRuntimeAnswer`), so a send that fails can be sent again. */
   protected emitAction(decision: SurfaceDecision): void {
     const { request } = this;
-    const { requestId } = request;
+    const { runId, requestId } = request;
     switch (decision.action) {
       case 'openDiff':
       case 'showLatexdiff':
@@ -183,22 +140,25 @@ export abstract class BaseRequestPanel<
         );
         return;
     }
-    const runtime = runDecisionRequest(request, decision);
     // A window can edit the proposal. The host reads the final contents
-    // and forwards the same approval and grant with that edit.
-    if (
-      request.payload.kind === 'toolEdit' &&
-      runtime.decision.action === 'approve'
-    )
+    // and forwards the same approval with that edit.
+    if (request.payload.kind === 'toolEdit' && decision.action === 'approve')
       this.dispatchEvent(
         SessionUiEvents.host({
           kind: 'toolEdit',
           requestId,
           action: 'approve',
-          grant: runtime.grant,
         }),
       );
-    else this.dispatchEvent(SessionUiEvents.runtime(runtime));
+    else
+      this.dispatchEvent(
+        SessionUiEvents.runtime({
+          kind: 'request.decide',
+          runId,
+          requestId,
+          decision,
+        }),
+      );
   }
 
   private sendDecline(): void {
@@ -212,12 +172,6 @@ export abstract class BaseRequestPanel<
       case 'y':
         this.submitPrimary();
         return true;
-      case 'a': {
-        const grant = this.noteOpen ? null : this.grant;
-        if (!grant) return false;
-        this.emitAction({ action: APPROVE_SESSION_ACTION });
-        return true;
-      }
       case 'n':
         this.sendDecline();
         return true;
@@ -304,43 +258,16 @@ export abstract class BaseRequestPanel<
   }
 
   private renderPrimary(): TemplateResult {
-    const grant = this.noteOpen ? null : this.grant;
     // A native title, not a wa-tooltip: a new card focuses this button, and
     // a focus-shown tooltip would cover the evidence above it.
-    const primaryLabel = requestPrimaryLabel(this.permission.kind);
-    const button = {
+    return renderLabeledActionButton({
       icon: this.primaryIcon,
-      text: primaryLabel,
+      text: requestPrimaryLabel(this.permission.kind),
       shortcut: 'y',
       action: 'primary',
       onClick: () => this.submitPrimary(),
-    };
-    if (!grant)
-      return renderLabeledActionButton({ ...button, kind: 'primary' });
-
-    const main = renderActionButtonParts({
-      ...button,
-      splitMain: true,
+      kind: 'primary',
     });
-    const { menu, tooltip } = renderSplitButtonMenuParts({
-      triggerId: 'request-grant-trigger',
-      triggerAriaLabel: 'More approve options',
-      // `a` grants without opening the menu, so the key is not the
-      // trigger's to announce.
-      tooltip: `${grant.scope ?? grant.label} (a)`,
-      items: [
-        {
-          label: grant.label,
-          activate: () => this.emitAction({ action: APPROVE_SESSION_ACTION }),
-        },
-      ],
-    });
-    return html`
-      <wa-button-group class="split-group" label="Approve">
-        ${main.button} ${menu}
-      </wa-button-group>
-      ${tooltip}
-    `;
   }
 
   private renderDecline(): TemplateResult {

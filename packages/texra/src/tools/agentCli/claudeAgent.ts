@@ -198,8 +198,10 @@ const ClaudeAgentInputSchema = Schema.Struct({
 
 type ClaudeAgentInput = typeof ClaudeAgentInputSchema.Type;
 
-/** The two of the SDK's permission modes a launch runs under. */
-type ClaudePermissionMode = Extract<PermissionMode, 'acceptEdits' | 'auto'>;
+/** The SDK's permission mode every launch runs under: its classifier runs
+ *  what the prompt asks for and refuses actions that go beyond it. No person
+ *  answers Claude Code's own prompts, so a call that would ask is refused. */
+const PERMISSION_MODE = 'auto' satisfies PermissionMode;
 
 // ============================================================================
 // Cards and usage
@@ -851,21 +853,13 @@ function extractToolErrorMessage(content: unknown): string | undefined {
 // Tool
 // ============================================================================
 
-/** Prepare a launch: the model, the permission mode the run's approval
- *  policy grants, the environment and the binary, and the SDK options the
- *  turn runs with. */
+/** Prepare a launch: the model, the environment and the binary, and the SDK
+ *  options the turn runs with. */
 const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   input: ClaudeAgentInput,
   { roots, cwd }: ToolEnv,
-  { autoApproved, answersPerson, mcp }: AgentCliAccess,
+  { answersPerson, mcp }: AgentCliAccess,
 ) {
-  // File edits auto-accepted when a person approved the launch. When the
-  // run's work is auto-approved, auto mode: its classifier runs what the
-  // prompt asks for and refuses actions that go beyond it. No person
-  // answers Claude Code's own prompts, so a call that would ask is refused.
-  const permissionMode: ClaudePermissionMode = autoApproved
-    ? 'auto'
-    : 'acceptEdits';
   const claudeRun = yield* agentCliRun(input, CLAUDE_CODE_MODEL_RULE);
   const values = yield* GlobalValues;
   const limits = yield* ClaudeAccountLimits;
@@ -897,7 +891,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   );
   const options: ClaudeTurnOptions = {
     model: claudeRun.config.id,
-    permissionMode,
+    permissionMode: PERMISSION_MODE,
     env,
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     settingSources: ['user', 'project', 'local'],
@@ -928,7 +922,7 @@ const prepareLaunch = Effect.fn('claudeAgent.prepareLaunch')(function* (
   };
   return {
     modelRef: claudeRun.config.ref,
-    launchedLine: `Claude Code agent launched (model: ${claudeRun.config.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${permissionMode}).${claudeRun.choice.note ? ` ${claudeRun.choice.note}` : ''}`,
+    launchedLine: `Claude Code agent launched (model: ${claudeRun.config.ref}, effort: ${claudeRun.effort ?? 'none'}, permission: ${PERMISSION_MODE}).${claudeRun.choice.note ? ` ${claudeRun.choice.note}` : ''}`,
     turn: (turn: AgentCliTurnRecord) =>
       runStreamedTurn({
         prompt: input.prompt,
@@ -946,7 +940,7 @@ export const claudeCodeCli = agentCliTool(
     name: CLAUDE_AGENT_NAME,
     description:
       'Spin off a Claude Code agent (via @anthropic-ai/claude-agent-sdk) to perform code analysis, generation, or research. ' +
-      "The agent runs the native `claude` binary locally and can read files, run commands, and make edits within the permissions this run's approval policy grants: file edits auto-accepted when the launch was approved, and Claude Code's auto mode under Auto-approve or an all-agent-work grant, which runs what the prompt asks for and refuses actions beyond it. " +
+      "The agent runs the native `claude` binary locally and can read files, run commands, and make edits in Claude Code's auto mode, which runs what the prompt asks for and refuses actions beyond it. " +
       'Auth: ANTHROPIC_API_KEY (the Anthropic key TeXRA stores, or the env var), CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), or `claude auth login` OAuth session. ' +
       'Each call runs one turn. ' +
       'Set fork_session with session_id to branch from that session while leaving the original unchanged. It runs in the working directory of the calling agent and takes no directory argument, so parallel claude_code agents share that directory.',

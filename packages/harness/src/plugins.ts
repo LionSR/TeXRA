@@ -28,7 +28,8 @@
  *   first reads the plugin table. Cancelling that read leaves the load
  *   running. Restart the process to apply later changes, even when you
  *   disable a module.
- * - **Runtime callbacks inside a tool**: the run id, lifetime, approval policy and user questions on
+ * - **Runtime callbacks inside a tool**: the run id, lifetime and user
+ * questions on
  *   [`ToolContext`](#toolcontext) and child process launches through
  *   [`launchProcessChild`](#launchprocesschild).
  * - **Settings, stores & signals**: [`Settings`](#settings) over a
@@ -86,7 +87,7 @@ export {
   ToolContext,
   type ToolContextShape,
   type ToolEnv,
-  type RequiresApproval,
+  type AsksInBody,
 } from '@tools/core/ToolTypes';
 export { errorResult, executed, type ToolAnswer } from '@tools/core/result';
 // An edit of a file: read it, propose its new text, and answer the call with

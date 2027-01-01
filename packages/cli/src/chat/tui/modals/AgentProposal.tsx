@@ -6,7 +6,6 @@ import {
 } from '@texra-ai/worldline/schemas';
 import { wrappedRowCount } from '@cli/tui/ansiWrap';
 import { formatAgentProposalFileGroup } from '@cli/runtime/approval/approvalSummaries';
-import { DELEGATION_APPROVAL_COPY } from '@ui/copy/delegationApproval';
 import {
   proposalAsk,
   proposalLines,
@@ -75,15 +74,11 @@ function fileGroupLines(
   }));
 }
 
-function agentProposalMetadataLines({
-  grant,
-  payload,
-}: Pick<
-  RequestCardProps<AgentProposalRequest>,
-  'grant' | 'payload'
->): MetadataLine[] {
-  const lines: MetadataLine[] = proposalLines(payload).map(
-    ({ label, text, secondary }) => ({
+function agentProposalMetadataLines(
+  payload: AgentProposalRequest,
+): MetadataLine[] {
+  const lines = proposalLines(payload).map(
+    ({ label, text, secondary }): MetadataLine => ({
       segments: [
         ...(label === undefined ? [] : [{ text: `${label}: `, bold: true }]),
         { text },
@@ -92,14 +87,7 @@ function agentProposalMetadataLines({
     }),
   );
   if (payload.script) return lines;
-  lines.push(...fileGroupLines(getProposalFileGroups(payload)));
-  // Without a grant on offer the card has no `a` to explain.
-  if (grant)
-    lines.push({
-      segments: [{ text: DELEGATION_APPROVAL_COPY.cliExplanation }],
-      dim: true,
-    });
-  return lines;
+  return [...lines, ...fileGroupLines(getProposalFileGroups(payload))];
 }
 
 function metadataLinesRows(
@@ -150,14 +138,13 @@ export function AgentProposal(
 ): React.JSX.Element {
   const { script } = props.payload;
   const text = proposalText(props.payload);
-  const metadataLines = agentProposalMetadataLines(props);
+  const metadataLines = agentProposalMetadataLines(props.payload);
 
   return (
     <ConfirmCard
       availableRows={props.availableRows}
       title={proposalAsk(props.payload)}
       kind="proposal"
-      grant={props.grant}
       onDecide={props.onDecide}
     >
       {(bodyRows, bodyWidth, compact) => {

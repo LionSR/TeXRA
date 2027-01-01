@@ -63,7 +63,7 @@ export interface FileEdit {
 
 /**
  * Make an edit and answer the call with it. The person is asked first when
- * the run's policy says so, and may change the text. What is written keeps
+ * a hook asked for them, and may change the text. What is written keeps
  * the file's line ends and any change made to other parts of it while the
  * person decided. The result tells the model what they changed, and records
  * the edit on the run, which a later edit of the file relies on.
@@ -72,7 +72,7 @@ export interface FileEdit {
  * applies fails with a `ToolError`, and nothing is written.
  *
  * The question is this function's, so the tool declares
- * `requiresApproval: 'inBody'`: without it, a hook that wants the call asked
+ * `asksInBody`: without it, a hook that wants the call asked
  * about has the person asked twice.
  */
 export const proposeFileEdit = Effect.fn('proposeFileEdit')(function* ({

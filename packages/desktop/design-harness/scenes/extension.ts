@@ -2,17 +2,15 @@
 // and a Surface, never hand-built stream fixtures. Screenshots of these are
 // the verification for the extension boards (Real-ExtensionNew, -Session,
 // -Drawer, -Wide, -Tools, -Proposal, -Inline).
-import { HashMap, Schema } from 'effect';
+import { Schema } from 'effect';
 import { html, type TemplateResult } from 'lit';
 
 import { ReasoningEffort as E } from '@texra-ai/llm';
 
 import {
-  runViewOf,
   transcriptOf,
   MESSAGE_TYPES,
   RunIdSchema,
-  type ApprovalGrants,
   type FinishedToolResult,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
@@ -53,11 +51,6 @@ import {
 // ── the host snapshot: one project, the catalogs the composer and sheet read ──
 
 const PROJECT_KEY = '/paper';
-
-/** A run that skips no approval, its own or inherited. */
-const NO_GRANTS: ApprovalGrants = Object.freeze({
-  own: Object.freeze({}),
-});
 
 function host(): HostSnapshot {
   return {
@@ -144,22 +137,6 @@ function surface(view: SessionView, ...actions: SurfaceAction[]): Surface {
 }
 
 // ── frames ──────────────────────────────────────────────────────────────
-
-/** The view with two run grants on the child: the header's read-only chips. */
-function withChildGrants(view: SessionView): SessionView {
-  const child = runViewOf(view.listing, CHILD);
-  if (!child) return view;
-  return {
-    ...view,
-    listing: {
-      ...view.listing,
-      runs: HashMap.set(view.listing.runs, CHILD, {
-        ...child,
-        grants: { own: { toolEdit: 'on', bash: 'on' } },
-      }),
-    },
-  };
-}
 
 function sidebar(
   view: SessionView,
@@ -352,7 +329,6 @@ function interruptedTasksView(): SessionView {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: NO_GRANTS,
     });
     log.emit(id, at, { type: 'run.activate' });
     log.emit(id, at + 1, {
@@ -371,7 +347,6 @@ function interruptedTasksView(): SessionView {
       parent: log.parent(REVIEW_TASK),
       provenance: null,
       takesFollowUps: true,
-      grants: NO_GRANTS,
     });
     log.emit(id, T.childProgress, { type: 'run.activate' });
   }
@@ -408,7 +383,6 @@ function forkView(): SessionView {
       parent: null,
       provenance,
       takesFollowUps: true,
-      grants: NO_GRANTS,
     });
     log.emit(id, at, { type: 'run.activate' });
   };
@@ -477,7 +451,6 @@ function conversationView({ waiting = false } = {}): SessionView {
     parent: null,
     provenance: null,
     takesFollowUps: true,
-    grants: NO_GRANTS,
   });
   log.emit(TALK, T.root, { type: 'run.activate' });
   log.emit(TALK, T.root, {
@@ -719,7 +692,6 @@ function reportView(): SessionView {
     parent: null,
     provenance: null,
     takesFollowUps: true,
-    grants: NO_GRANTS,
   });
   log.emit(REPORT_RUN, T.root, { type: 'run.activate' });
   log.emit(REPORT_RUN, T.root, {
@@ -840,16 +812,6 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
         ),
       ),
     );
-  },
-  // Two run grants on: the header's read-only chips, each revocable.
-  'ext-auto-approve': () => {
-    const view = withChildGrants(fanOutView());
-    return sidebar(view, surface(view, { kind: 'select', runId: CHILD }));
-  },
-  // The same grants in the desktop's wide column.
-  'desktop-auto-approve': () => {
-    const view = withChildGrants(fanOutView());
-    return desktopColumn(view, surface(view, { kind: 'select', runId: CHILD }));
   },
   // Real-ExtensionSession: inside the child, with the ancestor path (its
   // workflow parent takes no replies, so no goes-to line).
@@ -990,7 +952,6 @@ export const extensionScenes: Record<string, () => TemplateResult> = {
               mediaFiles: [],
             },
           },
-          answeredBy: 'all',
         },
       ]),
     ]);

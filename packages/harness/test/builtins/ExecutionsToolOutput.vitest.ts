@@ -17,11 +17,7 @@ import {
 
 // Local imports
 
-import {
-  APPROVAL_POLICY_SETTING,
-  type RunId,
-  RunIdSchema,
-} from '@texra-ai/worldline/schemas';
+import { type RunId, RunIdSchema } from '@texra-ai/worldline/schemas';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionLog } from '@shared/session/runHistory';
@@ -152,7 +148,6 @@ const perTest = Layer.provideMerge(
   TestSession.layer(undefined, { answeredFromView: true }),
   FakeHost.layer({
     workspaceRoot: '/workspace',
-    config: { [APPROVAL_POLICY_SETTING.key]: 'yolo' },
   }),
 );
 

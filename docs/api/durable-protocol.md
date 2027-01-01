@@ -50,41 +50,34 @@ yield* session.request({
 
 The original run does not change.
 
-## Ask before it acts {#approvals-commands-and-resume-in-code}
+## Ask a person {#approvals-commands-and-resume-in-code}
 
-By default, agents run commands and edit files without asking.
+Agents run commands, edit files and call your tools without asking. A run waits for a person only when a tool [asks a question](./plugins-and-codemode#writing-custom-tools-definetool) (`askUser`), a plugin with native code wants to be trusted, a message goes to another project, or a plugin's hook asks about a call. Attach a handler to answer:
 
 <!-- prettier-ignore -->
 ```ts
 yield* session.attach({
-  approve: (request) =>
+  approve: ({ payload }) =>
     Effect.sync(() => {
-      // A shell command.
-      if (request.payload.kind === 'bash') {
-        return { action: 'approve' as const };
+      if (payload.kind === 'userQuestion') {
+        return {
+          action: 'submit' as const,
+          // Each question with its answer.
+          answers: { 'Publish to arXiv?': 'Publish' },
+        };
       }
       return {
         action: 'reject' as const,
         // The model reads this.
-        feedback: 'Describe the edit instead.',
+        feedback: 'Finish without it.',
       };
     }),
 });
-
-const run = yield* session.start({
-  system: 'You are a careful editor.',
-  tools: ['read_file', 'edit_file', 'bash'],
-  instruction: 'Fix the sign error in section 2.',
-  model: 'anthropic/claude-sonnet-5-6',
-  approval: 'ask',
-});
 ```
 
-A file edit arrives as `toolEdit`. A call of your own tool that sets `requiresApproval: true`, or of any MCP tool, arrives as `toolCall`, with the tool's name and input in `payload.data`.
+With no handler and no window, every request is denied, and the model reads why.
 
 A person can also decide from a window, as in TeXRA:
-
-<AppShot name="approve" :beats="1" :height="470" alt="A task waiting for approval to run latexmk, with Approve, Reject and Add a note." />
 
 <!-- prettier-ignore -->
 ```ts

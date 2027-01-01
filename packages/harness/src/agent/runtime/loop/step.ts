@@ -95,7 +95,7 @@ import { sha256 } from '@utils/core/idHash';
 import { toErrorMessage } from '@utils/errors/errorMessage';
 
 import { resolveStepTools, type StepTool } from '../agentToolResolution';
-import { approvalPromptsUnavailable, hostCapabilitiesOf } from '../requests';
+import { hostCapabilitiesOf } from '../requests';
 import {
   contextBlobs,
   systemTextAt,
@@ -139,14 +139,12 @@ export interface StepTools {
   readonly modules: { readonly [specifier: string]: string };
 }
 
-/** The run's current step and the tools it withheld for approval. Its pin
- *  and services live in the scope `run.steps` holds it in, closed when the
- *  next step replaces it. `holding` while only waits
- *  have opened steps in a resumed activation: its hold on the record is not
- *  spent yet. */
+/** The run's current step. Its pin and services live in the scope `run.steps`
+ *  holds it in, closed when the next step replaces it. `holding` while only
+ *  waits have opened steps in a resumed activation: its hold on the record is
+ *  not spent yet. */
 export interface OpenStep {
   readonly tools: StepTools;
-  readonly withheld: readonly string[];
   /** The installed plugins it accepted and the plugins whose skills it
    *  draws on: what a skill the user activates meanwhile resolves against
    *  (`resolveActivations`). */
@@ -198,14 +196,14 @@ const NO_PROGRAMS: PluginPrograms = { loaded: [], refused: [] };
 
 /** The programs the project's agent wrote for itself, as their files read
  *  now: a file written during one step is a program at the next. The run
- *  of a program a plugin ships loads none: what it imports would run under
- *  the approval its launch gave it, which the agent's own text never gets.
+ *  of a program a plugin ships loads none: it imports only code that ships
+ *  with a plugin.
  *  It can still start one, as a run of its own. */
 const ownProgramsOf = (
   config: Pick<AgentConfig, 'script'>,
   roots: Pick<WorkspaceRoots, 'storage'>,
 ) =>
-  programGrants(config).startsApproved
+  programGrants(config).shipped
     ? Effect.succeed(NO_PROGRAMS)
     : readOwnPrograms(roots.storage);
 
@@ -235,7 +233,8 @@ export const programRevision = Effect.fn('Step.programRevision')(function* (
     switchesOf(config, yield* ToolRegistry, yield* AppState),
   );
   // Check the supplier on the same read as the child's code. The child
-  // has its own grants, so its full module set can differ from the parent's.
+  // may not import what the parent may, so its full module set can differ from
+  // the parent's.
   if (programOrigin(script.name) === 'installed') {
     const expected = offered?.revisions?.[script.name];
     if (
@@ -275,26 +274,15 @@ const openStep = Effect.fn('Step.open')(function* (
   // in progress (a plugin's start).
   const acquire = Effect.gen(function* () {
     const scope = yield* Effect.scope;
-    // The runs a program a plugin ships starts, listed or installed, stand
-    // approved by its launch.
-    const grants = programGrants(run.config);
     const pinned = yield* (yield* ProjectTools).pin(
       switchesOf(run.config, yield* ToolRegistry, yield* AppState),
       run.toolInputs.held,
     );
-    const promptsUnavailable = yield* approvalPromptsUnavailable(run);
     const resolved = yield* resolveStepTools(
       pinned.entries,
       {
         ...run.toolInputs,
         hostCapabilities: yield* hostCapabilitiesOf(pinned, scope),
-        // A program a plugin ships is offered the tools that ask for
-        // approval, where no prompt can show too: its delegations stand
-        // approved by its launch, and any other call is still decided by the
-        // approval policy when made. One the agent wrote for itself is
-        // offered what the agent would be.
-        approvalPromptsUnavailable:
-          !grants.startsApproved && promptsUnavailable,
       },
       recorded,
     );
@@ -523,7 +511,6 @@ const openStep = Effect.fn('Step.open')(function* (
             `Skill import ${severity}: ${message}${path ? ` (${path})` : ''}`,
         ),
       ],
-      withheld: resolved.withheldForApproval,
       skills,
       agents,
       script: scripts || programs ? script : undefined,
@@ -560,11 +547,6 @@ A directory of your own, outside the project, for files that are steps toward a 
     state.offeredTools === null ||
     !equalTools(state.offeredTools, tools.offered);
   const skillsChanged = !equalNames(skills, state.offeredSkills);
-  // What is withheld can change while the offered set does not (a plugin
-  // switched on whose tools all need approval): reported on its own.
-  const withheldChanged =
-    step.withheld.length > 0 &&
-    !equalNames(step.withheld, previous?.withheld ?? []);
   // Every warning where the offer changed; otherwise only those the last
   // step did not give (a plugin enabled that does not load changes no
   // offer, and says why once).
@@ -574,11 +556,6 @@ A directory of your own, outside the project, for files that are steps toward a 
       : step.warnings.filter(
           (warning) => previous?.warnings.includes(warning) !== true,
         );
-  if (withheldChanged) {
-    warnings.push(
-      `Not offering ${step.withheld.join(', ')}: these tools need approval, and this run can neither show an approval prompt nor auto-approve under its approval policy. Use the yolo approval policy to allow them.`,
-    );
-  }
   // A skill is named once, at the first step that no longer offers it.
   for (const name of step.notOffered) {
     if (previous?.notOffered.includes(name) === true) continue;

@@ -1,8 +1,7 @@
-import { Context, Effect, Schema, type Scope, Stream } from 'effect';
+import { Context, Effect, type Scope, Stream } from 'effect';
 
 // Local imports
 import { followPendingRequests } from '@texra-ai/worldline/host';
-import { defineTool } from '@texra-ai/worldline/plugins';
 import {
   type DisplayRow,
   type PendingRequest,
@@ -138,13 +137,3 @@ export const autoDecideRequests = (
       Effect.as({ opened }),
     );
   });
-
-/** A tool whose calls the run's command grant answers, as the shell's do;
- *  its body only reports that it ran. */
-export const commandTool = defineTool({
-  name: 'command',
-  description: 'Run a command.',
-  schema: Schema.Struct({ command: Schema.String }),
-  command: ({ command }) => command,
-  execute: ({ command }) => Effect.succeed(`ran ${command}`),
-});

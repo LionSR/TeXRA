@@ -27,7 +27,7 @@ Put the AI subscriptions you already have on one hard problem. In VS Code, Curso
 Is n² + n + 41 prime for every whole number n? Use three agents that do not see each other's work: one tries to prove it, one tries to refute it, and one computes. Then compare what they found.
 ```
 
-By default TeXRA edits files and runs commands without asking. To approve each one, set **Settings → General → Approval** to **Ask**.
+TeXRA edits files and runs commands without asking. Commit your files first, so you can undo its changes.
 
 ## What it does
 

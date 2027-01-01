@@ -4,33 +4,27 @@ import { hash } from 'node:crypto';
 // Third-party imports
 import { Array as Arr, Effect } from 'effect';
 
-// Local imports - the same requests, grants and answers as the desktop panel
+// Local imports - the same requests and answers as the desktop panel
 import type { Session } from '@texra-ai/worldline';
 import {
   formatHunkLines,
   getProposalFileGroups,
   headExcerpt,
-  offeredGrant,
   runViewOf,
   type PendingRequest,
+  type RequestDecision,
   type RunId,
+  type RuntimeCommand,
   type SessionListing,
 } from '@texra-ai/worldline/schemas';
 import {
-  APPROVE_SESSION_ACTION,
   REQUEST_ACTIONS,
   declineDecision,
-  runDecisionRequest,
-  type RunDecision,
 } from '@texra/shared/session/surfaceDecision';
 import {
   typedUserQuestionEntry,
   userQuestionDecision,
 } from '@texra/shared/session/userQuestionAnswer';
-import {
-  DELEGATION_APPROVAL_COPY,
-  runGrantLabel,
-} from '@ui/copy/delegationApproval';
 import {
   pluginTrustAsk,
   pluginTrustLines,
@@ -45,6 +39,13 @@ import {
 } from '@ui/copy/requestCards';
 import type { SlackButton } from '@cloud/slack';
 import { SlackFailed, SLACK_MESSAGE_LIMIT } from './relay.js';
+
+type DecideCommand = Extract<RuntimeCommand, { kind: 'request.decide' }>;
+
+const decideCommand = (
+  { runId, requestId }: PendingRequest,
+  decision: RequestDecision,
+): DecideCommand => ({ kind: 'request.decide', runId, requestId, decision });
 
 /** Only the pending requests of this Slack conversation, including its children. */
 export const requestsFor = (listing: SessionListing, root: RunId) =>
@@ -71,7 +72,7 @@ function typedAnswer(request: PendingRequest, text: string) {
     )
   )
     return undefined;
-  return runDecisionRequest(
+  return decideCommand(
     request,
     userQuestionDecision(
       questions,
@@ -81,16 +82,16 @@ function typedAnswer(request: PendingRequest, text: string) {
 }
 
 /** The button contains only an opaque choice ID. Rebuild the choices from
- * the live request on every click, including the current grant offer. */
+ * the live request on every click. */
 export const requestCard = Effect.fn('slack.requestCard')(function* (
   session: Session,
   request: PendingRequest,
 ) {
   const { runId, requestId, payload } = request;
   const buttons: SlackButton[] = [];
-  const choices = new Map<string, ReturnType<typeof runDecisionRequest>>();
-  const offer = (label: string, decision: RunDecision) => {
-    const command = runDecisionRequest(request, decision);
+  const choices = new Map<string, DecideCommand>();
+  const offer = (label: string, decision: RequestDecision) => {
+    const command = decideCommand(request, decision);
     const value = hash('sha256', JSON.stringify(command), 'hex');
     choices.set(value, command);
     buttons.push({ label, value });
@@ -170,18 +171,8 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
       break;
     }
   }
-  if (payload.kind !== 'userQuestion') {
+  if (payload.kind !== 'userQuestion')
     offer(requestPrimaryLabel(payload.kind), REQUEST_ACTIONS[payload.kind].y);
-    const grant = offeredGrant(
-      request,
-      runViewOf(session.view.current().listing, runId),
-    );
-    if (grant) {
-      if (grant === 'all')
-        lines.push(DELEGATION_APPROVAL_COPY.progressViewToggle);
-      offer(runGrantLabel(grant), { action: APPROVE_SESSION_ACTION });
-    }
-  }
   offer(requestDeclineLabel(payload.kind), declineDecision(payload.kind));
   const text = lines.join('\n');
   if (text.length > SLACK_MESSAGE_LIMIT) {

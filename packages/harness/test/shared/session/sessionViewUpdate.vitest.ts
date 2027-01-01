@@ -19,7 +19,6 @@ import {
   type RunView,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import {
   EMPTY_USAGE,
   type SessionRow,
@@ -166,7 +165,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });
     log.emit(ROOT, T.root + 1, {
@@ -263,7 +261,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });
     log.emit(ROOT, T.root + 1, {
@@ -302,7 +299,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });
     log.emit(ROOT, T.root + 1, {

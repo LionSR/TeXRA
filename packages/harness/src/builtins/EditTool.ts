@@ -81,7 +81,7 @@ const edit = Effect.fn('EditFileTool.execute')(function* (
 
 export const EditFileTool = defineTool({
   name: 'edit_file',
-  requiresApproval: 'inBody',
+  asksInBody: true,
   description:
     'Replace one unique, nonempty literal match in an existing file, or set `replace_all: true` to replace every match.',
   schema: EditInputSchema,

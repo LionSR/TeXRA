@@ -32,16 +32,15 @@ A panel below the conversation shows tokens, cost including subtasks, and how fu
 
 ## Review changes
 
-<AppShot name="approve" :beats="1" :height="470" alt="A task waiting for approval to run latexmk, with Approve, Reject and Add a note." />
+TeXRA edits files and runs commands without asking. Commit before a large task to make its changes easy to undo.
 
-By default, TeXRA edits files and runs commands without asking. To decide each time, set **Settings → General → Approval** to **Ask**. TeXRA then shows a card before each edit or command:
+When it needs your answer, the task waits and shows a card. That happens for [a few things only](./configuration.md#approval), such as a question for you. If a plugin you installed asks you to confirm an edit or a command, the card offers:
 
 - **Approve** (`y`) or **Reject** (`n`). Use **Add a note…** to tell the agent why you rejected it.
 - **Open diff** (`d`) shows an edit as a VS Code diff. You can change the proposed text there before you approve it.
 - **Preview PDF**, for LaTeX files, compiles the proposed version, or marks the changes with latexdiff.
-- The menu beside **Approve** approves all edits, all commands or all agent work for the rest of the task. Approving agent work also covers edits and commands. An **Auto** label in the header shows what you allowed, and you can revoke it there.
 
-Finished edits keep their **Open diff** button, so you can also review them afterwards. Commit before a large task to make its changes easy to undo.
+Finished edits keep an **Open diff** button, so you can review them afterwards.
 
 TeXRA can also leave comments on lines of a file. **Reply** or **Resolve** them in the editor.
 

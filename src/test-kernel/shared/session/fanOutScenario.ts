@@ -7,7 +7,6 @@
 
 import { Schema } from 'effect';
 import {
-  type ApprovalGrants,
   type DisplayRow,
   MESSAGE_TYPES,
   type PendingRequest,
@@ -16,7 +15,6 @@ import {
   RunIdSchema,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import type { RunParent } from '@shared/schemas';
 import {
   makeSessionViewUpdater,
@@ -60,9 +58,6 @@ const GRANDCHILD_IDENTITY: RunIdentity = {
 /** The root script's `script` card, its stage: its calls' cards carry it
  *  as their group. */
 const SCRIPT_STAGE = 'script-card';
-const ROOT_POLICY: ApprovalGrants = {
-  own: { toolEdit: 'on' },
-};
 
 /** A durable row case without its envelope: what a publisher builds before the
  *  aggregate, seq, commit and clock are stamped on. */
@@ -148,7 +143,6 @@ const CHILD_APPROVAL: PendingRequest = {
   runId: CHILD,
   requestId: 'req-1',
   payload: { kind: 'bash', data: { command: 'ls' } },
-  answeredBy: 'bash',
 };
 
 /** The root script's agent request, waiting with `proposal`. */
@@ -182,7 +176,6 @@ const ROOT_PROPOSAL: PendingRequest = {
       },
     },
   },
-  answeredBy: 'all',
 };
 
 /** A session's view before any input. */
@@ -213,7 +206,6 @@ export function buildScenario({ proposal = false } = {}) {
     parent: null,
     provenance: null,
     takesFollowUps: false,
-    grants: ROOT_POLICY,
   });
   log.emit(ROOT, T.root, {
     type: 'run.activate',
@@ -258,7 +250,6 @@ export function buildScenario({ proposal = false } = {}) {
     stageId: SCRIPT_STAGE,
     provenance: null,
     takesFollowUps: true,
-    grants: NO_APPROVAL_GRANTS,
   });
   log.emit(CHILD, T.child, {
     type: 'run.config',
@@ -299,7 +290,6 @@ export function buildScenario({ proposal = false } = {}) {
     takesFollowUps: false,
     parent: log.parent(CHILD),
     provenance: null,
-    grants: NO_APPROVAL_GRANTS,
   });
   log.emit(GRANDCHILD, T.grandchild, {
     type: 'run.activate',
@@ -330,7 +320,6 @@ export function buildScenario({ proposal = false } = {}) {
     parent: null,
     provenance: null,
     takesFollowUps: false,
-    grants: NO_APPROVAL_GRANTS,
   });
   log.emit(PROCESS, T.process, {
     type: 'run.config',
@@ -451,7 +440,6 @@ export function withWaitingGrandchild(): SessionView {
           kind: 'bash',
           data: { command: 'latexmk -pdf appendixB.tex' },
         },
-        answeredBy: 'bash',
       },
     ]),
   ]);

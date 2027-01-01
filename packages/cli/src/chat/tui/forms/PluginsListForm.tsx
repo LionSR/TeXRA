@@ -121,7 +121,6 @@ export function PluginsListForm(
           <TrustCard
             availableRows={props.availableRows}
             payload={pending.review}
-            grant={null}
             noNote
             onDecide={({ action }) => pending.answer(action === 'approve')}
           />

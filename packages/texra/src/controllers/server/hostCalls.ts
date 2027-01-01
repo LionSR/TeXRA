@@ -91,7 +91,7 @@ export const WindowRpcs = RpcGroup.make(
     success: PageReportSchema,
     error: HostCallFailed,
   }),
-  // The runtime's notices and its approval-policy denials, which a window
+  // The runtime's notices and its denials, which a window
   // with `emit` presents.
   Rpc.make('notices', { payload: { notice: NoticeSchema } }),
   // Files a task of the project wrote past the editor's own write path, as

@@ -13,7 +13,6 @@ import { Schema, Struct } from 'effect';
 import { ReasoningEffortSchema } from '@texra-ai/llm';
 
 import {
-  APPROVAL_BYPASS_KINDS,
   DiffHunkSchema,
   SUBSCRIPTION_AUTH_PROVIDERS,
   RunIdSchema,
@@ -209,8 +208,7 @@ export const HostCommandSchema = Schema.Union([
    *  approval applies the proposed file as the user left it, so the host
    *  reads the edit back and sends the `request.decide` itself; the others
    *  open editors and leave the approval pending. A reject reads nothing off
-   *  the preview, so it is a plain `request.decide` on every host. `grant`
-   *  is an approval's session bypass, sent with its `request.decide`. */
+   *  the preview, so it is a plain `request.decide` on every host. */
   Schema.Struct({
     kind: Schema.Literal('toolEdit'),
     requestId: Schema.NonEmptyString,
@@ -220,7 +218,6 @@ export const HostCommandSchema = Schema.Union([
       'previewProposed',
       'showLatexdiff',
     ]),
-    grant: Schema.optional(Schema.Literals(APPROVAL_BYPASS_KINDS)),
   }),
   // The New-task state's banners and the welcome page (host-owned state,
   // HostSnapshot.banners, .onboarding, .setup and .foundProjects).

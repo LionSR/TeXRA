@@ -39,10 +39,7 @@ import {
   outcomeOf,
 } from '@texra-ai/worldline/schemas';
 import { CliExitCode } from '@cli/runtime/platform/exitCodes';
-import {
-  CliUsageError,
-  launchApproval,
-} from '@cli/runtime/platform/cliContext';
+import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import { readResumeSetup } from '@cli/runtime/history';
 import { resumeRun } from '@texra/controllers/session/runActionPolicy';
 import { createHostRunActions } from '@texra/controllers/session/hostRunActions';
@@ -91,7 +88,6 @@ import {
   moveLocalTranscriptToRun,
   reportRequestDefect,
 } from './tui/state/transcript';
-import type { ApprovalPolicy } from '@texra-ai/worldline/schemas';
 import {
   EMPTY_DRAFT,
   type SubmittedDraft,
@@ -166,7 +162,7 @@ export interface ChatSessionController {
   ): Effect.Effect<void, Error, ProcessServices>;
   /**
    * Run `change` in the chat's one order: where each message goes, and what
-   * a command makes of the chat (its task, model or approval policy), are
+   * a command makes of the chat (its task or model), are
    * decided one at a time, in the order typed. A message that starts a task
    * holds the order until the session holds that task, so nothing decides
    * from a chat between two tasks. {@link resume} is run through it too.
@@ -210,10 +206,6 @@ interface ChatSessionControllerInit {
    *  second Ctrl-C leaves the process at once, closing the shutdown scope
    *  before a fiber it held could land the request. */
   readonly runtime: ProcessRuntime;
-  /** The policy the chat asked for itself (its flag, then `/approval`),
-   *  which each launch carries (`launchApproval`); none follows the
-   *  project's. */
-  readonly approvalPolicy: () => ApprovalPolicy | undefined;
   /** The composer's draft: the skills a message takes, and where a message
    *  the session does not take goes back to. */
   readonly draft: SubscriptionRef.SubscriptionRef<InputDraft>;
@@ -421,14 +413,10 @@ export function createChatSessionController(
         );
         const launch = Effect.gen(function* () {
           const config = yield* prepared;
-          // Each chat round is a fresh root run, and a grant is its run's, so
-          // the round names the one it continues and starts with its grants
-          // (`rootRun`). A launch that fails is shown by the run actions.
+          // A launch that fails is shown by the run actions.
           const run = yield* runActions.runValidated(config, {
             runId,
             externalAgent: sessionMetaSignal.get().externalAgent,
-            continues: rootRunId.get(),
-            approval: launchApproval(init.approvalPolicy()),
           });
           held = true;
           moveLocalTranscriptToRun(run);
@@ -471,12 +459,7 @@ export function createChatSessionController(
           yield* endWithout(CliExitCode.Usage);
           return;
         }
-        const oneShot = oneShotResumeNotice(
-          init.invocation,
-          id,
-          setup,
-          init.approvalPolicy(),
-        );
+        const oneShot = oneShotResumeNotice(init.invocation, id, setup);
         if (oneShot !== undefined) {
           appendLocalErrorTranscript(oneShot);
           yield* endWithout(CliExitCode.Usage);

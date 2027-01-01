@@ -24,7 +24,6 @@ export function BashRequest(
       availableRows={props.availableRows}
       title={REQUEST_ASK.command}
       kind="bash"
-      grant={props.grant}
       onDecide={props.onDecide}
     >
       {(bodyRows, bodyWidth, compact) => (

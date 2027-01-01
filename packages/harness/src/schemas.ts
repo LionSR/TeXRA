@@ -3,8 +3,8 @@
  * `@texra-ai/worldline`.
  *
  * > **Guide:** Read [Live views](/api/views-and-transcripts)
- * > and [Saved runs, resume and approvals](/api/durable-protocol) for how views,
- * > runtime requests, and approval policies work.
+ * > and [Saved runs, resume and approvals](/api/durable-protocol) for how views
+ * > and runtime requests work.
  *
  * - **Session & run views**: [`SessionView`](#sessionview), [`RunView`](#runview),
  *   [`TranscriptView`](#transcriptview), [`PendingRequest`](#pendingrequest),
@@ -13,8 +13,7 @@
  *   [`descendantRuns`](#descendantruns), [`runActionRejection`](#runactionrejection)).
  * - **Commands & approvals**: [`RuntimeCommandSchema`](#runtimecommandschema)
  *   ([`RuntimeCommand`](#runtimecommand)), [`RequestDecision`](#requestdecision),
- *   [`OutcomeSchema`](#outcomeschema), [`RequestErrorSchema`](#requesterrorschema),
- *   [`ApprovalPolicy`](#approvalpolicy), [`runBypasses`](#runbypasses).
+ *   [`OutcomeSchema`](#outcomeschema), [`RequestErrorSchema`](#requesterrorschema).
  * - **Run configurations & outcomes**: [`AgentConfigSchema`](#agentconfigschema),
  *   [`RunEndSchema`](#runendschema), [`RunIdSchema`](#runidschema),
  *   [`StartRequestSchema`](#startrequestschema).
@@ -148,23 +147,6 @@ export type {
 // Default a schema field to a plain constant when it decodes from an absent
 // or `undefined` value, without the `Effect.succeed` ceremony.
 export { decodingDefault, decodingDefaultType } from '@shared/schemas';
-// The approval policy: its values, default and tolerant parse.
-export {
-  APPROVAL_POLICIES,
-  APPROVAL_POLICY_DEFAULT,
-  parseApprovalPolicy,
-  type ApprovalPolicy,
-} from '@shared/approvalPolicy';
-// The approvals a run may skip, and how a run's own and inherited grants
-// resolve against the policy.
-export {
-  APPROVAL_BYPASS_KINDS,
-  runBypasses,
-  type ApprovalBypassKind,
-  type LaunchApproval,
-  type ApprovalGrants,
-  type ApprovalGrantSource,
-} from '@shared/approvalBypassKind';
 // A request a host sends a session, the outcome or the error class it is
 // answered with, and a run's start as data.
 export {
@@ -233,7 +215,6 @@ export { isScratchFile } from '@shared/schemas/scratchFiles';
 // from them and its own rows.
 export {
   AGENT_SKILLS_ENABLED_SETTING,
-  APPROVAL_POLICY_SETTING,
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
   DISABLED_SKILL_SOURCES_SETTING,
   DISABLED_SKILLS_SETTING,
@@ -368,8 +349,6 @@ export {
   type PluginTrustRequest,
   type RequestKind,
   type ToolCallRequest,
-  // Who answers a request: a person, or the run grant that answers it.
-  type AnsweredBy,
   type ProposalFileFields,
   type FactName,
   replayInputs,
@@ -399,7 +378,4 @@ export {
   type UserQuestionPrompt,
   ToolDependencyStatusSchema,
   type ToolDependencyStatus,
-  // The run grant a request offers: the one that answers it, which every
-  // surface renders.
-  offeredGrant,
 } from '@shared/schemas';

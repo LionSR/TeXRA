@@ -41,7 +41,6 @@ function bashRequest(runId: RunId, requestId = `bash-${runId}`) {
     runId,
     requestId,
     payload: BASH_PAYLOAD,
-    answeredBy: 'bash' as const,
   };
 }
 
@@ -113,7 +112,6 @@ layer(Layer.provideMerge(boundTestSessionView, SessionGraph.hosted), {
           lineChanges: { added: 1, removed: 0 },
         },
       },
-      answeredBy: 'toolEdit' as const,
     };
     seedView(
       viewWith([{ id: ROOT }, { id: RUN_A, parentId: ROOT }], {

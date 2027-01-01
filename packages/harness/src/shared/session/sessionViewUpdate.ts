@@ -563,7 +563,7 @@ interface RunWork {
    *  next charge reads the current amounts in the same order as a replay. */
   children?: RunWork[];
   /** The run's record (`recordAfter`): where its loop stands, its
-   *  configuration, title, grants and plugin facts, and what its end left
+   *  configuration, title and plugin facts, and what its end left
    *  are read off it (`readRecord`), so the view replays no record row into
    *  a copy of its own. */
   record: RunRows;
@@ -755,7 +755,6 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     turn: null,
     takesFollowUps: event.takesFollowUps,
     queuedFollowUps: [],
-    grants: event.grants,
     context: null,
     parentId: parent?.run.id ?? null,
     rootId: parent?.run.rootId ?? id,
@@ -948,7 +947,6 @@ function applyRunEvent(
     case 'tool.end':
     case 'response':
     case 'run.start':
-    case 'approval.policy':
     case 'run.removed':
     case 'run.stop':
     case 'followup.paused':
@@ -1028,14 +1026,13 @@ function applyRunEvent(
 
 /** What the run's record (`recordAfter`) says of it, read off the record
  *  whenever a row changed it (from `before`): where its loop stepped, its
- *  grants, its plugin facts, its configuration and its title. */
+ *  plugin facts, its configuration and its title. */
 function readRecord(
   run: Types.Mutable<RunView>,
   record: RunRows,
   before: RunRows,
 ): void {
-  const { launch, title, grants, facts } = record;
-  if (grants !== null) run.grants = grants;
+  const { launch, title, facts } = record;
   if (facts !== before.facts)
     run.facts = Record.map(facts, ({ value }) => value);
   run.turn = positionSinceActivation(record)?.payload.turn ?? null;

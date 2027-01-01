@@ -134,9 +134,10 @@ export interface RunCallShape {
         PluginToolServices | SessionServices
       >)
     | null;
-  /** What the call's `PreToolUse` hooks said, for the review its body
-   *  opens (an edit, a delegation proposal); absent: no answer. */
-  readonly hook?: 'allow' | 'ask';
+  /** Whether a `PreToolUse` hook wants a person to answer for the call: the
+   *  review its body opens (an edit, a delegation proposal) then waits for
+   *  one. */
+  readonly hookAsks?: boolean;
 }
 
 /** The current call's place in its run, which the run loop provides beside

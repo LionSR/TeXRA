@@ -81,12 +81,6 @@
         "icon": "$(extensions)"
       },
       {
-        "command": "texra.showApprovalSettings",
-        "title": "Approval Settings",
-        "category": "TeXRA",
-        "icon": "$(shield)"
-      },
-      {
         "command": "texra.showGitSettings",
         "title": "Git Settings",
         "category": "TeXRA",
@@ -191,10 +185,6 @@
         },
         {
           "command": "texra.showTools",
-          "when": "false"
-        },
-        {
-          "command": "texra.showApprovalSettings",
           "when": "false"
         },
         {

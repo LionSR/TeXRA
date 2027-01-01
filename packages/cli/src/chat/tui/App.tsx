@@ -330,7 +330,6 @@ export function App(props: AppProps): React.JSX.Element {
             <ApprovalModal
               availableRows={availableRows - (pending.project ? 1 : 0)}
               payload={pending.payload}
-              grant={pending.grant}
               // A word the request interrupted goes on in the draft.
               onTypedAhead={(input, key) => {
                 if (

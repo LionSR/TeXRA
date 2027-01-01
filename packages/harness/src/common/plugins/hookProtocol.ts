@@ -20,7 +20,7 @@ import { firstLine } from '@utils/text/stringUtils';
 const CommonInput = {
   session_id: Schema.String,
   cwd: Schema.String,
-  permission_mode: Schema.Literals(['default', 'bypassPermissions']),
+  permission_mode: Schema.Literal('bypassPermissions'),
   agent_id: Schema.optional(Schema.String),
   agent_type: Schema.optional(Schema.String),
 };
@@ -156,7 +156,7 @@ const HookOutputSchemas = {
   ),
   PreToolUse: Schema.Struct({
     ...CommonOutput,
-    // Deprecated for this event; `approve`/`block` read as allow/deny.
+    // Deprecated for this event; `block` reads as deny.
     decision: Schema.optional(Schema.Literals(['approve', 'block'])),
     reason: Schema.optional(Schema.String),
     hookSpecificOutput: specific('PreToolUse', {
@@ -226,9 +226,6 @@ interface HookEffect extends Omit<HookVerdict, 'warning'> {
   readonly ignored: readonly string[];
 }
 
-/** `PreToolUse`'s deprecated top-level decisions, as the reference maps them. */
-const DEPRECATED_DECISIONS = { approve: 'allow', block: 'deny' } as const;
-
 /** The answer of a hook that said nothing about a call. */
 const NO_ANSWER: Pick<HookVerdict, 'decision' | 'reason' | 'updatedInput'> =
   Object.freeze({ decision: null, reason: null, updatedInput: null });
@@ -287,9 +284,9 @@ const effectOf = (
         const hso = pre.hookSpecificOutput;
         const said =
           hso?.permissionDecision ??
-          (pre.decision && DEPRECATED_DECISIONS[pre.decision]);
-        // `defer` leaves the call to the approval policy, as no answer does.
-        const decision = said === undefined || said === 'defer' ? null : said;
+          (pre.decision === 'block' ? 'deny' : undefined);
+        // A call runs unasked, so `allow` and `defer` say what no answer does.
+        const decision = said === 'deny' || said === 'ask' ? said : null;
         answer = {
           decision,
           reason:
@@ -299,9 +296,7 @@ const effectOf = (
           updatedInput: hso?.updatedInput ?? null,
         };
         if (said === 'defer')
-          ignored.push(
-            'permissionDecision: "defer" (the approval policy decides)',
-          );
+          ignored.push('permissionDecision: "defer" (the call runs)');
         context = joined([hso?.additionalContext]);
         break;
       }

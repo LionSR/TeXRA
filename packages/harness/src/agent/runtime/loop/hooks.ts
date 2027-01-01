@@ -31,7 +31,6 @@ import {
 
 import { SessionLog } from '@shared/session/runHistory';
 import { formatResultCount } from '@utils/text/stringUtils';
-import { workAutoApproved } from '../requests';
 import type { SessionServices } from '../rootLaunch';
 import type { AgentRunShape } from '../run/AgentRun';
 import type { InputPart } from '@texra-ai/llm';
@@ -128,8 +127,8 @@ const cwdOf = (run: AgentRunShape) => run.env.cwd ?? '';
 
 /** The fields every event's input carries for `run`: its root run's id as
  *  the session (the top of its parent's attached ancestry, read from the
- *  store), its permission mode as
- *  its approvals decide, and for a child its own id and agent, as the
+ *  store), that its work runs
+ *  unasked as its permission mode, and for a child its own id and agent, as the
  *  reference gives a subagent's hooks. */
 const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   const parent = run.entry.start.parent?.id ?? null;
@@ -141,9 +140,7 @@ const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   return {
     session_id: root,
     cwd: cwdOf(run),
-    permission_mode: (yield* workAutoApproved(run.runId))
-      ? ('bypassPermissions' as const)
-      : ('default' as const),
+    permission_mode: 'bypassPermissions' as const,
     ...(parent === null
       ? {}
       : { agent_id: run.runId, agent_type: run.config.label }),

@@ -6,8 +6,7 @@
 // presentation a host stages beside the fact (a tool edit's before and after
 // text), the "decided here, not yet applied there" gap, and the
 // jump-to-waiting lead.
-// A decision leaves as the `request.decide` `runDecisionRequest` names (with
-// the bypass a session-wide approval grants).
+// A decision leaves as the request's `request.decide`.
 
 import { computed, signal } from '@lit-labs/signals';
 import { Cause, Effect, absurd } from 'effect';
@@ -16,16 +15,11 @@ import { followPendingRequests } from '@texra-ai/worldline/host';
 import {
   inRunTree,
   runViewOf,
-  offeredGrant,
-  type ApprovalBypassKind,
   type PendingRequest,
+  type RequestDecision,
   type RequestPayload,
   type RunId,
 } from '@texra-ai/worldline/schemas';
-import {
-  runDecisionRequest,
-  type RunDecision,
-} from '@texra/shared/session/surfaceDecision';
 import type { ToolEditPreviewRead } from '@texra/controllers/approval/ToolEditApprovalController';
 
 import { chatField, chatRequests, fieldOf, selectedRunId } from './cliState';
@@ -68,13 +62,13 @@ interface PendingApproval extends Pick<
   'runId' | 'requestId' | 'project'
 > {
   readonly payload: TuiRequest;
-  /** The run grant the request offers (`offeredGrant`): the one that
-   *  answers it, none when a person answers it. */
-  readonly grant: ApprovalBypassKind | null;
   /** Answer this request on `surface`, which the view that renders the
    *  modal holds: this entry is a level of a module-level computed, so it
    *  has none of its own to close over. */
-  readonly decide: (surface: DecisionSurface, decision: RunDecision) => void;
+  readonly decide: (
+    surface: DecisionSurface,
+    decision: RequestDecision,
+  ) => void;
 }
 
 /** Where a decision goes: the session its `request.decide` lands on, and
@@ -215,20 +209,6 @@ const firstUndecided = computed(() => {
   return waiting.find(showsHere) ?? waiting[0];
 });
 
-const currentGrant = computed(() => {
-  const request = firstUndecided.get();
-  return (
-    request &&
-    offeredGrant(
-      request,
-      runViewOf(
-        request.project?.view.current().listing ?? listing.get(),
-        request.runId,
-      ),
-    )
-  );
-});
-
 /** The entry the modal shows: the first request this surface has not
  *  decided, one that can show here before the rest (`firstUndecided`). A tool
  *  edit shows once its preview is staged, and a request asked after it waits
@@ -244,7 +224,6 @@ export const currentApproval = computed<PendingApproval | undefined>(() => {
     requestId: request.requestId,
     project: request.project,
     payload,
-    grant: currentGrant.get() ?? null,
     decide: (surface, decision) => decideRequest(surface, request, decision),
   };
 });
@@ -308,33 +287,40 @@ function reopenRequest(requestId: string): void {
 function decideRequest(
   { requests, chat }: DecisionSurface,
   request: ChatRequest,
-  decision: RunDecision,
+  decision: RequestDecision,
 ): void {
   const { requestId, project } = request;
   const runId = project ? undefined : request.runId;
   markDecided(requestId);
   chat.fork(
-    (project ?? requests).request(runDecisionRequest(request, decision)).pipe(
-      Effect.match({
-        onFailure: (error) => {
+    (project ?? requests)
+      .request({
+        kind: 'request.decide',
+        runId: request.runId,
+        requestId,
+        decision,
+      })
+      .pipe(
+        Effect.match({
+          onFailure: (error) => {
+            reopenRequest(requestId);
+            appendLocalRequestRejection(error, runId);
+          },
+          onSuccess: () => undefined,
+        }),
+        // `match` recovers only the typed rejection; a collaborator that
+        // rejects defects, and fire-and-forget would leave it an unhandled
+        // rejection. A pure interruption is teardown, not a failure to report.
+        Effect.catchCause((cause) => {
+          if (Cause.hasInterruptsOnly(cause)) return Effect.void;
+          // The durable request never recorded the decision; reopen it the
+          // same way a typed rejection does, or `currentApproval` keeps
+          // filtering it out and the run waits with no UI.
           reopenRequest(requestId);
-          appendLocalRequestRejection(error, runId);
-        },
-        onSuccess: () => undefined,
-      }),
-      // `match` recovers only the typed rejection; a collaborator that rejects
-      // defects, and fire-and-forget would leave it an unhandled rejection.
-      // A pure interruption is teardown, not a failure to report.
-      Effect.catchCause((cause) => {
-        if (Cause.hasInterruptsOnly(cause)) return Effect.void;
-        // The durable request never recorded the decision; reopen it the
-        // same way a typed rejection does, or `currentApproval` keeps
-        // filtering it out and the run waits with no UI.
-        reopenRequest(requestId);
-        return Effect.map(reportRequestDefect(cause), (message) =>
-          appendLocalErrorTranscript(message, runId),
-        );
-      }),
-    ),
+          return Effect.map(reportRequestDefect(cause), (message) =>
+            appendLocalErrorTranscript(message, runId),
+          );
+        }),
+      ),
   );
 }

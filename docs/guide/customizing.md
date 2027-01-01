@@ -59,7 +59,7 @@ texra plugin enable <name>
 A plugin stays off until you review and trust it, and again after its files change.
 
 ::: warning
-Under **Auto-approve**, the assistant can install and turn on plugins without asking, except those that contain `harness.mjs`, which is code that runs inside TeXRA. Choose **Ask** to review each one.
+The assistant can install and turn on plugins without asking, except those that contain `harness.mjs`, which is code that runs inside TeXRA. Those always need your answer.
 :::
 
 ## MCP servers

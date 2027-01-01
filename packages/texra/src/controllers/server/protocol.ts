@@ -37,12 +37,7 @@ import { hash } from 'node:crypto';
 import { Order, Schema, Struct } from 'effect';
 import { Rpc, RpcGroup, RpcSchema } from 'effect/rpc';
 
-import {
-  LaunchRefused,
-  ResumeRefused,
-  RunFailure,
-  ToolsRefused,
-} from '@texra-ai/worldline';
+import { LaunchRefused, ResumeRefused, RunFailure } from '@texra-ai/worldline';
 import {
   PROJECT_STORE_FORMAT,
   AgentRunListingEntrySchema,
@@ -157,12 +152,7 @@ export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
 /** What `task.start` fails with: the service's own reason, or what the
  *  session's start failed with, as the class it is, so a window presents
  *  it as it would its own session's. */
-const TaskStartFailed = Schema.Union([
-  TaskFailed,
-  LaunchRefused,
-  ToolsRefused,
-  RunFailure,
-]);
+const TaskStartFailed = Schema.Union([TaskFailed, LaunchRefused, RunFailure]);
 /** What `task.resume` fails with: a start's failures, and the run that
  *  will not continue. */
 const TaskResumeFailed = Schema.Union([

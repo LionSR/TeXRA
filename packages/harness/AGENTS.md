@@ -83,7 +83,7 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   blobs) commits before a billed request leaves the process; an accepted background operation's
   `accepted` row before it is observed; the `response` row before any tool
   dispatches; `tool.intent`, naming the call alone, as each call's body starts
-  (after hooks, guard and approval); `tool.result` before the loop continues; a
+  (after hooks and guard); `tool.result` before the loop continues; a
   `run.position` for every wait; a `run.end` for every end.
 - **A run's input queue is its own.** It opens its follow-up reader in its own
   scope (`claimFollowUps`), and a launch hands it nothing of the launcher's
@@ -105,9 +105,9 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   committed runs its hooks again.
 - **Requests are a closed set, held in memory.** The kinds a run asks a person
   are the harness's own (`packages/harness/src/shared/schemas/request.ts`); a
-  plugin opens none. A request blocks the call that opened it and is never
-  written: its outcome is the call's `tool.result`, and only a grant is durable
-  (`approval.policy`).
+  plugin opens none. A command, an edit, a tool call or a delegation asks nobody
+  unless a hook does. A request blocks the call that opened it and is never
+  written: its outcome is the call's `tool.result`.
 - **Interruption is the fiber's.** A durable append is uninterruptible, and no
   `AbortSignal` is threaded inside the loop. A stop records `run.stop` before
   interrupting. Every exit after opening reaches `endRun`, whose transaction
@@ -125,10 +125,10 @@ and the native ones the process loaded
   reviewing one runs none of its code. One that fails to load is withheld with its
   reason in every step's warnings.
 - One contributes no row kinds, switch, probe, external agents or injected tools, and
-  its tools run under the gate and deadline of an MCP server's.
+  its tools run under the deadline of an MCP server's.
 - A resumed step offers a native tool only while the trust digest it recorded is
   loaded. A call that had started is not run again: its outcome is unknown.
-- Only a person can trust native code, whatever the policy, and that includes
+- Only a person can trust native code, and that includes
   enabling again one they disabled. With nobody to ask, it is denied.
 
 ## Event channels and cards

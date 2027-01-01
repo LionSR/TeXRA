@@ -144,9 +144,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   ];
   if (runs.servers.length === 0) lines.push('MCP servers: none');
   else {
-    lines.push(
-      'MCP servers (each runs as a process on this machine, each call of its tools asks under your approval policy):',
-    );
+    lines.push('MCP servers (each runs as a process on this machine):');
     for (const { server, external: files } of runs.servers) {
       lines.push(`  ${describeServer(plugin.name, server)}`);
       for (const external of files)
@@ -159,7 +157,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   if (loaded.length === 0 && refused.length === 0) lines.push('Programs: none');
   else {
     lines.push(
-      'Programs (each is JavaScript the plugin wrote, run in the script sandbox when you or a model starts it by name; it acts only through the tools it lists, which your tool switches and approvals still govern, and the agents it starts are not asked about one by one):',
+      'Programs (each is JavaScript the plugin wrote, run in the script sandbox when you or a model starts it by name; it acts only through the tools it lists, which your tool switches still govern):',
     );
     for (const program of loaded)
       lines.push(
@@ -170,7 +168,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   if (plugin.native === null) lines.push('Native code: none');
   else
     lines.push(
-      `Native code (${NATIVE_ENTRY_FILE}: ${plugin.native.description}): a module that runs inside this process, as you, with everything the process can reach (your files, the network, your credentials and every open session). It is not sandboxed. Each call of its tools asks under your approval policy, as an MCP server’s tool does, whatever the module declares; a call that fails, crashes or runs past its deadline fails alone. What it does outside an Effect cannot be contained: a loop that never yields, \`process.exit\` or a crash in a native addon stops this process.`,
+      `Native code (${NATIVE_ENTRY_FILE}: ${plugin.native.description}): a module that runs inside this process, as you, with everything the process can reach (your files, the network, your credentials and every open session). It is not sandboxed. A call of its tools that fails, crashes or runs past its deadline fails alone. What it does outside an Effect cannot be contained: a loop that never yields, \`process.exit\` or a crash in a native addon stops this process.`,
       `  It contributes ${describeProvides(plugin.native.provides)}; a module that contributes anything else is not loaded.`,
       '  Each process of this app loads native modules once. Restart it to apply later changes, even if you disable or remove the plugin.',
     );
@@ -178,7 +176,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   if (runs.hooks.length === 0) lines.push('Hooks: none');
   else {
     lines.push(
-      'Hooks (each runs as a process in the workspace, as you, with only PATH, HOME and the CLAUDE_* paths set; it can deny a tool call, rewrite its input, answer the approval the call would ask for or ask a person instead, add text the model reads, and keep a run going past the end of a turn once; it cannot approve what the approval policy denies):',
+      'Hooks (each runs as a process in the workspace, as you, with only PATH, HOME and the CLAUDE_* paths set; it can deny a tool call, rewrite its input, ask a person about it, add text the model reads, and keep a run going past the end of a turn once):',
     );
     for (const { hook, pin } of runs.hooks) {
       lines.push(`  ${yield* describeHook(hook)}`);

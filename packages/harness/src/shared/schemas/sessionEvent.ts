@@ -16,7 +16,6 @@
  */
 import { absurd, Schema, Struct, Tuple } from 'effect';
 
-import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import { RunIdSchema } from './identifiers';
 import { listingTypeOf } from './rowVersions';
 import {
@@ -165,11 +164,7 @@ export const SpendCapUsdSchema = PositiveFiniteSchema;
  * it, and its working directory is its `run.config`'s. `identity` and
  * `takesFollowUps` are explicit on every run: the
  * launcher knows them for an agent, a process, and a script alike,
- * and the session view reads them verbatim and derives nothing. The
- * initial approval-policy snapshot rides here rather than as its own event:
- * under the latest-of-type rule a run never edited would
- * otherwise have no policy entry, and on the payload it is atomic with the
- * run's existence.
+ * and the session view reads them verbatim and derives nothing.
  */
 const RunStartEventSchema = durable('run.start', {
   identity: RunIdentitySchema,
@@ -180,10 +175,6 @@ const RunStartEventSchema = durable('run.start', {
   parent: Schema.NullOr(RunParentSchema),
   /** Null for a run that starts fresh. */
   provenance: Schema.NullOr(RunProvenanceSchema),
-  /** The run's approval grants at launch, from the session's single
-   *  authority. The name is `grants`, the fact it holds: the project's
-   *  `approvalPolicy` setting is a separate owner. */
-  grants: ApprovalGrantsSchema,
   /** The spend in USD at which the run is stopped, with every run under
    *  it (`treeUsage`); null for a run with no cap. A fact of the run for
    *  its whole life: a resume continues under it. */
@@ -276,7 +267,6 @@ const DisplayRowDraftSchema = Schema.Union([
     messages: Schema.Array(Schema.NonEmptyString),
     usage: Schema.optional(TokenUsageStatsSchema),
   }),
-  durable('approval.policy', { snapshot: ApprovalGrantsSchema }),
   /**
    * The loop's position: `at`, and its coordinates. The one run-history row
    * renderers read: the session view derives the live phase from it (`waiting`

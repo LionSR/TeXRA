@@ -7,17 +7,14 @@ import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
 import { firstFittingCandidate } from '@cli/runtime/terminal/terminalText';
 import { HOLLOW_DOT, STATUS_DOT } from '@cli/tui/ui/glyphs';
 import {
-  APPROVE_SESSION_ACTION,
   declineDecision,
   REQUEST_ACTIONS,
-  type RunDecision,
 } from '@texra/shared/session/surfaceDecision';
-import { runGrantCliAction } from '@ui/copy/delegationApproval';
 import {
   requestDeclineLabel,
   requestPrimaryLabel,
 } from '@ui/copy/requestCards';
-import type { ApprovalBypassKind } from '@texra-ai/worldline/schemas';
+import type { RequestDecision } from '@texra-ai/worldline/schemas';
 
 const APPROVAL_PULSE_FRAMES = [STATUS_DOT, HOLLOW_DOT] as const;
 
@@ -39,7 +36,7 @@ interface ConfirmCardHint extends KeyHint {
 /** One key of a card's keymap: its hint and what pressing it answers.
  *  `'feedback'` opens the rejection note instead of deciding. */
 interface ConfirmCardKeyRow extends ConfirmCardHint {
-  readonly decision: RunDecision | 'feedback';
+  readonly decision: RequestDecision | 'feedback';
 }
 
 export interface ConfirmCardHintOptions {
@@ -47,9 +44,6 @@ export interface ConfirmCardHintOptions {
    *  `REQUEST_ACTIONS`, `n` with the note the agent reads. Its words are
    *  the kind's on every host (`@ui/copy/requestCards`). */
   readonly kind: ConfirmCardKind;
-  /** The run grant the `a` row turns on (`offeredGrant`); none where the
-   *  request offers none. */
-  readonly grant: ApprovalBypassKind | null;
   /** No agent asked (`/plugins`), so `n` declines at once: nobody would
    *  read a note. */
   readonly noNote?: boolean;
@@ -86,7 +80,6 @@ export function confirmCardPulsedTitle(nowMs: number, title: string): string {
  */
 export function confirmCardKeyRows({
   kind,
-  grant,
   noNote,
 }: ConfirmCardHintOptions): ConfirmCardKeyRow[] {
   const decline = declineAction(kind);
@@ -102,18 +95,6 @@ export function confirmCardKeyRows({
       compact: decline,
       decision: noNote ? declineDecision(kind) : 'feedback',
     },
-    ...(grant === null
-      ? []
-      : [
-          {
-            key: 'a',
-            action: runGrantCliAction(grant).full,
-            compact: runGrantCliAction(grant).compact,
-            // A separate key on screen only: `runDecisionRequest` sends it
-            // as a plain approve that grants the request's own session bypass.
-            decision: { action: APPROVE_SESSION_ACTION },
-          } as const,
-        ]),
   ];
 }
 
@@ -147,10 +128,6 @@ export function confirmCardFeedbackHints(): KeyHint[] {
   return [{ key: 'Enter', action: 'send note' }, BACK_HINT];
 }
 
-function isCoreApprovalHint(hint: KeyHint): boolean {
-  return hint.key === 'y' || hint.key === 'n' || hint.key === 'Esc';
-}
-
 export function confirmCardKeyHintsForWidth(
   options: ConfirmCardHintWidthOptions,
 ): KeyHint[] {
@@ -159,15 +136,8 @@ export function confirmCardKeyHintsForWidth(
     key,
     action: compact ?? action,
   }));
-  const candidates: readonly KeyHint[][] = [
-    fullHints,
-    compactHints,
-    // The one extra key a narrow card keeps: its run grant.
-    compactHints.filter((hint) => isCoreApprovalHint(hint) || hint.key === 'a'),
-    compactHints.filter(isCoreApprovalHint),
-  ];
   return firstFittingCandidate({
-    candidates,
+    candidates: [fullHints, compactHints],
     fallback: fullHints.slice(-1),
     maxColumns: options.maxColumns,
     measure: (hints) => stringWidth(keyHintsText(hints)),

@@ -50,8 +50,6 @@ export function createDesktopSettingsIpc(
 ): Effect.Effect<DesktopSettingsIpc, never, Scope.Scope | ProcessServices> {
   return Effect.gen(function* () {
     const body = yield* makeSettingsViewBody({
-      // The approval policy is the project's persisted setting: the write
-      // is the change, which this session and the service both read.
       roots: options.roots,
       fork: options.fork,
       bindings: {

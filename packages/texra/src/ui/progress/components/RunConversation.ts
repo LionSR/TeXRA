@@ -120,7 +120,6 @@ export class RunConversation extends LitElement {
                 <request-panels
                   .requests=${this.requests}
                   .drafts=${surface.requestDrafts}
-                  .run=${run}
                 ></request-panels>
               </div>`
             : nothing

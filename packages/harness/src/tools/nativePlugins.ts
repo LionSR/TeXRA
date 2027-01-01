@@ -27,10 +27,9 @@
  * validation withholds the module with its reason. A prompt runs later.
  * `pluginSections` checks the text it returns before recording the offer.
  *
- * The host, not the module, decides how its tools run ({@link hostRun}):
- * every call asks under the session's approval policy, as an MCP server's
- * tool does (`@tools/mcp/mcpServer`), whatever the tool's own definition
- * declares about approval, concurrency or scripts.
+ * The host, not the module, decides how its tools run ({@link hostRun}), as
+ * it does an MCP server's (`@tools/mcp/mcpServer`), whatever the tool's own
+ * definition declares about concurrency or scripts.
  */
 // Node imports
 import * as path from 'node:path';
@@ -172,10 +171,9 @@ const contributions = (
 };
 
 /**
- * The tool `tool` of the native plugin `name` as the host runs it: the
- * gate and deadline an MCP server's tool gets (`@tools/thirdPartyTool`).
- * The loop's one guard puts each call to the session's approval policy,
- * every call is a barrier, and it is not a script function. Kept from the
+ * The tool `tool` of the native plugin `name` as the host runs it: under the
+ * deadline an MCP server's tool gets (`@tools/thirdPartyTool`). Every call
+ * is a barrier, and it is not a script function. Kept from the
  * tool: its definition and the host capability it needs. However its call ends but by interruption or a
  * store rejection (an error result, a failure, a defect, a throw outside any
  * effect, the deadline), it ends that call alone, with an error that names

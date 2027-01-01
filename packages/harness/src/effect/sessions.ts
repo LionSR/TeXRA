@@ -47,7 +47,8 @@ import type { Plugin } from '@tools/plugins';
 import type { Effect, Stream, Scope } from 'effect';
 import type { ClientIdentity } from '@texra-ai/llm/node';
 
-import type { LaunchError, ResumeRefused, RunFailure } from './errors.js';
+import type { LaunchRefused } from '@common/errors/agentErrors';
+import type { ResumeRefused, RunFailure } from './errors.js';
 import type { HeldRun } from './sessionReads.js';
 
 /** What an embedder composes the process from: its platform, its plugins
@@ -80,11 +81,10 @@ export type ApprovalHandler = (
 /**
  * A host attached with {@link Session.attach} presents notices and answers
  * requests through `approve`. On a session nobody answers from its view
- * (`answeredFromView`), a host without `approve` answers nothing: requests
- * that need a person are denied, a launch with approval-gated `runTools` is
- * refused, and a plugin's approval-gated tool is not offered to a run whose
- * policy would ask. The default `yolo` policy allows commands and edits
- * without asking. Set `approval: 'ask'` to require review.
+ * (`answeredFromView`), a host without `approve` answers nothing, and
+ * requests that need a person are denied. Commands, edits and tool calls
+ * never ask: a request is a question, trust in native code, a message to
+ * another project, or a call a plugin's hook asked about.
  */
 export interface SessionHost extends HostInteractions {
   /** Answers each request a run of the session waits on. */
@@ -210,7 +210,7 @@ export interface Session<
    */
   readonly start: (
     input: StartInput,
-  ) => Effect.Effect<Handle, LaunchError | RunFailure>;
+  ) => Effect.Effect<Handle, LaunchRefused | RunFailure>;
   /**
    * Continue a stored run from where its history stops, with the same kind
    * of handle {@link start} gives. Pass the custom `runTools` it was started
@@ -222,7 +222,7 @@ export interface Session<
   readonly resume: (
     runId: RunId,
     input?: ResumeInput,
-  ) => Effect.Effect<Handle, ResumeRefused | LaunchError | RunFailure>;
+  ) => Effect.Effect<Handle, ResumeRefused | LaunchRefused | RunFailure>;
   /** Everything else you ask of the session, as one typed request
    *  (`RuntimeCommand` in `./schemas`: send a follow-up, answer an
    *  approval, stop, fork or delete a run, switch its model, and so on).

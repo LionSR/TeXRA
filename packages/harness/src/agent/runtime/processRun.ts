@@ -95,8 +95,8 @@ import { followUpText, openingRequest } from './messageText';
 import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
-import { callRequests, workAutoApproved } from './requests';
-import { asksApproval, HostCapabilities } from './agentToolResolution';
+import { callRequests } from './requests';
+import { HostCapabilities } from './agentToolResolution';
 import { PlanQuotas } from '@model/planQuotas';
 import { Interactions } from './HostInteractions';
 import { PeerSessions } from './peerSessions';
@@ -292,7 +292,7 @@ type ExternalEntry = {
       readonly kind: 'fresh';
       readonly registration: Pick<
         RegisterRunOptions,
-        'grants' | 'description' | 'maxCostUsd'
+        'description' | 'maxCostUsd'
       >;
     }
   | { readonly kind: 'resume'; readonly previous: ChildRunDelivery | null }
@@ -346,7 +346,7 @@ export const externalAgentRun = (
       env,
       logger,
     );
-    const turnFor = (prompt: string, asked: string, autoApproved: boolean) =>
+    const turnFor = (prompt: string, asked: string) =>
       registered.agent.turn({
         logger,
         runId,
@@ -354,7 +354,6 @@ export const externalAgentRun = (
         asked,
         model: config.model,
         previous: entry.kind === 'resume' ? entry.previous : null,
-        autoApproved,
         env,
         tools,
       });
@@ -385,16 +384,14 @@ export const externalAgentRun = (
       yield* logUserMessage(logger, asked, {
         from: { kind: 'user', source: config.messageSource },
       });
-      const autoApproved = yield* workAutoApproved(runId);
       return turnRun(
         activation,
         runId,
         'agent',
-        Effect.sync(() => turnFor(prompt, asked, autoApproved)),
+        Effect.sync(() => turnFor(prompt, asked)),
         services,
       );
     }
-    const autoApproved = yield* workAutoApproved(runId);
     const turn = yield* Deferred.make<ProcessTurn>();
     let queued: readonly QueuedFollowUp[] = [];
     // The messages leave the queue with the activation, once the turn that
@@ -425,7 +422,7 @@ export const externalAgentRun = (
           .map(({ content }) => followUpDisplay(content))
           .join('\n\n');
         const built = yield* Effect.try({
-          try: () => turnFor(prompt, asked, autoApproved),
+          try: () => turnFor(prompt, asked),
           catch: (error) =>
             new LaunchRefused({
               message: `The agent "${name}" could not start a turn: ${toErrorMessage(error)}`,
@@ -528,7 +525,7 @@ const externalTools = Effect.fn('externalTools')(function* (
         return {
           plugin,
           available: () =>
-            !(asksApproval(tool) && !approvals.answerable) &&
+            !(tool.asksInBody !== undefined && !approvals.answerable) &&
             (tool.hostCapability === undefined ||
               host?.of(roots.storage).has(tool.hostCapability) === true),
           exposed: { name, description, inputSchema, call },
