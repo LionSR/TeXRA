@@ -92,8 +92,16 @@ export const refreshOAuthTokens = Effect.fn(
   );
 });
 
+/** How long a sign-out waits for its revocation, repeats included. */
+const REVOKE_DEADLINE = '30 seconds';
+/** One revocation request's share of {@link REVOKE_DEADLINE}: the retry's
+ *  three requests and its 1 s and 2 s waits take 3 × 8 + 3 = 27 s, so a
+ *  request that gets no answer is repeated and the last one still ends in
+ *  its own error rather than the deadline's. */
+const REVOKE_ATTEMPT = '8 seconds';
+
 /** Revoke a refresh token (RFC 7009), repeating a request that got no answer
- *  or a retryable status within one deadline, which a sign-out waits for. */
+ *  or a retryable status within {@link REVOKE_DEADLINE}. */
 export const revokeRefreshToken = Effect.fn(
   'formTokenClient.revokeRefreshToken',
 )(function* (
@@ -108,6 +116,7 @@ export const revokeRefreshToken = Effect.fn(
       token_type_hint: 'refresh_token',
       client_id: clientId,
     }),
+    REVOKE_ATTEMPT,
   ).pipe(
     Effect.flatMap((response) =>
       response.ok
@@ -119,6 +128,6 @@ export const revokeRefreshToken = Effect.fn(
       schedule: Schedule.exponential('1 second'),
       while: ({ status }) => status === undefined || isRetryableStatus(status),
     }),
-    Effect.timeout('30 seconds'),
+    Effect.timeout(REVOKE_DEADLINE),
   );
 });
