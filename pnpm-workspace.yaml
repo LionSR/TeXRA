@@ -10,11 +10,11 @@ catalog:
   '@altmetric/identifiers': '^1.0.0'
   '@anthropic-ai/claude-agent-sdk': '^0.3.358'
   '@awesome.me/webawesome': '^3.16.0'
-  '@effect/platform-node': '4.2.2'
-  '@effect/sql-sqlite-bun': '4.2.2'
-  '@effect/sql-sqlite-do': '4.2.2'
-  '@effect/sql-sqlite-node': '4.2.2'
-  '@effect/vitest': '4.2.2'
+  '@effect/platform-node': '4.2.3'
+  '@effect/sql-sqlite-bun': '4.2.3'
+  '@effect/sql-sqlite-do': '4.2.3'
+  '@effect/sql-sqlite-node': '4.2.3'
+  '@effect/vitest': '4.2.3'
   '@jitl/quickjs-wasmfile-release-sync': '0.32.0'
   '@joplin/turndown-plugin-gfm': '^1.0.73'
   '@lit-labs/signals': '^0.3.0'
@@ -23,7 +23,7 @@ catalog:
   '@xterm/addon-fit': '^0.11.0'
   '@xterm/xterm': '^6.0.0'
   diff: '^10.0.1'
-  effect: '4.2.2'
+  effect: '4.2.3'
   esbuild: '^0.28.2'
   glob: '^15.0.19'
   html-encoding-sniffer: '^7.0.0'
@@ -56,11 +56,11 @@ catalog:
 # `catalog` versions above); raise both together.
 catalogs:
   peers:
-    '@effect/platform-node': '^4.2.2'
-    '@effect/sql-sqlite-bun': '^4.2.2'
-    '@effect/sql-sqlite-do': '^4.2.2'
-    '@effect/sql-sqlite-node': '^4.2.2'
-    effect: '^4.2.2'
+    '@effect/platform-node': '^4.2.3'
+    '@effect/sql-sqlite-bun': '^4.2.3'
+    '@effect/sql-sqlite-do': '^4.2.3'
+    '@effect/sql-sqlite-node': '^4.2.3'
+    effect: '^4.2.3'
 supportedArchitectures:
   os:
     - current
