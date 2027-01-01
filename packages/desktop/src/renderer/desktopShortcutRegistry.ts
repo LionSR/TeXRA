@@ -9,17 +9,8 @@ import {
   type DesktopCommandActions,
 } from '../shared/desktopCommandSurface';
 
-/**
- * The command palette has no menu entry, so its row is read here rather
- * than coming from `paletteEntries`. Sole owner of that read: the shell's
- * accelerator hints call it too, before this registry exists (a bootstrap
- * failure leaves no registry at all).
- */
-export function desktopCommandPaletteShortcut(platform: OsPlatform): {
-  readonly id: typeof DESKTOP_COMMAND_PALETTE_ID;
-  readonly label: string;
-  readonly accelerator: string;
-} {
+/** The command palette's own shortcut: `paletteEntries` does not list it. */
+export function desktopCommandPaletteShortcut(platform: OsPlatform) {
   const entry = desktopCommandEntry(DESKTOP_COMMAND_PALETTE_ID);
   if (!entry.keybinding) {
     throw new Error(`No shortcut for ${DESKTOP_COMMAND_PALETTE_ID}`);
@@ -31,18 +22,17 @@ export function desktopCommandPaletteShortcut(platform: OsPlatform): {
   };
 }
 
-interface DesktopShortcutRegistryOptions {
+/** Installs the one desktop shortcut dispatcher over the catalog's fixed
+ *  accelerators. */
+export function createDesktopShortcutRegistry({
+  actions,
+  openCommands,
+  platform,
+}: {
   readonly actions: DesktopCommandActions;
   readonly openCommands: () => void;
   readonly platform: OsPlatform;
-}
-
-/** Installs the one desktop shortcut dispatcher over the catalog's fixed
- *  accelerators. */
-export function createDesktopShortcutRegistry(
-  options: DesktopShortcutRegistryOptions,
-): { dispose(): void } {
-  const { platform } = options;
+}): { dispose(): void } {
   const entries = [
     desktopCommandPaletteShortcut(platform),
     ...paletteEntries(platform),
@@ -56,22 +46,14 @@ export function createDesktopShortcutRegistry(
 
     event.preventDefault();
     event.stopPropagation();
-    if (entry.id === DESKTOP_COMMAND_PALETTE_ID) {
-      options.openCommands();
-      return;
-    }
-    dispatchDesktopCommand(entry.id, options.actions);
+    if (entry.id === DESKTOP_COMMAND_PALETTE_ID) openCommands();
+    else dispatchDesktopCommand(entry.id, actions);
   }
 
-  // Let the focused editor, terminal, or form handle its own keys first.
-  // In particular, Cmd/Ctrl+K can begin an editor chord and Ctrl+J is terminal
-  // input; a capturing application listener would steal both.
+  // Not capturing: the focused editor, terminal or form handles its keys first.
   window.addEventListener('keydown', handleKeydown);
-
   return {
-    dispose(): void {
-      window.removeEventListener('keydown', handleKeydown);
-    },
+    dispose: () => window.removeEventListener('keydown', handleKeydown),
   };
 }
 

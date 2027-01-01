@@ -1,9 +1,4 @@
-// Templates for the conversation-first desktop chrome.
-//
-// These templates intentionally contain no state. The renderer owns resource
-// lifecycles and passes callbacks here, while desktopShellState.ts owns the pure
-// reducer. Keeping the markup separate makes main.ts a composition module
-// instead of a second UI component.
+// Templates of the conversation-first desktop chrome. They hold no state.
 
 import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/button/button.js';
@@ -50,20 +45,16 @@ export interface RailProject {
 }
 
 interface ShellSidebarModel {
-  /** Every open project, in `shell.open` order. */
   readonly projects: readonly RailProject[];
   /** Folders of recently closed projects, the most recent first: offered
    *  under the open-folder command while no project is open. */
   readonly recent: readonly string[];
   readonly shell: Shell;
-  /** The command palette action's canonical name, from the command catalog,
-   *  with its shortcut, for the tooltip. */
+  /** The command palette's name and shortcut, for the tooltip. */
   readonly commandsTitle: string;
   readonly update?: (DesktopUpdate & { onClick(): void }) | null;
 }
 
-/** The recent projects the empty rail offers; File › Open Recent has all. */
-const RECENT_PROJECTS_SHOWN = 5;
 const OPEN_FOLDER_TITLE = desktopCommandEntry(
   DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
 ).title;
@@ -90,40 +81,54 @@ interface ShellSidebarCallbacks {
   onOpenSettings(): void;
 }
 
-function sidebarAction(options: {
-  icon: IconName;
-  label: string;
+const sidebarAction = (
+  icon: IconName,
+  text: string,
+  onClick: () => void,
   /** A hint in other words than the label, and the id it anchors to. */
-  hint?: { readonly id: string; readonly tooltip: string };
-  onClick: () => void;
-}): TemplateResult {
+  hint?: { readonly id: string; readonly tooltip: string },
+): TemplateResult => {
   const button = {
-    icon: options.icon,
-    text: options.label,
+    icon,
+    text,
     kind: 'ghost',
     className: 'is-row',
-    onClick: options.onClick,
+    onClick,
   } as const;
-  return options.hint
-    ? renderLabeledActionButton({ ...button, ...options.hint })
-    : renderLabeledActionButton(button);
-}
+  return renderLabeledActionButton(hint ? { ...button, ...hint } : button);
+};
 
-/**
- * The button that shows a closed part of the rail. While that part holds a
- * request for the person (`hidesRequest`), the button's name says so and it
- * wears the waiting badge, so a held call is never behind a closed row.
- */
+/** The coloured square that leads a project's row. */
+const projectMark = (hue: number, content: unknown) =>
+  html`<span
+    class="shell-project-mark"
+    aria-hidden="true"
+    style=${`--project-hue:${hue}`}
+    >${content}</span
+  >`;
+
+const projectMenu = (
+  id: string,
+  name: string,
+  items: readonly ActionMenuItem[],
+) =>
+  renderActionMenu({
+    trigger: { id, icon: ACTION_ICON.more, label: `Actions for ${name}` },
+    items,
+    className: 'shell-project-menu',
+  });
+
+/** The button that shows a closed part of the rail. While that part holds a
+ *  request for the person, its name says so and it wears the waiting badge. */
 export function revealButton(
   label: string,
   hidesRequest: boolean,
   button: (label: string) => TemplateResult,
 ): TemplateResult {
-  const named = hidesRequest
-    ? `${label} (${WAITING_ON_USER.word.toLowerCase()})`
-    : label;
   return html`<span class="shell-status-button">
-    ${button(named)}
+    ${button(
+      hidesRequest ? `${label} (${WAITING_ON_USER.word.toLowerCase()})` : label,
+    )}
     ${
       hidesRequest
         ? html`<span
@@ -165,38 +170,20 @@ function projectSection(
   // Tooltip anchors: the key is a path, so it is encoded into the DOM id.
   const idBase = `shell-project-${encodeURIComponent(key)}`;
   const collapsed = model.shell.collapsed.includes(key);
-  const hasTasks = project.view.order.length > 0;
   const { running } = project.view.rollup;
-  const menuItems: readonly ActionMenuItem[] = [
-    {
-      icon: ACTION_ICON.add,
-      label: 'New task',
-      activate: () => callbacks.onProjectAction(key, 'new-task'),
-    },
-    {
-      icon: ACTION_ICON.dismiss,
-      label: 'Close project',
-      activate: () => callbacks.onProjectAction(key, 'close'),
-    },
-  ];
   return html`
     <div class="shell-project-item">
       ${revealButton(
         collapsed ? `Show ${name}'s tasks` : `Hide ${name}'s tasks`,
         collapsed && project.view.requests.length > 0,
         (label) =>
-          html`<span
-              class="shell-project-mark"
-              aria-hidden="true"
-              style=${`--project-hue:${hue}`}
-              >${initials}</span
-            >${renderIconActionButton({
-              id: `${idBase}-toggle`,
-              expanded: !collapsed,
-              label,
-              className: 'shell-project-toggle',
-              onClick: () => callbacks.onToggleProject(key),
-            })}`,
+          html`${projectMark(hue, initials)}${renderIconActionButton({
+            id: `${idBase}-toggle`,
+            expanded: !collapsed,
+            label,
+            className: 'shell-project-toggle',
+            onClick: () => callbacks.onToggleProject(key),
+          })}`,
       )}
       ${renderLabeledActionButton({
         id: `${idBase}-row`,
@@ -216,18 +203,21 @@ function projectSection(
         current: active,
         onClick: () => callbacks.onSelectProject(key),
       })}
-      ${renderActionMenu({
-        trigger: {
-          id: `${idBase}-menu`,
-          icon: ACTION_ICON.more,
-          label: `Actions for ${name}`,
+      ${projectMenu(`${idBase}-menu`, name, [
+        {
+          icon: ACTION_ICON.add,
+          label: 'New task',
+          activate: () => callbacks.onProjectAction(key, 'new-task'),
         },
-        items: menuItems,
-        className: 'shell-project-menu',
-      })}
+        {
+          icon: ACTION_ICON.dismiss,
+          label: 'Close project',
+          activate: () => callbacks.onProjectAction(key, 'close'),
+        },
+      ])}
     </div>
     ${
-      hasTasks && !collapsed
+      project.view.order.length > 0 && !collapsed
         ? html`<div
             class="shell-sidebar-sessions shell-project-runs ${
               active ? 'is-active' : ''
@@ -288,12 +278,7 @@ export function shellSidebarTemplate(
           bot
             ? html` <div class="shell-project-item shell-bot">
                 <span class="shell-status-button"
-                  ><span
-                    class="shell-project-mark"
-                    aria-hidden="true"
-                    style="--project-hue: 12"
-                    >${waIcon('robot')}</span
-                  ></span
+                  >${projectMark(12, waIcon('robot'))}</span
                 >
                 ${renderLabeledActionButton({
                   id: 'shellBot',
@@ -317,28 +302,18 @@ export function shellSidebarTemplate(
                       onClick: callbacks.onBotHistory,
                     }),
                 )}
-                ${renderActionMenu({
-                  trigger: {
-                    id: 'bot-menu',
-                    icon: ACTION_ICON.more,
-                    label: 'Actions for Bot',
+                ${projectMenu('bot-menu', 'Bot', [
+                  {
+                    icon: ACTION_ICON.dismiss,
+                    label: 'Close Bot',
+                    activate: () =>
+                      callbacks.onProjectAction(bot.surface.session, 'close'),
                   },
-                  items: [
-                    {
-                      icon: ACTION_ICON.dismiss,
-                      label: 'Close Bot',
-                      activate: () =>
-                        callbacks.onProjectAction(bot.surface.session, 'close'),
-                    },
-                  ],
-                  className: 'shell-project-menu',
-                })}
+                ])}
               </div>`
-            : sidebarAction({
-                icon: BOT_ICON,
-                label: BOT_NAME,
-                hint: { id: 'shellBot', tooltip: 'Open Bot' },
-                onClick: callbacks.onBot,
+            : sidebarAction(BOT_ICON, BOT_NAME, callbacks.onBot, {
+                id: 'shellBot',
+                tooltip: 'Open Bot',
               })
         }
       </nav>
@@ -367,23 +342,23 @@ export function shellSidebarTemplate(
           </div>
           ${
             folders.length === 0
-              ? html`${sidebarAction({
-                  icon: desktopCommandIcon(
+              ? html`${sidebarAction(
+                  desktopCommandIcon(
                     DESKTOP_LOCAL_COMMANDS.OPEN_WORKSPACE_FOLDER,
                   ),
-                  label: OPEN_FOLDER_TITLE,
-                  onClick: callbacks.onOpenFolder,
-                })}
-                ${model.recent.slice(0, RECENT_PROJECTS_SHOWN).map((root) =>
-                  sidebarAction({
-                    icon: 'clock-rotate-left',
-                    label: projectName(root),
-                    hint: {
+                  OPEN_FOLDER_TITLE,
+                  callbacks.onOpenFolder,
+                )}
+                ${model.recent.slice(0, 5).map((root) =>
+                  sidebarAction(
+                    'clock-rotate-left',
+                    projectName(root),
+                    () => callbacks.onOpenRecent(root),
+                    {
                       id: `shell-recent-${encodeURIComponent(root)}`,
                       tooltip: `Reopen ${root}`,
                     },
-                    onClick: () => callbacks.onOpenRecent(root),
-                  }),
+                  ),
                 )}`
               : repeat(
                   folders,
@@ -426,12 +401,8 @@ export function shellSidebarTemplate(
   `;
 }
 
-/**
- * The window's status bar: the subscription meters of the shown project,
- * and nothing where no plan states a quota. `data-session` names that
- * project, so a request the meters send (a refresh, the settings page) goes
- * to its session.
- */
+/** The window's status bar: the subscription meters of the shown project,
+ *  which `data-session` names for the requests they send. */
 export function shellStatusBarTemplate(model: {
   readonly active: string;
   readonly planUsage: readonly PlanUsage[];

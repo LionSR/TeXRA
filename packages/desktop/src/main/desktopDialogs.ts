@@ -52,12 +52,9 @@ interface MessageBox<T> {
   readonly close?: string;
 }
 
-/**
- * Ask the user to pick one of `box.choices`, answering its value, or
- * `undefined` when they close the box. The box sits on `parent`; one with no
- * window of its own (a startup warning) sits on the focused window, else any
- * open one, else on none.
- */
+/** The choice the user picks, or `undefined` when they close the box. A box
+ *  with no `parent` (a startup warning) sits on the focused window, else any
+ *  open one, else on none. */
 export function choose<T>(
   parent: BrowserWindow | undefined,
   box: MessageBox<T>,
@@ -121,8 +118,7 @@ const notice = (
     Effect.asVoid,
   );
 
-/** Show a box with nothing to answer on a fiber of `scope`, without waiting
- *  for the user; once `scope` has closed a notice starts nothing. */
+/** Show a box with nothing to answer, on a fiber of `scope`. */
 export const noticeIn =
   (scope: Scope.Scope) =>
   (type: 'info' | 'warning', message: string): Effect.Effect<void> =>
@@ -142,16 +138,14 @@ export function createDesktopDialogs(
       ),
     );
 
-  /** A message box nobody answers or waits for, held by the window; once
-   *  the window's scope has closed a notice starts nothing. */
-  const notify = (
-    level: NoticeLevel,
-    message: string,
-    project?: string,
-  ): Effect.Effect<void> =>
-    Effect.sync(() => spawn(notice(window, level, message, project)));
   return {
-    notify,
+    /** A message box nobody answers or waits for, held by the window. */
+    notify: (
+      level: NoticeLevel,
+      message: string,
+      project?: string,
+    ): Effect.Effect<void> =>
+      Effect.sync(() => spawn(notice(window, level, message, project))),
     /** Closing the window is synchronous and must never discard by default. */
     confirmDiscard: (): boolean =>
       !DESKTOP_HEADLESS &&
@@ -198,9 +192,7 @@ export function createDesktopDialogs(
         choices: [{ label: question.action, value: true, default: true }],
         close: 'Cancel',
       }).pipe(Effect.map((confirmed) => confirmed ?? false)),
-    /** A message with one button per label, closed by "Dismiss": the
-     *  label chosen, or `undefined` when closed. With no labels it is a
-     *  plain notice with the platform's own OK. */
+    /** A message with one button per label, closed by "Dismiss". */
     ask: (
       level: NoticeLevel,
       message: string,
@@ -214,7 +206,6 @@ export function createDesktopDialogs(
         choices: labels.map((label) => ({ label, value: label })),
         ...(labels.length > 0 && { close: 'Dismiss' }),
       }),
-    /** The export's format dialog; a cancelled dialog answers `undefined`. */
     pickTranscriptExportFormat: (project: string) =>
       choose(window, {
         type: 'question',

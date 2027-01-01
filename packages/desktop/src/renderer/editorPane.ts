@@ -1,17 +1,5 @@
-// One file in a Monaco editor: open, read, edit, save.
-//
-// The desktop app is not VS Code, so users have no other way to read a file
-// an agent just rewrote. This is deliberately minimal: no debugger, no
-// extensions.
-//
-// Monaco arrives through ./monacoLoader so the worker setup is identical to
-// the diff viewer's (that config is a module global; two copies would race).
-//
-// File I/O goes over IPC to the main process, which owns the only trustworthy
-// view of the filesystem: the renderer is sandboxed with no node integration.
-// The file's reads and writes take its lane in turn, and a newer open
-// supersedes an older one by interrupting it, so no result needs checking
-// for staleness after it arrives.
+// One file in a Monaco editor: open, read, edit, save. The file's reads and
+// writes take its lane in turn, and a newer open interrupts an older one.
 
 import {
   Cause,
@@ -56,41 +44,23 @@ interface LoadedFile {
 interface EditorPaneCallbacks {
   readFile(path: string): Effect.Effect<string, EditorPaneError>;
   /** Writes `contents` while the file still holds `base` (null: whatever
-   *  it holds); `changedOnDisk` when something else rewrote it. */
+   *  it holds). */
   writeFile(
     path: string,
     contents: string,
     base: string | null,
-  ): Effect.Effect<'saved' | 'changedOnDisk', EditorPaneError>;
-  /** The file's unsaved state changed; the tab strip redraws its mark, which
-   *  it reads back through `hasUnsavedChanges`. */
+  ): Effect.Effect<'done' | 'changedOnDisk', EditorPaneError>;
+  /** `hasUnsavedChanges` changed. */
   onDirtyChange(path: string): void;
   onError(error: unknown): void;
 }
 
-interface EditorPane {
-  readonly element: HTMLElement;
-  /** Shows the file: read from disk the first time, and brought up to date
-   *  with disk afterwards while it has no edits. */
-  open(): Promise<void>;
-  /** Re-reads the file from disk while it has no edits. */
-  refresh(): Promise<void>;
-  setTheme(theme: Theme): void;
-  /** Re-lays-out Monaco after its container resizes or becomes visible. */
-  layout(): void;
-  hasUnsavedChanges(): boolean;
-  save(): Promise<void>;
-  dispose(): void;
-}
-
-/** The editor of the workspace file at `path`. `runtime` is the renderer's
- *  one runtime: the pane enters Effect through it, and runs everything it
- *  starts in a scope of its own. */
+/** The editor of the workspace file at `path`, run in a scope of its own. */
 export function createEditorPane(
   runtime: ManagedRuntime.ManagedRuntime<never, never>,
   path: string,
   callbacks: EditorPaneCallbacks,
-): EditorPane {
+) {
   const element = document.createElement('div');
   element.className = 'desktop-editor-pane';
 
@@ -102,7 +72,6 @@ export function createEditorPane(
     retrySave: () => void save(),
   });
   element.append(notice.element, editorHost);
-  /** A failed step says so in the notice, and answers nothing. */
   const noticeFailure = (action: Parameters<typeof notice.report>[0]) =>
     Effect.catch((error: EditorPaneError) =>
       Effect.sync(() => {
@@ -118,9 +87,8 @@ export function createEditorPane(
   let dirty = false;
   /** A read or a save is writing the model: its change is not an edit. */
   let syncing = false;
-  /** The file's reads and writes, one at a time in the order asked: a read
-   *  never lands between a save's write and its bookkeeping, and each save
-   *  sends the base the one before it wrote. */
+  /** One read or write at a time: a read never lands between a save's write
+   *  and its bookkeeping, and each save's base is what the last one wrote. */
   const lane = Semaphore.makeUnsafe(1);
   const {
     value: { opening, ensureEditor },
@@ -147,12 +115,8 @@ export function createEditorPane(
             editor = loadedMonaco.editor.create(editorHost, {
               ...monacoPresentationOptions(document.body),
               theme: applyMonacoTheme(loadedMonaco, theme, document.body),
-              // Monaco measures its own container, and the pane is resized by
-              // splits and divider drags, not only by the window.
               automaticLayout: true,
-              // Papers and proofs have paragraph-length lines, so wrapping
-              // beats a horizontal scrollbar — but wrap on word boundaries,
-              // not anywhere.
+              // Papers have paragraph-length lines.
               wordWrap: 'bounded',
               wordWrapColumn: 120,
               wrappingStrategy: 'simple',
@@ -173,7 +137,6 @@ export function createEditorPane(
       };
     }),
   );
-  /** Record whether the file has unsaved edits, and tell the tab strip. */
   function setDirty(next: boolean): void {
     dirty = next;
     callbacks.onDirtyChange(path);
@@ -204,12 +167,8 @@ export function createEditorPane(
             contents,
             monacoLanguageForPath(path),
           );
-          // `onDidChangeContent` fires for programmatic edits too, which is
-          // correct here: only reads and saves are programmatic, and both
-          // reset the flag explicitly.
           created.onDidChangeContent(() => {
-            if (syncing || dirty) return;
-            setDirty(true);
+            if (!syncing && !dirty) setDirty(true);
           });
           loaded = { model: created, disk: contents };
           return created;
@@ -220,19 +179,16 @@ export function createEditorPane(
 
   /** Re-read a model that has no edits. Run on the file's lane. */
   function syncClean(file: LoadedFile): Effect.Effect<void, EditorPaneError> {
-    return Effect.suspend(() => {
-      if (dirty) return Effect.void;
-      const version = file.model.getVersionId();
-      return Effect.map(callbacks.readFile(path), (contents) => {
-        // Typing while the read was in flight is newer than it.
-        if (dirty || file.model.getVersionId() !== version) return;
-        // Only a read that is accepted retires an earlier notice, so a save
-        // that failed before it keeps its warning.
-        notice.clear();
-        // A clean model already represents this disk text, even when Monaco
-        // normalized its line endings or removed a byte order mark.
-        if (file.disk !== contents) setClean(file, contents);
-      });
+    if (dirty) return Effect.void;
+    const version = file.model.getVersionId();
+    return Effect.map(callbacks.readFile(path), (contents) => {
+      // Typing while the read was in flight is newer than it, and a read not
+      // used leaves an earlier failed save's notice up.
+      if (dirty || file.model.getVersionId() !== version) return;
+      notice.clear();
+      // A clean model already represents this disk text, even when Monaco
+      // normalized its line endings or removed a byte order mark.
+      if (file.disk !== contents) setClean(file, contents);
     });
   }
 
@@ -259,9 +215,9 @@ export function createEditorPane(
     );
   }
 
+  /** Shows the file: read from disk the first time, and brought up to date
+   *  with disk afterwards while it has no edits. */
   function open(): Promise<void> {
-    // An open can race the first Monaco load and the read: the newest
-    // interrupts the one before.
     return run(
       FiberHandle.run(
         opening,
@@ -278,8 +234,7 @@ export function createEditorPane(
     );
   }
 
-  /** The re-read queues on the file's lane, behind a first read still in
-   *  flight. */
+  /** Re-reads the file from disk while it has no edits. */
   function refresh(): Promise<void> {
     return run(
       lane
@@ -287,9 +242,8 @@ export function createEditorPane(
           Effect.suspend(() => (loaded ? syncClean(loaded) : Effect.void)),
         )
         .pipe(
-          // A failed re-read leaves the editor on the last version read, still
-          // clean, so a later save would overwrite whatever the agent wrote
-          // (or recreate a file it removed): say so.
+          // The editor keeps the last version read, which a later save would
+          // write over the file.
           noticeFailure('reload'),
         ),
     );
@@ -336,25 +290,19 @@ export function createEditorPane(
     open,
     refresh,
 
-    setTheme(next) {
+    setTheme(next: Theme): void {
       theme = next;
-      // `monaco.editor.setTheme` is global, not per-instance; applying it here
-      // also re-themes the diff viewer, which is the desired behavior since
-      // both follow the one host theme.
       if (monaco) applyMonacoTheme(monaco, next, document.body);
     },
 
-    layout() {
-      // Monaco cannot measure a display:none container, so a tab that was
-      // hidden when its content loaded renders at 0×0 until this runs.
-      editor?.layout();
-    },
+    /** Monaco cannot measure a hidden container: call this once it shows. */
+    layout: () => editor?.layout(),
 
     hasUnsavedChanges: () => dirty,
     // A plain save never overwrites: only the conflict notice's answer does.
     save: () => save(),
 
-    dispose() {
+    dispose(): void {
       disposeCommandTooltips();
       closeScope();
       editor?.dispose();

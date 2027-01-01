@@ -19,13 +19,10 @@ export interface DesktopSettingsIpcOptions {
   readonly signInPresenter: (
     providerId: SubscriptionProviderId,
   ) => SubscriptionSignInPresenter;
-  /** The roots of the project this settings surface serves. The desktop has
-   *  no process-default roots, so they must be passed. */
   readonly roots: WorkspaceRoots;
   /** Runs the view's commands on fibers of the window's scope, so a sign-in
    *  outlives a project switch. */
   readonly fork: ScopedFork<ProcessServices>;
-  /** Post one message to the window's settings view. */
   readonly send: (message: SettingsServerEnvelope) => void;
 }
 
@@ -35,16 +32,11 @@ export interface DesktopSettingsIpc extends Pick<
   SettingsViewBody,
   'signInSubscription'
 > {
-  /** Takes one message of the view the renderer shows. */
   readonly receive: Effect.Success<ReturnType<SettingsViewBody['serve']>>;
 }
 
-/**
- * The settings surface of one project: its view is served, and the body's
- * follower runs, in the caller's scope. It belongs to the window's project binding, not to the
- * process: the window opens again on macOS dock reactivation, so a server
- * that outlived its scope would post to a destroyed window's renderer.
- */
+/** The settings surface of one project, served in the caller's scope: that of
+ *  the window's project binding. */
 export function createDesktopSettingsIpc(
   options: DesktopSettingsIpcOptions,
 ): Effect.Effect<DesktopSettingsIpc, never, Scope.Scope | ProcessServices> {

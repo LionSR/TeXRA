@@ -14,11 +14,7 @@ import { join } from 'node:path';
 import { format } from 'node:util';
 import { normalizeFilePath } from '@texra-ai/worldline/schemas';
 
-import {
-  app,
-  type WebContents,
-  type WebContentsConsoleMessageEventParams,
-} from 'electron';
+import { app, type WebContents } from 'electron';
 
 import { redactDiagnostics } from '@texra-ai/worldline/host';
 import {
@@ -40,18 +36,30 @@ type ConsoleLevel = (typeof CONSOLE_LEVELS)[number];
  *  any runtime; undefined while file logging is off. */
 let logFilePath: string | undefined;
 
-/** Called once, by the process's bootstrap: a second call would mirror the
- *  console twice. */
+/** Called once, by the process's bootstrap. */
 export function installDesktopAppLog(): void {
-  logFilePath = initializeDesktopLogFile();
-  if (logFilePath == null) return;
-
-  rotateDesktopLogFile(logFilePath);
-  // Core diagnostics reach the file as the structured entries they were
-  // written as.
+  try {
+    mkdirSync(getDesktopLogDirectory(), { recursive: true });
+    logFilePath = getDesktopLogFilePath();
+  } catch (error) {
+    console.warn('TeXRA desktop file logging is disabled.', error);
+    return;
+  }
+  try {
+    if (existsSync(logFilePath) && statSync(logFilePath).size > MAX_LOG_BYTES)
+      renameSync(logFilePath, `${logFilePath}.old`);
+  } catch {
+    // The app starts without the rotation.
+  }
   setLogSink({ write: appendDesktopLogEntry });
   appendDesktopLogLine('info', '--- TeXRA desktop session started ---');
-  installConsoleMirror();
+  for (const level of CONSOLE_LEVELS) {
+    const original = console[level].bind(console);
+    console[level] = (...args: unknown[]) => {
+      appendDesktopLogLine(level, ...args);
+      original(...args);
+    };
+  }
 }
 
 export function getDesktopLogDirectory(): string {
@@ -59,8 +67,6 @@ export function getDesktopLogDirectory(): string {
     app.setAppLogsPath();
     return app.getPath('logs');
   } catch {
-    // Where Electron cannot name a logs folder, the log lives under userData;
-    // this is the one answer the writer, the viewer and "Open log folder" read.
     return join(app.getPath('userData'), 'logs');
   }
 }
@@ -75,22 +81,26 @@ export function readDesktopLogSnapshot(
   projectFolder: string | undefined,
 ): DesktopLogSnapshot {
   const path = getDesktopLogFilePath();
-  const workspaceRoot =
-    projectFolder === undefined ? undefined : normalizeFilePath(projectFolder);
-  const redactedPath = redactDesktopLogText(
-    normalizeFilePath(path),
-    workspaceRoot,
-  );
+  const redact = (text: string) =>
+    redactDiagnostics(text, {
+      home: Result.match(readHomeDirectory(), {
+        onFailure: () => undefined,
+        onSuccess: normalizeFilePath,
+      }),
+      workspace:
+        projectFolder === undefined
+          ? undefined
+          : normalizeFilePath(projectFolder),
+    });
+  let text: string;
+  let truncated = false;
   try {
-    // Only the tail is read: the log grows for as long as the app runs, and
-    // this runs on the main thread at every change while the Logs tab shows.
+    // Only the tail is read: this runs on the main thread at every change
+    // while the Logs tab shows.
     const file = openSync(path, 'r');
-    let excerpt: Buffer;
-    let truncated: boolean;
     try {
       const { size } = fstatSync(file);
-      truncated = size > MAX_VIEWER_LOG_BYTES;
-      excerpt = Buffer.alloc(Math.min(size, MAX_VIEWER_LOG_BYTES));
+      const excerpt = Buffer.alloc(Math.min(size, MAX_VIEWER_LOG_BYTES));
       const read = readSync(
         file,
         excerpt,
@@ -98,35 +108,32 @@ export function readDesktopLogSnapshot(
         excerpt.length,
         size - excerpt.length,
       );
-      excerpt = excerpt.subarray(0, read);
+      text = excerpt.toString('utf8', 0, read);
+      // A tail starts inside a line. That line goes: half a path or half a key
+      // is not what the redaction patterns match.
+      if (size > MAX_VIEWER_LOG_BYTES) {
+        truncated = true;
+        text = text.slice(text.indexOf('\n') + 1);
+      }
     } finally {
       closeSync(file);
     }
-    // A tail starts inside a line. That line goes: half a path or half a key
-    // is not what the redaction patterns match.
-    const tail = excerpt.toString('utf8');
-    const text = truncated ? tail.slice(tail.indexOf('\n') + 1) : tail;
-    return {
-      path: redactedPath,
-      truncated,
-      text: redactDesktopLogText(text, workspaceRoot),
-    };
   } catch (error) {
-    return {
-      path: redactedPath,
-      truncated: false,
-      text: redactDesktopLogText(
-        format('Desktop log is not available: %s', error),
-        workspaceRoot,
-      ),
-    };
+    truncated = false;
+    text = format('Desktop log is not available: %s', error);
   }
+  return {
+    path: redact(normalizeFilePath(path)),
+    truncated,
+    text: redact(text),
+  };
 }
 
 export function attachRendererConsoleLog(webContents: WebContents): void {
   webContents.on('console-message', (event) => {
+    const { level } = event;
     appendDesktopLogLine(
-      toConsoleLevel(event.level),
+      level === 'warning' ? 'warn' : level,
       `[renderer] ${event.message} (${event.sourceId}:${event.lineNumber})`,
     );
   });
@@ -138,16 +145,6 @@ export function attachRendererConsoleLog(webContents: WebContents): void {
   });
 }
 
-function installConsoleMirror(): void {
-  for (const level of CONSOLE_LEVELS) {
-    const original = console[level].bind(console);
-    console[level] = (...args: unknown[]) => {
-      appendDesktopLogLine(level, ...args);
-      original(...args);
-    };
-  }
-}
-
 /** Console levels as the names Effect's structured entry uses. */
 const ENTRY_LEVEL: Record<ConsoleLevel, LogEntry['level']> = {
   debug: 'DEBUG',
@@ -157,11 +154,7 @@ const ENTRY_LEVEL: Record<ConsoleLevel, LogEntry['level']> = {
   warn: 'WARN',
 };
 
-/**
- * Record output that arrives as console arguments rather than as an entry:
- * Electron's own logging, the renderer's console, and the process-level
- * signals below. These have no fiber and no channel of their own.
- */
+/** Record output that arrives as console arguments rather than as an entry. */
 function appendDesktopLogLine(level: ConsoleLevel, ...args: unknown[]): void {
   appendDesktopLogEntry({
     level: ENTRY_LEVEL[level],
@@ -174,61 +167,12 @@ function appendDesktopLogLine(level: ConsoleLevel, ...args: unknown[]): void {
   });
 }
 
-/** One entry, one JSON line. The `data` payload arrives already rendered and
- * bounded by the write path, so the file keeps it on the entries the
- * runtime's emission threshold let through. Nothing is written when the log
- * file could not be set up. */
+/** One entry, one JSON line. */
 function appendDesktopLogEntry(entry: LogEntry): void {
   if (logFilePath === undefined) return;
   try {
     appendFileSync(logFilePath, `${JSON.stringify(entry)}\n`);
   } catch {
     // Logging must never become a startup dependency.
-  }
-}
-
-function initializeDesktopLogFile(): string | undefined {
-  try {
-    mkdirSync(getDesktopLogDirectory(), { recursive: true });
-    return getDesktopLogFilePath();
-  } catch (error) {
-    console.warn('TeXRA desktop file logging is disabled.', error);
-    return undefined;
-  }
-}
-
-function rotateDesktopLogFile(path: string): void {
-  try {
-    if (!existsSync(path) || statSync(path).size <= MAX_LOG_BYTES) return;
-    renameSync(path, `${path}.old`);
-  } catch {
-    // Log rotation is best-effort; app startup should continue without it.
-  }
-}
-
-function redactDesktopLogText(
-  text: string,
-  workspaceRoot: string | undefined,
-): string {
-  return redactDiagnostics(text, {
-    home: Result.match(readHomeDirectory(), {
-      onFailure: () => undefined,
-      onSuccess: normalizeFilePath,
-    }),
-    workspace: workspaceRoot,
-  });
-}
-function toConsoleLevel(
-  level: WebContentsConsoleMessageEventParams['level'],
-): ConsoleLevel {
-  switch (level) {
-    case 'debug':
-      return 'debug';
-    case 'warning':
-      return 'warn';
-    case 'error':
-      return 'error';
-    default:
-      return 'info';
   }
 }

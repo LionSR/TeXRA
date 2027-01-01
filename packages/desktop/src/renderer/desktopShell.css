@@ -47,16 +47,11 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   font-size: var(--font-size);
   font-weight: var(--font-weight-medium);
 }
-.shell-view-switch {
-  display: flex;
-  align-items: center;
-  gap: var(--wa-space-2xs);
-  -webkit-app-region: no-drag;
-}
+.shell-view-switch,
 .shell-workspace-tools {
   display: flex;
-  gap: var(--wa-space-2xs);
   align-items: center;
+  gap: var(--wa-space-2xs);
   -webkit-app-region: no-drag;
 }
 .shell-frame {

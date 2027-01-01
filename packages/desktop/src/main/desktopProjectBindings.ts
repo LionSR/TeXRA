@@ -1,9 +1,6 @@
-// One binding per open project for a window: the session
-// bridge the renderer subscribes to, the project's `host` snapshot, its
-// workspace transport and its presentation and launch path. Every open
-// project is bound, not only the shown one: the rail lists them all from
-// their own views. A binding is a scope: everything it holds is a finalizer
-// of it, and releasing a project closes that scope, awaited.
+// One binding per open project for a window, shown or not, since the rail lists
+// them all: its session bridge, `host` snapshot, workspace transport and launch
+// path. Releasing a project closes its binding's scope, awaited.
 
 import {
   Context,
@@ -69,28 +66,23 @@ export interface ProjectBinding {
   readonly scope: Scope.Closeable;
 }
 
-export interface ProjectBindings {
-  get(key: string): ProjectBinding | undefined;
-  bind(
-    project: DesktopProject,
-  ): Effect.Effect<void, never, TexraProcessServices>;
-  release(project: DesktopProject): Effect.Effect<void>;
-}
-
-interface ProjectBindingsOptions {
-  readonly host: DesktopWindowHost;
-  readonly projects: DesktopProjectRegistry;
-  /** Recording has one process owner, shared by every project and window. */
-  readonly draftRequests: HostDraftRequests;
-  /** The project in front of the user, which the window writes. */
-  readonly inFront: SubscriptionRef.SubscriptionRef<DesktopProject | null>;
-}
+export type ProjectBindings = Effect.Success<
+  ReturnType<typeof openProjectBindings>
+>;
 
 export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
-  function* (
-    options: ProjectBindingsOptions,
-  ): Effect.fn.Return<ProjectBindings, never, Scope.Scope | ProcessServices> {
-    const { host, projects } = options;
+  function* ({
+    host,
+    projects,
+    draftRequests,
+    inFront,
+  }: {
+    readonly host: DesktopWindowHost;
+    readonly projects: DesktopProjectRegistry;
+    readonly draftRequests: HostDraftRequests;
+    /** The project in front of the user, which the window writes. */
+    readonly inFront: SubscriptionRef.SubscriptionRef<DesktopProject | null>;
+  }) {
     const { dialogs, previewHost } = host;
     const bindingsScope = yield* Scope.fork(yield* Scope.Scope);
     // A settings command, a sign-in above all, outlives its project's
@@ -125,19 +117,12 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
             spawn: fork,
           }),
           bindings: {
-            // The window's dialogs behind the host-neutral port. A prompt the
-            // window closes or reloads under answers "no answer"; one the
-            // renderer could not show fails, as the native confirmation does
-            // once the window it anchors to is gone.
             dialogs: {
               notify: dialogs.notify,
               confirm: dialogs.confirm,
               input: host.prompts.request,
             },
-            // The one browser hand-off every settings URL takes. Its failure
-            // reaches the settings body's own report, so the opener shows no
-            // dialog of its own: one failed open, one dialog. The same holds
-            // for a file the body opens.
+            // The settings body reports their failures, so these show none.
             externalOpener: previewHost,
             openPath: previewHost.openPath,
             openDirectory: previewHost.openPath,
@@ -151,7 +136,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           },
         }).pipe(Scope.provide(owner)),
       );
-      const { inFront } = options;
       // Each time this project comes in front of the user, past the
       // current value, which `now` answers.
       const gained = SubscriptionRef.changes(inFront).pipe(
@@ -160,7 +144,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         Stream.filter((shown) => shown === project),
         Stream.map(() => undefined),
       );
-      const gui = yield* openGuiWindow({
+      const { bridge, snapshot } = yield* openGuiWindow({
         runs: project,
         roots: project.roots,
         project: project.display,
@@ -173,7 +157,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           now: () => SubscriptionRef.getUnsafe(inFront) === project,
           gained,
         },
-        draftRequests: options.draftRequests,
+        draftRequests,
         host: createDesktopHostRequests({
           // Bot callbacks outlive an individual settings view; worker replies
           // outlive a turn but never their window binding.
@@ -196,11 +180,8 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
           settings,
         }),
       });
-      const { bridge, snapshot } = gui;
       yield* Effect.forkScoped(
-        // A tool's edits and a service task's files go straight to disk, past
-        // the editor's own write path, and the file tree caches its listing
-        // with no watcher behind it: each write tells it to list again.
+        // The file tree has no watcher: each write tells it to list again.
         Stream.runForEach(snapshot.filesWritten, () =>
           Effect.sync(() =>
             post({ command: DESKTOP_WORKSPACE_COMMANDS.FILES_CHANGED }),
@@ -217,15 +198,12 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => terminals.disposeAll()),
       );
-      return {
-        bridge,
-        port,
-        settings,
-        terminals,
-      };
+      return { bridge, port, settings, terminals };
     });
 
-    const bind = Effect.fn('bind')(function* (project: DesktopProject) {
+    const bind = Effect.fn('bind')(function* (
+      project: DesktopProject,
+    ): Effect.fn.Return<void, never, TexraProcessServices> {
       const scope = yield* Scope.fork(bindingsScope);
       const binding = yield* bindProject(project).pipe(
         Scope.provide(scope),
@@ -240,7 +218,7 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
       yield* Scope.close(binding.scope, Exit.void);
     });
     return {
-      get: (key) => bindings.get(key),
+      get: (key: string) => bindings.get(key),
       bind,
       release,
     };

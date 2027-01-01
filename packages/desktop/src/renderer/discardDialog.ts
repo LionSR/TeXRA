@@ -4,12 +4,9 @@ import { renderLabeledActionButton } from '@ui/wa/actionButtons';
 import { DISCARD_CHANGES_COPY } from '../shared/discardChangesCopy';
 import { createOverlayDialog } from './overlayDialog';
 
-/**
- * Returns a function that asks before closing a tab with unsaved changes.
- * `discard` runs only when Discard is chosen; closing the dialog any other way keeps the tab.
- * Requests wait their turn: closing a group with several unsaved tabs
- * asks about each one in order.
- */
+/** Returns a function that asks before closing a tab with unsaved changes and
+ *  runs `discard` only when Discard is chosen. Closing a group asks about each
+ *  of its tabs in turn. */
 export function createDiscardChangesDialog(appRoot: HTMLElement) {
   const message = document.createElement('div');
   const dialog = createOverlayDialog(

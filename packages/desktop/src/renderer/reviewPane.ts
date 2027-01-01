@@ -29,9 +29,7 @@ export function createReviewPane(changed: () => void) {
     changed();
   }
 
-  // Every folder opens expanded; Web Awesome owns it after that. The tree
-  // selects leaves only, so a folder row toggles and a file row picks its
-  // path's review.
+  // Every folder opens expanded; Web Awesome owns it after that.
   function renderTree(
     nodes: readonly EditorTreeNode[],
     current: string,
@@ -68,8 +66,7 @@ export function createReviewPane(changed: () => void) {
     const shown = new Map<string, DesktopShowDiffMessage>();
     for (const entry of entries.values()) shown.set(entry.displayPath, entry);
     const selected =
-      (selectedPath === undefined ? undefined : shown.get(selectedPath)) ??
-      shown.values().next().value;
+      shown.get(selectedPath ?? '') ?? shown.values().next().value;
     if (!selected)
       return renderEmptyState({
         icon: WORKBENCH_KIND_META.review.icon,

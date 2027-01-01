@@ -36,15 +36,7 @@ interface FileTreeCallbacks {
   onError(error: unknown): void;
 }
 
-interface FileTree {
-  readonly element: HTMLElement;
-  /** Lists the tree again from disk. The folders open in it stay open. */
-  refresh(): Promise<void>;
-  dispose(): void;
-}
-
-/** A tree row's icon and name, the same in the Files tree and the Review
- *  pane's list of changed files. A folder carries both of its icons and the
+/** A tree row's icon and name. A folder carries both of its icons and the
  *  stylesheet shows the one its row's `expanded` state names. */
 export function renderTreeRowLabel(node: {
   readonly kind: 'directory' | 'file';
@@ -62,12 +54,10 @@ export function renderTreeRowLabel(node: {
   `;
 }
 
-/** `runtime` is the renderer's one runtime: the tree enters Effect through
- *  it, and runs everything it starts in a scope of its own. */
 export function createFileTree(
   runtime: ManagedRuntime.ManagedRuntime<never, never>,
   callbacks: FileTreeCallbacks,
-): FileTree {
+) {
   const element = document.createElement('div');
   element.className = 'desktop-editor-tree';
 
@@ -82,16 +72,11 @@ export function createFileTree(
     FiberMap.make<string, void, never>(),
   );
 
-  /**
-   * Opens the file a tree row addresses. Directories carry no editor content,
-   * so they are filtered here rather than marked `disabled` — a disabled
-   * `wa-tree-item` drops out of the roving tabindex entirely, which would make
-   * a directory an unreachable hole in keyboard navigation.
-   */
+  /** Directories are filtered here rather than marked `disabled`: a disabled
+   *  `wa-tree-item` cannot be reached by keyboard. */
   function requestOpenFromRow(row: HTMLElement | null | undefined): void {
-    if (row?.dataset.kind !== 'file') return;
-    const path = row.dataset.path;
-    if (path) callbacks.onRequestOpen(path);
+    if (row?.dataset.kind === 'file' && row.dataset.path)
+      callbacks.onRequestOpen(row.dataset.path);
   }
 
   function treeTemplate(entries: readonly EditorTreeEntry[]): TemplateResult {
@@ -126,14 +111,9 @@ export function createFileTree(
     `;
   }
 
-  /**
-   * Capture the click before the tree changes selection. Re-open only the
-   * row that was already selected. `wa-tree.selectItem` dispatches
-   * `wa-selection-change` only when the selected set changes, so clicking
-   * the row that is already selected emits nothing — and the row stays
-   * selected after its editor tab is closed, which would leave that file
-   * unopenable from the tree.
-   */
+  /** `wa-tree` reports only a changed selection, and a row stays selected
+   *  after its editor tab closed: a click on the selected row, captured before
+   *  the tree changes the selection, opens it again. */
   function handleTreeClick(event: MouseEvent): void {
     if (!(event.target instanceof Element)) return;
     const row = event.target.closest<HTMLElement>('wa-tree-item');
@@ -166,10 +146,8 @@ export function createFileTree(
     `;
   }
 
-  // Web Awesome owns each folder's open state. Lit appends its children
-  // after the existing label. No sibling or ancestor needs another render.
-  // Listing a directory again replaces its earlier listing, and lists the
-  // folders opened in it again too.
+  /** List one directory, and again the folders opened in it. Lit appends a
+   *  folder's children after its label; Web Awesome owns what is open. */
   function loadDirectory(
     folder?: WaTreeItem,
   ): Effect.Effect<Fiber.Fiber<void>> {
@@ -217,15 +195,9 @@ export function createFileTree(
     return FiberMap.run(listings, path, logDefect(load));
   }
 
-  function refresh(): Promise<void> {
-    return run(
-      loadDirectory().pipe(Effect.flatMap(Fiber.await), Effect.asVoid),
-    );
-  }
+  /** Lists the tree again from disk. The folders open in it stay open. */
+  const refresh = (): Promise<void> =>
+    run(loadDirectory().pipe(Effect.flatMap(Fiber.await), Effect.asVoid));
 
-  return {
-    element,
-    refresh,
-    dispose,
-  };
+  return { element, refresh, dispose };
 }

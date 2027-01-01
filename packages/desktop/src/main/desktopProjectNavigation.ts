@@ -1,7 +1,5 @@
-// Moving between a window's projects: showing one, closing one, opening a
-// folder as one, and jumping to a run in one. Selection changes visibility;
-// each project retains its tabs and processes, and only explicit closure
-// releases its resources.
+// Moving between a window's projects. Selection changes only what shows; an
+// explicit close releases a project's resources.
 
 import { app } from 'electron';
 import { Effect } from 'effect';
@@ -52,13 +50,11 @@ export function createProjectNavigation(options: {
           ? projects.activate(project.roots.workspace)
           : Effect.void;
       }),
-    /** Show a run of a project, whichever project the window is showing. */
     reveal(key: string, runId: RunId) {
       const project =
         key === projects.fallback.key ? projects.fallback : projectByKey(key);
       if (project) host.fork(host.reported(showRun(project, runId)));
     },
-    /** Only explicit closure releases a project's resources. */
     close: (key: string) =>
       Effect.suspend(() => {
         const root = projectByKey(key)?.roots.workspace;
