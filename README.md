@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/public/favicon.svg" alt="TeXRA" width="80" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg" />
+  <img src="docs/public/logo.svg" alt="TeXRA" width="112" />
+</picture>
 
 # TeXRA
 

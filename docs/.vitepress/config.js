@@ -88,7 +88,7 @@ export default {
     'Open a new research direction. TeXRA puts the AI subscriptions you already have on one hard problem.',
   head: [['link', { rel: 'icon', href: `${base}favicon.svg` }]],
   themeConfig: {
-    logo: '/favicon.svg',
+    logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
     nav: [
       {
         text: 'Download',
