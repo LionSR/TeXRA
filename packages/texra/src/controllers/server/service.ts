@@ -117,12 +117,13 @@ export const makeConversationControl = Effect.fn('makeConversationControl')(
       return (root: RunId, claim: Claim) =>
         claim.launches > 0 || (live ??= liveRoots()).has(root);
     };
-    /** The client controlling `root` now, if any. */
-    const controller = (root: RunId) => {
+    /** Whether a client other than `client` controls `root` now. A
+     *  conversation nobody controls is open to every client. */
+    const controlledElsewhere = (client: number, root: RunId) => {
       const claim = SubscriptionRef.getUnsafe(claims).get(root);
-      return claim !== undefined && holding()(root, claim)
-        ? claim.client
-        : undefined;
+      return (
+        claim !== undefined && claim.client !== client && holding()(root, claim)
+      );
     };
     /** `client` claims `root`, by a launch or a taken command. A client
      *  that has left claims nothing, and claims that no longer hold go. */
@@ -199,8 +200,7 @@ export const makeConversationControl = Effect.fn('makeConversationControl')(
                       reason: 'The selected conversation changed.',
                     }),
                   );
-                const holder = controller(root);
-                if (holder !== undefined && holder !== client)
+                if (controlledElsewhere(client, root))
                   return Effect.fail(new Rejected({ reason: BUSY }));
               }
               return perform(acted);
@@ -245,9 +245,9 @@ export const makeConversationControl = Effect.fn('makeConversationControl')(
         ).pipe(Effect.asVoid),
       /** The session took `client`'s message or decision on `root`. */
       taken: (client: number, root: RunId) => claim(client, root, false),
-      /** Whether `client` controls the conversation of `id`. */
-      controls: (client: number, id: RunId) =>
-        controller(rootOf(session.view.current().listing, id)) === client,
+      /** Whether another client controls the conversation of `id`. */
+      controlledElsewhere: (client: number, id: RunId) =>
+        controlledElsewhere(client, rootOf(session.view.current().listing, id)),
       /** The conversations another client controls. */
       peerRoots: (client: number) => {
         const holds = holding();
@@ -555,7 +555,7 @@ export const serviceHandlers = (
           Stream.unwrap(
             Effect.map(open(workspace), ({ session, control }) =>
               hosts.attach(session, capabilities, (id) =>
-                control.controls(client.id, id),
+                control.controlledElsewhere(client.id, id),
               ),
             ),
           ),

@@ -1,9 +1,13 @@
 // Failure mode: cancelling a host call as the window receives it leaves the
 // call open on either side, so the window's work runs on for nobody or the
 // next call through the attachment waits behind a dead one.
+//
+// Failure mode: the client that controlled a Bot chat leaves while its run
+// goes on, and the window of the client that stays is refused every request
+// though nobody else controls the chat.
 
 // Third-party imports
-import { it } from '@effect/vitest';
+import { it, layer } from '@effect/vitest';
 import {
   Cause,
   Context,
@@ -12,7 +16,10 @@ import {
   Exit,
   Fiber,
   Layer,
+  PubSub,
+  Queue,
   Scheduler,
+  Stream,
 } from 'effect';
 import { assert, expect } from 'vitest';
 
@@ -22,7 +29,15 @@ import {
   HostWindows,
   makeWindowTable,
 } from '@texra/controllers/server/hostWindows';
+import { makeConversationControl } from '@texra/controllers/server/service';
 import { createFakeWorkspaceRoots } from '@test/support/FakePlatform';
+import { startedRun } from '@test/support/scriptedRunLayers';
+import { holdTestRun } from '@test/support/sessionTestUtils';
+import {
+  SessionGraph,
+  sessionHandleOf,
+  TestSession,
+} from '@test/support/testKernel';
 
 it.effect(
   'a cancelled call ends at the window and frees the attachment',
@@ -107,5 +122,68 @@ it.effect(
         );
       }
     });
+  },
+);
+
+layer(SessionGraph.hosted, { excludeTestServices: true })(
+  'a Bot chat whose client left',
+  (it) => {
+    it.effect(
+      'asks the window that stays, until another client claims it',
+      () =>
+        Effect.gen(function* () {
+          const session = yield* TestSession.open();
+          const handle = yield* sessionHandleOf(session);
+          const runId = yield* startedRun(handle);
+          yield* holdTestRun(handle, runId);
+          const departures = yield* PubSub.unbounded<number>();
+          const control = yield* makeConversationControl(session, {
+            connected: Effect.succeed(new Set([1, 2, 3])),
+            departures,
+          });
+          const table = makeWindowTable();
+          const hosts = Context.get(
+            yield* Layer.build(HostWindows.layer(table)),
+            HostWindows,
+          );
+          const frames = yield* Queue.unbounded<string>();
+          yield* hosts
+            .attach(session, ['coordinate'], (id) =>
+              control.controlledElsewhere(2, id),
+            )
+            .pipe(
+              Stream.runForEach(({ kind }) => Queue.offer(frames, kind)),
+              Effect.forkScoped,
+            );
+          expect(yield* Queue.take(frames)).toBe('attached');
+          const { coordinate } = table.editors.at(session.roots.storage);
+          assert(coordinate !== undefined);
+          const ask = coordinate({
+            runId,
+            input: { tool: 'projects', request: { action: 'list' } },
+          });
+
+          yield* control.taken(1, runId);
+          expect((yield* Effect.flip(ask)).message).toContain('controls');
+          const released = yield* control.changes.pipe(
+            Stream.filter(() => !control.controlledElsewhere(2, runId)),
+            Stream.runHead,
+            Effect.forkScoped({ startImmediately: true }),
+          );
+          yield* PubSub.publish(departures, 1);
+          yield* Fiber.join(released);
+          const answer = yield* Effect.forkScoped(Effect.exit(ask));
+          // Raced so a refusal fails the test rather than leaving it waiting.
+          expect(
+            yield* Effect.race(
+              Queue.take(frames),
+              Effect.as(Fiber.join(answer), 'refused'),
+            ),
+          ).toBe('call');
+
+          yield* control.taken(3, runId);
+          expect((yield* Effect.flip(ask)).message).toContain('controls');
+        }),
+    );
   },
 );
