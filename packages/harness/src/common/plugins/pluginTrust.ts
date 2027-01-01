@@ -373,7 +373,7 @@ interface InstalledPluginLoad {
  * Read the install record and the key once. Each enabled plugin's trust
  * check reads its files only when that plugin is needed.
  */
-export const enabledPluginSources = Effect.gen(function* () {
+const enabledPluginSources = Effect.gen(function* () {
   const enabled = (yield* readInstalled).filter((record) => record.enabled);
   if (enabled.length === 0) return { sources: [] };
   const envKey = yield* envKeyNow;
@@ -418,6 +418,24 @@ export const enabledPluginSources = Effect.gen(function* () {
     }),
   ),
 );
+
+/** The enabled plugin `name` as it loads now, or why it does not: it is not
+ *  installed or not enabled, the record cannot be read, or its load is
+ *  withheld. Only its own files are read. */
+export const loadEnabledPlugin = Effect.fn('loadEnabledPlugin')(function* (
+  name: string,
+): Effect.fn.Return<
+  Result.Result<LoadablePlugin, string>,
+  never,
+  AppState | FileSystem.FileSystem
+> {
+  const enabled = yield* enabledPluginSources;
+  if ('issue' in enabled) return Result.fail(enabled.issue);
+  const owner = enabled.sources.find((source) => source.name === name);
+  if (owner === undefined)
+    return Result.fail(`plugin ${name} is not installed or not enabled.`);
+  return Result.mapError(yield* owner.load, ({ reason }) => reason);
+});
 
 /** Every enabled plugin that loads now and why any other is held back.
  *  An unreadable record loads nothing and says why. */
