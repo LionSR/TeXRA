@@ -6,7 +6,7 @@
 import {
   Context,
   Effect,
-  type FileSystem,
+  FileSystem,
   Layer,
   Scope,
   ScopedRef,
@@ -53,7 +53,14 @@ const runModelAccess = (runId: RunId) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const { config } = yield* SessionRoots;
-      return ModelAccess.layer(config, (yield* RunRegistry).environment(runId));
+      const project = Context.pick(
+        FileSystem.FileSystem,
+        SessionRoots,
+      )(yield* Effect.context<FileSystem.FileSystem | SessionRoots>());
+      return ModelAccess.layer(
+        config,
+        Effect.provideContext((yield* RunRegistry).environment(runId), project),
+      );
     }),
   );
 

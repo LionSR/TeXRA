@@ -113,9 +113,9 @@ export class ModelAccess extends Context.Service<
    * binding. Its requests' replies tell the process's {@link PlanQuotas} what
    * they say of a plan's quota.
    */
-  static readonly layer = <R>(
+  static readonly layer = (
     config: WorkspaceRoots['config'],
-    environment: Effect.Effect<Context.Context<never>, Error, R>,
+    environment: Effect.Effect<Context.Context<never>, Error>,
   ): Layer.Layer<
     ModelAccess,
     never,
@@ -124,15 +124,14 @@ export class ModelAccess extends Context.Service<
     | Secrets
     | SubscriptionAccounts
     | PlanQuotas
-    | R
   > =>
     Layer.effect(
       ModelAccess,
       Effect.gen(function* () {
         const http = yield* HttpClient.HttpClient;
-        const readEnvironment = environment.pipe(
-          Effect.mapError(RouteUnavailable.of),
-          Effect.provideContext(yield* Effect.context<R>()),
+        const readEnvironment = Effect.mapError(
+          environment,
+          RouteUnavailable.of,
         );
         const state = yield* AppState;
         const secrets = yield* Secrets;
