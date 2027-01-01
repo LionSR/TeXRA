@@ -138,6 +138,8 @@ const MESSAGE_HANDLERS: {
     state: RunState,
     p: Message<K>,
     copies: BatchCopies,
+    /** When the row was committed, in epoch milliseconds. */
+    at: number,
   ) => RowOutcome;
 } = {
   accepted: (state, accepted) => Result.succeed({ ...state, accepted }),
@@ -149,7 +151,7 @@ const MESSAGE_HANDLERS: {
         ? { ...state, accepted: null }
         : state,
     ),
-  response: (state, p, copies) => {
+  response: (state, p, copies, at) => {
     if (state.pendingResponse !== null)
       return outOfOrder(
         `response ${p.responseId} while ${state.pendingResponse.responseId} is undelivered`,
@@ -163,6 +165,14 @@ const MESSAGE_HANDLERS: {
       reportedTokens:
         usage?.inputTokens != null && usage.inputTokens > 0
           ? usage.inputTokens + (usage.outputTokens ?? 0)
+          : null,
+      promptCache:
+        usage?.cachedInputTokens != null
+          ? {
+              read: usage.cachedInputTokens,
+              written: usage.cacheWriteTokens,
+              at,
+            }
           : null,
       answer: turnText(p.turn) || state.answer,
       finalTool: state.finalTool?.owed
@@ -220,7 +230,8 @@ const applyMessage = <K extends MessageKind>(
   state: RunState,
   p: Message<K>,
   copies: BatchCopies,
-): RowOutcome => MESSAGE_HANDLERS[kind](state, p, copies);
+  at: number,
+): RowOutcome => MESSAGE_HANDLERS[kind](state, p, copies, at);
 
 /** The handlers for the turn's rows: each needs an opened run, except a
  *  new turn's input. */
@@ -233,8 +244,8 @@ export const TURN_ROW_HANDLERS: {
     // A new turn's input opens nothing.
     requires: ({ payload: p }) =>
       p.kind === 'append' && p.sourceResponse === null ? 'any' : 'opened',
-    apply: (state, { payload }, copies) =>
-      applyMessage(payload.kind, state, payload, copies),
+    apply: (state, { payload, at }, copies) =>
+      applyMessage(payload.kind, state, payload, copies, at),
   },
   'script.call': {
     requires: 'opened',

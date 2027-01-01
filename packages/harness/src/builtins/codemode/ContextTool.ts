@@ -10,9 +10,11 @@
  * must meet against the view it was given: what it accepts applies, and
  * what it refuses changes nothing.
  */
-import { Effect, Schema, ScopedRef } from 'effect';
+import { Clock, Effect, Schema, ScopedRef } from 'effect';
+import { requestRates } from '@texra-ai/llm';
 
 import { inRunSession, type RunToolCall } from '@agent/runtime/RunCall';
+import type { BoundModel } from '@agent/runtime/modelAccess/ModelAccess';
 import { unpreparedHistory } from '@agent/runtime/providerMessages';
 import { agentReplacement } from '@agent/runtime/run/compaction';
 import {
@@ -27,6 +29,7 @@ import {
   type HistoryMessage,
   type StoredInputPart,
 } from '@shared/schemas';
+import type { RunState } from '@shared/session/runState';
 import { defineTool } from '@tools/core/definition';
 import { nullishWithDefault } from '@tools/core/inputSchema';
 import type { ToolAnswer } from '@tools/core/result';
@@ -82,6 +85,16 @@ const ContextReturnsSchema = Schema.Union([
     action: Schema.Literal('view'),
     window: Schema.Finite,
     tokens: Schema.Finite,
+    /** What the last request did with the prompt cache; null when the
+     *  provider did not say. */
+    cache: Schema.NullOr(
+      Schema.Struct({
+        read: Schema.Finite,
+        written: Schema.NullOr(Schema.Finite),
+        /** An estimate; null when the cache's lifetime is not known. */
+        expiresInSeconds: Schema.NullOr(Schema.Finite),
+      }),
+    ),
     messages: Schema.Array(
       Schema.Struct({
         index: Schema.Finite,
@@ -100,6 +113,12 @@ const ContextReturnsSchema = Schema.Union([
     ...ContextReplaceSchema.fields,
     /** The tool's estimate of the tokens the replacement saves. */
     freed: Schema.Int,
+    /** Its estimate of the unchanged tokens after the range that leave the
+     *  prompt cache because of this replacement. */
+    uncached: Schema.Int,
+    /** How many requests after the next one it takes for the saved tokens to
+     *  outweigh that; null when it saves none. */
+    paysOffAfter: Schema.NullOr(Schema.Int),
   }),
 ]);
 type ContextAnswer = ToolAnswer<typeof ContextReturnsSchema.Encoded>;
@@ -157,6 +176,65 @@ const viewOf = Effect.fn('context.viewOf')(function* (call: RunToolCall) {
   return yield* call.state;
 });
 
+/** What the provider's prompt cache holds of the run's last request, as far
+ *  as it says. Each use restarts the lifetime, so it counts from that
+ *  request. TeXRA's requests use the shortest lifetime a provider sells. */
+const cacheOf = (
+  { promptCache }: RunState,
+  { config }: BoundModel,
+  now: number,
+) => {
+  if (promptCache === null) return null;
+  const { read, written, at } = promptCache;
+  const factors = config.capabilities.cacheWriteFactors;
+  const minutes =
+    factors?.['5m'] !== undefined
+      ? 5
+      : factors?.['30m'] !== undefined
+        ? 30
+        : null;
+  return {
+    read,
+    written,
+    expiresInSeconds:
+      minutes === null
+        ? null
+        : Math.max(0, Math.round(minutes * 60 - (now - at) / 1000)),
+  };
+};
+
+/**
+ * What replacing `range` tokens by `replacement` tokens costs in cache reads,
+ * with `uncached` unchanged tokens after them that the next request then
+ * writes again: how many requests after that one it takes to save more, at
+ * the bound model's rates. A view that is `cold` from the range on is written
+ * again with or without the edit.
+ */
+const paysOffAfter = (
+  { config }: BoundModel,
+  tokens: number,
+  {
+    range,
+    replacement,
+    uncached,
+    cold,
+  }: {
+    readonly range: number;
+    readonly replacement: number;
+    readonly uncached: number;
+    readonly cold: boolean;
+  },
+): number | null => {
+  const freed = range - replacement;
+  if (freed <= 0) return null;
+  if (cold) return 0;
+  const { cacheWriteFactors } = config.capabilities;
+  const write = cacheWriteFactors?.['5m'] ?? cacheWriteFactors?.['30m'] ?? 1;
+  const read = requestRates(config, tokens).cacheDiscountFactor;
+  const extra = write * (replacement + uncached) - read * (range + uncached);
+  return extra <= 0 ? 0 : Math.ceil(extra / (read * freed));
+};
+
 const view = Effect.fn('context.view')(function* (
   call: RunToolCall,
 ): Effect.fn.Return<ContextAnswer, ToolError> {
@@ -176,11 +254,26 @@ const view = Effect.fn('context.view')(function* (
     action: 'view' as const,
     window: bound.config.contextWindow,
     tokens: contextTokens(state),
+    cache: cacheOf(state, bound, yield* Clock.currentTimeMillis),
     messages,
     pending: state.contextEdits.map(({ from, to }) => ({ from, to })),
   };
+  const { cache } = value;
   const lines = [
     `${formatResultCount(messages.length, 'message')}, about ${formatCompactTokenCount(value.tokens)} tokens of a ${formatCompactTokenCount(value.window)} window. Message ${messages.length} is the response that made this call.`,
+    cache === null
+      ? 'Prompt cache: the provider did not report it.'
+      : [
+          `Prompt cache: the last request read ${formatCompactTokenCount(cache.read)} tokens from it`,
+          cache.written === null
+            ? ''
+            : ` and wrote ${formatCompactTokenCount(cache.written)}`,
+          cache.expiresInSeconds === null
+            ? '; its lifetime is not known.'
+            : cache.expiresInSeconds === 0
+              ? '; it has probably expired.'
+              : `; it expires in about ${cache.expiresInSeconds} seconds unless another request uses it.`,
+        ].join(''),
     ...messages.map(
       (m) =>
         `[${m.index}] ${m.role} ${m.kind} ~${formatCompactTokenCount(m.tokens)}: ${m.preview}`,
@@ -228,15 +321,49 @@ const replace = Effect.fn('context.replace')(function* (
     return yield* refused(
       'it would separate a tool call from its result. A message that calls tools and the tool results right after it must both be in the range or both outside it.',
     );
-  const freed =
-    estimateMessageTokens(messages.slice(from, to)) -
-    estimateMessageTokens([replacement]);
+  const range = estimateMessageTokens(messages.slice(from, to));
+  const replaced = estimateMessageTokens([replacement]);
+  const freed = range - replaced;
+  const bound = yield* ScopedRef.get(call.run.model);
+  const cache = cacheOf(state, bound, yield* Clock.currentTimeMillis);
+  // An earlier replacement of this response already takes everything after
+  // its range out of the cache.
+  const firstEdit = Math.min(
+    messages.length,
+    ...state.contextEdits.map((asked) => asked.from),
+  );
+  const cold =
+    firstEdit < from ||
+    (cache !== null &&
+      (cache.expiresInSeconds === 0 ||
+        (cache.read === 0 && cache.written === 0)));
+  const uncached = cold
+    ? 0
+    : estimateMessageTokens(messages.slice(to, firstEdit));
+  const after = paysOffAfter(bound, contextTokens(state), {
+    range,
+    replacement: replaced,
+    uncached,
+    cold,
+  });
   const contextEdit = { from, to, with: text };
   return {
     status: 'executed',
-    output: `Messages [${from}, ${to}) will be replaced by your text before your next request, freeing about ${formatCompactTokenCount(freed)} tokens.`,
+    output: `Messages [${from}, ${to}) will be replaced by your text before your next request, freeing about ${formatCompactTokenCount(freed)} tokens. ${
+      after === null
+        ? 'Your text is no shorter than what it replaces, so this saves nothing.'
+        : after === 0
+          ? 'It costs no more than keeping them, from the next request on.'
+          : `About ${formatCompactTokenCount(uncached)} unchanged tokens after them leave the prompt cache, so it saves money only after about ${formatResultCount(after, 'request')} beyond the next.`
+    }`,
     summary: `Replace messages ${from}–${to - 1}`,
-    value: { action: 'replace', ...contextEdit, freed },
+    value: {
+      action: 'replace',
+      ...contextEdit,
+      freed,
+      uncached,
+      paysOffAfter: after,
+    },
     contextEdit,
   };
 });
@@ -250,10 +377,10 @@ export const ContextTool = defineTool({
   returns: ContextReturnsSchema,
   description: `Inspect or edit the message context sent on your next request.
 
-- \`view\` (default) lists each message's index, role, kind, estimated token count, and preview, plus the window size, current token usage, and pending replacements from this response.
+- \`view\` (default) lists each message's index, role, kind, estimated token count, and preview, plus the window size, current token usage, what the last request read from and wrote to the prompt cache and about when that expires, and pending replacements from this response.
 - \`replace\` requires \`from\`, \`to\`, and \`with\`. Before your next request, it replaces messages [from, to) with one message containing \`with\`. Indices match the view snapshot when this response started, and multiple ranges in one response must not overlap. A range cannot include the current response and must keep each tool call together with its results.
 
-Replaced messages remain in stored history, so the user still sees them and the executions tool (when available) can still read them at /executions/current/conversation. A replacement ends prompt-cache reuse and any provider-side continuation from the first replaced message onward, so the next request pays full input price for everything after that point. Preserve the substance of what the user asked.`,
+Replaced messages remain in stored history, so the user still sees them and the executions tool (when available) can still read them at /executions/current/conversation. A replacement ends prompt-cache reuse and any provider-side continuation from the first replaced message onward, so the next request pays full input price for everything after that point, or for everything when the system text changed meanwhile. The result estimates how many requests it takes to save more than that. An edit near the end of the context, or several in one response, costs least. Preserve the substance of what the user asked.`,
   schema: ContextInputSchema,
   execute: (input: ContextInput) =>
     inRunSession((call) =>

@@ -119,6 +119,14 @@ export type RunState = RunFacts & {
    *  both and invalidates the latest provider count. */
   readonly messageStats: ReturnType<typeof measureMessages>;
   readonly reportedTokens: number | null;
+  /** What the latest response's request did with the provider's prompt
+   *  cache, and when it was answered; null when its usage did not say. */
+  readonly promptCache: {
+    readonly read: number;
+    /** Null for a provider that does not count its writes. */
+    readonly written: number | null;
+    readonly at: number;
+  } | null;
   readonly pendingResponse: PendingResponse | null;
   /** The latest activation and position commits. Zero precedes every row.
    *  The opening batch can write several more rows after `run.activate`. */
@@ -174,6 +182,7 @@ export const freshRunState = (commit: CommitOrdinal): RunState => ({
   accepted: null,
   messageStats: measureMessages([]),
   reportedTokens: null,
+  promptCache: null,
   pendingResponse: null,
   activatedAt: 0,
   steppedAt: 0,
