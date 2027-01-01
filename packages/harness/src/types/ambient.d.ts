@@ -37,7 +37,20 @@ declare module '*.js?raw' {
   export default source;
 }
 
-declare module 'turndown-plugin-gfm' {
+declare module 'html-encoding-sniffer' {
+  /** The WHATWG name of the encoding a page's bytes are in: by a byte order
+   *  mark, then the transport's label, then what the markup declares. */
+  export default function sniffEncoding(
+    bytes: Uint8Array,
+    options?: {
+      readonly xml?: boolean;
+      readonly transportLayerEncodingLabel?: string | undefined;
+      readonly defaultEncoding?: string;
+    },
+  ): string;
+}
+
+declare module '@joplin/turndown-plugin-gfm' {
   import TurndownService from 'turndown';
 
   export const gfm: (service: TurndownService) => void;

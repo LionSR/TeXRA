@@ -31,6 +31,7 @@ import { HttpClientError } from 'effect/http';
 import type { HttpClient } from 'effect/http';
 import {
   apiKey,
+  envVar,
   isAuthFailureStatus,
   PLAN_ROUTES,
   type PlanRoute,
@@ -116,6 +117,7 @@ export interface PlanQuotasShape {
     SubscriptionAccounts
   >;
   /** The limits of the account the Codex CLI at `binary` is signed in to,
+   *  in the `CODEX_HOME` of the reader's environment,
    *  as it answered within the last minute, with when; readers that ask
    *  meanwhile share one answer. When that is the account a plan bills now,
    *  `plan` names the plan and the reading is the account's latest, a later
@@ -155,11 +157,12 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         const clock = yield* Clock.Clock;
         const spawner = yield* ChildProcessSpawner;
         const dirs = yield* CommandDirs;
-        // By binary. Codex is told the app the accounts sign in as.
+        // By binary and sign-in folder. Codex is told the app the accounts
+        // sign in as.
         const codex = yield* Cache.makeWith(
-          (binary: string) =>
+          ({ binary, home }: CodexCli) =>
             SubscriptionAccounts.use(({ client }) =>
-              askCodex(binary, client),
+              askCodex(binary, client, home),
             ).pipe(Effect.provideService(ChildProcessSpawner, spawner)),
           {
             capacity: 4,
@@ -167,6 +170,12 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
             requireServicesAt: 'lookup',
           },
         );
+        // The reader's environment names the folder, as it does for a launch:
+        // a project's `.env` can set another.
+        const askedCodex = Effect.fnUntraced(function* (binary: string) {
+          const home = (yield* envVar('CODEX_HOME'))?.trim() || undefined;
+          return yield* Cache.get(codex, { binary, home });
+        });
         // The CLI a plan's account is checked against is the one on the
         // search path with the app's directories, where the other commands
         // are: a desktop app started from the dock has a search path
@@ -175,7 +184,7 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
           const binary = whichOnExtendedPath('codex', dirs(), {
             executable: true,
           });
-          return binary === null ? Effect.undefined : Cache.get(codex, binary);
+          return binary === null ? Effect.undefined : askedCodex(binary);
         });
         // Each answer a Codex CLI gave in the last minute.
         const codexAnswers = Effect.map(Cache.values(codex), (answers) =>
@@ -264,7 +273,7 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
         return PlanQuotas.of({
           read,
           codexCli: Effect.fnUntraced(function* (binary) {
-            const answer = yield* Cache.get(codex, binary);
+            const answer = yield* askedCodex(binary);
             if (!answer) return undefined;
             const status = yield* readSubscriptionStatus(
               yield* SubscriptionAccounts,
@@ -310,6 +319,12 @@ export class PlanQuotas extends Context.Service<PlanQuotas, PlanQuotasShape>()(
 /** How long the Codex CLI's answer serves before it is asked again. */
 const CODEX_TTL = Duration.seconds(60);
 
+/** A Codex CLI, and its `CODEX_HOME` where one is set. */
+interface CodexCli {
+  readonly binary: string;
+  readonly home: string | undefined;
+}
+
 /** What a Codex CLI answered for its own account, and when. */
 type CodexAnswer = NonNullable<Effect.Success<ReturnType<typeof askCodex>>>;
 
@@ -339,9 +354,9 @@ const signedInTo = (
  * its own account (llm's `codexCliPlanUsage`), and when. Undefined when it
  * is signed out, cannot start, or does not answer in time.
  */
-const askCodex = (binary: string, client: ClientIdentity) =>
+const askCodex = (binary: string, client: ClientIdentity, home?: string) =>
   Effect.gen(function* () {
-    const usage = yield* codexCliPlanUsage(binary, client);
+    const usage = yield* codexCliPlanUsage(binary, client, home);
     return usage && { ...usage, at: yield* Clock.currentTimeMillis };
   }).pipe(
     // A CLI that cannot start is an ordinary machine.

@@ -8,12 +8,8 @@ import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons/faArrowsRotate
 import { faArrowUp } from '@fortawesome/free-solid-svg-icons/faArrowUp';
 import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare';
 import { faBackwardStep } from '@fortawesome/free-solid-svg-icons/faBackwardStep';
-import { faBolt } from '@fortawesome/free-solid-svg-icons/faBolt';
 import { faBook } from '@fortawesome/free-solid-svg-icons/faBook';
-import { faBox } from '@fortawesome/free-solid-svg-icons/faBox';
 import { faBoxArchive } from '@fortawesome/free-solid-svg-icons/faBoxArchive';
-import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown';
-import { faChartPie } from '@fortawesome/free-solid-svg-icons/faChartPie';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
@@ -70,7 +66,6 @@ import { faListUl } from '@fortawesome/free-solid-svg-icons/faListUl';
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlass';
 import { faMagnifyingGlassChart } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlassChart';
 import { faMicrophone } from '@fortawesome/free-solid-svg-icons/faMicrophone';
-import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
 import { faPencil } from '@fortawesome/free-solid-svg-icons/faPencil';
 import { faPictureInPicture } from '@fortawesome/free-solid-svg-icons/faPictureInPicture';
 import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
@@ -81,18 +76,14 @@ import { faRightToBracket } from '@fortawesome/free-solid-svg-icons/faRightToBra
 import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
 import { faRocket } from '@fortawesome/free-solid-svg-icons/faRocket';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
-import { faScrewdriverWrench } from '@fortawesome/free-solid-svg-icons/faScrewdriverWrench';
 import { faServer } from '@fortawesome/free-solid-svg-icons/faServer';
 import { faShield } from '@fortawesome/free-solid-svg-icons/faShield';
 import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
-import { faThumbtack } from '@fortawesome/free-solid-svg-icons/faThumbtack';
-import { faThumbtackSlash } from '@fortawesome/free-solid-svg-icons/faThumbtackSlash';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faVideo } from '@fortawesome/free-solid-svg-icons/faVideo';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
-import { faWindowMaximize } from '@fortawesome/free-solid-svg-icons/faWindowMaximize';
 import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { registerIconLibrary } from '@awesome.me/webawesome/dist/components/icon/library.js';
@@ -126,12 +117,8 @@ const icons = {
   'arrow-up-right-from-square': faArrowUpRightFromSquare,
   'arrows-rotate': faArrowsRotate,
   'backward-step': faBackwardStep,
-  bolt: faBolt,
   book: faBook,
-  box: faBox,
   'box-archive': faBoxArchive,
-  'caret-down': faCaretDown,
-  'chart-pie': faChartPie,
   check: faCheck,
   'check-double': faCheckDouble,
   'chevron-down': faChevronDown,
@@ -188,7 +175,6 @@ const icons = {
   'magnifying-glass': faMagnifyingGlass,
   'magnifying-glass-chart': faMagnifyingGlassChart,
   microphone: faMicrophone,
-  minus: faMinus,
   pencil: faPencil,
   'picture-in-picture': faPictureInPicture,
   play: faPlay,
@@ -199,18 +185,14 @@ const icons = {
   robot: faRobot,
   rocket: faRocket,
   'rotate-right': faRotateRight,
-  'screwdriver-wrench': faScrewdriverWrench,
   server: faServer,
   shield: faShield,
   terminal: faTerminal,
-  thumbtack: faThumbtack,
-  'thumbtack-slash': faThumbtackSlash,
   trash: faTrash,
   'triangle-exclamation': faTriangleExclamation,
   user: faUser,
   video: faVideo,
   'wand-magic-sparkles': faWandMagicSparkles,
-  'window-maximize': faWindowMaximize,
   'table-columns': faTableColumns,
   wrench: faWrench,
   xmark: faXmark,

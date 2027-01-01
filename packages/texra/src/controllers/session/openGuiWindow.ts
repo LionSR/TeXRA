@@ -499,6 +499,17 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
     request: HostCommand,
     owner: Scope.Scope,
   ): Effect.Effect<HostOutcome, HostCommandFailure, ProcessServices> {
+    /** The directory the relative paths and labels of `runId` are from: the
+     *  one its calls run in, or else the project folder. */
+    const directoryOf = Effect.fnUntraced(function* (runId?: RunId) {
+      if (runId === undefined) return roots.workspace;
+      const run = runViewOf(session.view.current().listing, runId);
+      if (!run)
+        return yield* new Unavailable({
+          reason: 'This task is no longer available.',
+        });
+      return run.workingDirectory ?? roots.workspace;
+    });
     // The requests answered here need no synchronous read of the project's
     // .env: a listing, a read, a save.
     if (request.kind === 'readMedia')
@@ -515,12 +526,16 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         if (look) yield* Deferred.succeed(look, request.report);
         return done;
       });
-    if (request.kind === 'workspaceFile')
-      return answerWorkspaceFile(
-        roots.workspace,
-        request.action,
-        runs.writeFile,
+    if (request.kind === 'workspaceFile') {
+      const { action } = request;
+      return directoryOf(
+        action.kind === 'readImage' ? action.runId : undefined,
+      ).pipe(
+        Effect.flatMap((directory) =>
+          answerWorkspaceFile(directory, action, runs.writeFile),
+        ),
       );
+    }
     if (request.kind === 'readJobResult')
       return Effect.gen(function* () {
         const { run } = request;
@@ -551,17 +566,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         })),
         Effect.mapError((cause) => hostFailure('readLatestReply', cause)),
       );
-    /** The directory the relative paths and labels of `runId` are from: the
-     *  one its calls run in, or else the project folder. */
-    const directoryOf = Effect.fnUntraced(function* (runId?: RunId) {
-      if (runId === undefined) return roots.workspace;
-      const run = runViewOf(session.view.current().listing, runId);
-      if (!run)
-        return yield* new Unavailable({
-          reason: 'This task is no longer available.',
-        });
-      return run.workingDirectory ?? roots.workspace;
-    });
     const absolutePathOf = Effect.fnUntraced(function* (
       file: string,
       runId?: RunId,

@@ -65,8 +65,15 @@ const RunStandingSchema = Schema.Union([
   }),
   /** Cut while it worked: not ended, not between turns, and nobody here
    *  drives it (its process stopped before it finished). A resume
-   *  continues it. */
-  Schema.Struct({ kind: Schema.Literal('interrupted') }),
+   *  continues it. `stopped` when a Stop of it was recorded and its end
+   *  was not: the person stopped it and the process exited before the stop
+   *  finished, so it waits for them as one whose stop finished does — also
+   *  when the Stop reached it between turns, where it is this and not
+   *  `waiting`, so no failed turn of it is sent again. */
+  Schema.Struct({
+    kind: Schema.Literal('interrupted'),
+    stopped: Schema.optionalKey(Schema.Literal(true)),
+  }),
   /** Ended on the outcome its `run.end` wrote, until an activation starts
    *  it over. */
   Schema.Struct({ kind: Schema.Literal('ended'), outcome: RunOutcomeSchema }),
@@ -137,8 +144,7 @@ export const continuesAt = ({
   const times = queuedFollowUps.flatMap(({ due, interrupted }) =>
     interrupted ? [] : (due ?? []),
   );
-  const resendAt =
-    standing.kind === 'waiting' ? standing.failed?.resendAt : undefined;
+  const resendAt = failedTurnOf({ standing })?.resendAt;
   if (resendAt !== undefined) times.push(resendAt);
   return times.length > 0 ? Math.min(...times) : undefined;
 };
@@ -576,6 +582,13 @@ export function unattendedWork(
 export const isInterrupted = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'interrupted';
 
+/** Whether a Stop of the run was recorded and its end was not: its process
+ *  exited before the stop finished. The person stopped it, so nothing
+ *  continues it unasked; an activation would clear that Stop and send the
+ *  request it was stopped on again. */
+export const wasStopped = (run: Pick<RunView, 'standing'>): boolean =>
+  run.standing.kind === 'interrupted' && run.standing.stopped === true;
+
 /**
  * The one reading of a run's status: a request waiting on the user, its own
  * or one of a run under it, outranks its standing. A run waiting after a
@@ -615,6 +628,12 @@ export const isWorking = (run: Pick<RunView, 'standing'>): boolean =>
 /** The run's outcome once it ended; null while it lasts. */
 export const outcomeOf = (run: Pick<RunView, 'standing'>): RunOutcome | null =>
   run.standing.kind === 'ended' ? run.standing.outcome : null;
+
+/** The failed model call a waiting run's last turn ended on, which its latest
+ *  reply therefore does not answer; undefined when that turn finished. A run
+ *  that ended says so in its outcome. */
+export const failedTurnOf = ({ standing }: Pick<RunView, 'standing'>) =>
+  standing.kind === 'waiting' ? standing.failed : undefined;
 
 /** Whether the run's last turn left something to read: it answered and waits,
  *  or it ended by itself. A run the user cancelled is not news to them. */

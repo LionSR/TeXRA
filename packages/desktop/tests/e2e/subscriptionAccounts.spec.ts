@@ -421,9 +421,10 @@ test('choose a coding plan from Welcome and list the latest models first', async
       settings.locator(`subscriptions-tab #provider-key-set-${provider}`),
     ).toBeVisible();
   }
+  // No Kimi Code key is set here, so keyPlanOn reports the switch as off.
   await expect(
     settings.getByRole('switch', { name: 'Use Kimi Code' }),
-  ).toBeChecked();
+  ).not.toBeChecked();
   await expect(
     settings.getByRole('switch', { name: 'Use GLM Coding Plan' }),
   ).not.toBeChecked();

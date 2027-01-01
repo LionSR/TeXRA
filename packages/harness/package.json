@@ -98,7 +98,9 @@
     "prepack": "node -e \"if (!/^pnpm\\//.test(process.env.npm_config_user_agent ?? '')) { console.error('Pack and publish with pnpm: only it resolves workspace: and catalog: versions.'); process.exit(1); }\" && npm run build"
   },
   "dependencies": {
+    "@joplin/turndown-plugin-gfm": "catalog:",
     "diff": "catalog:",
+    "html-encoding-sniffer": "catalog:",
     "http-status-codes": "catalog:",
     "image-size": "catalog:",
     "ipaddr.js": "catalog:",
@@ -109,7 +111,6 @@
     "postal-mime": "catalog:",
     "safe-stable-stringify": "catalog:",
     "turndown": "catalog:",
-    "turndown-plugin-gfm": "catalog:",
     "undici": "catalog:",
     "which": "catalog:",
     "write-file-atomic": "catalog:"

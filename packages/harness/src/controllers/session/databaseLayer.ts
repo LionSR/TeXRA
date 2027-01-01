@@ -62,6 +62,7 @@ import {
   EVENT_FROM,
   EVENT_JOINS,
   aggregateList,
+  compressBlob,
   encodeDraft,
   prepareEventDraft,
   listedConfig,
@@ -463,12 +464,12 @@ export const databaseLayer = (
               for (const { digest, linked } of yield* exec(MISSING_BLOBS, [
                 links,
               ])) {
-                const compress = encoded.blobs.get(String(digest));
-                if (!compress) continue;
+                const json = encoded.blobs.get(String(digest));
+                if (json === undefined) continue;
                 if (linked === 1) yield* reader.deferRestored(String(digest));
                 yield* exec('INSERT INTO blob (digest, value) VALUES (?, ?)', [
                   digest,
-                  compress(),
+                  compressBlob(json),
                 ]);
               }
             }

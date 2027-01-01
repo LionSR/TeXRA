@@ -21,11 +21,12 @@ export interface EditorIntegrationShape {
     readonly [Field in LatexRecommendedSettingField]: boolean;
   };
   /** Write one recommended setting (every one without `field`), or remove
-   *  it again with `reset`. */
+   *  it again with `reset`, in the user's settings. Answers the keys the
+   *  workspace's own settings still decide against that. */
   applyRecommended(
     field: LatexRecommendedSettingField | undefined,
     reset: boolean,
-  ): Effect.Effect<void, Error>;
+  ): Effect.Effect<readonly string[], Error>;
 }
 
 /** The editor as a service, which the process layer (`texraProcessLayer`)

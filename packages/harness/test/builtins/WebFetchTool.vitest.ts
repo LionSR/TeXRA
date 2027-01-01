@@ -139,4 +139,43 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
       expect(JSON.stringify(result)).toContain('served by the proxy');
     }).pipe(Effect.ensuring(Effect.sync(clearProxyEnv))),
   );
+
+  /** What `web_fetch` returns for a page served as `body`. */
+  const fetched = (contentType: string, body: string | Buffer) =>
+    Effect.gen(function* () {
+      const HTTP_PROXY = yield* servingProxy((_request, response) => {
+        response.setHeader('content-type', contentType);
+        response.end(body);
+      });
+      const result = yield* WebFetchTool.call({
+        url: 'http://93.184.216.34/',
+      }).pipe(
+        Effect.provideService(ProjectEnvironment, { HTTP_PROXY }),
+        Effect.provide(nativeToolTestLayer()),
+      );
+      return JSON.stringify(result);
+    });
+
+  it.effect('decodes a page by the charset only its markup names', () =>
+    Effect.gen(function* () {
+      const page = '<meta charset="iso-8859-1"><p>Schrödinger</p>';
+      expect(
+        yield* fetched('text/html', Buffer.from(page, 'latin1')),
+      ).toContain('Schrödinger');
+    }),
+  );
+
+  // Pages carry empty tables for a script to fill, and a cell may claim any
+  // span: neither may cost the rest of the page.
+  it.effect('keeps a page with an empty table and an endless cell', () =>
+    Effect.gen(function* () {
+      const result = yield* fetched(
+        'text/html',
+        '<table></table><table><tr><td>|psi|</td><td>1</td></tr>' +
+          '<tr><td colspan="Infinity">total</td></tr></table><p>after</p>',
+      );
+      expect(result).toContain('| total |');
+      expect(result).toContain('after');
+    }),
+  );
 });

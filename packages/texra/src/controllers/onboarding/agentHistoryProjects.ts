@@ -108,10 +108,16 @@ const workspaceUris = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
 
-/** Query only folder metadata in another app's index. Closing immediately
- * releases the read transaction even when the file has an unfamiliar schema. */
-function readIndex(file: string, sql: string) {
-  return Effect.try({
+/** Query only folder metadata in another app's index; one that is not there
+ * has no rows. Closing immediately releases the read transaction even when
+ * the file has an unfamiliar schema. */
+const readIndex = Effect.fnUntraced(function* (
+  fs: FileSystem.FileSystem,
+  file: string,
+  sql: string,
+) {
+  if (!(yield* statIfPresent(fs, file))) return [];
+  return yield* Effect.try({
     try: () => {
       const db = new DatabaseSync(file, { readOnly: true });
       try {
@@ -131,7 +137,7 @@ function readIndex(file: string, sql: string) {
         cause,
       }),
   });
-}
+});
 
 /** Existing folders, most recent first. Each provider can be unavailable
  * independently, and an absent installation contributes no folders. */
@@ -359,10 +365,9 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
       // workspace is the launch folder, later ones can be scratch folders.
       const sessions = new Map<string, FolderUse>();
       for (const directory of gravityHomes) {
-        const file = path.join(directory, 'conversation_summaries.db');
-        if (!(yield* statIfPresent(fs, file))) continue;
         const rows = yield* readIndex(
-          file,
+          fs,
+          path.join(directory, 'conversation_summaries.db'),
           `SELECT conversation_id,workspace_uris,unixepoch(last_modified_time)*1000 AS at
            FROM conversation_summaries WHERE nesting_depth=0 AND workspace_uris <> ''
            ORDER BY last_modified_time DESC LIMIT ${MAX_SESSIONS}`,
@@ -395,10 +400,9 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
       return [...sessions.values()];
     });
     const opencode = Effect.gen(function* () {
-      const file = path.join(opencodeHome, 'opencode.db');
-      if (!(yield* statIfPresent(fs, file))) return [];
       const rows = yield* readIndex(
-        file,
+        fs,
+        path.join(opencodeHome, 'opencode.db'),
         `SELECT directory, count(*) AS sessions, max(time_updated) AS at
          FROM session WHERE parent_id IS NULL GROUP BY directory ORDER BY at DESC LIMIT ${MAX_SESSIONS}`,
       );
@@ -423,10 +427,9 @@ export const findAgentHistoryProjects = Effect.fn('findAgentHistoryProjects')(
       const uses = yield* Effect.forEach(
         yield* list(profiles),
         Effect.fnUntraced(function* (profile) {
-          const file = path.join(profiles, profile, 'profile-state.db');
-          if (!(yield* statIfPresent(fs, file))) return [];
           const rows = yield* readIndex(
-            file,
+            fs,
+            path.join(profiles, profile, 'profile-state.db'),
             `SELECT repo.value->>'path' AS path,
                     max(repo.value->>'addedAt', coalesce((
                       SELECT max(payload->>'lastActivityAt')

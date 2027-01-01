@@ -54,6 +54,14 @@ describe('pinned model ids', () => {
     ).toEqual([]);
   });
 
+  // Setup calls a provider ready by its setup model, and the launcher picks
+  // among the enabled ones.
+  it('every setup model starts enabled', () => {
+    expect(CURATED_MODELS).toEqual(
+      expect.arrayContaining(Object.values(SETUP_MODEL_BY_PROVIDER)),
+    );
+  });
+
   // The pinned OpenAI model is checked before looking up another model from
   // the signed-in account.
   it('the ChatGPT setup model routes to the subscription', () => {

@@ -73,7 +73,7 @@
     "@typescript/native": "catalog:",
     "effect": "catalog:",
     "esbuild": "catalog:",
-    "openai": "7.82.1",
+    "openai": "7.83.0",
     "vitest": "catalog:"
   }
 }

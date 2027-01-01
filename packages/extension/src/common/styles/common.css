@@ -173,7 +173,6 @@
   --wa-color-menu-border: var(--vscode-menu-border);
 
   /* Charts — palette tokens with no WA equivalent. */
-  --wa-color-chart-yellow: var(--vscode-charts-yellow);
   --wa-color-chart-1: var(--vscode-charts-blue);
   --wa-color-chart-2: var(--vscode-charts-orange);
   --wa-color-chart-3: var(--vscode-charts-green);

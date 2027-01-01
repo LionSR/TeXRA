@@ -21,7 +21,6 @@ import {
   hasDesktopChildren,
   type ActivityResource,
 } from '@ui/progress/desktopActivity';
-import { SessionUiEvents } from '@ui/progress/uiEvents';
 
 // Local imports - presentation
 import { TexraSignalElement } from '@ui/litBase';
@@ -33,7 +32,7 @@ import { iconGlyph } from '@ui/wa/webAwesomeIcons';
 import {
   buildFileLinkSpan,
   FILE_LINK,
-  fileLinkTarget,
+  openFileLink,
 } from '../formatters/htmlBuilders';
 import {
   activitySectionStyles,
@@ -182,14 +181,6 @@ export class ActivitySummary extends TexraSignalElement {
   }
 
   private openFile(event: Event): void {
-    const file = fileLinkTarget(event);
-    if (file)
-      this.dispatchEvent(
-        SessionUiEvents.host({
-          kind: 'openFile',
-          ...file,
-          runId: this.run.id,
-        }),
-      );
+    openFileLink(this, event, this.run.id);
   }
 }

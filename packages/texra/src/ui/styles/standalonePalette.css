@@ -237,7 +237,6 @@
   --wa-color-menu-border: var(--desktop-color-menu-border);
 
   /* Charts. */
-  --wa-color-chart-yellow: var(--desktop-color-warning);
   /* A plot's series, in this order: neighbours stay apart for a reader with
      a color vision deficiency. */
   --wa-color-chart-1: light-dark(#257de0, #338ced);

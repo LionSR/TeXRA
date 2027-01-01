@@ -15,6 +15,7 @@ import {
   type RunIdentity,
 } from '@shared/schemas';
 import {
+  failedTurnOf,
   isInterrupted,
   outcomeOf,
   runViewOf,
@@ -65,9 +66,9 @@ export function describeRunNotice(run: RunView): string | null {
     return run.actions.includes('resume')
       ? 'the process running it stopped before it finished; resume it to continue'
       : 'the process running it stopped before it finished, so its outcome is unknown';
-  const { standing } = run;
-  if (standing.kind === 'waiting' && standing.failed !== undefined)
-    return `its last turn failed: ${modelFailureText(standing.failed.failure)}`;
+  const failed = failedTurnOf(run);
+  if (failed !== undefined)
+    return `its last turn failed: ${modelFailureText(failed.failure)}`;
   return run.statusNotice;
 }
 

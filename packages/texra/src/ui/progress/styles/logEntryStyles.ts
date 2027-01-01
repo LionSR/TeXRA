@@ -241,16 +241,3 @@ export const logEntryStyles = css`
     }
   }
 `;
-
-/**
- * Collapsing rules for the `<context-management>` banner. It renders in its
- * own shadow root, where the class-scoped `.banner-details` rule in this
- * sheet cannot reach, so it loads this block alongside its own `wa-details`
- * margin.
- */
-export const bannerDetailsWaDetailsStyles = css`
-  wa-details {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 40px;
-  }
-`;
