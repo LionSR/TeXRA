@@ -117,6 +117,13 @@ export function findCodexBinaryPath() {
     : findCliBinary(CODEX_BINARY);
 }
 
+/** How long Codex waits for a call of a TeXRA tool: past the time a window
+ *  has for one of the Bot's requests, so TeXRA's own answer, a failure
+ *  included, comes first. */
+const TOOL_TIMEOUT_SECONDS = Duration.toSeconds(
+  Duration.sum(BOT_REQUEST_WITHIN, Duration.seconds(10)),
+);
+
 /**
  * A Codex client over the native binary. The CLI gets
  * an explicit environment: the SDK would otherwise hand it all of
@@ -128,13 +135,6 @@ export function findCodexBinaryPath() {
  * SDK refuses to build (with no binary found it looks for its own, and
  * throws when there is none) is the call's error, as Claude Code's are.
  */
-/** How long Codex waits for a call of a TeXRA tool: past the time a window
- *  has for one of the Bot's requests, so TeXRA's own answer, a failure
- *  included, comes first. */
-const TOOL_TIMEOUT_SECONDS = Duration.toSeconds(
-  Duration.sum(BOT_REQUEST_WITHIN, Duration.seconds(10)),
-);
-
 export const openCodexClient = Effect.fn('codex.openClient')(function* (
   mcp?: AgentMcp,
 ) {
