@@ -225,9 +225,11 @@ export class CliBinaries extends Context.Service<
 
 /**
  * The binary {@link resolveBinary} finds for `config`, through the plugin's
- * {@link CliBinaries} while its layer is up. An availability probe of a
- * plugin switched off runs outside its layer and never brings it up, so it
- * looks the binary up afresh.
+ * {@link CliBinaries} while its layer is up. A kept path is served only while
+ * its file is there: one removed or moved since is looked up again, so an
+ * uninstalled CLI reads as missing. An availability probe of a plugin
+ * switched off runs outside its layer and never brings it up, so it looks
+ * the binary up afresh.
  */
 export const findCliBinary = Effect.fn('vendorPackages.findCliBinary')(
   function* (
@@ -238,18 +240,20 @@ export const findCliBinary = Effect.fn('vendorPackages.findCliBinary')(
     ChildProcessSpawner | FileSystem.FileSystem
   > {
     const binaries = yield* Effect.serviceOption(CliBinaries);
-    return yield* (
-      Option.isSome(binaries)
-        ? Cache.get(binaries.value, config)
-        : resolveBinary(config)
-    ).pipe(
-      // The probe steps are plain synchronous calls (Node module resolution,
-      // the PATH extension, `which.sync`); one that throws is a failed
-      // lookup the caller reports, not a crash of the calling fiber.
-      Effect.catchDefect((defect) => Effect.fail(lookupFailed(defect))),
-    );
+    if (Option.isNone(binaries)) return yield* resolved(resolveBinary(config));
+    const kept = yield* resolved(Cache.get(binaries.value, config));
+    if (kept === undefined || (yield* binaryIfPresent(kept)) !== undefined)
+      return kept;
+    yield* Cache.invalidate(binaries.value, config);
+    return yield* resolved(Cache.get(binaries.value, config));
   },
 );
+
+/** The probe steps are plain synchronous calls (Node module resolution,
+ *  the PATH extension, `which.sync`); one that throws is a failed lookup
+ *  the caller reports, not a crash of the calling fiber. */
+const resolved = <R>(lookup: Effect.Effect<string | undefined, never, R>) =>
+  Effect.catchDefect(lookup, (defect) => Effect.fail(lookupFailed(defect)));
 
 /**
  * Directory of `pkg` as Node module resolution finds it from `baseDir`, or

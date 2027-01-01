@@ -9,6 +9,10 @@ import {
 /** How long the member can answer a review sent to Slack. */
 export const BOT_REVIEW_WINDOW = Duration.hours(24);
 
+/** How long a window has to carry out one of the Bot's requests, a review
+ *  in Slack excluded. */
+export const BOT_REQUEST_WITHIN = Duration.minutes(10);
+
 /** The destination and work a request names, shared by tool inputs and
  * the review every host presents before dispatch. */
 export const BotProject = Schema.Struct({

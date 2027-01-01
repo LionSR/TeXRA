@@ -9,6 +9,7 @@
  */
 import {
   Cause,
+  Clock,
   Context,
   Deferred,
   Effect,
@@ -37,7 +38,6 @@ import { makeRunHistory } from '@agent/runtime/makeRunHistory';
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import type { SessionServices } from '@agent/runtime/rootLaunch';
 import type { RunServices } from '@tools/toolServices';
-import { SESSION_CLOSE_DEADLINE_MS } from '@agent/runtime/sessionEventsLayer';
 import { logFailure } from '@logger/effectLog';
 import { emitAppSignal } from '@shared/appSignals';
 import { SessionRoots } from '@platform/workspaceRoots';
@@ -94,20 +94,20 @@ export interface SessionHandleInit extends OpenOptions {
 }
 
 /** Interrupt every run of `session` and wait for their fibers to exit
- *  within the close budget. Nothing is written for them: each is left as
- *  its rows stand. Answers the ids of the runs still live past the budget. */
+ *  until `until` (epoch milliseconds), the close's deadline. Nothing is
+ *  written for them: each is left as its rows stand. Answers the ids of the
+ *  runs still live past it. */
 export const stopSessionRuns = (
   session: Context.Context<SessionServices>,
+  until: number,
 ): Effect.Effect<readonly RunId[]> =>
   Effect.gen(function* () {
     const runs = Context.get(session, RunRegistry);
     yield* runs.interruptAll;
+    const left = until - (yield* Clock.currentTimeMillis);
     yield* runs
       .awaitDrained()
-      .pipe(
-        Effect.interruptible,
-        Effect.timeoutOption(SESSION_CLOSE_DEADLINE_MS),
-      );
+      .pipe(Effect.interruptible, Effect.timeoutOption(Math.max(0, left)));
     return runs.heldIds();
   });
 

@@ -159,6 +159,7 @@ export type {
 export {
   agentTurnLimit,
   chooseReasoning,
+  PERSISTENT_DEADLINE,
   nearestEffort,
   ReasoningChoiceError,
   wireReasoning,

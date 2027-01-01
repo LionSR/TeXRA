@@ -47,6 +47,42 @@ const MarketplaceSourceSchema = Schema.Union([
 export const githubCloneUrl = (repo: string): string =>
   `https://github.com/${repo.replace(/\.git$/, '')}.git`;
 
+// Remote transports only: a local repository is installed by its path, so a
+// marketplace cannot name `file://` to copy another checkout on this machine.
+const GIT_URL = /^(?:(?:https|ssh|git):\/\/|[\w.-]+@[\w.-]+:)/;
+/** A ref git takes as a plain name: no leading dash, no option smuggling. */
+const SAFE_REF = /^[\w][\w./-]*$/;
+
+/** Whether `text` names a remote git repository (https, ssh or git). */
+export const isRemoteGitUrl = (text: string): boolean => GIT_URL.test(text);
+
+/** A repository git may fetch a plugin from: a remote URL and, when one is
+ *  asked for, a plain ref (absent: the remote's HEAD). */
+export interface GitSource {
+  readonly kind: 'git';
+  readonly url: string;
+  readonly ref?: string;
+}
+
+/** The git source `url` at `ref`, or why git may not be handed it: the one
+ *  check every source passes, typed or listed by a marketplace, before git
+ *  sees it. */
+export const gitSource = (
+  url: string,
+  ref: string | undefined,
+): Result.Result<GitSource, string> => {
+  if (!isRemoteGitUrl(url))
+    return Result.fail(`${url} is not a remote git URL (https, ssh or git).`);
+  if (ref !== undefined && !SAFE_REF.test(ref))
+    return Result.fail(`"${ref}" is not a git branch, tag or commit.`);
+  // The store refuses a present `undefined`, which is not JSON.
+  return Result.succeed({
+    kind: 'git',
+    url,
+    ...(ref !== undefined && { ref }),
+  });
+};
+
 const MarketplaceEntrySchema = Schema.Struct({
   name: Schema.String,
   source: MarketplaceSourceSchema,
@@ -71,7 +107,7 @@ export type PluginCandidate =
       readonly dir: string;
       readonly entry?: MarketplaceEntry;
     }
-  | { readonly kind: 'git'; readonly url: string; readonly ref?: string };
+  | GitSource;
 
 const localSourcePath = (source: { source: string; path?: string }) =>
   source.source === 'local' ? source.path : undefined;
@@ -93,19 +129,20 @@ const marketplaceCandidate = Effect.fn('marketplaceCandidate')(function* (
     }
     return { kind: 'dir', dir, entry } satisfies PluginCandidate;
   }
-  if (typeof source !== 'string' && source.source === 'github' && source.repo) {
-    return {
-      kind: 'git',
-      url: githubCloneUrl(source.repo),
-      ref: source.ref,
-    } satisfies PluginCandidate;
-  }
-  if (typeof source !== 'string' && source.source === 'url' && source.url) {
-    return {
-      kind: 'git',
-      url: source.url,
-      ref: source.ref,
-    } satisfies PluginCandidate;
+  const listed = typeof source === 'string' ? undefined : source;
+  const url =
+    listed?.source === 'github' && listed.repo
+      ? githubCloneUrl(listed.repo)
+      : listed?.source === 'url'
+        ? listed.url
+        : undefined;
+  if (url) {
+    const git = gitSource(url, listed?.ref);
+    if (Result.isFailure(git))
+      return yield* failPlugin(
+        `Marketplace plugin ${entry.name} lists a git source that cannot be fetched: ${git.failure}`,
+      );
+    return git.success;
   }
   return yield* failPlugin(
     `Marketplace plugin ${entry.name} uses a "${typeof source === 'string' ? source : source.source}" source, which cannot be installed yet. Supported: a relative path, "local", "github" and "url".`,

@@ -118,7 +118,7 @@ export type {
 // operations (enable asks for trust), what loads now, and their errors.
 export {
   InstalledPlugins,
-  type PluginOrigin,
+  type PluginInstall,
   type PluginUpdate,
 } from '@common/plugins/installedPlugins';
 export {

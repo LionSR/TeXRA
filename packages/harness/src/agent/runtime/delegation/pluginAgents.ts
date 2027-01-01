@@ -13,7 +13,7 @@ import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
 
 // Local imports - common
 import {
-  enabledPluginSources,
+  loadEnabledPlugin,
   type LoadablePlugin,
 } from '@common/plugins/pluginTrust';
 import { readFrontmatter } from '@common/parsing/frontmatterFence';
@@ -210,24 +210,10 @@ export const pluginAgent = Effect.fn('pluginAgent')(function* (
     return yield* new ToolError(
       `Agent '${name}' is not available in this step. Offered agents: ${offered.map((agent) => agent.name).join(', ') || 'none'}.`,
     );
-  const enabled = yield* enabledPluginSources;
-  if ('issue' in enabled) {
-    yield* Effect.logWarning(enabled.issue).pipe(
-      withLogChannel('pluginAgents'),
-    );
-    return yield* new ToolError(`Agent ${name} does not run: ${enabled.issue}`);
-  }
-  const owner = enabled.sources.find(
-    (source) => source.name === qualified.plugin,
-  );
-  if (owner === undefined)
-    return yield* new ToolError(
-      `Agent ${name} does not run: plugin ${qualified.plugin} is not installed or not enabled.`,
-    );
-  const loaded = yield* owner.load;
+  const loaded = yield* loadEnabledPlugin(qualified.plugin);
   if (Result.isFailure(loaded))
     return yield* new ToolError(
-      `Agent ${name} does not run: ${loaded.failure.reason}`,
+      `Agent ${name} does not run: ${loaded.failure}`,
     );
   const { entries, issues } = yield* pluginAgentsOf([loaded.success]);
   const entry = entries.find((agent) => agent.name === name);

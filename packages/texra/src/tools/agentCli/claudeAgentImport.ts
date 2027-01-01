@@ -53,8 +53,8 @@ const CLAUDE_BINARY =
 
 /**
  * Locate the native Claude Code CLI binary. A found path is kept while the
- * plugin's process layer is up; a miss is retried, so an install made
- * meanwhile is picked up.
+ * plugin's process layer is up and its file is there; a miss is retried, so
+ * an install made meanwhile is picked up.
  *
  * The caller should pass the result as `pathToClaudeCodeExecutable` to the
  * SDK's `query()` options. Returning `undefined` lets the SDK fall back to

@@ -122,8 +122,7 @@ const runId = await Effect.runPromise(
   Effect.gen(function* () {
     const { roots } = withPlugin.platform;
     yield* InstalledPlugins.install(
-      { kind: 'local', path: folder },
-      [],
+      { source: folder, plugins: [] },
       roots.globalStorage,
     );
     // Trust only the module we just wrote in this example's temporary directory.

@@ -23,7 +23,9 @@ import {
   type InstalledPlugin,
 } from '@shared/schemas';
 import { isPathWithin } from '@utils/core/pathCore';
+import { withLogChannel } from '@logger/effectLog';
 import { meansAbsent, pathExists } from '@utils/files/fsEntryExists';
+import { removeBestEffort } from '@utils/files/removeBestEffort';
 import { expandHome, readHomeDirectory } from '@utils/system/platformPaths';
 
 // Local imports - plugin install record, reading and git
@@ -35,7 +37,10 @@ import {
 } from './installRecord';
 import {
   githubCloneUrl,
+  gitSource,
+  isRemoteGitUrl,
   readPluginCandidates,
+  type GitSource,
   type PluginCandidate,
 } from './marketplace';
 import { describeProvides } from './nativeEntry';
@@ -57,10 +62,21 @@ import {
 } from './pluginManifest';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-/** Where a plugin comes from, as the user named it. */
-export type PluginOrigin =
-  | { readonly kind: 'git'; readonly url: string; readonly ref?: string }
+/** Where a plugin comes from, read from the source a person typed. */
+type PluginOrigin =
+  | GitSource
   | { readonly kind: 'local'; readonly path: string };
+
+/** What a person asks to install: the source as typed, the plugins to take
+ *  from a marketplace (none: its one plugin), a git ref given apart from the
+ *  source (`texra plugin install --ref`), and the folder a relative source
+ *  resolves in (none: a local plugin is named by its absolute path). */
+export interface PluginInstall {
+  readonly source: string;
+  readonly plugins: readonly string[];
+  readonly ref?: string | undefined;
+  readonly cwd?: string | undefined;
+}
 
 /** Each fetched plugin lives in `<name>/` here. `<global storage>/plugins`
  *  holds an earlier build's checkouts and is left alone. */
@@ -83,12 +99,6 @@ const REPLACED_KEPT_MS = Duration.toMillis('1 week');
  *  plugin has. */
 export const nativeCopiesDir = (globalStorage: string) =>
   path.join(pluginsDir(globalStorage), '.native');
-
-// Remote transports only: a local repository is installed by its path, so a
-// marketplace cannot name `file://` to copy another checkout on this machine.
-const GIT_URL = /^(?:(?:https|ssh|git):\/\/|[\w.-]+@[\w.-]+:)/;
-/** A ref git takes as a plain name: no leading dash, no option smuggling. */
-const SAFE_REF = /^[\w][\w./-]*$/;
 
 const GITHUB_SHORTHAND =
   /^(?:https?:\/\/)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:@([^@\s]+))?$/;
@@ -113,18 +123,16 @@ function parsePluginOrigin(
     return refuse(
       `Give the ref once: either ${input} or --ref ${ref}, not both.`,
     );
-  const gitRef = pinned ?? ref;
-  if (gitRef !== undefined && !SAFE_REF.test(gitRef))
-    return refuse(`"${gitRef}" is not a git branch, tag or commit.`);
-  const pin = gitRef ? { ref: gitRef } : {};
-  if (github)
-    return Result.succeed({
-      kind: 'git',
-      url: githubCloneUrl(`${github[1]}/${github[2]}`),
-      ...pin,
-    });
-  if (GIT_URL.test(input))
-    return Result.succeed({ kind: 'git', url: input, ...pin });
+  const url = github
+    ? githubCloneUrl(`${github[1]}/${github[2]}`)
+    : isRemoteGitUrl(input)
+      ? input
+      : undefined;
+  if (url !== undefined)
+    return Result.mapError(
+      gitSource(url, pinned ?? ref),
+      (message) => new PluginRequestError({ message }),
+    );
   if (/^[a-z][\w+.-]*:\/\//i.test(input))
     return refuse(
       `${input} is not a remote git URL (https, ssh or git). Install a local plugin by its directory path.`,
@@ -152,13 +160,12 @@ const removeDir = (dir: string) =>
     fs.remove(dir, { recursive: true, force: true }),
   ).pipe(Effect.mapError(ioError));
 
-/** Cleanup after a failure: a directory left behind is named, not hidden. */
-const cleanupDir = (dir: string) =>
-  removeDir(dir).pipe(
-    Effect.catch((error) =>
-      Effect.logWarning(`Could not remove ${dir}: ${error.message}`),
-    ),
-  );
+/** Remove directories this module made and no longer needs; one left
+ *  behind is named at warn, not hidden, and stops nothing. */
+const cleanupDirs = (dirs: readonly string[], what: string) =>
+  FileSystem.FileSystem.use((fs) =>
+    removeBestEffort(fs, dirs, what, { recursive: true }),
+  ).pipe(withLogChannel('plugins'));
 
 interface InstallRun {
   readonly globalStorage: string;
@@ -276,7 +283,7 @@ const inStaging = <A, E, R>(
       ),
     ).pipe(Effect.mapError(ioError)),
     use,
-    cleanupDir,
+    (staging) => cleanupDirs([staging], 'plugin staging directory'),
   );
 
 function installOrigin(
@@ -304,58 +311,38 @@ function installOrigin(
       ),
     );
   }
-  // A marketplace names its git sources itself, so they pass the same checks
-  // a typed source does before git sees them.
-  if (
-    !GIT_URL.test(origin.url) ||
-    (origin.ref !== undefined && !SAFE_REF.test(origin.ref))
-  ) {
-    return Effect.fail(
-      new PluginError({
-        message: `Refusing git source ${origin.url}${origin.ref ? ` at "${origin.ref}"` : ''}: not a git URL and plain ref.`,
-      }),
-    );
-  }
-  // Each plugin is copied out of the one fetch.
+  // Each plugin is copied out of the one fetch. A git source, typed or
+  // listed, was checked where it was read (`gitSource`).
   return inStaging(run.globalStorage, (staging) =>
     fetchPinned(staging, origin.url, origin.ref).pipe(
       Effect.flatMap((commit) =>
-        installFromRoot(
-          staging,
-          {
-            kind: 'git',
-            url: origin.url,
-            // The store refuses a present `undefined`, which is not JSON.
-            ...(origin.ref !== undefined && { ref: origin.ref }),
-            commit,
-          },
-          only,
-          run,
-          nested,
-        ),
+        installFromRoot(staging, { ...origin, commit }, only, run, nested),
       ),
     ),
   );
 }
 
 /**
- * Install the plugin(s) `origin` offers and record them, disabled. The
+ * Install the plugin(s) the source of `request` offers and record them,
+ * disabled. A source that is not one is refused before anything runs. The
  * record is written once, after every plugin is in place, and refuses a name
  * another install recorded meanwhile; a failure removes the managed
  * directories this install created and records nothing.
  */
 const installPlugins = Effect.fn('installPlugins')(function* (
-  origin: PluginOrigin,
-  only: readonly string[],
+  request: PluginInstall,
   globalStorage: string,
 ) {
+  const origin = yield* Effect.fromResult(
+    parsePluginOrigin(request.source, request.cwd, request.ref),
+  );
   const installed = yield* readInstalled;
   const run: InstallRun = {
     globalStorage,
     taken: new Set(installed.map((plugin) => plugin.name)),
     created: [],
   };
-  return yield* installOrigin(origin, only, run, false).pipe(
+  return yield* installOrigin(origin, request.plugins, run, false).pipe(
     Effect.tap((records) =>
       modifyInstalled((current) => {
         const installed = new Set(current.map(({ name }) => name));
@@ -365,7 +352,9 @@ const installPlugins = Effect.fn('installPlugins')(function* (
           : Result.fail(nameTaken(clash.name));
       }),
     ),
-    Effect.onError(() => Effect.forEach(run.created, cleanupDir)),
+    Effect.onError(() =>
+      cleanupDirs(run.created, 'managed plugin directory of a failed install'),
+    ),
   );
 });
 
@@ -465,7 +454,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
           if (checkout === current) continue;
           const { mtime } = yield* fs.stat(checkout);
           if (Option.exists(mtime, (then) => +now - +then > REPLACED_KEPT_MS))
-            yield* cleanupDir(checkout);
+            yield* cleanupDirs([checkout], 'replaced plugin checkout');
         }
         return yield* inStaging(
           globalStorage,
@@ -505,9 +494,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
  * (`WorkspaceRoots.globalStorage`).
  */
 export const InstalledPlugins = Object.freeze({
-  /** Parse a source as a user types it, refused before anything runs. */
-  origin: parsePluginOrigin,
-  /** Install what an origin offers, recorded disabled until trusted. */
+  /** Install what a typed source offers, recorded disabled until trusted. */
   install: installPlugins,
   /** Refetch and reread the named plugins, or every one. */
   update: updatePlugins,

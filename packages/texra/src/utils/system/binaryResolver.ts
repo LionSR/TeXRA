@@ -1,7 +1,6 @@
 import * as path from 'node:path';
 
-import { Context, Effect } from 'effect';
-import { LRUCache } from 'lru-cache';
+import { Effect } from 'effect';
 
 import { hasExtension } from '@texra-ai/worldline/schemas';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
@@ -41,13 +40,6 @@ export interface FoundCommand {
   readonly resolvedPath: string;
 }
 
-/** Found paths by tool name, kept for the process (bounded): a TeX Live
- *  script's lookup spawns `kpsewhich`. A miss is not kept: a tool installed
- *  mid-session is found by the next lookup. */
-const FoundTools = Context.Reference('@texra-ai/texra/utils/FoundTools', {
-  defaultValue: () => new LRUCache<string, string>({ max: 64 }),
-});
-
 function toolCandidates(tool: string): string[] {
   const candidates = [tool];
   if (!hasExtension(tool, '.pl')) candidates.push(`${tool}.pl`);
@@ -65,7 +57,28 @@ function toolCandidates(tool: string): string[] {
   return candidates;
 }
 
-const findToolUncached = Effect.fnUntraced(function* (tool: string) {
+/**
+ * How to launch `tool` found at `resolvedPath`. TeX Live scripts can be `.pl`
+ * files, or extensionless scripts on Windows, so those run through Perl.
+ */
+const launched = (tool: string, resolvedPath: string): FoundCommand =>
+  hasExtension(resolvedPath, '.pl') ||
+  (IS_WINDOWS &&
+    path.extname(resolvedPath) === '' &&
+    TEX_LIVE_SCRIPTS.has(tool))
+    ? { command: 'perl', args: [resolvedPath], resolvedPath }
+    : { command: resolvedPath, args: [], resolvedPath };
+
+/**
+ * Find `tool` on this machine (the PATH, then the app's directories, then
+ * the TeX database for a TeX Live script; an unsafe name is rejected) and
+ * say how to launch it: a Perl script runs through `perl`. Null when the
+ * tool is not there now: every call looks again, so a tool removed or
+ * moved since the last lookup is not reported at its old path.
+ */
+export const findCommand = Effect.fn('findCommand')(function* (
+  tool: string,
+): Effect.fn.Return<FoundCommand | null, never, ChildProcessSpawner> {
   // A tool name that climbs out of the search directories is refused.
   if (path.normalize(tool).includes('..')) {
     yield* Effect.logWarning(`Unsafe tool name rejected: ${tool}`).pipe(
@@ -78,7 +91,7 @@ const findToolUncached = Effect.fnUntraced(function* (tool: string) {
   const appDirs = (yield* CommandDirs)();
   for (const name of toolCandidates(tool)) {
     const found = whichOnExtendedPath(name, appDirs);
-    if (found) return found;
+    if (found) return launched(tool, found);
   }
   // A TeX Live script off PATH is found through the TeX database's scripts
   // tree; no other name (`lake`, `codex`, `gs`, a binary the setup
@@ -94,39 +107,7 @@ const findToolUncached = Effect.fnUntraced(function* (tool: string) {
         quiet: true,
       },
     );
-    if (result.success && result.stdout) return result.stdout;
+    if (result.success && result.stdout) return launched(tool, result.stdout);
   }
   return null;
-});
-
-/**
- * TeX Live scripts can be `.pl` files, or extensionless scripts on Windows, so
- * route those through Perl.
- */
-function needsPerlLauncher(toolName: string, resolvedPath: string): boolean {
-  return (
-    hasExtension(resolvedPath, '.pl') ||
-    (IS_WINDOWS &&
-      path.extname(resolvedPath) === '' &&
-      TEX_LIVE_SCRIPTS.has(toolName))
-  );
-}
-
-/**
- * Find `name` on this machine (the PATH, then the app's directories, then
- * the TeX database for a TeX Live script; an unsafe name is rejected) and
- * say how to launch it: a Perl script runs through `perl`. Null when the
- * tool is not there now. A found path is kept for the session
- * (`FoundTools`).
- */
-export const findCommand = Effect.fn('findCommand')(function* (
-  name: string,
-): Effect.fn.Return<FoundCommand | null, never, ChildProcessSpawner> {
-  const foundTools = yield* FoundTools;
-  const resolvedPath = foundTools.get(name) ?? (yield* findToolUncached(name));
-  if (!resolvedPath) return null;
-  foundTools.set(name, resolvedPath);
-  return needsPerlLauncher(name, resolvedPath)
-    ? { command: 'perl', args: [resolvedPath], resolvedPath }
-    : { command: resolvedPath, args: [], resolvedPath };
 });

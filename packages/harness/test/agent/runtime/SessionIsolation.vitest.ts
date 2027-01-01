@@ -3,10 +3,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 // Third-party imports
 import { layer } from '@effect/vitest';
-import { Effect, Schema, Context, Deferred } from 'effect';
+import { Clock, Context, Deferred, Effect, Layer, Schema } from 'effect';
 
 import { expect } from 'vitest';
 import { Sessions } from '@texra-ai/worldline';
+import { nodePlatformServices } from '@texra-ai/worldline/node';
+import { SESSION_CLOSE_DEADLINE_MS } from '@texra-ai/worldline/plugins';
 import { RUN_OUTCOME, RunIdSchema } from '@texra-ai/worldline/schemas';
 import { endRunRows } from '@agent/storage/runLifecycle';
 
@@ -170,6 +172,76 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             yield* sessions.close(roots);
           }
         }),
+    );
+  },
+);
+
+/** How long a machine takes to reach, and how long a stopped run takes to
+ *  unwind: each alone fits the close budget, the two in turn do not. */
+const SLOW = '3500 millis';
+
+layer(SessionGraph.hosted, { excludeTestServices: true })(
+  'process close',
+  (it) => {
+    it.effect(
+      'closes every session under one budget, a session still opening included',
+      () =>
+        Effect.gen(function* () {
+          // Failure mode: the wait for a session still opening and the wait
+          // for a stopped run to end run one after the other, so a shutdown
+          // takes two budgets.
+          const host = yield* FakeHost;
+          const sessions = yield* Sessions;
+          const session = yield* Effect.flatMap(
+            TestSession.open(
+              createFakeWorkspaceRoots({
+                workspaceRoot: host.path('papers/ready'),
+                storagePath: host.path('storage/ready'),
+              }),
+            ),
+            sessionHandleOf,
+          );
+          const runId = yield* publishTestRunStart(session);
+          const running = yield* Deferred.make<void>();
+          yield* Effect.forkDetach(
+            startAwaited(
+              Context.get(session, RunRegistry),
+              runId,
+              Deferred.succeed(running, undefined).pipe(
+                Effect.andThen(Effect.never),
+                Effect.onInterrupt(() => Effect.sleep(SLOW)),
+              ),
+            ),
+          );
+          yield* Deferred.await(running);
+          // A project on a machine that takes a while to reach: its session
+          // is still opening when the process closes.
+          const reaching = yield* Deferred.make<void>();
+          yield* Effect.forkDetach(
+            sessions.open({
+              ...createFakeWorkspaceRoots({
+                workspaceRoot: host.path('papers/remote'),
+                storagePath: host.path('storage/remote'),
+              }),
+              machine: {
+                id: 'slow-machine',
+                services: Layer.unwrap(
+                  Deferred.succeed(reaching, undefined).pipe(
+                    Effect.andThen(Effect.sleep(SLOW)),
+                    Effect.as(nodePlatformServices),
+                  ),
+                ),
+              },
+            }),
+          );
+          yield* Deferred.await(reaching);
+          const started = yield* Clock.currentTimeMillis;
+          yield* sessions.closeAll;
+          expect((yield* Clock.currentTimeMillis) - started).toBeLessThan(
+            SESSION_CLOSE_DEADLINE_MS,
+          );
+        }),
+      { timeout: 20_000 },
     );
   },
 );

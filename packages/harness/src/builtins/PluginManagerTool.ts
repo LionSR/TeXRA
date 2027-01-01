@@ -13,7 +13,7 @@
  * version its step pinned.
  */
 // Third-party imports
-import { Duration, Effect, Result, Schema } from 'effect';
+import { Duration, Effect, Schema } from 'effect';
 
 // Local imports
 import { InstalledPlugins } from '@common/plugins/installedPlugins';
@@ -191,15 +191,8 @@ const runPluginManager = Effect.fn('plugin_manager.call')(function* (
       );
     }
     case 'install': {
-      const origin = InstalledPlugins.origin(
-        input.source,
-        call.env.cwd,
-        undefined,
-      );
-      if (Result.isFailure(origin)) return yield* fail(origin.failure);
       const added = yield* InstalledPlugins.install(
-        origin.success,
-        [],
+        { source: input.source, plugins: [], cwd: call.env.cwd },
         roots.globalStorage,
       ).pipe(Effect.mapError(fail));
       const names = added.map(({ name }) => name).join(', ');

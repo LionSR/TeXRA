@@ -14,7 +14,7 @@ import { readOwnPrograms } from '@agent/memory/ownPrograms';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import {
-  enabledPluginSources,
+  loadEnabledPlugin,
   readInstalledPluginLoad,
 } from '@common/plugins/pluginTrust';
 import { AppState } from '@shared/config/settings';
@@ -99,10 +99,8 @@ const registeredProgram = Effect.fn('registeredProgram')(function* (
     const found = find(files);
     if (found) return found;
   } else if (origin === 'installed') {
-    const { sources } = yield* enabledPluginSources;
     const plugin = splitQualifiedName(name)?.plugin;
-    const owner = sources.find((source) => source.name === plugin);
-    const read = owner && (yield* owner.load);
+    const read = plugin && (yield* loadEnabledPlugin(plugin));
     const found =
       read && Result.isSuccess(read)
         ? find(read.success.plugin.programs)
