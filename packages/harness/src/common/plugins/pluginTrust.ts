@@ -104,12 +104,17 @@ export const describeHook = (hook: ConfiguredHook): Effect.Effect<string> =>
 
 /** One of the plugin `plugin`'s servers, under the name the plugin gives
  *  it. */
-const describeServer = (plugin: string, server: McpServerConfig) =>
-  `${server.name.slice(pluginServerName(plugin, '').length)}: runs \`${commandLine(server)}\`${
-    !Record.isEmptyRecord(server.env)
-      ? ` with ${Object.keys(server.env).toSorted().join(', ')} set`
-      : ''
+const describeServer = (plugin: string, server: McpServerConfig) => {
+  const [does, set] =
+    server.type === 'http'
+      ? [`connects to \`${server.url}\``, server.headers]
+      : [`runs \`${commandLine(server)}\``, server.env];
+  return `${server.name.slice(pluginServerName(plugin, '').length)}: ${does}${
+    Record.isEmptyRecord(set)
+      ? ''
+      : ` with ${Object.keys(set).toSorted().join(', ')} set`
   }`;
+};
 
 /** How many skills the plugin's skill directories hold. */
 const pluginSkillCount = (record: InstalledPlugin, plugin: ResolvedPlugin) =>
@@ -145,7 +150,7 @@ const reviewLines = Effect.fn('pluginTrust.reviewLines')(function* (
   if (runs.servers.length === 0) lines.push('MCP servers: none');
   else {
     lines.push(
-      'MCP servers (each runs as a process on this machine, each call of its tools asks under your approval policy):',
+      'MCP servers (each runs as a process on this machine, or connects to the address shown and sends it what its tools are called with; each call of its tools asks under your approval policy):',
     );
     for (const { server, external: files } of runs.servers) {
       lines.push(`  ${describeServer(plugin.name, server)}`);

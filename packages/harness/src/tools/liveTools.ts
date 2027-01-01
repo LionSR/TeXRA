@@ -39,6 +39,7 @@ import {
   SubscriptionRef,
 } from 'effect';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import type { HttpClient } from 'effect/http';
 import type { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { revisionKey } from '@common/plugins/mcpServers';
@@ -104,7 +105,7 @@ export const ToolCatalogOwner = Context.Service<
     readonly session: Effect.Effect<
       SessionTools,
       never,
-      Scope.Scope | SubscriptionAccounts
+      Scope.Scope | SubscriptionAccounts | HttpClient.HttpClient
     >;
   }
 >('@texra-ai/worldline/tools/ToolCatalogOwner');

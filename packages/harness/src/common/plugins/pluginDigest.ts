@@ -1,5 +1,5 @@
 // What the trust in an installed plugin covers: a digest of every file the
-// plugin ships and of what its MCP servers run. That digest is not the
+// plugin ships and of what its MCP servers run or ask. That digest is not the
 // config revision a tool's identity carries (`@tools/liveTools`): it changes
 // when anything the plugin ships or runs changes, and a changed digest asks
 // for trust again.
@@ -211,10 +211,11 @@ interface ExternalFile {
  * upgraded runtime asks again without being read on every step, but their
  * content is not pinned. A command that resolves to nothing fails the
  * server's start, loudly; a path that is there but cannot be read fails
- * here.
+ * here. A server asked over HTTP runs none.
  */
 const externalFiles = Effect.fn('pluginDigest.externalFiles')(
   function* (root: string, server: McpServerConfig) {
+    if (server.type === 'http') return [];
     const fs = yield* FileSystem.FileSystem;
     const realRoot = yield* fs.realPath(root);
     const command = namesPath(server.command)
@@ -274,8 +275,8 @@ export interface PluginRuns {
 
 /**
  * sha256 over what the plugin ships and runs: every file under its root;
- * each server's spec, its env values digested under the per-install `key`
- * (never the values themselves), and the files outside the plugin it runs
+ * each server's spec, its env or header values digested under the
+ * per-install `key` (never the values themselves), and the files outside the plugin it runs
  * or names; and each hook's files outside the plugin, a script by its
  * content and a program on PATH by its path, size and date. Answered with
  * what it read of the servers and hooks (`runs`).
@@ -314,13 +315,21 @@ export const pluginDigest = Effect.fn('pluginDigest')(function* (
   return {
     digest: sha256({
       files,
-      servers: servers.map(({ server, external }) => ({
-        name: server.name,
-        command: named(server.command),
-        args: server.args.map(named),
-        env: envDigest(key, EffectRecord.map(server.env, named)),
-        external,
-      })),
+      servers: servers.map(({ server, external }) =>
+        server.type === 'http'
+          ? {
+              name: server.name,
+              url: server.url,
+              headers: envDigest(key, server.headers),
+            }
+          : {
+              name: server.name,
+              command: named(server.command),
+              args: server.args.map(named),
+              env: envDigest(key, EffectRecord.map(server.env, named)),
+              external,
+            },
+      ),
       // Each hook's exact text, and what a static one runs outside the plugin.
       hooks: hooks.map(({ hook, pin }) => ({
         id: hook.id,

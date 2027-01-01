@@ -165,7 +165,7 @@ export type ToolDashboardItem = typeof ToolDashboardItemSchema.Type;
  * tools or agents, built once (`@texra/controllers/settingsView/pluginRows`). A
  * TeXRA plugin carries its dashboard card, an installed Claude Code or Codex
  * plugin its listing, and an MCP server from the user's `mcp.json` its name
- * and command.
+ * and what it runs or connects to.
  */
 const PluginRowSchema = Schema.Union([
   Schema.Struct({
@@ -179,7 +179,7 @@ const PluginRowSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('mcp'),
     name: Schema.NonEmptyString,
-    command: Schema.NonEmptyString,
+    target: Schema.NonEmptyString,
   }),
 ]);
 export type PluginRow = typeof PluginRowSchema.Type;

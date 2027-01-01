@@ -1,6 +1,7 @@
 /**
- * The `mcpServers` map of Claude's `.mcp.json` shape
- * (`{ "<name>": { "command", "args"?, "env"? } }`), stdio servers only: the
+ * The `mcpServers` map of Claude's `.mcp.json` shape, whose entry is a
+ * program to run over stdio (`{ "command", "args"?, "env"? }`) or an address
+ * to ask over Streamable HTTP (`{ "type": "http", "url", "headers"? }`): the
  * one reader of the storage root's `mcp.json` (`@tools/mcp/mcpConfig`) and
  * of the servers an installed plugin declares (`./pluginManifest`). An entry
  * that does not validate is skipped with a warning its reader reports. It
@@ -11,7 +12,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import * as path from 'node:path';
 
 // Third-party imports
-import { Array as Arr, Effect, Result, Schema } from 'effect';
+import { Array as Arr, Effect, Predicate, Result, Schema } from 'effect';
 import stableStringify from 'safe-stable-stringify';
 
 // Local imports - shared contracts
@@ -19,8 +20,9 @@ import { AppState, Settings } from '@shared/config/settings';
 import type { StateKey } from '@shared/state/stateSettings';
 import { MCP_NAME_SEPARATOR } from '@shared/tools/toolDisplayName';
 
-/** One configured stdio server, as the MCP plugin spawns it. */
-export interface McpServerConfig {
+/** A server the MCP plugin spawns and speaks to over stdio. */
+export interface McpStdioServer {
+  readonly type: 'stdio';
   /** The `<server>` in its tools' `mcp__<server>__<tool>` names. */
   readonly name: string;
   readonly command: string;
@@ -30,6 +32,26 @@ export interface McpServerConfig {
   readonly cwd?: string;
 }
 
+/** A server the MCP plugin asks over Streamable HTTP. */
+export interface McpHttpServer {
+  readonly type: 'http';
+  /** As a stdio server's. */
+  readonly name: string;
+  readonly url: string;
+  /** Sent with every request. They hold its credential, if it takes one. */
+  readonly headers: Readonly<Record<string, string>>;
+}
+
+/** One configured server. */
+export type McpServerConfig = McpStdioServer | McpHttpServer;
+
+/** A server's address as a listing and an error show it: a query may hold a
+ *  credential, so it is left out. */
+export const shownServerUrl = (url: string): string => {
+  const { origin, pathname, search } = new URL(url);
+  return `${origin}${pathname}${search && '?…'}`;
+};
+
 /** The user's MCP config file: `mcp.json` at a storage root. */
 export function mcpConfigPathOf(storageRoot: string): string {
   return path.join(storageRoot, 'mcp.json');
@@ -38,7 +60,7 @@ export function mcpConfigPathOf(storageRoot: string): string {
 /** The plugin id of the configured server named `server`. */
 export const mcpPluginId = (server: string): string => `mcp:${server}`;
 
-/** The per-install key MCP env values are digested under, as app state
+/** The per-install key MCP env and header values are digested under, as app state
  *  stores it: 32 random bytes, hex. */
 const MCP_REVISION_KEY = {
   key: 'mcp.revisionKey',
@@ -61,7 +83,8 @@ export const revisionKey = Effect.flatMap(AppState, (state) =>
   ),
 );
 
-/** A keyed digest of a server's env values, unreadable back to a value. */
+/** A keyed digest of a server's env or header values, unreadable back to a
+ *  value. */
 export const envDigest = (key: string, env: Readonly<Record<string, string>>) =>
   createHmac('sha256', Buffer.from(key, 'hex'))
     .update(stableStringify(env))
@@ -89,17 +112,65 @@ export const ServerNameSchema = Schema.String.check(
     }),
   );
 
-const McpServerEntrySchema = Schema.Struct({
+const StdioEntrySchema = Schema.Struct({
   type: Schema.optional(Schema.Literal('stdio')),
   command: Schema.NonEmptyString,
   args: Schema.optional(Schema.Array(Schema.String)),
   env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 
+/** Why `entry` names no server this client can ask, without quoting it: its
+ *  address and headers may hold credentials. */
+const httpEntryProblem = ({
+  url,
+  headers = {},
+}: typeof HttpEntrySchema.Type): string | undefined => {
+  const parsed = URL.parse(url);
+  if (parsed?.protocol !== 'https:' && parsed?.protocol !== 'http:')
+    return 'its url is not an http or https address';
+  if (parsed.username || parsed.password)
+    return 'its url holds a user name or password, which belongs in headers';
+  if ([url, ...Object.values(headers)].some((text) => text.includes('${')))
+    return 'its url or headers name a ${variable}, which is not filled in here';
+  const invalid = Object.entries(headers).find((header) =>
+    Result.isFailure(Result.try(() => new Headers([header]))),
+  );
+  return invalid && `its header ${JSON.stringify(invalid[0])} is not valid`;
+};
+
+const HttpEntrySchema = Schema.Struct({
+  type: Schema.Literal('http'),
+  url: Schema.NonEmptyString,
+  headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+});
+
+/** One entry as the server it names, or why it is skipped. */
+const readEntry = (
+  name: string,
+  raw: unknown,
+): Result.Result<McpServerConfig, string> =>
+  Predicate.hasProperty(raw, 'type') && raw.type !== 'stdio'
+    ? Schema.decodeUnknownResult(HttpEntrySchema)(raw).pipe(
+        Result.mapError(({ message }) => message),
+        Result.flatMap((entry) => {
+          const problem = httpEntryProblem(entry);
+          return problem === undefined
+            ? Result.succeed({ ...entry, name, headers: entry.headers ?? {} })
+            : Result.fail(problem);
+        }),
+      )
+    : Schema.decodeUnknownResult(StdioEntrySchema)(raw).pipe(
+        Result.mapBoth({
+          onSuccess: ({ command, args = [], env = {} }) =>
+            ({ type: 'stdio', name, command, args, env }) as const,
+          onFailure: ({ message }) => message,
+        }),
+      );
+
 /**
  * The servers of one `mcpServers` map read from `where`, and a warning for
- * each entry skipped: an invalid name, or anything but a stdio server with a
- * command.
+ * each entry skipped: an invalid name, or neither a program to run nor an
+ * address to ask.
  */
 export function parseMcpServers(
   where: string,
@@ -108,20 +179,13 @@ export function parseMcpServers(
   const [parsed, warnings] = Arr.partition(
     Object.entries(servers),
     ([name, raw]) =>
-      Result.all([
-        Schema.decodeUnknownResult(ServerNameSchema)(name),
-        Schema.decodeUnknownResult(McpServerEntrySchema)(raw),
-      ]).pipe(
-        Result.mapBoth({
-          onSuccess: ([, entry]) => ({
-            name,
-            command: entry.command,
-            args: entry.args ?? [],
-            env: entry.env ?? {},
-          }),
-          onFailure: (error) =>
-            `MCP server "${name}" in ${where} is skipped (only stdio servers with a command are supported): ${error.message}`,
-        }),
+      Schema.decodeUnknownResult(ServerNameSchema)(name).pipe(
+        Result.mapError(({ message }) => message),
+        Result.flatMap(() => readEntry(name, raw)),
+        Result.mapError(
+          (problem) =>
+            `MCP server "${name}" in ${where} is skipped (it needs a command to run, or "type": "http" and a url): ${problem}`,
+        ),
       ),
   );
   return { servers: parsed, warnings };

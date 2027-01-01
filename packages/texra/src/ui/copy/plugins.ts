@@ -166,7 +166,7 @@ export function pluginRowSummary(row: PluginRow): string {
       return joinFacts(['Claude Code or Codex plugin', parts.join(', ')]);
     }
     case 'mcp':
-      return joinFacts(['MCP server in mcp.json', row.command]);
+      return joinFacts(['MCP server in mcp.json', row.target]);
   }
 }
 

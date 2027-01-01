@@ -84,20 +84,23 @@ export const scopedClient = Effect.map(
   HttpClient.withScope,
 );
 
-/**
- * The process client for one attempt under `withRequestTimeout`, where
- * a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
- * its requests, which go through the work's proxy policy (a project's `.env`
- * proxy over the process's), as `web_fetch`'s do.
- */
-export const scopedOkClient = Effect.gen(function* () {
+/** The process client whose requests go through the work's proxy policy (a
+ *  project's `.env` proxy over the process's), as `web_fetch`'s do. */
+export const serviceClient = Effect.gen(function* () {
   const fetchService = yield* serviceFetch('service', {});
-  return HttpClient.filterStatusOk(yield* scopedClient).pipe(
-    HttpClient.transform((response) =>
-      Effect.provideService(response, FetchHttpClient.Fetch, fetchService),
-    ),
+  return HttpClient.transform(yield* HttpClient.HttpClient, (response) =>
+    Effect.provideService(response, FetchHttpClient.Fetch, fetchService),
   );
 });
+
+/**
+ * The {@link serviceClient} for one attempt under `withRequestTimeout`, where
+ * a non-2xx status fails with a `StatusCodeError`: the attempt's scope aborts
+ * its requests.
+ */
+export const scopedOkClient = Effect.map(serviceClient, (client) =>
+  HttpClient.filterStatusOk(HttpClient.withScope(client)),
+);
 
 /**
  * One request under a deadline of `timeout` that spans the whole of

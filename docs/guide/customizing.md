@@ -78,11 +78,25 @@ Connect other applications in `~/.texra/mcp.json`, in the same format as Claude 
 }
 ```
 
+A server on the web has an address instead of a command:
+
+```json
+{
+  "mcpServers": {
+    "library": {
+      "type": "http",
+      "url": "https://example.org/mcp",
+      "headers": { "Authorization": "Bearer ..." }
+    }
+  }
+}
+```
+
 Then ask for it: "start a helper with the tools `mcp__notes__*` and find my notes on anyons".
 
 ::: details Limits
 
-Servers must run on your computer: HTTP servers are not supported. A call stops after 60 seconds. Variables that look like credentials are passed only if you list them in `env`. A plugin can also bring a server, and then the assistant gets its tools directly.
+Servers must speak MCP 2026-07-28. Signing in to a server in the browser is not supported: put its key in `headers`, or leave them out if it needs none. A call stops after 60 seconds. Variables that look like credentials are passed only if you list them in `env`. A plugin can also bring a server, and then the assistant gets its tools directly.
 
 :::
 

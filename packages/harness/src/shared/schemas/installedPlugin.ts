@@ -6,7 +6,7 @@ import { SkillNameSchema } from './skillName';
 /**
  * The trust decision the user accepted for an installed plugin: the version
  * it was at and a digest of every file it ships and what its MCP servers run
- * (their specs, a keyed digest of their env values, and the external
+ * or ask (their specs, a keyed digest of their env or header values, and the external
  * commands and files they name). The plugin loads only while its current
  * version and digest match, so another version, or any edit, asks again.
  */

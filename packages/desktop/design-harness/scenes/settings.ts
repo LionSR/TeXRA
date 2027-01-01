@@ -80,7 +80,7 @@ const ROWS: PluginRow[] = [
   {
     kind: 'mcp',
     name: 'arxiv-mcp',
-    command: 'npx -y arxiv-mcp-server',
+    target: 'npx -y arxiv-mcp-server',
   },
 ];
 

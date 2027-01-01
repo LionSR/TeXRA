@@ -14,6 +14,7 @@ import {
   InstalledPlugins,
   mcpConfigPathOf,
   readMcpConfig,
+  shownServerUrl,
   type ExternalToolCheckResult,
 } from '@texra-ai/worldline/host';
 import { ToolRegistry, ToolCatalog } from '@texra-ai/worldline/plugins';
@@ -224,7 +225,10 @@ export const buildPluginRows = Effect.fn('buildPluginRows')(function* (
     ...(mcp?.servers ?? []).map((server): PluginRow => ({
       kind: 'mcp',
       name: server.name,
-      command: [server.command, ...server.args].join(' '),
+      target:
+        server.type === 'http'
+          ? shownServerUrl(server.url)
+          : [server.command, ...server.args].join(' '),
     })),
   ];
   return { rows, mcpWarnings: mcp?.warnings ?? [] };
