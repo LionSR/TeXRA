@@ -35,7 +35,10 @@ import {
 } from './installRecord';
 import {
   githubCloneUrl,
+  gitSource,
+  isRemoteGitUrl,
   readPluginCandidates,
+  type GitSource,
   type PluginCandidate,
 } from './marketplace';
 import { describeProvides } from './nativeEntry';
@@ -59,7 +62,7 @@ import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 /** Where a plugin comes from, read from the source a person typed. */
 type PluginOrigin =
-  | { readonly kind: 'git'; readonly url: string; readonly ref?: string }
+  | GitSource
   | { readonly kind: 'local'; readonly path: string };
 
 /** What a person asks to install: the source as typed, the plugins to take
@@ -95,12 +98,6 @@ const REPLACED_KEPT_MS = Duration.toMillis('1 week');
 export const nativeCopiesDir = (globalStorage: string) =>
   path.join(pluginsDir(globalStorage), '.native');
 
-// Remote transports only: a local repository is installed by its path, so a
-// marketplace cannot name `file://` to copy another checkout on this machine.
-const GIT_URL = /^(?:(?:https|ssh|git):\/\/|[\w.-]+@[\w.-]+:)/;
-/** A ref git takes as a plain name: no leading dash, no option smuggling. */
-const SAFE_REF = /^[\w][\w./-]*$/;
-
 const GITHUB_SHORTHAND =
   /^(?:https?:\/\/)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:@([^@\s]+))?$/;
 
@@ -124,18 +121,16 @@ function parsePluginOrigin(
     return refuse(
       `Give the ref once: either ${input} or --ref ${ref}, not both.`,
     );
-  const gitRef = pinned ?? ref;
-  if (gitRef !== undefined && !SAFE_REF.test(gitRef))
-    return refuse(`"${gitRef}" is not a git branch, tag or commit.`);
-  const pin = gitRef ? { ref: gitRef } : {};
-  if (github)
-    return Result.succeed({
-      kind: 'git',
-      url: githubCloneUrl(`${github[1]}/${github[2]}`),
-      ...pin,
-    });
-  if (GIT_URL.test(input))
-    return Result.succeed({ kind: 'git', url: input, ...pin });
+  const url = github
+    ? githubCloneUrl(`${github[1]}/${github[2]}`)
+    : isRemoteGitUrl(input)
+      ? input
+      : undefined;
+  if (url !== undefined)
+    return Result.mapError(
+      gitSource(url, pinned ?? ref),
+      (message) => new PluginRequestError({ message }),
+    );
   if (/^[a-z][\w+.-]*:\/\//i.test(input))
     return refuse(
       `${input} is not a remote git URL (https, ssh or git). Install a local plugin by its directory path.`,
@@ -315,35 +310,12 @@ function installOrigin(
       ),
     );
   }
-  // A marketplace names its git sources itself, so they pass the same checks
-  // a typed source does before git sees them.
-  if (
-    !GIT_URL.test(origin.url) ||
-    (origin.ref !== undefined && !SAFE_REF.test(origin.ref))
-  ) {
-    return Effect.fail(
-      new PluginError({
-        message: `Refusing git source ${origin.url}${origin.ref ? ` at "${origin.ref}"` : ''}: not a git URL and plain ref.`,
-      }),
-    );
-  }
-  // Each plugin is copied out of the one fetch.
+  // Each plugin is copied out of the one fetch. A git source, typed or
+  // listed, was checked where it was read (`gitSource`).
   return inStaging(run.globalStorage, (staging) =>
     fetchPinned(staging, origin.url, origin.ref).pipe(
       Effect.flatMap((commit) =>
-        installFromRoot(
-          staging,
-          {
-            kind: 'git',
-            url: origin.url,
-            // The store refuses a present `undefined`, which is not JSON.
-            ...(origin.ref !== undefined && { ref: origin.ref }),
-            commit,
-          },
-          only,
-          run,
-          nested,
-        ),
+        installFromRoot(staging, { ...origin, commit }, only, run, nested),
       ),
     ),
   );
