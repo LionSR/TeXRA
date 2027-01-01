@@ -27,18 +27,18 @@ const CORAL = [1, 0.5, 0.34];
 const BLUE = [0.38, 0.6, 1];
 const MINT = [0.25, 0.88, 0.68];
 const GOLD = [1, 0.78, 0.32];
-const VIOLET = [0.72, 0.48, 1];
-const MODELS = [CORAL, BLUE, MINT, GOLD, VIOLET];
+const TURQUOISE = [0.22, 0.76, 0.95];
+const MODELS = [CORAL, BLUE, MINT, GOLD, TURQUOISE];
 
 const GROUPS = [
   { at: [-2.6, 0.2, 1.7], hue: CORAL },
   { at: [-4.1, -0.15, -0.3], hue: BLUE },
   { at: [-2.5, 0.35, -2.4], hue: MINT },
-  { at: [0.3, 0.5, -3.3], hue: VIOLET },
+  { at: [0.3, 0.5, -3.3], hue: CORAL },
   { at: [2.9, 0.1, -2.1], hue: GOLD },
   { at: [4.2, 0.3, 0.1], hue: MINT },
   { at: [2.5, -0.1, 1.9], hue: BLUE },
-  { at: [-0.2, -0.25, 2.4], hue: VIOLET },
+  { at: [-0.2, -0.25, 2.4], hue: TURQUOISE },
 ];
 const SITES = 19;
 const HALF = 1;
@@ -101,8 +101,8 @@ void main() {
     // The square root shows the faint outer part of each one.
     float glow = smoothstep(0.05, 0.7, sqrt(s));
     vec3 color = mix(
-      mix(vec3(0.36, 0.28, 0.6), vec3(1.0, 0.84, 0.6), glow),
-      mix(vec3(0.6, 0.52, 0.76), vec3(0.86, 0.6, 0.12), glow),
+      mix(vec3(0.2, 0.36, 0.72), vec3(1.0, 0.84, 0.6), glow),
+      mix(vec3(0.4, 0.54, 0.82), vec3(0.86, 0.6, 0.12), glow),
       u_light);
     project(a_offset, 1.6 + 3.2 * glow, color, 0.55 + 0.45 * glow);
     return;
@@ -446,7 +446,7 @@ function start(el) {
     const light = !isDark.value;
     gl.blendEquation(light ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD);
     if (light) gl.clearColor(0.984, 0.98, 0.973, 1);
-    else gl.clearColor(0.051, 0.047, 0.063, 1);
+    else gl.clearColor(0.043, 0.055, 0.11, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const uniforms = {
       u_time: time,

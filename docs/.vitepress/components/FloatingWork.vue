@@ -222,12 +222,12 @@ function follow(event) {
   height: 840px;
   margin: 0 auto;
 
-  --ink: #2a3f94;
+  --ink: #1d4796;
   --warm: #b07d1c;
   --sheet: #fff;
 }
 .dark .adrift {
-  --ink: #aab8f2;
+  --ink: #9cbcf2;
   --warm: #e5b45a;
   --sheet: #151a30;
 }

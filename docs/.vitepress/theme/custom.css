@@ -1,10 +1,10 @@
 /* Lapis for links and dark pages. Gold is kept for what is new, and
    red for the sun in the logo. */
 :root {
-  --vp-c-brand-1: #2a3f94;
-  --vp-c-brand-2: #3f56b0;
-  --vp-c-brand-3: #1f2f73;
-  --vp-c-brand-soft: rgba(42, 63, 148, 0.12);
+  --vp-c-brand-1: #1d4796;
+  --vp-c-brand-2: #345fb0;
+  --vp-c-brand-3: #16356f;
+  --vp-c-brand-soft: rgba(29, 71, 150, 0.12);
 
   /* Warm paper and ink. */
   --vp-c-bg: #fbfaf8;
@@ -28,10 +28,10 @@
 }
 
 .dark {
-  --vp-c-brand-1: #aab8f2;
-  --vp-c-brand-2: #94a5ea;
-  --vp-c-brand-3: #7c8edb;
-  --vp-c-brand-soft: rgba(170, 184, 242, 0.16);
+  --vp-c-brand-1: #9cbcf2;
+  --vp-c-brand-2: #84a8e6;
+  --vp-c-brand-3: #6c92d6;
+  --vp-c-brand-soft: rgba(156, 188, 242, 0.16);
 
   --vp-c-bg: #0b0e1c;
   --vp-c-bg-alt: #0f1325;
@@ -129,4 +129,12 @@
 }
 .vp-doc .language-text .lang {
   display: none;
+}
+
+/* The code theme draws function names in purple, which the site does not use. */
+.shiki span[style*='--shiki-light:#6F42C1'] {
+  --shiki-light: #96660f !important;
+}
+.shiki span[style*='--shiki-dark:#B392F0'] {
+  --shiki-dark: #eec068 !important;
 }
