@@ -80,7 +80,7 @@ Two things do reach a server of ours: [Slack messages](./desktop.md#slack-privac
 
 **Tex, the craft. Ra, the sun.**
 
-_Tex_ is the Greek _technē_, craft, the word behind _technology_ and the typesetting system TeX. It also recalls the Latin _texere_, to weave, which Virgil uses for building ships.
+_Tex_ is the Greek _technē_, craft, the word behind _technology_ and the typesetting system TeX.
 
 _Ra_ is the sun god of ancient Egypt. Every night he sailed through the dark with a crew, past a serpent that tried to stop the sunrise.
 
