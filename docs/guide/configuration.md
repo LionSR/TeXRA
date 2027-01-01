@@ -14,7 +14,7 @@ It waits for you only when it has a question. Plugins that you or the assistant 
 
 `texra run` has nobody to ask, so it turns questions down and goes on.
 
-There is no setting that makes TeXRA ask before every command and edit. Earlier previews had one: TeXRA now ignores a saved `"texra.approvalPolicy": "ask"`, and does not ask.
+There is no setting that makes TeXRA ask before every command and edit.
 
 ## Settings files
 
