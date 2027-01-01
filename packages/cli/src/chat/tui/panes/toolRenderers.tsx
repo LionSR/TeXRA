@@ -83,10 +83,10 @@ const row = (spans: readonly ToolDisplaySpan[]): ToolDisplayLine => ({
   spans,
 });
 
-const CORNER_PREFIX_SPAN: ToolDisplaySpan = {
+const CORNER_PREFIX_SPAN: ToolDisplaySpan = Object.freeze({
   text: TOOL_OUTPUT_PREFIX,
   dim: true,
-};
+});
 
 function cornerRows(
   lines: readonly string[],

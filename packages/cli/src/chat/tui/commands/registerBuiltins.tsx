@@ -34,7 +34,7 @@ import {
 } from './handlers/slashContext';
 import {
   resumeInterruptedTasks,
-  SESSION_COMMANDS,
+  sessionCommands,
   showCliSessionStatus,
   showCliSlashCommandHelp,
 } from './handlers/sessionCommands';
@@ -232,7 +232,7 @@ export function builtinSlashCommands(options: {
       category: 'configuration',
       formComponent: writingForm(CliConfigForm),
     },
-    ...SESSION_COMMANDS,
+    ...sessionCommands(),
   ]);
   return { ...commands, login: modelAccess.login };
 }

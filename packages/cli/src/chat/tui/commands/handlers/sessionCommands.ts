@@ -224,7 +224,7 @@ const forkCliTask: (context: SlashCommandContext) => SlashCommandEffect =
 
 /** The commands on the focused task, and leaving. Typing to a focused agent
  *  messages it. */
-export const SESSION_COMMANDS: readonly SlashCommand[] = [
+export const sessionCommands = (): readonly SlashCommand[] => [
   {
     name: 'compact',
     description: 'Request context compaction',
