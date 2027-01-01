@@ -274,9 +274,7 @@ export function createProjectWorkbench(options: {
     logs: {
       zone: 'bottom',
       size: { height: 220 },
-      mount: (_tab, host) => {
-        if (options.isActive()) host.append(options.logsPane);
-      },
+      mount: (_tab, host) => host.append(options.logsPane),
       layout: (_tab, host) => {
         // Moving the shared viewer also moves focus out of its controls.
         if (options.logsPane.parentElement !== host)
@@ -285,7 +283,6 @@ export function createProjectWorkbench(options: {
     },
   } satisfies PaneTable;
   const workbench = createWorkbenchController({
-    session,
     isActive: options.isActive,
     confirmDiscard: options.confirmDiscard,
     panes,

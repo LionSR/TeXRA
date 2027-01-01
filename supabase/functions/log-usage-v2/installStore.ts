@@ -4,7 +4,7 @@
  * (install_id, batch_id, entry_index) and inserts nothing.
  *
  * Database Requirements: table install_usage_logs, written by the service
- * role only (docs/supabase/install-usage-logs.sql).
+ * role only (`schema.sql`).
  */
 
 import { adminClient } from '../_shared/edgeClients.ts';

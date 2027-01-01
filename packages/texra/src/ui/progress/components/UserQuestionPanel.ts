@@ -12,8 +12,6 @@ import '@awesome.me/webawesome/dist/components/radio/radio.js';
 import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js';
 import WaTextarea from '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
-// Local imports - shared styles
-
 // Local imports - base class
 import { REQUEST_ASK } from '@ui/copy/requestCards';
 import { BaseRequestPanel } from './BaseRequestPanel';

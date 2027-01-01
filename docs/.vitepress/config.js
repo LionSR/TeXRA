@@ -48,9 +48,8 @@ const guideSidebar = [
   {
     text: 'Start',
     items: [
-      { text: 'Introduction', link: '/guide/' },
+      { text: 'Quick start', link: '/guide/' },
       { text: 'Installation', link: '/guide/installation' },
-      { text: 'Quick start', link: '/guide/quick-start' },
       { text: 'Models', link: '/guide/models' },
     ],
   },
@@ -78,7 +77,6 @@ const guideSidebar = [
     items: [
       { text: 'Settings', link: '/guide/configuration' },
       { text: 'Troubleshooting', link: '/guide/troubleshooting' },
-      { text: 'Open source', link: '/guide/open-source' },
     ],
   },
 ];
@@ -116,7 +114,7 @@ export default {
       provider: 'local',
     },
     footer: {
-      message: `<a href="${base}changelog">Changelog</a> · <a href="${base}terms">Terms of Service</a> · <a href="${base}providers">Providers</a> · <a href="${base}guide/open-source">Open Source</a>`,
+      message: `<a href="${base}changelog">Changelog</a> · <a href="${base}terms">Terms of Service</a> · <a href="${base}providers">Providers</a> · <a href="${base}work-using-texra#open-source">Open Source</a>`,
       copyright:
         'Copyright © 2024-2026 TeXRA Team. Code licensed under Apache-2.0.',
     },

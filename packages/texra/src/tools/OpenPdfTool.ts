@@ -12,8 +12,6 @@ import {
   defineTool,
 } from '@texra-ai/worldline/plugins';
 
-// Local imports
-
 // Local file imports
 import { EditorHost, type EditorCapability } from './editorHost';
 

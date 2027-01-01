@@ -76,7 +76,9 @@ export function createFileTree(
     logDefect,
     run,
     dispose,
-  } = componentScope(runtime, callbacks.onError, () =>
+  } = componentScope(
+    runtime,
+    callbacks.onError,
     FiberMap.make<string, void, never>(),
   );
 

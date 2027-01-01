@@ -89,8 +89,7 @@ export const projectRuns = Effect.fn('projectRuns')(function* (
           ),
           // A session opened it since the sessions were read: read its view.
           Effect.catchIf(
-            (error) =>
-              error._tag === 'DatabaseOpenFailed' && error.held === true,
+            (error) => error.held === true,
             (error) =>
               Effect.flatMap(openViews, (now) => {
                 const opened = now.get(storage);

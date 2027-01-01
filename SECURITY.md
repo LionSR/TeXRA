@@ -15,7 +15,7 @@ Do not open a public issue for a security problem.
 Email **contact@texra.ai** with `SECURITY` in the subject line, and include:
 
 - what the issue is, and which surface it affects (extension, desktop, CLI, or
-  the hosted services at `remote.texra.ai` used by earlier versions)
+  the hosted services at `remote.texra.ai`)
 - the version you saw it on
 - steps to reproduce, or a proof of concept
 - the impact you believe it has
@@ -32,7 +32,7 @@ anonymous.
 - **Authentication flows** — OAuth callbacks and deep links, the device-code
   flow, and the auth bridge.
 - **Agent tool execution** — shell, file-write, and edit tools, including the
-  per-stream approval gate and anything that bypasses it.
+  approval gate and anything that bypasses it.
 - **Prompt injection that escalates privilege** — content in a user's documents,
   tool results, or fetched pages that makes an agent take an action the approval
   gate should have covered.

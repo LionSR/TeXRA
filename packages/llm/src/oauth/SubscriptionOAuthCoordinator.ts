@@ -90,9 +90,9 @@ const signedOut = (
   record: Pick<SubscriptionSession, 'email' | 'accountId' | 'clientId'>,
 ): SignedOut => ({
   signedOut: true,
-  ...(record.email !== undefined && { email: record.email }),
-  ...(record.accountId !== undefined && { accountId: record.accountId }),
-  ...(record.clientId !== undefined && { clientId: record.clientId }),
+  email: record.email,
+  accountId: record.accountId,
+  clientId: record.clientId,
 });
 
 /** A short name for `text` that does not give it away. */

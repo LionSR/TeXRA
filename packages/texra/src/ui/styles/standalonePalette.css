@@ -119,7 +119,6 @@
   --wa-color-text-quiet: var(--desktop-color-muted);
   --wa-color-text-link: var(--desktop-color-accent-ink);
   --wa-color-text-link-active: var(--desktop-color-accent-ink-hover);
-  --wa-color-text-preformat: var(--desktop-color-input-foreground);
   --wa-color-surface-default: var(--desktop-color-background);
   /* Mirror the extension bridge in common.css: `surface-lowered` is the
      sidebar surface, `surface-raised` the fill of what floats. */

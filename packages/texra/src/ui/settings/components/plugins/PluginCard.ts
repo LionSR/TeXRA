@@ -369,7 +369,7 @@ export class PluginCard extends TexraElement {
     const trust = pluginRowTrust(row);
 
     return html`
-      <article class="plugin-card">
+      <article>
         <div class="plugin-header">
           <h3 class="catalog-detail-name">
             <bdi dir="auto">${pluginRowName(row)}</bdi>

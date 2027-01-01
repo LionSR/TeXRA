@@ -18,7 +18,6 @@ function grantChip(
   const tooltip = RUN_GRANT_COPY.tooltip(kinds);
   return html`<wa-tag
       id=${id}
-      class="run-grant"
       size="s"
       variant=${toneVariant(RUN_GRANT_TONE)}
       with-remove

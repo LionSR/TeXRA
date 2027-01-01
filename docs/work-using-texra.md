@@ -39,6 +39,42 @@ Papers, proofs and code that researchers made with TeXRA. Yours can be next: fin
   Benjamin F. Schiffer, Christopher Monroe, Peter Zoller, and J. Ignacio Cirac
   (2026).
 
+## Cite TeXRA {#citation}
+
+If TeXRA helped your research, please cite the position paper behind it. The arXiv version is titled _Can Theoretical Physics Research Benefit from Language Agents?_
+
+```bibtex
+@inproceedings{lu2026theoretical,
+  title     = {Position: {LLM} for Physics Research Requires Domain-Specialized Training and Tooling},
+  author    = {Lu, Sirui and Jin, Zhijing and Zhang, Terry Jingchen and Kos, Pavel and Cirac, Juan Ignacio and Sch{\"o}lkopf, Bernhard},
+  booktitle = {Proceedings of the 43rd International Conference on Machine Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {306},
+  pages     = {171388--171407},
+  year      = {2026},
+  url       = {https://proceedings.mlr.press/v306/lu26av.html},
+  eprint    = {2506.06214},
+  archivePrefix = {arXiv}
+}
+```
+
+## Open source {#open-source}
+
+TeXRA is free under the [Apache License 2.0](https://github.com/LionSR/TeXRA/blob/main/LICENSE). The [repository](https://github.com/LionSR/TeXRA) holds the three apps and the two libraries they are built on, [`@texra-ai/worldline`](./worldline.md) and [`@texra-ai/llm`](./api/model-layer.md). [NOTICE](https://github.com/LionSR/TeXRA/blob/main/NOTICE) lists the third-party work it includes.
+
+The companion projects have their own repositories, under the MIT license:
+
+| Repository                                                                     | Contents                                                                    |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| [texra-scientific-skills](https://github.com/texra-ai/texra-scientific-skills) | Skills for scientific writing, peer review and figures                      |
+| [texra-lean-skills](https://github.com/texra-ai/texra-lean-skills)             | Skills for Lean 4 and Mathlib                                               |
+| [zotero-cleanup-skills](https://github.com/texra-ai/zotero-cleanup-skills)     | A skill and scripts that correct Zotero metadata                            |
+| [mcp-server-mathematica](https://github.com/texra-ai/mcp-server-mathematica)   | An MCP server for a local Mathematica installation                          |
+| [llm-zoo](https://github.com/texra-ai/llm-zoo)                                 | Prices, context windows and capabilities of models, as a TypeScript package |
+| [texra-action](https://github.com/texra-ai/texra-action)                       | The action behind [GitHub code review](./guide/code-review.md)              |
+
+You can support the work through [GitHub Sponsors](https://github.com/sponsors/texra-ai) or [Buy Me a Coffee](https://buymeacoffee.com/texra.ai).
+
 ## Add yours
 
 Open a pull request on the [TeXRA repository](https://github.com/LionSR/TeXRA), or write to [contact@texra.ai](mailto:contact@texra.ai).

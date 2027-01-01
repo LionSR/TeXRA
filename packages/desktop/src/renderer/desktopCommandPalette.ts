@@ -76,7 +76,6 @@ interface CommandPaletteController {
 }
 
 interface DesktopCommandPaletteOptions {
-  document: Document;
   actions: DesktopCommandActions;
   /** The tasks of every open project, or Bot's alone: those waiting for the
    *  person, those at work, then the newest. */
@@ -110,7 +109,6 @@ function filterCommandPaletteEntries(
 }
 
 export function createDesktopCommandPalette({
-  document,
   actions,
   tasks,
   platform,
@@ -354,7 +352,6 @@ export function createDesktopCommandPalette({
     });
 
   const close = (): void => {
-    if (!dialog.open) return;
     dialog.open = false;
   };
 

@@ -32,7 +32,6 @@ export function desktopCommandPaletteShortcut(platform: OsPlatform): {
 }
 
 interface DesktopShortcutRegistryOptions {
-  readonly document: Document;
   readonly actions: DesktopCommandActions;
   readonly openCommands: () => void;
   readonly platform: OsPlatform;
@@ -43,7 +42,6 @@ interface DesktopShortcutRegistryOptions {
 export function createDesktopShortcutRegistry(
   options: DesktopShortcutRegistryOptions,
 ): { dispose(): void } {
-  const view = options.document.defaultView;
   const { platform } = options;
   const entries = [
     desktopCommandPaletteShortcut(platform),
@@ -68,11 +66,11 @@ export function createDesktopShortcutRegistry(
   // Let the focused editor, terminal, or form handle its own keys first.
   // In particular, Cmd/Ctrl+K can begin an editor chord and Ctrl+J is terminal
   // input; a capturing application listener would steal both.
-  view?.addEventListener('keydown', handleKeydown);
+  window.addEventListener('keydown', handleKeydown);
 
   return {
     dispose(): void {
-      view?.removeEventListener('keydown', handleKeydown);
+      window.removeEventListener('keydown', handleKeydown);
     },
   };
 }

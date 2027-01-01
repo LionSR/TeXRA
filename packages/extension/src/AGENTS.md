@@ -34,6 +34,14 @@ Name classes `[Domain]View[Component]`. A genuinely new pattern updates this
 section, not a silent third variant. Read `packages/texra/src/ui/README.md` before
 adding a control, an icon or a local style override.
 
+## Checking a change
+
+After a change to the manifest, activation or webview assets, run
+`npm run compile:fast && npm run test:vscode`, and once more with
+`-- --vscode minimum`. It checks in a real VS Code that the extension activates, that
+every command is registered and that its tabs open. Nothing checks what the webviews
+draw: open them by hand after a change to the shared UI.
+
 ## Errors and commands
 
 - Surface errors with `showLoggedErrorMessage`

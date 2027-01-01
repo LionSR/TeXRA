@@ -3,7 +3,7 @@
 // shows up without editing this file.
 import { reactive } from 'vue';
 
-export const DESKTOP_RELEASES_URL =
+const DESKTOP_RELEASES_URL =
   'https://github.com/LionSR/TeXRA/releases?q=desktop-v&expanded=true';
 
 const RELEASES_API =

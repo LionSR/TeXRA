@@ -36,9 +36,6 @@
 .fig .lane.c {
   stroke: var(--fig-c);
 }
-.fig text.main {
-  fill: var(--vp-c-brand-1);
-}
 .fig text.c {
   fill: var(--fig-c);
 }

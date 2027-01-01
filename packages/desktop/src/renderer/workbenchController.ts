@@ -59,7 +59,6 @@ export type PaneTable = {
 };
 
 interface WorkbenchControllerDeps {
-  session: string;
   isActive(): boolean;
   /** Asks before discarding a dirty tab; runs `discard` only on consent. */
   confirmDiscard(title: string, discard: () => void): void;
@@ -74,7 +73,6 @@ export function createWorkbenchController(deps: WorkbenchControllerDeps) {
   const { getState, updateShell, isActive, panes, terminalPane } = deps;
   const element = document.createElement('div');
   element.className = 'shell-dock';
-  element.dataset.session = deps.session;
   // Shift+F10 opens a tab's menu wherever focus sits in the tab: on
   // dockview's tab itself or on a control inside ours.
   element.addEventListener('keydown', (event) => {

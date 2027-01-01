@@ -8,16 +8,10 @@ import {
   ReasoningEffort as E,
 } from '@texra-ai/llm';
 
-type Spec = Pick<ModelConfig, 'label' | 'provider' | 'reasoning' | 'modes'>;
-
-const model = (
-  reasoning: ModelConfig['reasoning'],
-  modes?: Spec['modes'],
-): Spec => ({
+const model = (reasoning: ModelConfig['reasoning']) => ({
   label: 'Test model',
   provider: ModelProvider.OTHERS,
   reasoning,
-  ...(modes && { modes }),
 });
 
 const FULL = [E.LOW, E.MEDIUM, E.HIGH, E.XHIGH, E.MAX] as const;

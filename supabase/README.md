@@ -2,9 +2,10 @@
 
 The canonical database migrations live in the private infrastructure
 repository (`supabase/migrations/` is untracked here since #9784). The Edge
-Functions under `supabase/functions/` and the operational documentation under
-`docs/supabase/` remain the canonical TeXRA Cloud source in this repository
-until they are moved the same way.
+Functions under `supabase/functions/`, with their runbooks
+([Slack relay](functions/slack/README.md),
+[usage logging](functions/log-usage-v2/README.md)), remain the canonical TeXRA
+Cloud source in this repository until they are moved the same way.
 
 Do not delete or untrack these files merely to prepare a public release. A move
 is complete only after:

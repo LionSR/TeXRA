@@ -27,7 +27,6 @@
   );
   --wa-color-text-link: var(--vscode-textLink-foreground);
   --wa-color-text-link-active: var(--vscode-textLink-activeForeground);
-  --wa-color-text-preformat: var(--vscode-textPreformat-foreground);
 
   --wa-color-surface-default: var(--vscode-editor-background);
   --wa-color-surface-raised: var(--vscode-editorWidget-background);

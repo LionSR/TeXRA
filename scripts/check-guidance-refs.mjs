@@ -17,11 +17,13 @@ const GUIDANCE = [
   'packages/*/AGENTS.md',
   'packages/extension/src/AGENTS.md',
   'packages/*/src/**/README.md',
+  'packages/*/README.md',
   '.agents/docs/*.md',
+  '.agents/docs/{evidence,implemented,proposed}/**/*.md',
   '.claude/skills/**/*.md',
   '.github/prompts/*.md',
   'docs/README.md',
-  'docs/{architecture,dev,guide}/**/*.md',
+  'docs/guide/**/*.md',
   SPEC,
 ];
 const REPOSITORY_PATH =
