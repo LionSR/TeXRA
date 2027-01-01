@@ -74,6 +74,10 @@ const NOTICE_OF: PresentationEventHandlers<Notice> = {
  *  yet: a run that calls past them waits until the window reads. */
 const CALLS_AHEAD = 64;
 
+/** The clients remembered for one chat: each `texra tasks send` is a new
+ *  one. */
+const DRIVERS_KEPT = 16;
+
 /** The service's client of one window's `WindowRpcs`. */
 type WindowCalls = RpcClient.FromGroup<
   typeof WindowRpcs,
@@ -290,18 +294,17 @@ export const makeWindowTable = () => {
     });
   /** `client` started, resumed, messaged or answered the chat `runId`. Its
    *  window may attach later, or never (`texra tasks send`), so the earlier
-   *  clients that have one stay behind it. */
+   *  clients stay behind it. */
   const drive = (client: number, runId: RunId) =>
     Effect.sync(() => {
-      const attached = new Set(
-        Array.from(windows.values(), (window) => window.client),
-      );
-      drivers.set(runId, [
-        client,
-        ...(drivers.get(runId) ?? []).filter(
-          (earlier) => earlier !== client && attached.has(earlier),
+      const earlier = drivers.get(runId) ?? [];
+      drivers.set(
+        runId,
+        [client, ...earlier.filter((other) => other !== client)].slice(
+          0,
+          DRIVERS_KEPT,
         ),
-      ]);
+      );
     });
   return {
     register,
