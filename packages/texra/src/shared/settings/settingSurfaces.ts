@@ -15,7 +15,6 @@ import { Schema } from 'effect';
 // Local imports
 import {
   AGENT_SKILLS_ENABLED_SETTING,
-  APPROVAL_POLICY_SETTING,
   CHILD_RUN_CONCURRENCY_BUDGET_SETTING,
   MODEL_COMPACTION_THRESHOLD_SETTING,
   MODEL_RETRY_AT_RESET_SETTING,
@@ -64,7 +63,6 @@ export const CliConfigGroupSchema = Schema.Literals([
   'git',
   'agents',
   'model',
-  'latexdiff',
   'tools',
 ]);
 export type CliConfigGroup = typeof CliConfigGroupSchema.Type;
@@ -156,7 +154,6 @@ export const HARNESS_ROW_SURFACES: Readonly<
   // Debugging switches, set in `config.json`.
   [SAVE_MODEL_IO_SETTING.key]: null,
   [AGENT_SKILLS_ENABLED_SETTING.key]: shown('tools'),
-  [APPROVAL_POLICY_SETTING.key]: shown('tools'),
 
   // --- Git ------------------------------------------------------------------
   [GIT_MARK_COMMITS_SETTING.key]: shown('git'),

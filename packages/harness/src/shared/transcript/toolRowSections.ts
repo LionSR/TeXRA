@@ -16,7 +16,7 @@ import {
   PROGRAM_TOOL_NAME,
   TASK_TOOL_NAME,
   McpToolOutputSchema,
-  getProposalFileGroups,
+  fileGroupsOf,
   type LineChanges,
   type ToolCard,
 } from '@shared/schemas';
@@ -252,7 +252,7 @@ function buildDelegationSections(
   const instruction = asString(input.prompt);
   if (instruction) sections.push(textSection('Instruction:', instruction));
 
-  const groups = getProposalFileGroups({
+  const groups = fileGroupsOf({
     inputFiles: asStringArray(input.inputFiles),
     contextFiles: asStringArray(input.contextFiles),
     mediaFiles: asStringArray(input.mediaFiles),
@@ -478,8 +478,6 @@ export function dispatchSections(
   input: InputSections,
   result: ToolOutput,
   failed: boolean,
-  /** The person declined the call with a note, stored as its failure. */
-  declined: boolean,
   mcp: boolean,
 ): {
   sections: readonly ToolSection[];
@@ -531,8 +529,7 @@ export function dispatchSections(
     if (extra.length) sections = [...sections, ...extra];
   }
   // A failed edit changed nothing, so its row shows the failure and no diff.
-  // A declined one keeps the change the person's note is about.
-  if (kind === 'edit' && failed && !declined)
+  if (kind === 'edit' && failed)
     sections = sections.filter((section) => section.kind !== 'diff');
   // An applied diff stands for its confirmation.
   if (holdsOutput) return { sections, output: 'rendered-by-sections' };

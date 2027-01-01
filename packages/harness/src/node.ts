@@ -104,7 +104,6 @@ export { AppNamespace } from '@utils/system/appNamespace';
 // starts from, and the one an agent CLI does (with the project's `.env`, and
 // no provider key but the one it authenticates with); and the person's shell.
 export {
-  approvalPolicyEnv,
   envFlag,
   inheritedEnv,
   inheritedProjectEnv,

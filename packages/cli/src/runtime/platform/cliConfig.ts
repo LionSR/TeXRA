@@ -155,9 +155,8 @@ export function loadCliStartupConfig(
 ): Effect.Effect<CliStartupConfig, Error> {
   return Effect.provide(
     Effect.gen(function* () {
-      // A run that follows the project's settings (its approval policy,
-      // read at each decision) sees what another window or terminal saves
-      // while it runs: the stores follow their files.
+      // A run that follows the project's settings sees what another window or
+      // terminal saves while it runs: the stores follow their files.
       const { stores, warnings: degradations } = yield* openTexraConfigStores(
         TEXRA_SETTINGS.catalog,
         storageRoot,

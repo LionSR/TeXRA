@@ -137,7 +137,7 @@ export interface ExecuteCommandBaseOptions {
   /** Variables set over the inherited environment for this command. */
   readonly env?: Record<string, string>;
   /** Inherit the project's `.env` too (`inheritedProjectEnv`): only for a
-   *  command the run's approval policy let through. */
+   *  command a run was asked to make. */
   readonly projectEnv?: true;
   /** Milliseconds; undefined or `<= 0` sets no deadline. */
   readonly timeout?: number;

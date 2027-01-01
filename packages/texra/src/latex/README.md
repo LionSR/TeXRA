@@ -1,13 +1,14 @@
 # LaTeX tooling
 
-Host-neutral LaTeX logic: compiling, parsing, diffing and fetching documents.
+Host-neutral LaTeX logic: probing the toolchain, parsing and fetching
+documents. An agent compiles with its shell.
 Nothing here imports `vscode`; host workflows reach it through typed ports, as
 `overleafClone.ts` does, so the decision logic stays host-agnostic and
 testable.
 
 ## Effect-native
 
-The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
+The subprocess and filesystem code (`overleafClone.ts`,
 `arxivProcessor.ts`) returns `Effect` programs:
 
 - **Nothing here runs a fiber.** The caller runs the program at its boundary
@@ -24,22 +25,13 @@ The subprocess and filesystem code (`latexdiff.ts`, `overleafClone.ts`,
 
 ## Files
 
-- **Compilation**: `texTools.ts` (kpathsea search path, `compileLatex2Pdf`,
-  which answers the PDF's path or fails with the sentence a host shows);
-  `latexToolchain.ts` (the one probe over the tools the
+- **Toolchain**: `latexToolchain.ts` (the one probe over the tools the
   `@texra/shared/constants/latexToolchain` catalog lists, and the tools the
   dependency banner names as missing).
-- **Parsing**: `latexParsingUtils.ts` (comment stripping);
+- **Parsing**: `latexParsingUtils.ts` (where a match is, comments skipped);
   `criticismParser.ts` (the positions of the `\\criticize` annotations, for
   the editor's inline decorations, over the brace-balanced macro scanner in
   `braceBalancedMacro.ts`).
-- **Output**: `latexdiff.ts` (`latexdiff`:
-  one run of the tool into the file the caller names, for the approval
-  preview of a `.tex` edit (`controllers/approval/latexPreview.ts`), its
-  `--flatten` fallback and the clean-up of its output, which restores
-  bibliography directives and sanitizes `\DIFadd`/`\DIFdel`; it writes
-  the diff or fails with a typed error); `auxFiles.ts` (the auxiliary files
-  a preview's build leaves, which the preview removes).
 - **Remote sources**: `arxivProcessor.ts` (arXiv IDs and source archives);
   `overleafProject.ts` (pure parsing and URL and credential derivation for an
   Overleaf remote; I/O-free Overleaf logic goes here) and `overleafClone.ts`

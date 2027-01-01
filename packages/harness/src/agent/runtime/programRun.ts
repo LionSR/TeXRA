@@ -16,7 +16,7 @@ import type { PluginPrograms } from '@common/plugins/pluginPrograms';
 import {
   loadEnabledPlugin,
   readInstalledPluginLoad,
-} from '@common/plugins/pluginTrust';
+} from '@common/plugins/pluginLoad';
 import { AppState } from '@shared/config/settings';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
 import {

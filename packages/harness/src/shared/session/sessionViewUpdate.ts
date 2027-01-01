@@ -471,7 +471,7 @@ function updateTotals(u: Update, previous: SessionListing): void {
       counts.set(id, totals);
     }
     countChild(totals, run, delta);
-    if (run.approval !== 'none') parent.childApprovals += delta;
+    if (run.asking !== 'none') parent.childrenAsking += delta;
     activity.add(id);
   };
   const setCap = (id: RunId, reached: boolean) => {
@@ -563,7 +563,7 @@ interface RunWork {
    *  next charge reads the current amounts in the same order as a replay. */
   children?: RunWork[];
   /** The run's record (`recordAfter`): where its loop stands, its
-   *  configuration, title, grants and plugin facts, and what its end left
+   *  configuration, title and plugin facts, and what its end left
    *  are read off it (`readRecord`), so the view replays no record row into
    *  a copy of its own. */
   record: RunRows;
@@ -572,9 +572,9 @@ interface RunWork {
   queue?: PendingQueue;
   /** The next steps its agent offered last, until its loop goes on. */
   suggested?: Extract<DisplayRow, { type: 'followup.suggested' }>;
-  /** Number of children whose subtree has a pending approval. This
+  /** Number of children whose subtree waits on an answer. This
    *  survives a request on the parent that hides the child's request. */
-  childApprovals: number;
+  childrenAsking: number;
   /** The current turn's start as the rows record it: the `since` of a
    *  running standing, kept while the run's holder is not yet known. */
   turnStartedAt: number | null;
@@ -755,7 +755,6 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     turn: null,
     takesFollowUps: event.takesFollowUps,
     queuedFollowUps: [],
-    grants: event.grants,
     context: null,
     parentId: parent?.run.id ?? null,
     rootId: parent?.run.rootId ?? id,
@@ -773,7 +772,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     finishedTurn: null,
     childIds: [],
     rollup: emptyRollup(),
-    approval: 'none',
+    asking: 'none',
     actions: [],
     usage: EMPTY_USAGE,
     treeUsage: EMPTY_USAGE,
@@ -787,7 +786,7 @@ function createRun(u: Update, event: RunStartEvent): RunWork {
     run,
     depth: parent ? parent.depth + 1 : 0,
     record: NO_RUN_ROWS,
-    childApprovals: 0,
+    childrenAsking: 0,
     turnStartedAt: null,
   };
   u.state.runs.set(id, work);
@@ -904,17 +903,17 @@ function withActivity(
 ): RunView {
   const work = runWork(u, run.id);
   const waiting = isHeld(run) && u.view.listing.local.get(run.id) === true;
-  let approval: RunView['approval'] = 'none';
+  let asking: RunView['asking'] = 'none';
   if (waiting && requestsForRun(u.view.listing.requests, run.id).length)
-    approval = 'own';
-  else if (work.childApprovals > 0) approval = 'descendant';
+    asking = 'own';
+  else if (work.childrenAsking > 0) asking = 'descendant';
   // The result its end lost (a `result-lost` error), whatever its outcome:
   // its record holds no end once an activation started it over.
   const { end } = work.record;
   const statusNotice =
     end?.error?.kind === 'result-lost' ? end.error.message : null;
   const derived = {
-    approval,
+    asking,
     actions: runActions(run),
     rollup,
     statusNotice,
@@ -948,7 +947,6 @@ function applyRunEvent(
     case 'tool.end':
     case 'response':
     case 'run.start':
-    case 'approval.policy':
     case 'run.removed':
     case 'run.stop':
     case 'followup.paused':
@@ -1028,14 +1026,13 @@ function applyRunEvent(
 
 /** What the run's record (`recordAfter`) says of it, read off the record
  *  whenever a row changed it (from `before`): where its loop stepped, its
- *  grants, its plugin facts, its configuration and its title. */
+ *  plugin facts, its configuration and its title. */
 function readRecord(
   run: Types.Mutable<RunView>,
   record: RunRows,
   before: RunRows,
 ): void {
-  const { launch, title, grants, facts } = record;
-  if (grants !== null) run.grants = grants;
+  const { launch, title, facts } = record;
   if (facts !== before.facts)
     run.facts = Record.map(facts, ({ value }) => value);
   run.turn = positionSinceActivation(record)?.payload.turn ?? null;

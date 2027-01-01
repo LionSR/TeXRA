@@ -11,7 +11,6 @@
 import { truncateWithEllipsis } from '@utils/text/stringUtils';
 import type { Schema } from 'effect';
 import type { TurnResult } from '@texra-ai/llm';
-import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   type ContextReplaceSchema,
   type FollowUpDisposition,
@@ -185,7 +184,6 @@ export interface RegisterRunOptions {
    *  task label; a root's summary comes later as a second row. */
   readonly description?: string;
   readonly provenance?: RunProvenance; // a fork's source and cut
-  readonly grants?: ApprovalGrants; // the grants it starts with
   /** The spend cap its launch named (`run.start.maxCostUsd`). */
   readonly maxCostUsd?: number | null;
   /** A fork's history, which its opening commits in place of a prompt

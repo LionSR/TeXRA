@@ -2,8 +2,7 @@
  * The Plugins page's installed-plugin actions, over the one install record
  * `texra plugin` shares (`@common/plugins`): install from a GitHub URL, a
  * repository URL or a folder the host asks for (the install `/plugins add`
- * and `texra plugin install` run too), enable (showing what the
- * plugin declares in a host dialog and recording the trust the user gives),
+ * and `texra plugin install` run too), enable,
  * disable, update and remove; and opening the user's `mcp.json`, which the
  * page lists read-only. Each change repaints the page. A run reads the
  * install record at its next step. Native modules already loaded stay
@@ -20,12 +19,10 @@ import {
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import type { PluginTrustRequest } from '@texra-ai/worldline/schemas';
 import { pathExists } from '@texra-ai/worldline/node';
 import { windowWorkingDirectory } from '@texra/controllers/session/openProjectSession';
 import type { PluginAction } from '@texra/shared/settingsView/settingsViewMessages';
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
-import { pluginTrustLines } from '@ui/copy/requestCards';
 
 // Local imports - this module's neighbours
 import type {
@@ -59,8 +56,7 @@ export function parsePluginInstall(
 }
 
 /**
- * Install what `request` names, recorded off until it is switched on and
- * trusted: the one install every host runs. A relative folder resolves
+ * Install what `request` names, switched on: the one install every host runs. A relative folder resolves
  * where the window works (`windowWorkingDirectory`): the project's folder,
  * which is the terminal's directory in `texra`, or home with no folder
  * open.
@@ -86,13 +82,6 @@ export function settingsPluginCommands(ports: {
 }) {
   const { roots, bindings, present } = ports;
 
-  const confirmTrust = (review: PluginTrustRequest) =>
-    bindings.dialogs.confirm({
-      message: PLUGINS_PAGE.trustQuestion(review),
-      action: PLUGINS_PAGE.trustAction,
-      detail: pluginTrustLines(review).join('\n'),
-    });
-
   const install = Effect.gen(function* () {
     const request = parsePluginInstall(
       (yield* bindings.dialogs.input({
@@ -102,7 +91,7 @@ export function settingsPluginCommands(ports: {
     );
     if (request === undefined) return;
     const added = yield* installPluginsFrom(request, roots);
-    yield* present.notice(PLUGINS_PAGE.added(added.map(({ name }) => name)));
+    yield* present.notice(PLUGINS_PAGE.added(added));
   });
 
   /** The file is the one editor of the servers: a missing one is named,
@@ -118,13 +107,7 @@ export function settingsPluginCommands(ports: {
   const change = (action: PluginAction, name: string) => {
     switch (action) {
       case 'enable':
-        return Effect.flatMap(
-          InstalledPlugins.enable(name, confirmTrust),
-          (outcome) =>
-            outcome === 'declined'
-              ? present.notice(PLUGINS_PAGE.declined(name))
-              : Effect.void,
-        );
+        return InstalledPlugins.enable(name);
       case 'disable':
         return InstalledPlugins.disable(name);
       case 'update':

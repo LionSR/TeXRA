@@ -57,7 +57,6 @@ import {
 } from './hostCalls';
 import { logFailure, withLogChannel } from '@texra-ai/worldline/plugins';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
-import { BOT_REVIEW_WINDOW } from '@texra/shared/session/botReview';
 import { capabilitiesOf, windowHandlers, type WindowHost } from './windowHost';
 import type { Session, SessionHost } from '@texra-ai/worldline';
 
@@ -168,14 +167,7 @@ export const makeWindowTable = () => {
                 : 'Another TeXRA window or terminal controls this Bot chat.',
           }),
         );
-      // Only a task instruction or a Slack send can wait for a member
-      // in Slack. Leave time to execute it after a last-minute approval.
-      const within =
-        isCoordinate &&
-        ('instruction' in request.request ||
-          (request.tool === 'slack' && request.request.action === 'send'))
-          ? Duration.sum(ASKED_WITHIN.coordinate, BOT_REVIEW_WINDOW)
-          : ASKED_WITHIN[kind];
+      const within = ASKED_WITHIN[kind];
       return call(window.calls).pipe(
         Effect.mapError(
           (error) => new HostCallFailed({ message: error.message }),

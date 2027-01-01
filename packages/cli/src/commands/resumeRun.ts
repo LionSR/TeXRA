@@ -2,7 +2,6 @@ import { Effect, Result } from 'effect';
 
 import { toErrorMessage, type RunId } from '@texra-ai/worldline/schemas';
 import { forkRun } from '@texra/controllers/session/runActionPolicy';
-import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 import { requestErrorText } from '@ui/copy/requestErrors';
 
 import {
@@ -64,7 +63,7 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
       headlessMessage: `Forking continues the new task in an interactive chat: run \`${formatResumeCommand(
         context,
         id,
-        { approvalPolicy: context.approvalPolicy, fork: true },
+        { fork: true },
       )}\` in a terminal.`,
     });
     if (terminalRejection) return yield* failUsage(terminalRejection);
@@ -80,28 +79,14 @@ export const runResumeCommand = Effect.fn('runResumeCommand')(function* (
       return resumeFailureExit(forkId, forkSetup.failure);
     return chatSession({ initialResume: forkSetup.success });
   }
-  const oneShot = oneShotResumeNotice(
-    context,
-    id,
-    setupResult.success,
-    context.approvalPolicy,
-  );
+  const oneShot = oneShotResumeNotice(context, id, setupResult.success);
   if (oneShot !== undefined) return yield* failUsage(oneShot);
-  // A resumed task continues under the approval it was launched with: a
-  // requested policy is said not to apply, never dropped silently. A
-  // chat's new rounds take it.
-  if (context.requestedApprovalPolicy !== undefined)
-    writeTextStderr(
-      `Note: task ${id} resumes with its original approval policy (not ${approvalPolicyLabel(context.requestedApprovalPolicy)}); new messages use the requested policy.`,
-    );
-
   // Headless callers are rejected before the chat loads anything.
   const runCommand = `${context.commandName} run`;
   const terminalRejection = interactiveTerminalRejection(context, 'resume', {
     headlessMessage: `Resuming opens an interactive chat; run \`${formatResumeCommand(
       context,
       id,
-      { approvalPolicy: context.approvalPolicy },
     )}\` in a terminal. For scripting, use \`${runCommand}\`.`,
     nonInteractiveFallback: `\`${runCommand}\``,
   });

@@ -32,7 +32,10 @@ const SLACK_NOTES = [
     'magnifying-glass',
     'Bot searches your Slack only when asked. In a channel it also reads nearby messages, and everyone there sees its replies.',
   ],
-  ['user', 'You review messages sent as you.'],
+  [
+    'user',
+    'It sends messages as you when you ask, without showing the text first.',
+  ],
   ['clock', 'Keep TeXRA Desktop running. Undelivered messages wait 24 hours.'],
 ] as const;
 

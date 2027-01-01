@@ -104,8 +104,8 @@ export interface Plugin {
    *  a switch the plugin is always on. */
   readonly toggle?: 'on' | 'off';
   /** The names of its tools offered to every agent with tools, declared or
-   *  not, while the plugin is on. They still pass the host and approval
-   *  gates; a script's run (a program) and a text-only run get none. */
+   *  not, while the plugin is on. They still pass the host
+   *  gate; a script's run (a program) and a text-only run get none. */
   readonly injected?: readonly string[];
   /** Its section of each request's system text, pinned while it is on. */
   readonly prompt?: PromptSection;

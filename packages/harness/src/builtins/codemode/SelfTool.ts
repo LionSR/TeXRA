@@ -6,7 +6,7 @@
  * conversation, from `prompt` and the conversation's files and memories.
  * Either way `selfTask` frames `prompt` as the one part of the script's work
  * the child does. It is the same agent with
- * the same tools, so nothing is proposed: the user approved the script.
+ * the same tools, so it widens nothing.
  * It runs on the conversation's model, in the conversation's working
  * directory, unless the call names another, and its call holds it to the
  * limits every child launch takes (`CHILD_FIELDS`).

@@ -9,12 +9,6 @@ import {
 } from '@ui/styles/commonViewStyles';
 
 export const userQuestionPanelStyles: CSSResult = css`
-  /* The questions are the card; the dock scrolls rather than this body. */
-  .request-card__details {
-    max-height: none;
-    overflow-y: visible;
-  }
-
   .user-question-request__questions {
     display: flex;
     flex-direction: column;

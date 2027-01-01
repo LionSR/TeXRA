@@ -2,7 +2,7 @@
  * `@texra-ai/worldline`: run an agent from a Node program, stated in Effect.
  *
  * > **Guide:** Read [Architecture](/api/) and
- * > [Saved runs, resume and approvals](/api/durable-protocol) for how the runtime
+ * > [Saved runs, resume and questions](/api/durable-protocol) for how the runtime
  * > works and how to embed it.
  *
  * What an embedder needs to know, in order:
@@ -17,7 +17,7 @@
  *    `run.events` for its progress (`run.events.pipe(responseText)` for
  *    just the answer's text) and `run.result` for how it ended.
  * 4. `session.resume(runId)` continues a run a persistent session stored.
- * 5. `session.attach({ approve })` answers the approvals a run asks for.
+ * 5. `session.attach({ answer })` answers what a run asks a person.
  *
  * Model requests go through the harness's own HTTP transport. To answer them
  * yourself (a scripted model in a test), merge {@link ModelFetch} beneath
@@ -73,7 +73,7 @@ export type { ProjectMachine, WorkspaceRoots } from '@platform/workspaceRoots';
 // a fake model for a test, or the harness's own transport when absent.
 export { ModelFetch } from '@platform/defaults/longRunningModelTransport';
 export type {
-  ApprovalHandler,
+  AnswerHandler,
   LocalSession,
   PendingWork,
   ResumeInput,
@@ -89,7 +89,7 @@ export { isRunId } from '@shared/schemas';
 // What a session's methods take and hand out is on `./schemas`: a run's id
 // (`RunId`), a display event (`view`), a stored conversation's
 // nodes (`records.readConversation(runId)`), a request (`session.request`)
-// with the errors it is refused with, and the request an `ApprovalHandler`
+// with the errors it is refused with, and the request an `AnswerHandler`
 // is asked with and the decision it answers. A commit position and what
 // `view.watch` takes and yields are on `./transcript`.
 
@@ -135,13 +135,7 @@ export { RouteUnavailable } from '@common/errors/agentErrors';
 export { HISTORY_TABLES } from '@agent/runtime/historyQuery/views';
 
 // Why starting, resuming or opening fails, and why a store read or write does.
-export {
-  PluginsRefused,
-  ResumeRefused,
-  RunFailure,
-  ToolsRefused,
-} from './effect/errors.js';
-export type { LaunchError } from './effect/errors.js';
+export { PluginsRefused, ResumeRefused, RunFailure } from './effect/errors.js';
 export { LaunchRefused } from '@common/errors/agentErrors';
 export {
   DatabaseOpenFailed,

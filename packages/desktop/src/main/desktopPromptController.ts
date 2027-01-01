@@ -2,7 +2,6 @@ import { Cause, Effect, Fiber, FiberSet, type Scope } from 'effect';
 
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { Rejected } from '@texra-ai/worldline/schemas';
-import type { BotReview } from '@texra/shared/session/botReview';
 import type { HostFailed, InputField } from '@texra/hosts/uiHosts';
 import { hostFailed } from '@texra/controllers/session/hostCallFailure';
 import { callOverMessages } from '@texra/shared/rpcOverMessages';
@@ -27,7 +26,6 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
     readonly request: (
       field: InputField,
     ) => Effect.Effect<string | undefined, HostFailed>;
-    reviewBot(review: BotReview): Effect.Effect<boolean, Rejected>;
     /** Whether an editor of the project holds unsaved changes, a hidden
      *  project's included, asked of the current document; null while the
      *  document has not loaded the project. */
@@ -76,15 +74,6 @@ export const makeDesktopPrompts = Effect.fnUntraced(function* (
                   'Could not show the prompt',
                 ),
               ),
-        ),
-      ),
-    reviewBot: (review) =>
-      ask(client.reviewBot(review)).pipe(
-        Effect.mapError(
-          () =>
-            new Rejected({
-              reason: 'Could not display the Bot request. No action was taken.',
-            }),
         ),
       ),
     hasUnsavedChanges: (key) =>

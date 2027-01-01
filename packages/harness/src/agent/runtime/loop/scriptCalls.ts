@@ -8,11 +8,7 @@
 import { Context, Deferred, Effect, Exit, Fiber, FiberMap, Ref } from 'effect';
 
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
-import type {
-  ScriptDoor,
-  ScriptScope,
-  ScriptSource,
-} from '@agent/runtime/RunCall';
+import type { ScriptDoor, ScriptScope } from '@agent/runtime/RunCall';
 import {
   toJsonValue,
   type DispatchFacts,
@@ -27,17 +23,15 @@ import {
   commitResult,
   endScriptCalls,
   finishedCall,
-  issuedBy,
   runCall,
 } from './toolCall';
 import type { AgentRunServices } from '../runRegistry';
 
-/** Open the door of the `script` call `script`, which runs `source`, in the
+/** Open the door of the `script` call `script`, in the
  *  scope that owns its calls' fibers: on any exit of it but an interrupt,
  *  one finalizer ends the calls still without a result. */
 export const openScript = Effect.fn('toolUse.scriptDoor')(function* (
   script: CallAttempt<DispatchFacts>,
-  source: ScriptSource,
 ) {
   const { cell, step, fact } = script;
   const lanes = yield* callLanes;
@@ -64,16 +58,7 @@ export const openScript = Effect.fn('toolUse.scriptDoor')(function* (
     if (value === own) yield* Deferred.into(make, own);
     return yield* Deferred.await(value);
   });
-  const scope: ScriptScope = {
-    ...source,
-    calls: Effect.map(cell.current, (state) =>
-      issuedBy(state, fact.callId)
-        .map(({ call }) => call)
-        .toSorted((a, b) => a.seq - b.seq)
-        .map(({ toolName, input }) => ({ toolName, input })),
-    ),
-    shared,
-  };
+  const scope: ScriptScope = { shared };
 
   /** Finishes `op`: by `answer`, one of the script's host functions,
    *  recorded with no card (its `script.call` names none); else by running

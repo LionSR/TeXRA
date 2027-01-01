@@ -8,7 +8,6 @@
  */
 import { HashMap, Iterable, Option, Schema, Struct } from 'effect';
 
-import { ApprovalGrantsSchema } from '@shared/approvalBypassKind';
 import {
   AgentConfigSchema,
   ListedMessageSourceSchema,
@@ -212,9 +211,6 @@ const RunViewSchema = Schema.Struct({
   /** The messages it has yet to read, in the order they were sent, each
    *  under its own `followUpId`. */
   queuedFollowUps: Schema.Array(QueuedMessageSchema),
-  /** Its own approval grants (`RunRows.grants`): what it decided, never
-   *  what it inherits (`resolveBypass` reads the ancestry). */
-  grants: ApprovalGrantsSchema,
   /** Latest `context.state`. */
   context: Schema.NullOr(ContextStateDataSchema),
   /** The run it is listed under: its launcher, while the view lists
@@ -270,7 +266,8 @@ const RunViewSchema = Schema.Struct({
       }),
     }),
   }),
-  approval: Schema.Literals(['none', 'own', 'descendant']),
+  /** Whether the run, or one under it, waits on a person's answer. */
+  asking: Schema.Literals(['none', 'own', 'descendant']),
   /** What a host may offer on the run now (`runActions`). */
   actions: Schema.Array(RunActionSchema),
   /** The run's metered total. A `usage` row is one priced turn and the view
@@ -314,7 +311,7 @@ export type RunView = ReadonlyDeep<typeof RunViewSchema.Type>;
 const RUN_STATUS_FIELDS = [
   'launchedAt',
   'standing',
-  'approval',
+  'asking',
   'turn',
   'finishedTurn',
 ] as const;
@@ -532,9 +529,9 @@ export const isHeld = (run: Pick<RunView, 'standing'>): boolean => {
  *  of its own (an idle run's turn is delivered and its next message
  *  continues it). The one reading of a running run every count uses: a
  *  run's `rollup` and the session's. */
-export const isLive = (run: Pick<RunView, 'standing' | 'approval'>): boolean =>
+export const isLive = (run: Pick<RunView, 'standing' | 'asking'>): boolean =>
   run.standing.kind === 'waiting'
-    ? run.standing.held && run.approval === 'own'
+    ? run.standing.held && run.asking === 'own'
     : isHeld(run);
 
 /** Whether the run is between turns: it waits for input or has ended. */
@@ -569,7 +566,7 @@ const hasMessageToRead = ({
  * it continues.
  */
 export function unattendedWork(
-  run: Pick<RunView, 'standing' | 'approval' | 'queuedFollowUps'>,
+  run: Pick<RunView, 'standing' | 'asking' | 'queuedFollowUps'>,
   now: number,
 ): 'now' | number | null {
   const at = continuesAt(run);
@@ -598,11 +595,11 @@ export const wasStopped = (run: Pick<RunView, 'standing'>): boolean =>
 export function runStatusKey(
   run: Pick<
     RunView,
-    'standing' | 'approval' | 'turn' | 'identity' | 'finishedTurn'
+    'standing' | 'asking' | 'turn' | 'identity' | 'finishedTurn'
   >,
 ): RunStatusKey {
   const { standing } = run;
-  if (run.approval !== 'none') return 'waitingOnUser';
+  if (run.asking !== 'none') return 'waitingOnUser';
   switch (standing.kind) {
     case 'interrupted':
       return 'interrupted';
@@ -621,7 +618,7 @@ export function runStatusKey(
 }
 
 /** Whether the run is working a turn in this process right now (a pending
- *  approval or question is still the turn's). */
+ *  question is still the turn's). */
 export const isWorking = (run: Pick<RunView, 'standing'>): boolean =>
   run.standing.kind === 'running';
 
@@ -653,8 +650,8 @@ export const turnStartedAt = (run: Pick<RunView, 'standing'>): number | null =>
  *  here, or it is interrupted. The one reading every count of runs waiting
  *  on the user takes: a run's `rollup`, the session's and `needsUser`. */
 export const waitsOnUser = (
-  run: Pick<RunView, 'standing' | 'approval'>,
-): boolean => run.approval === 'own' || isInterrupted(run);
+  run: Pick<RunView, 'standing' | 'asking'>,
+): boolean => run.asking === 'own' || isInterrupted(run);
 
 /** Whether the run or a run under it needs the user ({@link waitsOnUser}). */
 export const needsUser = (run: RunView): boolean =>
@@ -710,7 +707,7 @@ const SessionListingSchema = Schema.Struct({
   requests: Schema.Array(PendingRequestSchema),
 });
 /**
- * The summaries, controls and approvals shared by all readers of the list.
+ * The summaries, controls and questions shared by all readers of the list.
  * An update to transcript text alone leaves this object unchanged.
  */
 export type SessionListing = ReadonlyDeep<typeof SessionListingSchema.Type>;
@@ -845,15 +842,15 @@ export interface Attention {
   readonly finished: readonly RunView[];
 }
 
-/** How busy a session reads in a title: idle, running, or awaiting approval. */
-export type SessionTitleState = 'idle' | 'running' | 'approval';
+/** How busy a session reads in a title: idle, running, or waiting on an answer. */
+export type SessionTitleState = 'idle' | 'running' | 'question';
 /**
  * The project-level activity every title and status pill shows, read from the
  * view and nothing else: a pending request outranks a run working right
  * now; a conversation waiting on its user is idle.
  */
 export function sessionActivity(view: SessionListing): SessionTitleState {
-  if (view.requests.length) return 'approval';
+  if (view.requests.length) return 'question';
   return Iterable.some(heldRuns(view), isWorking) ? 'running' : 'idle';
 }
 

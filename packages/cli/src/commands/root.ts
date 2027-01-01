@@ -116,7 +116,7 @@ const rootCommand = Command.make('texra', chatConfig, startChatOrHelp).pipe(
 );
 
 /** Every flag that takes a value ahead of a command name: the global ones
- *  and the root's own (`--source`, `--approval-policy`). */
+ *  and the root's own (`--source`). */
 const ROOT_VALUE_FLAGS: ReadonlySet<string> = new Set(
   [
     ...CLI_GLOBAL_FLAG_DESCRIPTORS,

@@ -18,19 +18,10 @@ import {
 import { render } from 'ink';
 import { signal } from '@lit-labs/signals';
 
-import { appSignalStream } from '@texra-ai/worldline/host';
-import {
-  runViewOf,
-  APPROVAL_POLICY_SETTING,
-  type RuntimeCommand,
-  type ApprovalPolicy,
-  toErrorMessage,
-  isHeld,
-} from '@texra-ai/worldline/schemas';
+import { runViewOf, toErrorMessage } from '@texra-ai/worldline/schemas';
 import { isWorking, runStatusKey } from '@texra-ai/worldline/schemas';
 import {
   SESSION_CLOSE_DEADLINE_MS,
-  Settings,
   ToolCatalog,
 } from '@texra-ai/worldline/plugins';
 import { type CliContext } from '@cli/runtime/platform/cliContext';
@@ -53,7 +44,6 @@ import { setLogSink } from '@texra-ai/worldline/node';
 import { tuiOutputStreamForColor } from '@cli/tui/noColorOutput';
 import { acquireTuiTerminal } from '@cli/tui/terminalCleanup';
 import { subscribeToSignalChanges } from '@texra/shared/signals';
-import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
 import { texraPluginName } from '@ui/copy/plugins';
 
 import {
@@ -74,7 +64,7 @@ import { SlashContextProvider } from './commands/slashRegistry';
 import { loadInputHistory } from './history/inputHistory';
 import { notify } from './notifications/terminalNotifier';
 import { runAttentionLine } from '@ui/copy/runStatus';
-import { announceForegroundApprovals } from './state/subscribeApprovals';
+import { announceForegroundQuestions } from './state/questionNotices';
 import { EMPTY_DRAFT, resolveDraft } from './input/draftAttachments';
 import {
   rootRunId,
@@ -87,11 +77,7 @@ import {
 } from './state/cliState';
 import { bindSessionView, listing } from './state/sessionView';
 import { discoverTerminalCapabilities } from './state/terminalCapabilities';
-import {
-  appendLocalNotice,
-  appendLocalRequestRejection,
-  paintedRunIds,
-} from './state/transcript';
+import { appendLocalNotice, paintedRunIds } from './state/transcript';
 import { openRegisteredCliSlashForm } from './commands/slashForms';
 import {
   checkModelConnection,
@@ -104,9 +90,6 @@ import { TuiSession } from './state/sessionRunState';
 import { createSessionExitController } from './sessionExitController';
 import { ChatProcessProvider } from './chatProcess';
 import { scopeRunner } from '../scopeRunner';
-
-/** A change of a run's approval grants (`policy.set`). */
-type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
 
 export interface RunChatInit {
   readonly agent?: CodingAgentLaunch;
@@ -258,58 +241,6 @@ export async function runChat(
     terminalCaps,
   } = startup;
 
-  // The policy this chat's launches ask for (`launchApproval`): its flag,
-  // then each `/approval`.
-  let chatPolicy = context.requestedApprovalPolicy;
-  const getApprovalPolicy = (): ApprovalPolicy =>
-    chatPolicy ?? Settings.get(context.config, APPROVAL_POLICY_SETTING);
-  // `/approval` sets this chat's launch policy only, here or in the
-  // service; the project's policy changes through `/config` or the settings
-  // view. The chat's latest run takes the change on its own `approval.policy`
-  // row (the card's request): Auto-approve turns its bypasses on; leaving
-  // Auto-approve turns them off, so the next round inherits them cleared;
-  // a stricter policy lowers a live run's limit at once, even below the
-  // project's. In the chat's order, so a run on its way is the latest one by
-  // then, and takes it too.
-  const changeApprovalPolicy = (
-    policy: ApprovalPolicy,
-  ): Effect.Effect<void> => {
-    const leaving = chatPolicy === 'yolo' && policy !== 'yolo';
-    chatPolicy = policy;
-    // The header names the policy, and is printed once: print it again.
-    restartScrollback();
-    const run = runViewOf(listing.get(), rootRunId.get());
-    if (run === undefined) return Effect.void;
-    const bypass = (enabled: boolean): PolicyChange => ({
-      field: 'bypass',
-      runId: run.id,
-      bypass: 'all',
-      enabled,
-    });
-    const changes: PolicyChange[] = [
-      ...(policy === 'yolo' && run.actions.includes('grant')
-        ? [bypass(true)]
-        : []),
-      ...(leaving ? [bypass(false)] : []),
-      ...(policy !== 'yolo' && isHeld(run)
-        ? [{ field: 'limit' as const, runId: run.id, limit: policy }]
-        : []),
-    ];
-    // Durable before the selection finishes, so nothing the chat sends next
-    // runs under, or inherits, the grant just left.
-    return Effect.forEach(
-      changes,
-      (change) =>
-        runSession
-          .request({ kind: 'policy.set', change })
-          .pipe(
-            Effect.catch((error) =>
-              Effect.sync(() => appendLocalRequestRejection(error, run.id)),
-            ),
-          ),
-      { discard: true },
-    );
-  };
   // The two owners of what the chat starts from outside Effect. The chat's
   // scope ends what the session on screen holds, and the exit drain awaits
   // that close; the process's shutdown scope ends what must outlive it (a
@@ -341,28 +272,13 @@ export async function runChat(
         Effect.sync(() => serviceOutage.set(reason)),
       ).pipe(Effect.ensuring(Effect.sync(() => serviceOutage.set(null)))),
     );
-  // A write to the project's approval policy in this process (`/config`, a
-  // settings view) is said in the transcript, under a header that names it.
-  chat.fork(
-    Stream.runForEach(appSignalStream('settingChanged'), ({ key }) =>
-      Effect.sync(() => {
-        if (key !== APPROVAL_POLICY_SETTING.key) return;
-        restartScrollback();
-        appendLocalNotice(
-          APPROVAL_POLICY_LINE.project(
-            Settings.get(context.config, APPROVAL_POLICY_SETTING),
-          ),
-        );
-      }),
-    ),
-  );
   // Cosmetic, but "texra-local" or a bare shell prompt in every tab makes a
   // multi-session workflow hard to navigate: show project and attention state.
   // The terminal outlives session subscriptions: only the exit controller
   // releases it, and its `exit` hook covers every other death.
   const title = installTerminalTitleUpdates(context.cwd);
   const releaseTerminal = acquireTuiTerminal(title.suspend);
-  onChatClose(announceForegroundApprovals());
+  onChatClose(announceForegroundQuestions());
   // The terminal renders the bound view. Keep its painted runs in that
   // view for the chat's scope, replacing the set in place on focus changes.
   const transcripts = chat.sync(runSession.view.subscribe(paintedRunIds.get()));
@@ -396,7 +312,6 @@ export async function runChat(
     cwd: context.cwd,
     config: context.config,
     runtime,
-    approvalPolicy: () => chatPolicy,
     draft,
     modelConnection,
   });
@@ -406,7 +321,6 @@ export async function runChat(
     processFacts: {
       cwd: context.cwd,
       version: context.version,
-      approvalPolicy: getApprovalPolicy,
     },
     revision,
   };
@@ -444,11 +358,6 @@ export async function runChat(
     chat,
     // The exit controller is built after Ink mounts; `/exit` runs later.
     requestInputExit: () => void exitController.exit(),
-    getApprovalPolicy,
-    setApprovalPolicy: (policy) =>
-      chatController.inOrder(
-        Effect.suspend(() => changeApprovalPolicy(policy)),
-      ),
     inOrder: chatController.inOrder,
     resetSession: resetSessionForClear,
     resumeRun: chatController.resume,
@@ -537,7 +446,6 @@ export async function runChat(
     runtime,
     leaveProcess: services.leave,
     submitted: chatController.submitted,
-    getApprovalPolicy,
     // What the session's publisher still holds, when the session is this
     // process's (the service's publisher is its own), drained before
     // shutdown within the close budget; one that does not drain is said on

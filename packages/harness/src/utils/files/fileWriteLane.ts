@@ -10,7 +10,7 @@ import { canonicalPathIn } from '@utils/files/canonicalPath';
 
 /**
  * One process-wide lane per file, for every writer that reads a file,
- * decides and writes it back: an approved edit merging onto what is there,
+ * decides and writes it back: a run's edit merging onto what is there,
  * an editor's save checking what it last read. Two writers on two maps
  * would each pass their check and the later write would replace the
  * earlier unseen. Keyed by the file's real path (a new file's nearest

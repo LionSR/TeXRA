@@ -11,7 +11,7 @@
  * - application state lives in memory beside the store the process opens, so
  *   every start digests an MCP server's env values under a new key;
  * - a host that only presents, attached to a session nobody answers from
- *   its view, counts as one that answers, so an approval-gated run tool is
+ *   its view, counts as one that answers, so a tool that asks a person is
  *   started and its request waits for an answer that never comes;
  * - a run keeps the API key it started with, so a retry after the person
  *   corrects it, in the client's environment or the project's `.env`, sends
@@ -22,21 +22,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
-import {
-  Effect,
-  Layer,
-  Logger,
-  Queue,
-  References,
-  Schema,
-  Stream,
-} from 'effect';
+import { Effect, Layer, Logger, Queue, References, Stream } from 'effect';
 import { describe, expect, vi } from 'vitest';
 
 import { ModelFetch, Sessions } from '@texra-ai/worldline';
 import { nodePlatform } from '@texra-ai/worldline/node';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
-import { defineTool, executed } from '@texra-ai/worldline/plugins';
 import { revisionKey } from '@common/plugins/mcpServers';
 import { runViewOf } from '@shared/session/sessionView';
 import { HARNESS_APP } from '@test/support/FakePlatform';
@@ -170,34 +161,6 @@ describe('Sessions.layer', () => {
         ),
       );
     });
-  });
-
-  it.live('refuses a gated run tool when its host only presents', () => {
-    const { open, layer } = embedded();
-    const gated = defineTool({
-      name: 'publish',
-      description: 'Publish the draft.',
-      lane: 'barrier',
-      requiresApproval: true,
-      schema: Schema.Struct({}),
-      execute: () => Effect.succeed(executed('published', 'Published')),
-    });
-    return Effect.gen(function* () {
-      const session = yield* open;
-      yield* session.attach({ emit: () => undefined });
-      const refused = yield* session
-        .start({
-          system: 'Publish.',
-          instruction: 'Publish the draft.',
-          model: 'anthropic/claude-opus-5-6',
-          runTools: [gated],
-        })
-        .pipe(
-          Effect.as('started'),
-          Effect.catch((error) => Effect.succeed(error._tag)),
-        );
-      expect(refused).toBe('ToolsRefused');
-    }).pipe(Effect.scoped, Effect.provide(layer));
   });
 
   it.live('keeps application state across a restart', () => {

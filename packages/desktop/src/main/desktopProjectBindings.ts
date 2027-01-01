@@ -169,7 +169,6 @@ export const openProjectBindings = Effect.fn('desktop.openProjectBindings')(
         workspaceRoots: () => [],
         workspaceRootsChanged: Stream.never,
         filesChanged: Stream.never,
-        toolEdits: host.toolEditPreviewIn(project.roots),
         focus: {
           now: () => SubscriptionRef.getUnsafe(inFront) === project,
           gained,

@@ -27,7 +27,7 @@ type DesktopTitleWindow = Pick<
 const STATE_MARKER: Readonly<Record<SessionTitleState, string | undefined>> = {
   idle: undefined,
   running: runStatusLabel('running'),
-  approval: runStatusLabel('waitingOnUser'),
+  question: runStatusLabel('waitingOnUser'),
 };
 
 function windowTitle(project: DesktopTitleProject): string {

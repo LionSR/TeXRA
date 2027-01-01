@@ -3,10 +3,7 @@ import { Effect, HashMap, Iterable, Stream, type Scope } from 'effect';
 import * as vscode from 'vscode';
 
 // Local imports - session view
-import { appSignalStream } from '@texra-ai/worldline/host';
-import { Settings, type AppSignals } from '@texra-ai/worldline/plugins';
 import {
-  APPROVAL_POLICY_SETTING,
   isEmptyUsage,
   formatCount,
   sessionActivity,
@@ -18,11 +15,10 @@ import {
   type SessionListing,
   type TokenUsageStats,
 } from '@texra-ai/worldline/schemas';
-import { APPROVAL_POLICY_LINE } from '@ui/copy/approvalPolicy';
 import { usageCostLabel } from '@ui/copy/modelAccess';
 import { visibleTokenStats } from '@ui/copy/tokenUsage';
 import { runStatusLabel, sectionCountLabel } from '@ui/copy/runStatus';
-import type { Session, WorkspaceRoots } from '@texra-ai/worldline';
+import type { Session } from '@texra-ai/worldline';
 
 /** What the task pill paints from one session view. */
 interface TaskStatus {
@@ -57,20 +53,13 @@ function taskStatus(view: SessionListing): TaskStatus {
 
 function paint(
   item: vscode.StatusBarItem,
-  config: WorkspaceRoots['config'],
   { activity, working, usage }: TaskStatus,
 ): void {
-  // The project's persisted policy: what a run here, or the service's for
-  // this project, decides under.
-  const policy = Settings.get(config, APPROVAL_POLICY_SETTING);
-  const policyLine = APPROVAL_POLICY_LINE.project(policy);
   if (isEmptyUsage(usage)) {
-    item.tooltip = `${policyLine}\n\nClick to show TeXRA tasks`;
+    item.tooltip = 'Click to show TeXRA tasks';
   } else {
     const tip = new vscode.MarkdownString(
       [
-        policyLine,
-        '',
         '| TeXRA usage | |',
         '| --- | ---: |',
         `| Cost | ${usageCostLabel(usage)} |`,
@@ -84,7 +73,7 @@ function paint(
     tip.isTrusted = false;
     item.tooltip = tip;
   }
-  const waiting = activity === 'approval';
+  const waiting = activity === 'question';
   if (!waiting && working === 0) {
     // Nothing running: no pill. The setup pill covers the first run.
     item.hide();
@@ -109,13 +98,11 @@ function paint(
  *
  * The first activity snapshot paints the item. A holder can leave without
  * writing a row. Later snapshots repaint only when the status changes.
- * A policy change also updates the tooltip.
  */
 export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
   context: vscode.ExtensionContext,
   session: Pick<Session, 'view'>,
-  config: WorkspaceRoots['config'],
-): Effect.fn.Return<void, never, Scope.Scope | AppSignals> {
+): Effect.fn.Return<void, never, Scope.Scope> {
   const item = vscode.window.createStatusBarItem(
     'texra.taskStatus',
     vscode.StatusBarAlignment.Left,
@@ -124,19 +111,10 @@ export const taskStatusBar = Effect.fn('taskStatusBar')(function* (
   item.command = 'texra.showProgressView';
   context.subscriptions.push(item);
   yield* Effect.forkScoped(
-    Stream.merge(
-      session.view.activity.pipe(
-        Stream.map(({ listing }) => taskStatus(listing)),
-        Stream.changes,
-      ),
-      appSignalStream('settingChanged').pipe(
-        Stream.filter(({ key }) => key === APPROVAL_POLICY_SETTING.key),
-        Stream.map(() => taskStatus(session.view.current().listing)),
-      ),
-    ).pipe(
-      Stream.runForEach((status) =>
-        Effect.sync(() => paint(item, config, status)),
-      ),
+    session.view.activity.pipe(
+      Stream.map(({ listing }) => taskStatus(listing)),
+      Stream.changes,
+      Stream.runForEach((status) => Effect.sync(() => paint(item, status))),
     ),
     { startImmediately: true },
   );

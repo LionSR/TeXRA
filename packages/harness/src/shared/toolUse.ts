@@ -14,13 +14,12 @@ function trimmed(value: string | undefined): string {
 }
 
 /** Fields of a tool result that are its metadata, not its output: each is
- *  shown on its own (the header summary, the error, the user's instruction)
- *  or deliberately not shown (diagnostics). */
+ *  shown on its own (the header summary, the error) or deliberately not
+ *  shown (diagnostics). */
 export const TOOL_RESULT_METADATA_FIELDS: ReadonlySet<string> = new Set([
   'summary',
   'error',
   'diagnostics',
-  'userInstruction',
 ]);
 
 /** A tool's output as text: an empty object shows no output section. */
@@ -31,12 +30,9 @@ function formatOutputText(content: unknown): string {
 }
 
 /** The texts a call states beside its output, trimmed: from its stored
- *  result when it has one, else from what its tool stated; only a stored
- *  result carries the user's instruction. A call the user rejected or
- *  redirected leads with no error: the error is their own. */
+ *  result when it has one, else from what its tool stated. */
 export function toolCallTexts(log: ToolCallLog): {
   errorText: string;
-  userInstructionText: string;
   headerSummary: string;
 } {
   const { result } = log;
@@ -44,11 +40,9 @@ export function toolCallTexts(log: ToolCallLog): {
   const errorText = trimmed(
     result ? (result.status === 'error' ? result.error : undefined) : log.error,
   );
-  const userInstructionText = trimmed(result?.userInstruction);
   return {
     errorText,
-    userInstructionText,
-    headerSummary: summaryText || (userInstructionText ? '' : errorText),
+    headerSummary: summaryText || errorText,
   };
 }
 

@@ -11,33 +11,10 @@ import {
 /**
  * Below this many content rows, a scrollable region degrades to a single
  * status/overflow row instead of scrolling (a compact layout). The single
- * threshold every scroll-bounds function applies: the modal text body and the
- * approval diff share this one concept.
+ * threshold every scroll-bounds function applies: the modal text body and a
+ * tool card's diff share this one concept.
  */
 export const COMPACT_SCROLLABLE_CONTENT_ROWS = 3;
-
-/**
- * How many lines a scrolled card body shows in `rows`: `spaciousRows` are
- * the rows its spacious layout draws besides its lines (blank margins, a
- * hint row), `compactRows` its compact layout's. Spacious while that leaves
- * more than the compact threshold, else one to three lines.
- */
-export function scrolledBodyLines({
-  compactRows,
-  rows,
-  spaciousRows,
-}: {
-  readonly compactRows: number;
-  readonly rows: number;
-  readonly spaciousRows: number;
-}): number {
-  const spacious = rows - spaciousRows;
-  if (spacious > COMPACT_SCROLLABLE_CONTENT_ROWS) return spacious;
-  return Num.clamp(rows - compactRows, {
-    minimum: 1,
-    maximum: COMPACT_SCROLLABLE_CONTENT_ROWS,
-  });
-}
 
 interface OverflowLine {
   readonly kind: 'overflow';

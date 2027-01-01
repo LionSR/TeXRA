@@ -8,7 +8,6 @@ import { needsWake } from '@agent/followUp/FollowUpReader';
 import { queueMessage } from '@agent/followUp/Inbox';
 import { LaunchRefused } from '@common/errors/agentErrors';
 import { logFailure, withLogChannel } from '@logger/effectLog';
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import {
   droppedByStop,
   emptyRunEndOutput,
@@ -114,7 +113,6 @@ export const registrationRows = Effect.fn('registrationRows')(function* (
     takesFollowUps: options.takesFollowUps,
     parent: origin,
     provenance: options.provenance ?? null,
-    grants: options.grants ?? NO_APPROVAL_GRANTS,
     maxCostUsd: options.maxCostUsd ?? null,
   } satisfies Registration['start'];
   const rows: SessionRowDraft[] = [

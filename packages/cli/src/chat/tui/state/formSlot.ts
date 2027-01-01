@@ -1,11 +1,8 @@
 // The chat TUI's one foreground form slot, and its only writer.
 //
-// Two surfaces put a form on screen: a slash command's own form
-// (`openRegisteredCliSlashForm`) and the Bot review of
-// `tuiUiHost`. A second form written straight into the slot would unmount
-// the first, losing what the user typed and leaving its fiber unanswered, so
-// both go through the owner below, which keeps the forms that did not get the
-// slot in arrival order and hands it on as each closes.
+// A form is a slash command's own (`openRegisteredCliSlashForm`). One opened
+// over another puts the first in line to come back rather than unmounting it
+// for good, which would lose what the user typed.
 
 import { computed } from '@lit-labs/signals';
 
@@ -37,22 +34,6 @@ const slot = chatField('forms');
 export const activeForm = computed(() => slot.get().active);
 
 type FormRequest = Omit<ActiveSlashForm, 'id'>;
-
-/**
- * Show `form` once the slot is free. What a surface that arrives unbidden
- * uses: a host dialog has no claim on a foreground the user is already
- * working in, so it waits its turn behind whatever is there.
- */
-export function openActiveForm(request: FormRequest): ActiveSlashForm {
-  const form = { ...request, id: crypto.randomUUID() };
-  const { active, queued } = slot.get();
-  slot.set(
-    active === undefined
-      ? { active: form, queued }
-      : { active, queued: [...queued, form] },
-  );
-  return form;
-}
 
 /**
  * Show `form` now, putting the form it displaces first in line to come back.

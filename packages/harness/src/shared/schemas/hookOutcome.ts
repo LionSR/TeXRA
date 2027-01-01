@@ -25,10 +25,9 @@ export interface HookOutcome {
   readonly event: HookEvent;
   /** The contributing installed plugin's id (`plugin:<name>`). */
   readonly plugin: string;
-  /** What a `PreToolUse` hook said about the call: null when it gave no
-   *  answer (or `defer`), as every other event's hook does. */
-  readonly decision: 'allow' | 'deny' | 'ask' | null;
-  /** Why, as the model reads a denial and a person reads a question. */
+  /** Whether a `PreToolUse` hook denied the call; no other event's does. */
+  readonly denied: boolean;
+  /** Why, as the model reads a denial. */
   readonly reason: string | null;
   /** The call's input as a `PreToolUse` hook rewrote it. */
   readonly updatedInput: typeof Schema.JsonObject.Type | null;

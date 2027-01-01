@@ -20,7 +20,7 @@ For comments without a rewrite, ask for the [`annotate` program](./agents.md#pro
 Show me a latexdiff PDF of main.tex against the last commit.
 ```
 
-To see an edit before it happens, set the approval policy to **Ask**. **Open diff** shows the text, and **Preview PDF** shows the page with the changes marked.
+To check a single edit, choose **Open diff** on it in the conversation.
 
 ## Draw a figure
 
@@ -72,9 +72,7 @@ Then run `texra doctor`, or open **Settings → LaTeX → Dependencies**, to see
 
 ::: details More LaTeX settings
 
-- **Settings → LaTeX → Compile & diff** sets how a marked PDF looks. Marking changes needs a complete document, not a section file.
 - **Settings → LaTeX → VS Code settings → Apply all** keeps build files in `build/`.
-- The desktop app looks for style files in the project root. To add a folder, set `texra.latex.tikzInputDirectory` to its absolute path in the [configuration file](./configuration.md).
 - PDF pages and scans need Ghostscript, and GraphicsMagick or ImageMagick.
 
 :::

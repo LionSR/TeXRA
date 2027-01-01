@@ -34,7 +34,7 @@ body[data-desktop-platform='darwin'] .shell-workspace-toolbar {
   align-items: center;
   position: relative;
 }
-.shell-hidden-approval-badge {
+.shell-hidden-question-badge {
   position: absolute;
   inset-inline-end: 0;
   top: 0;

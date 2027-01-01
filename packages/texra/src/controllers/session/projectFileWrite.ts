@@ -46,9 +46,9 @@ export type WriteProjectFile = (
  * already holds `contents` is the write done, whatever was expected: so a write repeated
  * after its answer was lost (the service wrote it, the reply never came)
  * reads as the success it was, never as someone else's change. The check
- * and the write hold the file's write lane, which an approved edit of a
+ * and the write hold the file's write lane, which an edit of a
  * task here holds too, so neither lands between the other's check and
- * write. The write is `writeEditorText`, the one an approved edit makes.
+ * write. The write is `writeEditorText`, the one a task's edit makes.
  */
 export const writeFileIfUnchanged: WriteProjectFile = Effect.fn(
   'writeFileIfUnchanged',

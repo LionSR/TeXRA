@@ -67,7 +67,7 @@ export const scriptPlainOutput = Effect.fn('scriptPlainOutput')(function* (
       if (hadChildren || ids.length > 1)
         yield* interest.set(ids.length ? ids : [runId]);
     } else {
-      // Each enclosing call can display a descendant's approval. A parent
+      // Each enclosing call can display a descendant's question. A parent
       // already touched by a position change still needs its ancestors.
       const ancestors = new Set<RunId>();
       for (const id of touched) {

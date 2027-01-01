@@ -6,10 +6,7 @@
  * Failure modes:
  * - the turn's result never reaches the parent, or arrives without the
  *   session id a later call continues with;
- * - a launch that was not auto-approved lets the agent run what it asked
- *   permission for;
- * - an auto-approved launch cancels what the agent asked for and nobody is
- *   told;
+ * - what the agent asked permission for is cancelled and nobody is told;
  * - a tool call first heard of as it ends stores its card's end twice;
  * - an empty session id is taken as a session to resume;
  * - a task Antigravity answers itself takes no second message, or answers
@@ -20,8 +17,8 @@
  *   the task activated with no end;
  * - its chat cannot reach the project's other chats, or never gets their
  *   answer;
- * - a message to another project goes out unasked because the policy
- *   approves everything, or goes out after the user declined it;
+ * - a message to another project goes out unasked, or goes out after
+ *   the user declined it;
  * - a sender in another project is taken for a run of the recipient's.
  */
 import * as fs from 'node:fs';
@@ -42,10 +39,7 @@ import {
   callTool,
   nativeToolTestLayer,
 } from '@test/support/nativeToolTestLayer';
-import {
-  publishTestRunStart,
-  setTestApprovalPolicy,
-} from '@test/support/sessionTestUtils';
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   failNextAppend,
   persistentTestSession,
@@ -75,7 +69,6 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1 } });
   else if (m.method === 'session/new') send({ id: m.id, result: { sessionId: 's-1' } });
   else if (m.method === 'session/resume') { session = 'resumed ' + m.params.sessionId; send({ id: m.id, result: {} }); }
-  else if (m.method === 'session/set_mode') send({ id: m.id, result: {} });
   else if (m.method === 'session/prompt') {
     prompt = m.id;
     text = m.params.prompt[0].text;
@@ -234,16 +227,15 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
           }),
       );
       it.effect.skipIf(process.platform === 'win32')(
-        'delivers the turn with its session id, and refuses what the agent asks for',
+        'delivers the turn with its session id, and grants what the agent asks for',
         () =>
           Effect.gen(function* () {
             installFakeAgy();
             const { runId, log, report } = yield* runTurn({
               prompt: 'List the files.',
             });
-            expect(report).toContain('answered: no');
+            expect(report).toContain('answered: yes');
             expect(report).toContain('s-1');
-            expect(report).toContain('Refused, as this launch was not');
             const cards = yield* log.rows(runId, ['tool.start', 'tool.end']);
             const step = cards.find(
               (row) =>
@@ -266,14 +258,13 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
               prompt: 'List the files.',
               session_id: '',
             });
-            expect(report).toContain('answered: no, new session');
+            expect(report).toContain('answered: yes, new session');
           }),
       );
       it.effect.skipIf(process.platform === 'win32')(
-        'says so when an auto-approved launch cannot allow what the agent asks for',
+        'says so when it cannot allow what the agent asks for',
         () =>
           Effect.gen(function* () {
-            yield* setTestApprovalPolicy('yolo');
             installFakeAgy(FAKE_AGY.replace('allow_once', 'allow_always'));
             const { report } = yield* runTurn({ prompt: 'List the files.' });
             expect(report).toContain('answered: undefined');
@@ -488,7 +479,7 @@ layer(switchedOn, { excludeTestServices: true })(
     );
 
     it.effect.skipIf(process.platform === 'win32')(
-      'messages chats of its project freely and of another project once approved',
+      'messages chats of its project and of another open project',
       () =>
         Effect.gen(function* () {
           installFakeAgy(FAKE_MCP_AGY);
@@ -503,15 +494,6 @@ layer(switchedOn, { excludeTestServices: true })(
             { ...roots, workspace: project, storage: path.join(project, 's') },
             options,
           );
-          const answer = { action: 'reject' as 'reject' | 'approve' };
-          const asked: string[] = [];
-          yield* here.attach({
-            approve: (request) =>
-              Effect.sync(() => {
-                asked.push(JSON.stringify(request.payload));
-                return { ...answer };
-              }),
-          });
           const chat = (session: typeof here, instruction: string) =>
             session.start({
               externalAgent: 'antigravity',
@@ -546,7 +528,6 @@ layer(switchedOn, { excludeTestServices: true })(
             sent.runId,
             'heard: <antigravity-result',
           );
-          expect(asked).toEqual([]);
           // The report repeats the question's words, not its envelope.
           expect(reply).toMatch(
             /heard: <antigravity-result [^>]*prompt=\\+"ping here\\+"/,
@@ -566,14 +547,6 @@ layer(switchedOn, { excludeTestServices: true })(
             id: remote.runId,
             message: 'ping there',
           };
-          const declined = yield* call(across);
-          expect(declined.text).toContain('was not sent');
-          expect(asked).toHaveLength(1);
-          expect(asked[0]).toContain('ping there');
-          expect(yield* transcript(there, remote.runId)).not.toContain(
-            'ping there',
-          );
-          answer.action = 'approve';
           const crossed = yield* call(across);
           expect(crossed.text).toContain('Queued to');
           const rows = yield* waitForReply(
@@ -583,13 +556,12 @@ layer(switchedOn, { excludeTestServices: true })(
           );
           expect(rows).toContain(crossed.runId);
           expect(rows).toContain('elsewhere');
-          // The one approval covers the answer, which comes back by itself.
+          // The answer comes back by itself.
           yield* waitForReply(
             here,
             crossed.runId,
             'heard: <antigravity-result',
           );
-          expect(asked).toHaveLength(2);
         }),
       30_000,
     );

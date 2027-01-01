@@ -1,9 +1,8 @@
 /**
  * Native plugins: the plugin an installed plugin's native entry
  * (`harness.mjs`, `@common/plugins/nativeEntry`) returns, loaded once per
- * process for each installed plugin enabled and trusted at its digest then:
- * trusting, enabling, disabling or editing one later takes effect at the
- * next process start.
+ * process for each installed plugin enabled then: installing, enabling,
+ * disabling or editing one later takes effect at the next process start.
  *
  * The entry runs on this process's own `effect` and harness: its default
  * export is a function the harness calls with both ({@link NativeCode}),
@@ -11,7 +10,7 @@
  * host is bundled or not; Node never resolves `effect` from the plugin's
  * folder. Each is imported once per process, when the plugin catalog first
  * loads (`toolCatalogLayer`), from a copy of its plugin made then
- * (`copyPlugin`): the code that runs is the files that were trusted,
+ * (`copyPlugin`): the code that runs is the files as they were then,
  * whatever is written to the plugin's folder afterwards, so the entry's
  * `import.meta.url` names its copy. This process's copies go when the
  * catalog's scope closes.
@@ -19,7 +18,7 @@
  * The returned value is checked at this boundary: its shape, that it names
  * no id (its plugin is `plugin:<name>` of the installed plugin's manifest
  * name), that it contributes exactly what its header's
- * `provides` declared to the trust review, and that it asks for nothing a
+ * `provides` declares, and that it asks for nothing a
  * native plugin may not have: row kinds (a store reads them when it opens and
  * the rows outlive the plugin), a switch or a dependency probe (its switch
  * is its installed plugin's enable) and injected tools (its tools reach the
@@ -27,10 +26,9 @@
  * validation withholds the module with its reason. A prompt runs later.
  * `pluginSections` checks the text it returns before recording the offer.
  *
- * The host, not the module, decides how its tools run ({@link hostRun}):
- * every call asks under the session's approval policy, as an MCP server's
- * tool does (`@tools/mcp/mcpServer`), whatever the tool's own definition
- * declares about approval, concurrency or scripts.
+ * The host, not the module, decides how its tools run ({@link hostRun}), as
+ * it does an MCP server's (`@tools/mcp/mcpServer`), whatever the tool's own
+ * definition declares about concurrency or scripts.
  */
 // Node imports
 import * as path from 'node:path';
@@ -61,9 +59,9 @@ import {
 } from '@common/plugins/nativeEntry';
 import { copyPlugin } from '@common/plugins/pluginDigest';
 import { PluginError } from '@common/plugins/pluginManifest';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { withLogChannel } from '@logger/effectLog';
-import { installedPluginId } from '@common/plugins/pluginTrust';
+import { installedPluginId } from '@common/plugins/pluginLoad';
 import type { PluginToolServices } from '@tools/toolServices';
 import { findStorageWriteError } from '@shared/session/runHistory';
 import { toolEntry } from '@tools/catalogEntries';
@@ -172,10 +170,9 @@ const contributions = (
 };
 
 /**
- * The tool `tool` of the native plugin `name` as the host runs it: the
- * gate and deadline an MCP server's tool gets (`@tools/thirdPartyTool`).
- * The loop's one guard puts each call to the session's approval policy,
- * every call is a barrier, and it is not a script function. Kept from the
+ * The tool `tool` of the native plugin `name` as the host runs it: under the
+ * deadline an MCP server's tool gets (`@tools/thirdPartyTool`). Every call
+ * is a barrier, and it is not a script function. Kept from the
  * tool: its definition and the host capability it needs. However its call ends but by interruption or a
  * store rejection (an error result, a failure, a defect, a throw outside any
  * effect, the deadline), it ends that call alone, with an error that names
@@ -369,7 +366,7 @@ const importEntry = (
     });
     const loaded = checked(value, source, entry.provides);
     if (Result.isFailure(loaded)) return yield* failed(loaded.failure);
-    return { plugin: loaded.success, digest: source.trust.digest };
+    return { plugin: loaded.success, digest: source.revision };
   }).pipe(
     Effect.tapError((error) =>
       Effect.logWarning(error.message).pipe(withLogChannel('plugins')),

@@ -179,7 +179,7 @@ class RunProgressRenderer {
       // task between turns with nothing below it running is doing nothing.
       const idle =
         root.standing.kind === 'waiting' &&
-        root.approval === 'none' &&
+        root.asking === 'none' &&
         activeAgents(view, root.id).count === 0;
       if (state === this.lastLine || idle) return;
       writeRawStderr(`${line}\n`);

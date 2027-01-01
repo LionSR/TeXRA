@@ -17,18 +17,19 @@
  *   [`optionalInput`](#optionalinput),
  *   [`resolveToolPath`](#resolvetoolpath), and, for a tool that edits a file,
  *   [`resolveWritableTarget`](#resolvewritabletarget) and
- *   [`proposeFileEdit`](#proposefileedit).
+ *   [`applyFileEdit`](#applyfileedit).
  * - **Native plugins**: an installed plugin folder's `harness.mjs` is a
  *   module whose default export ([`NativeEntryModule`](#nativeentrymodule))
  *   receives this surface and the host's `effect` modules
  *   ([`NativePluginHost`](#nativepluginhost)) and returns a [`Plugin`](#plugin)'s
  *   fields without its `id`: the plugin is the installed one, named by its
  *   manifest.
- *   The process loads enabled, trusted modules once, when a launch or step
+ *   The process loads enabled modules once, when a launch or step
  *   first reads the plugin table. Cancelling that read leaves the load
  *   running. Restart the process to apply later changes, even when you
  *   disable a module.
- * - **Runtime callbacks inside a tool**: the run id, lifetime, approval policy and user questions on
+ * - **Runtime callbacks inside a tool**: the run id, lifetime and user
+ * questions on
  *   [`ToolContext`](#toolcontext) and child process launches through
  *   [`launchProcessChild`](#launchprocesschild).
  * - **Settings, stores & signals**: [`Settings`](#settings) over a
@@ -86,24 +87,20 @@ export {
   ToolContext,
   type ToolContextShape,
   type ToolEnv,
-  type RequiresApproval,
 } from '@tools/core/ToolTypes';
 export { errorResult, executed, type ToolAnswer } from '@tools/core/result';
-// An edit of a file: read it, propose its new text, and answer the call with
-// what the person let through.
+// An edit of a file: read it, write its new text, and answer the call with it.
 export {
-  proposeFileEdit,
+  applyFileEdit,
   resolveWritableTarget,
   type FileEdit,
   type WritableFileTarget,
 } from '@builtins/fileEditFlow';
 // The diff engine behind every edit card's counts and diff body: a change's
-// unified-diff hunks, their line counts, and the warning a diff that ran
-// past its bound logs.
+// unified-diff hunks, their line counts, and an edit taken back out.
 export {
   buildDiffHunks,
   countLineChanges,
-  reportDiffTimeout,
   undoHunks,
   type DiffHunks,
   type Hunk,
@@ -117,9 +114,6 @@ export {
   type JsonRpcProcessOptions,
   type JsonRpcRequestError,
 } from '@tools/jsonRpc';
-// What a request of each kind is answered with, and the two ways any
-// request is declined.
-export type { DecisionOf, DeclineDecision } from '@shared/schemas';
 export { asToolError, ToolError } from '@shared/schemas';
 export {
   describedString,
@@ -169,7 +163,7 @@ export type { CurrentValues } from '@shared/session/database';
 export { logFailure, withLogChannel } from '@logger/effectLog';
 // One exclusive lane per key, for work that must run one at a time per key
 // (one build per project, one edit per file), and the one lane every writer
-// of a file shares with the harness's approved edits.
+// of a file shares with the harness's own edits.
 export {
   withPerKeyLane,
   type PerKeyLane,

@@ -20,8 +20,7 @@ The person follows the work and steps in. They do not supervise each step.
   the list misses.
 - **Answer a person's questions**: what is running, what needs me, what finished,
   what it costs, which plan pays. A failure they must act on is shown where it
-  happened. Autonomy has one vocabulary, Ask / Auto-approve, and the run header
-  shows a grant for as long as the run lives.
+  happened.
 
 ## Layers
 

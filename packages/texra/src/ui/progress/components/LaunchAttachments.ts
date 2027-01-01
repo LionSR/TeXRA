@@ -71,7 +71,7 @@ export class LaunchAttachments extends LitElement {
   @property({ attribute: false }) files: readonly string[] = [];
 
   private readonly fileDrop = new FileDropController(this, (paths) =>
-    postDroppedFiles(this, paths, 'media'),
+    postDroppedFiles(this, paths),
   );
 
   private detach(file: string): void {

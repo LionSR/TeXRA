@@ -329,7 +329,7 @@ export function truncateSummary(text: string, maxLength: number): string {
 /**
  * The shared width for a "here's roughly what this was" preview — a bash
  * command, an agent prompt, a queued follow-up — shown alongside a tool-run
- * or approval summary. Not a hard protocol limit, just the width every such
+ * summary. Not a hard protocol limit, just the width every such
  * preview in the codebase already converged on.
  */
 const PREVIEW_MAX_LENGTH = 60;

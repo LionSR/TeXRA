@@ -5,7 +5,7 @@ import { normalizeLineEndings } from '@texra/shared/utils/lineEndings';
 import cliTruncate from 'cli-truncate';
 import sliceAnsi from 'slice-ansi';
 
-// LF stays a line break. A tab is expanded in output and kept in approvals.
+// LF stays a line break. A tab is expanded in output and kept in a review.
 // eslint-disable-next-line no-control-regex -- C0 and C1 control characters
 const TERMINAL_CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 

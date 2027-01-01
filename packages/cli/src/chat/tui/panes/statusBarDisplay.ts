@@ -2,7 +2,6 @@ import { Predicate } from 'effect';
 import stringWidth from 'string-width';
 import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
-  runBypasses,
   type ContextStateData,
   formatCostUsd,
   formatResultCount,
@@ -37,11 +36,9 @@ import {
   subscriptionQuotaUsed,
 } from '@ui/copy/subscriptionUsage';
 import {
-  RUN_GRANT_TONE,
   runStatus,
   sectionCountLabel,
   turnElapsed,
-  waitingRequestNoun,
   type RunTone,
 } from '@ui/copy/runStatus';
 import {
@@ -51,14 +48,9 @@ import {
   nestedCountsLabel,
   TASK_ACTIONS,
 } from '@ui/copy/nestedRuns';
-import { RUN_GRANT_COPY, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 
 import { type TransientNotice } from '../state/cliState';
-import type {
-  RequestKind,
-  RunView,
-  SessionListing,
-} from '@texra-ai/worldline/schemas';
+import type { RunView, SessionListing } from '@texra-ai/worldline/schemas';
 
 const STATUS_BAR_HORIZONTAL_PADDING = 2;
 
@@ -77,8 +69,6 @@ interface StatusBarSegment {
   readonly text: string;
   /** The text's colour; without one, it is dim. */
   readonly color?: StatusBarColor;
-  /** Set on a badge: its background. */
-  readonly badgeColor?: StatusBarColor;
   /** Its row in `STATUS_BAR_SLOTS`: how and when it yields. */
   readonly slot: StatusBarSlot;
   /** Shorter replacement text tried (in priority order) before any segment
@@ -95,8 +85,8 @@ interface StatusBarChrome {
   /** The clock the running turn's elapsed time and spin frame are read at. */
   readonly now: number;
   readonly transientNotice: TransientNotice | undefined;
-  /** The kinds of the requests waiting on the user, in queue order. */
-  readonly approvalKinds: readonly RequestKind[];
+  /** How many runs' questions wait on the user. */
+  readonly questions: number;
   /** The active model and its effective reasoning level (matching the desktop
    *  composer chip); undefined when no model is known yet. */
   readonly modelChip:
@@ -117,7 +107,7 @@ interface StatusBarChrome {
    *  it, and Ctrl-C still stops the chat's own. */
   readonly visiting: string | undefined;
   /** Which surface currently owns input and global chat shortcuts: a
-   *  foreground surface (approval, detail, form, slash palette, reverse
+   *  foreground surface (question, detail, form, slash palette, reverse
    *  search; `foregroundInputActive`) or the persistent child list. Neither
    *  active means the normal chat shortcuts row (`shortcuts`) applies. */
   readonly foregroundInputActive: boolean;
@@ -229,7 +219,7 @@ const STATUS_BAR_SLOTS = {
   activeSubagent: { priority: 20, policy: 'drop' },
   usage: { priority: 40, policy: 'drop' },
   queuedFollowUp: { priority: 50, policy: 'drop' },
-  approvalDepth: { priority: 60, policy: 'drop' },
+  questionDepth: { priority: 60, policy: 'drop' },
   rootActive: { priority: 65, policy: 'drop' },
   subscriptionQuota: { priority: 67, policy: 'drop' },
   modelChip: { priority: 68, policy: 'drop' },
@@ -241,9 +231,6 @@ const STATUS_BAR_SLOTS = {
   // A notice is the focal text: it takes whatever width the segments above
   // it leave.
   notice: { priority: 82, policy: 'truncate' },
-  // Bypass badges announce active auto-approval: the one thing the bar must
-  // not silently drop, so they go only when nothing below them is left.
-  bypassBadge: { priority: 85, policy: 'keep' },
   // A notice must not hide the only indication that an active run is alive.
   liveness: { priority: 88, policy: 'keep' },
   // The run's status word.
@@ -255,14 +242,10 @@ const STATUS_BAR_SLOTS = {
 
 type StatusBarSlot = keyof typeof STATUS_BAR_SLOTS;
 
-function statusBarSegmentWidth(segment: StatusBarSegment): number {
-  return stringWidth(segment.text) + (segment.badgeColor ? 2 : 0);
-}
-
 function statusBarSegmentsWidth(segments: readonly StatusBarSegment[]): number {
   return segments.reduce(
     (total, segment, index) =>
-      total + statusBarSegmentWidth(segment) + (index === 0 ? 0 : 1),
+      total + stringWidth(segment.text) + (index === 0 ? 0 : 1),
     0,
   );
 }
@@ -489,7 +472,6 @@ export function buildStatusBarDisplay(
   const started = run?.rollup.dispatched.kinds;
   const counts = started && nestedCountsLabel(started);
   const running = run?.rollup.dispatched.running ?? 0;
-  const bypasses = run === undefined ? undefined : runBypasses(view, run.id);
   const left = (
     [
       // A notice must not hide the only indication that an active run is
@@ -514,7 +496,7 @@ export function buildStatusBarDisplay(
         : undefined,
       // Routine activity, not caution: these sit onscreen for whole turns,
       // and painting them yellow trains the eye to ignore the color that
-      // also announces auto-approval bypasses and quota exhaustion.
+      // also announces quota exhaustion.
       run?.compactingActive === true
         ? { text: 'compacting…', slot: 'compacting' }
         : run?.thinkingActive === true
@@ -578,25 +560,13 @@ export function buildStatusBarDisplay(
             slot: 'activeSubagent',
           }
         : undefined,
-      input.approvalKinds.length > 0
+      input.questions > 0
         ? {
-            text: formatResultCount(
-              input.approvalKinds.length,
-              waitingRequestNoun(input.approvalKinds),
-            ),
+            text: formatResultCount(input.questions, 'question'),
             color: TONE_PAINT.warning.color,
-            slot: 'approvalDepth',
+            slot: 'questionDepth',
           }
         : undefined,
-      ...RUN_GRANT_ORDER.map((kind): StatusBarSegment | undefined =>
-        bypasses?.[kind] === true
-          ? {
-              text: RUN_GRANT_COPY.label(kind),
-              badgeColor: TONE_PAINT[RUN_GRANT_TONE].color,
-              slot: 'bypassBadge',
-            }
-          : undefined,
-      ),
     ] satisfies (StatusBarSegment | undefined)[]
   ).filter(Predicate.isNotNullish);
   const fittedLeft = fitStatusBarLeftSegments(left, input.width);

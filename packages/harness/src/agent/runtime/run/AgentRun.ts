@@ -128,10 +128,7 @@ export const takesReplies = ({
 
 export interface AgentRunShape extends RunLaunch {
   /** What each step resolves its tools from (`loop/step.ts`). */
-  readonly toolInputs: Omit<
-    StepToolInputs,
-    'approvalPromptsUnavailable' | 'hostCapabilities'
-  >;
+  readonly toolInputs: Omit<StepToolInputs, 'hostCapabilities'>;
   /**
    * The run's current step: the tools it offers, held with the pin on its
    * catalog generation in a scope of its own under the run's. Each new step

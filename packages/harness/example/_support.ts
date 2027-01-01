@@ -5,7 +5,7 @@
  * model requests with an in-memory Anthropic Messages SSE fetch supplied as
  * the harness's `ModelFetch`, so every example runs end-to-end through the
  * real `Sessions` runtime, model route binding, `@texra-ai/llm` wire decoder,
- * tool loop, approval queue, SQLite store, and view reducer without an
+ * tool loop, SQLite store, and view reducer without an
  * external API key or internet access.
  *
  * `TEXRA_EXAMPLE_MODEL` (a `provider/model` string such as

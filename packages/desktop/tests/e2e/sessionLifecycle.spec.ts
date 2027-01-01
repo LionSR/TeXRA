@@ -120,7 +120,6 @@ async function writeCanonicalRunFixtures(
             takesFollowUps: true,
             parent: null,
             provenance: null,
-            grants: { own: {} },
           },
           { type: 'run.activate', aggregateId: id },
           {
@@ -161,7 +160,6 @@ async function writeCanonicalRunFixtures(
           takesFollowUps: false,
           parent: { id: WAITING_RUN, call: null },
           provenance: null,
-          grants: { own: {} },
         },
         { type: 'run.activate', aggregateId: DELEGATE },
         {
@@ -201,7 +199,6 @@ async function writeCanonicalRunFixtures(
                 }
               : { id: REVIEW, call: null },
             provenance: null,
-            grants: { own: {} },
           },
           { type: 'run.activate', aggregateId: id },
           {
@@ -232,7 +229,6 @@ async function writeCanonicalRunFixtures(
           takesFollowUps: false,
           parent: { id: WAITING_RUN, call: null },
           provenance: null,
-          grants: { own: {} },
         },
         { type: 'run.activate', aggregateId: SEARCH },
         {
@@ -265,7 +261,6 @@ async function writeCanonicalRunFixtures(
           takesFollowUps: false,
           parent: { id: CHECK, call: null },
           provenance: null,
-          grants: { own: {} },
         },
         { type: 'run.activate', aggregateId: UNFINISHED },
         {

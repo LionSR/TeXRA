@@ -27,7 +27,7 @@ import { runStatusLabel } from '@ui/copy/runStatus';
 
 import { entryAgent } from '@texra/agent/entryAgent';
 import { taskFromMatches } from '../runtime/history';
-import { CliUsageError, launchApproval } from '../runtime/platform/cliContext';
+import { CliUsageError } from '../runtime/platform/cliContext';
 import { CliExitCode } from '../runtime/platform/exitCodes';
 import { cliPlatform } from '../runtime/platform/initPlatform';
 import {
@@ -41,7 +41,6 @@ import { safeTerminalText } from '../runtime/terminal/terminalText';
 
 import {
   AGENT_CONFIG,
-  APPROVAL_POLICY_CONFIG,
   cliCommand,
   modelFlag,
   taskIdArgument,
@@ -165,7 +164,6 @@ const attachCommand = cliCommand('attach', {
 const startCommand = cliCommand('start', {
   description: 'Start a task in the TeXRA service and print its id',
   config: {
-    ...APPROVAL_POLICY_CONFIG,
     ...AGENT_CONFIG,
     instruction: Flag.String('instruction').pipe(
       Flag.withDescription('What the assistant should do'),
@@ -188,10 +186,6 @@ const startCommand = cliCommand('start', {
     // A task starts in the service only: a command that holds none fails
     // with why.
     yield* Effect.fromResult(services.service);
-    // The task runs in the service under the project's persisted policy,
-    // with what this command asked for riding the launch
-    // (`launchApproval`).
-    const requested = context.requestedApprovalPolicy;
     const model =
       agent?.model ??
       (yield* selectCliRunModel(context, modelOverride, 'chat'));
@@ -212,7 +206,6 @@ const startCommand = cliCommand('start', {
     const session = yield* services.runSession;
     const { runId } = yield* session.start({
       config,
-      approval: launchApproval(requested),
       externalAgent: agent?.externalAgent,
     });
     yield* emitCliResult(

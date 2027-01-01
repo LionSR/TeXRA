@@ -1,6 +1,6 @@
 /**
  * The launcher's file picker, for both GUI hosts: what the dialog says and
- * filters by for each file list, and how the picks come back. A host
+ * filters by, and how the picks come back. A host
  * supplies only its native dialog that opens several files.
  */
 
@@ -11,7 +11,6 @@ import { Effect } from 'effect';
 import { workspaceRelativePath } from '@texra-ai/worldline/node';
 import { Rejected } from '@texra-ai/worldline/schemas';
 import { getFilterExtensions } from '@texra/common/files/fileTypeUtils';
-import type { DocumentFileType } from '@texra/shared/launcher/fileTypes';
 import {
   hostFailure,
   type HostCommandFailure,
@@ -29,15 +28,9 @@ export type OpenFilesDialog = (options: {
   }[];
 }) => Effect.Effect<readonly string[] | undefined, Error>;
 
-const TITLE_BY_FILE_TYPE: Record<DocumentFileType, string> = {
-  input: 'Select input files',
-  context: 'Select context files',
-  media: 'Select media files',
-};
-
 /**
- * The files picked for the launcher's `fileType` list, opened in the
- * workspace and filtered to the extensions that list takes. A pick inside
+ * The media files picked for the launcher, opened in the workspace and
+ * filtered to the extensions a message takes. A pick inside
  * the workspace comes back workspace-relative and one outside it as its
  * absolute path. Null when nothing was picked. A window with no folder has
  * nothing to pick from, so the request is rejected with what to do, which
@@ -45,7 +38,6 @@ const TITLE_BY_FILE_TYPE: Record<DocumentFileType, string> = {
  */
 export function pickLauncherFiles(
   workspaceRoot: string | undefined,
-  fileType: DocumentFileType,
   openFiles: OpenFilesDialog,
 ): Effect.Effect<readonly string[] | null, HostCommandFailure> {
   if (!workspaceRoot)
@@ -53,10 +45,10 @@ export function pickLauncherFiles(
       new Rejected({ reason: 'Open a folder to pick files from it.' }),
     );
   return openFiles({
-    title: TITLE_BY_FILE_TYPE[fileType],
+    title: 'Select media files',
     defaultPath: workspaceRoot,
     filters: [
-      { name: 'Supported files', extensions: getFilterExtensions(fileType) },
+      { name: 'Supported files', extensions: getFilterExtensions('media') },
     ],
   }).pipe(
     Effect.map((picked) =>

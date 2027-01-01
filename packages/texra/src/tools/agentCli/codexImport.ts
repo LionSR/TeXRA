@@ -24,7 +24,7 @@ import {
   findCliBinary,
   resolvePackageDir,
 } from './vendorPackages';
-import { BOT_REQUEST_WITHIN } from '@texra/shared/session/botReview';
+import { BOT_REQUEST_WITHIN } from '@texra/shared/session/botRequest';
 import type { AgentMcp } from './agentMcp';
 
 type PlatformInfo = { pkg: string; triple: string };

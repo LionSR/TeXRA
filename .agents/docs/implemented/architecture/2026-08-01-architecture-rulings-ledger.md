@@ -24,8 +24,7 @@ in [`refuted-candidates.md`](../../refuted-candidates.md).
 - **One launch path.** Every run is forked from the session's context, never
   from its parent's fiber. The link to a parent is data.
 - **A child is not bounded by its parent's tools.** It is offered what its own
-  definition declares, under the session's gates. What it may do is the approval
-  policy's. Do not pass a parent's offered list into a launch.
+  definition declares. Do not pass a parent's offered list into a launch.
 - **When a parent resumes, children that a dead process left open are ended**, with
   their outcome unknown. Any child can be resumed as itself.
 - **Background children share one count budget per session**, held for a whole
@@ -81,8 +80,7 @@ documents as a second owner of run state, streamed text as rows.
   order.
 - **Only finished agent calls are reused** by a corrected script, keyed by
   prompt, options and the bytes of the files they name.
-- **Starting an agent asks nobody.** The agent's own commands and edits follow the
-  approval policy. Only a hook's `ask` puts a delegation to a person.
+- **Starting an agent asks nobody.**
 - **A script the model writes has no file.** A program is a file, started by name.
 - **No per-call restart.** Stopping a child and asking again covers it.
 - **Script-only is the only mode** (2026-11-14). In the two rounds measured, at
@@ -110,28 +108,46 @@ documents as a second owner of run state, streamed text as rows.
 - **Typed-RPC deferral (D11).** Outside plugins are data, MCP servers and
   out-of-process hooks. Typed-RPC plugins, `History.writer` and an open schema
   registry wait for a named plugin that cannot be those three. A native module
-  runs in the process only once a person trusts it at its digest.
-- **Hooks speak Claude Code's protocol unchanged**, out of process. Trusting them
-  trusts a child process with the user's own rights, and the prompt says so. LSP
+  runs in the process once its plugin is installed and on.
+- **Installing or enabling a plugin loads it, with no trust question**, its native
+  module, hooks, servers and later edits included, whether a person or the
+  assistant did it (owner, 2027-01-01: the trust review was too defensive). Only
+  the user's own install record names a plugin, so opening or cloning a project
+  loads nothing it ships.
+- **Hooks speak Claude Code's protocol, with one difference**, out of process. A
+  hook that answers `ask` (or `defer`) has made no decision: the call runs, and a
+  logged warning names the hook. `deny` blocks and `allow` is unchanged (owner,
+  2027-01-01). LSP
   servers, the non-command handler types, async hooks, output rewriting and prompt
   blocking are not supported. There are no in-process hooks: typed extension points
   cover them.
-- **MCP is stdio only**, from the user's own `mcp.json` and from installed plugins a
-  person trusted. A checked-in `.texra/mcp.json` is not read: it would start processes
-  nobody approved.
+- **MCP is stdio only**, from the user's own `mcp.json` and from installed plugins
+  that are on. A checked-in `.texra/mcp.json` is not read: it would start processes
+  nobody asked for.
 - **`defineTool`'s default `R` is SDK surface.** A cleanup does not retype it. It
   may carry guard kinds for network, process and MCP calls.
 - **No provider-hosted web tools.** The local `web_search` and `web_fetch` are
   the one system. Hosted ones return only with both usage accounting and the
   `pause_turn` continuation.
 - **No effects taxonomy, and no merged switch table** across the on/off stores:
-  the second would split a plugin's switch from its trust record.
+  the second would split a plugin's switch from its install record.
 - **Teams, agent files, "roster" and "multi-agent preset" are retired.**
 
 ## Approval, identity and privacy
 
-- **A committed project file never grants approvals.** Users keep project scope
-  through their own override.
+- **Nothing is approved, and no setting changes that.** Commands, edits, tool
+  calls, delegations, plugins and messages to other projects run unasked. The Ask mode, the run grants ("approve all in
+  this task") and the launch approval are gone (2027-01-01): Auto-approve was the
+  default, and under Ask the coding agents only half worked.
+- **The assistant's question is all a run asks a person.** It waits where a host can
+  show it. With nobody to answer, it is denied, never answered for them.
+- **Bot confirms nothing** (owner, 2027-01-01). It starts and messages tasks, opens
+  and closes projects, sends Slack messages as the user and posts the files it wrote
+  at once. What limits it is who can reach it (the connected member alone), a request
+  from a channel, which reads that channel and sends nothing as the user, the account
+  check before a send, and its prompt. Text it reads in Slack or a file is the
+  accepted risk.
+- **A committed project file never answers for a person.**
 - **`web_fetch` has no per-host prompt.** Its protection is refusing non-public
   addresses on every hop. Behind a proxy, name resolution is the proxy's to
   police.

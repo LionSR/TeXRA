@@ -53,14 +53,15 @@ TeXRA installs plugins made for Claude Code and Codex. Choose **Settings → Plu
 
 ```bash
 texra plugin install github.com/<owner>/<repo>
-texra plugin enable <name>
 ```
 
-A plugin stays off until you review and trust it, and again after its files change.
-
 ::: warning
-Under **Auto-approve**, the assistant can install and turn on plugins without asking, except those that contain `harness.mjs`, which is code that runs inside TeXRA. Choose **Ask** to review each one.
+A plugin is on as soon as you install it, and its programs run with your user rights. TeXRA does not ask you to review it, and later changes to its files load too, so install only plugins you trust. The assistant can also install plugins without asking.
 :::
+
+Opening or cloning a project never turns on a plugin it contains. To stop using one, turn it off in **Settings → Plugins**, or run `texra plugin disable <name>`.
+
+Hooks work as in Claude Code, with one difference: a hook that answers `ask` does not make TeXRA ask you. The action goes ahead, and TeXRA logs a warning that names the hook. To stop an action, answer `deny`.
 
 ## MCP servers
 

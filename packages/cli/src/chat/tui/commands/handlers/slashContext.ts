@@ -4,7 +4,7 @@ import { type CliSignInProgress } from '@cli/runtime/models/signInUrl';
 import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import { type TuiSession } from '@cli/chat/tui/state/sessionRunState';
 import { appendLocalNotice } from '@cli/chat/tui/state/transcript';
-import type { RunId, ApprovalPolicy } from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
 import type {
   ProcessServices,
@@ -39,8 +39,6 @@ export interface SlashCommandContext {
    *  ends with the chat and not with the form. */
   readonly chat: ScopeRunner;
   readonly requestInputExit: () => void;
-  readonly getApprovalPolicy: () => ApprovalPolicy;
-  readonly setApprovalPolicy: (policy: ApprovalPolicy) => Effect.Effect<void>;
   /** The one order a command that changes the chat takes with the messages
    *  typed around it. `resetSession` and `resumeRun` run inside it. */
   readonly inOrder: ChatSessionController['inOrder'];

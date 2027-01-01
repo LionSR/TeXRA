@@ -387,7 +387,7 @@ const activateWorkspace = Effect.fn('activateWorkspace')(function* (
   // them when the extension deactivates.
   yield* Effect.forkScoped(criticism.follow(roots.config));
 
-  yield* taskStatusBar(context, session, roots.config);
+  yield* taskStatusBar(context, session);
 
   // Gating commandPalette / keybindings / menus / views on `texra.activated`
   // keeps them hidden until every command handler is registered. This must run

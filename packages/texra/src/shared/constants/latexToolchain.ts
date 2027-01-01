@@ -126,9 +126,7 @@ const LATEXDIFF_INSTALL: InstallRecord = {
  *
  * Known residual, stated rather than hidden: `latexmk` is `required` even
  * though a pdflatex-only machine counts as having a compiler (the settings
- * view's TeX distribution row says the same) and `compileLatex2Pdf` falls
- * back to a single pdflatex pass on it (degraded: bibliography,
- * cross-references, and index may be incomplete). So such a machine passes
+ * view's TeX distribution row says the same). So such a machine passes
  * the compiler check and still fails on the latexmk row. Demoting latexmk to
  * a warning changes the doctor's exit code for a real machine configuration,
  * which is a product decision, not a consolidation.
@@ -171,10 +169,8 @@ interface LatexToolEntry {
   readonly health?: HealthRole;
   readonly probe?: ProbeRole;
   /**
-   * True when `compileLatex2Pdf` can actually drive this compiler: it runs
-   * `latexmk` and falls back to `pdflatex`, typed by {@link LatexCompiler}.
-   * Nothing here can invoke `xelatex` or `lualatex` and no setting selects a
-   * compiler, so they must not count as "a compiler is available".
+   * True when having this tool counts as having a TeX distribution: `latexmk`
+   * or `pdflatex`.
    */
   readonly drivesCompile?: true;
 }
@@ -428,16 +424,12 @@ export const HEALTH_LATEX_TOOLS: readonly HealthLatexTool[] = Object.freeze(
 );
 
 /**
- * The LaTeX-to-PDF compilers TeXRA can actually drive: the engines
- * `compileLatex2Pdf` runs, and the compiler need the health report and the
- * settings view's TeX-distribution row check ({@link LATEX_DEPENDENCIES}).
+ * The LaTeX-to-PDF compilers the health report and the settings view's
+ * TeX-distribution row look for ({@link LATEX_DEPENDENCIES}).
  */
 export const SUPPORTED_LATEX_COMPILERS = toolsThat(
   (tool) => 'drivesCompile' in tool,
 );
-
-/** An engine `compileLatex2Pdf` runs. */
-export type LatexCompiler = (typeof SUPPORTED_LATEX_COMPILERS)[number];
 
 // ============================================================
 // Install advice

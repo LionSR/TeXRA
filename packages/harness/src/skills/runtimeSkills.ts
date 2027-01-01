@@ -6,7 +6,7 @@ import {
   installedPluginId,
   readInstalledPluginLoad,
   type LoadablePlugin,
-} from '@common/plugins/pluginTrust';
+} from '@common/plugins/pluginLoad';
 
 import {
   ActivatedSkillsSchema,

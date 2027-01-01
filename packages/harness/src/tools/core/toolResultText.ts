@@ -46,14 +46,9 @@ export function capToolResultText(text: string): string {
   );
 }
 
-/** What a person wrote when they answered the call's request, as the model
- *  reads it. */
-export const userFeedbackText = (instruction: string): string =>
-  `User feedback: ${instruction}`;
-
 /**
  * Format a tool result as plain text for the model. Priority: output, then
- * the user's feedback from approval, then the error of a failed
+ * the error of a failed
  * tool, then the summary as a fallback; the attachment summary last.
  */
 export function formatToolResultAsText(
@@ -64,12 +59,6 @@ export function formatToolResultAsText(
 
   if (result.status === 'executed' && result.output?.trim()) {
     textPieces.push(result.output);
-  }
-
-  // A user's edit to an approved write reaches the model once, inside the
-  // tool's own output (`appendApprovalDiffNote`); only feedback rides here.
-  if (result.userInstruction) {
-    textPieces.push(userFeedbackText(result.userInstruction));
   }
 
   if (result.status === 'error') {
@@ -83,7 +72,7 @@ export function formatToolResultAsText(
   }
 
   // 'OK' fallback is defensive: it triggers only if a tool sets no output,
-  // summary, error, userInstruction, or attachmentSummary.
+  // summary, error or attachmentSummary.
   const combined = textPieces.join('\n\n') || 'OK';
 
   return capToolResultText(combined);

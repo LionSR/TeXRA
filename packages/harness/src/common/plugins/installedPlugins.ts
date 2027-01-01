@@ -1,8 +1,8 @@
 // Installing Claude Code and Codex plugins: fetch or reference one, pin it,
 // and record it in `plugins.records`, the one install record the
 // CLI, the extension and the desktop read and write. Nothing from a plugin
-// runs here: git only fetches, and an install records the plugin disabled
-// until the user enables it and trusts the version it is at (`./pluginTrust`).
+// runs here: git only fetches, and an install records the plugin, on, for the
+// next step to load (`./pluginLoad`).
 
 // Node imports
 import * as path from 'node:path';
@@ -51,7 +51,7 @@ import {
   enablePlugin,
   listPlugins,
   readInstalledPluginLoad,
-} from './pluginTrust';
+} from './pluginLoad';
 import { checkoutDetached, fetchPinned } from './pluginGit';
 import {
   ioError,
@@ -259,7 +259,8 @@ const installFromRoot = Effect.fn('installFromRoot')(function* (
       origin,
       path: pluginPath,
       ...standIn(candidate),
-      enabled: false,
+      // One this build cannot run stays off, as enabling it would be refused.
+      enabled: plugin.code.length === 0,
     });
   }
   return records;
@@ -323,8 +324,8 @@ function installOrigin(
 }
 
 /**
- * Install the plugin(s) the source of `request` offers and record them,
- * disabled. A source that is not one is refused before anything runs. The
+ * Install the plugin(s) the source of `request` offers and record them, on.
+ * A source that is not one is refused before anything runs. The
  * record is written once, after every plugin is in place, and refuses a name
  * another install recorded meanwhile; a failure removes the managed
  * directories this install created and records nothing.
@@ -359,8 +360,7 @@ const installPlugins = Effect.fn('installPlugins')(function* (
 });
 
 /**
- * Forget a plugin, and the trust given to it (one write: the trust is in its
- * record), then delete its managed directory. A local plugin is only
+ * Forget a plugin, then delete its managed directory. A local plugin is only
  * forgotten; its directory is the user's. A removal whose delete failed is
  * finished by removing again: with no record left, the leftover managed
  * directory or `plugin-data/<name>` is deleted. What the plugin wrote to
@@ -420,9 +420,9 @@ export interface PluginUpdate {
  * Update the named plugins, or every one. A fetched plugin refetches its ref
  * and, when the new commit reads as a plugin, is recorded at that commit's own
  * checkout in one write; a local plugin, which every read takes from its
- * folder as it is, is only checked to read. An enabled plugin stays enabled;
- * a new version, or a change to what it runs, loads only once the user trusts
- * it, and a step already open keeps the checkout it opened with.
+ * folder as it is, is only checked to read. An enabled plugin stays enabled
+ * and loads what was fetched at the next step; a step already open keeps the
+ * checkout it opened with.
  */
 const updatePlugins = Effect.fn('updatePlugins')(function* (
   names: readonly string[],
@@ -488,32 +488,30 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
 
 /**
  * The Claude Code and Codex plugins installed for every host: the one
- * install record in the process's application state, the trust given to each,
- * and the managed plugins under the global storage. An operation that writes
+ * install record in the process's application state, and the managed plugins under the global storage. An operation that writes
  * or deletes a managed plugin takes that storage's path
  * (`WorkspaceRoots.globalStorage`).
  */
 export const InstalledPlugins = Object.freeze({
-  /** Install what a typed source offers, recorded disabled until trusted. */
+  /** Install what a typed source offers, recorded on. */
   install: installPlugins,
   /** Refetch and reread the named plugins, or every one. */
   update: updatePlugins,
-  /** Forget a plugin and its trust, and delete its managed directory and
-   *  plugin data; a local plugin's own directory is left in place. */
+  /** Forget a plugin, and delete its managed directory and plugin data; a local plugin's own directory is left in place. */
   remove: removePlugin,
   /** The named plugins, or every one, as a listing reports them now. */
   list: listPlugins,
-  /** Enable a plugin, asking `confirm` to trust it unless it already is. */
+  /** Enable a plugin. */
   enable: enablePlugin,
-  /** Disable a plugin; it stays installed, pinned and trusted. */
+  /** Disable a plugin; it stays installed and pinned. */
   disable: disablePlugin,
-  /** The records of the plugins that load now: enabled, and trusted as
-   *  they are. Never fails; a fault loads none. */
+  /** The records of the plugins that load now. Never fails; a fault
+   *  loads none. */
   loaded: Effect.map(readInstalledPluginLoad, ({ loadable }) =>
     loadable.map(({ record }) => record),
   ),
-  /** A hook's event, matcher and command, as the trust review shows it. */
+  /** A hook's event, matcher and command, as one line. */
   describeHook,
-  /** What a native entry's `provides` declares, as the trust review says it. */
+  /** What a native entry's `provides` declares, in words. */
   describeNative: describeProvides,
 } as const);

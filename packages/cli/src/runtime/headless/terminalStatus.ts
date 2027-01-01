@@ -10,8 +10,7 @@ import { CliExitCode } from '../platform/exitCodes';
 /**
  * The plugins that load as a run result names them (name, origin and
  * folder), read the way this invocation's steps read them. A disabled
- * plugin, or one whose current version is not trusted, contributes nothing
- * to the run, so it is not listed.
+ * plugin contributes nothing to the run, so it is not listed.
  */
 export const readCliPluginPins = Effect.map(InstalledPlugins.loaded, (loaded) =>
   loaded.map(({ name, origin, path }): CliPluginPin => ({
@@ -32,9 +31,8 @@ export function toolUseResultText(result: CliRunResult): string {
 
 /** Map a run outcome to the CLI process exit code.
  *
- *  A denied approval gate never reaches this mapping. The gate returns feedback
- *  to the model, which routes around it, so a denial is not a run outcome at
- *  all: it has no dedicated exit code, so a caller that reads a nonzero exit
+ *  A denied question never reaches this mapping. Its call answers the model,
+ *  which goes on without it, so a denial is not a run outcome at all: it has no dedicated exit code, so a caller that reads a nonzero exit
  *  as "did not produce a result" keeps the run. */
 export function runOutcomeExitCode(outcome: RunOutcome): CliExitCode {
   if (outcome === RUN_OUTCOME.CANCELLED) {

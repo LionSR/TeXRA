@@ -10,7 +10,7 @@ texra
 
 Then ask for what you want, and name files as you would to a colleague.
 
-By default TeXRA edits files and runs commands without asking. To approve each one, start it with `texra chat --approval-policy ask`.
+TeXRA edits files and runs commands without asking. Commit your files first, so you can undo its changes.
 
 ## Install
 
@@ -51,7 +51,6 @@ Enter `/help` for every command. The ones you need most:
 | `/clear`              | Start a new task                                      |
 | `/model`              | Choose the model and its reasoning level              |
 | `/key`, `/login`      | Add an API key or sign in to a subscription           |
-| `/approval`           | Change the approval policy                            |
 | `/status`             | Show the current task's state                         |
 | `/resume`             | Open an earlier task                                  |
 | `/tasks`              | Watch and answer background tasks from all projects   |
@@ -94,7 +93,7 @@ texra run annotate -i main.tex
 The last one runs a [program](./agents.md#programs).
 
 ::: warning
-`texra run` never asks. It approves every edit and command, even when your policy is Ask. Commit first.
+`texra run` never waits for you. It turns down a question, or anything else that needs your answer. Commit first.
 :::
 
 ::: details Options

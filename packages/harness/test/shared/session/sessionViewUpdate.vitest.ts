@@ -19,7 +19,6 @@ import {
   type RunView,
   type SessionView,
 } from '@texra-ai/worldline/schemas';
-import { NO_APPROVAL_GRANTS } from '@shared/approvalBypassKind';
 import {
   EMPTY_USAGE,
   type SessionRow,
@@ -97,13 +96,13 @@ describe('session view update', () => {
     expect(old.listing.atCap.has(GRANDCHILD)).toBe(true);
   });
 
-  it('asks only the client that can answer a held run’s approval', () => {
+  it('asks only the client that can answer a held run’s question', () => {
     const updater = makeSessionViewUpdater();
     const held = local(ALL_RUNS, scenario.requests);
     const withOwner = updater.apply([...scenario.pending, held]).view;
     expect(isHeld(runView(withOwner, CHILD))).toBe(true);
-    expect(runView(withOwner, CHILD).approval).toBe('own');
-    expect(runView(withOwner, ROOT).approval).toBe('descendant');
+    expect(runView(withOwner, CHILD).asking).toBe('own');
+    expect(runView(withOwner, ROOT).asking).toBe('descendant');
     expect(isHeld(runView(withOwner, ROOT))).toBe(true);
     // The path to the decision is forced open.
     expect(needsUser(runView(withOwner, ROOT))).toBe(true);
@@ -125,12 +124,12 @@ describe('session view update', () => {
     const peer = updater.apply({ ...held, controlledElsewhere: [ROOT] }).view;
     expect(peer.listing.local.get(CHILD)).toBe(true);
     expect(peer.listing.requests).toHaveLength(0);
-    expect(runView(peer, CHILD).approval).toBe('none');
+    expect(runView(peer, CHILD).asking).toBe('none');
     expect(needsUser(runView(peer, ROOT))).toBe(false);
     expect(peer.listing.rollup.waiting).toBe(0);
     const returned = updater.apply(held).view;
     expect(returned.listing.requests).toStrictEqual(withOwner.listing.requests);
-    expect(runView(returned, ROOT).approval).toBe('descendant');
+    expect(runView(returned, ROOT).asking).toBe('descendant');
     expect(returned.listing.rollup.waiting).toBe(1);
 
     // The same log with nobody holding the owner: every in-flight run is
@@ -139,7 +138,7 @@ describe('session view update', () => {
     const interrupted = viewOf([...scenario.pending, nobody]);
     const child = runView(interrupted, CHILD);
     expect(isInterrupted(child)).toBe(true);
-    expect(child.approval).toBe('none');
+    expect(child.asking).toBe('none');
     expect(isInterrupted(runView(interrupted, ROOT))).toBe(true);
     expect(needsUser(runView(interrupted, ROOT))).toBe(true);
     expect(interrupted.listing.requests).toHaveLength(0);
@@ -166,7 +165,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });
     log.emit(ROOT, T.root + 1, {
@@ -263,7 +261,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });
     log.emit(ROOT, T.root + 1, {
@@ -302,7 +299,6 @@ describe('session view update', () => {
       parent: null,
       provenance: null,
       takesFollowUps: true,
-      grants: NO_APPROVAL_GRANTS,
     });
     log.emit(ROOT, T.root, { type: 'run.activate' });
     log.emit(ROOT, T.root + 1, {

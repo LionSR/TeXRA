@@ -2,7 +2,7 @@ import * as path from 'node:path';
 
 import { Effect } from 'effect';
 
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { agentHome } from '@utils/system/platformPaths';
 
 import type { SkillSource, SkillSourceTier } from './loadSkills';
@@ -72,7 +72,7 @@ export interface SkillSourceCall {
   readonly agentHomes: Readonly<Record<InteropSkillDir, string>>;
   /** The storage root the host opened; its `skills/` holds the user's own. */
   readonly storageRoot: string;
-  /** The installed plugins that load: enabled, and trusted as they are. */
+  /** The installed plugins that load. */
   readonly plugins: readonly LoadablePlugin[];
 }
 

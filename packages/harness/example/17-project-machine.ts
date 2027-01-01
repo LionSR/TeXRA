@@ -148,7 +148,6 @@ const program = Effect.gen(function* () {
       tools: ['write_file', 'bash', 'read_file', 'glob'],
       instruction: 'Write the abstract and count its words.',
       model: route.model,
-      approval: 'autoApprove',
     });
     const { outcome } = yield* run.result;
     const edited = yield* session.records.readWorkspaceFiles(run.runId);

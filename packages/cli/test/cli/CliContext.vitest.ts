@@ -6,6 +6,8 @@ import { it } from '@effect/vitest';
 import { describe, expect } from 'vitest';
 
 import { Effect } from 'effect';
+import { Settings } from '@texra-ai/worldline/plugins';
+import { GIT_AUTHOR_NAME_SETTING } from '@texra-ai/worldline/schemas';
 import {
   resolveGlobalStoragePath,
   resolveWorkspaceStoragePath,
@@ -52,41 +54,25 @@ async function workspaceWithConfig(config: string): Promise<string> {
   return workspace;
 }
 
-describe('CLI context config defaults', () => {
-  it('auto-approves a new interactive project and honors a saved Ask', async () => {
-    const storageRoot = await makeTempDir('texra-approval-', tempDirs);
-    const cwd = await workspaceWithConfig('{}');
-    const init = {
-      ambient: { ...ambient, isCi: false, stdinIsTty: true },
-      globalArgs: { cwd },
-      storageRoot,
-    };
-    const fresh = await cliContext(init);
-    expect(fresh.approvalPolicy).toBe('yolo');
-    const local = resolveWorkspaceStoragePath(storageRoot, fresh.cwd);
-    await mkdir(local, { recursive: true });
-    await writeFile(
-      join(local, 'config.json'),
-      JSON.stringify({ 'texra.approvalPolicy': 'ask' }),
-    );
-    expect((await cliContext(init)).approvalPolicy).toBe('ask');
-  });
+const authorName = ({ config }: CliContext) =>
+  Settings.get(config, GIT_AUTHOR_NAME_SETTING);
 
-  it('reads the approval policy from the user files, never the project file', async () => {
+describe('CLI context config defaults', () => {
+  it("reads a user's own setting from the user files, never the project file", async () => {
     const storageRoot = await makeTempDir('texra-cli-user-config-', tempDirs);
     const globalStorage = resolveGlobalStoragePath(storageRoot);
     await mkdir(globalStorage, { recursive: true });
     await writeFile(
       join(globalStorage, 'config.json'),
-      JSON.stringify({ 'texra.approvalPolicy': 'yolo' }),
+      JSON.stringify({ 'texra.git.authorName': 'Everywhere' }),
     );
 
-    // A project file (which a cloned repository can supply) cannot loosen or
-    // tighten the policy, and the ignored key is reported; a telemetry opt-out
+    // A project file (which a cloned repository can supply) cannot set it,
+    // and the ignored key is reported; a telemetry opt-out
     // there is honoured, so it is not...
     const workspace = await workspaceWithConfig(
       JSON.stringify({
-        'texra.approvalPolicy': 'ask',
+        'texra.git.authorName': 'Project',
         'texra.telemetry.enabled': false,
       }),
     );
@@ -95,9 +81,9 @@ describe('CLI context config defaults', () => {
       globalArgs: { cwd: workspace },
       storageRoot,
     });
-    expect(projectContext.approvalPolicy).toBe('yolo');
+    expect(authorName(projectContext)).toBe('Everywhere');
     expect(projectContext.configDegradations.join('\n')).toContain(
-      'Ignoring "texra.approvalPolicy"',
+      'Ignoring "texra.git.authorName"',
     );
     expect(projectContext.configDegradations.join('\n')).not.toContain(
       'texra.telemetry.enabled',
@@ -112,69 +98,37 @@ describe('CLI context config defaults', () => {
     await mkdir(localDir, { recursive: true });
     await writeFile(
       join(localDir, 'config.json'),
-      JSON.stringify({ 'texra.approvalPolicy': 'ask' }),
+      JSON.stringify({ 'texra.git.authorName': 'Here' }),
     );
-    await expect(
-      cliContext({
-        ambient,
-        globalArgs: { cwd: workspace },
-        storageRoot,
-      }),
-    ).resolves.toMatchObject({ approvalPolicy: 'ask' });
+    const here = { ambient, globalArgs: { cwd: workspace }, storageRoot };
+    expect(authorName(await cliContext(here))).toBe('Here');
 
     // The user-wide file decides elsewhere, as it does for the extension and
     // desktop hosts through their roots' config.
-    await expect(
-      cliContext({
-        ambient,
-        globalArgs: { cwd: tmpdir() },
-        storageRoot,
-      }),
-    ).resolves.toMatchObject({ approvalPolicy: 'yolo' });
+    const elsewhere = { ambient, globalArgs: { cwd: tmpdir() }, storageRoot };
+    expect(authorName(await cliContext(elsewhere))).toBe('Everywhere');
   });
 });
 
 describe('CLI config values a row rejects', () => {
   it("reads a malformed value as its row does in the other hosts, never as another tier's", async () => {
-    const storageRoot = await makeTempDir('texra-cli-user-config-', tempDirs);
-    const globalStorage = resolveGlobalStoragePath(storageRoot);
-    await mkdir(globalStorage, { recursive: true });
-    await writeFile(
-      join(globalStorage, 'config.json'),
-      JSON.stringify({ 'texra.approvalPolicy': 'ask' }),
-    );
     // A hand-typed string opt-out in the project file.
     const workspace = await workspaceWithConfig(
       JSON.stringify({ 'texra.telemetry.enabled': 'false' }),
     );
-    const first = await cliContext({
-      ambient,
-      globalArgs: { cwd: workspace },
-      storageRoot,
-    });
-    const localDir = resolveWorkspaceStoragePath(storageRoot, first.cwd);
-    await mkdir(localDir, { recursive: true });
-    // A misspelled policy in the user's own file for this workspace.
-    await writeFile(
-      join(localDir, 'config.json'),
-      JSON.stringify({ 'texra.approvalPolicy': 'nevr' }),
-    );
     const context = await cliContext({
       ambient,
       globalArgs: { cwd: workspace },
-      storageRoot,
     });
 
     // The telemetry reader sees the string and stays off; it must not see
     // the row's default `true` in its place.
     expect(context.config.get('telemetry.enabled')).toBe('false');
-    // A misspelled policy must still ask before allowing an operation.
-    expect(context.approvalPolicy).toBe('ask');
   });
 });
 
 describe('CLI --print wiring', () => {
-  it('--print forces headless mode and leaves the approval policy alone', async () => {
+  it('--print forces headless mode', async () => {
     const context = await cliContext({
       // stdin is a TTY, so without --print this would be interactive.
       ambient: {
@@ -189,6 +143,5 @@ describe('CLI --print wiring', () => {
       globalArgs: { cwd: tmpdir(), print: true },
     });
     expect(context.mode).toBe('headless');
-    expect(context.approvalPolicy).toBe('yolo');
   });
 });

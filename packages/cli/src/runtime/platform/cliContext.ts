@@ -6,18 +6,11 @@ import { Context, Effect, FileSystem, Schema, type LogLevel } from 'effect';
 import { Settings, type ConfigProvider } from '@texra-ai/worldline/plugins';
 import {
   meansAbsent,
-  approvalPolicyEnv,
   canonicalizeWorkspaceRoot,
   envFlag,
 } from '@texra-ai/worldline/node';
 import { envVar } from '@texra-ai/llm';
-import {
-  APPROVAL_POLICY_SETTING,
-  parseApprovalPolicy,
-  type ApprovalPolicy,
-  type LaunchApproval,
-  toErrorMessage,
-} from '@texra-ai/worldline/schemas';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { checkResourcesPath } from '@texra/controllers/texraProcessLayer';
 import { defaultNodeStorageRoot } from '@texra/platform/defaults/nodeStorage';
 import {
@@ -28,10 +21,7 @@ import {
 import { readCliVersion } from './cliManifest';
 import { loadCliStartupConfig, resolveKnownCliModelId } from './cliConfig';
 import { interactiveTerminalFailure } from '../terminal/terminalRequirements';
-import {
-  CLI_OUTPUT_FORMAT_SETTING,
-  TEXRA_SETTINGS,
-} from '@texra/shared/settings/texraSettings';
+import { CLI_OUTPUT_FORMAT_SETTING } from '@texra/shared/settings/texraSettings';
 
 type CliMode = 'headless' | 'interactive';
 
@@ -42,16 +32,6 @@ export interface CliContext {
   readonly cwd: string;
   readonly mode: CliMode;
   readonly outputFormat: CliOutputFormat;
-  /** The policy asked for, else the project's, as read when this context was
-   *  built: what `texra resume` carries into the commands it prints. A chat
-   *  reads the setting live; a headless `texra run` approves every request
-   *  whatever it says. */
-  readonly approvalPolicy: ApprovalPolicy;
-  /** The policy this invocation asked for itself (`--approval-policy` on
-   *  the commands that take it, `TEXRA_APPROVAL_POLICY`), absent when it
-   *  follows the config: what a chat or service launch sends to narrow its
-   *  own task. */
-  readonly requestedApprovalPolicy?: ApprovalPolicy;
   /**
    * The diagnostics emission threshold this process's runtime builds with,
    * decided once from argv — `--quiet` is `None`, `--verbose` is `Debug`,
@@ -210,9 +190,6 @@ export interface CliGlobalArgs {
   readonly verbose?: boolean;
   readonly cwd?: string;
   readonly outputFormat?: CliOutputFormat;
-  /** `--approval-policy`, which only the commands that start a chat or a
-   *  service task take. */
-  readonly approvalPolicy?: ApprovalPolicy;
   /** `--no-color`: force-disable ANSI color on every stream. */
   readonly noColor?: boolean;
   readonly skillSourcePaths?: readonly string[];
@@ -348,15 +325,6 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
     // the catalog row's own schema, which also supplies the value when no tier
     // set one — the environment is the only tier that can still carry an
     // unvalidated string.
-    const requestedApprovalPolicy: ApprovalPolicy | undefined =
-      init.globalArgs.approvalPolicy ??
-      (yield* pickEnv(
-        approvalPolicyEnv(TEXRA_SETTINGS.catalog.namespace),
-        parseApprovalPolicy,
-        configWarnings,
-      ));
-    const approvalPolicy =
-      requestedApprovalPolicy ?? Settings.get(config, APPROVAL_POLICY_SETTING);
     const outputFormat: CliOutputFormat =
       init.globalArgs.outputFormat ??
       (yield* pickEnv(
@@ -374,8 +342,6 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
       cwd,
       mode: cliMode(init.globalArgs, ambient),
       outputFormat,
-      approvalPolicy,
-      ...(requestedApprovalPolicy !== undefined && { requestedApprovalPolicy }),
       minimumLogLevel,
       stdoutIsTty: ambient.stdoutIsTty,
       termIsDumb: ambient.termIsDumb,
@@ -396,16 +362,3 @@ export const buildCliContext = Effect.fn('cliContext.buildCliContext')(
     };
   },
 );
-
-/**
- * What a launch asks for with the policy this invocation requested
- * explicitly (its flag, `TEXRA_APPROVAL_POLICY`, a chat's `/approval`); none
- * follows the project's. An explicit Auto-approve is an
- * Auto-approve launch; any other policy is the limit the launch narrows its
- * run to. Local and service launches alike.
- */
-export function launchApproval(
-  requested: ApprovalPolicy | undefined,
-): LaunchApproval | undefined {
-  return requested === 'yolo' ? 'autoApprove' : requested;
-}

@@ -22,7 +22,8 @@
  * task waits on a dead start once.
  *
  * An entry that does not validate is skipped with a warning the resolving
- * run shows in its transcript. No project-level `mcp.json` is read: a checked-in file that spawns processes needs a trust prompt first.
+ * run shows in its transcript. No project-level `mcp.json` is read: a checked-in
+ * file would start processes once the project is opened.
  */
 import {
   Duration,
@@ -45,7 +46,7 @@ import {
   type McpServerConfig,
 } from '@common/plugins/mcpServers';
 import { readJsonFile } from '@common/plugins/pluginManifest';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { mcpServerOfToolName } from '@shared/tools/toolDisplayName';
 import { sha256 } from '@utils/core/idHash';
 import {
@@ -109,12 +110,11 @@ export type PluginLoader = (declared: readonly string[]) => Effect.Effect<{
 }>;
 
 /**
- * An installed plugin a step loads while it is enabled and trusted: its MCP
+ * An installed plugin a step loads while it is enabled: its MCP
  * servers, if any, whose tools the catalog contributes under its one id and every
  * tool-use run is offered, and the plugin as read, whose
- * skills the step lists. Its servers are held under its trust digest
- * (`source.trust.digest`), which changes exactly when what it would start
- * or ship does, and so replaces them.
+ * skills the step lists. Its servers are held under the digest of
+ * its files (`source.revision`), so an edit to one replaces them.
  */
 interface InstalledToolPlugin {
   readonly id: string;
@@ -197,7 +197,7 @@ export const mcpPluginLoader =
 
 /** A project's server pool. */
 export interface ProjectServers {
-  /** A server of `plugin` (of the installed plugin with trust digest `load`,
+  /** A server of `plugin` (of the installed plugin with file digest `load`,
    *  if any), for the caller's scope: its tools as entries under the
    *  plugin's id and recorded revision, or why it has none. */
   readonly holdServer: (

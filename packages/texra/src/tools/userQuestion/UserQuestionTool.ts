@@ -99,7 +99,6 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
 
   switch (decision.action) {
     case 'skip':
-    case 'reject':
       return executed(
         withDetail('The user declined to answer', decision.feedback),
       );
@@ -123,7 +122,7 @@ const askUserQuestion = Effect.fn('AskUserQuestionTool.execute')(function* (
 
 export const AskUserQuestionTool = defineTool({
   name: 'ask_user_question',
-  requiresApproval: 'inBody',
+  asksPerson: true,
   description: `Ask one to three distinct questions when a user preference affects the next step. Offer two to four options each, the one you recommend first, and say in its description why. Optional headers are limited to 12 characters. Enable \`allowFreeText\` for other answers.
 
 Responses are JSON with an \`answers\` object mapping each question to a label, multiple labels or free text. If no one answers, the output explains why in plain text.`,

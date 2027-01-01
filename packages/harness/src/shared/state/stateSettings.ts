@@ -9,10 +9,6 @@ import {
 
 // Local imports - shared constants & state keys
 import {
-  APPROVAL_POLICY_DEFAULT,
-  ApprovalPolicySchema,
-} from '@shared/approvalPolicy';
-import {
   PROVIDER_ENDPOINT_SETTINGS,
   PROVIDER_REGION_SETTINGS,
 } from '@shared/state/providerSettings';
@@ -20,7 +16,7 @@ import type { ConfigTarget } from '@shared/config/settings';
 
 /**
  * The settings catalog, by owner. This module declares the row shape and the
- * harness's own rows (model, approvals, retries, compaction, concurrency,
+ * harness's own rows (model, retries, compaction, concurrency,
  * skills, logging). An app declares its rows (its plugins' among them)
  * beside its code, and `settingsCatalog` puts them after these.
  *
@@ -237,33 +233,6 @@ export const AGENT_SKILLS_ENABLED_SETTING = {
   description: 'Include enabled skills in agent prompts.',
 } as const satisfies SettingRow<boolean>;
 
-/**
- * The approval policy. Strict on purpose: `settingEnumOptions` derives the
- * dropdown from a literal-list row, and the tolerant spelling belongs to
- * `parseApprovalPolicy`, which every reader of typed-in text (the env var,
- * `--approval-policy`, `/approval`, the dropdown) calls before a value ever
- * reaches this row.
- */
-export const APPROVAL_POLICY_SETTING = {
-  key: 'approvalPolicy',
-  schema: decodingDefault(ApprovalPolicySchema, APPROVAL_POLICY_DEFAULT),
-  invalidValue: 'ask',
-  title: 'Approval policy',
-  description:
-    'Whether agents ask before running shell commands and editing files.',
-  configTarget: 'local',
-  choices: {
-    ask: {
-      label: 'Ask',
-      description: 'Ask before shell commands and file edits.',
-    },
-    yolo: {
-      label: 'Auto-approve',
-      description: 'Allow shell commands and file edits without asking.',
-    },
-  },
-} as const satisfies SettingRow<typeof ApprovalPolicySchema.Type>;
-
 export const DISABLED_SKILLS_SETTING = {
   key: 'skills.disabled',
   schema: decodingDefault(Schema.Array(QualifiedSkillNameSchema), []),
@@ -391,7 +360,6 @@ const HARNESS_SETTINGS = [
   MAX_IMAGE_DIMENSION_SETTING,
   SAVE_MODEL_IO_SETTING,
   AGENT_SKILLS_ENABLED_SETTING,
-  APPROVAL_POLICY_SETTING,
   GIT_MARK_COMMITS_SETTING,
   GIT_AUTHOR_NAME_SETTING,
   GIT_AUTHOR_EMAIL_SETTING,

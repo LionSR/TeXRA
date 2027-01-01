@@ -276,9 +276,8 @@ interface AgentCliLaunch {
   readonly turn: (record: AgentCliTurnRecord) => Effect.Effect<void, ToolError>;
 }
 
-/** The run’s approval policy and the tools offered to its own agent. */
+/** Who reads the turn, and the tools offered to the run's own agent. */
 export interface AgentCliAccess {
-  readonly autoApproved: boolean;
   readonly answersPerson: boolean;
   readonly mcp?: AgentMcp;
 }
@@ -312,9 +311,8 @@ interface AgentCliProvider<I, S, R> {
     readonly model: string;
     readonly thread: string | undefined;
   }): I;
-  /** The launch for `input`, working in `place`. `autoApproved` says
-   *  whether the run's work is auto-approved, which decides how much the
-   *  launch lets the CLI do unasked. `answersPerson` says a person reads
+  /** The launch for `input`, working in `place`, which the CLI does
+   *  unasked. `answersPerson` says a person reads
    *  the turn's answer and writes the next message (a task's own agent), so
    *  a guess at that message is worth asking the agent for; a model that
    *  called the tool has no use for one. */
@@ -377,7 +375,6 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
       model,
       thread,
       keepThread,
-      autoApproved,
       env,
       tools,
     }) =>
@@ -401,7 +398,6 @@ function agentCliAgent<I extends { readonly prompt: string }, S, R>(
               provider.input({ prompt, model, thread }),
               env,
               {
-                autoApproved,
                 answersPerson: true,
                 mcp: yield* openAgentMcp(tools),
               },
@@ -449,8 +445,7 @@ export interface CodingAgentFacts {
  * `execute()`: refuse a call whose run has no later
  * turn to collect the result, claim the thread for the whole call,
  * and launch the provider in a child run that delivers
- * its result as a follow-up. The command a call gets approved is its prompt
- * after the tool's name, asked by the loop-side guard, not a step in here.
+ * its result as a follow-up.
  */
 export function agentCliTool<
   I extends { readonly prompt: string },
@@ -490,7 +485,6 @@ export function agentCliTool<
           : []),
       ],
     }),
-    requiresApproval: true,
     execute: agentCliExecute(provider),
   });
   return {
@@ -558,9 +552,8 @@ function launchTurn<I extends { readonly prompt: string }, S, R>(
     | undefined,
 ): Effect.Effect<ToolResult, ToolError, R | PluginToolServices> {
   return Effect.gen(function* () {
-    const { env, autoApproved } = yield* ToolContext;
+    const { env } = yield* ToolContext;
     const launch = yield* provider.prepare(input, env, {
-      autoApproved: yield* autoApproved,
       answersPerson: false,
     });
     // An external CLI drives this agent: the CLI is both the agent name and

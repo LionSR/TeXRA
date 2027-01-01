@@ -68,8 +68,6 @@ export interface ExternalTurn {
   /** Record that the run's later turns continue the agent's conversation
    *  `id`, however this one ends. Call it once the agent can continue it. */
   readonly keepThread: (id: string) => Effect.Effect<void, Error>;
-  /** Whether the run's work runs unasked (`workAutoApproved`). */
-  readonly autoApproved: boolean;
   /** Where the run works, as a tool's call reads it. */
   readonly env: ToolEnv;
   /** The offered tools and their contributing plugins' prompt sections.

@@ -324,8 +324,8 @@ const ToolIntentOriginSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('script'), scriptCallId: CallIdSchema }),
 ]);
 
-/** One call's body starts: committed after its PreToolUse hooks, guard and
- *  approval, so before it nothing of the call ran and after it the body
+/** One call's body starts: committed after its PreToolUse hooks and
+ *  guard, so before it nothing of the call ran and after it the body
  *  may. It names the call and nothing else: its tool, input and card are
  *  the row that issued it (the response, or the `script.call`), which
  *  opened its card. */

@@ -10,7 +10,6 @@ import * as path from 'node:path';
 
 import { it } from '@effect/vitest';
 import {
-  Deferred,
   Schedule,
   Effect,
   Exit,
@@ -47,11 +46,6 @@ import { declarationOf } from '@tools/core/declarations';
 import { ToolCatalogOwner, toolCatalogLayer } from '@tools/liveTools';
 import { mcpPluginLoader } from '@tools/mcp/mcpConfig';
 import { toolTable } from '@tools/toolTable';
-import {
-  autoDecideRequests,
-  createRecordingHost,
-  decideRequest,
-} from '@test/agent/progressTestUtils';
 
 /** The per-install key env values are digested under, fixed. */
 const TEST_REVISION_KEY = Effect.succeed('00'.repeat(32));
@@ -175,19 +169,15 @@ const writtenText = (file: string) =>
   );
 
 describe('MCP server plugins', () => {
-  // Live clock: a real child process answers over stdio, and the approval
-  // reaches the session view through the session's own fibers.
+  // Live clock: a real child process answers over stdio.
   it.layer(SessionGraph.hosted, { excludeTestServices: true })((it) => {
     it.effect(
-      'offers a configured server tools, gates each call on approval, and stops the server with the composition',
+      'offers a configured server tools, answers a call, and stops the server with the composition',
       () =>
         Effect.gen(function* () {
-          // The session the call's approval request opens on, with a recording
-          // host attached; opened before the tool layer below, which serves
-          // the process services of a call.
-          const session = yield* isolatedTestSession(
-            createRecordingHost().interactions,
-          );
+          // Opened before the tool layer below, which serves the process
+          // services of a call.
+          const session = yield* isolatedTestSession();
           yield* Effect.gen(function* () {
             const dir = yield* tempDir;
             const pidFile = path.join(dir, 'pid');
@@ -250,15 +240,8 @@ describe('MCP server plugins', () => {
             expect(editedPid).not.toBe(pid);
             yield* Scope.close(editedPin, Exit.void);
 
-            // The call goes through the loop's guard: a request the
-            // session's approval authority opens, answered here.
             const runId = Schema.decodeSync(RunIdSchema)('a99f0000c0d1');
             yield* publishTestRunStart(session, runId);
-            const requestOpened = yield* Deferred.make<void>();
-            const requests = yield* autoDecideRequests(session, () => {
-              Deferred.doneUnsafe(requestOpened, Effect.void);
-              return null;
-            });
             const tool =
               resolved.tools.registry.get('mcp__fixture__echo')?.tool;
             assert.exists(tool);
@@ -266,31 +249,13 @@ describe('MCP server plugins', () => {
             expect(declarationOf(tool.definition, false)).toContain(
               '{ text?: string; default?: unknown[] } & ({ text: string } | { default: unknown[] })',
             );
-            const call = yield* Effect.forkChild(
-              guardedToolCall(
-                tool,
-                readCallInput(tool.definition, { text: 'hi' }),
-              ).pipe(
-                Effect.provide(
-                  nativeToolTestLayer({
-                    run: { session, runId },
-                  }),
-                ),
-              ),
+            const answered = yield* guardedToolCall(
+              tool,
+              readCallInput(tool.definition, { text: 'hi' }),
+            ).pipe(
+              Effect.provide(nativeToolTestLayer({ run: { session, runId } })),
             );
-            yield* Deferred.await(requestOpened);
-            const [opened] = requests.opened;
-            assert.exists(opened);
-            expect(opened.payload).toMatchObject({
-              kind: 'toolCall',
-              data: { tool: 'mcp__fixture__echo', input: { text: 'hi' } },
-            });
-            yield* decideRequest(
-              session,
-              { runId, requestId: opened.requestId },
-              { action: 'approve' },
-            );
-            expect(yield* Fiber.join(call)).toMatchObject({
+            expect(answered).toMatchObject({
               status: 'executed',
               output: 'echo: hi (key: unset)',
             });

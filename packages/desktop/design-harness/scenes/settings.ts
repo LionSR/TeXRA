@@ -1,6 +1,5 @@
 // Settings scenes: the real settings view, answered with one host state.
-// The Plugins page lists one fixture row of each kind; General › Approval
-// holds the approval policy. The Git page shows the
+// The Plugins page lists one fixture row of each kind. The Git page shows the
 // identity fields under their toggle, and the two Models pages one provider
 // with an endpoint and a switch and one group of models under the helper
 // model's row. The Subscriptions page shows one account in use with its
@@ -68,7 +67,6 @@ const ROWS: PluginRow[] = [
       path: '/plugins/lean-mathlib',
       version: 'v1.2',
       enabled: true,
-      trusted: true,
       code: [],
       skillCount: 2,
       commandCount: 0,
@@ -237,7 +235,6 @@ function settingsAt(tab: SettingsTarget): TemplateResult {
 
 export const settingsScenes: Record<string, () => TemplateResult> = {
   'settings-plugins': () => settingsAt('plugins'),
-  'settings-approval': () => settingsAt('general/approval'),
   'settings-git': () => settingsAt('general/git'),
   'settings-subscriptions': () => settingsAt('models/subscriptions'),
   'settings-latex': () => settingsAt('latex/dependencies'),

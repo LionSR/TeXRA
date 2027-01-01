@@ -2,7 +2,6 @@
 import {
   Clock,
   Effect,
-  Equal,
   FileSystem,
   Function,
   HashMap,
@@ -63,8 +62,6 @@ import {
 } from '@texra/tools/agentCli/externalAgents';
 import { entryAgent } from '@texra/agent/entryAgent';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
-import type { BotReview } from '@texra/shared/session/botReview';
-import { projectName } from '@texra/shared/session/hostSnapshot';
 import {
   Bot,
   type CoordinateRequestSchema,
@@ -220,8 +217,8 @@ const readExecutions = Effect.fn('coordinate.readExecutions')(function* (
   };
 });
 
-/** Serve the tool where the open sessions live. The list is read again after
- * confirmation because a project may close while the user is deciding. */
+/** Serve the tool where the open sessions live. Nothing asks a person: the
+ * checks are on who calls and on what the call names. */
 export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   R,
   S,
@@ -240,19 +237,13 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     ): Effect.Effect<typeof SlackOutput.Type, Error, S>;
     open(root: string, show: boolean): Effect.Effect<void, Error, R>;
     /** Close `session`, the project at `root`, running `stillSafe` under
-     *  the host's own lock first: it fails when the project or its tasks
-     *  changed while the person was deciding. */
+     *  the host's own lock first: it fails while the project has work. */
     close(
       root: string,
       session: Session,
       stillSafe: Effect.Effect<void, Rejected>,
     ): Effect.Effect<void, Error>;
   },
-  confirm: (
-    review: BotReview,
-    caller: RunView,
-    view: SessionView,
-  ) => Effect.Effect<boolean, Error>,
   { runId, input }: typeof CoordinateRequestSchema.Type,
 ) {
   const { sessions } = host;
@@ -274,8 +265,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         'Only top-level Bot chats controlled by this window can direct other projects.',
     });
 
-  // A run ID may be reused after deletion. A confirmation belongs to the
-  // specific chat that asked, and a message to the task that was shown.
+  // A run ID may be reused after deletion. A request belongs to the
+  // specific chat that made it, and a message to the task it named.
   const chat = selectionOf(sourceId, caller);
   const stillHere = () => directs(selectedRunOf(source.view.current(), chat));
   const changed = () =>
@@ -287,10 +278,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     return yield* changed();
   const find = (root: string) =>
     sessions().find((s) => s !== source && s.roots.workspace === root);
-  const declined = {
-    status: 'declined' as const,
-    message: 'Cancelled. Do not retry without a new user request.',
-  };
   const local = source.roots.workspace;
   if (!local) return yield* changed();
   const agent = runCodingAgent(caller.identity);
@@ -334,12 +321,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     };
   });
   const selected = yield* enabled(local);
-  const review = (request: Exclude<BotReview, { kind: 'slack' }>) =>
-    confirm(request, caller, source.view.current()).pipe(
-      Effect.tap((approved) =>
-        approved ? enabled(request.project) : Effect.void,
-      ),
-    );
   if (input.tool === 'slack')
     return yield* host.slack(caller, source.view.current(), input.request);
   if (input.tool === 'projects') {
@@ -379,19 +360,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
           (run) => run.queuedFollowUps.length > 0,
         );
       });
-      if (!(yield* safe))
-        return yield* new Rejected({
-          reason:
-            'Wait for running tasks, queued messages and pending requests before closing this project.',
-        });
-      if (
-        !(yield* review({
-          kind: 'close',
-          project,
-          name: projectName(project),
-        }))
-      )
-        return declined;
       yield* host.close(
         project,
         session,
@@ -400,7 +368,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
             ? Effect.void
             : Effect.fail(
                 new Rejected({
-                  reason: 'The project or its tasks changed before closure.',
+                  reason:
+                    'Wait for running tasks, queued messages and pending requests before closing this project.',
                 }),
               ),
         ),
@@ -423,16 +392,14 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
         try: () => canonicalizeWorkspaceRoot(input),
         catch: (cause) => new Rejected({ reason: toErrorMessage(cause) }),
       });
-      const { type, dev, ino } = yield* fs.stat(project);
-      if (type !== 'Directory')
+      if ((yield* fs.stat(project)).type !== 'Directory')
         return yield* new Rejected({
           reason: 'Choose an existing project folder.',
         });
-      return { project, dev, ino };
+      return project;
     });
-    const target = yield* folder(request.project);
+    const project = yield* folder(request.project);
     if (!stillHere()) return yield* changed();
-    const { project } = target;
     if (project === source.roots.workspace)
       return yield* new Rejected({
         reason: 'Choose a project other than Bot.',
@@ -443,16 +410,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       (!show || host.active() === project);
     const result = { project, status: show ? 'shown' : 'open' } as const;
     if (ready()) return result;
-    const confirmed = yield* review({
-      kind: show ? 'show' : 'open',
-      project,
-      name: projectName(project),
-    });
-    if (!confirmed) return declined;
-    if (!Equal.equals(yield* folder(project), target) || !stillHere())
-      return yield* new Rejected({
-        reason: 'The folder or Bot changed before confirmation.',
-      });
     yield* host.open(project, show);
     if (!ready())
       return yield* new Rejected({
@@ -515,7 +472,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
   const { historyId, listing } = snapshot.value;
   if (!historyId) return yield* changed();
   const run = 'task' in action ? runViewOf(listing, action.task) : undefined;
-  // A read from a service and a confirmation can both outlive a session.
+  // A read from a service can outlive a session.
   const current = Effect.gen(function* () {
     if (!stillHere() || (session !== source && find(project) !== session))
       return yield* changed();
@@ -572,7 +529,6 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     );
 
   const { instruction } = action;
-  const destination = { project, name: projectName(project), instruction };
   // The host watches the task it started or wrote to, even after the caller
   // has finished, and answers once the task rests with the message read. A
   // running task can read a message in the turn it is on, so no turn number
@@ -656,28 +612,14 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       return yield* new Rejected({
         reason: 'Choose another task that accepts messages.',
       });
-    if (
-      !(yield* review({
-        ...destination,
-        kind: 'send',
-        title: run.title,
-        task: run.id,
-      }))
-    )
-      return declined;
-    const target = yield* current;
-    if (!target || !acceptsFollowUp(target))
-      return yield* new Rejected({
-        reason: 'This task no longer accepts messages.',
-      });
     const { status } = yield* session.request({
       kind: 'followUp.send',
-      runId: target.id,
-      target: { historyId, createdAt: target.createdAt },
+      runId: run.id,
+      target: { historyId, createdAt: run.createdAt },
       text: instruction,
     });
-    yield* report(target.id, ({ createdAt }) => createdAt === target.createdAt);
-    return { project, task: target.id, status };
+    yield* report(run.id, ({ createdAt }) => createdAt === run.createdAt);
+    return { project, task: run.id, status };
   }
 
   const program = 'name' in action ? action : undefined;
@@ -691,7 +633,7 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
     return yield* new Rejected({
       reason: 'Select an enabled agent and a model it can run.',
     });
-  const launch = Effect.gen(function* () {
+  const launch = yield* Effect.gen(function* () {
     const { agents, programs } = yield* enabled(project);
     if (!agents.includes(choice))
       return yield* new Rejected({
@@ -737,25 +679,8 @@ export const coordinateProjects = Effect.fn('coordinateProjects')(function* <
       mediaFiles: yield* files(program.mediaFiles),
     };
   });
-  const proposed = yield* launch;
-  const confirmed = yield* review({
-    ...destination,
-    kind: 'start',
-    agent: choice,
-    model,
-    ...(program && {
-      program: {
-        name: program.name,
-        inputFiles: proposed.inputFiles,
-        contextFiles: proposed.contextFiles,
-        mediaFiles: proposed.mediaFiles,
-      },
-    }),
-  });
-  if (!confirmed) return declined;
-  if (!Equal.equals(proposed, yield* launch)) return yield* changed();
   const config = yield* decodeLaunchConfig({
-    ...proposed,
+    ...launch,
     model,
     instruction,
     workingDirectory: project,

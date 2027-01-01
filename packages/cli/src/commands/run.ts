@@ -198,7 +198,7 @@ const fileFlag = (name: string, description: string) =>
 
 export const headlessRunCommand = cliCommand('run', {
   description:
-    "Run one instruction, or a program, headlessly. Every command and edit is approved without asking, whatever your approval policy. A question for you is declined, and trusting a plugin's native code is refused.",
+    'Run one instruction, or a program, headlessly. Commands and edits run without asking. A question for you is declined.',
   config: {
     ...SKILL_SOURCES_CONFIG,
     program: Argument.String('program').pipe(

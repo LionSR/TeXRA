@@ -1,6 +1,6 @@
 // `/config` and `texra config` — view and edit host-neutral settings.
 //
-// Unlike the single-Select pickers (`/approval`, `/login`), this is a list +
+// Unlike the single-Select pickers (`/model`, `/login`), this is a list +
 // drill-in: the outer list shows every catalog entry the CLI consumes with its
 // current value and store; selecting a boolean toggles it inline, an enum opens
 // an inner value picker, and a string/number opens an inline text editor.
@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { isCtrlInput } from '@cli/tui/inputKeys';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
 import type { SelectItem } from '@cli/tui/ui/Select';
-import { tuiNotices } from '@cli/chat/tui/hosts/tuiUiHost';
+import { tuiNotices } from '@cli/chat/tui/hosts/tuiNotices';
 import { CLI_PLAN_SWITCH_PLACE } from '@cli/chat/tui/commands/handlers/modelAccessCommands';
 import {
   commitProviderKey,
@@ -126,7 +126,6 @@ const CONFIG_CATEGORY_LABELS: Readonly<Record<CliConfigGroup, string>> = {
   // What a task's agents may do, and the external coding agents' options.
   agents: 'Tasks and agents',
   model: 'Models and providers',
-  latexdiff: 'latexdiff',
   tools: 'Tools',
 };
 

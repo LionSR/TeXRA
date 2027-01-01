@@ -11,7 +11,6 @@ import {
   Predicate,
   Ref,
   Result,
-  Schema,
 } from 'effect';
 import {
   Argument,
@@ -26,19 +25,13 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 
 // Local imports - harness and app
 import { setLogSink } from '@texra-ai/worldline/node';
-import {
-  APPROVAL_POLICIES,
-  APPROVAL_POLICY_DEFAULT,
-  ensureError,
-  formatWordList,
-} from '@texra-ai/worldline/schemas';
+import { ensureError, formatWordList } from '@texra-ai/worldline/schemas';
 import { withForkFailureReporting } from '@texra-ai/worldline/transcript';
 import {
   CLI_OUTPUT_FORMAT_DEFAULT,
   CLI_OUTPUT_FORMATS,
 } from '@texra/shared/cliOutputFormat';
 import { CodingAgentName } from '@texra/tools/agentCli/externalAgents';
-import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
 
 // Local imports - CLI
 import {
@@ -165,29 +158,6 @@ export const SKILL_SOURCES_CONFIG = {
   ),
 };
 
-/**
- * `--approval-policy`: the policy a command that starts a chat or a service
- * task asks for (bare `texra`, `chat`, `resume`, `tasks start`), each of which
- * spreads it into its config. `texra run` takes none: a headless run
- * approves every request.
- */
-export const APPROVAL_POLICY_CONFIG = {
-  approvalPolicy: Flag.Literals('approval-policy', APPROVAL_POLICIES).pipe(
-    Flag.withDescription(
-      `Approval policy: ${formatWordList(
-        APPROVAL_POLICIES.map(
-          (policy) =>
-            `${policy} (${approvalPolicyLabel(policy)}${policy === APPROVAL_POLICY_DEFAULT ? '; default' : ''})`,
-        ),
-        'or',
-      )}`,
-    ),
-    Flag.optional,
-  ),
-};
-
-const isApprovalPolicy = Schema.is(Schema.Literals(APPROVAL_POLICIES));
-
 /** The global flags, declared once on the root command. */
 export const CLI_GLOBAL_FLAGS = [
   Print,
@@ -215,7 +185,7 @@ export const CLI_GLOBAL_FLAG_DESCRIPTORS = Completions.fromCommand(
 
 /** The global flags as the context reads them, with the local flags the
  *  context also reads off a command's parsed `input`, when it takes them:
- *  its skill roots (`--source`) and its `--approval-policy`. */
+ *  its skill roots (`--source`). */
 export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
   input: unknown = {},
 ) {
@@ -225,13 +195,6 @@ export const readCliGlobalArgs = Effect.fn('readCliGlobalArgs')(function* (
     verbose: yield* Verbose,
     cwd: Option.getOrUndefined(yield* Cwd),
     outputFormat: Option.getOrUndefined(yield* OutputFormat),
-    approvalPolicy:
-      Predicate.hasProperty(input, 'approvalPolicy') &&
-      Option.isOption(input.approvalPolicy)
-        ? Option.getOrUndefined(
-            Option.filter(input.approvalPolicy, isApprovalPolicy),
-          )
-        : undefined,
     noColor: !(yield* Color),
     skillSourcePaths:
       Predicate.hasProperty(input, 'skillSources') &&

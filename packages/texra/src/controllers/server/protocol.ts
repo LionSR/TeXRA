@@ -16,8 +16,8 @@
  *   exit once the running tasks end (`drain: true`, the upgrade path).
  * - `tasks.list`: recent tasks across projects, or tasks matching an id prefix.
  * - `task.watch`: a project's listing and transcripts in groups of inputs.
- * - `task.request`: one `RuntimeCommand` (send, approve, stop, fork, a
- *   model switch, a pending tool edit's preview, …).
+ * - `task.request`: one `RuntimeCommand` (send, answer, stop, fork, a
+ *   model switch, …).
  * - `task.start` / `task.resume`: launch or continue a task in the service,
  *   answered with the run and the activation the window's handle is for;
  *   `task.result`: that activation's stored end (`Run.result`).
@@ -37,12 +37,7 @@ import { hash } from 'node:crypto';
 import { Order, Schema, Struct } from 'effect';
 import { Rpc, RpcGroup, RpcSchema } from 'effect/rpc';
 
-import {
-  LaunchRefused,
-  ResumeRefused,
-  RunFailure,
-  ToolsRefused,
-} from '@texra-ai/worldline';
+import { LaunchRefused, ResumeRefused, RunFailure } from '@texra-ai/worldline';
 import {
   PROJECT_STORE_FORMAT,
   AgentRunListingEntrySchema,
@@ -157,12 +152,7 @@ export class TaskFailed extends Schema.TaggedError<TaskFailed>()('TaskFailed', {
 /** What `task.start` fails with: the service's own reason, or what the
  *  session's start failed with, as the class it is, so a window presents
  *  it as it would its own session's. */
-const TaskStartFailed = Schema.Union([
-  TaskFailed,
-  LaunchRefused,
-  ToolsRefused,
-  RunFailure,
-]);
+const TaskStartFailed = Schema.Union([TaskFailed, LaunchRefused, RunFailure]);
 /** What `task.resume` fails with: a start's failures, and the run that
  *  will not continue. */
 const TaskResumeFailed = Schema.Union([

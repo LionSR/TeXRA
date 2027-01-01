@@ -10,8 +10,8 @@
  * data by whoever holds it.
  *
  * Every command, a read included, runs under the machine git environment and
- * never the project's `.env`: a run reads its workspace's repository before
- * anyone has approved anything, and a `PATH` or `GIT_CONFIG_*` a cloned
+ * never the project's `.env`: a run reads its workspace's repository as it
+ * starts, and a `PATH` or `GIT_CONFIG_*` a cloned
  * project carries must not choose the program that read runs.
  */
 

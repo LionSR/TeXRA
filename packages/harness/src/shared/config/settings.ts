@@ -73,7 +73,7 @@ export interface ConfigProvider {
    * stores it. A row's default is its schema's, which `Settings` applies.
    *
    * It is synchronous because some readers cannot wait for an Effect: a
-   * tool's `prompt` callback, the approval `policy` callback, the VS Code status bar's paint, the host
+   * tool's `prompt` callback, the VS Code status bar's paint, the host
    * snapshot's projection and the CLI's startup rows, read before its
    * runtime exists. A read is cheap: each scope's JSON store it consults
    * (workspace, global, and local for a local row) stats its file (inode,

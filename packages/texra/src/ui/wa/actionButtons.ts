@@ -49,15 +49,6 @@ const PLAIN_SKIN: ActionButtonSkin = {
 };
 
 /**
- * The main half of a split button: Web Awesome's own accent chrome, matching
- * the trigger `splitButton.ts` renders beside it, with no skin class.
- */
-const SPLIT_MAIN_SKIN: ActionButtonSkin = {
-  appearance: 'accent',
-  variant: 'brand',
-};
-
-/**
  * A hover hint is a `<wa-tooltip>`, which anchors to its button by `for`, so
  * it needs the button's `id`. An icon-only button's hint is its label unless
  * `tooltip` words it otherwise; a labeled button shows no tooltip unless
@@ -122,8 +113,6 @@ type IconActionButtonOptions = ActionButtonCommon & {
      * sense over a square icon button.
      */
     readonly busy?: boolean;
-    /** The caret half of a split button: the main half's accent chrome. */
-    readonly splitMain?: boolean;
   };
 
 type LabeledActionButtonOptions = ActionButtonCommon &
@@ -138,8 +127,6 @@ type LabeledActionButtonOptions = ActionButtonCommon &
      */
     readonly text: string | TemplateResult;
     readonly label?: string;
-    /** The main half of a split button: the trigger's accent chrome. */
-    readonly splitMain?: boolean;
     /** A trailing caret: the button opens a menu (a dropdown trigger). */
     readonly caret?: boolean;
   };
@@ -152,7 +139,6 @@ type ActionButtonBaseOptions = ActionButtonCommon & {
   readonly label?: string;
   readonly text?: string | TemplateResult;
   readonly busy?: boolean;
-  readonly splitMain?: boolean;
   readonly caret?: boolean;
 };
 
@@ -185,17 +171,12 @@ export function renderActionButtonParts(
     shortcut,
     busy,
     tooltip,
-    splitMain,
     caret,
     onClick,
   }: ActionButtonBaseOptions = options;
-  let baseClass: string | undefined;
-  if (!splitMain) baseClass = text ? 'action-button' : 'action-icon-button';
-  let skin = PLAIN_SKIN;
-  if (splitMain) skin = SPLIT_MAIN_SKIN;
-  else if (kind) skin = KIND_SKIN[kind];
+  const skin: ActionButtonSkin = kind ? KIND_SKIN[kind] : PLAIN_SKIN;
   const classes = [
-    baseClass,
+    text ? 'action-button' : 'action-icon-button',
     skin.className,
     busy ? 'is-busy' : undefined,
     className,

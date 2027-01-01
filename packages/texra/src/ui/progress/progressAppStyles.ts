@@ -13,8 +13,6 @@ import { noticeStyles, readingColumnStyles } from '@ui/styles/surfaceStyles';
 
 import { placeholderStyles } from '@ui/wa/emptyState';
 
-import { heroStyles } from './components/NewTaskHero';
-
 /**
  * Layout for the `<progress-app>` shell: the header, the body, the
  * docked task list of the wide editor tab, and the empty state.
@@ -231,7 +229,7 @@ export const progressAppStyles = css`
     overflow: auto;
   }
 
-  /* Hero, context, and Active now stack at the top; the free space sits
+  /* The hero and Active now stack at the top; the free space sits
      below them and the composer alone is at the bottom. */
   .hero-wrap {
     display: flex;
@@ -239,28 +237,6 @@ export const progressAppStyles = css`
     flex: 0 0 auto;
     gap: var(--wa-space-s);
     padding: var(--wa-space-m) var(--wa-space-xs);
-  }
-
-  ${heroStyles}
-
-  .context-summary {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--wa-space-2xs);
-    min-width: 0;
-    font-size: var(--font-size);
-  }
-
-  .context-files {
-    min-width: 0;
-    ${truncateDeclarations}
-    color: var(--color-text-secondary);
-  }
-
-  .context-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--wa-space-xs);
   }
 
   .active-now {

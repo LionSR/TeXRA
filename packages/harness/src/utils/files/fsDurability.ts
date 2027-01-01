@@ -259,7 +259,7 @@ export const readNormalizedFile = (
  * existing file is replaced where a symlink points, with the mode it had.
  *
  * Every write of a workspace file on someone's word goes through this: an
- * approved edit of a run and a person's save. The caller holds the file's
+ * edit of a run and a person's save. The caller holds the file's
  * write lane around its read and this write.
  */
 export const writeEditorText = Effect.fn('fsDurability.writeEditorText')(

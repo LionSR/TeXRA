@@ -27,7 +27,6 @@ import {
   type SessionList,
 } from '../state/cliState';
 import { requestsForRun } from '@texra-ai/worldline/transcript';
-import { REQUEST_NOUN } from '@ui/copy/requestCards';
 import { useSignal } from '../state/useSignal';
 import {
   isChildRun,
@@ -72,17 +71,16 @@ function childRowMetadataText(
   return joinFacts([elapsed, toolCalls, tokens]) || undefined;
 }
 
-function ApprovalSegments({
+function QuestionSegments({
   pending,
 }: {
   readonly pending: readonly PendingRequest[];
 }): React.JSX.Element | null {
-  const first = pending[0];
-  if (!first) return null;
+  if (pending.length === 0) return null;
   return (
     <>
       <Box flexShrink={0}>
-        <Text>{`${FACT_SEPARATOR}${REQUEST_NOUN[first.payload.kind]}`}</Text>
+        <Text>{`${FACT_SEPARATOR}question`}</Text>
       </Box>
       {pending.length > 1 ? (
         <RowSegment flexShrink={3}>{` +${pending.length - 1}`}</RowSegment>
@@ -166,7 +164,7 @@ function SessionRow({
           {`${FACT_SEPARATOR}${truncateSummaryToWidth(summary, SUBAGENT_SUMMARY_MAX_COLUMNS)}`}
         </RowSegment>
       ) : null}
-      <ApprovalSegments pending={pending} />
+      <QuestionSegments pending={pending} />
       {overflowText ? (
         <RowSegment dimColor flexShrink={4}>
           {`${FACT_SEPARATOR}${overflowText}`}

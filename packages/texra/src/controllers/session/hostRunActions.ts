@@ -4,7 +4,7 @@
  *  the session continues it for, as it does a conversation reopened. */
 
 import type {
-  LaunchError,
+  LaunchRefused,
   RunHandle,
   RunFailure,
   Session,
@@ -41,13 +41,9 @@ import {
 const CHANNEL = 'HostRunActions';
 
 /** The launch facts an action adds to a validated request, as the
- *  session's `start` takes them: the run's id when the host minted it, the
- *  run a chat's new round continues, the round's approval, and the coding
- *  agent that answers it in place of TeXRA's own. */
-type RunValidatedOptions = Pick<
-  StartInput,
-  'approval' | 'runId' | 'continues' | 'externalAgent'
->;
+ *  session's `start` takes them: the run's id when the host minted it, and
+ *  the coding agent that answers it in place of TeXRA's own. */
+type RunValidatedOptions = Pick<StartInput, 'runId' | 'externalAgent'>;
 
 interface HostRunActionPorts {
   /** Where a failure before a run opens is presented. */
@@ -75,7 +71,7 @@ export interface HostRunActions {
   runValidated(
     config: AgentConfig,
     options?: RunValidatedOptions,
-  ): Effect.Effect<RunHandle, LaunchError | RunFailure, ProcessServices>;
+  ): Effect.Effect<RunHandle, LaunchRefused | RunFailure, ProcessServices>;
   resume(runId: RunId): Effect.Effect<void, RequestRejection, ProcessServices>;
   /** The saved setup Run again… opens the launch form on. */
   runAgain(runId: RunId): Effect.Effect<AgentConfig, RequestRejection>;

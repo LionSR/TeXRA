@@ -1,13 +1,13 @@
 /** Built-ins read a call's position in the run and its internal services.
  *  Plugins see the public call through `ToolContext`. */
-import { Context, type Deferred, Effect } from 'effect';
+import { Context, type Deferred, Effect, type Scope } from 'effect';
 
 import type { Inbox } from '@agent/followUp/Inbox';
 import type { ScriptOp } from '@agent/codeSandbox/codeSandbox';
 import { type ToolDefinition, type ToolResultPayload } from '@shared/schemas';
 import type { SessionRoots } from '@platform/workspaceRoots';
 import type {
-  Approvals,
+  Questions,
   SessionLog,
   SessionViewAccess,
 } from '@shared/session/runHistory';
@@ -22,12 +22,6 @@ import type { SessionServices } from './rootLaunch';
 import type { RunRegistry } from './runRegistry';
 import type { PluginToolServices } from '@tools/toolServices';
 import type { AgentRunShape } from './run/AgentRun';
-
-/** The program a `script` call runs, as its call's arguments carry it. */
-export interface ScriptSource {
-  readonly source: string;
-  readonly title: string | null;
-}
 
 /**
  * How a `script` call's guest reaches the run's tools: through the run
@@ -63,16 +57,8 @@ export interface ScriptDoor {
   >;
 }
 
-/**
- * What a call a script issued knows of that script: what a person is shown
- * of it, and what the script's calls share for as long as it runs here.
- */
-export interface ScriptScope extends ScriptSource {
-  /** The calls the script has issued so far, this one included, in issue
-   *  order, as their `script.call` rows record them. */
-  readonly calls: Effect.Effect<
-    readonly { readonly toolName: string; readonly input: unknown }[]
-  >;
+/** What the calls of one script share for as long as it runs here. */
+export interface ScriptScope {
   /**
    * The value the script's calls share under `key`, a key its caller
    * declares once with the value's type and failure: the first call to ask
@@ -114,24 +100,17 @@ export interface RunCallShape {
   /** The script that issued this call; null for a call a response issued. */
   readonly script: ScriptScope | null;
   /** For a `script` call, the door its guest calls the run's tools
-   *  through, opened on the script the call runs and built in the scope
+   *  through, built in the scope
    *  that yields it, which owns the calls the guest issues: an end of it
    *  other than an interrupt finishes each still without a result as
    *  skipped, before the script's own result commits; an interrupt leaves
    *  them to the resume, which settles them with the script as outcome
    *  unknown. Null for any other call. */
-  readonly scriptCalls:
-    | ((
-        script: ScriptSource,
-      ) => Effect.Effect<
-        ScriptDoor,
-        never,
-        PluginToolServices | SessionServices
-      >)
-    | null;
-  /** What the call's `PreToolUse` hooks said, for the review its body
-   *  opens (an edit, a delegation proposal); absent: no answer. */
-  readonly hook?: 'allow' | 'ask';
+  readonly scriptCalls: Effect.Effect<
+    ScriptDoor,
+    never,
+    PluginToolServices | SessionServices | Scope.Scope
+  > | null;
 }
 
 /** The current call's place in its run, which the run loop provides beside
@@ -147,7 +126,7 @@ type ToolSession =
   | ProjectTools
   | RunRegistry
   | Inbox
-  | Approvals
+  | Questions
   | Interactions
   | PeerSessions;
 

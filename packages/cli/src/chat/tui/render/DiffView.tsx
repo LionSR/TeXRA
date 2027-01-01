@@ -1,14 +1,10 @@
-// Unified-diff renderer for edit-approval modals + tool cards: `diff` hunks
-// render line by line as full-width added/removed bands with dim context rows
-// (see DIFF_LINE_STYLE for the color rationale).
+// Unified-diff renderer for tool cards: `diff` hunks render line by line as
+// full-width added/removed bands with dim context rows (see DIFF_LINE_STYLE for the color rationale).
 
-import { Chunk, Number as Num } from 'effect';
+import { Chunk } from 'effect';
 import { Box, Text } from 'ink';
 
-import {
-  formatHunkLines,
-  type ToolEditContent,
-} from '@texra-ai/worldline/schemas';
+import { formatHunkLines, type DiffHunk } from '@texra-ai/worldline/schemas';
 import { safeTerminalText } from '@cli/runtime/terminal/terminalText';
 import { wrapAnsiToWidth } from '@cli/tui/ansiWrap';
 import { clampModalWidth } from '@cli/tui/ui/theme';
@@ -16,11 +12,8 @@ import { clampModalWidth } from '@cli/tui/ui/theme';
 import {
   boundedScrollableLines,
   COMPACT_SCROLLABLE_CONTENT_ROWS,
-  compactAwareMaxScrollOffset,
   type ScrollableDisplayLine,
 } from './scrollBounds';
-
-type Hunk = ToolEditContent['hunks'][number];
 
 export type DiffDisplayLine = ScrollableDisplayLine<
   'added' | 'context' | 'header' | 'removed'
@@ -28,7 +21,9 @@ export type DiffDisplayLine = ScrollableDisplayLine<
 
 const NO_NEWLINE_MARKER = '\\';
 
-export function diffDisplayLines(hunks: readonly Hunk[]): DiffDisplayLine[] {
+export function diffDisplayLines(
+  hunks: readonly DiffHunk[],
+): DiffDisplayLine[] {
   return formatHunkLines(hunks)
     .filter((line) => !line.startsWith(NO_NEWLINE_MARKER))
     .map((raw): DiffDisplayLine => {
@@ -62,108 +57,28 @@ export function wrapDiffDisplayLines(
 const firstChangedRow = (lines: readonly DiffDisplayLine[]): number =>
   lines.findIndex((line) => line.kind === 'added' || line.kind === 'removed');
 
-/**
- * Start a scrollable approval diff near its first changed visual row. Long
- * wrapped context lines can otherwise consume the whole initial viewport.
- */
-export function initialDiffScrollOffset(
-  lines: readonly DiffDisplayLine[],
-  maxDisplayLines: number,
-): number {
-  if (lines.length <= maxDisplayLines) return 0;
-  if (maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS) {
-    return representativeDiffLineIndex(lines);
-  }
-
-  const changedIndex = firstChangedRow(lines);
-  if (changedIndex < 0) return 0;
-
-  const initiallyVisibleContentRows = Math.max(1, maxDisplayLines - 1);
-  const firstChange = lines.at(changedIndex);
-  const maxOffset = compactAwareMaxScrollOffset({
-    maxDisplayLines,
-    totalLines: lines.length,
-  });
-  const defaultOffset = Num.clamp(changedIndex - 1, {
-    minimum: 0,
-    maximum: maxOffset,
-  });
-  const fallbackOffset = (): number =>
-    changedIndex < initiallyVisibleContentRows ? 0 : defaultOffset;
-  if (firstChange?.kind !== 'removed') {
-    return fallbackOffset();
-  }
-
-  let removedEnd = changedIndex;
-  while (lines.at(removedEnd + 1)?.kind === 'removed') removedEnd += 1;
-  const addedIndex =
-    lines.at(removedEnd + 1)?.kind === 'added' ? removedEnd + 1 : undefined;
-  if (addedIndex === undefined) {
-    return fallbackOffset();
-  }
-
-  const windowRows = Math.max(1, maxDisplayLines - 2);
-  let addedEnd = addedIndex;
-  while (lines.at(addedEnd + 1)?.kind === 'added') addedEnd += 1;
-  if (addedEnd - changedIndex + 1 > windowRows) {
-    // The replacement is taller than the window (a long line wrapped over
-    // several rows): open on the first new row that differs from its old
-    // counterpart, one row of the new text above it, so the edit itself
-    // shows rather than the rows it left alone.
-    let differs = 0;
-    while (
-      addedIndex + differs < addedEnd &&
-      changedIndex + differs < removedEnd &&
-      lines.at(addedIndex + differs)?.text.slice(differs === 0 ? 1 : 0) ===
-        lines.at(changedIndex + differs)?.text.slice(differs === 0 ? 1 : 0)
-    ) {
-      differs += 1;
-    }
-    const edited = addedIndex + differs;
-    if (edited < initiallyVisibleContentRows) return 0;
-    return Num.clamp(edited - 1, { minimum: 0, maximum: maxOffset });
-  }
-
-  if (addedIndex < initiallyVisibleContentRows) return 0;
-  return Num.clamp(addedIndex - windowRows + 1, {
-    minimum: 0,
-    maximum: maxOffset,
-  });
-}
-
-// Compact windows cannot scroll far enough to find the edit, so they anchor on
-// the first changed row (or the first content row when nothing changed).
-function representativeDiffLineIndex(
-  lines: readonly DiffDisplayLine[],
-): number {
-  return Math.max(0, firstChangedRow(lines));
-}
-
 interface DiffViewProps {
   readonly lines: readonly DiffDisplayLine[];
   /** Maximum total rendered diff rows before truncating; 0 = no truncation. */
   readonly maxDisplayLines: number;
-  /** Starting row. Compact previews default to the first change. */
-  readonly scrollOffset?: number;
   readonly width: number;
 }
 
-/** The visible rows of the same wrapped diff that sets the scroll bounds. */
+/** The rows of a wrapped diff that fit. */
 export function DiffView({
   lines,
   maxDisplayLines,
-  scrollOffset,
   width: columns,
 }: DiffViewProps): React.JSX.Element {
   const width = clampModalWidth(columns);
   const visible = boundedScrollableLines({
     lines: Chunk.fromArrayUnsafe(lines),
     maxDisplayLines,
+    // A compact preview opens on the first change.
     scrollOffset:
-      scrollOffset ??
-      (maxDisplayLines > 0 && maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS
-        ? representativeDiffLineIndex(lines)
-        : 0),
+      maxDisplayLines > 0 && maxDisplayLines <= COMPACT_SCROLLABLE_CONTENT_ROWS
+        ? Math.max(0, firstChangedRow(lines))
+        : 0,
     width,
   });
   return (
