@@ -14,6 +14,9 @@ TeXRA 1.0 puts the AI subscriptions you already have on one hard problem.
   1,000 from one script.
 - **Tasks keep running** after you close the window, and can be resumed after a
   crash.
+- **It finds recent papers and the responses to them** on Delphi.science. This is on
+  from the start and sends the assistant's search words to delphi.science. Turn it
+  off under **Settings → Plugins**.
 - **MCP servers on the web work too**, in `mcp.json` and in plugins. Browser sign-in
   to them is not supported yet.
 - **There is no TeXRA account.**

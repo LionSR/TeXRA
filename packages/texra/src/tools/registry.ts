@@ -26,6 +26,7 @@ import { THEORY_MODULES } from './theory/programs';
 // Local file imports
 import { CODING_AGENT_PLUGINS } from './agentCli/externalAgents';
 import { InlineCommentTool } from './comment/InlineCommentTool';
+import { delphi } from './delphi/plugin';
 import { DiagnosticsTool } from './DiagnosticsTool';
 import {
   type EditorHost,
@@ -185,6 +186,7 @@ export const texraPlugins = (host: {
           'Persistent memory across tasks and inspection of agents launched during a task.',
       },
     }),
+    delphi,
     wolfram,
     lean4,
     texraPlugin({

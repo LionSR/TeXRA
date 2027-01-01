@@ -74,7 +74,7 @@ Requests go straight from your computer to the model provider you chose. They do
 
 Keys are kept in `~/.texra/secrets/`. Only your user account can read the files, but they are not encrypted.
 
-Two things do reach a server of ours: [Slack messages](./desktop.md#slack-privacy), if you connect Slack, and [anonymous usage counts](./configuration.md#usage-logging), which you can turn off. Usage counts never include your prompts or documents.
+Three things do reach a server of ours: [Slack messages](./desktop.md#slack-privacy), if you connect Slack, [the assistant's paper searches on Delphi.science](./research-tools.md#find-papers), and [anonymous usage counts](./configuration.md#usage-logging). You can turn off the last two. Usage counts never include your prompts or documents.
 
 ## Get help
 
