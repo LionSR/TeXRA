@@ -253,10 +253,12 @@ export const queueMessage = Effect.fnUntraced(function* (
   if (!input?.start || input.inputClosed || !takesMessages(input.start))
     return yield* new Rejected({ reason: CLOSED });
   if (input.delivered) return [];
-  if (input.pausedAt !== null && refusedAfterStop(followUpKind(item)))
+  if (refusedAfterStop(followUpKind(item), input))
     return yield* new Rejected({
       reason:
-        "Its user stopped this run, and only the user's own message continues it.",
+        input.stop?.reason === 'user'
+          ? "Its user stopped this run, and only the user's own message continues it."
+          : 'This run was stopped, so it takes no note for later.',
     });
   const { holdUntil, skills } = accepted ?? {};
   const row = {

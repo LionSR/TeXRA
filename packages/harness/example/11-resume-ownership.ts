@@ -182,7 +182,7 @@ await inSession((session) =>
       { held: session.heldIds(), standing: stored?.standing },
     );
     const resumed = yield* session.resume(runId, { interactive: true });
-    yield* session.request({ kind: 'run.stop', runId, reason: 'user' });
+    yield* session.request({ kind: 'run.stop', runId });
     const end = yield* resumed.result.pipe(Effect.timeout('10 seconds'));
     yield* session.held(runId)?.drained ?? Effect.void;
     check(

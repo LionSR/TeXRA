@@ -101,8 +101,8 @@ A run is one Effect program in `packages/harness/src/agent/runtime/loop/`
   context. Only the run's reader delivers a scheduled note,
   once and no earlier than its due time. When a queued row is readable and
   which rows a reader takes are decided once, in
-  `packages/harness/src/agent/followUp/FollowUpReader.ts`, and what a Stop
-  does to each kind of input in `AFTER_STOP`
+  `packages/harness/src/agent/followUp/FollowUpReader.ts`, and what a stop
+  or a failure holds back in `isHeldBack`
   (`packages/harness/src/shared/schemas/followUp.ts`). The inbox, the
   session's resumes, the stop, the session view and every reader ask them.
 - **Model calls retry in memory**, through one loop (`resending`,

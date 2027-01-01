@@ -11,7 +11,8 @@ import { DELIVERY_FAMILY_PATTERN } from '@shared/deliveryTags';
 import { ActivatedSkillsSchema } from './activeSkills';
 import { MessageSourceSchema } from './agentConfig';
 import { RunIdSchema } from './identifiers';
-import { ProcessExitSchema } from './runRecords';
+import { RUN_OUTCOME, type RunOutcome } from './run';
+import { ProcessExitSchema, type RunStopReason } from './runRecords';
 import { ScriptDeliverySummarySchema } from './scriptDelivery';
 import { StoredMediaSchema } from './historyMessage';
 import { TokenUsageStatsSchema } from './usage';
@@ -147,41 +148,61 @@ export const followUpKind = (followUp: {
   'delivery' in followUp ? 'report' : KIND_OF_SENDER[followUp.from.kind];
 
 /**
- * What a person's Stop does to each kind of follow-up until the run's next
- * activation. `continues`: one sent after the Stop wakes the run. `waits`:
- * it is accepted and read once the person continues the run. `refused`: a
- * new one is rejected, and one already queued waits. `dropped`: a new one is
- * rejected, and a stop of the run, whatever its reason, drops those queued
- * unread.
+ * What a stop does to each kind of follow-up sent after it, until the run's
+ * next activation. `continues`: it wakes the run. `waits`: it is accepted and
+ * read once a message continues the run. `dropped`: it is rejected, and the
+ * stop drops those queued unread. A message from another run `continues` the
+ * run too, unless a person stopped it: then it is rejected, since only that
+ * person continues their Stop.
  */
 const AFTER_STOP = {
   user: 'continues',
+  message: 'continues',
   report: 'waits',
-  message: 'refused',
   note: 'dropped',
-} as const satisfies Record<
-  FollowUpKind,
-  'continues' | 'waits' | 'refused' | 'dropped'
->;
+} as const satisfies Record<FollowUpKind, 'continues' | 'waits' | 'dropped'>;
 
-/** Whether a person's Stop rejects a new follow-up of `kind` until the
- *  run's next activation. */
-export const refusedAfterStop = (kind: FollowUpKind): boolean =>
-  AFTER_STOP[kind] === 'refused' || AFTER_STOP[kind] === 'dropped';
+/** The rows that decide what a run's queued input may do. */
+export interface InputGate {
+  /** The latest stop since the run's activation. */
+  readonly stop: {
+    readonly commit: number;
+    readonly reason: RunStopReason;
+  } | null;
+  readonly activation: { readonly commit: number } | null;
+  readonly end: { readonly outcome: RunOutcome } | null;
+}
+
+/** Whether the run rejects a new follow-up of `kind` until its next
+ *  activation. */
+export const refusedAfterStop = (
+  kind: FollowUpKind,
+  { stop }: Pick<InputGate, 'stop'>,
+): boolean =>
+  stop !== null &&
+  (droppedByStop(kind) || (kind === 'message' && stop.reason === 'user'));
 
 /** Whether a stop of its run drops a pending follow-up of `kind` unread. */
 export const droppedByStop = (kind: FollowUpKind): boolean =>
   AFTER_STOP[kind] === 'dropped';
 
-/** Whether a follow-up of `kind` queued at `commit` waits for the person
- *  after their Stop at `pausedAt` (null when none since the run's
- *  activation): it wakes nothing, and is read once they continue the run. */
-export const heldByStop = (
+/**
+ * Whether a follow-up queued at `commit` wakes nothing and is read once a
+ * later message continues the run: every one a stop found queued, one sent
+ * after it that waits (`AFTER_STOP`), and one the run failed without reading,
+ * though it was queued before that activation began. So a message starts a
+ * failing run once, never again and again.
+ */
+export const isHeldBack = (
   kind: FollowUpKind,
   commit: number,
-  pausedAt: number | null,
+  { stop, activation, end }: InputGate,
 ): boolean =>
-  pausedAt !== null && (commit <= pausedAt || AFTER_STOP[kind] !== 'continues');
+  (stop !== null &&
+    (commit <= stop.commit || AFTER_STOP[kind] !== 'continues')) ||
+  (end?.outcome === RUN_OUTCOME.FAILED &&
+    activation !== null &&
+    commit < activation.commit);
 
 /** What a follow-up asks of its run, as its `followup.queued` row stores
  *  it. */

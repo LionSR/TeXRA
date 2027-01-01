@@ -147,6 +147,6 @@ await inSession((session) =>
     console.log(
       `[14] the resumed run's request starts with the edited view; ${requests.length} model requests in all`,
     );
-    yield* session.request({ kind: 'run.stop', runId, reason: 'user' });
+    yield* session.request({ kind: 'run.stop', runId });
   }),
 );

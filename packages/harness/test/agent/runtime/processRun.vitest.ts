@@ -171,7 +171,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
         }),
       );
 
-      it.effect('delivers nothing when a stop met a failed cleanup', () =>
+      it.effect('reports the stop, not the cleanup that failed after it', () =>
         Effect.gen(function* () {
           const session = yield* persistentTestSession();
           const parentId = yield* publishTestRunStart(session);
@@ -207,7 +207,7 @@ layer(SessionGraph.hosted, { excludeTestServices: true })(
             outcome: 'cancelled',
             error: { message: expect.stringContaining('The socket stayed.') },
           });
-          expect(report).toBeNull();
+          expect(report).toContain('was stopped by the user');
         }),
       );
     });

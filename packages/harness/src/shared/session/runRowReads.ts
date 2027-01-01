@@ -57,7 +57,6 @@ export const RECORD_ROW_TYPES = Object.freeze([
   'run.start',
   'run.activate',
   'run.stop',
-  'followup.paused',
   'run.end',
   'run.removed',
   'run.config',
@@ -76,7 +75,6 @@ export const NO_RUN_ROWS: RunRows = Object.freeze({
   activation: null,
   end: null,
   stop: null,
-  pausedAt: null,
   inputClosed: false,
   launch: null,
   position: null,
@@ -106,16 +104,9 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
         activation: row,
         end: null,
         stop: null,
-        pausedAt: null,
       };
     case 'run.stop':
-      return {
-        ...record,
-        stop: row,
-        pausedAt: row.reason === 'user' ? row.commit : record.pausedAt,
-      };
-    case 'followup.paused':
-      return { ...record, pausedAt: row.commit };
+      return { ...record, stop: row };
     case 'run.end':
       return { ...record, end: row };
     case 'run.removed':

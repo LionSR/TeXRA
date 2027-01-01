@@ -35,7 +35,7 @@ import {
   type DisplayRow,
   type TranscriptSubscription,
   followUpKind,
-  heldByStop,
+  isHeldBack,
   type FollowUpKind,
 } from '@shared/schemas';
 import { modelSelectionLabel } from '@shared/model/modelLabel';
@@ -268,13 +268,9 @@ export function makeSessionViewUpdater(): SessionViewUpdater {
       if (!changed) return { view, changes: null };
       const previous = view.listing;
       for (const [work, queue] of u.queues) {
-        const { pausedAt, end } = work.record;
-        const cutThrough = end && end.outcome !== 'completed' ? end.commit : 0;
         const pending = [...queue.values()];
-        // What a person's Stop holds back waits for them, as a message
-        // queued before an end that did not complete does.
         const queuedFollowUps = pending.map(({ commit, kind, message }) =>
-          commit <= cutThrough || heldByStop(kind, commit, pausedAt)
+          isHeldBack(kind, commit, work.record)
             ? { ...message, interrupted: true as const }
             : message,
         );
@@ -933,7 +929,6 @@ function applyRunEvent(
     case 'run.start':
     case 'run.removed':
     case 'run.stop':
-    case 'followup.paused':
     case 'run.end':
     case 'run.config':
     case 'plugin.fact':
@@ -1140,8 +1135,7 @@ function applyEvent(u: Update, input: EventInput): boolean {
   work.record = recordAfter(recorded, event);
   if (
     work.queue &&
-    (recorded.pausedAt !== work.record.pausedAt ||
-      recorded.end !== work.record.end)
+    (recorded.stop !== work.record.stop || recorded.end !== work.record.end)
   )
     queueChanged(u, work, work.queue);
   const next = applyRunEvent(u, work, input);

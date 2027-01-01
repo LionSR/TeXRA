@@ -147,7 +147,7 @@ await inSession((session) =>
     });
     while (requests.length < 5) yield* Effect.sleep('10 millis');
     yield* session.request({ kind: 'run.model', runId, model: QUEUED });
-    yield* session.request({ kind: 'run.stop', runId, reason: 'user' });
+    yield* session.request({ kind: 'run.stop', runId });
     const end = yield* resumed.result.pipe(Effect.timeout('10 seconds'));
     yield* session.drained;
     const kept = runViewOf(session.view.current().listing, runId)?.model;

@@ -134,7 +134,6 @@ const program = Effect.gen(function* () {
   yield* session.request({
     kind: 'run.stop',
     runId: run.runId,
-    reason: 'user',
   });
   const finalStatus = runViewOf(session.view.current().listing, run.runId)
     ?.standing.kind;

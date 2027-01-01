@@ -391,7 +391,7 @@ const request = Effect.fn('SessionRequests.request')(function* (
       createdAt = view.run(runId)?.createdAt;
     }
     const run = createdAt === undefined ? runId : { id: runId, createdAt };
-    return yield* runs.stop(run, req.reason).pipe(
+    return yield* runs.stop(run, 'user').pipe(
       // An unread setting or a refused row: the run is still in flight.
       Effect.catch((error) =>
         Effect.flatMap(nounOf(req.runId), (noun) =>

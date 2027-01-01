@@ -1,8 +1,7 @@
 /**
  * The rules of a run's input, and one run's reader. When a queued row is
  * readable and which readable rows a reader takes are decided here alone, and
- * what a person's Stop does to each kind of input in `followUp.ts`
- * (`heldByStop`).
+ * which input a stop or a failure holds back in `followUp.ts` (`isHeldBack`).
  *
  * Messages remain queued until a step commits their `followup.consumed` rows
  * with the message it constructed. A model switch, a `/compact` or a request to
@@ -12,7 +11,7 @@ import { Clock, Effect, Option, Stream, TxRef } from 'effect';
 
 import {
   followUpKind,
-  heldByStop,
+  isHeldBack,
   type CommitOrdinal,
   type RunId,
 } from '@shared/schemas';
@@ -72,17 +71,14 @@ export const turnInput = (
 
 /**
  * Whether the inbox holds a message that starts the run's reader: one
- * readable now, of a run that takes messages, that a person's Stop does not
- * hold back (`heldByStop`). Earlier messages stay in order for that reader.
+ * readable now, of a run that takes messages, that no stop or failure holds
+ * back (`isHeldBack`). Earlier messages stay in order for that reader.
  */
-export function needsWake(
-  { start, inputClosed, pausedAt, followUps }: InboxState,
-  now: number,
-): boolean {
+export function needsWake(input: InboxState, now: number): boolean {
+  const { start, inputClosed, followUps } = input;
   if (inputClosed || start === null || !takesMessages(start)) return false;
   const waking = followUps.filter(
-    ({ content, commit }) =>
-      !heldByStop(followUpKind(content), commit, pausedAt),
+    ({ content, commit }) => !isHeldBack(followUpKind(content), commit, input),
   );
   return readableMessages(waking, now).ready.length > 0;
 }

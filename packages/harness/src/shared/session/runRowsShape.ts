@@ -1,5 +1,5 @@
 /** The records and pending messages the store reads from the listing. */
-import type { CommitOrdinal, SessionRow, FactName } from '@shared/schemas';
+import type { SessionRow, FactName } from '@shared/schemas';
 import type { QueuedFollowUp } from './runRows';
 
 /** The row of kind `T`. */
@@ -28,7 +28,15 @@ export const isBackgroundChild = (
   parent: RowOf<'run.start'>['parent'],
 ): boolean => parent !== null && parent.call?.awaited !== true;
 
-type InputStatus = Pick<RunRows, 'start' | 'pausedAt' | 'inputClosed'>;
+/** What of a run's record decides what its queued input may do. */
+export const INPUT_FIELDS = Object.freeze([
+  'start',
+  'activation',
+  'stop',
+  'end',
+  'inputClosed',
+] as const satisfies readonly (keyof RunRows)[]);
+type InputStatus = Pick<RunRows, (typeof INPUT_FIELDS)[number]>;
 
 /** Pending input and the latest lifecycle rows that govern when it wakes the run. */
 export type InboxState = InputStatus & {
@@ -54,12 +62,10 @@ export type RunRows = {
    *  began (null until it ends): a resumed run never carries an old end. */
   readonly activation: RowOf<'run.activate'> | null;
   readonly end: RowOf<'run.end'> | null;
-  /** The stop asked of this lifecycle (`run.stop`), null until one is:
-   *  why the run stopped, or is stopping. */
+  /** The latest stop since the activation (`run.stop`), null until one is
+   *  asked: why the run stopped or is stopping, and the input it holds back.
+   *  It can come after the end, for input that waits to resume the run. */
   readonly stop: RowOf<'run.stop'> | null;
-  /** The user's last Stop since activation. It can come after the end,
-   *  while a new opening still has no activation of its own. */
-  readonly pausedAt: CommitOrdinal | null;
   /** Its input is closed: it was deleted (`run.removed`). */
   readonly inputClosed: boolean;
   /** Its latest `run.config` and `run.position`. */

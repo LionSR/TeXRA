@@ -11,7 +11,7 @@ import { Effect, Iterable, Stream } from 'effect';
 
 import { RunRegistry } from '@agent/runtime/runRegistry';
 import { logFailure } from '@logger/effectLog';
-import type { RunId, RunStopReason } from '@shared/schemas';
+import type { RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import {
   runViewOf,
@@ -92,17 +92,11 @@ export const stopRunsAtCap: Effect.Effect<
 export const formatSpendUsd = (usd: number): string =>
   `$${Number(usd.toPrecision(4))}`;
 
-/** The sentence for a run stopped at its own cap, or null when `stop` was
- *  not a cap's or the cap reached was a run's above it. */
-export function capReached(
-  view: SessionListing,
-  runId: RunId,
-  stop: RunStopReason | undefined,
-): string | null {
+/** How a run a cap stopped ended, to follow its name in a sentence. */
+export function capReached(view: SessionListing, runId: RunId): string {
   const run = runViewOf(view, runId);
-  if (stop !== 'cap' || run === undefined || run.maxCostUsd === null)
-    return null;
-  const { cost } = run.treeUsage;
-  if (cost < run.maxCostUsd) return null;
+  const cost = run?.treeUsage.cost ?? 0;
+  if (run === undefined || run.maxCostUsd === null || cost < run.maxCostUsd)
+    return 'was stopped before it finished: a run above it reached its spend cap.';
   return `reached its spend cap of ${formatSpendUsd(run.maxCostUsd)} before it finished (spent ${formatSpendUsd(cost)}, the runs it started included); its run was stopped.`;
 }

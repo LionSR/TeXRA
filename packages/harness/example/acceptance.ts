@@ -100,7 +100,6 @@ const endOf = (
       yield* session.request({
         kind: 'run.stop',
         runId: run.runId,
-        reason: 'user',
       });
       return `timed out after ${RUN_LIMIT}`;
     }

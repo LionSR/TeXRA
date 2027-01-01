@@ -223,10 +223,11 @@ const DisplayRowDraftSchema = Schema.Union([
    *  `run.start` is the creation fact and happens once. */
   durable('run.activate', {}),
   /**
-   * A stop asked of the run, and why: a person's, or the call that
-   * awaited it letting go. Committed before the run's fiber is interrupted, so the end
-   * that follows reads the reason here; a run with no fiber here ends in
-   * the same batch. The one row every reader of "why it stopped" reads.
+   * A stop asked of the run, and why. Committed before the run's fiber is
+   * interrupted, so the end that follows reads the reason here; a run with no
+   * fiber here ends in the same batch, and one already ended keeps its end.
+   * It holds back the input queued before it until the next activation
+   * (`isHeldBack`).
    */
   durable('run.stop', { reason: RunStopReasonSchema }),
   /** A run's title, and who gave it: the model's summary, or the user's
@@ -253,10 +254,6 @@ const DisplayRowDraftSchema = Schema.Union([
     followUpId: Schema.NonEmptyString,
     disposition: FollowUpDispositionSchema,
   }),
-  /** The user stopped a resume before it activated. Keep the last
-   *  activation's result and all unread messages. Only later user input
-   *  can wake the run until the next activation. */
-  durable('followup.paused', {}),
   /** The next steps the agent offers the person, each a message to send, the
    *  one it recommends first: a composer lists them, and nothing reads them as
    *  input until one is sent. They

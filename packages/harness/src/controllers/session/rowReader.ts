@@ -139,7 +139,7 @@ export const READ_RUN_RECORD = `SELECT ${EVENT_COLUMNS}
 export const READ_INPUT_STATUS = `WITH target(id) AS (SELECT ${AGGREGATE})
   SELECT ${EVENT_COLUMNS} FROM ${LISTED}
   WHERE l.aggregate = (SELECT id FROM target)
-    AND e.type IN ('run.start', 'run.activate', 'run.stop', 'followup.paused', 'run.removed')`;
+    AND e.type IN ('run.start', 'run.activate', 'run.stop', 'run.end', 'run.removed')`;
 /** A reader also needs the messages that are still pending. */
 export const READ_INBOX = `${READ_INPUT_STATUS}
   UNION ALL

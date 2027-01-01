@@ -3,8 +3,8 @@
  * agent's CLI). The tool launching a process child supplies the turn ({@link
  * ProcessChildLaunch}); the harness registers the run under the launching call,
  * runs the turn, and ends the run with what it reports: its delivery, the
- * process's exit, and its failure. A stopped process run delivers nothing. A
- * process child is never resumed.
+ * process's exit, and its failure or why it was stopped. A process child is
+ * never resumed.
  *
  * An external agent's own conversation ({@link externalAgentRun}) is the same
  * turn as a task's main agent: a root run a plugin's agent answers, one turn
@@ -19,6 +19,7 @@ import { Inbox } from '@agent/followUp/Inbox';
 import { pluginSections } from '@agent/prompt/PromptBuilder';
 import { nameChild } from '@agent/runtime/agentNames';
 import { commitEnd, endVerdict } from '@agent/runtime/AgentRunLifecycle';
+import { stoppedBecause } from '@agent/runtime/childDelivery';
 import {
   RunRegistry,
   type AgentRunServices,
@@ -150,14 +151,17 @@ const endProcessChild = Effect.fnUntraced(function* (
             },
         ),
       );
-    // A stop delivers nothing, even one whose cleanup failed.
+    // A stop outranks a failure of its cleanup.
+    const cause =
+      outcome === RUN_OUTCOME.CANCELLED
+        ? new Error(
+            `This run ${yield* stoppedBecause(runId, (yield* (yield* SessionLog).facts(runId))?.stop?.reason)}`,
+          )
+        : thrown;
     return yield* commitEnd(runId, {
       outcome,
       error: thrown === undefined ? lost : classifyAgentError(thrown),
-      report:
-        outcome === RUN_OUTCOME.CANCELLED || thrown === undefined
-          ? null
-          : yield* reportOf(thrown),
+      ...(cause !== undefined && { report: yield* reportOf(cause) }),
     });
   }
   const { report, exit: processExit, suggestedFollowUp } = exit.value;

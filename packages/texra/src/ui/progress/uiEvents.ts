@@ -110,7 +110,6 @@ export const SessionUiEvents = {
       kind: 'run.stop',
       runId: id,
       createdAt,
-      reason: 'user',
     }),
   /** Delete the task a row shows. */
   deleteTask: ({ id, createdAt }: ListedTask) =>

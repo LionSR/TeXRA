@@ -91,7 +91,6 @@ yield* session.request({
 yield* session.request({
   kind: 'run.stop',
   runId: run.runId,
-  reason: 'user',
 });
 ```
 

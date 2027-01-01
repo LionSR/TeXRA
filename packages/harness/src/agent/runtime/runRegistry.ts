@@ -880,7 +880,7 @@ const makeRuns = Effect.fnUntraced(function* ({
           reason,
           action,
           createdAt,
-          cascade && reason === 'user' ? yield* askedElsewhere(runId) : [],
+          cascade ? yield* askedElsewhere(runId) : [],
         );
         if (children) yield* withdraw(children);
         return children !== null;

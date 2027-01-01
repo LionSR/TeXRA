@@ -123,8 +123,8 @@ const QueuedMessageSchema = Schema.Struct({
   due: Schema.optionalKey(Schema.Int),
   /** Read when the run's current turn ends, not at its next step. */
   holdUntil: Schema.optionalKey(Schema.Literal('turn')),
-  /** Waits for the person to continue the run: queued before an end that
-   *  did not complete, or held back by their Stop (`heldByStop`). */
+  /** Waits for a later message to continue the run: a stop or a failure
+   *  holds it back (`isHeldBack`). */
   interrupted: Schema.optionalKey(Schema.Literal(true)),
   /** A person can take it back while it waits (`followUp.remove`). */
   removable: Schema.optionalKey(Schema.Literal(true)),
