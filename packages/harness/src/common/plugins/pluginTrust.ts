@@ -33,6 +33,7 @@ import {
 } from '@shared/schemas';
 
 // Local imports - plugin record, reading and digest
+import { withLogChannel } from '@logger/effectLog';
 import type { AppState } from '@shared/config/settings';
 import { CommandDirs } from '@utils/system/platformPaths';
 import {
@@ -430,7 +431,10 @@ export const loadEnabledPlugin = Effect.fn('loadEnabledPlugin')(function* (
   AppState | FileSystem.FileSystem
 > {
   const enabled = yield* enabledPluginSources;
-  if ('issue' in enabled) return Result.fail(enabled.issue);
+  if ('issue' in enabled) {
+    yield* Effect.logWarning(enabled.issue).pipe(withLogChannel('pluginTrust'));
+    return Result.fail(enabled.issue);
+  }
   const owner = enabled.sources.find((source) => source.name === name);
   if (owner === undefined)
     return Result.fail(`plugin ${name} is not installed or not enabled.`);
