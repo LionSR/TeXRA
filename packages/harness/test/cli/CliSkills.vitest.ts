@@ -125,8 +125,7 @@ it.layer(
             ),
           );
         const [installed] = yield* InstalledPlugins.install(
-          { kind: 'local', path: plugin },
-          [],
+          { source: plugin, plugins: [] },
           resources,
         );
         expect(installed).toMatchObject({
@@ -285,8 +284,7 @@ it.layer(
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
 
       yield* InstalledPlugins.install(
-        { kind: 'git', url: 'ssh://local/repo' },
-        [],
+        { source: 'ssh://local/repo', plugins: [] },
         globalStorage,
       );
       yield* enablePlugin('policy', () => Effect.succeed(true));

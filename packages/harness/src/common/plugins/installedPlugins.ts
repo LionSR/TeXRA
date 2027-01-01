@@ -57,10 +57,21 @@ import {
 } from './pluginManifest';
 import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
-/** Where a plugin comes from, as the user named it. */
-export type PluginOrigin =
+/** Where a plugin comes from, read from the source a person typed. */
+type PluginOrigin =
   | { readonly kind: 'git'; readonly url: string; readonly ref?: string }
   | { readonly kind: 'local'; readonly path: string };
+
+/** What a person asks to install: the source as typed, the plugins to take
+ *  from a marketplace (none: its one plugin), a git ref given apart from the
+ *  source (`texra plugin install --ref`), and the folder a relative source
+ *  resolves in (none: a local plugin is named by its absolute path). */
+export interface PluginInstall {
+  readonly source: string;
+  readonly plugins: readonly string[];
+  readonly ref?: string | undefined;
+  readonly cwd?: string | undefined;
+}
 
 /** Each fetched plugin lives in `<name>/` here. `<global storage>/plugins`
  *  holds an earlier build's checkouts and is left alone. */
@@ -339,23 +350,26 @@ function installOrigin(
 }
 
 /**
- * Install the plugin(s) `origin` offers and record them, disabled. The
+ * Install the plugin(s) the source of `request` offers and record them,
+ * disabled. A source that is not one is refused before anything runs. The
  * record is written once, after every plugin is in place, and refuses a name
  * another install recorded meanwhile; a failure removes the managed
  * directories this install created and records nothing.
  */
 const installPlugins = Effect.fn('installPlugins')(function* (
-  origin: PluginOrigin,
-  only: readonly string[],
+  request: PluginInstall,
   globalStorage: string,
 ) {
+  const origin = yield* Effect.fromResult(
+    parsePluginOrigin(request.source, request.cwd, request.ref),
+  );
   const installed = yield* readInstalled;
   const run: InstallRun = {
     globalStorage,
     taken: new Set(installed.map((plugin) => plugin.name)),
     created: [],
   };
-  return yield* installOrigin(origin, only, run, false).pipe(
+  return yield* installOrigin(origin, request.plugins, run, false).pipe(
     Effect.tap((records) =>
       modifyInstalled((current) => {
         const installed = new Set(current.map(({ name }) => name));
@@ -505,9 +519,7 @@ const updatePlugins = Effect.fn('updatePlugins')(function* (
  * (`WorkspaceRoots.globalStorage`).
  */
 export const InstalledPlugins = Object.freeze({
-  /** Parse a source as a user types it, refused before anything runs. */
-  origin: parsePluginOrigin,
-  /** Install what an origin offers, recorded disabled until trusted. */
+  /** Install what a typed source offers, recorded disabled until trusted. */
   install: installPlugins,
   /** Refetch and reread the named plugins, or every one. */
   update: updatePlugins,

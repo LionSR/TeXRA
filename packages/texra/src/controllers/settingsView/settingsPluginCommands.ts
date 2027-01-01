@@ -10,12 +10,13 @@
  * in use until their process exits.
  */
 // Third-party imports
-import { Effect, FileSystem, Result } from 'effect';
+import { Effect, FileSystem } from 'effect';
 
 // Local imports - agent runtime
 import {
   InstalledPlugins,
   mcpConfigPathOf,
+  type PluginInstall,
   type ProcessServices,
 } from '@texra-ai/worldline/host';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
@@ -33,15 +34,6 @@ import type {
   SettingsProcedures,
 } from './settingsHostBindings';
 
-/** What a person asks to install: a source, the plugins to take from a
- *  marketplace (none: its one plugin), and a git ref given apart from the
- *  source (`texra plugin install --ref`). */
-interface PluginInstall {
-  readonly source: string;
-  readonly plugins: readonly string[];
-  readonly ref?: string | undefined;
-}
-
 const PLUGIN_PICK = /\s+--plugin\s+(\S+)$/;
 
 /**
@@ -50,7 +42,9 @@ const PLUGIN_PICK = /\s+--plugin\s+(\S+)$/;
  * spaces, and each trailing `--plugin <name>` picks a plugin of a
  * marketplace. `undefined` for an empty source.
  */
-export function parsePluginInstall(text: string): PluginInstall | undefined {
+export function parsePluginInstall(
+  text: string,
+): Omit<PluginInstall, 'cwd'> | undefined {
   let source = text.trim();
   const plugins: string[] = [];
   for (
@@ -72,18 +66,11 @@ export function parsePluginInstall(text: string): PluginInstall | undefined {
  * open.
  */
 export const installPluginsFrom = Effect.fn('installPluginsFrom')(function* (
-  request: PluginInstall,
+  request: Omit<PluginInstall, 'cwd'>,
   roots: Pick<WorkspaceRoots, 'workspace' | 'globalStorage'>,
 ) {
-  const origin = InstalledPlugins.origin(
-    request.source,
-    yield* windowWorkingDirectory(roots.workspace),
-    request.ref,
-  );
-  if (Result.isFailure(origin)) return yield* origin.failure;
   return yield* InstalledPlugins.install(
-    origin.success,
-    request.plugins,
+    { ...request, cwd: yield* windowWorkingDirectory(roots.workspace) },
     roots.globalStorage,
   );
 });
