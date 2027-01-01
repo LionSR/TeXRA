@@ -84,7 +84,7 @@ import type { LogWriteError } from '@shared/session/sessionLog';
 import { withMessageSource } from '@shared/transcript/conversationFormat';
 import { DELIVERY_FAMILY } from '@shared/deliveryTags';
 import {
-  Approvals,
+  Questions,
   type CellError,
   RunHistory,
   SessionLog,
@@ -95,8 +95,7 @@ import { followUpText, openingRequest } from './messageText';
 import { getDisplayedInstruction } from './sessionDescription';
 import { ProjectTools } from './loop/step';
 import { inRunSession } from './RunCall';
-import { callRequests, workAutoApproved } from './requests';
-import { asksApproval, HostCapabilities } from './agentToolResolution';
+import { HostCapabilities } from './agentToolResolution';
 import { PlanQuotas } from '@model/planQuotas';
 import { Interactions } from './HostInteractions';
 import { PeerSessions } from './peerSessions';
@@ -292,7 +291,7 @@ type ExternalEntry = {
       readonly kind: 'fresh';
       readonly registration: Pick<
         RegisterRunOptions,
-        'grants' | 'description' | 'maxCostUsd'
+        'description' | 'maxCostUsd'
       >;
     }
   | { readonly kind: 'resume'; readonly previous: ChildRunDelivery | null }
@@ -346,7 +345,7 @@ export const externalAgentRun = (
       env,
       logger,
     );
-    const turnFor = (prompt: string, asked: string, autoApproved: boolean) =>
+    const turnFor = (prompt: string, asked: string) =>
       registered.agent.turn({
         logger,
         runId,
@@ -354,7 +353,6 @@ export const externalAgentRun = (
         asked,
         model: config.model,
         previous: entry.kind === 'resume' ? entry.previous : null,
-        autoApproved,
         env,
         tools,
       });
@@ -385,16 +383,14 @@ export const externalAgentRun = (
       yield* logUserMessage(logger, asked, {
         from: { kind: 'user', source: config.messageSource },
       });
-      const autoApproved = yield* workAutoApproved(runId);
       return turnRun(
         activation,
         runId,
         'agent',
-        Effect.sync(() => turnFor(prompt, asked, autoApproved)),
+        Effect.sync(() => turnFor(prompt, asked)),
         services,
       );
     }
-    const autoApproved = yield* workAutoApproved(runId);
     const turn = yield* Deferred.make<ProcessTurn>();
     let queued: readonly QueuedFollowUp[] = [];
     // The messages leave the queue with the activation, once the turn that
@@ -425,7 +421,7 @@ export const externalAgentRun = (
           .map(({ content }) => followUpDisplay(content))
           .join('\n\n');
         const built = yield* Effect.try({
-          try: () => turnFor(prompt, asked, autoApproved),
+          try: () => turnFor(prompt, asked),
           catch: (error) =>
             new LaunchRefused({
               message: `The agent "${name}" could not start a turn: ${toErrorMessage(error)}`,
@@ -464,8 +460,7 @@ const externalTools = Effect.fn('externalTools')(function* (
   const table = yield* ToolRegistry;
   const project = yield* ProjectTools;
   const runScope = yield* Effect.scope;
-  const requests = yield* callRequests(runId);
-  const approvals = yield* Approvals;
+  const questions = yield* Questions;
   const shared = Context.pick(
     ToolRegistry,
     ToolAvailability,
@@ -476,7 +471,7 @@ const externalTools = Effect.fn('externalTools')(function* (
     SessionLog,
     RunRegistry,
     Inbox,
-    Approvals,
+    Questions,
     Interactions,
     PeerSessions,
   )(yield* Effect.context<AgentRunServices>());
@@ -506,7 +501,7 @@ const externalTools = Effect.fn('externalTools')(function* (
           });
           const result = yield* tool.call(decoded).pipe(
             Effect.provideService(ToolContext, {
-              ...requests,
+              askUser: (request) => questions.ask(runId, request),
               runId,
               runScope,
               env,
@@ -528,7 +523,7 @@ const externalTools = Effect.fn('externalTools')(function* (
         return {
           plugin,
           available: () =>
-            !(asksApproval(tool) && !approvals.answerable) &&
+            (tool.asksPerson !== true || questions.answerable) &&
             (tool.hostCapability === undefined ||
               host?.of(roots.storage).has(tool.hostCapability) === true),
           exposed: { name, description, inputSchema, call },

@@ -7,7 +7,7 @@
  * and a versioned fact kind, all over the public entries. It ships no agent:
  * the run that uses it is the embedder's own, written inline.
  *
- * 1. The embedder lists `acme-notes` and enables a local `note-sync` plugin.
+ * 1. The embedder lists `acme-notes` and installs a local `note-sync` plugin.
  *    Sync interrupts its own startup. Its warning appears in the trace.
  *    The run's script can still import `builtIn:notes`, which
  *    calls the plugin's tool, whose result states a `note` fact on the run.
@@ -125,19 +125,12 @@ const runId = await Effect.runPromise(
       { source: folder, plugins: [] },
       roots.globalStorage,
     );
-    // Trust only the module we just wrote in this example's temporary directory.
-    yield* InstalledPlugins.enable('note-sync', (review) =>
-      Effect.succeed(review.native && review.path === folder),
-    );
     const session = yield* (yield* Sessions).open(roots, { persistent: true });
     const run = yield* session.start({
       ...NOTE_TAKER,
       interactive: true,
       instruction: 'Note the draft.',
       model: route.model,
-      // Starting a program asks a person first; nobody is attached here to
-      // answer, so the embedder approves the run's work at its start.
-      approval: 'autoApprove',
     });
     yield* session.view.rest(run.runId);
     yield* InstalledPlugins.disable('note-sync');

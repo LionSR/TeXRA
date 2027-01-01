@@ -10,10 +10,10 @@
  *   `processLayer` is up, once per process, while it is on or a step uses it.
  * - **Native plugins** (an installed plugin's `harness.mjs`) are loaded
  *   once per process, at the first read of the table (a step's or a
- *   launch's), from the installed plugins enabled and trusted then: each is
+ *   launch's), from the installed plugins enabled then: each is
  *   imported, its process layer brought up and held for the life of the
  *   process, and the table they make with the listed ones published
- *   (`live`). Trusting, enabling, disabling or editing one later takes
+ *   (`live`). Installing, enabling, disabling or editing one later takes
  *   effect at the next process start. One whose import, value, layer or
  *   place in the table fails is withheld, and every step says why.
  * - **A session's catalog** (`session`, built by `sessionTools`: one per
@@ -45,7 +45,7 @@ import { revisionKey } from '@common/plugins/mcpServers';
 import {
   installedPluginId,
   readInstalledPluginLoad,
-} from '@common/plugins/pluginTrust';
+} from '@common/plugins/pluginLoad';
 import { withLogChannel } from '@logger/effectLog';
 import { AppSignals } from '@shared/appSignals';
 import { AppState } from '@shared/config/settings';
@@ -182,8 +182,8 @@ export const toolCatalogLayer = (
         ),
         cachedOnSuccess,
       );
-      // The installed plugins a step loads: the enabled, trusted ones, and
-      // why each other enabled one loads nothing or leaves a program file
+      // The installed plugins a step loads: the enabled ones, and why any
+      // other enabled one loads nothing or leaves a program file
       // out. One that ships only skills or programs loads with no servers.
       const installed = Effect.gen(function* () {
         const { loadable, withheld } = yield* Effect.provide(

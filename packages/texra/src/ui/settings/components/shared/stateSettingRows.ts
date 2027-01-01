@@ -5,8 +5,7 @@
  * `updateStateSetting` procedure keyed by a catalog row's key, and reads its
  * value from the host state by that row and its copy, bounds and allowed
  * values from that same row. These helpers own both halves so no tab
- * passes a value down, re-derives "read the control, post the write" or
- * re-derives the enum option list from the catalog.
+ * passes a value down or re-derives "read the control, post the write".
  */
 
 // Local imports - shared webview
@@ -18,7 +17,6 @@ import {
   unavailableReason,
 } from '@ui/settings/settingsState';
 import {
-  settingEnumChoices,
   settingNumberBounds,
   settingTextValue,
 } from '@texra/shared/settingsView/settingRows';
@@ -28,7 +26,6 @@ import type { StateSettingValue } from '@texra/shared/settingsView/settingsViewM
 import type { SettingRow } from '@texra-ai/worldline/schemas';
 import {
   renderSettingsNumberRow,
-  renderSettingsChoiceRow,
   renderSettingsToggleRow,
   type SettingsNumberRowOptions,
 } from '@ui/wa/settingsSection';
@@ -104,24 +101,5 @@ export function renderStateSettingNumberRow(
     value: settingValue(row),
     ackGeneration: hostState.get().settings?.revision ?? 0,
     onChange: (text) => postSettingText(row, text),
-  });
-}
-
-/**
- * The choice counterpart of {@link renderStateSettingToggleRow}: label, help
- * text, and options (with their per-value descriptions) all come from the
- * catalog row, and a change posts the write itself.
- */
-export function renderStateSettingChoiceRow(
-  row: SettingRow<string>,
-): TemplateResult {
-  const entry = TEXRA_SETTINGS.settingsViewRow(row.key);
-  return renderSettingsChoiceRow({
-    label: entry.title,
-    description: entry.description,
-    unavailable: unavailableReason(row),
-    value: settingValue(row),
-    choices: settingEnumChoices(entry) ?? [],
-    onChange: (selected) => postStateSetting(row.key, selected),
   });
 }

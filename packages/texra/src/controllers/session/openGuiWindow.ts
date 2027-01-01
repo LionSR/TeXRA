@@ -32,11 +32,7 @@ import {
   type ProcessServices,
   setReasoningLevel,
 } from '@texra-ai/worldline/host';
-import {
-  isSamePath,
-  readNormalizedFile,
-  workspaceRelativePath,
-} from '@texra-ai/worldline/node';
+import { isSamePath, readNormalizedFile } from '@texra-ai/worldline/node';
 import {
   AppSignals,
   AppState,
@@ -59,14 +55,7 @@ import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
 import type { HostOutcome } from '@texra/shared/session/sessionFrames';
 import type { Dialogs, ExternalOpener, HostFailed } from '@texra/hosts/uiHosts';
 import { ResourcesRoot } from '@texra/hosts/resourcesRoot';
-import {
-  ToolEditApprovalController,
-  type ToolEditApprovalHost,
-} from '@texra/controllers/approval/ToolEditApprovalController';
-import {
-  attachDroppedFiles,
-  fieldTakes,
-} from '@texra/controllers/session/droppedFiles';
+import { attachDroppedFiles } from '@texra/controllers/session/droppedFiles';
 import {
   launchFormOf,
   prepareSurfaceLaunch,
@@ -201,10 +190,6 @@ export interface GuiWindowHost {
   readonly onboarding: {
     signInSubscription(provider: SubscriptionAuthProvider): HostVerb<void>;
   };
-  /** Every file the host's code editor has open, where it has one, as
-   *  absolute paths; the body below turns them into the launcher's
-   *  project-relative ones. */
-  readonly openedFiles?: HostVerb<readonly string[]>;
   /** Move the window's run view between its places, where the host has
    *  two: its editor tab (`popOut`) and its sidebar (`popBack`). */
   readonly placement?: {
@@ -252,9 +237,7 @@ interface GuiWindowPorts {
   readonly workspaceRootsChanged: Stream.Stream<unknown>;
   /** Emits when the project's files change on disk outside TeXRA. */
   readonly filesChanged: Stream.Stream<unknown>;
-  readonly toolEdits: ToolEditApprovalHost;
-  /** Whether the user works in this window: only a focused window opens a
-   *  new tool edit's diff on its own, and the project's calls go first to
+  /** Whether the user works in this window: the project's calls go first to
    *  the window that last gained focus. */
   readonly focus: {
     now(): boolean;
@@ -278,9 +261,7 @@ const SET_API_KEY_TARGET: SettingsTarget = 'models/keys';
  * scope of its own, closed off the window's release: it waits for the
  * requests in flight when it closes, up to the session's close deadline, and
  * a launch answers once it starts, so a window that closes neither waits for a
- * run to end nor stops it. The
- * tool-edit previews close with the window, awaited, so their files are gone
- * before the window's release returns.
+ * run to end nor stops it.
  */
 export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   ports: GuiWindowPorts,
@@ -297,7 +278,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
   );
   const snapshot = yield* openHostSnapshotSource({
     workspaceRoots: ports.workspaceRoots,
-    hasEditor: host.openedFiles !== undefined,
     workspaceRootsChanged: ports.workspaceRootsChanged,
     filesChanged: ports.filesChanged,
     roots,
@@ -395,15 +375,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
       : ports.focus.gained,
   );
   yield* Effect.forkScoped(runs.attachHost(window, focused));
-
-  const toolEditApprovals = new ToolEditApprovalController({
-    host: ports.toolEdits,
-    notify: host.notify,
-    focused: () => ports.focus.now(),
-    session,
-    roots,
-  });
-  yield* Effect.forkScoped(toolEditApprovals.follow);
 
   const runActions = createHostRunActions({
     // A run this window started is in the window's view before it is in a
@@ -583,7 +554,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'pickFiles': {
           const paths = yield* pickLauncherFiles(
             roots.workspace,
-            request.fileType,
             host.openFiles,
           );
           if (paths === null) return yield* new Cancelled();
@@ -639,22 +609,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           }
           return done;
         }
-        case 'addOpenedFiles': {
-          const opened = yield* yield* bound(
-            host.openedFiles,
-            "The editor's open files",
-          );
-          // A file open in two tabs is listed once.
-          const paths = new Set(
-            opened.map((file) => workspaceRelativePath(roots.workspace, file)),
-          );
-          return {
-            kind: 'files',
-            paths: [...paths].filter(
-              fieldTakes(getIncludedExtensions(request.fileType)),
-            ),
-          };
-        }
         case 'openRunStorage': {
           const runDirectory = runDirUnder(roots.storage, request.runId);
           yield* (yield* FileSystem.FileSystem)
@@ -675,7 +629,7 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
           const attached = yield* attachDroppedFiles(
             roots.workspace,
             request.paths,
-            getIncludedExtensions(request.fileType),
+            getIncludedExtensions('media'),
           );
           if (attached.paths.length > 0 && attached.rejectedCount > 0) {
             yield* host.notify(
@@ -753,9 +707,6 @@ export const openGuiWindow = Effect.fn('openGuiWindow')(function* (
         case 'recheckDependencies':
         case 'openFoundProjects':
           yield* snapshot.answer(request);
-          return done;
-        case 'toolEdit':
-          yield* toolEditApprovals.handleAction(request);
           return done;
         case 'exportTranscript':
           if (!runViewOf(session.view.current().listing, request.runId))

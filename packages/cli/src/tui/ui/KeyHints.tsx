@@ -1,4 +1,4 @@
-// Shared footer-strip for every modal / form / palette / approval card.
+// Shared footer-strip for every modal / form / palette / question card.
 //
 // The footer convention: each row carries scope-specific keys first,
 // navigation in the middle, and Enter and Esc last. Ad-hoc footer text is a
@@ -92,7 +92,7 @@ export const READER_SCROLL_HINTS: readonly KeyHint[] = Object.freeze([
 
 /** Hint spans without the surrounding dim/truncating `<Text>`. Callers that
  *  cannot use {@link KeyHints} because the strip has to share one terminal row
- *  with other content (ConfirmCard's compact title line) render these inside
+ *  with other content (the queued messages' line) render these inside
  *  their own `<Text>` instead of restating the markup. */
 export function keyHintSpans(
   hints: readonly KeyHint[],

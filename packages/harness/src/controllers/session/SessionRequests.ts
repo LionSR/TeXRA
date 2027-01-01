@@ -9,7 +9,6 @@ import { SubscriptionAccounts } from '@texra-ai/llm/node';
 
 import { DELIVERY_ATTRIBUTE } from '@shared/deliveryTags';
 import { Inbox } from '@agent/followUp/Inbox';
-import { humanGrant } from '@agent/runtime/runGrants';
 import { forkRun } from '@agent/runtime/forkRun';
 import { continuationOf } from '@agent/storage/continuation';
 import { readAgentConfig, readRunBinding } from '@agent/storage/runOwnership';
@@ -24,7 +23,6 @@ import { AppState } from '@shared/config/settings';
 import { GlobalValues } from '@platform/processRuntime';
 import { Secrets } from '@platform/secrets';
 import { SessionRoots } from '@platform/workspaceRoots';
-import { type ApprovalGrants } from '@shared/approvalBypassKind';
 import {
   type CommitOrdinal,
   describeRejection,
@@ -48,7 +46,7 @@ import {
   type RunView,
 } from '@shared/session/sessionView';
 import {
-  Approvals,
+  Questions,
   runStateAppend,
   SessionLog,
   SessionViewAccess,
@@ -77,39 +75,11 @@ const requestErrorOf =
       ? cause
       : new Unavailable({ reason: `${undone}: ${cause.message}` });
 
-type PolicyChange = Extract<RuntimeCommand, { kind: 'policy.set' }>['change'];
-
-/** Whether `change` only narrows a run (a bypass off, a lower limit): open
- *  on any run, live or not, where a widening needs a working run's `grant`. */
-const narrows = (change: PolicyChange): boolean =>
-  change.field === 'limit' || !change.enabled;
-
-/** The edit a policy change makes to a run's grants: a limit only lowers;
- *  `all` sets the command and edit grants with it. */
-const policyEdit = (
-  change: PolicyChange,
-): ((grants: ApprovalGrants) => ApprovalGrants) =>
-  change.field === 'limit'
-    ? (grants) => ({ ...grants, limit: change.limit })
-    : humanGrant([change.bypass], change.enabled);
-
 /** The run action a request performs, where the run's `actions` gates it. */
 const GATED_ACTIONS: Partial<Record<RuntimeCommand['kind'], RunAction>> = {
   'run.compact': 'compact',
   'run.retry': 'retry',
   'run.rename': 'rename',
-  'policy.set': 'grant',
-};
-
-/** The run action `req` performs where the run's `actions` gate it:
- *  a narrowing policy change is open on any run, a decision with a grant
- *  is a grant. */
-const gateOf = (
-  req: Exclude<RuntimeCommand, { kind: 'run.stop' | `followUp.${string}` }>,
-): RunAction | undefined => {
-  if (req.kind === 'policy.set' && narrows(req.change)) return undefined;
-  if (req.kind === 'request.decide' && req.grant != null) return 'grant';
-  return GATED_ACTIONS[req.kind];
 };
 
 const noLongerOpen = (runId: RunId) =>
@@ -166,7 +136,7 @@ const rename = (
   );
 
 /**
- * Answer a request waiting here (`SessionApprovals.answer`). A request
+ * Answer a request waiting here (`SessionQuestions.answer`). A request
  * lives only while the call that asked waits in this process: one of a run
  * not running here has nothing to answer, and its call asks again if the
  * run runs again.
@@ -176,14 +146,10 @@ const decideSurfaceRequest = Effect.fn('SessionRequests.decide')(function* (
 ): Effect.fn.Return<
   Outcome,
   RequestError,
-  Approvals | RunRegistry | SessionViewAccess
+  Questions | RunRegistry | SessionViewAccess
 > {
-  const { runId, requestId, decision, grant } = req;
-  const answered = yield* (yield* Approvals)
-    .answer(runId, requestId, decision, grant)
-    .pipe(
-      Effect.mapError(requestErrorOf('The approval change could not be saved')),
-    );
+  const { runId, requestId, decision } = req;
+  const answered = yield* (yield* Questions).answer(runId, requestId, decision);
   if (!answered) return yield* notWaiting(runId);
   return done;
 });
@@ -440,13 +406,13 @@ const request = Effect.fn('SessionRequests.request')(function* (
       Effect.uninterruptible,
     );
   }
-  const runId = req.kind === 'policy.set' ? req.change.runId : req.runId;
+  const { runId } = req;
   // A window can ask before this process has applied the commit it saw.
   // Read the summary, its actions and any fork source from the same listing.
   yield* view.latest;
   const run = view.run(runId);
   if (!run) return yield* noLongerOpen(runId);
-  const gate = gateOf(req);
+  const gate = GATED_ACTIONS[req.kind];
   if (gate !== undefined && !run.actions.includes(gate))
     return yield* new Rejected({ reason: runActionRejection(run, gate) });
   switch (req.kind) {
@@ -484,27 +450,6 @@ const request = Effect.fn('SessionRequests.request')(function* (
       );
     case 'request.decide':
       return yield* decideSurfaceRequest(req);
-    case 'request.preview':
-      return yield* Approvals.use((approvals) =>
-        Effect.map(
-          approvals.waiting(req.runId, req.requestId),
-          (held): Outcome => ({
-            kind: 'preview',
-            preview: held?.preview ?? null,
-          }),
-        ),
-      );
-    case 'policy.set':
-      // Applied once its `approval.policy` row is durable. Turning a bypass
-      // on then approves what else waits behind it.
-      return yield* Approvals.use((approvals) =>
-        approvals.change(runId, policyEdit(req.change)),
-      ).pipe(
-        Effect.mapError(
-          requestErrorOf('The approval change could not be saved'),
-        ),
-        Effect.as(done),
-      );
   }
 });
 

@@ -92,9 +92,9 @@ export const attachDroppedFiles = Effect.fn('attachDroppedFiles')(function* (
 /**
  * Whether a launcher field whose files have `allowedExtensions` (each with
  * its dot) takes a file, by its extension as the file listing reads it: the
- * one test a drop and the editor's open files apply.
+ * one test a drop applies.
  */
-export function fieldTakes(
+function fieldTakes(
   allowedExtensions: readonly string[],
 ): (filePath: string) => boolean {
   return (filePath) =>

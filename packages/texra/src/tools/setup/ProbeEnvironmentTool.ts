@@ -324,7 +324,7 @@ const probe = Effect.fn('ProbeEnvironmentTool.execute')(function* (
  * manager, core TeXRA dependencies, LaTeX Workshop extension, usable API-key
  * origins, the persisted credential store's other entries, and broader usable
  * credential status; with `tool`, a one-line PATH recheck of that tool.
- * No approval gate — purely read-only, akin to `ls` / `glob`.
+ * Purely read-only, akin to `ls` / `glob`.
  */
 export const ProbeEnvironmentTool = defineTool({
   name: 'probe_environment',

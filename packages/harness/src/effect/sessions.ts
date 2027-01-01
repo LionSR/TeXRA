@@ -47,7 +47,8 @@ import type { Plugin } from '@tools/plugins';
 import type { Effect, Stream, Scope } from 'effect';
 import type { ClientIdentity } from '@texra-ai/llm/node';
 
-import type { LaunchError, ResumeRefused, RunFailure } from './errors.js';
+import type { LaunchRefused } from '@common/errors/agentErrors';
+import type { ResumeRefused, RunFailure } from './errors.js';
 import type { HeldRun } from './sessionReads.js';
 
 /** What an embedder composes the process from: its platform, its plugins
@@ -66,29 +67,26 @@ export interface Composition {
 }
 
 /**
- * A host's answer to each request a run of the session waits on: an
- * approval, or a denial with its reason. The session gives it to the
- * waiting call through the same `request.decide` a {@link Session.request}
- * sends. A handler that
- * fails, throws, or answers with a decision the request's kind does not
- * take is a denial, with the cause logged; it may take as long as it needs.
+ * A host's answer to each question a run of the session waits on: the
+ * answers, or a denial with its reason. The session gives it to the waiting
+ * call through the same `request.decide` a {@link Session.request} sends. A
+ * handler that fails or throws denies the question, with the cause logged; it
+ * may take as long as it needs.
  */
-export type ApprovalHandler = (
+export type AnswerHandler = (
   request: PendingRequest,
 ) => Effect.Effect<RequestDecision, Error>;
 
 /**
  * A host attached with {@link Session.attach} presents notices and answers
- * requests through `approve`. On a session nobody answers from its view
- * (`answeredFromView`), a host without `approve` answers nothing: requests
- * that need a person are denied, a launch with approval-gated `runTools` is
- * refused, and a plugin's approval-gated tool is not offered to a run whose
- * policy would ask. The default `yolo` policy allows commands and edits
- * without asking. Set `approval: 'ask'` to require review.
+ * questions through `answer`. On a session nobody answers from its view
+ * (`answeredFromView`), a host without `answer` answers nothing, and a
+ * question is denied. A question is the only thing a run asks: its commands,
+ * edits, tool calls and delegations run unasked.
  */
 export interface SessionHost extends HostInteractions {
-  /** Answers each request a run of the session waits on. */
-  readonly approve?: ApprovalHandler;
+  /** Answers each question a run of the session waits on. */
+  readonly answer?: AnswerHandler;
 }
 
 /** What starting a run takes: the start as data (`StartRequestSchema` on
@@ -210,7 +208,7 @@ export interface Session<
    */
   readonly start: (
     input: StartInput,
-  ) => Effect.Effect<Handle, LaunchError | RunFailure>;
+  ) => Effect.Effect<Handle, LaunchRefused | RunFailure>;
   /**
    * Continue a stored run from where its history stops, with the same kind
    * of handle {@link start} gives. Pass the custom `runTools` it was started
@@ -222,19 +220,18 @@ export interface Session<
   readonly resume: (
     runId: RunId,
     input?: ResumeInput,
-  ) => Effect.Effect<Handle, ResumeRefused | LaunchError | RunFailure>;
+  ) => Effect.Effect<Handle, ResumeRefused | LaunchRefused | RunFailure>;
   /** Everything else you ask of the session, as one typed request
-   *  (`RuntimeCommand` in `./schemas`: send a follow-up, answer an
-   *  approval, stop, fork or delete a run, switch its model, and so on).
+   *  (`RuntimeCommand` in `./schemas`: send a follow-up, answer a
+   *  question, stop, fork or delete a run, switch its model, and so on).
    *  Answered exactly once, with the outcome its kind is answered with
    *  (`OutcomeOf`) or a {@link RequestError}. A message sent and a fork made
-   *  are in the view once answered. A decision a request's kind does not
-   *  take is `Rejected`. */
+   *  are in the view once answered. */
   readonly request: <R extends RuntimeCommand>(
     request: R,
   ) => Effect.Effect<OutcomeOf<R['kind']>, RequestError>;
   /** Attach `host` until the caller's scope closes: it shows notices, and
-   *  its `approve` answers the runs' approval requests. A session has one
+   *  its `answer` answers the runs' questions. A session has one
    *  host at a time; attaching a second while one is attached is a defect. */
   readonly attach: (
     host: SessionHost,

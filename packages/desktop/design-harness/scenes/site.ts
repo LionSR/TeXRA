@@ -10,7 +10,6 @@ import {
 } from '@desktop/renderer/desktopShell.js';
 import {
   MESSAGE_TYPES,
-  type PendingRequest,
   type RunId,
   RunIdSchema,
   type SessionView,
@@ -38,9 +37,6 @@ import {
 import type { PlanRoute } from '@texra-ai/llm';
 import { Schema } from 'effect';
 
-const NO_GRANTS = Object.freeze({
-  own: Object.freeze({}),
-});
 const id = (n: number): RunId =>
   Schema.decodeUnknownSync(RunIdSchema)(n.toString(16).padStart(12, 'a'));
 const step = Number(
@@ -95,7 +91,6 @@ class Story {
       parent: parent === undefined ? null : this.log.parent(id(parent)),
       provenance: null,
       takesFollowUps: parent === undefined,
-      grants: NO_GRANTS,
     });
     this.log.emit(run, this.at, {
       type: 'run.config',
@@ -180,23 +175,11 @@ class Story {
       }
     return this;
   }
-  private readonly requests: PendingRequest[] = [];
-  /** A command that waits for an answer. */
-  approve(n: number, command: string): this {
-    if (this.told)
-      this.requests.push({
-        runId: id(n),
-        requestId: `req-${n}`,
-        payload: { kind: 'bash', data: { command } },
-        answeredBy: 'bash',
-      });
-    return this;
-  }
   view(): SessionView {
     return viewOf([
       subscribe(id(1)),
       ...this.log.events.map(tail),
-      local([...this.here], this.requests),
+      local([...this.here]),
     ]);
   }
 }
@@ -478,25 +461,6 @@ function tidy(): TemplateResult {
   return appFrame(story, 1, [GPT, 'GPT-6.2 Sol'], { ...CARD, activity: false });
 }
 
-/** A command waiting for an answer under the Ask policy. */
-function approve(): TemplateResult {
-  const story = new Story()
-    .next(2)
-    .start(1, 'Check Appendix B', OPUS)
-    .ask(1, 'Check the signs in Appendix B, then compile.')
-    .next(1)
-    .say(
-      1,
-      'Equation (B.7) has the wrong sign: the boundary term changes sign when you integrate by parts. I corrected it and the two equations that use it. Next, I will compile the paper.',
-    )
-    .approve(1, 'latexmk -pdf main.tex');
-  return appFrame(story, 1, [OPUS, 'Opus 5.6'], {
-    ...CARD,
-    height: 470,
-    activity: false,
-  });
-}
-
 /** The quick start's question. */
 function first(): TemplateResult {
   const story = new Story()
@@ -638,7 +602,6 @@ export const siteScenes: Record<string, () => TemplateResult> = {
   'site-script': script,
   'site-tidy': tidy,
   'site-agents': agents,
-  'site-approve': approve,
   'site-lean': lean,
   'site-first': first,
 };

@@ -74,7 +74,6 @@ const openChat = () =>
       cwd: roots.workspace ?? roots.storage,
       config: roots.config,
       runtime,
-      approvalPolicy: () => undefined,
       draft: yield* SubscriptionRef.make(EMPTY_DRAFT),
       modelConnection: { connected: Effect.void, open: Effect.succeed(false) },
     });

@@ -22,7 +22,7 @@ import { projectName } from '@texra/shared/session/hostSnapshot';
 
 import { rootRunId } from './state/cliState';
 import { listing } from './state/sessionView';
-import { attentionRequests } from './state/approvalQueue';
+import { attentionRequests } from './state/questionQueue';
 import { writeOsc } from './notifications/terminalNotifier';
 import { canStopRootRun } from './state/sessionRunState';
 import type { SessionTitleState } from '@texra-ai/worldline/schemas';
@@ -51,7 +51,7 @@ function terminalTitleText(cwd: string, marker?: string): string {
 }
 
 const terminalTitleState = computed((): SessionTitleState => {
-  if (attentionRequests.get().length > 0) return 'approval';
+  if (attentionRequests.get().length > 0) return 'question';
   if (canStopRootRun.get()) return 'running';
   const view = listing.get();
   const root = rootRunId.get();
@@ -112,7 +112,7 @@ export function installTerminalTitleUpdates(
     updateTitle(
       terminalTitleText(
         cwd,
-        state === 'approval' ? TONE_PAINT.warning.marker : undefined,
+        state === 'question' ? TONE_PAINT.warning.marker : undefined,
       ),
     );
   };

@@ -15,10 +15,7 @@
 
 import { Schema } from 'effect';
 
-import {
-  DesktopCloseDiffMessageSchema,
-  DesktopShowDiffMessageSchema,
-} from './desktopDiffMessages.js';
+import { DesktopShowDiffMessageSchema } from './desktopDiffMessages.js';
 import { DesktopSetLogMessageSchema } from './desktopLogMessages.js';
 import {
   DesktopProjectsMessageSchema,
@@ -54,7 +51,6 @@ export const DesktopOutboundMessageSchema = Schema.Union([
   DesktopTerminalOpenCommandMessageSchema,
   // Overlays
   DesktopShowDiffMessageSchema,
-  DesktopCloseDiffMessageSchema,
   DesktopShowPdfMessageSchema,
   DesktopPdfLoadFailedMessageSchema,
   DesktopShowPromptMessageSchema,

@@ -39,7 +39,7 @@ Each program runs a helper agent on the files you name; `lean-search` can also w
 | `blueprint`     | Write or update a LeanBlueprint's `.tex` files  | `leanblueprint web` and `leanblueprint checkdecls` |
 | `lean-search`   | Find existing lemmas and report what is missing | None                                               |
 
-Ask for one in a conversation, or run it from a terminal, where every command and edit is approved without asking:
+Ask for one in a conversation, or run it from a terminal, where commands and edits also run without asking:
 
 ```bash
 texra run prove --input Proofs/Basic.lean --instruction "Prove only oddSum_eq_sq"

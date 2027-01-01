@@ -3,15 +3,10 @@
 
 import { Effect } from 'effect';
 
-import {
-  runViewOf,
-  type RunId,
-  runBypasses,
-} from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 import { resolveTaskId } from '@cli/runtime/history';
 import { CliUsageError } from '@cli/runtime/platform/cliContext';
 import type { ConnectService } from '../state/attachedTask';
-import { RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 
 import { PLUGINS_PAGE } from '@ui/copy/plugins';
 import {
@@ -19,18 +14,12 @@ import {
   parsePluginInstall,
 } from '@texra/controllers/settingsView/settingsPluginCommands';
 import { PLUGINS_TUI } from './pluginsCopy';
-import {
-  ApprovalPolicyForm,
-  type ApprovalFormValue,
-} from '../forms/ApprovalPolicyForm';
 import { CliConfigForm } from '../forms/CliConfigForm';
 import { ModelListForm } from '../forms/ModelListForm';
 import { PluginsListForm } from '../forms/PluginsListForm';
 import { ResumeListForm } from '../forms/ResumeListForm';
 import { TasksForm } from '../forms/TasksForm';
 import { SkillsListForm } from '../forms/SkillsListForm';
-import { selectedRunId } from '../state/cliState';
-import { listing } from '../state/sessionView';
 import { appendLocalNotice } from '../state/transcript';
 import {
   applyCliModelPick,
@@ -38,10 +27,6 @@ import {
   chatPickerModels,
   currentChatModel,
 } from './handlers/modelCommands';
-import {
-  applyCliApprovalPolicySelection,
-  revokeCliRunGrant,
-} from './handlers/approvalCommand';
 import {
   type SlashCommandContext,
   type SlashCommandEffect,
@@ -79,47 +64,6 @@ export function builtinSlashCommands(options: {
    *  where the chat holds none, and `/tasks` with it. */
   readonly connectService?: ConnectService;
 }): BuiltinSlashCommands {
-  function ApprovalPolicyFormAdapter(props: SlashFormProps): React.JSX.Element {
-    const context = useSlashContext();
-    const current = context.getApprovalPolicy();
-    // The grants of the run the status bar describes, offered for revoking
-    // only while that run's `actions` takes a grant (the gate `policy.set`
-    // is refused by).
-    const run = runViewOf(listing.get(), selectedRunId.get());
-    const runId = run?.actions.includes('grant') === true ? run.id : undefined;
-    const bypasses =
-      runId === undefined ? undefined : runBypasses(listing.get(), runId);
-    const grants = RUN_GRANT_ORDER.filter((kind) => bypasses?.[kind] === true);
-    return (
-      <ApprovalPolicyForm
-        availableRows={props.availableRows}
-        currentPolicy={current}
-        grants={grants}
-        onSelect={bindSelection<ApprovalFormValue>(
-          context,
-          props,
-          (value) => {
-            switch (value) {
-              case 'bash':
-              case 'toolEdit':
-              case 'all':
-                return runId === undefined
-                  ? Effect.void
-                  : revokeCliRunGrant(context.runSession, runId, value);
-              case 'ask':
-              case 'yolo':
-                return applyCliApprovalPolicySelection(value, context);
-              default:
-                return value satisfies never;
-            }
-          },
-          'beforeAction',
-        )}
-        onCancel={() => props.onDone()}
-      />
-    );
-  }
-
   function ModelListFormAdapter(props: SlashFormProps): React.JSX.Element {
     const context = useSlashContext();
     return (
@@ -195,8 +139,7 @@ export function builtinSlashCommands(options: {
     />
   );
 
-  /** `/plugins add <source>`: the install `texra plugin install` runs; the
-   *  plugin stays off until it is switched on and trusted in `/plugins`. */
+  /** `/plugins add <source>`: the install `texra plugin install` runs. */
   const addPlugin: (
     remainder: string,
     context: SlashCommandContext,
@@ -209,12 +152,7 @@ export function builtinSlashCommands(options: {
     if (verb?.toLowerCase() !== 'add' || request === undefined)
       return yield* new CliUsageError({ message: PLUGINS_TUI.addUsage });
     const added = yield* installPluginsFrom(request, context.runSession.roots);
-    appendLocalNotice(
-      PLUGINS_PAGE.added(
-        added.map(({ name }) => name),
-        'in /plugins',
-      ),
-    );
+    appendLocalNotice(PLUGINS_PAGE.added(added));
   });
 
   const ConfigFormAdapter = (props: SlashFormProps): React.JSX.Element => (
@@ -260,14 +198,6 @@ export function builtinSlashCommands(options: {
     model,
     modelAccess.key,
     modelAccess.login,
-    {
-      name: 'approval',
-      description: 'Set the approval policy',
-      category: 'configuration',
-      echo: true,
-      handler: applyCliApprovalPolicySelection,
-      formComponent: ApprovalPolicyFormAdapter,
-    },
     {
       name: 'status',
       description: 'Show task details and cost',

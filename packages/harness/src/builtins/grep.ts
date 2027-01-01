@@ -160,7 +160,7 @@ const runGrep = Effect.fn('GrepTool.execute')(function* (
 
   // `--` ends rg option parsing so the LLM-controlled pattern can't be read as
   // a flag — e.g. `--pre=<cmd>` would run <cmd> as a preprocessor on every
-  // searched file (code execution via this non-approval-gated tool). Our own
+  // searched file (code execution by a tool that only reads). Our own
   // flags in args/ignoreArgs precede it and are unaffected; a leading-dash
   // literal pattern (e.g. "-foo") now searches correctly instead of erroring.
   const command: Command = [

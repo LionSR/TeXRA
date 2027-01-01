@@ -1,8 +1,16 @@
-/** User question card: "Answer 2 questions", the questions, Submit / Skip. */
+/**
+ * The card a run's questions render as: how many there are, the questions,
+ * and one action row.
+ *
+ *   Submit (y)  ·  Skip (n)  ·  Add a note…
+ *
+ * Skip answers in one click; "Add a note…" opens an optional note that rides
+ * on it. Esc only closes that note: it never answers.
+ */
 
 // Third-party imports
-import { html, nothing, type TemplateResult } from 'lit';
-import { customElement } from 'lit/decorators.js';
+import { css, html, nothing, type TemplateResult } from 'lit';
+import { customElement, property, query } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 
@@ -12,24 +20,66 @@ import '@awesome.me/webawesome/dist/components/radio/radio.js';
 import WaRadioGroup from '@awesome.me/webawesome/dist/components/radio-group/radio-group.js';
 import WaTextarea from '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
-// Local imports - base class
-import { REQUEST_ASK } from '@ui/copy/requestCards';
-import { BaseRequestPanel } from './BaseRequestPanel';
-
-// Local imports - styles
-import { userQuestionPanelStyles } from './UserQuestionPanel.styles';
+// Local imports - session
+import type { RequestDraft } from '@texra/shared/session/surface';
 import {
   userQuestionDecision,
   type UserQuestionEntry,
 } from '@texra/shared/session/userQuestionAnswer';
 import type {
+  PendingRequest,
   RequestDecision,
   UserQuestionPrompt,
 } from '@texra-ai/worldline/schemas';
 
+// Local imports - UI
+import { QUESTION_CARD } from '@ui/copy/requestCards';
+import { TexraElement } from '@ui/litBase';
+import { SessionUiEvents } from '@ui/progress/uiEvents';
+import { renderLabeledActionButton } from '@ui/wa/actionButtons';
+import { isSendChord } from '@ui/wa/keyActivation';
+
+// Local imports - styles
+import { requestCardStyles } from './requestCard.styles';
+import { userQuestionPanelStyles } from './UserQuestionPanel.styles';
+
 @customElement('user-question-panel')
-export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
-  static override styles = [BaseRequestPanel.styles, userQuestionPanelStyles];
+export class UserQuestionPanel extends TexraElement {
+  static override styles = [
+    TexraElement.styles,
+    requestCardStyles,
+    css`
+      :host {
+        display: block;
+      }
+    `,
+    userQuestionPanelStyles,
+  ];
+
+  /** The questions, as the view holds them. */
+  @property({ attribute: false }) request!: PendingRequest;
+
+  /** This card's unsent answer, held across run switches by the surface. */
+  @property({ attribute: false }) draft: RequestDraft = {};
+
+  /** Store the card's draft; an empty one is none. */
+  protected writeDraft(draft: RequestDraft): void {
+    this.dispatchEvent(
+      SessionUiEvents.surface({
+        kind: 'requestDraft',
+        key: this.request.requestId,
+        draft: Object.keys(draft).length === 0 ? null : draft,
+      }),
+    );
+  }
+
+  /** Whether the optional note for the decline is open. */
+  private get noteOpen(): boolean {
+    return this.draft.note !== undefined;
+  }
+
+  @query('[data-note-input]')
+  private noteInput?: HTMLElementTagNameMap['wa-textarea'];
 
   /** The card keeps answers in the same order as the questions. */
   private answerAt(index: number): UserQuestionEntry {
@@ -38,7 +88,7 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
 
   /** Change question `index`'s answer in the draft. */
   private editAnswer(index: number, patch: Partial<UserQuestionEntry>): void {
-    const { questions } = this.permission.data;
+    const { questions } = this.request;
     const answers = questions.map((_question, at) => {
       const answer = this.answerAt(at);
       return at === index ? { ...answer, ...patch } : answer;
@@ -46,29 +96,66 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
     this.writeDraft({ ...this.draft, answers });
   }
 
-  protected override renderAsk(): string {
-    return REQUEST_ASK.questions(this.permission.data.questions.length);
+  override render(): TemplateResult {
+    const { questions, context } = this.request;
+    const canSubmit = this.decision().action === 'submit';
+    return html`
+      <div class="request-card">
+        <h3 class="request-card__ask">
+          ${QUESTION_CARD.ask(questions.length)}
+        </h3>
+        <div class="request-card__details">
+          ${
+            context
+              ? html`<div class="request-card__context">${context}</div>`
+              : nothing
+          }
+          <div class="user-question-request__questions">
+            ${questions.map((question, index) =>
+              this.renderQuestion(question, index),
+            )}
+          </div>
+          <p class="user-question-request__answer-requirement" role="status">
+            ${canSubmit ? '' : 'Answer at least one question to continue.'}
+          </p>
+        </div>
+        ${this.renderActions()} ${this.renderNote()}
+      </div>
+    `;
   }
 
-  override render(): TemplateResult {
-    const data = this.permission.data;
-    const canSubmit = this.decision().action === 'submit';
-
-    return this.renderCard(html`
-      ${
-        data.context
-          ? html`<div class="request-card__context">${data.context}</div>`
-          : nothing
-      }
-      <div class="user-question-request__questions">
-        ${data.questions.map((question, index) =>
-          this.renderQuestion(question, index),
-        )}
+  private renderActions(): TemplateResult {
+    return html`
+      <div class="request-card__actions">
+        ${renderLabeledActionButton({
+          // A native title, not a wa-tooltip: a new card focuses this button,
+          // and a focus-shown tooltip would cover the questions above it.
+          icon: 'check',
+          text: QUESTION_CARD.submit,
+          shortcut: 'y',
+          action: 'primary',
+          onClick: () => this.submit(),
+          kind: 'primary',
+        })}
+        ${renderLabeledActionButton({
+          icon: 'xmark',
+          text: QUESTION_CARD.skip,
+          shortcut: 'n',
+          action: 'decline',
+          onClick: () => this.skip(),
+        })}
+        ${
+          !this.noteOpen
+            ? renderLabeledActionButton({
+                text: 'Add a note…',
+                kind: 'link',
+                action: 'note',
+                onClick: () => this.openNote(),
+              })
+            : nothing
+        }
       </div>
-      <p class="user-question-request__answer-requirement" role="status">
-        ${canSubmit ? '' : 'Answer at least one question to continue.'}
-      </p>
-    `);
+    `;
   }
 
   private renderQuestion(
@@ -210,12 +297,26 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
 
   private decision(): RequestDecision {
     return userQuestionDecision(
-      this.permission.data.questions,
+      this.request.questions,
       this.draft.answers ?? [],
     );
   }
 
-  protected override submitPrimary(): void {
+  /** Send a decision. The draft stays until the runtime accepts it
+   *  (`applyRuntimeAnswer`), so a send that fails can be sent again. */
+  private decide(decision: RequestDecision): void {
+    const { runId, requestId } = this.request;
+    this.dispatchEvent(
+      SessionUiEvents.runtime({
+        kind: 'request.decide',
+        runId,
+        requestId,
+        decision,
+      }),
+    );
+  }
+
+  private submit(): void {
     const decision = this.decision();
     if (decision.action !== 'submit') {
       this.renderRoot
@@ -223,7 +324,101 @@ export class UserQuestionPanel extends BaseRequestPanel<'userQuestion'> {
         ?.focus();
       return;
     }
-    this.emitAction(decision);
+    this.decide(decision);
+  }
+
+  private skip(): void {
+    this.decide({
+      action: 'skip',
+      feedback: this.draft.note?.trim() || undefined,
+    });
+  }
+
+  /** Handle a keyboard shortcut routed from the container. True if handled. */
+  handleKeyboardShortcut(key: string): boolean {
+    switch (key) {
+      case 'y':
+        this.submit();
+        return true;
+      case 'n':
+        this.skip();
+        return true;
+      case 'escape':
+        if (!this.noteOpen) return false;
+        this.closeNote();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // The note
+  // ---------------------------------------------------------------------------
+
+  /** Set when the person opens the note: the field takes focus once the
+   *  surface's draft has opened it here. */
+  private focusNote = false;
+
+  private openNote(): void {
+    this.focusNote = true;
+    this.writeDraft({ ...this.draft, note: '' });
+  }
+
+  protected override updated(): void {
+    const note = this.noteInput;
+    if (this.focusNote && note) {
+      this.focusNote = false;
+      void note.updateComplete.then(() => note.focus());
+    }
+  }
+
+  private closeNote(): void {
+    const { note: _closed, ...rest } = this.draft;
+    this.writeDraft(rest);
+    void this.updateComplete.then(() =>
+      this.renderRoot
+        .querySelector<HTMLElement>('wa-button[data-action="decline"]')
+        ?.focus(),
+    );
+  }
+
+  private handleNoteKeydown(event: KeyboardEvent): void {
+    // The container ignores keys typed into a text field, so the field
+    // handles its own two: Esc closes the note, Ctrl/Cmd+Enter sends it.
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeNote();
+    } else if (isSendChord(event)) {
+      event.preventDefault();
+      this.skip();
+    }
+  }
+
+  private renderNote(): TemplateResult | typeof nothing {
+    if (!this.noteOpen) return nothing;
+    return html`
+      <wa-textarea
+        class="request-card__note"
+        name="decline-note"
+        label=${QUESTION_CARD.notePrompt}
+        hint=${`Optional. Sent to the agent when you press ${QUESTION_CARD.skip}.`}
+        rows="2"
+        resize="vertical"
+        autocomplete="off"
+        spellcheck="true"
+        data-note-input
+        .value=${live(this.draft.note ?? '')}
+        @input=${(event: Event) => {
+          const field = event.currentTarget;
+          if (field instanceof WaTextarea) {
+            this.writeDraft({ ...this.draft, note: field.value ?? '' });
+          }
+        }}
+        @keydown=${this.handleNoteKeydown}
+      ></wa-textarea>
+    `;
   }
 }
 

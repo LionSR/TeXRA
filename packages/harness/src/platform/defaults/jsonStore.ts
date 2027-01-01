@@ -220,7 +220,7 @@ export class JsonStore {
   /**
    * Commit one mutation under the file's write lane (`withFileWriteLane`,
    * shared with every other writer of the file: another `JsonStore` on it,
-   * an approved edit, an editor's save). Reads then follow the file, so a
+   * a run's edit, an editor's save). Reads then follow the file, so a
    * failed write leaves `get` serving what the file still holds. Waiting for
    * the lane is interruptible, the read-modify-write behind it is not.
    * Removal is `set(key, undefined)`.

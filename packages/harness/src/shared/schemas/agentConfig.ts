@@ -92,7 +92,7 @@ export const AgentConfigSchema = FileFieldsSchema.mapFields(
          *  (`Plugin.scriptModules`): the run's script imports that module and
          *  calls its default export with `args` and the run's instruction
          *  and files. The module's header lists
-         *  its tools, and its `subagent` calls were approved with its launch. */
+         *  its tools. */
         Schema.Struct({
           kind: Schema.Literal('program'),
           name: Schema.NonEmptyString,

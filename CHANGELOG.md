@@ -33,8 +33,9 @@ Everything below is relative to 0.40.10.
 - **Enter your API keys and sign in again**, once. All three apps now share
   `~/.texra/secrets/`: one file per key, readable only by you, not encrypted. A
   custom provider address must be entered again too.
-- **Agents no longer ask before they run commands or edit files.** To review each
-  one, set **Settings → General → Approval** to **Ask**.
+- **Agents run commands and edit files without asking**, and no setting changes that.
+  If you had them ask before, in 0.40 or an earlier preview, they no longer do: a
+  saved `"texra.approvalPolicy": "ask"` is ignored. Commit your files first.
 - **The CLI needs Node.js** 22.22.2 or later in 22.x, or 24.15 or later.
 
 ### Breaking Changes
@@ -50,9 +51,8 @@ Everything below is relative to 0.40.10.
 - **Memory is two folders of Markdown files**, one for you and one for each project,
   with an index in `MEMORY.md`. The memory list, pinning, `texra memory` and
   `/memory` are gone.
-- **One approval policy, Ask or Auto-approve**, replaces the separate settings for
-  edits, commands, Codex and Claude Code. A project's `config.json` cannot set it. A
-  saved Block policy is read as Ask.
+- **The approval settings for edits, commands, Codex and Claude Code are gone.** TeXRA
+  waits for you only when it has a question.
 - **OpenRouter and GitHub Copilot are no longer supported.**
 - **A lost ChatGPT or Grok sign-in stops the task** and asks you to sign in. It no
   longer bills your API key instead.
@@ -76,8 +76,8 @@ Everything below is relative to 0.40.10.
 
 #### If you use the CLI in scripts
 
-- **`texra run` approves every command and edit and never asks**, whatever your
-  policy. `--approval-policy` works only for `chat`, `resume` and `tasks start`.
+- **`texra run` runs every command and edit and never asks.** `--approval-policy` is
+  gone and is now an error. The variable `TEXRA_APPROVAL_POLICY` is ignored.
 - **`texra run` alone asks the assistant**, and `texra run <program>` runs a program.
   `--output`, `--output-dir`, `--reflect` and the `--auto…` options are gone. Files
   are edited in place.
@@ -92,7 +92,7 @@ Everything below is relative to 0.40.10.
   `texra help <command>` (use `texra <command> --help`). An option given twice is an
   error.
 - **In the chat**, `/api`, `/auth` and `/logout` are now `/login`, `/yolo` is
-  `/approval`, and `/tools` is `/plugins`. `Ctrl-C` stops the response; `Esc` no
+  gone, and `/tools` is `/plugins`. `Ctrl-C` stops the response; `Esc` no
   longer does.
 
 ### Features
@@ -105,9 +105,8 @@ Everything below is relative to 0.40.10.
   **Settings → Models** and choose which one is in use. TeXRA never switches by
   itself. Settings shows how much of a ChatGPT plan is left.
 - **Codex, Claude Code and Antigravity can take a whole task**, with no API key.
-  Choose one below the new task, or run `texra run --agent claude_code`. Under
-  Auto-approve, Claude Code now runs in its own auto mode, which refuses actions
-  beyond the task.
+  Choose one below the new task, or run `texra run --agent claude_code`. Claude
+  Code now runs in its own auto mode, which refuses actions beyond the task.
 - **Codex Cloud** runs a Codex agent in OpenAI's cloud, from your project's GitHub
   repository, for the assistant or for a whole task. Turn it on under **Settings →
   Plugins**.
@@ -158,8 +157,11 @@ Everything below is relative to 0.40.10.
   under **Settings → Agents → Advanced**. **New Task** offers steps too: the one
   recommended in each of your three latest tasks, which goes on in that task, and one that
   maps the project into its memory.
-- **Conversations in different open projects can message each other.** TeXRA asks you
-  before each message, also under Auto-approve, and the answer comes back by itself.
+- **Conversations in different open projects can message each other**, without asking
+  you, and the answer comes back by itself.
+- **The assistant can ask you a question and wait for your answer**, in the apps and
+  the terminal chat. Before, questions were turned down by default. `texra run` still
+  does, because nobody is there to answer.
 - **A message you send is read at the agent's next step.** Until then you can edit or
   cancel it.
 - **Programs of your own.** Ask the assistant to save a procedure, then run it by
@@ -186,7 +188,8 @@ Everything below is relative to 0.40.10.
 #### Apps
 
 - **Bot** is one conversation for all your projects in the desktop app, and it
-  answers in **Slack**.
+  answers in **Slack**. It starts and messages tasks, posts the files it writes and
+  sends Slack messages as you at once, without showing you the text first.
 - **A dockable desktop**: agent, files, editors, terminals and browser in movable
   tabs that each project remembers.
 - **Desktop updates** download in the background on supported builds and install
@@ -197,8 +200,9 @@ Everything below is relative to 0.40.10.
 - **Settings are reorganized** into Models, Agents, Plugins, LaTeX, Memory and
   General.
 - **Plugins made for Claude Code and Codex** install from GitHub, a git URL or a
-  folder. Each stays off until you review and trust it, and again after its files
-  change.
+  folder. Each is on once installed, by you or by the assistant, and runs with your
+  rights, so install only plugins you trust. A hook that answers `ask` does not stop
+  the action.
 - **Lean 4 and Wolfram** are plugins you can turn off. In VS Code, Lean no longer
   needs the Lean extension, only `lake` on your `PATH`.
 

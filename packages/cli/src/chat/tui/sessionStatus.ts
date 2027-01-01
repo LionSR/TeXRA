@@ -2,13 +2,10 @@ import type { UsageRoute } from '@texra-ai/worldline/schemas';
 import {
   truncateSummary,
   isEmptyUsage,
-  runBypasses,
   childRuns,
   modelSelectionLabel,
 } from '@texra-ai/worldline/schemas';
 import { OWN_API_KEYS, usageRouteBadge } from '@ui/copy/modelAccess';
-import { approvalPolicyLabel } from '@ui/copy/approvalPolicy';
-import { RUN_GRANT_NOUN, RUN_GRANT_ORDER } from '@ui/copy/delegationApproval';
 import { usageCostLabel } from '@ui/copy/modelAccess';
 import { OWN_USAGE_LABEL, agentsSpent } from '@ui/copy/tokenUsage';
 import { runStatus } from '@ui/copy/runStatus';
@@ -24,7 +21,6 @@ import {
   type ResumeInvocation,
 } from '../../runtime/resumeCommand';
 import type {
-  ApprovalPolicy,
   QueuedMessage,
   RunView,
   SessionListing,
@@ -49,7 +45,6 @@ interface CliSessionStatusInput {
    *  mid-session instead of only in the exit hint. */
   readonly sessionId: string | undefined;
   readonly invocation: ResumeInvocation;
-  readonly approvalPolicy: ApprovalPolicy;
 }
 
 function costStatusLines(
@@ -88,19 +83,13 @@ function queuedMessageStatusLines(
 }
 
 /** The `/status` notice for `run`, the run the chat is focused on; undefined
- *  before one starts. Its status, spend, grants, agents and queued messages
+ *  before one starts. Its status, spend, agents and queued messages
  *  are read off the view. */
 export function formatCliSessionStatus(
   view: SessionListing,
   run: RunView | undefined,
   input: CliSessionStatusInput,
 ): string {
-  // The grants given with `a` on a card, named as the cards and the
-  // extension's header chips name them.
-  const bypasses = run && runBypasses(view, run.id);
-  const bypassLabels = RUN_GRANT_ORDER.filter(
-    (kind) => bypasses?.[kind] === true,
-  ).map((kind) => RUN_GRANT_NOUN[kind]);
   const access = run?.usage.usageRoute ?? input.modelAccess;
   const model = run ? run.modelLabel : modelSelectionLabel(input.model);
   return [
@@ -110,10 +99,6 @@ export function formatCliSessionStatus(
       ? [`reasoning: ${input.modelReasoning}`]
       : []),
     `model access: ${typeof access === 'object' ? access.label : (usageRouteBadge(access)?.label ?? OWN_API_KEYS.inline)}`,
-    `approval: ${approvalPolicyLabel(input.approvalPolicy)}`,
-    ...(bypassLabels.length > 0
-      ? [`auto-approvals: ${bypassLabels.join(', ')}`]
-      : []),
     `status: ${run ? runStatus(run).word : 'not started'}`,
     ...costStatusLines(view, run),
     // Agents, commands and scripts alike; a script's own calls are left out.
@@ -129,7 +114,6 @@ export function formatCliSessionStatus(
           `resume later with: ${formatResumeCommand(
             input.invocation,
             input.sessionId,
-            { approvalPolicy: input.approvalPolicy },
           )}`,
         ]
       : []),

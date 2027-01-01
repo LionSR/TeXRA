@@ -78,10 +78,9 @@ export interface AppSignalPayloads {
    * value on each read, and only what follows this signal misses the change
    * until its next read.
    *
-   * Consumed by: the extension's inline criticism (it starts or stops) and
-   * status-bar tooltip, and the terminal chat's session line (both show the
-   * approval policy). The settings views repaint their own writes inline.
-   * Not the desktop: it shows none of these outside its settings view.
+   * Consumed by: the extension's inline criticism (it starts or stops). The
+   * settings views repaint their own writes inline. Not the desktop: it
+   * shows no such setting outside its settings view.
    */
   settingChanged: { key: string };
 

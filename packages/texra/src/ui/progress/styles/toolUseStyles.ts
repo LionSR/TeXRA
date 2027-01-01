@@ -116,18 +116,13 @@ export const toolUseStyles = css`
     margin-inline-start: var(--wa-space-xs);
   }
 
-  :is(.tool-user-feedback, .tool-error-content, .tool-output-full) {
+  :is(.tool-error-content, .tool-output-full) {
     ${preservedTextDeclarations}
   }
 
-  :is(.tool-user-feedback, .tool-error-content) {
+  .tool-error-content {
     ${panelFrameStyles}
     padding: var(--panel-padding-block) var(--panel-padding-inline);
-  }
-
-  /* The person's own words, not code. */
-  .tool-use-section > .tool-user-feedback {
-    font-family: inherit;
   }
 
   .tool-output-full {

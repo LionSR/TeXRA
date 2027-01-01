@@ -46,17 +46,10 @@ import { waIcon } from '@ui/wa/webAwesomeIcons';
 import '@ui/wa/CopyButton';
 
 // Local imports - catalog-driven settings rows
-import {
-  renderStateSettingChoiceRow,
-  renderStateSettingToggleRow,
-} from '../components/shared/stateSettingRows';
+import { renderStateSettingToggleRow } from '../components/shared/stateSettingRows';
 import { hostState } from '../settingsState';
 import { latexTabStyles } from './LaTeXTab.styles';
 import { INLINE_CRITICISM_SETTING } from '@texra/shared/settings/texraSettings';
-import {
-  LATEXDIFF_CHANGES_ONLY_SETTING,
-  LATEXDIFF_MATH_MARKUP_SETTING,
-} from '@texra/shared/settings/latexdiffSettings';
 
 /** The Copy action beside an install command, wherever one is shown; the
  *  action that runs it is worded as the Plugins page words its own. */
@@ -335,7 +328,6 @@ export class LaTeXTab extends TexraSignalElement {
 
     const sections = {
       dependencies: () => this.renderDependencies(),
-      compile: () => this.renderCompileDiffSettings(),
       vscode: () =>
         this.settings.editor
           ? html`${this.renderRecommendedSettings(
@@ -367,18 +359,6 @@ export class LaTeXTab extends TexraSignalElement {
         ${Struct.keys(LATEX_RECOMMENDED_SETTINGS).map((field) =>
           this.renderSettingCard(field, recommended[field]),
         )}
-      </div>
-    `;
-  }
-
-  private renderCompileDiffSettings(): TemplateResult {
-    return html`
-      <div class="settings-section">
-        ${renderSettingsSectionHeading({
-          title: 'Edit previews',
-        })}
-        ${renderStateSettingToggleRow(LATEXDIFF_CHANGES_ONLY_SETTING)}
-        ${renderStateSettingChoiceRow(LATEXDIFF_MATH_MARKUP_SETTING)}
       </div>
     `;
   }

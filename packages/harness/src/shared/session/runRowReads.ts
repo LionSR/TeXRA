@@ -55,7 +55,6 @@ export function reportRecipients(
  *  compiler holds both ways. */
 export const RECORD_ROW_TYPES = Object.freeze([
   'run.start',
-  'approval.policy',
   'run.activate',
   'run.stop',
   'followup.paused',
@@ -68,7 +67,7 @@ export const RECORD_ROW_TYPES = Object.freeze([
 ] as const satisfies readonly SessionRow['type'][]);
 
 /** A damaged start can put a run in the history list, but cannot supply
- *  its parent, grants or budget. This mark stays in the owning process. */
+ *  its parent or budget. This mark stays in the owning process. */
 export const BARE_START = Symbol('unreadable run.start');
 
 /** The record of a run no row has said anything about. */
@@ -83,7 +82,6 @@ export const NO_RUN_ROWS: RunRows = Object.freeze({
   position: null,
   title: null,
   label: null,
-  grants: null,
   facts: Object.freeze({}),
 });
 
@@ -100,9 +98,7 @@ export function recordAfter(record: RunRows, row: SessionRow): RunRows {
   switch (row.type) {
     case 'run.start':
       if (BARE_START in row) return record;
-      return { ...record, start: row, grants: row.grants };
-    case 'approval.policy':
-      return { ...record, grants: row.snapshot };
+      return { ...record, start: row };
     // A resumed run never carries the previous lifecycle's end or stop.
     case 'run.activate':
       return {

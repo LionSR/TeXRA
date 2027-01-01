@@ -1,12 +1,11 @@
 /**
- * The failures the Effect surface names (`@texra-ai/worldline`). Four are
- * defined here — the plugin list the package refuses, the tools a launch
- * refuses, the resume the runtime rejects, and the run's own failure. The
- * other launch rejection, an input the launch will not run (`LaunchRefused`), is the agent
- * layer's, which raises it, and three more reach the surface from the
- * session store (`DatabaseOpenFailed`, `DatabaseReadFailed`,
- * `SessionOptionsConflict`: the `SessionOpenError` union in
- * `@shared/session/database`), for eight in the session lifecycle. The entry
+ * The failures the Effect surface names (`@texra-ai/worldline`). Three are
+ * defined here — the plugin list the package refuses, the resume the runtime
+ * rejects, and the run's own failure. An input the launch will not run
+ * (`LaunchRefused`) is the agent layer's, which raises it, and three more reach
+ * the surface from the session store (`DatabaseOpenFailed`,
+ * `DatabaseReadFailed`, `SessionOptionsConflict`: the `SessionOpenError` union
+ * in `@shared/session/database`), for seven in the session lifecycle. The entry
  * exports other tagged errors too.
  *
  * Request failures are not defined here. A `session.request` answers with the
@@ -16,7 +15,6 @@
  */
 import { Schema } from 'effect';
 
-import type { LaunchRefused } from '@common/errors/agentErrors';
 import { ResumeRejectionSchema } from '@shared/schemas';
 
 /**
@@ -31,15 +29,6 @@ export class PluginsRefused extends Schema.TaggedError<PluginsRefused>()(
   {
     message: Schema.String,
   },
-) {}
-
-/**
- * The tools the caller passed cannot run here: a tool that requires
- * approval, on a session with no approval handler attached.
- */
-export class ToolsRefused extends Schema.TaggedError<ToolsRefused>()(
-  'ToolsRefused',
-  { message: Schema.String },
 ) {}
 
 /** A run that failed on its own: an activation with no readable end.
@@ -60,8 +49,3 @@ export class ResumeRefused extends Schema.TaggedError<ResumeRefused>()(
     message: Schema.String,
   },
 ) {}
-
-/** What a launch refuses before any model work: the two an embedder
- *  branches on. A run that fails after acceptance fails with
- *  {@link RunFailure} instead. */
-export type LaunchError = LaunchRefused | ToolsRefused;

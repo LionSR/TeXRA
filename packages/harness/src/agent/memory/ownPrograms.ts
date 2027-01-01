@@ -8,9 +8,7 @@
  * project carries none. Nobody reviews such a file and nothing records a
  * trust in it, because it can do nothing its writer could not: it is
  * evaluated only in the script sandbox, its run is offered only the tools
- * its `uses` names, through the user's switches and approval policy, and the
- * agents and programs it starts are asked about as a model's script's are
- * (`programOrigin`).
+ * its `uses` names, through the user's switches (`programOrigin`).
  */
 
 // Node imports

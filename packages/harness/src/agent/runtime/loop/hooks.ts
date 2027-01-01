@@ -20,7 +20,7 @@ import { matchesHook, type ConfiguredHook } from '@common/plugins/hookConfig';
 import { claudeToolCall } from '@tools/claudeTools';
 import { interpretHookRun, type HookInput } from '@common/plugins/hookProtocol';
 import { pluginDataDir, runHook } from '@common/plugins/pluginHooks';
-import type { LoadablePlugin } from '@common/plugins/pluginTrust';
+import type { LoadablePlugin } from '@common/plugins/pluginLoad';
 import { SessionRoots } from '@platform/workspaceRoots';
 import {
   runsScript,
@@ -30,8 +30,7 @@ import {
 } from '@shared/schemas';
 
 import { SessionLog } from '@shared/session/runHistory';
-import { formatResultCount } from '@utils/text/stringUtils';
-import { workAutoApproved } from '../requests';
+import { formatResultCount, previewLabel } from '@utils/text/stringUtils';
 import type { SessionServices } from '../rootLaunch';
 import type { AgentRunShape } from '../run/AgentRun';
 import type { InputPart } from '@texra-ai/llm';
@@ -111,7 +110,9 @@ const hooksAt = Effect.fn('Hooks.at')(function* (
         ended,
       );
       if (warning !== null)
-        yield* run.logger.warn(`${warning} (plugin ${step.name})`);
+        yield* run.logger.warn(
+          `${warning} (plugin ${step.name}, hook ${previewLabel(step.hook.command)})`,
+        );
       if (systemMessage !== null)
         yield* run.logger.info(
           `${event} hook of ${step.name}: ${systemMessage}`,
@@ -128,8 +129,8 @@ const cwdOf = (run: AgentRunShape) => run.env.cwd ?? '';
 
 /** The fields every event's input carries for `run`: its root run's id as
  *  the session (the top of its parent's attached ancestry, read from the
- *  store), its permission mode as
- *  its approvals decide, and for a child its own id and agent, as the
+ *  store), that its work runs
+ *  unasked as its permission mode, and for a child its own id and agent, as the
  *  reference gives a subagent's hooks. */
 const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   const parent = run.entry.start.parent?.id ?? null;
@@ -141,9 +142,7 @@ const inputBase = Effect.fn('inputBase')(function* (run: AgentRunShape) {
   return {
     session_id: root,
     cwd: cwdOf(run),
-    permission_mode: (yield* workAutoApproved(run.runId))
-      ? ('bypassPermissions' as const)
-      : ('default' as const),
+    permission_mode: 'bypassPermissions' as const,
     ...(parent === null
       ? {}
       : { agent_id: run.runId, agent_type: run.config.label }),
@@ -283,7 +282,7 @@ export function stepHooks(
         names,
       );
       said.set(key, [...outcomes]);
-      // `duration_ms` runs from the body's start (after approval and
+      // `duration_ms` runs from the body's start (after
       // PreToolUse) to its result's PostToolUse, on the monotonic clock,
       // which a step of the wall clock cannot make negative.
       let startedAt: bigint | undefined;

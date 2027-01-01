@@ -685,7 +685,7 @@ Set {id} to "${EXECUTIONS_CURRENT_RUN}" for this run. Each run summary lists val
 Actions:
 - "wait" on ${pathsOf('wait')} waits for a status change. On /executions, pass ids to wait for any listed run.
 - "kill" on ${pathsOf('kill')} stops a live run.
-- "send" on ${pathsOf('send')} delivers message to another run after its turn or wakes it if idle or ended. Headless one-shot runs, background commands and delegated agent-CLI turns reject messages. /executions names the other open projects: pass project to list one's runs. The user approves each message to one.
+- "send" on ${pathsOf('send')} delivers message to another run after its turn or wakes it if idle or ended. Headless one-shot runs, background commands and delegated agent-CLI turns reject messages. /executions names the other open projects: pass project to list one's runs.
 - "query" on ${pathsOf('query')} runs one read-only SQLite statement in sql. Bind ? with params, e.g. SELECT * FROM runs WHERE parent_id = ?. Use LIMIT or substr() to fit ${HISTORY_QUERY_ROW_CAP} rows and ${formatBytes(HISTORY_QUERY_PAGE_LIMIT_BYTES)} of JSON. Scripts get { columns, rows, more } for queries and { output, summary } otherwise.
 
 Views:

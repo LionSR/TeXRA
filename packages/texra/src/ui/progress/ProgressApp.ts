@@ -19,15 +19,12 @@
 
 // Third-party imports
 import { signal } from '@lit-labs/signals';
-import { runViewOf, getBasename, topRuns } from '@texra-ai/worldline/schemas';
+import { runViewOf, topRuns } from '@texra-ai/worldline/schemas';
 import { requestsForRun } from '@texra-ai/worldline/transcript';
-import { String as Str } from 'effect';
 import { html, LitElement, noChange, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { repeat } from 'lit/directives/repeat.js';
 
-import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/divider/divider.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/resize-observer/resize-observer.js';
@@ -39,8 +36,6 @@ import type { HostSnapshot } from '@texra/shared/session/hostSnapshot';
 import { shownRun, type Surface } from '@texra/shared/session/surface';
 import { ACTION_ICON } from '@ui/copy/actionIcons';
 import { SessionUiEvents } from '@ui/progress/uiEvents';
-import { LAUNCH_FILE_LISTS } from '@ui/copy/fileSelectConfigs';
-import { DocumentFileTypeSchema } from '@texra/shared/launcher/fileTypes';
 import { designTokens } from '@ui/styles';
 import { renderFilterField } from '@ui/wa/filterField';
 import {
@@ -49,7 +44,6 @@ import {
   renderLabeledActionButton,
 } from '@ui/wa/actionButtons';
 import { renderNotice } from '@ui/wa/notice';
-import { waIcon } from '@ui/wa/webAwesomeIcons';
 import { commandCatalogById } from '@texra/shared/commands/catalog';
 import { requestErrorText } from '@ui/copy/requestErrors';
 import { runStatusLabel } from '@ui/copy/runStatus';
@@ -65,12 +59,10 @@ import './components/SessionComposer';
 import './components/NewTaskHero';
 import './components/LaunchAttachments';
 import './components/SessionDrawer';
-import './components/FileSelectGroup';
 import './components/ProjectOverview';
 import './components/ProjectStarter';
 import './components/WelcomePage';
 import './components/RunHeader';
-import { editedProposal } from './proposalEdit';
 import type { ConversationOrigin, SessionSurface } from './sessionSurfaces';
 import { shellActions } from './windowAction';
 import { renderActionMenu, type ActionMenuItem } from '@ui/wa/actionMenu';
@@ -381,37 +373,6 @@ export class ProgressApp extends LitElement {
       ${host.banners.gettingStarted ? html`<project-starter></project-starter>` : nothing}`;
   }
 
-  /** The hero while the form is open on an agent's proposal: whose launch
-   *  it is, and the way back to the run that asked. */
-  private renderEditingHero(
-    view: SessionListing,
-    surface: Surface,
-  ): TemplateResult | null {
-    const edited = editedProposal(surface, view);
-    if (edited === null) return null;
-    const { data, run } = edited;
-    const asking = run?.label ?? 'An agent';
-    const askingSubject =
-      asking === 'assistant' ? 'The assistant' : Str.capitalize(asking);
-    return html`<section class="hero" aria-labelledby="shell-hero-title">
-      <div class="hero-mark" aria-hidden="true">${waIcon('pencil')}</div>
-      <h1 id="shell-hero-title">Check ${data.label} before it runs</h1>
-      <p>
-        ${askingSubject} asked to run ${data.label}. Change what you need, then
-        approve to start it with your changes.
-      </p>
-      <div class="hero-actions">
-        ${renderLabeledActionButton({
-          id: 'editingBackButton',
-          icon: 'reply',
-          text: `Back to ${asking}`,
-          onClick: () =>
-            this.dispatchEvent(SessionUiEvents.openTask(edited.runId)),
-        })}
-      </div>
-    </section>`;
-  }
-
   private renderEmptyState(
     view: SessionListing,
     surface: Surface,
@@ -427,53 +388,13 @@ export class ProgressApp extends LitElement {
         </div>
       `;
     }
-    const { launch } = surface;
-    // Only a program reads Input and Context, and the form starts none
-    // itself: the file section shows while the form is open on a program's
-    // proposal. A chat attaches through the composer alone.
-    const edited = editedProposal(surface, view);
-    const documentPass = edited?.data.task === true;
-    const selectedFiles = DocumentFileTypeSchema.literals.flatMap(
-      (type) => launch[LAUNCH_FILE_LISTS[type]],
-    );
     const { rollup } = view;
     // An embedded shell's host lists the running tasks itself.
     const activeNow =
       this.placement !== 'embedded' && rollup.running + rollup.waiting > 0;
     return html`
       <div class="empty">
-        <div class="hero-wrap">
-          ${this.renderEditingHero(view, surface) ?? this.renderHero(host)}
-          ${
-            documentPass
-              ? html`<wa-details class="panel-collapsible" open>
-                  <span slot="summary" class="context-summary"
-                    >${waIcon('file')} Documents and attachments
-                    <span class="context-files"
-                      >${
-                        selectedFiles.length === 0
-                          ? 'Add files'
-                          : selectedFiles.map(getBasename).join(', ')
-                      }</span
-                    ></span
-                  >
-                  <div class="context-body">
-                    ${repeat(
-                      DocumentFileTypeSchema.literals,
-                      (type) => type,
-                      (type) => html`
-                        <file-select-group
-                          .type=${type}
-                          .files=${launch[LAUNCH_FILE_LISTS[type]]}
-                          .hasEditor=${host.hasEditor}
-                        ></file-select-group>
-                      `,
-                    )}
-                  </div>
-                </wa-details>`
-              : nothing
-          }
-        </div>
+        <div class="hero-wrap">${this.renderHero(host)}</div>
         ${
           activeNow
             ? html`<section class="active-now" aria-label="Active now">
@@ -490,13 +411,12 @@ export class ProgressApp extends LitElement {
         <div class="launch-banners">
           <session-banners .banners=${host.banners}></session-banners>
         </div>
-        <launch-attachments .files=${documentPass ? [] : launch.mediaFiles}
+        <launch-attachments .files=${surface.launch.mediaFiles}
           ><session-composer
             class="launch-composer"
             .tasks=${topRuns(view)}
             .surface=${surface}
             .host=${host}
-            .program=${documentPass}
           ></session-composer
         ></launch-attachments>
         ${

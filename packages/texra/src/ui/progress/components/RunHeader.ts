@@ -16,7 +16,6 @@ import {
   isChildRun,
   ancestorRuns,
   runViewOf,
-  runBypasses,
   turnStartedAt,
 } from '@texra-ai/worldline/schemas';
 import type { HostCommand } from '@texra/shared/session/hostRequest';
@@ -49,12 +48,10 @@ import '@awesome.me/webawesome/dist/components/badge/badge.js';
 import '@awesome.me/webawesome/dist/components/textarea/textarea.js';
 
 import { shellActions } from '../windowAction';
-import { renderRunGrantChips, runGrantStyles } from './runGrantChips';
 import { renameRunField } from './runRename';
 import type {
   SessionListing,
   RunView,
-  ApprovalBypassKind,
   RunId,
 } from '@texra-ai/worldline/schemas';
 
@@ -62,7 +59,7 @@ import type {
  * `<run-header>`: the one header row of a selected run. The
  * shell slots its own controls around it (the Sessions button at `start`,
  * New task at `end`), so a run never shows two rows of chrome: path and
- * title, status, time, an active run grant, Stop, and one menu holding the
+ * title, status, time, Stop, and one menu holding the
  * run's actions, the shell's items, and last, Delete task.
  */
 @customElement('run-header')
@@ -197,7 +194,6 @@ export class RunHeader extends TexraElement {
         }
       }
     `,
-    runGrantStyles,
   ];
 
   // The listing changes the selected run's status, title and actions.
@@ -284,16 +280,6 @@ export class RunHeader extends TexraElement {
     </button>`;
   }
 
-  /** Revoke one run grant; granting is the approval card's. */
-  private revokeGrant(run: RunView, bypass: ApprovalBypassKind): void {
-    this.dispatchEvent(
-      SessionUiEvents.runtime({
-        kind: 'policy.set',
-        change: { field: 'bypass', runId: run.id, bypass, enabled: false },
-      }),
-    );
-  }
-
   override render(): TemplateResult {
     const run = this.run;
     const status = runStatus(run);
@@ -301,7 +287,6 @@ export class RunHeader extends TexraElement {
     const startedAt = turnStartedAt(run);
     // The header offers exactly what the session view's `actions` licenses.
     const canStop = run.actions.includes('stop');
-    const canGrant = run.actions.includes('grant');
 
     return html`
       <div
@@ -340,13 +325,6 @@ export class RunHeader extends TexraElement {
             : html`<tool-timer .startTime=${startedAt}></tool-timer>`
         }
         <span class="header-spacer"></span>
-        ${
-          canGrant
-            ? renderRunGrantChips(runBypasses(this.view, run.id), (kind) =>
-                this.revokeGrant(run, kind),
-              )
-            : nothing
-        }
         ${
           canStop
             ? renderIconActionButton({

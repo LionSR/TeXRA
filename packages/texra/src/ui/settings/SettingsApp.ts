@@ -8,7 +8,6 @@ import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/scroller/scroller.js';
 
 // Local imports - shared schemas and constants
-import { APPROVAL_POLICY_SETTING } from '@texra-ai/worldline/schemas';
 import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 import type {
   SettingsSectionName,
@@ -21,10 +20,7 @@ import { listMoveOfKey, nextListIndex } from '@ui/wa/listInteraction';
 import { waIcon } from '@ui/wa/webAwesomeIcons';
 
 // Local imports - settings view
-import {
-  renderStateSettingChoiceRow,
-  renderStateSettingToggleRow,
-} from './components/shared/stateSettingRows';
+import { renderStateSettingToggleRow } from './components/shared/stateSettingRows';
 import { SETTINGS_NAV_ENTRIES, type SettingsNavEntry } from './settingsNav';
 import { settingsViewStyles } from './styles';
 
@@ -267,10 +263,6 @@ export class SettingsApp extends TexraSignalElement {
           return html`<slot name="appearance"></slot>`;
         if (desktopHost && section === 'updates')
           return html`<slot name="updates"></slot>`;
-        if (section === 'approval')
-          return oneRowSection(
-            renderStateSettingChoiceRow(APPROVAL_POLICY_SETTING),
-          );
         return section === 'git'
           ? html`<git-tab></git-tab>`
           : html`${oneRowSection(renderStateSettingToggleRow(TELEMETRY_ENABLED_SETTING))}<slot

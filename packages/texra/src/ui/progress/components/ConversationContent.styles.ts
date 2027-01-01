@@ -1,4 +1,4 @@
-/** One reading column for the transcript, approvals and composer. */
+/** One reading column for the transcript, questions and composer. */
 
 // Third-party imports
 import { css, type CSSResult } from 'lit';
@@ -71,10 +71,10 @@ export const conversationContentStyles: CSSResult = css`
     ${readingColumnStyles}
   }
 
-  /* Pending approvals sit where the conversation ends, above the composer,
-     with a height cap of their own, so the prelude never pushes the Approve
+  /* Waiting questions sit where the conversation ends, above the composer,
+     with a height cap of their own, so the prelude never pushes the answer
      row out of the pane. */
-  .conversation-approval-dock {
+  .conversation-question-dock {
     flex: 0 1 auto;
     min-height: 0;
     max-height: min(52%, 30rem);
@@ -135,7 +135,7 @@ export const conversationContentStyles: CSSResult = css`
 
   .conversation-composer-dock {
     position: relative;
-    /* Pinned like the approval dock, and above it. */
+    /* Pinned like the question dock, and above it. */
     z-index: calc(var(--layer-pinned) + 1);
     flex: 0 0 auto;
     padding: var(--wa-space-xs) 0 var(--wa-space-m);
@@ -172,7 +172,7 @@ export const conversationContentStyles: CSSResult = css`
   }
 
   @container (max-width: 640px) {
-    .conversation-approval-dock {
+    .conversation-question-dock {
       max-height: min(48%, 24rem);
     }
 

@@ -5,10 +5,8 @@ import { writeLogLine } from '@texra-ai/worldline/node';
 import { withLogChannel } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { createDesktopDialogs } from './desktopDialogs.js';
-import { desktopToolEditApprovalHost } from './desktopToolEditApproval.js';
 import { createDesktopPreviewHost } from './desktopPreviewHost.js';
 import { makeDesktopPrompts } from './desktopPromptController.js';
-import type { WorkspaceRoots } from '@texra-ai/worldline';
 import type { ProcessServices, ScopedFork } from '@texra-ai/worldline/host';
 import type { DesktopHostBridge } from './hostBridge.js';
 import type { DesktopSpawn } from './desktopWindows.js';
@@ -82,17 +80,5 @@ export const createDesktopWindowHost = Effect.fnUntraced(function* (options: {
     reported,
     reportBackgroundError,
     reportTerminalError,
-    /**
-     * The tool-edit preview of one project: its diff and build views are
-     * addressed by the project's own storage root, because the window shows
-     * several open projects at once. It presents its own failures.
-     */
-    toolEditPreviewIn(roots: WorkspaceRoots) {
-      return desktopToolEditApprovalHost({
-        buildDisplay: previewHost.buildDisplayIn(roots),
-        post,
-        session: roots.storage,
-      });
-    },
   };
 });

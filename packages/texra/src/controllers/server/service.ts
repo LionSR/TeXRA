@@ -170,49 +170,34 @@ export const makeConversationControl = Effect.fn('makeConversationControl')(
     );
     return {
       /**
-       * Run `client`'s command on the conversations of `ids`, the first
-       * being the one it acts on (`perform` gets its root), in each one's
-       * lane. It is refused while another client controls one of them, or
-       * when a removal moved a run to another conversation while it waited.
-       * `launching` and `taken` are called from inside it.
+       * Run `client`'s command on the conversation of `id`, in its lane
+       * (`perform` gets its root). It is refused while another client
+       * controls it, or when a removal moved the run to another conversation
+       * while it waited. `launching` and `taken` are called from inside it.
        */
       command: <A, E, R>(
         client: number,
-        ids: readonly [RunId, ...RunId[]],
+        id: RunId,
         perform: (root: RunId) => Effect.Effect<A, E, R>,
       ) =>
         Effect.gen(function* () {
-          const { listing } = session.view.current();
-          const targets = ids.map((target) => ({
-            target,
-            root: rootOf(listing, target),
-          }));
-          const acted = rootOf(listing, ids[0]);
-          let command = Effect.suspend(
-            (): Effect.Effect<A, E | Rejected, R> => {
-              const current = session.view.current().listing;
-              for (const { target, root } of targets) {
-                // A removal can change a child's root while the command waits.
-                if (rootOf(current, target) !== root)
-                  return Effect.fail(
-                    new Rejected({
-                      reason: 'The selected conversation changed.',
-                    }),
-                  );
-                const holder = controller(root);
-                if (holder !== undefined && holder !== client)
-                  return Effect.fail(new Rejected({ reason: BUSY }));
-              }
-              return perform(acted);
-            },
+          const root = rootOf(session.view.current().listing, id);
+          const lane = yield* RcMap.get(lanes, root);
+          return yield* lane.withPermit(
+            Effect.suspend((): Effect.Effect<A, E | Rejected, R> => {
+              // A removal can change a child's root while the command waits.
+              if (rootOf(session.view.current().listing, id) !== root)
+                return Effect.fail(
+                  new Rejected({
+                    reason: 'The selected conversation changed.',
+                  }),
+                );
+              const holder = controller(root);
+              return holder !== undefined && holder !== client
+                ? Effect.fail(new Rejected({ reason: BUSY }))
+                : perform(root);
+            }),
           );
-          // A continuation reads another conversation's grants. Take both
-          // lanes in a fixed order even when two starts name one another.
-          for (const root of [...new Set(targets.map((t) => t.root))].sort()) {
-            const lane = yield* RcMap.get(lanes, root);
-            command = lane.withPermit(command);
-          }
-          return yield* command;
         }),
       /** `client` controls `root` for the caller's scope, a launch of `id`
        *  under way. It keeps control after the launch if the launch was
@@ -355,7 +340,6 @@ export const serviceHandlers = (
         workspace: string,
         client: number,
         id: RunId,
-        continues: RunId | undefined,
         start: (held: LocalSession) => Effect.Effect<Run, E>,
       ) =>
         Effect.scoped(
@@ -367,10 +351,8 @@ export const serviceHandlers = (
             const { session: held, control: conversations } =
               yield* open(workspace);
             yield* conversations
-              .command(
-                client,
-                continues === undefined ? [id] : [id, continues],
-                (root) => conversations.launching(client, root, id),
+              .command(client, id, (root) =>
+                conversations.launching(client, root, id),
               )
               .pipe(Effect.mapError(failed));
             // The service's log keeps info lines and up. The VS Code E2E
@@ -519,17 +501,9 @@ export const serviceHandlers = (
               Effect.flatMap((project) => {
                 const command = project.session.request(request);
                 // A question takes no control of the conversation.
-                if (
-                  request.kind === 'request.preview' ||
-                  request.kind === 'run.modelCheck'
-                )
-                  return command;
-                const id =
-                  request.kind === 'policy.set'
-                    ? request.change.runId
-                    : request.runId;
+                if (request.kind === 'run.modelCheck') return command;
                 const { control: conversations } = project;
-                return conversations.command(client.id, [id], (root) =>
+                return conversations.command(client.id, request.runId, (root) =>
                   command.pipe(
                     Effect.tap(() =>
                       request.kind === 'followUp.send' ||
@@ -546,7 +520,7 @@ export const serviceHandlers = (
           ),
         'task.start': ({ workspace, start }, { client }) => {
           const runId = start.runId ?? generateRunId();
-          return launch(workspace, client.id, runId, start.continues, (held) =>
+          return launch(workspace, client.id, runId, (held) =>
             held.start({ ...start, runId, interactive: true }),
           );
         },
@@ -565,7 +539,7 @@ export const serviceHandlers = (
         'host.answer': ({ attachment, message }) =>
           hosts.answer(attachment, message),
         'task.resume': ({ workspace, runId, apiKeys }, { client }) =>
-          launch(workspace, client.id, runId, undefined, (held) =>
+          launch(workspace, client.id, runId, (held) =>
             held.resume(runId, { interactive: true, apiKeys }),
           ),
       };

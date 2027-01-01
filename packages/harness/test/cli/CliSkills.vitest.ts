@@ -13,7 +13,7 @@ import {
   enablePlugin,
   installedPluginId,
   readInstalledPluginLoad,
-} from '@common/plugins/pluginTrust';
+} from '@common/plugins/pluginLoad';
 import {
   HostSkillSources,
   loadRuntimeSkillCatalog,
@@ -42,7 +42,7 @@ it.layer(
   ),
 )('CLI skills runtime', (it) => {
   it.effect(
-    'installs a Claude Code plugin from a local directory, loads its skills as <plugin>:<name> once trusted, and removes it',
+    'installs a Claude Code plugin from a local directory, loads its skills as <plugin>:<name>, and removes it',
     () =>
       Effect.gen(function* () {
         // Shaped like github.com/LionSR/AgenticPublicationProtocol: both
@@ -132,18 +132,6 @@ it.layer(
           name: 'paper-protocol',
           path: yield* Effect.promise(() => fs.realpath(plugin)),
         });
-        // Installed, it is disabled until the user trusts it.
-        expect(JSON.stringify((yield* catalogNow()).catalog)).not.toContain(
-          'plugin paper-protocol',
-        );
-        const asked: string[] = [];
-        yield* enablePlugin('paper-protocol', (review) =>
-          Effect.sync(() => {
-            asked.push(`${review.plugin} ${review.version}`);
-            return true;
-          }),
-        );
-        expect(asked).toEqual(['paper-protocol 1.0.0']);
 
         const catalog = yield* catalogNow();
         const fromPlugin = catalog.catalog.filter((skill) =>
@@ -163,34 +151,16 @@ it.layer(
         expect(JSON.stringify(disabled.catalog)).not.toContain(
           'plugin paper-protocol',
         );
-        // The version it trusts is not asked about again.
-        yield* enablePlugin('paper-protocol', () =>
-          Effect.die('trust asked again'),
-        );
+        yield* enablePlugin('paper-protocol');
         expect(JSON.stringify((yield* catalogNow()).catalog)).toContain(
           'plugin paper-protocol',
         );
 
-        // Its manifest renamed, it keeps the name it was installed under:
-        // for its skills, its programs, and what the review calls them. The
-        // review spells out what would add a line to it or hide text, and
-        // lists a file in `.git`, which the digest leaves out, as external.
-        const undigested = path.join(plugin, '.git', 'run.sh');
+        // Its manifest renamed, it keeps the name it was installed under.
         yield* Effect.promise(async () => {
-          await fs.mkdir(path.dirname(undigested));
-          await fs.writeFile(undigested, '');
           await fs.writeFile(
             path.join(plugin, '.claude-plugin', 'plugin.json'),
-            JSON.stringify({
-              ...manifest,
-              name: 'own',
-              mcpServers: {
-                s: {
-                  command: 'sh',
-                  args: ['.git/run.sh', 'x\nHooks: none \u001b[8m'],
-                },
-              },
-            }),
+            JSON.stringify({ ...manifest, name: 'own' }),
           );
           await fs.mkdir(path.join(plugin, 'programs'));
           await fs.writeFile(
@@ -198,27 +168,16 @@ it.layer(
             "export const description = 'Edit.';\nexport const uses = [];\n",
           );
         });
-        let review = '';
-        yield* enablePlugin('paper-protocol', (request) =>
-          Effect.sync(() => {
-            review = request.review.join('\n');
-            return true;
-          }),
-        );
-        expect(review).toContain('loaded as paper-protocol:<name>');
-        expect(review).toContain('x\\nHooks: none \\u{1b}[8m`');
-        expect(review).toContain(`external file: ${undigested}`);
         const [renamed] = yield* InstalledPlugins.list([]);
         expect(renamed).toMatchObject({ programs: ['paper-protocol:edit'] });
 
         // A plugin that cannot be read is listed with its problem and
-        // nothing a read would have found: no counts and no trust.
+        // nothing a read would have found.
         const moved = `${plugin}-moved`;
         yield* Effect.promise(() => fs.rename(plugin, moved));
         const [unreadable] = yield* InstalledPlugins.list([]);
         expect(unreadable).toHaveProperty('problem');
         expect(unreadable).not.toHaveProperty('skillCount');
-        expect(unreadable).not.toHaveProperty('trusted');
         yield* Effect.promise(() => fs.rename(moved, plugin));
 
         yield* InstalledPlugins.remove('paper-protocol', resources);
@@ -246,8 +205,8 @@ it.layer(
   );
 
   // Failure mode: the update writes over the files an open step's hooks run
-  // from, so code nobody has trusted runs before the next step asks.
-  it.effect('an update leaves the trusted checkout as it was', () =>
+  // from, so a step runs code it did not open with.
+  it.effect('an update leaves the checkout an open step runs as it was', () =>
     Effect.gen(function* () {
       const [repo, globalStorage] = yield* Effect.promise(() =>
         Promise.all([
@@ -287,9 +246,8 @@ it.layer(
         { source: 'ssh://local/repo', plugins: [] },
         globalStorage,
       );
-      yield* enablePlugin('policy', () => Effect.succeed(true));
-      const [trusted] = yield* InstalledPlugins.loaded;
-      assert.exists(trusted);
+      const [opened] = yield* InstalledPlugins.loaded;
+      assert.exists(opened);
       yield* commit('second');
       yield* InstalledPlugins.update([], globalStorage);
 
@@ -297,9 +255,8 @@ it.layer(
         Effect.promise(() =>
           fs.readFile(path.join(record.path, 'check.sh'), 'utf8'),
         );
-      expect(yield* check(trusted)).toBe('first');
-      expect(yield* InstalledPlugins.loaded).toEqual([]);
-      const [updated] = yield* InstalledPlugins.list([]);
+      expect(yield* check(opened)).toBe('first');
+      const [updated] = yield* InstalledPlugins.loaded;
       assert.exists(updated);
       expect(yield* check(updated)).toBe('second');
     }).pipe(Effect.scoped, Effect.provide(nodeSpawnerLayer)),

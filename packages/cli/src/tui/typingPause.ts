@@ -11,7 +11,7 @@ export const TypingAhead = createContext(false);
 /**
  * True from the mount until no key arrives for {@link TYPING_PAUSE_MS}. A
  * request can open in the middle of a word, and a letter of that word must
- * not answer it (`a` would approve every later edit). `onKey` receives the
+ * not answer it (`y` would confirm it unread). `onKey` receives the
  * keys typed meanwhile.
  */
 export function useTypingAhead(

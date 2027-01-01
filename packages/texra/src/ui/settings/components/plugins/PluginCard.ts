@@ -1,10 +1,10 @@
 /**
- * One row of the Plugins page: what it is and adds, its one switch, its
- * trust, whether it can run here with the fix when it cannot, and the agents
+ * One row of the Plugins page: what it is and adds, its one switch,
+ * whether it can run here with the fix when it cannot, and the agents
  * that use it. Every word comes from the row copy (`@ui/copy/plugins`).
  */
 
-import { joinFacts, pluginSourceText } from '@texra-ai/worldline/schemas';
+import { pluginSourceText } from '@texra-ai/worldline/schemas';
 import '@awesome.me/webawesome/dist/components/details/details.js';
 import '@awesome.me/webawesome/dist/components/icon/icon.js';
 import '@awesome.me/webawesome/dist/components/tag/tag.js';
@@ -34,12 +34,10 @@ import {
 import { preservedTextDeclarations } from '@ui/styles/controlStyles';
 import {
   PLUGINS_PAGE,
-  pluginNeedsReview,
   pluginRowName,
   pluginRowProblem,
   pluginRowSummary,
   pluginRowToggle,
-  pluginRowTrust,
   toolDependencyStatusLabel,
 } from '@ui/copy/plugins';
 import { renderLabeledActionButton } from '@ui/wa/actionButtons';
@@ -260,23 +258,10 @@ export class PluginCard extends TexraElement {
     `;
   }
 
-  /** An installed plugin's actions: review its trust, update, remove. */
-  private renderInstalledActions(
-    row: Extract<PluginRow, { kind: 'installed' }>,
-  ): TemplateResult {
-    const { plugin } = row;
+  /** An installed plugin's actions: update, remove. */
+  private renderInstalledActions(): TemplateResult {
     return html`
       <div class="plugin-actions">
-        ${
-          pluginNeedsReview(plugin)
-            ? renderLabeledActionButton({
-                icon: 'shield',
-                text: PLUGINS_PAGE.review,
-                kind: 'secondary',
-                onClick: () => this.pluginAction('enable'),
-              })
-            : nothing
-        }
         ${renderLabeledActionButton({
           icon: ACTION_ICON.retry,
           text: PLUGINS_PAGE.update,
@@ -314,7 +299,6 @@ export class PluginCard extends TexraElement {
       onChange = (enabled) =>
         askHost((host) => host.toggleTool({ toolId: id, enabled }));
     } else if (row.kind === 'installed') {
-      // Switching on asks the host to show what it declares and trust it.
       onChange = (on) => this.pluginAction(on ? 'enable' : 'disable');
     } else {
       return nothing;
@@ -366,7 +350,6 @@ export class PluginCard extends TexraElement {
   override render(): TemplateResult {
     const { row } = this;
     const problem = pluginRowProblem(row);
-    const trust = pluginRowTrust(row);
 
     return html`
       <article>
@@ -380,9 +363,7 @@ export class PluginCard extends TexraElement {
             // The tools a TeXRA plugin adds are listed below.
             row.kind === 'texra'
               ? nothing
-              : html`<p class="plugin-line">
-                  ${joinFacts([pluginRowSummary(row), trust])}
-                </p>`
+              : html`<p class="plugin-line">${pluginRowSummary(row)}</p>`
           }
           ${
             problem
@@ -404,7 +385,7 @@ export class PluginCard extends TexraElement {
         }
         <slot name="details"></slot>
         ${row.kind === 'texra' ? this.renderSetup(row.item) : nothing}
-        ${row.kind === 'installed' ? this.renderInstalledActions(row) : nothing}
+        ${row.kind === 'installed' ? this.renderInstalledActions() : nothing}
       </article>
     `;
   }

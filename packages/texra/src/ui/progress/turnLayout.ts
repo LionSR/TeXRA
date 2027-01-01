@@ -110,8 +110,7 @@ const joinsRun = (entry: Entry): entry is RunEntry =>
     (entry.row.kind === 'thinking' && !entry.row.streaming) ||
     (entry.row.kind === 'tool' &&
       entry.row.model.status !== 'in_progress' &&
-      entry.row.model.sent === undefined &&
-      entry.row.model.userInstruction === undefined));
+      entry.row.model.sent === undefined));
 
 /** Collapse each stretch of two or more calls into one run. */
 export function groupToolRuns(

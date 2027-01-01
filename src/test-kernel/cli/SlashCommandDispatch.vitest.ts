@@ -14,7 +14,7 @@ import { TuiSession } from '@cli/chat/tui/state/sessionRunState';
 import { createTestCliContext } from '@test/cli/fixtures/cliContext';
 import { scopeRunner } from '@cli/chat/scopeRunner';
 import { SessionGraph, TestSession } from '@test/support/testKernel';
-import type { ApprovalPolicy, RunId } from '@texra-ai/worldline/schemas';
+import type { RunId } from '@texra-ai/worldline/schemas';
 
 /**
  * The chat's session and runner the slash context carries, over the block's
@@ -31,24 +31,17 @@ const processServices = Effect.gen(function* () {
 function createContext(
   services: Effect.Success<typeof processServices>,
 ): SlashCommandContext {
-  let approvalPolicy: ApprovalPolicy = 'ask';
   return {
     commands: builtinSlashCommands({}),
     cliContext: createTestCliContext({
       cwd: '/tmp/workspace',
       mode: 'interactive',
-      approvalPolicy: 'ask',
       stdoutIsTty: true,
       version: '0.0.0-test',
     }),
     session: new TuiSession(),
     ...services,
     requestInputExit: vi.fn(),
-    getApprovalPolicy: () => approvalPolicy,
-    setApprovalPolicy: (policy) =>
-      Effect.sync(() => {
-        approvalPolicy = policy;
-      }),
     inOrder: (change) => change,
     resetSession: vi.fn(),
     resumeRun: (_id: RunId) => Effect.void,

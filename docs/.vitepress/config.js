@@ -13,7 +13,7 @@ const apiSidebar = [
     items: [
       { text: 'Overview', link: '/worldline' },
       { text: 'Get started', link: '/api/' },
-      { text: 'Saved runs and approvals', link: '/api/durable-protocol' },
+      { text: 'Saved runs and questions', link: '/api/durable-protocol' },
       { text: 'Live views', link: '/api/views-and-transcripts' },
       { text: 'Tools and scripts', link: '/api/plugins-and-codemode' },
       { text: 'Models', link: '/api/model-layer' },

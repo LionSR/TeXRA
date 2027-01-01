@@ -23,7 +23,7 @@
 import { userInfo } from 'node:os';
 
 // Third-party imports
-import { Effect, Option, Record as EffectRecord, Schema } from 'effect';
+import { Effect, Record as EffectRecord, Schema } from 'effect';
 
 import {
   API_KEY_ENV_NAMES,
@@ -32,7 +32,6 @@ import {
   envVar,
 } from '@texra-ai/llm';
 
-import { AppNamespace, appEnvName } from '@utils/system/appNamespace';
 import { environment } from '@utils/system/nodeWorkspace';
 import { ensureError } from '@utils/errors/errorMessage';
 import {
@@ -105,18 +104,12 @@ export const userShell: Effect.Effect<string | undefined> = IS_WINDOWS
       );
     });
 
-/** The variable a person's own invocation requests an approval policy
- *  with (`<NAMESPACE>_APPROVAL_POLICY`); never a project's `.env`, and never
- *  a nested process's. */
-export const approvalPolicyEnv = (namespace: string): string =>
-  appEnvName(namespace, 'APPROVAL_POLICY');
-
 /**
  * `env` as a child process starts from it: on the PATH extended with the
  * app's command directories (`withCommandDirs`, so a GUI-launched host's
  * child finds what its probes found), minus every provider API-key variable
- * the harness reads as its own credential ({@link API_KEY_ENV_NAMES}) and the
- * requested approval policy ({@link approvalPolicyEnv}). What a child prints
+ * the harness reads as its own credential ({@link API_KEY_ENV_NAMES}). What a
+ * child prints
  * lands in tool results and the transcript, so the key is never there to
  * print. `keep` names the one provider whose key a child agent CLI
  * authenticates with itself. Windows matches variable names
@@ -126,18 +119,9 @@ const childEnv = Effect.fn('envFlags.childEnv')(function* (
   env: Readonly<Record<string, string | undefined>>,
   keep?: ApiKeyProviderId,
 ): Effect.fn.Return<Record<string, string>> {
-  // Read where served, not required: every process runtime serves it (its
-  // stores require it), and a bare program outside one has no app whose
-  // variable a child could inherit.
-  const namespace = yield* Effect.serviceOption(AppNamespace);
   const kept = keep === undefined ? undefined : apiKeyEnvName(keep);
-  // A project's `.env` never reaches a nested harness process as a requested
-  // approval policy: only the user's own invocation asks for one.
   const withheld = new Set(
-    [
-      ...API_KEY_ENV_NAMES.filter((name) => name !== kept),
-      ...Option.toArray(Option.map(namespace, approvalPolicyEnv)),
-    ].map(envNameKey),
+    API_KEY_ENV_NAMES.filter((name) => name !== kept).map(envNameKey),
   );
   return yield* withCommandDirs(
     EffectRecord.filter(
@@ -158,8 +142,7 @@ export const inheritedEnv: Effect.Effect<Record<string, string>> =
 
 /**
  * {@link inheritedEnv} with the project's `.env` over it (`environment`): for
- * the shell commands and agent CLIs a run starts under its approval policy,
- * and nothing else.
+ * the shell commands and agent CLIs a run starts, and nothing else.
  */
 export const inheritedProjectEnv = (keep?: ApiKeyProviderId) =>
   Effect.flatMap(environment, (env) => childEnv(env, keep));

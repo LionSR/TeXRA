@@ -17,7 +17,7 @@ import {
   RequestShowErrorPayloadSchema,
 } from '@texra-ai/worldline/schemas';
 import { RpcClientMessageSchema } from '@texra/shared/rpcOverMessages';
-import { BOT_REQUEST_WITHIN } from '@texra/shared/session/botReview';
+import { BOT_REQUEST_WITHIN } from '@texra/shared/session/botRequest';
 import {
   PageLookSchema,
   PageReportSchema,
@@ -56,8 +56,7 @@ export class HostCallFailed extends Schema.TaggedError<HostCallFailed>()(
 /**
  * The calls a window serves its project's tasks, one procedure per
  * capability. A run waits on the requests below, each for as long as
- * {@link ASKED_WITHIN} says, an instruction to another task or a Slack send
- * `BOT_REVIEW_WINDOW` longer, for a member to review it. `notices` and
+ * {@link ASKED_WITHIN} says. `notices` and
  * `filesWritten` are told: the service waits only until the window has them,
  * and the window says itself when it could not carry one out.
  */
@@ -91,7 +90,7 @@ export const WindowRpcs = RpcGroup.make(
     success: PageReportSchema,
     error: HostCallFailed,
   }),
-  // The runtime's notices and its approval-policy denials, which a window
+  // The runtime's notices and its denials, which a window
   // with `emit` presents.
   Rpc.make('notices', { payload: { notice: NoticeSchema } }),
   // Files a task of the project wrote past the editor's own write path, as
@@ -117,7 +116,7 @@ export const HostCapabilitySchema = Schema.Literals([
 ] satisfies ReadonlyArray<RpcGroup.Rpcs<typeof WindowRpcs>['_tag'] | 'slack'>);
 export type HostCapability = typeof HostCapabilitySchema.Type;
 
-/** Time for the host to do the work, excluding a remote review. */
+/** Time for the host to do the work. */
 export const ASKED_WITHIN = Object.freeze({
   readDiagnostics: Duration.minutes(2),
   addCriticism: Duration.seconds(10),

@@ -51,7 +51,7 @@ function runningOnlyView(): SessionView {
  * The fan-out with a chat on `search`: the shared fixture carries no
  * transcript rows on a tool-use run, and the desktop boards show that
  * run's conversation, so the child gets a user turn, two tool rows, and
- * the reply, all before its bash approval.
+ * the reply, all before its question.
  */
 function withConversation(): SessionView {
   const scenario = buildScenario();

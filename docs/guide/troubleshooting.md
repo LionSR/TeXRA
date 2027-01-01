@@ -30,8 +30,6 @@ After you fix the problem, choose **Try again** under the error, or enter `/retr
 2. Run `texra doctor`, or open **Settings → LaTeX → Dependencies**, to see which tools TeXRA finds.
 3. If an installed tool is not found, make sure its folder is on your `PATH`, then restart TeXRA. An app opened from the Dock or a menu may not see the `PATH` set in your shell. TeXRA also searches the usual Homebrew, TeX Live, MacTeX and MiKTeX folders.
 
-If only the marked-changes PDF of an edit fails, set **Math markup in diffs** to `whole` or `off` under **Settings → LaTeX → Compile & diff**. If it times out, raise **latexdiff timeout** in the terminal's `/config`.
-
 On Windows, `latexdiff` needs Perl. TeX Live includes it. With MiKTeX, install [Strawberry Perl](https://strawberryperl.com/).
 
 ## Figures are not read

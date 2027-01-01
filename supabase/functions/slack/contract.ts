@@ -15,7 +15,7 @@ export const SlackAccount = Schema.Struct({
   member: Schema.optional(Schema.NonEmptyString),
 });
 
-/** Only the search, reading and confirmed send operations used by Bot
+/** Only the search, reading and send operations used by Bot
  * are exposed. A token never crosses into a tool description or result. */
 const search = Schema.Struct({
   action: Schema.Literals(['search', 'people', 'channels']),
@@ -88,7 +88,8 @@ export const Mailbox = Schema.Struct({
   id: Schema.String.check(Schema.isUUID()),
   ...SlackAccount.fields,
 });
-/** A review choice, a task to open, or the delivery that offered a file. */
+/** An answer to a question, a task to open, or the delivery that offered a
+ * file (earlier desktops, whose files wait for a click). */
 export const ButtonValue = Schema.String.check(
   Schema.isPattern(
     /^(?:(?:open:[a-f0-9]{12}|file:Ev[a-zA-Z0-9]+):)?[a-f0-9]{64}$/,

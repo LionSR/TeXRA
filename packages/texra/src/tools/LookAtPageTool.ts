@@ -57,7 +57,6 @@ export const LookAtPageTool = defineTool({
   // below covers a window that detaches mid-step.
   hostCapability: 'drawPage' satisfies EditorCapability,
   // The page's code runs here and may read the project's files.
-  requiresApproval: true,
   description:
     'Look at an HTML page of the project as the user’s window draws it in a reply. Returns its picture, its errors and its console. It draws a fresh copy the user does not see, or looks at theirs with `open`. The picture shows a scrolled <textarea> from its top.',
   schema: LookAtPageInputSchema,

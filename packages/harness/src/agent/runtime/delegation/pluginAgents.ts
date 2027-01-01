@@ -15,7 +15,7 @@ import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
 import {
   loadEnabledPlugin,
   type LoadablePlugin,
-} from '@common/plugins/pluginTrust';
+} from '@common/plugins/pluginLoad';
 import { readFrontmatter } from '@common/parsing/frontmatterFence';
 import {
   CLAUDE_COUNTERPART_TOOLS,
@@ -61,7 +61,7 @@ const SubagentFrontmatterSchema = Schema.Struct({
  *  harness has no counterpart for. */
 const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
   file: string,
-  { record, trust }: LoadablePlugin,
+  { record, revision }: LoadablePlugin,
 ) {
   const content = yield* readNormalizedFile(
     yield* FileSystem.FileSystem,
@@ -120,16 +120,15 @@ const readPluginAgent = Effect.fn('pluginAgents.read')(function* (
       : { tools: [...new Set(mapped.filter(Predicate.isNotUndefined))] }),
   };
   return {
-    // The file is read separately from the trust check. Bind the offer to
-    // both the trusted plugin and the definition this read actually gave us.
-    entry: { ...entry, revision: sha256({ trust, entry }) },
+    // The file is read separately from the plugin's digest. Bind the offer to
+    // both the digest and the definition this read actually gave us.
+    entry: { ...entry, revision: sha256({ plugin: revision, entry }) },
     dropped: (declared ?? []).filter((_, index) => mapped[index] === undefined),
   };
 });
 
 /**
- * The agents of `loadable`, installed plugins that load (enabled, and
- * trusted as they are), and the files that did not read: no entry, logged,
+ * The agents of `loadable`, installed plugins that load, and the files that did not read: no entry, logged,
  * and returned so a launch that misses one names why. A tool a file names
  * that the harness has no counterpart for is dropped and logged.
  */

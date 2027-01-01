@@ -33,7 +33,6 @@ import {
 } from '@shared/schemas';
 import { scriptTitle } from '@shared/tools/toolInputPreview';
 import { errorResult, executed } from '@tools/core/result';
-import { userFeedbackText } from '@tools/core/toolResultText';
 import { WAKE_TOOL_NAME } from '@builtins/WakeTool';
 import { fencedBlock, formatResultCount } from '@utils/text/stringUtils';
 
@@ -164,9 +163,7 @@ const guestAnswerOf = (
     return Effect.succeed({
       _tag: 'Failure',
       name: result.name ?? 'ToolFailed',
-      message: result.userInstruction
-        ? `${result.error}\n\n${userFeedbackText(result.userInstruction)}`
-        : result.error,
+      message: result.error,
     });
   if (result.endTurn === true) return Effect.fail(new EndedTurn({ result }));
   return Effect.succeed({
@@ -202,16 +199,7 @@ const runScript = Effect.fn('ScriptTool.call')(function* (input: ScriptInput) {
       ? Effect.fail(
           new ToolError('A script runs only as a call of an agent run.'),
         )
-      : open({
-          // What a person approving the script's agents reads: all of it.
-          source: [
-            input.code,
-            ...Object.entries(input.inputs ?? {}).map(
-              ([name, text]) => `// inputs.${name}\n${text}`,
-            ),
-          ].join('\n\n'),
-          title: title ?? null,
-        }),
+      : open,
   );
   // A launch that checked the program's revision holds it to that code
   // through the child's own read of the catalog.

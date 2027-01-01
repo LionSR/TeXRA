@@ -33,7 +33,7 @@ import { requestInFlight } from '@shared/session/inFlight';
 import type { RunRows } from '@shared/session/runRowsShape';
 import { type OutcomeOf, Rejected } from '@shared/session/runtimeRequest';
 import {
-  type Approvals,
+  type Questions,
   type CellError,
   RunHistory,
   SessionLog,
@@ -62,7 +62,7 @@ const isAtTurnBoundary = (state: RunState): boolean =>
 const refused = (reason: string) => new Rejected({ reason });
 
 /** What a fork reads and writes of its session. */
-type ForkServices = SessionLog | RunHistory | SessionRoots | Approvals;
+type ForkServices = SessionLog | RunHistory | SessionRoots | Questions;
 
 /** The latest quiet position or the one named by `at`, and the launch
  *  configured for the model at that position. */

@@ -5,7 +5,6 @@
  * shared body decides the order, the guards, and the rejection wording for
  * both GUI hosts.
  */
-import * as vscode from 'vscode';
 import { Effect } from 'effect';
 
 import { type WorkspaceRoots } from '@texra-ai/worldline';
@@ -38,23 +37,6 @@ export interface ExtensionHostRequestsOptions {
     'showSettingsView' | 'signInSubscription'
   >;
 }
-
-/** The file a tab shows, by its absolute path: a text editor's, or a
- *  custom editor's (an image or a PDF); undefined for any other tab. */
-function tabFile(input: unknown): string | undefined {
-  return (input instanceof vscode.TabInputText ||
-    input instanceof vscode.TabInputCustom) &&
-    input.uri.scheme === 'file'
-    ? input.uri.fsPath
-    : undefined;
-}
-
-/** Every file the editor has a tab open on. */
-const openedFiles = Effect.sync(() =>
-  vscode.window.tabGroups.all
-    .flatMap((group) => group.tabs)
-    .flatMap((tab) => tabFile(tab.input) ?? []),
-);
 
 /** One of this extension's own command handlers, or a VS Code command, run
  *  in the handler's fiber, its failure named for the command. */
@@ -101,7 +83,6 @@ export function createExtensionHostRequests(
           options.settings.signInSubscription(provider),
         ),
     },
-    openedFiles,
     // This extension's own commands run as the programs behind them, so no
     // handler re-enters the runtime between here and the bridge.
     gettingStarted: (action) =>

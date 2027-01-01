@@ -127,7 +127,7 @@ export function revealButton(
     ${
       hidesRequest
         ? html`<span
-            class="status-indicator shell-hidden-approval-badge tone-${WAITING_ON_USER.tone}"
+            class="status-indicator shell-hidden-question-badge tone-${WAITING_ON_USER.tone}"
             aria-hidden="true"
           ></span>`
         : nothing

@@ -63,7 +63,6 @@ const createController = (session: TuiSession) =>
       leaveProcess: () =>
         Effect.die(new Error('the exit left the process unexpectedly')),
       submitted: Effect.void,
-      getApprovalPolicy: () => 'ask',
       flushArtifacts: Effect.fail(new FlushFailed({ message: 'disk full' })),
       interruptActive: () => {},
     });

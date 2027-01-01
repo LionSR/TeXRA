@@ -10,7 +10,7 @@ import { Duration, Effect, Number as Num } from 'effect';
 
 // Local imports - common
 import { withLogChannel } from '@logger/effectLog';
-import { formatHunkLines, type LineChanges } from '@shared/schemas';
+import type { LineChanges } from '@shared/schemas';
 import { countLines } from '@utils/text/stringUtils';
 
 const CHANNEL = 'unifiedDiff';
@@ -271,22 +271,4 @@ export function firstChangedLine(
     minimum: 0,
     maximum: lastProposedLine,
   });
-}
-
-/**
- * Unified-diff body between two texts (`text` is undefined when they are
- * identical), with the pass's {@link DiffHunks.timeout} for the caller to
- * report.
- *
- * Carries no `---`/`+++` file header: every consumer already names the file in
- * its own surrounding prose.
- */
-export function unifiedDiffText(
-  oldText: string,
-  newText: string,
-): { readonly text: string | undefined; readonly timeout: string | undefined } {
-  if (oldText === newText) return { text: undefined, timeout: undefined };
-  const { hunks, timeout } = buildDiffHunks(oldText, newText);
-  const text = hunks.length > 0 ? formatHunkLines(hunks).join('\n') : undefined;
-  return { text, timeout };
 }

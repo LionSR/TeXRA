@@ -40,15 +40,9 @@ export const SETTINGS_PAGE_SECTIONS = Object.freeze({
   agents: Object.freeze(['skills', 'advanced'] as const),
   plugins: Object.freeze([] as const),
   slack: Object.freeze([] as const),
-  latex: Object.freeze(['dependencies', 'compile', 'vscode'] as const),
+  latex: Object.freeze(['dependencies', 'vscode'] as const),
   memory: Object.freeze([] as const),
-  general: Object.freeze([
-    'appearance',
-    'approval',
-    'privacy',
-    'updates',
-    'git',
-  ] as const),
+  general: Object.freeze(['appearance', 'privacy', 'updates', 'git'] as const),
 } as const satisfies Record<SettingsTabPanelName, readonly string[]>);
 
 /** A section of page `P`, e.g. `'skills'` for `'agents'`. */

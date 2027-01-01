@@ -67,7 +67,7 @@ export interface InputBarProps {
   /** Called with the submitted draft only on real (non-paste) Enter, or on
    *  Shift-Tab with `holdUntil: 'turn'`. */
   readonly onSubmit: (message: SubmittedDraft, holdUntil?: 'turn') => void;
-  /** Disable the input while an approval modal is owning the screen. */
+  /** Disable the input while a question is owning the screen. */
   readonly disabled: boolean;
   /** Shown in place of the draft while the disabled input remains visible: a
    *  hint, or with a `tone` the failure that closed the input. */
@@ -351,7 +351,7 @@ export function InputBar(props: InputBarProps): React.JSX.Element {
 
   useEffect(() => {
     // Auto-close the reverse-search overlay when the input is disabled —
-    // an approval modal taking focus shouldn't trap the user in the
+    // a question taking focus shouldn't trap the user in the
     // search prompt.
     if ((!keyboardActive || disabled) && reverseSearchOpen) {
       reverseSearchOpenSignal.set(false);

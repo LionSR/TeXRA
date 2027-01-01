@@ -48,11 +48,7 @@ import {
   type ChatExit,
   type TuiSession,
 } from './state/sessionRunState';
-import type {
-  ApprovalPolicy,
-  RunId,
-  SessionListing,
-} from '@texra-ai/worldline/schemas';
+import type { RunId, SessionListing } from '@texra-ai/worldline/schemas';
 import type { Instance as InkInstance } from 'ink';
 
 const EXIT_CONFIRMATION_TTL_MS = 2000;
@@ -90,8 +86,6 @@ interface SessionExitControllerContext {
   /** Finishes once every message the chat was sending is sent (or started
    *  its run); a graceful exit waits on it before it returns. */
   readonly submitted: Effect.Effect<void>;
-  /** Reads the live approval policy for the resume hint. */
-  readonly getApprovalPolicy: () => ApprovalPolicy;
   /** Materialize buffered trace chunks and drain queued publications. */
   readonly flushArtifacts: Effect.Effect<void, Error>;
   /** Stop the active run (its `run.stop` row): Ctrl-C on a running turn.
@@ -135,9 +129,7 @@ export function createSessionExitController(
   // launch the drain waited for names its run. The view (for the task's
   // usage) is a snapshot taken while the session adapter was still bound.
   const resumeCommand = (rootRunId: RunId): string =>
-    formatResumeCommand(ctx.invocation, rootRunId, {
-      approvalPolicy: ctx.getApprovalPolicy(),
-    });
+    formatResumeCommand(ctx.invocation, rootRunId);
   const printResumeHintOnExit = (view: SessionListing): void => {
     const rootRunId = rootRunIdSignal.get();
     if (!rootRunId) return;

@@ -15,7 +15,7 @@ import {
   generateRunId,
   ensureError,
 } from '@texra-ai/worldline/schemas';
-import { LaunchRefused, RunFailure, ToolsRefused } from '@texra-ai/worldline';
+import { LaunchRefused, RunFailure } from '@texra-ai/worldline';
 import {
   presentRunFailure,
   type ProcessServices,
@@ -119,9 +119,9 @@ export const executeCliConfig: (
     yield* presentationHost
       .attachRunProgressRenderer(session, runId)
       .pipe(Scope.provide(presentationScope));
-    // The host shows the run's notices and answers no request: what the
-    // run's Auto-approve grants do not cover (a question, trusting a
-    // plugin's native code) is denied as it opens, and the operator reads
+    // The host shows the run's notices and answers no request: what only a
+    // person answers (a question) is denied
+    // as it opens, and the operator reads
     // the reason the session logs as a warning on stderr, in either output
     // format, as well as in the tool result the model reads.
     yield* session
@@ -129,7 +129,7 @@ export const executeCliConfig: (
         emit: (event, payload) => {
           presentationHost.emit(event, payload);
         },
-        approvalPromptsUnavailable: true,
+        questionsUnavailable: true,
       })
       .pipe(Scope.provide(presentationScope));
     if (runContext.outputFormat === 'ndjson') {
@@ -154,13 +154,10 @@ export const executeCliConfig: (
      *  A shutdown abandons the wait: the process is going, and the run is
      *  left as its rows stand. */
     const launched = yield* Effect.forkChild(
-      // Under Auto-approve, whatever the project's policy: nobody is there
-      // to answer a prompt.
       session
         .start({
           config: launchConfig,
           runId,
-          approval: 'autoApprove',
           externalAgent: options.externalAgent,
         })
         .pipe(
@@ -242,7 +239,7 @@ export const executeCliConfig: (
       // presents none), as every host presents one (`presentRunFailure`).
       // A run that opened never fails its launch: its end is its `run.end`
       // row's.
-      if (err instanceof LaunchRefused || err instanceof ToolsRefused)
+      if (err instanceof LaunchRefused)
         yield* presentRunFailure(
           {
             emit: (event, payload) =>
@@ -259,20 +256,14 @@ export const executeCliConfig: (
       Effect.gen(function* () {
         // A run the shutdown left: its committed rows say whether it can be
         // resumed, and the resume command is said on stderr, the
-        // human-facing stream. It names no approval policy: a headless run
-        // takes none, and a resume keeps the one the run was launched with.
+        // human-facing stream.
         if (
           interrupted &&
           options.recoveryInputIsDurable &&
           (yield* session.records.readSetup(runId))?.continues
         )
           yield* writeTextStderrAndWait(
-            formatResumeHint(
-              undefined,
-              formatResumeCommand(runContext, runId, {
-                approvalPolicy: undefined,
-              }),
-            ),
+            formatResumeHint(undefined, formatResumeCommand(runContext, runId)),
           );
         // A failed run's end reaches the host through the session's
         // presenter, which `drained` waits for: the presentation host stays

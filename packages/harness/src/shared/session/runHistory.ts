@@ -4,7 +4,7 @@
  * through one run's {@link RunCell} (`load` reads, `open` hands out the cell
  * the run's writes go through); the session log it commits through; the view applied from that log; and the
  * history query, the model's SQL over the session's display rows. Beside
- * them, the session's approvals, which every run's gated call reads.
+ * them, the session's questions, which every run's asking call reads.
  *
  * Stateless by construction. A cell holds its run's `RunState`, rebuilt
  * from the batches it commits; that is what makes `applyRunRows` the same
@@ -27,7 +27,7 @@ import {
   type RunState,
 } from './runState';
 import type { Alongside, Append } from './sessionEvents';
-import type { SessionApprovals } from './sessionApprovals';
+import type { SessionQuestions } from './sessionQuestions';
 import type { SessionLogShape } from './sessionLog';
 import type { SessionViewAccessShape } from './sessionViews';
 
@@ -263,10 +263,9 @@ export class RunHistory extends Context.Service<
   }
 >()('@texra-ai/worldline/session/RunHistory') {}
 
-/** The session's approvals: approval policy, prompt lanes and each run's
- *  grants. */
-export class Approvals extends Context.Service<Approvals, SessionApprovals>()(
-  '@texra-ai/worldline/session/Approvals',
+/** The questions the session's runs wait on a person for. */
+export class Questions extends Context.Service<Questions, SessionQuestions>()(
+  '@texra-ai/worldline/session/Questions',
 ) {}
 
 /** The session log: the session's doors to its store, on its one publisher,

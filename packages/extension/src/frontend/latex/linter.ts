@@ -4,7 +4,8 @@ import * as vscode from 'vscode';
 
 // Local imports - common
 import { withLogChannel } from '@texra-ai/worldline/plugins';
-import { invokeLatexWorkshopBuild } from '@frontend/latex/openBuild';
+import { toErrorMessage } from '@texra-ai/worldline/schemas';
+import { executeVscodeCommand } from '@frontend/system/commandUtils';
 import { openFileInEditor } from '@frontend/vscode/vscodeEditor';
 import { firstEventOrTimeout } from '@frontend/vscode/vscodeEvents';
 import { isLatexFile } from '@texra/common/files/fileHandlingRules';
@@ -147,7 +148,13 @@ const triggerLaTeXBuild = (
       { startImmediately: true },
     );
 
-    yield* invokeLatexWorkshopBuild(fileUri, 'Failed to trigger LaTeX build');
+    yield* executeVscodeCommand('latex-workshop.build', fileUri).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(
+          `Failed to trigger LaTeX build: ${toErrorMessage(error)}`,
+        ),
+      ),
+    );
     yield* Fiber.join(diagnosticsWait);
   }).pipe(withLogChannel(CHANNEL));
 };

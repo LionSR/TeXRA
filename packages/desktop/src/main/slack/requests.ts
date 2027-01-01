@@ -4,47 +4,31 @@ import { hash } from 'node:crypto';
 // Third-party imports
 import { Array as Arr, Effect } from 'effect';
 
-// Local imports - the same requests, grants and answers as the desktop panel
+// Local imports - the same requests and answers as the desktop panel
 import type { Session } from '@texra-ai/worldline';
 import {
-  formatHunkLines,
-  getProposalFileGroups,
   headExcerpt,
-  offeredGrant,
   runViewOf,
   type PendingRequest,
+  type RequestDecision,
   type RunId,
+  type RuntimeCommand,
   type SessionListing,
 } from '@texra-ai/worldline/schemas';
-import {
-  APPROVE_SESSION_ACTION,
-  REQUEST_ACTIONS,
-  declineDecision,
-  runDecisionRequest,
-  type RunDecision,
-} from '@texra/shared/session/surfaceDecision';
 import {
   typedUserQuestionEntry,
   userQuestionDecision,
 } from '@texra/shared/session/userQuestionAnswer';
-import {
-  DELEGATION_APPROVAL_COPY,
-  runGrantLabel,
-} from '@ui/copy/delegationApproval';
-import {
-  pluginTrustAsk,
-  pluginTrustLines,
-  proposalAsk,
-  proposalLines,
-  proposalText,
-  REQUEST_ASK,
-  requestDeclineLabel,
-  requestPrimaryLabel,
-  toolCallFacts,
-  toolEditAsk,
-} from '@ui/copy/requestCards';
+import { QUESTION_CARD } from '@ui/copy/requestCards';
 import type { SlackButton } from '@cloud/slack';
 import { SlackFailed, SLACK_MESSAGE_LIMIT } from './relay.js';
+
+type DecideCommand = Extract<RuntimeCommand, { kind: 'request.decide' }>;
+
+const decideCommand = (
+  { runId, requestId }: PendingRequest,
+  decision: RequestDecision,
+): DecideCommand => ({ kind: 'request.decide', runId, requestId, decision });
 
 /** Only the pending requests of this Slack conversation, including its children. */
 export const requestsFor = (listing: SessionListing, root: RunId) =>
@@ -54,10 +38,8 @@ export const requestsFor = (listing: SessionListing, root: RunId) =>
 
 /** The same form as the terminal. Multiple questions take one line each. */
 function typedAnswer(request: PendingRequest, text: string) {
-  const { payload } = request;
-  if (payload.kind !== 'userQuestion') return undefined;
   const lines = text.split('\n');
-  const { questions } = payload.data;
+  const { questions } = request;
   if (lines.length !== questions.length) return undefined;
   const answers = Arr.zipWith(questions, lines, (question, line) => ({
     question,
@@ -71,7 +53,7 @@ function typedAnswer(request: PendingRequest, text: string) {
     )
   )
     return undefined;
-  return runDecisionRequest(
+  return decideCommand(
     request,
     userQuestionDecision(
       questions,
@@ -81,111 +63,45 @@ function typedAnswer(request: PendingRequest, text: string) {
 }
 
 /** The button contains only an opaque choice ID. Rebuild the choices from
- * the live request on every click, including the current grant offer. */
-export const requestCard = Effect.fn('slack.requestCard')(function* (
-  session: Session,
-  request: PendingRequest,
-) {
-  const { runId, requestId, payload } = request;
+ * the live request on every click. */
+export function requestCard(request: PendingRequest) {
+  const { questions, context } = request;
   const buttons: SlackButton[] = [];
-  const choices = new Map<string, ReturnType<typeof runDecisionRequest>>();
-  const offer = (label: string, decision: RunDecision) => {
-    const command = runDecisionRequest(request, decision);
+  const choices = new Map<string, DecideCommand>();
+  const offer = (label: string, decision: RequestDecision) => {
+    const command = decideCommand(request, decision);
     const value = hash('sha256', JSON.stringify(command), 'hex');
     choices.set(value, command);
     buttons.push({ label, value });
   };
-  const lines: string[] = [];
-  switch (payload.kind) {
-    case 'bash': {
-      const { command, cwd } = payload.data;
+  const lines = context ? [context] : [];
+  for (const question of questions) {
+    lines.push(question.question);
+    for (const [index, option] of question.options.entries()) {
+      const label = `${index + 1}. ${option.label}`;
       lines.push(
-        cwd ? `${REQUEST_ASK.command} in ${cwd}` : REQUEST_ASK.command,
-        command,
+        option.description ? `${label} — ${option.description}` : label,
       );
-      break;
+      if (questions.length === 1 && !question.multiSelect)
+        offer(
+          label.length <= 75 ? label : `Option ${index + 1}`,
+          userQuestionDecision(questions, [
+            { selected: [option.label], text: '' },
+          ]),
+        );
     }
-    case 'toolCall': {
-      const { ask, input } = toolCallFacts(payload.data);
-      lines.push(ask, input);
-      break;
-    }
-    case 'toolEdit': {
-      const { preview } = yield* session.request({
-        kind: 'request.preview',
-        runId,
-        requestId,
-      });
-      if (!preview) return;
-      lines.push(toolEditAsk(payload.data), ...formatHunkLines(preview.hunks));
-      break;
-    }
-    case 'pluginTrust':
-      lines.push(
-        pluginTrustAsk(payload.data),
-        ...pluginTrustLines(payload.data),
-      );
-      break;
-    case 'proposal': {
-      const data = payload.data;
-      lines.push(
-        proposalAsk(data),
-        ...proposalLines(data).map(({ label, text }) =>
-          label === undefined ? text : `${label}: ${text}`,
-        ),
-        ...getProposalFileGroups(data).flatMap(({ label, files }) => [
-          `${label}:`,
-          ...files,
-        ]),
-        proposalText(data),
-      );
-      break;
-    }
-    case 'userQuestion': {
-      const { questions, context } = payload.data;
-      if (context) lines.push(context);
-      for (const question of questions) {
-        lines.push(question.question);
-        for (const [index, option] of question.options.entries()) {
-          const label = `${index + 1}. ${option.label}`;
-          lines.push(
-            option.description ? `${label} — ${option.description}` : label,
-          );
-          if (questions.length === 1 && !question.multiSelect)
-            offer(
-              label.length <= 75 ? label : `Option ${index + 1}`,
-              userQuestionDecision(questions, [
-                { selected: [option.label], text: '' },
-              ]),
-            );
-        }
-        if (question.allowFreeText)
-          lines.push('You can also type your own answer.');
-        if (question.multiSelect)
-          lines.push('Separate multiple choices with commas.');
-      }
-      lines.push(
-        'Reply with option numbers, one line per question. In a channel, include @texra.',
-      );
-      break;
-    }
+    if (question.allowFreeText)
+      lines.push('You can also type your own answer.');
+    if (question.multiSelect)
+      lines.push('Separate multiple choices with commas.');
   }
-  if (payload.kind !== 'userQuestion') {
-    offer(requestPrimaryLabel(payload.kind), REQUEST_ACTIONS[payload.kind].y);
-    const grant = offeredGrant(
-      request,
-      runViewOf(session.view.current().listing, runId),
-    );
-    if (grant) {
-      if (grant === 'all')
-        lines.push(DELEGATION_APPROVAL_COPY.progressViewToggle);
-      offer(runGrantLabel(grant), { action: APPROVE_SESSION_ACTION });
-    }
-  }
-  offer(requestDeclineLabel(payload.kind), declineDecision(payload.kind));
+  lines.push(
+    'Reply with option numbers, one line per question. In a channel, include @texra.',
+  );
+  offer(QUESTION_CARD.skip, { action: 'skip' });
   const text = lines.join('\n');
   if (text.length > SLACK_MESSAGE_LIMIT) {
-    // No approval of a command or edit the user could not read in full.
+    // No answer to a question the user could not read in full.
     buttons.length = 0;
     choices.clear();
     return {
@@ -195,7 +111,7 @@ export const requestCard = Effect.fn('slack.requestCard')(function* (
     };
   }
   return { text, buttons, choices };
-});
+}
 
 /** Accept only answers the current panel could submit. */
 export const answerRequest = Effect.fn('slack.answer')(function* (
@@ -204,9 +120,7 @@ export const answerRequest = Effect.fn('slack.answer')(function* (
   body: { readonly text: string } | { readonly action: string },
 ) {
   if ('text' in body) {
-    const [question, ...others] = requests.filter(
-      (r) => r.payload.kind === 'userQuestion',
-    );
+    const [question, ...others] = requests;
     if (!question) return false;
     const cmd =
       others.length === 0 ? typedAnswer(question, body.text) : undefined;
@@ -219,8 +133,7 @@ export const answerRequest = Effect.fn('slack.answer')(function* (
     return true;
   }
   for (const request of requests) {
-    const card = yield* requestCard(session, request);
-    const command = card?.choices.get(body.action);
+    const command = requestCard(request).choices.get(body.action);
     if (command) {
       yield* session.request(command);
       return true;

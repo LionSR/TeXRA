@@ -90,7 +90,7 @@ export type ModelRetry = typeof ModelRetrySchema.Type;
 /**
  * The history this process opened and the live facts absent from its rows.
  * The registry names the runs a launch here holds. An unfinished run
- * outside that set is interrupted. Approvals name requests awaiting a person.
+ * outside that set is interrupted. The requests are the questions awaiting a person.
  */
 const LocalInputSchema = Schema.TaggedStruct('local', {
   /** A repair changes the revision, preserving the history. */

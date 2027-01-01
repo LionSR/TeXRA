@@ -113,7 +113,7 @@ export const runTabStyles = css`
     font-weight: var(--font-weight-semibold);
   }
 
-  /* Canonical states use only the glyph, except a pending approval, which
+  /* Canonical states use only the glyph, except a waiting question, which
      also says its word ("Waiting for input").
      Selection overrides both below so row hierarchy remains stronger than
      lifecycle. */

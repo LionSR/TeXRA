@@ -1,6 +1,6 @@
 import type { Key } from 'ink';
 
-export type ReturnKeyInput = Partial<Key>;
+type ReturnKeyInput = Partial<Key>;
 
 /** Whether the key is Ctrl and `expected`: Ink reads a control byte as its
  *  letter with `ctrl` set. */

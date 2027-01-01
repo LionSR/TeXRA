@@ -1,6 +1,5 @@
 /** The records and pending messages the store reads from the listing. */
 import type { CommitOrdinal, SessionRow, FactName } from '@shared/schemas';
-import type { ApprovalGrants } from '@shared/approvalBypassKind';
 import type { QueuedFollowUp } from './runRows';
 
 /** The row of kind `T`. */
@@ -71,9 +70,6 @@ export type RunRows = {
   /** Its latest model `run.description`, whose priced request (`usage`) is
    *  part of the run's spend whatever title stands. */
   readonly label: RowOf<'run.description'> | null;
-  /** Its own grants: the latest `approval.policy`, else the snapshot its
-   *  `run.start` carried. */
-  readonly grants: ApprovalGrants | null;
   /** Each plugin row kind's latest row, by `plugin/kind` (`plugin.fact`):
    *  read through its plugin's own reader. */
   readonly facts: Readonly<Record<FactName, RowOf<'plugin.fact'>>>;

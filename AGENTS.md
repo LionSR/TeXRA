@@ -119,8 +119,8 @@ There are no agent files. Every host starts one entry agent
 (`packages/texra/src/agent/entryAgent.ts`), and a run's config records its own
 `system`, `tools` and `label`. Programs are script modules started by name.
 Installed and own programs are unreviewed code: evaluate them only in the script
-sandbox. A plugin's native module (`harness.mjs`) runs in the process only once a
-person trusted it at its digest.
+sandbox. A plugin's native module (`harness.mjs`) runs in the process once the plugin is
+installed and on; nothing asks first, and a project folder never turns one on.
 
 **Prompts** use general behavioral rubrics: never an identifiable person's name,
 writing samples, voice or account metadata. User content, model output and

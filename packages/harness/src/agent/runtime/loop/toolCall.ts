@@ -4,8 +4,7 @@
  * once: the `script.call` that issues a script's call commits with the
  * call's first row, under the script's own card (the script's stage, which
  * the transcript projects from those cards); `tool.intent`, naming the call
- * alone, as the body starts, after the PreToolUse hooks, the guard and its
- * approval, whose request waits in memory and writes nothing; and
+ * alone, as the body starts, after the PreToolUse hooks and the guard; and
  * `tool.result`. The row that issued a call (the response, or its
  * `script.call`) is the call's card opening as well, and its result the
  * card's close: a display read shows them so. An ordinary tool failure
@@ -99,7 +98,7 @@ export const finishedCall = (
 ) => callResultOf(pendingOf(state, call.responseId), callId);
 
 /** The calls the `script` call `scriptCallId` issued, as rows record them. */
-export const issuedBy = (state: RunState, scriptCallId: string) => {
+const issuedBy = (state: RunState, scriptCallId: string) => {
   const calls = [];
   for (const [, { script, status }] of state.pendingResponse?.records ?? [])
     if (script?.payload.scriptCallId === scriptCallId)

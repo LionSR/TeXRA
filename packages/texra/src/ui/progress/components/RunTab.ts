@@ -358,7 +358,7 @@ export class RunTab extends LitElement {
           class="tab-status"
           role=${showStatus ? 'img' : 'none'}
           aria-label=${showStatus ? status.word : nothing}
-          >${showStatus ? statusMark(status, 'tab-status-icon') : nothing}${!projectRail && run.approval !== 'none' ? html`<span class="tab-status-label">${status.word}</span>` : nothing}</span
+          >${showStatus ? statusMark(status, 'tab-status-icon') : nothing}${!projectRail && run.asking !== 'none' ? html`<span class="tab-status-label">${status.word}</span>` : nothing}</span
         >
         ${projectRail ? relativeTimestamp(run.lastTimestamp, this.age, 'tab-time', 'compact') : nothing}
         ${allHints && decorator && folder ? html`<wa-tooltip for="worktree-branch">Worktree: <bdi dir="auto">${folder}</bdi></wa-tooltip>` : nothing}

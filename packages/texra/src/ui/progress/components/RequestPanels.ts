@@ -3,7 +3,7 @@
  *
  * A run usually has one pending request, but several can wait at once.
  * Every card answers its own keys: single-character shortcuts
- * (y, a, n, d, …) fire only while focus is inside a card (WCAG 2.1.4), and
+ * (y and n) fire only while focus is inside a card (WCAG 2.1.4), and
  * act on that card. So the shortcuts are reachable, a newly appeared request
  * moves focus to its primary action unless the user is typing elsewhere.
  */
@@ -12,15 +12,9 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { html as staticHtml, literal } from 'lit/static-html.js';
 
 // Local imports - shared schemas
-import {
-  offeredGrant,
-  type PendingRequest,
-  type RequestPayload,
-  type RunView,
-} from '@texra-ai/worldline/schemas';
+import type { PendingRequest } from '@texra-ai/worldline/schemas';
 import type { RequestDraft, Surface } from '@texra/shared/session/surface';
 import {
   isTypingKeystroke,
@@ -29,28 +23,8 @@ import {
 } from '@ui/wa/keyActivation';
 
 // Local imports - progress view components
-import { BaseRequestPanel } from './BaseRequestPanel';
+import { UserQuestionPanel } from './UserQuestionPanel';
 import { getComposedPathElement } from './composedPath';
-
-// Side-effect imports to register the cards
-import './ToolEditRequestPanel';
-import './BashRequestPanel';
-import './ToolCallRequestPanel';
-import './ProposalRequestPanel';
-import './UserQuestionPanel';
-import './PluginTrustRequestPanel';
-
-type CardTag = ReturnType<typeof literal>;
-
-/** The card element for each request kind. */
-const CARD_TAG: Record<RequestPayload['kind'], CardTag> = {
-  toolEdit: literal`tool-edit-request-panel`,
-  bash: literal`bash-request-panel`,
-  toolCall: literal`tool-call-request-panel`,
-  proposal: literal`proposal-request-panel`,
-  userQuestion: literal`user-question-panel`,
-  pluginTrust: literal`plugin-trust-request-panel`,
-};
 
 /** Marks every rendered card so keyboard routing can find it. */
 const CARD_MARKER = 'data-request-panel';
@@ -72,9 +46,6 @@ export class RequestPanels extends LitElement {
 
   @property({ attribute: false }) requests: readonly PendingRequest[] = [];
 
-  /** The run whose actions determine which grants are available. */
-  @property({ attribute: false }) run!: RunView;
-
   /** Pass each card only its own answer so typing updates one card. */
   @property({ attribute: false }) drafts!: Surface['requestDrafts'];
 
@@ -90,15 +61,16 @@ export class RequestPanels extends LitElement {
 
   override render(): TemplateResult | typeof nothing {
     if (this.requests.length === 0) return nothing;
-    return html`${repeat(this.requests, requestKey, (request) => {
-      const tag = CARD_TAG[request.payload.kind];
-      return staticHtml`<${tag}
-        data-request-panel
-        .request=${request}
-        .draft=${this.drafts.get(request.requestId) ?? EMPTY_DRAFT}
-        .grantKind=${offeredGrant(request, this.run)}
-      ></${tag}>`;
-    })}`;
+    return html`${repeat(
+      this.requests,
+      requestKey,
+      (request) =>
+        html`<user-question-panel
+          data-request-panel
+          .request=${request}
+          .draft=${this.drafts.get(request.requestId) ?? EMPTY_DRAFT}
+        ></user-question-panel>`,
+    )}`;
   }
 
   /** Route a key to the card that holds focus; text fields and choosers
@@ -109,7 +81,7 @@ export class RequestPanels extends LitElement {
     const card = getComposedPathElement(
       event,
       `[${CARD_MARKER}]`,
-      BaseRequestPanel,
+      UserQuestionPanel,
     );
     if (card?.handleKeyboardShortcut(latinKey(event).toLowerCase())) {
       event.preventDefault();
@@ -130,7 +102,9 @@ export class RequestPanels extends LitElement {
     );
     if (!firstNew) return;
     const card = [
-      ...this.renderRoot.querySelectorAll<BaseRequestPanel>(`[${CARD_MARKER}]`),
+      ...this.renderRoot.querySelectorAll<UserQuestionPanel>(
+        `[${CARD_MARKER}]`,
+      ),
     ].find((element) => element.request === firstNew);
     if (!card) return;
     // The card was just connected in this render pass; its first Lit update

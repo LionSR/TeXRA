@@ -4,7 +4,7 @@
 // fields but the id, which is its installed plugin's (`@tools/nativePlugins`
 // loads it). It runs inside the process with the
 // user's rights, so nothing here runs it: what it contributes is read from
-// the text of the file, for the trust review, and the loader refuses a
+// the text of the file, for a listing, and the loader refuses a
 // module whose plugin contributes anything else. The file must begin with
 // two declarations, as a program file does (`./pluginPrograms`):
 //
@@ -38,7 +38,7 @@ export interface NativeEntry {
 }
 
 /** The kinds of contribution a plugin may have several of, each named in
- *  `provides` as `<word>:<name>`: the word, and what a review calls them. */
+ *  `provides` as `<word>:<name>`: the word, and what a listing calls them. */
 export const NAMED_KINDS = Object.freeze({
   tool: 'tools',
   program: 'programs',
@@ -46,14 +46,14 @@ export const NAMED_KINDS = Object.freeze({
 } as const);
 
 /** How `provides` names the contribution `name` of the named kind `word`,
- *  the one spelling a header, the loader and the review share. */
+ *  the one spelling a header, the loader and a listing share. */
 export const namedContribution = (
   word: keyof typeof NAMED_KINDS,
   name: string,
 ): string => `${word}:${name}`;
 
 /** The kinds a plugin has one of or none, each named in `provides` by its
- *  word, the plugin's field of that name: the word, and what a review says
+ *  word, the plugin's field of that name: the word, and what a listing says
  *  of it. */
 export const SINGLE_KINDS = Object.freeze({
   processLayer: 'services held for the life of the process',
@@ -79,8 +79,8 @@ const CONTRIBUTION = new RegExp(
 );
 
 /**
- * The contributions a native entry declares, one phrase each, for the
- * trust review and a listing: those of each named kind by name, then what
+ * The contributions a native entry declares, one phrase each, for a
+ * listing: those of each named kind by name, then what
  * it has of the single kinds.
  */
 export const describeProvides = (provides: readonly string[]): string => {

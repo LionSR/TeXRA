@@ -54,7 +54,7 @@ describe('desktop Electron host bridge', () => {
     (exposed.get(DESKTOP_PUSHES_API_KEY) as DesktopPushesApi).onMessage(
       (message) => posted.push(message),
     );
-    push({}, { command: 'desktop:closeDiff', n: 3 });
+    push({}, { command: 'desktop:showPdf', n: 3 });
     expect(
       // cast: every message pushed above carries `n`.
       posted.map((message) => (message as { n: number }).n),

@@ -68,19 +68,14 @@ export const createDesktopHostRequests = (
         recent: Effect.sync(() => options.projects.state.recent),
         remembered: options.projects.remembered,
         slack: (caller, view, slackRequest) =>
-          options.projects.slack.call(
-            caller,
-            view,
-            slackRequest,
-            prompts.reviewBot,
-          ),
+          options.projects.slack.call(caller, view, slackRequest),
         open,
         close: (root, session, stillSafe) =>
           options.projects.close(root, (target) =>
             Effect.gen(function* () {
               if (target.session !== session)
                 return yield* new Rejected({
-                  reason: 'The project was reopened before confirmation.',
+                  reason: 'The project was reopened during the request.',
                 });
               const unsaved = yield* prompts.hasUnsavedChanges(target.key);
               if (unsaved !== false)
@@ -94,10 +89,6 @@ export const createDesktopHostRequests = (
             }),
           ),
       },
-      (review, caller, view) =>
-        options.projects.slack
-          .review(caller, view, review, prompts.reviewBot)
-          .pipe(Effect.provideContext(options.services)),
       request,
     ).pipe(Effect.provideContext(options.services));
   return {

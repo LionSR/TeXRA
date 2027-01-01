@@ -175,10 +175,6 @@ const openProjects = Effect.fn('server.openProjects')(function* (
     >(),
   );
   const opened = yield* SubscriptionRef.make(0);
-  // Each project's approval policy is its persisted setting, which the
-  // session reads at every decision through these following config stores:
-  // a change any client writes applies to the next request, and nothing a
-  // window holds can replace it.
   const lookup = Effect.fn('server.openProjects.lookup')(function* (
     root: string,
   ): Effect.fn.Return<

@@ -1,8 +1,7 @@
 /**
  * What the host imposes on a tool whose code it did not write, an MCP
  * server's (`@tools/mcp/mcpServer`) or a native plugin's
- * (`@tools/nativePlugins`), whatever the tool declares: the loop's one guard
- * puts each call to the session's approval policy, and a call still running
+ * (`@tools/nativePlugins`), whatever the tool declares: a call still running
  * at {@link THIRD_PARTY_CALL_TIMEOUT} is stopped and answers an error
  * ({@link thirdPartyTool}). Its result is stored within the result size cap
  * and states no fact that steers the run itself: those are the host's own
@@ -17,16 +16,12 @@ import { errorResult } from '@tools/core/result';
 import { capToolResultText } from '@tools/core/toolResultText';
 
 /** `result` as the host stores it: its text within the cap every tool
- *  result takes, since another program wrote it, without words given as the
- *  person's, and without the facts that steer the run, which only the
+ *  result takes, since another program wrote it, without the facts that steer the run, which only the
  *  host's own tools state: the turn's end, a structured output
  *  (`submit_output`, which validates it and takes one per run), a context
  *  replacement (the `context` tool, which checks its range) and queued
  *  messages it answers. */
-const asStored = ({
-  userInstruction: _instruction,
-  ...result
-}: ToolResult): ToolResult => {
+const asStored = (result: ToolResult): ToolResult => {
   if (result.status !== 'executed')
     return { ...result, error: capToolResultText(result.error) };
   const {
@@ -46,9 +41,9 @@ const asStored = ({
 export const THIRD_PARTY_CALL_TIMEOUT = Duration.seconds(60);
 
 /**
- * `tool` as the host runs it, `what` naming it. Each call needs approval. A
- * call still running at the deadline is stopped and answers that `what` did
- * not finish; a call that never yields to the event loop is not stopped.
+ * `tool` as the host runs it, `what` naming it. A call still running at the
+ * deadline is stopped and answers that `what` did not finish; a call that never
+ * yields to the event loop is not stopped.
  */
 export const thirdPartyTool = (
   what: string,
@@ -58,7 +53,6 @@ export const thirdPartyTool = (
   >,
 ): ITool<Error, PluginToolServices> => ({
   ...tool,
-  requiresApproval: true,
   call: (input) =>
     tool.call(input).pipe(
       Effect.map(asStored),

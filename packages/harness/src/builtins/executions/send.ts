@@ -13,14 +13,12 @@ import { Effect } from 'effect';
 // Local imports
 import { Inbox } from '@agent/followUp/Inbox';
 import { openProject } from '@agent/runtime/peerSessions';
-import { requestApproval } from '@agent/runtime/requests';
 import { projectName, SessionRoots } from '@platform/workspaceRoots';
 import { ToolError, type RunId } from '@shared/schemas';
 import { SessionViewAccess } from '@shared/session/runHistory';
 import { acceptsFollowUp, runViewOf } from '@shared/session/sessionView';
 import { escapeAttr, escapeText } from '@shared/utils/xmlEscape';
 import { executed } from '@tools/core/result';
-import { ToolContext } from '@tools/core/ToolTypes';
 
 // Local file imports
 import { readRecipient } from './readRun';
@@ -31,16 +29,13 @@ import { readRecipient } from './readRun';
  * places in the supervision tree, and a message to a blocked or waiting run
  * wakes it, as it does one that ended. A run's message to a run its user
  * stopped is refused, and the sender is told: only the user's own message
- * continues that run. A person approves each message to another project: its
- * text enters that project's work, so no policy or grant of this run answers
- * for them.
+ * continues that run.
  */
 export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
   caller: RunId,
   target: RunId,
   message: string,
 ) {
-  const { toolName } = yield* ToolContext;
   const views = yield* SessionViewAccess;
   const own = yield* views.latest;
   const label = runViewOf(own, caller)?.label ?? caller;
@@ -58,29 +53,6 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
       return yield* new ToolError(
         `'${recipient.label}' (${target}) takes no messages.`,
       );
-    const decision = yield* requestApproval(
-      { runId: caller, hook: 'ask' },
-      {
-        kind: 'toolCall',
-        data: {
-          tool: toolName,
-          input: {
-            action: 'send',
-            to: target,
-            task: recipient.description ?? recipient.label,
-            project,
-            message,
-          },
-        },
-      },
-    );
-    if (decision.action !== 'approve') {
-      const why =
-        decision.action === 'deny' ? decision.reason : decision.feedback;
-      return yield* new ToolError(
-        `The message was not sent${why ? `: ${why}` : ' because the user declined it.'}`,
-      );
-    }
   }
   const elsewhere =
     across && home !== undefined ? { project: home, label } : undefined;
@@ -110,7 +82,6 @@ export const sendToRun = Effect.fn('ExecutionsTool.send')(function* (
       { target: { historyId, createdAt: recipient.createdAt } },
     );
   });
-  // The project may have closed or reopened while the person decided.
   const result = yield* across
     ? Effect.provide(submit, yield* openProject(project))
     : submit;
