@@ -100,8 +100,6 @@ const LocalInputSchema = Schema.TaggedStruct('local', {
   requests: Schema.Array(PendingRequestSchema),
   /** The model calls waiting to be sent again, one per run. */
   retrying: Schema.optionalKey(Schema.Array(ModelRetrySchema)),
-  /** Roots whose conversations another connected client controls. */
-  controlledElsewhere: Schema.optionalKey(Schema.Array(RunIdSchema)),
 });
 /** The local snapshot ({@link LocalInputSchema}) without its tag. */
 export type LocalSnapshot = Omit<typeof LocalInputSchema.Type, '_tag'>;

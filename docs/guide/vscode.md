@@ -49,7 +49,7 @@ TeXRA can also leave comments on lines of a file. **Reply** or **Resolve** them 
 
 The **⋯** menu also exports a conversation to Markdown or HTML, opens the task folder and deletes the task.
 
-On macOS and Linux, tasks continue after you close VS Code. If a task says it is open in another TeXRA window or terminal, close it there to continue it here. See [Background service](./desktop.md#background-service).
+On macOS and Linux, tasks continue after you close VS Code. You can follow and answer a task from any TeXRA window or terminal. See [Background service](./desktop.md#background-service).
 
 ## Commands and shortcuts
 
