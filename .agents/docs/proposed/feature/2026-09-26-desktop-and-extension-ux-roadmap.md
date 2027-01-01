@@ -65,25 +65,10 @@ Each item is independent and small enough for one PR.
 2. **Saved prompts.** Save a composer prompt as a named entry that runs
    with one click; settings-backed, one list per project. Its home is the
    same open question as 1.
-3. **Command palette reach.** The palette
-   (`packages/desktop/src/shared/desktopCommandSurface.ts`) has Show
-   Terminal, Show Files and Show Browser (done); a switch-project command is
-   still missing.
-4. **Settings search.** Each settings catalog has its own search field
+3. **Settings search.** Each settings catalog has its own search field
    (`SettingsCatalog.ts`); there is still no filter across the tabs.
    The example once given for descriptions that expose internals,
    "Interactions (submit + poll)", belonged to
    `model.useGoogleBackgroundResponses`, deleted in #15081. The owner has not
    decided whether the Agents › Advanced switches stay, so wait on that
    before polishing them.
-5. **Loading and failure placeholders.** "Error loading content"
-   (`packages/extension/src/common/webview/BundledViewContentProvider.ts`)
-   has no retry or log link.
-6. **Desktop pane polish.**
-   - PDF error state and "Open externally" (`pdfPane.ts`).
-   - Styled dialogs instead of `window.confirm`. Done for closing an
-     unsaved tab (`discardDialog.ts`). Close group asks about each unsaved
-     tab in turn: the dialog queues requests, so Cancel keeps that one tab
-     and the next is asked. `reportRuntimeFailure` in `main.ts`
-     keeps the native confirm on purpose: it runs when the renderer itself
-     may be broken.
