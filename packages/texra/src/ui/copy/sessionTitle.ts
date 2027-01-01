@@ -1,13 +1,9 @@
-import {
-  FACT_SEPARATOR,
-  type SessionTitleState,
-} from '@texra-ai/worldline/schemas';
-import { runStatusLabel } from '@ui/copy/runStatus';
+import { FACT_SEPARATOR } from '@texra-ai/worldline/schemas';
 
 /**
- * Host-specific vocabulary and density for one title surface. A terminal tab
- * is a few characters wide and competes with sibling tabs, so it gets the
- * brand mark and glyph markers; a native window title has room for words.
+ * How one title surface spells the product and joins its parts. A terminal
+ * tab is a few characters wide and competes with sibling tabs, so it gets the
+ * brand mark; a native window title has room for words.
  */
 export interface SessionTitleStyle {
   /** Product name as rendered: compact mark or spelled-out name. */
@@ -16,47 +12,27 @@ export interface SessionTitleStyle {
   readonly separator: string;
   /** Placed between the state marker and the brand. */
   readonly markerSeparator: string;
-  /** State marker, or `undefined` to leave that state unmarked. */
-  readonly marker: Record<SessionTitleState, string | undefined>;
 }
 
-// Deep-frozen: the style crosses a module boundary, and `readonly` alone is
-// compile-time only. The terminal's own style, with its glyphs, is the CLI's
+// Frozen: the style crosses a module boundary, and `readonly` alone is
+// compile-time only. The terminal's own style is the CLI's
 // (`terminalTitle.ts`).
 export const NATIVE_WINDOW_TITLE: SessionTitleStyle = Object.freeze({
   brand: 'TeXRA',
   separator: FACT_SEPARATOR,
   markerSeparator: FACT_SEPARATOR,
-  marker: Object.freeze({
-    idle: undefined,
-    running: runStatusLabel('running'),
-    approval: runStatusLabel('waitingOnUser'),
-  }),
 });
-
-interface SessionTitleOptions {
-  /** Live activity, e.g. a spinner frame; REPLACES the running marker. */
-  readonly detail?: string;
-  readonly style: SessionTitleStyle;
-}
 
 /**
  * Format the product title shared by native windows and terminal tabs:
- * `⠋ {T}·proj`. The state marker leads so it survives tab truncation, and a
- * live `detail` frame stands in for the running marker — an animated frame
- * already says "running", so no redundant word beside it.
+ * `⠋ {T}·proj`. `marker` is how the surface marks the session's state,
+ * undefined to leave it unmarked. It leads so it survives tab truncation.
  */
 export function formatSessionTitle(
   project: string | undefined,
-  state: SessionTitleState,
-  options: SessionTitleOptions,
+  marker: string | undefined,
+  style: SessionTitleStyle,
 ): string {
-  const { detail, style } = options;
-  // A live frame stands in for the running marker; other states keep theirs.
-  const marker =
-    state === 'running'
-      ? (detail ?? style.marker.running)
-      : style.marker[state];
   const head = marker
     ? `${marker}${style.markerSeparator}${style.brand}`
     : style.brand;
