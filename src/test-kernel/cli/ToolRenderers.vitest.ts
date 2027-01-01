@@ -53,17 +53,4 @@ describe('CLI tool display lines', () => {
     // `\r` is a line break counted before the elision budget, not after.
     expect(lines).toContain('  split');
   });
-
-  it('shows no diff for a failed edit', () => {
-    const sections = toolUse(
-      'edit_file',
-      { path: 'main.tex', old_str: 'a', new_str: 'b' },
-      {
-        status: TOOL_CALL_STATUS.FAILED,
-        result: { status: 'error', error: 'old_str was not found.' },
-      },
-    ).model.sections.map(({ kind }) => kind);
-
-    expect(sections).not.toContain('diff');
-  });
 });

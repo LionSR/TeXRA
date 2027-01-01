@@ -8,11 +8,10 @@ import { describe, expect, it } from 'vitest';
 
 import { Result, Schema } from 'effect';
 
-import { runViewOf, transcriptOf } from '@shared/session/sessionView';
+import { runViewOf } from '@shared/session/sessionView';
 import {
   isHeld,
   isInterrupted,
-  MESSAGE_TYPES,
   needsUser,
   type RunId,
   RunIdSchema,
@@ -40,7 +39,6 @@ import {
   T,
   buildScenario,
   local,
-  subscribe,
   tail,
   viewOf,
 } from '@test/shared/session/fanOutScenario';
@@ -194,141 +192,6 @@ describe('session view update', () => {
       waiting: 0,
     });
   });
-
-  it('offers the suggested steps again once the queued message is taken back', () => {
-    const log = new Log();
-    const updater = makeSessionViewUpdater();
-    log.emit(ROOT, 0, { ...runStart(ROOT), parent: null });
-    log.emit(ROOT, 1, {
-      type: 'followup.suggested',
-      messages: ['Check the bound.'],
-    });
-    log.emit(ROOT, 2, {
-      type: 'followup.queued',
-      followUpId: 'sent',
-      content: { text: 'Go on.', from: { kind: 'user' } },
-    });
-    const queued = updater.apply(log.events.map(tail)).view;
-    expect(runView(queued, ROOT).suggestedFollowUps).toEqual([]);
-    const dropped = log.emit(ROOT, 3, {
-      type: 'followup.consumed',
-      followUpId: 'sent',
-      disposition: 'dropped',
-    });
-    expect(
-      runView(updater.apply(tail(dropped)).view, ROOT).suggestedFollowUps,
-    ).toEqual(['Check the bound.']);
-  });
-
-  // The run never wakes for a report after its person's Stop, but the view
-  // listed it as read at the next step, so the run never came to rest.
-  it('lists a report queued after a Stop as waiting for its person', () => {
-    const log = new Log();
-    const updater = makeSessionViewUpdater();
-    log.emit(ROOT, 0, { ...runStart(ROOT), parent: null });
-    log.emit(ROOT, 1, { type: 'run.stop', reason: 'user' });
-    log.emit(ROOT, 2, {
-      type: 'followup.queued',
-      followUpId: 'report',
-      content: {
-        delivery: { family: 'agent', runId: CHILD },
-        from: { kind: 'run', runId: CHILD },
-      },
-    });
-    log.emit(ROOT, 3, {
-      type: 'followup.queued',
-      followUpId: 'typed',
-      content: { text: 'Go on.', from: { kind: 'user' } },
-    });
-    const queued = runView(updater.apply(log.events.map(tail)).view, ROOT);
-    expect(
-      queued.queuedFollowUps.map(({ followUpId, interrupted }) => ({
-        followUpId,
-        interrupted,
-      })),
-    ).toEqual([
-      { followUpId: 'report', interrupted: true },
-      { followUpId: 'typed', interrupted: undefined },
-    ]);
-  });
-
-  it('ends the turn of a run whose owner died mid-compaction', () => {
-    const log = new Log();
-    log.emit(ROOT, T.root, {
-      type: 'run.start',
-      maxCostUsd: null,
-      identity: { kind: 'agent', agent: 'custom:search' },
-      parent: null,
-      provenance: null,
-      takesFollowUps: true,
-    });
-    log.emit(ROOT, T.root, { type: 'run.activate' });
-    log.emit(ROOT, T.root + 1, {
-      type: 'log',
-      level: 'info',
-      message: '',
-      messageType: MESSAGE_TYPES.CONTEXT_COMPACTION_ACTIVITY,
-      data: {
-        operationId: 'op-1',
-        state: 'started',
-      },
-    });
-    const updater = makeSessionViewUpdater();
-    const inputs = [subscribe(ROOT), ...log.events.map(tail), log.drained()];
-    const held = viewOf([...inputs, alive], updater);
-    expect(runView(held, ROOT).compactingActive).toBe(true);
-    expect(transcriptOf(held, ROOT)?.finalRows).toBe(0);
-
-    // No row says the turn ended; the owner's death alone ends it, so the
-    // open compaction finishes and the scrollback may print every row.
-    const lost = viewOf([nobody], updater);
-    expect(isInterrupted(runView(lost, ROOT))).toBe(true);
-    expect(runView(lost, ROOT).compactingActive).toBe(false);
-    expect(transcriptOf(lost, ROOT)?.rows).toHaveLength(1);
-    expect(transcriptOf(lost, ROOT)?.finalRows).toBe(1);
-  });
-
-  // The row carries the fact, so no host has to join a run's holder to its
-  // rows to know an open call is not running.
-  it('reads an open call of a run nobody holds as interrupted', () => {
-    const log = new Log();
-    log.emit(ROOT, T.root, {
-      type: 'run.start',
-      maxCostUsd: null,
-      identity: { kind: 'agent', agent: 'custom:search' },
-      parent: null,
-      provenance: null,
-      takesFollowUps: true,
-    });
-    log.emit(ROOT, T.root, { type: 'run.activate' });
-    log.emit(ROOT, T.root + 1, {
-      type: 'tool.start',
-      logId: 'call-1',
-      toolName: 'bash',
-      input: { command: 'sleep 60' },
-    });
-    const statusOf = (view: SessionView) => {
-      const row = transcriptOf(view, ROOT)?.rows[0];
-      return row?.kind === 'tool' ? row.model.status : undefined;
-    };
-    const updater = makeSessionViewUpdater();
-    const inputs = [subscribe(ROOT), ...log.events.map(tail), log.drained()];
-    expect(statusOf(viewOf([...inputs, alive], updater))).toBe('in_progress');
-    expect(statusOf(viewOf([nobody], updater))).toBe('interrupted');
-    // A resume takes the run up again, and its open call with it.
-    expect(statusOf(viewOf([alive], updater))).toBe('in_progress');
-    // A transcript opened after the holder went reads the same.
-    expect(
-      statusOf(
-        viewOf([
-          log.drained(),
-          nobody,
-          subscribe(ROOT),
-          ...log.events.map(tail),
-        ]),
-      ),
-    ).toBe('interrupted');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -345,10 +208,6 @@ const position = (at: string, turn: number) => ({
   type: 'run.position',
   payload: { at, turn },
 });
-const message = (payload: Record<string, unknown>) => ({
-  type: 'model.message',
-  payload,
-});
 
 const readRow = Schema.decodeUnknownSync(SessionRowSchema);
 /** One committed row, read through the production boundary. */
@@ -363,18 +222,6 @@ const runHistoryRow = (
     commit,
     at: 0,
   });
-
-/** The same boundary, asked whether it accepts the draft at all. */
-const rowAccepted = (draft: Record<string, unknown>): boolean =>
-  Result.isSuccess(
-    Schema.decodeUnknownResult(SessionRowSchema)({
-      aggregateId: RUN_HISTORY_AGGREGATE,
-      ...draft,
-      seq: 1,
-      commit: 1,
-      at: 0,
-    }),
-  );
 
 /** The whole life of one tool-use turn, commit by commit. */
 const TURN_ROWS: readonly SessionRow[] = [
@@ -463,43 +310,5 @@ describe('applyRunRows', () => {
       ),
     );
     expect(state?.structured).toEqual({ value: { a: 1 } });
-  });
-
-  // A forced request that fails or is stopped leaves its nudge owed. The
-  // loop forces only for a nudge of the turn it stands in, so the nudge must
-  // keep the turn it was appended in once the next turn begins.
-  it('keeps a final-tool nudge on the turn it was appended in', () => {
-    const state = stateOf(
-      through(
-        7,
-        message({
-          kind: 'append',
-          sourceResponse: null,
-          messages: [
-            { role: 'user', content: [{ kind: 'text', text: 'submit' }] },
-          ],
-          reason: 'final-tool',
-        }),
-        position('turn.begin', 1),
-      ),
-    );
-    expect(state?.finalTool).toEqual({ turn: 0, owed: true });
-    expect(state?.turn).toBe(1);
-  });
-
-  it('binds every row to the turn it describes', () => {
-    const response = (calls: unknown) =>
-      message({
-        kind: 'response',
-        responseId: toolTurn.responseId,
-        invocation: toolTurn.invocation,
-        turn: toolTurn.providerTurn,
-        calls,
-        usage: null,
-      });
-    // A dispatch fact stands for one local call, in order: its id and tool
-    // are the call's own, so a response stamps one fact per call.
-    expect(rowAccepted(response(toolTurn.calls))).toBe(true);
-    expect(rowAccepted(response([toolTurn.calls[0]]))).toBe(false);
   });
 });

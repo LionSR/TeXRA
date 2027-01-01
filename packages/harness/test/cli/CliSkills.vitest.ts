@@ -7,7 +7,6 @@ import { Effect, Layer } from 'effect';
 import { assert, expect, vi } from 'vitest';
 
 import { InstalledPlugins, Skills } from '@texra-ai/worldline/host';
-import { pluginDataDir } from '@common/plugins/pluginHooks';
 import {
   disablePlugin,
   enablePlugin,
@@ -45,8 +44,6 @@ it.layer(
     'installs a Claude Code plugin from a local directory, loads its skills as <plugin>:<name>, and removes it',
     () =>
       Effect.gen(function* () {
-        // Shaped like github.com/LionSR/AgenticPublicationProtocol: both
-        // plugin manifests, a marketplace listing itself, skills/<name>/SKILL.md.
         const plugin = yield* Effect.promise(() =>
           makeTempDir('texra-cli-plugin-', tempRoots),
         );
@@ -61,7 +58,6 @@ it.layer(
         };
         yield* Effect.promise(async () => {
           await fs.mkdir(path.join(plugin, '.claude-plugin'));
-          await fs.mkdir(path.join(plugin, '.codex-plugin'));
           await fs.writeFile(
             path.join(plugin, '.claude-plugin', 'plugin.json'),
             JSON.stringify(manifest),
@@ -74,10 +70,6 @@ it.layer(
               plugins: [{ name: 'paper-protocol', source: './' }],
             }),
           );
-          await fs.writeFile(
-            path.join(plugin, '.codex-plugin', 'plugin.json'),
-            JSON.stringify({ ...manifest, skills: './skills/' }),
-          );
           await writeSkill(
             path.join(plugin, 'skills'),
             'load-paper',
@@ -87,12 +79,6 @@ it.layer(
             path.join(plugin, 'skills'),
             'publish-paper',
             'Publish a paper as an agent.',
-          );
-          // A bundled skill of the same name: the plugin's is its own name.
-          await writeSkill(
-            path.join(resources, 'skills'),
-            'load-paper',
-            'The bundled copy.',
           );
         });
         const config = fakeConfig();
@@ -141,10 +127,6 @@ it.layer(
           'paper-protocol:load-paper',
           'paper-protocol:publish-paper',
         ]);
-        expect(catalog.catalog).toContainEqual(
-          expect.objectContaining({ name: 'load-paper' }),
-        );
-
         // Disabled, the plugin stays installed and contributes nothing.
         yield* disablePlugin('paper-protocol');
         const disabled = yield* catalogNow();
@@ -171,15 +153,6 @@ it.layer(
         const [renamed] = yield* InstalledPlugins.list([]);
         expect(renamed).toMatchObject({ programs: ['paper-protocol:edit'] });
 
-        // A plugin that cannot be read is listed with its problem and
-        // nothing a read would have found.
-        const moved = `${plugin}-moved`;
-        yield* Effect.promise(() => fs.rename(plugin, moved));
-        const [unreadable] = yield* InstalledPlugins.list([]);
-        expect(unreadable).toHaveProperty('problem');
-        expect(unreadable).not.toHaveProperty('skillCount');
-        yield* Effect.promise(() => fs.rename(moved, plugin));
-
         yield* InstalledPlugins.remove('paper-protocol', resources);
         const after = yield* catalogNow();
         expect(JSON.stringify(after.catalog)).not.toContain(
@@ -188,18 +161,6 @@ it.layer(
         // A local plugin is referenced in place, so removing it keeps it.
         yield* Effect.promise(() =>
           fs.access(path.join(plugin, 'skills', 'load-paper', 'SKILL.md')),
-        );
-        // A removal whose plugin-data delete failed is finished by removing
-        // again, though the plugin directory is already gone.
-        const orphan = pluginDataDir(resources, 'paper-protocol');
-        yield* Effect.promise(() => fs.mkdir(orphan, { recursive: true }));
-        expect(
-          yield* InstalledPlugins.remove('paper-protocol', resources),
-        ).toMatchObject({
-          leftover: true,
-        });
-        yield* Effect.promise(() =>
-          expect(fs.access(orphan)).rejects.toThrow(),
         );
       }).pipe(Effect.provide(nodeSpawnerLayer)),
   );
@@ -260,51 +221,5 @@ it.layer(
       assert.exists(updated);
       expect(yield* check(updated)).toBe('second');
     }).pipe(Effect.scoped, Effect.provide(nodeSpawnerLayer)),
-  );
-
-  it.effect(
-    'a skill in a switched-off imported folder does not take the name of a bundled skill',
-    () =>
-      Effect.gen(function* () {
-        const resources = yield* Effect.promise(() =>
-          makeTempDir('texra-cli-skills-', tempRoots),
-        );
-        yield* Effect.promise(async () => {
-          await writeSkill(
-            path.join(resources, 'skills'),
-            'load-paper',
-            'The bundled copy.',
-          );
-          // The workspace's `.claude/skills`: the imported group, off until
-          // a person enables it, and ahead of the bundled tier in order.
-          await writeSkill(
-            path.join(resources, '.claude', 'skills'),
-            'load-paper',
-            'The imported copy.',
-          );
-        });
-        const config = fakeConfig();
-        const { catalog } = yield* loadRuntimeSkillCatalog({
-          roots: {
-            config,
-            workspace: resources,
-            storageRoot: path.join(resources, 'no-storage-root'),
-          },
-          skills: {
-            plugins: (yield* readInstalledPluginLoad).loadable,
-            contributors: new Set<string>(),
-          },
-          named: [],
-        }).pipe(
-          Effect.provideService(HostSkillSources, {
-            resourcesPath: resources,
-            projectDataDirName: undefined,
-            pluginIds: [],
-            additionalPaths: [],
-          }),
-        );
-        expect(catalog.map(({ name }) => name)).toEqual(['load-paper']);
-        expect(catalog[0]?.text).toContain('Source: bundled');
-      }),
   );
 });

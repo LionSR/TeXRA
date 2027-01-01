@@ -52,14 +52,6 @@ export async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-/** Builds an `Error` carrying an errno-style `code` (e.g. 'ENOENT'). */
-export function errnoError(
-  code: string,
-  message = code,
-): NodeJS.ErrnoException {
-  return Object.assign(new Error(message), { code });
-}
-
 /** The process's `GlobalValues` over the global database of `storage`, as
  *  `processLayer` serves them, for a suite that opens a real global root. */
 export const globalValuesOver = (

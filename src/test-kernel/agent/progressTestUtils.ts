@@ -1,9 +1,8 @@
-import { Context, Effect, type Scope, Stream } from 'effect';
+import { Context, Effect, type Scope } from 'effect';
 
 // Local imports
 import { followPendingRequests } from '@texra-ai/worldline/host';
 import {
-  type DisplayRow,
   type PendingRequest,
   type RequestDecision,
   type RunId,
@@ -21,50 +20,6 @@ type RecordedProgressEvent = {
   event: string;
   payload: unknown;
 };
-
-type SessionEventReader = Context.Context<SessionViewAccess>;
-
-/**
- * Read the committed prefix using its drain coordinate, including private rows
- * that advance the cursor without appearing among the display rows. The upper
- * bound is the commit the log holds when the read runs; a store that fails
- * the read fails the test.
- */
-const readSessionEvents = (
-  session: SessionEventReader,
-  fromCommit: number,
-): Effect.Effect<DisplayRow[]> =>
-  Effect.suspend(() => {
-    const { reader } = Context.get(session, SessionViewAccess);
-    const through = reader.head();
-    if (through <= fromCommit) return Effect.succeed([]);
-    return reader.eventBatches(fromCommit).pipe(
-      Stream.takeUntil((batch) => batch.through >= through),
-      Stream.map((batch) => batch.rows),
-      Stream.flattenIterable,
-      Stream.takeWhile((row) => row.commit <= through),
-      Stream.runCollect,
-      Effect.orDie,
-    );
-  });
-
-/**
- * Read public events committed since this call. Each read captures its own
- * finite upper bound; the run id narrows to one stream's facts.
- */
-export function recordSessionEvents(
-  session: SessionEventReader,
-  filter: { readonly aggregateId?: string } = {},
-): { readonly read: Effect.Effect<DisplayRow[]> } {
-  const start = Context.get(session, SessionViewAccess).reader.head();
-  return {
-    read: Effect.map(readSessionEvents(session, start), (events) =>
-      filter.aggregateId === undefined
-        ? events
-        : events.filter((event) => event.aggregateId === filter.aggregateId),
-    ),
-  };
-}
 
 /**
  * A host that records what the runtime presents to it. The port answers

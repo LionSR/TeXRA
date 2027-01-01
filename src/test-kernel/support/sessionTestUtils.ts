@@ -91,7 +91,7 @@ export const holdTestRun = (
   });
 
 /** Render the trace rows of one run, without a session. */
-export function buildRunTranscript(events: readonly SessionRow[]) {
+function buildRunTranscript(events: readonly SessionRow[]) {
   const work = coldTranscriptWork();
   return events.reduce(
     (view, event) => applyTranscriptEvent(view, work, event),

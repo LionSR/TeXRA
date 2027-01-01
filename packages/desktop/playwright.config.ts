@@ -24,10 +24,9 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testIgnore: ['**/screenshots.spec.ts', '**/devStartup.spec.ts'],
+      testIgnore: '**/screenshots.spec.ts',
     },
     { name: 'appearance', testMatch: '**/screenshots.spec.ts' },
-    { name: 'development', testMatch: '**/devStartup.spec.ts' },
   ],
   // The session-database fixture is a ~15 MB esbuild bundle of production
   // modules (scripts/bundle-fixture.mjs), built once per

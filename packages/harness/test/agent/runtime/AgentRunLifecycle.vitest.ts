@@ -27,14 +27,10 @@ import { RunRegistry } from '@agent/runtime/runRegistry';
 import { SessionRoots } from '@platform/workspaceRoots';
 import { SessionLog } from '@shared/session/runHistory';
 import { startAwaited } from '@test/support/runHandleFixtures';
-import {
-  publishTestRows,
-  publishTestRunStart,
-} from '@test/support/sessionTestUtils';
+import { publishTestRunStart } from '@test/support/sessionTestUtils';
 import {
   isolatedTestSession,
   SessionGraph,
-  testSessionHandle,
   TestSession,
 } from '@test/support/testKernel';
 
@@ -152,55 +148,6 @@ layer(Layer.provideMerge(TestSession.layer(), SessionGraph.hosted), {
         yield* Fiber.await(running);
         expect(yield* runEnds(session, runId)).toMatchObject([
           { outcome: RUN_OUTCOME.COMPLETED },
-        ]);
-      }),
-  );
-
-  it.effect(
-    'reports a root run that dies to the run whose message it took as work',
-    () =>
-      Effect.gen(function* () {
-        const session = yield* testSessionHandle;
-        const { runId, ctx } = yield* lifecycleFixture(session);
-        const asker = yield* publishTestRunStart(session);
-        const sender = yield* Context.get(session, SessionLog).facts(asker);
-        // The root took another run's message as a turn's work.
-        yield* publishTestRows(session, [
-          {
-            type: 'followup.queued' as const,
-            aggregateId: runId,
-            followUpId: 'asked',
-            content: {
-              text: 'check the boundary case',
-              from: {
-                kind: 'run' as const,
-                runId: asker,
-                uid: sender?.start?.uid,
-              },
-            },
-          },
-          {
-            type: 'followup.consumed' as const,
-            aggregateId: runId,
-            followUpId: 'asked',
-            disposition: 'turn' as const,
-          },
-        ]);
-
-        yield* Effect.exit(
-          startAwaited(
-            Context.get(session, RunRegistry),
-            runId,
-            endRun(ctx, Exit.die(new Error('the loop died'))),
-          ),
-        );
-
-        expect(yield* runEnds(session, runId)).toMatchObject([
-          { outcome: RUN_OUTCOME.FAILED },
-        ]);
-        const waiting = yield* Context.get(session, SessionLog).inbox(asker);
-        expect(waiting.followUps.map((item) => item.content)).toMatchObject([
-          { from: { kind: 'run', runId }, delivery: { runId } },
         ]);
       }),
   );

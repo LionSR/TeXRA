@@ -53,6 +53,12 @@ function clone(
   );
   return cloneOverleafProject(REMOTE, '/workspace', ports).pipe(
     Effect.provide(Layer.merge(spawner.layer, fs)),
+    // A process's arguments are readable by every program on the machine.
+    Effect.tap(() =>
+      Effect.sync(() =>
+        expect(JSON.stringify(spawner.calls)).not.toContain('olp_saved'),
+      ),
+    ),
   );
 }
 

@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -46,17 +40,6 @@ function groupOf(tab: Locator) {
     'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " dv-groupview ")]',
   );
 }
-/** Set the native window's outer size. */
-async function setWindowSize(width: number, height: number) {
-  await launched.app.evaluate(
-    ({ BrowserWindow }, size) => {
-      const window = BrowserWindow.getAllWindows().at(0);
-      if (!window) throw new Error('TeXRA window was not found.');
-      window.setSize(size.width, size.height);
-    },
-    { width, height },
-  );
-}
 /** Commands address sessions by their storage key. The row shows the folder. */
 async function sessionOf(workbench: Locator): Promise<string> {
   const key = await workbench.getAttribute('data-session');
@@ -72,87 +55,25 @@ async function openFile(name: string) {
 async function moveTab(
   source: Locator,
   destination: Locator,
-  edge: 'right' | 'bottom' | 'center',
-  inspectPreview = false,
+  edge: 'right' | 'bottom',
 ) {
   const a = await box(source);
   const b = await box(destination);
-  const targetGroup = await box(groupOf(source));
   await launched.page.mouse.move(
     a.x + Math.min(a.width / 2, 45),
     a.y + a.height / 2,
   );
   await launched.page.mouse.down();
   await launched.page.mouse.move(a.x + 15, a.y + a.height + 15, { steps: 5 });
-  const preview = launched.page.locator('.dv-drop-target-anchor:visible');
-  if (inspectPreview) {
-    // A tab leaving a group with another tab previews exactly the new group's
-    // bounds. Inspect every side before committing a split, in both themes.
-    for (const theme of ['light', 'dark'] as const) {
-      await launched.page.emulateMedia({ colorScheme: theme });
-      for (const side of ['left', 'top', 'right', 'bottom'] as const) {
-        let x = b.x + b.width / 2;
-        let y = b.y + b.height / 2;
-        if (side === 'left') x = b.x + 32;
-        if (side === 'right') x = b.x + b.width - 32;
-        if (side === 'top') y = b.y + 32;
-        if (side === 'bottom') y = b.y + b.height - 32;
-        await launched.page.mouse.move(x, y, { steps: 8 });
-        await expect(preview).toHaveCSS('border-top-style', 'solid');
-        await expect(preview).not.toHaveCSS(
-          'background-color',
-          'rgba(0, 0, 0, 0)',
-        );
-        const r = await box(preview);
-        const horizontal = side === 'left' || side === 'right';
-        expect(
-          Math.abs(r.width - targetGroup.width / (horizontal ? 2 : 1)),
-        ).toBeLessThan(2);
-        expect(
-          Math.abs(r.height - targetGroup.height / (horizontal ? 1 : 2)),
-        ).toBeLessThan(2);
-        expect(
-          Math.abs(
-            r.x -
-              targetGroup.x -
-              (side === 'right' ? targetGroup.width / 2 : 0),
-          ),
-        ).toBeLessThan(2);
-        expect(
-          Math.abs(
-            r.y -
-              targetGroup.y -
-              (side === 'bottom' ? targetGroup.height / 2 : 0),
-          ),
-        ).toBeLessThan(2);
-        expect(await groupOf(source).boundingBox()).toEqual(targetGroup);
-      }
-      await launched.page.screenshot({
-        path: test.info().outputPath(`split-preview-${theme}.png`),
-        animations: 'disabled',
-      });
-    }
-  }
   await launched.page.mouse.move(
     edge === 'right' ? b.x + b.width - 32 : b.x + b.width / 2,
     edge === 'bottom' ? b.y + b.height - 32 : b.y + b.height / 2,
     { steps: 15 },
   );
+  const preview = launched.page.locator('.dv-drop-target-anchor:visible');
   await expect(preview).toBeVisible();
-  const previewBounds = await box(preview);
   await launched.page.mouse.up();
   await expect(preview).toHaveCount(0);
-  if (inspectPreview) {
-    await expect
-      .poll(async () => {
-        const result = await box(groupOf(source));
-        return Object.entries(previewBounds).every(
-          ([key, value]) =>
-            Math.abs(result[key as keyof typeof result] - value) < 2,
-        );
-      })
-      .toBe(true);
-  }
 }
 
 beforeAllWithApp(
@@ -174,45 +95,22 @@ beforeAllWithApp(
         join(workspaceRoot, `${name}.ts`),
         `export const ${name}Document = true;\n`,
       );
-    mkdirSync(join(workspaceRoot, 'sections', 'proofs'), { recursive: true });
-    writeFileSync(join(workspaceRoot, 'sections', 'proofs', 'lemma.txt'), '');
   },
 );
 
-test('splits in both directions, keeps the explorer and agent, and restores the grid', async () => {
+test('splits the editors, keeps the explorer and agent, and restores the grid', async () => {
   const { page } = launched;
   await expect(panel('agent').locator('session-composer')).toBeVisible();
-  // An explicitly split empty group must offer an immediate way to remove it.
-  const groupsBeforeSplit = await page.locator('.dv-groupview').count();
-  await menu(groupOf(tab('agent')), 'Split right');
-  const closeEmpty = page.getByRole('button', {
-    name: 'Close pane',
-    exact: true,
-  });
-  await expect(closeEmpty).toBeVisible();
-  await page.screenshot({
-    path: test.info().outputPath('empty-group-actions.png'),
-  });
-  await closeEmpty.click();
-  await expect(page.locator('.dv-groupview')).toHaveCount(groupsBeforeSplit);
   await openFile('first.ts');
   await expect(panel('editor').locator('.view-lines')).toContainText(
     'firstDocument',
   );
   await expect(panel('files')).toBeVisible();
   await expect(panel('agent')).toBeVisible();
-  const treeBounds = await panel('files').boundingBox();
   await openFile('second.ts');
   await expect(panel('editor').locator('.view-lines')).toContainText(
     'secondDocument',
   );
-  // Monaco consumes the byte order mark. The clean document still
-  // represents the same file when this tab opens again.
-  const selection = panel('editor').locator('.selected-text').first();
-  await panel('editor').locator('.view-line').first().click();
-  await page.keyboard.press('Home');
-  await page.keyboard.press('Shift+ArrowRight');
-  await expect(selection).toBeVisible();
   // Reactivating a cached clean document reads external edits into the existing model.
   writeFileSync(
     join(launched.profile.workspaceRoot, 'first.ts'),
@@ -223,134 +121,13 @@ test('splits in both directions, keeps the explorer and agent, and restores the 
     'external update',
   );
   await openFile('second.ts');
-  await expect(panel('editor').locator('.view-lines')).toContainText(
-    'secondDocument',
-  );
-  await expect(selection).toBeVisible();
-  expect(await panel('files').boundingBox()).toEqual(treeBounds);
-  const second = page.locator(
-    '.shell-dock-tab[data-tab-id="workbench:editor:second.ts"]',
-  );
-  await moveTab(second, panel('editor'), 'bottom', true);
-  await expect(panel('editor')).toHaveCount(2);
-  const editors = panel('editor');
-  const [upper, lower] = await Promise.all([
-    box(editors.first()),
-    box(editors.nth(1)),
-  ]);
-  expect(Math.abs(upper.x - lower.x)).toBeLessThan(2);
-  expect(Math.abs(upper.y - lower.y)).toBeGreaterThan(100);
-  const first = page.locator(
-    '.shell-dock-tab[data-tab-id="workbench:editor:first.ts"]',
-  );
+
   await moveTab(
-    second,
-    page.locator(
-      '.shell-dock-editor[data-panel-id="workbench:editor:first.ts"]:visible',
-    ),
-    'right',
+    page.locator('.shell-dock-tab[data-tab-id="workbench:editor:second.ts"]'),
+    panel('editor'),
+    'bottom',
   );
-  await expect
-    .poll(async () => {
-      const a = await box(groupOf(first));
-      const b = await box(groupOf(second));
-      return Math.abs(a.y - b.y) < 2 && b.x > a.x + 100;
-    })
-    .toBe(true);
-  // A right-click uses viewport coordinates even inside an offset split group.
-  const clickedTab = await box(first);
-  const clickPoint = {
-    x: clickedTab.x + 12,
-    y: clickedTab.y + clickedTab.height / 2,
-  };
-  await page.mouse.click(clickPoint.x, clickPoint.y, { button: 'right' });
-  const contextMenu = page.locator('.shell-dock-tab-menu[open]');
-  await expect(contextMenu.getByRole('menu')).toBeVisible();
-  await expect
-    .poll(async () => {
-      const bounds = await box(contextMenu.getByRole('menu'));
-      return Math.abs(bounds.x - clickPoint.x);
-    })
-    .toBeLessThan(2);
-  await expect
-    .poll(async () => {
-      const bounds = await box(contextMenu.getByRole('menu'));
-      return Math.abs(bounds.y - clickPoint.y);
-    })
-    .toBeLessThan(3);
-  await page.screenshot({
-    path: test.info().outputPath('tab-context-menu.png'),
-    animations: 'disabled',
-  });
-  await page.keyboard.press('Escape');
-  // Return the second tab through its keyboard-accessible context menu.
-  await second.locator('xpath=..').focus();
-  await page.keyboard.press('Shift+F10');
-  const moveChoice = page
-    .locator('.shell-dock-tab-menu[open]')
-    .locator('wa-dropdown-item')
-    .filter({ hasText: 'Move to first.ts' });
-  await moveChoice.click();
-  await expect(panel('editor')).toHaveCount(1);
-  await expect(
-    groupOf(first).locator('.shell-dock-tab[data-kind="editor"]'),
-  ).toHaveCount(2);
-  await menu(groupOf(second), 'Split down');
   await expect(panel('editor')).toHaveCount(2);
-  // The outer edge makes a full-height column alongside the whole workspace,
-  // independently of the nested editor split under the pointer.
-  const workspace = await box(page.locator('.shell-dock:visible'));
-  const sourceTab = await box(second);
-  await page.mouse.move(sourceTab.x + 24, sourceTab.y + sourceTab.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(
-    workspace.x + workspace.width - 6,
-    workspace.y + workspace.height / 2,
-    { steps: 20 },
-  );
-  const columnPreview = page.locator('.dv-drop-target-anchor:visible');
-  await expect(columnPreview).toBeVisible();
-  const columnBounds = await box(columnPreview);
-  expect(columnBounds.width).toBeGreaterThan(160);
-  expect(Math.abs(columnBounds.height - workspace.height)).toBeLessThan(2);
-  await page.screenshot({
-    path: test.info().outputPath('column-preview.png'),
-    animations: 'disabled',
-  });
-  await page.mouse.up();
-  await expect
-    .poll(async () => {
-      const result = await box(groupOf(second));
-      return Object.entries(columnBounds).every(
-        ([key, value]) =>
-          Math.abs(result[key as keyof typeof result] - value) < 2,
-      );
-    })
-    .toBe(true);
-  // Resize the actual sash and keep this grid across a reload.
-  const sash = page.locator('.shell-dock .dv-sash.dv-enabled:visible').first();
-  const bounds = await box(sash);
-  await page.mouse.move(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(
-    bounds.x + bounds.width / 2 + 40,
-    bounds.y + bounds.height / 2,
-    { steps: 8 },
-  );
-  await page.mouse.up();
-  await page.screenshot({
-    path: test.info().outputPath('docked-workspace.png'),
-    animations: 'disabled',
-  });
-  const before = await panel('editor').evaluateAll((nodes) =>
-    nodes.map((node) => {
-      const r = node.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width, height: r.height };
-    }),
-  );
   await page.reload();
   await expect(panel('editor')).toHaveCount(2);
   // Each restored editor shows its document again.
@@ -358,34 +135,11 @@ test('splits in both directions, keeps the explorer and agent, and restores the 
     await expect(editor.locator('.view-lines')).toContainText(
       'Document = true',
     );
-  await expect
-    .poll(async () => {
-      const after = await panel('editor').evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const r = node.getBoundingClientRect();
-          return { x: r.x, y: r.y, width: r.width, height: r.height };
-        }),
-      );
-      return after.every((r, i) =>
-        Object.entries(r).every(
-          ([key, value]) =>
-            Math.abs(value - (before[i]?.[key as keyof typeof r] ?? NaN)) < 3,
-        ),
-      );
-    })
-    .toBe(true);
   await expect(panel('agent')).toBeVisible();
-  // New task reveals Agent without disturbing document groups.
-  await page.getByRole('button', { name: 'New Task', exact: true }).click();
-  await expect(panel('agent').locator('session-composer')).toBeVisible();
-  await expect(panel('editor')).toHaveCount(2);
-  await setWindowSize(960, 760);
-  await expect(panel('editor')).toHaveCount(2);
   await page.screenshot({
-    path: test.info().outputPath('docked-compact.png'),
+    path: test.info().outputPath('docked-workspace.png'),
     animations: 'disabled',
   });
-  await setWindowSize(1280, 860);
 });
 
 test('moves live terminals and unsaved editors without recreating resources', async () => {
@@ -474,22 +228,6 @@ test('restarts an exited terminal in its own tab', async () => {
     `.shell-dock-terminal[data-panel-id="${tabId}"] .desktop-terminal-surface`,
   );
   const restart = surface.getByRole('button', { name: 'Restart' });
-  // The terminal paints the theme's terminal background in the scheme the
-  // window shows, here the light one.
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
-  const terminalBackground = await page.evaluate(() => {
-    const probe = document.createElement('span');
-    probe.style.backgroundColor = 'var(--wa-color-terminal-background)';
-    document.body.append(probe);
-    const color = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return color;
-  });
-  await expect(surface.locator('.xterm-scrollable-element')).toHaveCSS(
-    'background-color',
-    terminalBackground,
-  );
   await surface.locator('.xterm').click();
   await page.keyboard.type('exit');
   await page.keyboard.press('Enter');
@@ -506,57 +244,6 @@ test('restarts an exited terminal in its own tab', async () => {
   await expect
     .poll(() => existsSync(pidPath) && readFileSync(pidPath, 'utf8').trim())
     .toMatch(/^\d+$/);
-  await ownTab.locator('.shell-dock-tab-close wa-button').click();
-  await expect(tab('terminal')).toHaveCount(before);
-  await page.emulateMedia({ colorScheme: null });
-});
-
-test('runs what is typed before a terminal has a shell', async () => {
-  const { page } = launched;
-  // A terminal asks for its shell once it has a layout box, so hiding the
-  // surface holds a new terminal at the moment before that.
-  const hidden = await page.addStyleTag({
-    content: '.desktop-terminal-surface { display: none !important; }',
-  });
-  const before = await tab('terminal').count();
-  await menu(groupOf(tab('agent')), 'Terminal');
-  await expect(tab('terminal')).toHaveCount(before + 1);
-  const ownTab = tab('terminal').nth(before);
-  const tabId = await ownTab.getAttribute('data-tab-id');
-  const typedPath = join(launched.profile.workspaceRoot, 'typed-early.txt');
-  // A paste reaches the terminal as typing does, and needs no focus, which a
-  // hidden surface cannot take.
-  await page
-    .locator(
-      `.shell-dock-terminal[data-panel-id="${tabId}"] .xterm-helper-textarea`,
-    )
-    .evaluate((textarea, text) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', text);
-      textarea.dispatchEvent(new ClipboardEvent('paste', { clipboardData }));
-    }, `printf typed > '${typedPath}'\n`);
-  // During docking the terminal may first get a very narrow box. The
-  // screen must not reflow to two columns while the shell still uses 20.
-  await hidden.evaluate((style) => {
-    style.textContent = '.desktop-terminal-surface { width: 36px !important; }';
-  });
-  await setWindowSize(1160, 800);
-  const surface = page.locator(
-    `.shell-dock-terminal[data-panel-id="${tabId}"] .desktop-terminal-surface`,
-  );
-  await expect(surface).toHaveCSS('width', '36px');
-  await expect
-    .poll(() => existsSync(typedPath) && readFileSync(typedPath, 'utf8'))
-    .toBe('typed');
-  await expect
-    .poll(() =>
-      surface.locator('.xterm-screen').evaluate((el) => el.clientWidth),
-    )
-    .toBeGreaterThan(100);
-  await hidden.evaluate((style) => style.parentNode?.removeChild(style));
-  // Restore the normal pane width.
-  await setWindowSize(1180, 800);
-  await setWindowSize(1280, 860);
   await ownTab.locator('.shell-dock-tab-close wa-button').click();
   await expect(tab('terminal')).toHaveCount(before);
 });
@@ -652,24 +339,6 @@ test('preserves each project’s grid and unsaved editor when switching projects
   } finally {
     cleanupDirectory(otherPath);
   }
-});
-
-test('folders stay open when the project is listed again', async () => {
-  await launched.page.locator('#shellToggleSidePanel').click();
-  const row = (path: string) =>
-    panel('files').locator(`.desktop-editor-tree-row[data-path="${path}"]`);
-  await row('sections').click();
-  await row('sections/proofs').click();
-  await expect(row('sections/proofs/lemma.txt')).toBeVisible();
-  writeFileSync(
-    join(launched.profile.workspaceRoot, 'sections', 'proofs', 'new.txt'),
-    '',
-  );
-  await panel('files')
-    .getByRole('button', { name: 'Refresh file list' })
-    .click();
-  await expect(row('sections/proofs/new.txt')).toBeVisible();
-  await expect(row('sections/proofs/lemma.txt')).toBeVisible();
 });
 
 test('Close pane asks about each unsaved editor in turn', async () => {

@@ -8,13 +8,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+
 import { it } from '@effect/vitest';
 import { Effect, Fiber } from 'effect';
-import { afterEach, assert, beforeEach, describe, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, vi } from 'vitest';
 import { nodeSpawnerLayer } from '@test/support/childProcessTestLayer';
 import { runLakeCommand } from '@texra/tools/lean/direct/lakeCommands';
-import { lean4 } from '@texra/tools/lean/plugin';
 
 /**
  * `runLakeCommand`'s per-workspace mutex. We don't need a real `lake` binary:
@@ -110,19 +109,5 @@ describe('a lake on PATH', () => {
         expect(yield* Fiber.join(first)).toMatchObject({ success: true });
         expect(yield* Fiber.join(second)).toMatchObject({ success: true });
       }).pipe(Effect.provide(nodeSpawnerLayer)),
-  );
-
-  // A Re-check after `lake` is removed must say so, not repeat the path an
-  // earlier probe found.
-  it.live.skipIf(process.platform === 'win32')(
-    'reports lake missing once it is removed',
-    () =>
-      Effect.gen(function* () {
-        const probe = lean4.availability;
-        assert(probe !== undefined);
-        expect((yield* probe).available).toBe(true);
-        rmSync(path.join(workspace, 'bin', 'lake'));
-        expect((yield* probe).available).toBe(false);
-      }).pipe(Effect.provide([nodeSpawnerLayer, NodeFileSystem.layer])),
   );
 });

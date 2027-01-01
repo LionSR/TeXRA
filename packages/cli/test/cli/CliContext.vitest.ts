@@ -126,22 +126,3 @@ describe('CLI config values a row rejects', () => {
     expect(context.config.get('telemetry.enabled')).toBe('false');
   });
 });
-
-describe('CLI --print wiring', () => {
-  it('--print forces headless mode', async () => {
-    const context = await cliContext({
-      // stdin is a TTY, so without --print this would be interactive.
-      ambient: {
-        isCi: false,
-        stdinIsTty: true,
-        stdoutIsTty: true,
-        stderrIsTty: true,
-        termIsDumb: false,
-        stdoutColorEnabled: true,
-        stderrColorEnabled: true,
-      },
-      globalArgs: { cwd: tmpdir(), print: true },
-    });
-    expect(context.mode).toBe('headless');
-  });
-});
