@@ -50,7 +50,7 @@ const program = Effect.gen(function* () {
 
 <section class="lead name">
 
-<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M0.15 36.5a40 40 0 0 1 79.7 0z" fill="#d9a036" /><path d="M0.15 43.5H36.300L34.100 79.560A40 40 0 0 1 0.15 43.5zM79.850 43.5H43.700L45.900 79.560A40 40 0 0 0 79.850 43.5z" fill="#f5ebd3" /></svg>
+<img src="/favicon.svg" alt="" />
 
 <h2>Tex, the craft. Ra, the sun.</h2>
 

@@ -1,10 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-mark-reversed.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/public/logo-mark.svg" />
-  <img src="docs/public/logo-mark.svg" alt="TeXRA" width="96" />
-</picture>
+<img src="docs/public/favicon.svg" alt="TeXRA" width="80" />
 
 # TeXRA
 

@@ -82,7 +82,9 @@ Two things do reach a server of ours: [Slack messages](./desktop.md#slack-privac
 
 _Tex_ is the Greek _technē_, craft, the word behind _technology_ and the typesetting system TeX. It also recalls the Latin _texere_, to weave, which Virgil uses for building ships.
 
-_Ra_ is the sun god of ancient Egypt. Every night he sailed through the dark with a crew, past a serpent that tried to stop the sunrise. An old Egyptian text gives him bones of silver, flesh of gold and hair of lapis lazuli, the colors of this site.
+_Ra_ is the sun god of ancient Egypt. Every night he sailed through the dark with a crew, past a serpent that tried to stop the sunrise.
+
+Our logo is his name. Egyptians could write _Ra_ with one sign, ☉, and they often drew him with a red sun on his head, ringed by a golden cobra. Astronomers still use ☉ for the sun.
 
 A hard problem is a long night too. You should not have to cross it alone.
 
