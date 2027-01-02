@@ -53,6 +53,10 @@ const reentered = Effect.die(
   ),
 );
 
+const wentOn = Effect.die(
+  new Error('A publisher job went on after one of its appends failed'),
+);
+
 /**
  * The publisher and public event readers over the root's database.
  *
@@ -176,16 +180,22 @@ export const sessionEventsLayer = Layer.effect(
     ): Effect.Effect<A, E | DatabaseWriteFailed> =>
       Effect.suspend(() => {
         const appended: SessionRow[] = [];
+        let failed = false;
         const append: Append = (events) =>
-          Effect.tap(log.appendAll(events), (rows) =>
-            Effect.sync(() => appended.push(...rows)),
+          log.appendAll(events).pipe(
+            Effect.tap((rows) => Effect.sync(() => appended.push(...rows))),
+            Effect.tapCause(() => Effect.sync(() => (failed = true))),
           );
         return log
           .job(
             Effect.suspend(() => {
               // A transaction run again starts from no rows.
               appended.length = 0;
-              return job(append, appended);
+              failed = false;
+              // The failed append's rows must not commit with the job's.
+              return Effect.tap(job(append, appended), () =>
+                failed ? wentOn : Effect.void,
+              );
             }),
           )
           .pipe(

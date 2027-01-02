@@ -26,7 +26,8 @@ import {
   appendLocalNotice,
   requestOrSay,
 } from '@cli/chat/tui/state/transcript';
-import { selectChatModel, type SlashCommandContext } from './slashContext';
+import { selectChatModel } from '../../modelConnection';
+import type { SlashCommandContext } from './slashContext';
 
 /** The models this chat can choose: the coding agent's own, or the enabled
  *  ones and `current`, which a chat may run without its being enabled. */

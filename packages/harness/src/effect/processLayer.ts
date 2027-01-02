@@ -107,8 +107,8 @@ export interface ProcessLayerOptions {
     HttpClient.HttpClient | AppState
   >;
   /** The runtime's emission threshold for Effect diagnostics; no live setting
-   *  changes it. Absent (an embedder), no logger, level or tracer is installed:
-   *  its own decide. */
+   *  changes it. Absent (an embedder), its own logger, level and tracer
+   *  stand. */
   readonly minimumLogLevel?: LogLevel.LogLevel;
   /** A single-project host's folder, whose `.env` its own reads see. */
   readonly workspace?: string;

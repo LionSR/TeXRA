@@ -457,6 +457,30 @@ class StageList extends SignalWatcher(LitElement) {
     )}`;
   }
 
+  /** A stream group or a stage's calls behind the shared plain disclosure,
+   *  wired to this run's disclosure state and shown open on `open`. A closed
+   *  surface keeps its body out of the DOM. */
+  private renderDisclosure(
+    key: string,
+    open: boolean,
+    summary: TemplateResult,
+    body: () => TemplateResult,
+    extraClass = '',
+  ): TemplateResult {
+    return html`
+      <wa-details
+        appearance="plain"
+        icon-placement="end"
+        class="banner-details activity-row${extraClass ? ` ${extraClass}` : ''}"
+        ?open=${open}
+        ${surfaceDisclosure(this, this.run.id, key)}
+      >
+        <div slot="summary" class="details-summary">${summary}</div>
+        ${open ? body() : nothing}
+      </wa-details>
+    `;
+  }
+
   /** A closed group contributes only its summary to the DOM. */
   private renderGroup(
     group: ToolRunItem | WorkItem | ChangesItem,
@@ -501,18 +525,13 @@ class StageList extends SignalWatcher(LitElement) {
           )}`;
         break;
     }
-    return html`
-      <wa-details
-        appearance="plain"
-        icon-placement="end"
-        class="banner-details activity-row ${GROUP[group.kind].class}"
-        ?open=${open}
-        ${surfaceDisclosure(this, this.run.id, key)}
-      >
-        <div slot="summary" class="details-summary">${summary}</div>
-        ${open ? body() : nothing}
-      </wa-details>
-    `;
+    return this.renderDisclosure(
+      key,
+      open,
+      summary,
+      body,
+      GROUP[group.kind].class,
+    );
   }
 
   /** `RunSurface.disclosures` for this stream: true is expanded, false
@@ -597,31 +616,23 @@ class StageList extends SignalWatcher(LitElement) {
       });
     }
     const expanded = this.disclosures?.get(node.stage.id) === true;
+    const body = () =>
+      html`${reveal}<script-stage
+          .summary=${scriptStageSummary(script)}
+          .sections=${sections}
+          .bodies=${bodies}
+          .controls=${this.controls}
+        ></script-stage>`;
     return html`
-      <wa-details
-        appearance="plain"
-        icon-placement="end"
-        class="banner-details activity-row"
-        ?open=${expanded}
-        ${surfaceDisclosure(this, this.run.id, node.stage.id)}
-      >
-        <div slot="summary" class="details-summary">
-          <span class="label"
-            >${script.calls.length}
-            ${pluralize(script.calls.length, 'call')}</span
-          >
-        </div>
-        ${
-          expanded
-            ? html`${reveal}<script-stage
-                  .summary=${scriptStageSummary(script)}
-                  .sections=${sections}
-                  .bodies=${bodies}
-                  .controls=${this.controls}
-                ></script-stage>`
-            : nothing
-        }
-      </wa-details>
+      ${this.renderDisclosure(
+        node.stage.id,
+        expanded,
+        html`<span class="label"
+          >${script.calls.length}
+          ${pluralize(script.calls.length, 'call')}</span
+        >`,
+        body,
+      )}
       ${repeat(
         node.rows.filter(
           (row) => !isScriptCall(row) || row.model.sent !== undefined,

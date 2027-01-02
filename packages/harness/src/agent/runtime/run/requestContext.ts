@@ -70,7 +70,8 @@ export function systemTextAt(
   context: PromptSections,
 ) {
   const contextDigest = sha256(context);
-  // Verify the stored record even if its address is still current.
+  if (state.offeredContext === contextDigest)
+    return { contextDigest, system: offeredSystemText(state), update: '' };
   const told = toldContext(state);
   if (told === undefined)
     return {
@@ -81,10 +82,7 @@ export function systemTextAt(
   return {
     contextDigest,
     system: offeredSystemText(state),
-    update:
-      state.offeredContext === contextDigest
-        ? ''
-        : promptLines(context, told).join('\n'),
+    update: promptLines(context, told).join('\n'),
   };
 }
 
@@ -103,8 +101,8 @@ const offeredSystemText = (state: RunState): string | undefined =>
     ? undefined
     : stored(state, state.offeredSystem, Schema.String);
 
-/** A stored value, verified against its address: a blob that is missing or does
- *  not hash to its digest is a corrupt record. */
+/** A stored value by its address, which the store checked as the value's row
+ *  was written or read. A blob that is missing is a corrupt record. */
 export const stored = <T>(
   state: RunState,
   digest: string,
@@ -113,8 +111,6 @@ export const stored = <T>(
   const value = state.contents[digest];
   if (value === undefined)
     throw new Error(`The run's rows hold no context blob ${digest}`);
-  if (sha256(value) !== digest)
-    throw new Error(`The context blob ${digest} does not hash to its address`);
   return Schema.decodeUnknownSync(schema)(value);
 };
 

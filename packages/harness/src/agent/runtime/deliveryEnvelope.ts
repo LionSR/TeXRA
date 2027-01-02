@@ -23,7 +23,7 @@ export function formatDelivery(delivery: ChildRunDelivery): string {
     .map((attr) => `${attr.name}="${escapeAttr(attr.value)}"`)
     .join(' ');
 
-  const { exit, output } = delivery;
+  const { exit, files = [] } = delivery;
   const body: string[] = [];
   if (exit !== undefined) {
     // A process that timed out or lost its exit status has no code.
@@ -49,17 +49,12 @@ export function formatDelivery(delivery: ChildRunDelivery): string {
     );
   }
   if (delivery.lines) body.push(...delivery.lines);
-  if (output !== undefined) {
-    if (output.response) {
-      body.push('<response>', escapeText(output.response), '</response>');
-    }
-    if (output.files.length > 0) {
-      body.push(
-        '<touched-files>',
-        ...output.files.map((file) => `<file path="${escapeAttr(file)}" />`),
-        '</touched-files>',
-      );
-    }
+  if (files.length > 0) {
+    body.push(
+      '<touched-files>',
+      ...files.map((file) => `<file path="${escapeAttr(file)}" />`),
+      '</touched-files>',
+    );
   }
   if (delivery.message !== undefined) {
     body.push(`<message>${escapeText(delivery.message)}</message>`);

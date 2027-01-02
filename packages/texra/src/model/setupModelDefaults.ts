@@ -5,7 +5,7 @@ import type { ApiKeyProviderId, ModelRef } from '@texra-ai/llm';
 import {
   DEFAULT_AGENT_MODEL,
   CLI_CHEAP_START_MODEL,
-} from '@texra/model/curatedModels';
+} from '@texra/shared/model/curatedModels';
 
 /**
  * Provider-specific models the setup assistant can use when that provider is

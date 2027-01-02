@@ -5,12 +5,10 @@ import type { ProcessRuntime } from '@texra-ai/worldline/host';
 import { renderCliPrompt } from '@cli/tui/renderCliPrompt';
 import { scopeRunner } from '../chat/scopeRunner';
 import { ChatProcessProvider, type ChatProcess } from '../chat/tui/chatProcess';
-import {
-  CliConfigForm,
-  type CliConfigFormProps,
-} from '../chat/tui/forms/CliConfigForm';
+import { CliConfigForm } from '../chat/tui/forms/CliConfigForm';
+import type { WritingFormProps } from '../chat/tui/forms/_shared/ListForm';
 
-type ConfigAppProps = Omit<CliConfigFormProps, 'availableRows' | 'onClose'>;
+type ConfigAppProps = Omit<WritingFormProps, 'availableRows' | 'onClose'>;
 
 function ConfigApp(props: ConfigAppProps) {
   const { exit } = useApp();

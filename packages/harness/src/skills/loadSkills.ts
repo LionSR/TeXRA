@@ -1,12 +1,14 @@
 import * as path from 'node:path';
 
-import { Effect, FileSystem, Order } from 'effect';
+import { Context, Effect, FileSystem, Order } from 'effect';
+import { LRUCache } from 'lru-cache';
 
 import {
   qualifiedName,
   SKILL_FILE_NAME,
   type ActiveSkillSourceScope,
 } from '@shared/schemas';
+import { fileVersion } from '@utils/files/fileVersion';
 import { meansAbsent } from '@utils/files/fsEntryExists';
 
 import {
@@ -23,6 +25,12 @@ interface DiscoveredSkill {
   realPath: string;
   /** The skill's directory name under its root, the scan's sort key. */
   entryName: string;
+}
+
+/** One skill file as a scan read it: the skill, unless it makes none. */
+interface ScannedFile {
+  readonly found: DiscoveredSkill | undefined;
+  readonly errors: readonly SkillLoadIssue[];
 }
 
 interface SkillRootScan {
@@ -73,6 +81,51 @@ export interface SourcedSkill {
 }
 
 /**
+ * The skills read from files, by file version, for this process: every step
+ * of a run discovers its whole catalog, and an unchanged file is read and
+ * parsed once. Bounded by the characters of instructions held; past the bound
+ * the least recently used go.
+ */
+const ScannedSkills = Context.Reference('@texra-ai/worldline/ScannedSkills', {
+  defaultValue: () =>
+    new LRUCache<string, ScannedFile & { readonly found: DiscoveredSkill }>({
+      maxSize: 16_000_000,
+      sizeCalculation: ({ found }) => found.skill.body.length,
+    }),
+});
+
+/**
+ * What `scan` reads from the skill file `file`, or what it read when the file
+ * was last as it is now. A file that made no skill is scanned again: what
+ * kept it from one (a permission) can change without its version. `as` tells
+ * apart the two ways one file is read.
+ */
+const scanOnce = Effect.fnUntraced(function* (
+  as: 'package' | 'command',
+  file: string,
+  scan: Effect.Effect<ScannedFile, never, FileSystem.FileSystem>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const scanned = yield* ScannedSkills;
+  const version = yield* fs.stat(file).pipe(
+    Effect.flatMap((info) => fileVersion(file, info)),
+    // `scan` reports what keeps the file from being read.
+    Effect.orElseSucceed(() => undefined),
+  );
+  if (version === undefined) return yield* scan;
+  const key = `${as}\0${version}`;
+  const held = scanned.get(key);
+  if (held !== undefined) return held;
+  const { found, errors } = yield* scan;
+  if (found !== undefined)
+    scanned.set(key, {
+      found: { ...found, skill: Object.freeze(found.skill) },
+      errors,
+    });
+  return { found, errors };
+});
+
+/**
  * Discover one-level `SKILL.md` packages below `root`, in directory-name order.
  * A missing root is empty because user and project skill directories are
  * optional. Per-skill failures are reported and do not abort discovery. A
@@ -108,7 +161,7 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
     (name) => {
       const skillDir = path.join(root, name);
       const skillPath = path.join(skillDir, SKILL_FILE_NAME);
-      return fs.realPath(skillPath).pipe(
+      const scan = fs.realPath(skillPath).pipe(
         Effect.flatMap((realPath) =>
           Effect.map(loadSkillDirectory(skillDir), (loaded) => ({
             errors: loaded.errors,
@@ -128,6 +181,7 @@ const scanSkillRoot = Effect.fn('skills.scanSkillRoot')(function* (
           }),
         ),
       );
+      return scanOnce('package', skillPath, scan);
     },
     { concurrency: 16 },
   );
@@ -229,20 +283,19 @@ export const discoverSkillSources = Effect.fn('skills.discoverSkillSources')(
               };
             // A root holding the one skill the command file is.
             const file = source.path;
-            const loaded = yield* loadCommandFile(file, required);
-            return {
-              source,
-              skills: loaded.skill
-                ? [
-                    {
-                      skill: loaded.skill,
-                      realPath: file,
-                      entryName: path.basename(file),
-                    },
-                  ]
-                : [],
-              errors: loaded.errors,
-            };
+            const { found, errors } = yield* scanOnce(
+              'command',
+              file,
+              Effect.map(loadCommandFile(file, required), (loaded) => ({
+                errors: loaded.errors,
+                found: loaded.skill && {
+                  skill: loaded.skill,
+                  realPath: file,
+                  entryName: path.basename(file),
+                },
+              })),
+            );
+            return { source, skills: found ? [found] : [], errors };
           }),
           { concurrency: 8 },
         ).pipe(Effect.map((sources) => ({ tier, sources }))),

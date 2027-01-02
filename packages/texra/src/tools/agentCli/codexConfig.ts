@@ -1,7 +1,7 @@
 import { Effect, Schema } from 'effect';
 
 // Local imports - agent config
-import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
+import { DEFAULT_AGENT_MODEL } from '@texra/shared/model/curatedModels';
 import { isCodexModel, type ModelRef } from '@texra-ai/llm';
 import {
   AgentCliEffortSchema,

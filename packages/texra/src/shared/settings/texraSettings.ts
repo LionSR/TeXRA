@@ -25,9 +25,9 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 // Local imports
-import type { UsageLogEntry } from '@texra/telemetry/UsageLogService';
+import type { UsageLogEntry } from '@texra/shared/usageLogEntry';
 import { CliOutputFormatSchema } from '@texra/shared/cliOutputFormat';
-import { CURATED_MODELS } from '@texra/model/curatedModels';
+import { CURATED_MODELS } from '@texra/shared/model/curatedModels';
 import {
   HARNESS_ROW_SURFACES,
   type SettingsViewRow,

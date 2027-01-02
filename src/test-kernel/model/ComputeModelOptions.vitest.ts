@@ -12,7 +12,7 @@ import { modelOptionsFor } from '@texra-ai/worldline/host';
 import { AppState, Secrets, Settings } from '@texra-ai/worldline/plugins';
 import { isModelOptionAvailable } from '@texra-ai/worldline/schemas';
 import { SETUP_MODEL_BY_PROVIDER } from '@texra/model/setupModelDefaults';
-import { CURATED_MODELS } from '@texra/model/curatedModels';
+import { CURATED_MODELS } from '@texra/shared/model/curatedModels';
 import { FakeHost, hostAppState } from '@test/support/testKernel';
 import { MODEL_SELECTION_KEY } from '@model/computeModelOptions';
 import { noHttpClientLayer } from '@test/support/fetchTestUtils';

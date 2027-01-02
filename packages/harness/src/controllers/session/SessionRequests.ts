@@ -308,7 +308,10 @@ const request = Effect.fn('SessionRequests.request')(function* (
               ],
               ...(status === RUN_OUTCOME.FAILED
                 ? { message: output.response }
-                : { output }),
+                : {
+                    ...(output.response && { response: output.response }),
+                    files: output.files,
+                  }),
             },
           },
           { target, holdUntil: 'turn' },

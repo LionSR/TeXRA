@@ -21,15 +21,8 @@ import {
 } from '@ui/copy/plugins';
 import { PLUGINS_TUI } from '../commands/pluginsCopy';
 
-import { AsyncListForm } from './_shared/ListForm';
+import { AsyncListForm, type WritingFormProps } from './_shared/ListForm';
 import { useChatProcess } from '../chatProcess';
-
-interface PluginsListFormProps {
-  readonly availableRows: number;
-  readonly onClose: () => void;
-  /** Told why a toggle could not be saved. */
-  readonly onError: (error: unknown) => void;
-}
 
 function rowDescription(row: PluginRow): string {
   return joinFacts([
@@ -39,9 +32,7 @@ function rowDescription(row: PluginRow): string {
   ]);
 }
 
-export function PluginsListForm(
-  props: PluginsListFormProps,
-): React.JSX.Element {
+export function PluginsListForm(props: WritingFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
 
   const toggle = (row: PluginRow, action: 'enable' | 'disable') => {

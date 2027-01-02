@@ -324,9 +324,10 @@ export const runCall = Effect.fn('toolUse.runCall')(function* (
       resultRow(call, { result: stored, attachments }, blobs),
       ...answered.map((id) => consumedRow(runId, id, 'answered')),
     ],
-    Effect.succeed(
-      factRows(Result.isSuccess(checked) ? checked.success.facts : [], runId),
-    ),
+    () =>
+      Effect.succeed(
+        factRows(Result.isSuccess(checked) ? checked.success.facts : [], runId),
+      ),
   );
   // An executed call's PostToolUse hooks run once its result is stored: a
   // stop that cuts a slow one keeps what the call did.

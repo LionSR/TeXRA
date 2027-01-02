@@ -19,7 +19,7 @@
 import { tmpdir } from 'node:os';
 
 // Third-party imports
-import { Effect, Predicate, Result, Schema, SemVer, Stream } from 'effect';
+import { Effect, Predicate, Schema, SemVer, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -43,6 +43,7 @@ import { headExcerpt } from '@texra-ai/worldline/schemas';
 // Local file imports
 import { CodexCloudThreads } from './agentCliSessionStores';
 import { agentCliModelOptions, agentCliRun } from './agentCliModel';
+import { cliVersion } from './availabilityProbes';
 import {
   agentCliTool,
   threadIdInput,
@@ -115,12 +116,12 @@ export const findCodexCloudCli = Effect.gen(function* () {
   const binary = yield* findCodexBinaryPath();
   if (binary === undefined) return undefined;
   const { result } = yield* probeVersion([binary, '--version']);
-  const version = SemVer.parse(/\d+\.\d+\.\d+/.exec(result.stdout)?.[0] ?? '');
-  if (Result.isFailure(version))
+  const version = cliVersion(result.stdout);
+  if (version === undefined)
     return { problem: 'The Codex CLI did not state its version.' } as const;
-  if (SemVer.isLessThan(version.success, CODEX_CLOUD_MIN_VERSION))
+  if (SemVer.isLessThan(version, CODEX_CLOUD_MIN_VERSION))
     return {
-      problem: `Codex CLI ${SemVer.format(version.success)} cannot start Codex Cloud agents; ${SemVer.format(CODEX_CLOUD_MIN_VERSION)} or later can.`,
+      problem: `Codex CLI ${SemVer.format(version)} cannot start Codex Cloud agents; ${SemVer.format(CODEX_CLOUD_MIN_VERSION)} or later can.`,
     } as const;
   return binary;
 });

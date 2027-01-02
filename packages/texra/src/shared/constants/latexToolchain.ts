@@ -1,4 +1,3 @@
-import { LATEX_BUILD_DIRECTORY } from '@texra/common/files/fileHandlingRules';
 import type { OsPlatform } from '@texra/shared/osPlatform';
 
 /** Freeze `value` and everything in it: these tables cross module
@@ -8,6 +7,13 @@ const deepFreeze = <const T extends object>(value: T): T => {
     if (typeof part === 'object' && part !== null) deepFreeze(part);
   return Object.freeze(value);
 };
+
+/**
+ * The folder beside a document that its build writes into: the LaTeX
+ * Workshop output directory TeXRA recommends, and so build output no
+ * listing descends into.
+ */
+export const LATEX_BUILD_DIRECTORY = 'build';
 
 /** Extension ID for the LaTeX Workshop VS Code extension. */
 export const LATEX_WORKSHOP_EXT_ID = 'James-Yu.latex-workshop';

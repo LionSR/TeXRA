@@ -7,29 +7,19 @@
 import * as path from 'node:path';
 
 // Third-party imports
-import {
-  Clock,
-  Context,
-  Effect,
-  FileSystem,
-  Option,
-  Order,
-  type PlatformError,
-} from 'effect';
+import { Context, Effect, FileSystem, Order, type PlatformError } from 'effect';
 import { LRUCache } from 'lru-cache';
 
 // Local imports - utilities
 import { sha256, sha256Hex } from '@utils/core/idHash';
 import { isPathWithin } from '@utils/core/pathCore';
+import { fileVersion } from '@utils/files/fileVersion';
 
 // Local imports - plugin reading
 import { PluginError } from './pluginManifest';
 
-/** How recent a modification keeps a file out of the hash cache. */
-const RACY_MS = 2_000;
-
 /**
- * Content hashes by (path, inode, size, mtime), for this process: a plugin's files
+ * Content hashes by file version, for this process: a plugin's files
  * are digested at every step that loads it, and an unchanged file is read
  * once. An entry holds only a hash of the bytes its key names; past the
  * bound the least recently used go, so edits leave no unbounded trail.
@@ -98,20 +88,11 @@ export const pluginDigest = Effect.fn('pluginDigest')(function* (root: string) {
         return;
       }
       if (info.type !== 'File') return;
-      const mtime = Option.getOrUndefined(info.mtime)?.getTime();
-      // git's racy rule: a file modified within RACY_MS of now may be
-      // written again under the same (rounded) mtime and size, so it is
-      // hashed fresh and not cached; nor is one with no mtime.
-      const cacheable =
-        mtime !== undefined &&
-        (yield* Clock.currentTimeMillis) - mtime > RACY_MS;
-      const key = cacheable
-        ? `${full}\0${Option.getOrElse(info.ino, () => '')}\0${info.size}\0${mtime}`
-        : undefined;
-      let hash = key === undefined ? undefined : hashes.get(key);
+      const version = yield* fileVersion(full, info);
+      let hash = version === undefined ? undefined : hashes.get(version);
       if (hash === undefined) {
         hash = sha256Hex(yield* fs.readFile(full));
-        if (key !== undefined) hashes.set(key, hash);
+        if (version !== undefined) hashes.set(version, hash);
       }
       files.push([relative, hash]);
     }),

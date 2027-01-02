@@ -14,7 +14,8 @@ import {
   parsePluginInstall,
 } from '@texra/controllers/settingsView/settingsPluginCommands';
 import { PLUGINS_TUI } from './pluginsCopy';
-import { CliConfigForm, type CliConfigFormProps } from '../forms/CliConfigForm';
+import type { WritingFormProps } from '../forms/_shared/ListForm';
+import { CliConfigForm } from '../forms/CliConfigForm';
 import { ModelListForm } from '../forms/ModelListForm';
 import { PluginsListForm } from '../forms/PluginsListForm';
 import { ResumeListForm } from '../forms/ResumeListForm';
@@ -118,7 +119,7 @@ export function builtinSlashCommands(options: {
   /** A form that stays open over its writes: a failed one says the typed
    *  line, then why. */
   const writingForm =
-    (Form: React.ComponentType<CliConfigFormProps>) =>
+    (Form: React.ComponentType<WritingFormProps>) =>
     (props: SlashFormProps): React.JSX.Element => (
       <Form
         availableRows={props.availableRows}

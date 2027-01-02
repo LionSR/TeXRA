@@ -3,6 +3,14 @@
 Folder-scoped addition to the root [AGENTS.md](../../AGENTS.md) for `packages/texra`
 (`@texra-ai/texra`), the app over the harness.
 
+## Layer order
+
+`APP_LAYERS` in `oxlint.config.mts` lists the source directories lowest first,
+and lint enforces it as it does the harness's: an import between directories, a
+type's included, points to a lower layer. `shared/` is the lowest with code, so a fact that
+it and a higher directory both read lives in `shared/`. Within a directory,
+import by alias: lint reads a relative `../utils/` as the top-level `utils/`.
+
 ## Directory organization
 
 - `packages/texra/src/common/files/` - The app's file rules: the LaTeX extension tables (`fileHandlingRules.ts`) and the extension categories hosts list and filter by (`getIncludedExtensions`, `getFilterExtensions` in `fileTypeUtils.ts`). They are TeXRA's policy, not the harness's.

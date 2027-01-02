@@ -9,7 +9,7 @@ import { toErrorMessage } from '@texra-ai/worldline/schemas';
 
 import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import { texraPluginName } from '@ui/copy/plugins';
-import { CLI_CHEAP_START_MODEL } from '@texra/model/curatedModels';
+import { CLI_CHEAP_START_MODEL } from '@texra/shared/model/curatedModels';
 import {
   cliCommandModel,
   resolveKnownCliModelId,

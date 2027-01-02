@@ -74,7 +74,10 @@ import {
   setupLaunchModelOf,
 } from '@texra/model/setupCredentialAccess';
 import { BOT_MODEL, modelOptionsFrom } from '@texra/model/modelOptions';
-import { codingAgent } from '@texra/tools/agentCli/externalAgents';
+import {
+  codingAgent,
+  detectedAgentClis,
+} from '@texra/tools/agentCli/externalAgents';
 import { missingDependencyTools } from '@texra/latex/latexToolchain';
 import { underProjectEnv } from '@texra/controllers/projectEnv';
 import {
@@ -84,7 +87,6 @@ import {
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
 import { subscriptionAuthStatus } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { detectedAgentClis } from '@texra/controllers/settingsView/pluginRows';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
 import type { Watched } from '@texra/controllers/server/serviceSession';
 import {

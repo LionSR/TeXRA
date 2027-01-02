@@ -154,7 +154,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
       // How many the batch took: an event said while it is applied comes
       // after it.
       let carried = 0;
-      const entered = yield* commit(
+      const entered = yield* commit(() =>
         Effect.map(Ref.get(held), (events) => {
           carried = events?.length ?? 0;
           return (events ?? []).map((event) => runEventDraft(runId, event));

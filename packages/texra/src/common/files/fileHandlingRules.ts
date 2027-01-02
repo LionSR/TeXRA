@@ -1,4 +1,5 @@
 import { hasExtension } from '@texra-ai/worldline/schemas';
+import { LATEX_BUILD_DIRECTORY } from '@texra/shared/constants/latexToolchain';
 
 /** LaTeX file extensions that can be compiled to PDF. */
 export const LATEX_EXTENSIONS = Object.freeze([
@@ -19,13 +20,6 @@ export const LATEX_FILE_GLOB = `**/*.{${LATEX_EXTENSIONS.map((ext) =>
 export function isLatexFile(filePath: string): boolean {
   return LATEX_EXTENSIONS.some((ext) => hasExtension(filePath, ext));
 }
-
-/**
- * The folder beside a document that its build writes into: the LaTeX
- * Workshop output directory TeXRA recommends, and so build output no
- * listing descends into.
- */
-export const LATEX_BUILD_DIRECTORY = 'build';
 
 /** The suffix a workspace diff carries after the edited file's stem. */
 const WORKSPACE_DIFF_SUFFIX = '_diff';

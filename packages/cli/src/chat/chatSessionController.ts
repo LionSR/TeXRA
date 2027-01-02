@@ -45,7 +45,6 @@ import { runCodingAgent } from '@texra/tools/agentCli/externalAgents';
 import { decodeLaunchConfig } from '@texra/controllers/session/launchConfig';
 import { isRequestRejection } from '@texra/controllers/session/hostCallFailure';
 import { requestErrorText } from '@ui/copy/requestErrors';
-import { selectChatModel } from './tui/commands/handlers/slashContext';
 import type { ScopeRunner } from './scopeRunner';
 import {
   focusRun,
@@ -88,7 +87,7 @@ import {
   withSkill,
   type InputDraft,
 } from './tui/input/draftAttachments';
-import type { ModelConnection } from './tui/modelConnection';
+import { selectChatModel, type ModelConnection } from './tui/modelConnection';
 import type { ConfigProvider } from '@texra-ai/worldline/plugins';
 
 /** `recover` from a failure or a defect; an interruption, a fiber the runtime
