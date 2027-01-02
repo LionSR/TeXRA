@@ -15,7 +15,11 @@ import { RESPONSE_CUT_NOTE } from '@ui/copy/responseCut';
 
 // Local imports - formatter helpers
 import { messageTimestamp } from '../timestampUtils';
-import { renderAnswerHtml, renderMarkdownHtml } from '../markdownRenderer';
+import {
+  renderAnswerHtml,
+  renderMarkdownBlocks,
+  renderMarkdownHtml,
+} from '../markdownRenderer';
 import { buildDetailsCard, buildDetailsSummary } from '../htmlBuilders';
 import type { DisplayRow } from '../../turnLayout';
 import type { StreamingTextRow } from '@texra-ai/worldline/transcript';
@@ -85,7 +89,8 @@ export function formatBannerContentTemplate(
 
     if (kind === 'thinking') {
       // A blank line can still be inside a fenced block or display math.
-      // Reuse the completed thoughts and parse the growing one as a unit.
+      // Reuse the completed thoughts and parse the growing one as a unit,
+      // replacing only the elements of the blocks that changed.
       const prior = row.priorThoughts?.text ?? '';
       const current = (row.priorThoughts?.last ?? row).text.full.trim();
       return html`<div
@@ -94,7 +99,7 @@ export function formatBannerContentTemplate(
       >
         <div class="markdown-content">
           ${guard([prior], () => (prior ? unsafeHTML(renderMarkdownHtml(prior)) : nothing))}
-          ${guard([current], () => unsafeHTML(renderMarkdownHtml(current, true)))}
+          ${guard([current], () => renderMarkdownBlocks(current).map((block) => unsafeHTML(block)))}
         </div>
       </div>`;
     }

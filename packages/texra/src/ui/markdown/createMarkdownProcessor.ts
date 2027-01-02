@@ -13,7 +13,6 @@ import {
   createBegEndEnvironmentProbe,
   type BegEndEnvironmentProbe,
 } from './begEndEnvironmentProbe';
-import type { MarkdownItInstance } from './createMarkdownRenderer';
 import { protectLatexMath } from './latexMathShield';
 import {
   holdPlaceholder,
@@ -51,7 +50,9 @@ export const MARKDOWN_CACHE_LIMITS = Object.freeze({
 type LatexReferenceFormatter = (refType: string, label: string) => string;
 
 interface MarkdownProcessorConfig {
-  readonly renderer: MarkdownItInstance;
+  /** Renders a source as consecutive pieces of its output. What was set
+   *  aside is put back in each piece on its own. */
+  readonly render: (source: string, env: Env) => readonly string[];
   /**
    * What stands for a `\ref{…}` / `\cref{…}` / `\eqref{…}` in the output. The
    * CLI gives a dim ANSI underline; the default is a clickable span.
@@ -77,7 +78,7 @@ interface MarkdownProcessorConfig {
   readonly protectLatexMath?: boolean;
 }
 
-type MarkdownProcessor = (content: string) => string;
+type MarkdownProcessor = (content: string) => readonly string[];
 
 function defaultFormatLatexReference(refType: string, label: string): string {
   // `\cref{a,b}` names several labels; a click opens the first.
@@ -123,7 +124,7 @@ export function createMarkdownProcessor(
   const format = config.formatLatexReference ?? defaultFormatLatexReference;
   let environmentProbe: BegEndEnvironmentProbe | undefined;
 
-  return (content: string): string => {
+  return (content) => {
     // The CLI shield records offsets against the string markdown-it parses.
     // markdown-it core normalizes CRLF / bare CR to LF before block rules run,
     // so normalize once here and let the whole render pipeline operate on LF.
@@ -134,7 +135,7 @@ export function createMarkdownProcessor(
       !source.includes('\\') &&
       !(config.protectLatexMath && source.includes('$'))
     )
-      return config.renderer.render(source);
+      return config.render(source, {});
 
     // Protect references before math; restore in reverse, so a reference
     // placeholder revealed inside a restored span is still formatted.
@@ -153,8 +154,6 @@ export function createMarkdownProcessor(
       shown,
       referenceSources: references.restoreSource,
     });
-    return shown(
-      config.renderer.render(math?.content ?? references.content, env),
-    );
+    return config.render(math?.content ?? references.content, env).map(shown);
   };
 }

@@ -830,7 +830,8 @@ function createAnsiProcessor() {
     configure: (md) => configureAnsi(md, layoutWidth, style),
   });
   const render = createMarkdownProcessor({
-    renderer,
+    // A block's spacing depends on the one before it.
+    render: (source, env) => [renderer.render(source, env)],
     // LaTeX prints as its source.
     formatLatexReference: (refType, label) =>
       style.dim(style.underline(`\\${refType}{${label}}`)),
@@ -855,7 +856,7 @@ function createAnsiProcessor() {
       const body =
         paragraph !== undefined && !renderer.linkify.test(paragraph)
           ? paragraph
-          : render(source);
+          : render(source).join('');
       markdown = { source, body };
     }
     const wrapped = wrapAnsiToWidth(markdown.body, columns, true).trimEnd();

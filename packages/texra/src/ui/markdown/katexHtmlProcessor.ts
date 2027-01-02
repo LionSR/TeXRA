@@ -97,6 +97,19 @@ const engine = {
   },
 };
 
+/** The fenced blocks highlighted, by language and code, for the same reason
+ *  as the formulas: only the last block of a growing text can be new. */
+const highlighted = new LRUCache<string, string>(MARKDOWN_CACHE_LIMITS);
+
+function highlight(code: string, lang: string): string {
+  const key = `${lang}\0${code}`;
+  const held = highlighted.get(key);
+  if (held !== undefined) return held;
+  const html = highlightCode(code, lang);
+  highlighted.set(key, html, { size: key.length + html.length });
+  return html;
+}
+
 /** Allow the display-math rules to interrupt an adjacent paragraph. */
 function addDisplayMathParagraphInterruptions(md: MarkdownItInstance): void {
   const blockRules = [
@@ -115,15 +128,20 @@ function addDisplayMathParagraphInterruptions(md: MarkdownItInstance): void {
   }
 }
 
+interface HtmlProcessor {
+  /** The HTML of a finished text, which the processor keeps. */
+  readonly html: (source: string) => string;
+  /** The HTML of each top-level block of a text still growing, so that a
+   *  view can replace only the blocks that changed. None is kept: nothing
+   *  asks for the same length again. */
+  readonly blocks: (source: string) => readonly string[];
+}
+
 /** `livePages` draws the web pages a text holds or names, which run their
- *  code as they are shown: for the assistant's finished answers only. The
- *  processor keeps what it renders, but for a text still `growing`: nothing
- *  asks for that one again, and keeping each of its lengths would drop every
- *  finished text. */
-export function createKatexHtmlProcessor({ livePages = false } = {}): (
-  content: string,
-  growing?: boolean,
-) => string {
+ *  code as they are shown: for the assistant's finished answers only. */
+export function createKatexHtmlProcessor({
+  livePages = false,
+} = {}): HtmlProcessor {
   // texmath hands this one object to every KaTeX call, and KaTeX writes a
   // `\gdef` into its `macros`. Each document starts from a fresh copy of the
   // project set, so a definition lasts for the document that makes it.
@@ -134,7 +152,7 @@ export function createKatexHtmlProcessor({ livePages = false } = {}): (
     macros: { ...katexMacros },
   };
   const renderer = createMarkdownRenderer({
-    highlight: highlightCode,
+    highlight,
     configure: (md) => {
       md.use(texmath, {
         engine,
@@ -200,14 +218,30 @@ export function createKatexHtmlProcessor({ livePages = false } = {}): (
       };
     },
   });
-  const render = createMarkdownProcessor({ renderer });
+  const blocks = createMarkdownProcessor({
+    render: (source, env) => {
+      const tokens = renderer.parse(source, env);
+      const rendered: string[] = [];
+      let start = 0;
+      for (const [index, { level, nesting }] of tokens.entries()) {
+        // A block ends at the top-level token that opens nothing.
+        if (level > 0 || nesting > 0) continue;
+        const block = tokens.slice(start, index + 1);
+        rendered.push(renderer.renderer.render(block, renderer.options, env));
+        start = index + 1;
+      }
+      return rendered;
+    },
+  });
   const cache = new LRUCache<string, string>(MARKDOWN_CACHE_LIMITS);
-  return (source, growing = false) => {
-    const cached = cache.get(source);
-    if (cached !== undefined) return cached;
-    const html = render(source);
-    if (html && !growing)
-      cache.set(source, html, { size: source.length + html.length });
-    return html;
+  return {
+    blocks,
+    html: (source) => {
+      const cached = cache.get(source);
+      if (cached !== undefined) return cached;
+      const html = blocks(source).join('');
+      if (html) cache.set(source, html, { size: source.length + html.length });
+      return html;
+    },
   };
 }
