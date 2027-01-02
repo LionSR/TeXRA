@@ -118,7 +118,10 @@ export const htmlToMarkdown = (
           );
         },
       });
-      return { markdown: service.turndown(html), unread };
+      // XML writes MathML under a prefix (`<mml:math>`), which an HTML parser
+      // takes for unknown elements.
+      const unprefixed = html.replaceAll(/(<\/?)mml:/gi, '$1');
+      return { markdown: service.turndown(unprefixed), unread };
     },
     catch: (cause) =>
       new HtmlUnconverted({
