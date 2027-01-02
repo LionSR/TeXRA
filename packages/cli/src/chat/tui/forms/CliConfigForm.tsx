@@ -35,7 +35,7 @@ import {
 } from '@texra/shared/settings/settingSurfaces';
 
 import { EnabledModelsForm, MODEL_LIST_LABEL } from './EnabledModelsForm';
-import { ListForm } from './_shared/ListForm';
+import { ListForm, type WritingFormProps } from './_shared/ListForm';
 import { TextEntryForm } from './_shared/TextEntryForm';
 import { runFormWrite, useAsyncResource } from './_shared/useAsyncListForm';
 import {
@@ -125,14 +125,8 @@ type ConfigFormMode =
       readonly editing?: TexraSettingRow;
     };
 
-export interface CliConfigFormProps {
-  readonly availableRows: number;
-  readonly onClose: () => void;
-  readonly onError: (error: unknown) => void;
-}
-
 /** The form both `texra config` and `/config` mount. */
-export function CliConfigForm(props: CliConfigFormProps): React.JSX.Element {
+export function CliConfigForm(props: WritingFormProps): React.JSX.Element {
   const { chat, roots } = useChatProcess();
   const apiKeys = useAsyncResource({
     load: () => providerKeyRows(roots.config),

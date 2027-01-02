@@ -42,6 +42,14 @@ import {
  *  the key row leave. */
 const COMPACT_FORM_MAX_ROWS = 9;
 
+/** What a form that stays open over its writes takes. */
+export interface WritingFormProps {
+  readonly availableRows: number;
+  readonly onClose: () => void;
+  /** Told why a write could not be saved. */
+  readonly onError: (error: unknown) => void;
+}
+
 interface ListFormProps<T> {
   readonly title: string;
   readonly compactTitle?: string;

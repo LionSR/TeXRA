@@ -15,7 +15,7 @@ import { setSkillEnabled } from '@texra/controllers/settingsView/stateSettingWri
 import { enabledLabel } from '@ui/copy/format';
 import { skillLoadIssuesLabel, skillSourceToggleLabel } from '@ui/copy/skills';
 
-import { AsyncListForm } from './_shared/ListForm';
+import { AsyncListForm, type WritingFormProps } from './_shared/ListForm';
 import { useChatProcess } from '../chatProcess';
 
 type SkillToggle =
@@ -32,16 +32,7 @@ interface SkillsSettingsData {
   readonly issueCount: number;
 }
 
-interface SkillsSettingsFormProps {
-  readonly availableRows: number;
-  readonly onClose: () => void;
-  /** Told why a toggle could not be saved. */
-  readonly onError: (error: unknown) => void;
-}
-
-export function SkillsSettingsForm(
-  props: SkillsSettingsFormProps,
-): React.JSX.Element {
+export function SkillsSettingsForm(props: WritingFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   return (
     <AsyncListForm<SkillsSettingsData, SkillToggle>

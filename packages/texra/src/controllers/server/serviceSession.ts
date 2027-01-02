@@ -54,6 +54,7 @@ import {
   linkedClient,
   requestOnService,
   ServiceUnavailable,
+  type ServiceAway,
   type ServiceClient,
   type Linked,
   type ServiceLink,
@@ -79,15 +80,10 @@ const CHANNEL = 'serviceSession';
 const WATCH_AGAIN = Schedule.spaced('1 second');
 
 /** What a window sees of its project: the service's feed of `historyId`
- *  through `client`, or nothing and why, as the window says it. `lasting`:
- *  nothing here brings the feed back. */
+ *  through `client`, or nothing and why. */
 export type Watched =
   | { readonly client: ServiceClient; readonly historyId: string }
-  | {
-      readonly client: null;
-      readonly away: string;
-      readonly lasting: boolean;
-    };
+  | ServiceAway;
 
 /** A project's session held by the service. */
 export interface ServiceSession extends Session {
