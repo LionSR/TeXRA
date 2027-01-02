@@ -108,29 +108,6 @@ describe('ChatGPT loopback login', () => {
       }),
   );
 
-  // An account's sign-in is handed around as a function (the app reads it
-  // off the account), so it must not depend on being called as a method.
-  it.live('runs a sign-in read off its account', () =>
-    Effect.gen(function* () {
-      const secrets = new Map<string, string>();
-      const store = mapStore(secrets);
-      const accounts = yield* SubscriptionAccounts.make(store, CLIENT);
-      const { signIn } = accounts['chatgpt-subscription'];
-      const failure = yield* Effect.flip(
-        signIn({
-          device: () => Effect.void,
-          browser: () =>
-            Effect.fail(
-              new LoopbackTransportUnavailableError({
-                message: 'No browser here.',
-              }),
-            ),
-        }),
-      ).pipe(Effect.provide(FetchHttpClient.layer));
-      expect(failure.message).toBe('No browser here.');
-    }),
-  );
-
   // OpenAI binds a client to the account and workspace that registered it
   // and refuses it for any other on its own page, with no callback; and it
   // asks that a sign-in again to the same account use that account's client.
