@@ -119,9 +119,7 @@ function deliverySummary(delivery: ChildRunDelivery): string {
   const wall = wallTime ? `${FACT_SEPARATOR}${wallTime}` : '';
   if (message === undefined) {
     const head = `✓ ${name} ${attribute(DELIVERY_ATTRIBUTE.status) ?? 'completed'}${wall}`;
-    const preview = truncatedResultResponsePreview(
-      delivery.output?.response ?? delivery.response ?? '',
-    );
+    const preview = truncatedResultResponsePreview(delivery.response ?? '');
     return preview ? `${head}\n${preview}` : head;
   }
   const head = `✗ ${name} failed${wall}`;

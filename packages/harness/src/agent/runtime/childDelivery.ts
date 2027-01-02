@@ -137,7 +137,8 @@ export const childEndReport = Effect.fn('childEndReport')(
             // parent tells the two reports apart.
             ...(continued ? [{ name: 'continued', value: 'true' }] : []),
           ],
-          output: { response: output.response, files: output.files },
+          ...(output.response && { response: output.response }),
+          files: output.files,
         };
       }
     }

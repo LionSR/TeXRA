@@ -71,8 +71,8 @@ export const ChildRunDeliverySchema = Schema.Struct({
   exit: Schema.optional(ProcessExitSchema),
   /** How long the child ran, in milliseconds (`formatWallTime` words it). */
   wallTimeMs: Schema.optional(Schema.Finite),
-  /** A turn's or a script's answer, inline; an empty one reads
-   *  `(no response)`. */
+  /** What the child answered; an empty one reads `(no response)`, an absent
+   *  one is left out. */
   response: Schema.optional(Schema.String),
   usage: Schema.optional(
     TokenUsageStatsSchema.mapFields(
@@ -84,14 +84,8 @@ export const ChildRunDeliverySchema = Schema.Struct({
   /** Body lines its driver rendered, carried as given: facts only the
    *  model reads (a command's output, a program's documents). */
   lines: Schema.optional(Schema.Array(Schema.String)),
-  /** A native run's output: its reply, as a block (none when empty), and the
-   *  files its calls touched. */
-  output: Schema.optional(
-    Schema.Struct({
-      response: Schema.String,
-      files: Schema.Array(Schema.String),
-    }),
-  ),
+  /** The files a native run's calls touched. */
+  files: Schema.optional(Schema.Array(Schema.String)),
   /** Failure text; its presence is what makes the delivery an error report. */
   message: Schema.optional(Schema.String),
 });
