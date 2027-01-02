@@ -192,12 +192,16 @@ layer(SessionGraph.hosted)('WebFetchTool', (it) => {
         `<p>W <span><span>${annotated}</span><img src="a.svg" alt="\\alpha^{2}"` +
         ' class="mwe-math-fallback-image-inline"></span> end</p>' +
         '<p>M <math display="block"><mfrac><mi>a</mi><mi>b</mi></mfrac></math> end</p>' +
-        '<p>B <math><mfrac><mi>a</mi></mfrac></math> end</p>';
+        '<p>B <math><mfrac><mi>a</mi></mfrac></math> end</p>' +
+        '<table><tr><th>T</th></tr><tr><td><math><mi>G</mi>' +
+        '<annotation encoding="application/x-tex">|G| \\|G\\|</annotation></math></td></tr></table>';
       const result = yield* fetched('text/html', page);
       for (const text of [
         'K $\\alpha^{2}$ end',
         'W $\\alpha^{2}$ end',
         'M $$\\frac{a}{b}$$ end',
+        // A cell's bars are escaped for the table, which would make |G| a norm.
+        '$\\vert G\\vert  \\Vert G\\Vert $',
         // A formula nothing can read keeps its text, and the page.
         'B a end',
       ])
