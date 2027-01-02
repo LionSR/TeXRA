@@ -658,16 +658,14 @@ const ensureService = Effect.fn('server.ensureService')(function* (
       Stream.mapEffect(() => probed),
       Stream.filter(Predicate.isNotNull),
       Stream.runHead,
+      Effect.timeoutOption(START_TIMEOUT),
+      Effect.map(Option.flatten),
       Effect.flatMap(
         Option.match({
           onNone: () => Effect.flatMap(Ref.get(lastFailure), Effect.fail),
           onSome: Effect.succeed,
         }),
       ),
-      Effect.timeoutOrElse({
-        duration: START_TIMEOUT,
-        orElse: () => Effect.flatMap(Ref.get(lastFailure), Effect.fail),
-      }),
       // The started process ending abnormally fails the start at once.
       Effect.raceFirst(
         Effect.flatMap(started.crashed, (how) =>
