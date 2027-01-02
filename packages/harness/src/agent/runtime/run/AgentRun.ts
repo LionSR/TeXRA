@@ -13,8 +13,7 @@ import {
   Semaphore,
 } from 'effect';
 
-import type { ITool, ToolEnv } from '@tools/core/ToolTypes';
-import type { PluginToolServices } from '@tools/toolServices';
+import type { ToolEnv } from '@tools/core/ToolTypes';
 import type { AgentTrace } from '@shared/session/agentTrace';
 import type { LaunchRefused } from '@common/errors/agentErrors';
 import type { StepToolInputs } from '@agent/runtime/agentToolResolution';
@@ -156,12 +155,6 @@ export interface AgentRunShape extends RunLaunch {
  */
 export type SubagentProgressNotify = (phrase: string) => Effect.Effect<void>;
 
-export interface AgentRunLayerInput {
-  /** Run-scoped tools added to the agent without mutating the default registry. */
-  readonly tools?: readonly ITool<Error, PluginToolServices>[];
-  readonly onProgress?: SubagentProgressNotify;
-}
-
 export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
   '@texra-ai/worldline/agent/AgentRun',
 ) {
@@ -171,7 +164,7 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
    */
   static readonly layer = (
     launch: RunLaunch,
-    input: AgentRunLayerInput,
+    onProgress?: SubagentProgressNotify,
   ): Layer.Layer<
     AgentRun | ModelAccess,
     CellError | LaunchRefused | StateReadFailed | CallFailure,
@@ -213,7 +206,7 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
           // The model finishes a run with an output schema by calling its
           // terminal tool (`RunState.structured`).
           runTools: [
-            ...(input.tools ?? []),
+            ...(yield* RunRegistry).clientTools(runId),
             ...(config.outputSchema
               ? [buildTerminalTool(config.outputSchema)]
               : []),
@@ -244,7 +237,7 @@ export class AgentRun extends Context.Service<AgentRun, AgentRunShape>()(
           script,
           model,
           scope,
-          onProgress: input.onProgress,
+          onProgress,
           awaitedCalls: yield* Semaphore.make(
             resolveChildRunConcurrencyBudget(roots.config),
           ),

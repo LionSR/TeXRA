@@ -50,8 +50,8 @@ const REFUSED: ResumeRefused = Object.freeze({
   failed: Object.freeze({ kind: 'notResumable' }),
 });
 
-/** A host may supply tools and choose whether the root waits for input. */
-type ResumeRunOptions = Pick<ExecuteAgentOptions, 'tools' | 'stopAfterCycle'>;
+/** A host may choose whether the root waits for input. */
+type ResumeRunOptions = Pick<ExecuteAgentOptions, 'stopAfterCycle'>;
 
 const CHANNEL = 'ResumeRun';
 

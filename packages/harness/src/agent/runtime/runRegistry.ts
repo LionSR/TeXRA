@@ -64,15 +64,22 @@ import {
 } from '@shared/session/runtimeRequest';
 import { SessionLog, SessionViewAccess } from '@shared/session/runHistory';
 import { SessionEvents } from '@shared/session/sessionEvents';
+import type { ITool } from '@tools/core/ToolTypes';
 import { ensureError } from '@utils/errors/errorMessage';
 import { MachineEnvironmentReady } from '@utils/system/nodeWorkspace';
 
 import { dieOfForeignInterrupt } from './causeReading';
 import type { LiveRun, RunControls } from './runs';
-import type { RunServices } from '@tools/toolServices';
+import type { PluginToolServices, RunServices } from '@tools/toolServices';
 import type { SessionServices } from './rootLaunch';
 
 const CHANNEL = 'RunRegistry';
+
+/** What a client brings to a run it starts or continues. */
+interface RunClient {
+  readonly apiKeys?: Readonly<Record<string, string>>;
+  readonly runTools?: readonly ITool<Error, PluginToolServices>[];
+}
 
 /** Another opening or run holds this id. */
 export class RunLive extends Schema.TaggedError<RunLive>()('RunLive', {
@@ -312,14 +319,15 @@ interface SessionRuns {
   /** `id`'s queue received a message. Once nothing here holds the run, it is
    *  opened for what its queue still has ({@link openWoken}). */
   readonly wake: (id: RunId) => Effect.Effect<void>;
-  /** A client started or continued `id`, bringing the provider API-key
-   *  variables of its environment (`StartInput.apiKeys`): they replace the
-   *  ones the run had. A client whose environment holds none, or a caller
-   *  that gives none, leaves those. */
-  readonly useKeys: (
-    id: RunId,
-    keys: Readonly<Record<string, string>> | undefined,
-  ) => void;
+  /** A client started or continued `id`, bringing what no row can hold: the
+   *  provider API-key variables of its environment (`StartInput.apiKeys`)
+   *  and its own tools (`StartInput.runTools`). Each replaces the one the run
+   *  had from its next opening or model binding on. A client whose
+   *  environment holds no keys, or a caller that gives none or no tools,
+   *  leaves those. */
+  readonly useClient: (id: RunId, client: RunClient) => void;
+  /** The tools the client that last gave any brought to `id`. */
+  readonly clientTools: (id: RunId) => NonNullable<RunClient['runTools']>;
   /** The environment of `id` as it stands now, read anew: the project's
    *  `.env`, over the keys of the client that last started or continued the
    *  run (of the nearest run above it that has any, for a child no client
@@ -391,9 +399,10 @@ const makeRuns = Effect.fnUntraced(function* ({
   const waking = yield* TxHashSet.empty<RunId>();
   /** The names taken in each conversation, by its root's id. */
   const names = yield* TxHashMap.empty<RunId, ReadonlySet<string>>();
-  /** The keys of the client that last started or continued each run. Held in
-   *  memory alone: no row names them. */
-  const clientKeys = new Map<RunId, Readonly<Record<string, string>>>();
+  /** The keys and the tools of the client that last started or continued each
+   *  run. Held in memory alone: no row names them. */
+  const clientKeys = new Map<RunId, NonNullable<RunClient['apiKeys']>>();
+  const clientTools = new Map<RunId, NonNullable<RunClient['runTools']>>();
   /** The process services a run reads, and the scope its fiber lives in. */
   const process = yield* Effect.context<RunServices>();
   const fibers = yield* Scope.fork(yield* Scope.Scope, 'parallel');
@@ -985,7 +994,10 @@ const makeRuns = Effect.fnUntraced(function* ({
     );
     yield* withdraw(runIds);
     yield* TxHashMap.remove(names, run.id);
-    for (const id of runIds) clientKeys.delete(id);
+    for (const id of runIds) {
+      clientKeys.delete(id);
+      clientTools.delete(id);
+    }
     return runIds;
   });
 
@@ -1035,10 +1047,12 @@ const makeRuns = Effect.fnUntraced(function* ({
       };
     }),
     wake,
-    useKeys: (id, keys) => {
-      if (keys !== undefined && Object.keys(keys).length > 0)
-        clientKeys.set(id, keys);
+    useClient: (id, { apiKeys, runTools }) => {
+      if (apiKeys !== undefined && Object.keys(apiKeys).length > 0)
+        clientKeys.set(id, apiKeys);
+      if (runTools !== undefined) clientTools.set(id, runTools);
     },
+    clientTools: (id) => clientTools.get(id) ?? [],
     environment: Effect.fnUntraced(function* (id) {
       const { workspace } = yield* SessionRoots;
       let from: RunId | undefined = id;

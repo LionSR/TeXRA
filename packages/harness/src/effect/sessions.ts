@@ -94,14 +94,15 @@ export interface SessionHost extends HostInteractions {
  *  tools. */
 export type StartInput = typeof StartRequestSchema.Type & {
   /** Tools for this run only, made with `defineTool`: offered whatever the
-   *  run declares, and served the services a plugin's tools are. A resume
-   *  needs the same tools passed again. */
+   *  run declares, and served the services a plugin's tools are. The run
+   *  keeps them while this session is open, whatever continues it. A session
+   *  opened later needs them passed to its resume. */
   readonly runTools?: readonly ITool<Error, PluginToolServices>[];
 };
 
-/** What a resume takes besides the run's id: the same custom tools the
- *  run was started with, whether it stays open for follow-ups, and the
- *  provider keys of the environment it resumes from. */
+/** What a resume takes besides the run's id: custom tools, in place of any
+ *  the run has in this session, whether it stays open for follow-ups, and
+ *  the provider keys of the environment it resumes from. */
 export type ResumeInput = Pick<
   StartInput,
   'runTools' | 'interactive' | 'apiKeys'
@@ -212,8 +213,8 @@ export interface Session<
   /**
    * Continue a stored run from where its history stops, with the same kind
    * of handle {@link start} gives. Pass the custom `runTools` it was started
-   * with. Tools are checked before the session opens or joins the requested
-   * run. Concurrent callers receive handles for the same activation. A run
+   * with unless this session has them from before. Tools are checked before
+   * the session opens or joins the requested run. Concurrent callers receive handles for the same activation. A run
    * that cannot continue fails with {@link ResumeRefused}, whose `reason`
    * says why.
    */

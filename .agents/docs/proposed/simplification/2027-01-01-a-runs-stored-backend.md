@@ -1,9 +1,7 @@
-# Two facts a resumed run reads wrong
+# A run's stored `backend` says more than it does
 
 Found on 2026-12-31 by reading the code, and left out of the stop, cap, feed and
-effort fixes of 2027-01-01. Neither has been reproduced in a running app.
-
-## The run's `backend` says more than it does
+effort fixes of 2027-01-01. Not reproduced in a running app.
 
 `run.config` records the backend a run is bound to (`RunBindingSchema`,
 `packages/harness/src/shared/schemas/runInput.ts`), so that "a preference turned
@@ -19,11 +17,3 @@ format, is read from the provider of the model the run records.
 **Needs a decision:** whether a run should keep paying the way it started. If it
 should, the field has to record the plan, not the provider, and the rule has to
 be written for the first time.
-
-## Tools given to `start({ runTools })` are gone after a wake
-
-`resumeForInput` (`packages/harness/src/controllers/session/resumeRun.ts`) opens a
-run for a queued message with no options, so a run started with its own tools
-answers that message without them. Only an app built on the SDK can pass such
-tools. The registry already keeps a client's API keys for each run (`useKeys`),
-and could keep these tools beside them.

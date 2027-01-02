@@ -178,7 +178,7 @@ export function runMessages(
               yield* append(rows);
               // Before the run can read the message: the model it binds for
               // it takes them.
-              if (item.from.kind === 'user') runs.useKeys(runId, apiKeys);
+              if (item.from.kind === 'user') runs.useClient(runId, { apiKeys });
             }
             // The holder may have left during a wait above, and nothing
             // opens the run for this message before it commits.
