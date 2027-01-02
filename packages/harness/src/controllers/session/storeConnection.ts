@@ -93,14 +93,16 @@ export interface StoreConnection {
     body: Effect.Effect<A, EBody>,
     failed: (cause: unknown) => E,
   ) => Effect.Effect<A, E>;
-  /** A write transaction. A closed-aggregate rejection the body raised
-   *  leaves as itself; any other failure is the write's. */
-  readonly transact: <A, E>(
+  /** A write inside the caller's transaction. A closed-aggregate rejection
+   *  the body raised leaves as itself; any other failure is the write's. */
+  readonly write: <A, E>(
     body: Effect.Effect<A, E>,
   ) => Effect.Effect<
     A,
     Extract<E, DatabaseAggregateClosed> | DatabaseWriteFailed
   >;
+  /** A {@link write} in a transaction of its own. */
+  readonly transact: StoreConnection['write'];
   /** A read outside a transaction; its failure is the read's. */
   readonly query: <A, E>(
     read: Effect.Effect<A, E>,
@@ -138,6 +140,15 @@ export function storeConnection(
     );
   const transaction: StoreConnection['transaction'] = (body, failed) =>
     own(body).pipe(mapDatabaseFailure(failed));
+  const write: StoreConnection['write'] = <A, E>(body: Effect.Effect<A, E>) =>
+    body.pipe(
+      mapDatabaseFailure((cause) =>
+        cause instanceof DatabaseAggregateClosed
+          ? // cast: only a body raises it, so it is one of its errors.
+            (cause as Extract<E, DatabaseAggregateClosed>)
+          : writeFailed(cause),
+      ),
+    );
   return {
     path,
     exec,
@@ -145,13 +156,8 @@ export function storeConnection(
       exec(statement, params).pipe(Effect.map((rows) => rows.at(0))),
     own,
     transaction,
-    transact: <A, E>(body: Effect.Effect<A, E>) =>
-      transaction(body, (cause) =>
-        cause instanceof DatabaseAggregateClosed
-          ? // cast: only a body raises it, so it is one of its errors.
-            (cause as Extract<E, DatabaseAggregateClosed>)
-          : writeFailed(cause),
-      ),
+    write,
+    transact: (body) => write(own(body)),
     query: (read) => retryBusy(read).pipe(mapDatabaseFailure(readFailed)),
     snapshot: (read) => transaction(read, readFailed),
     writeFailed,

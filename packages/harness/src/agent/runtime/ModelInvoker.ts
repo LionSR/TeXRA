@@ -46,6 +46,7 @@ import {
   type TokenUsageStats,
   usedUpPlanOf,
 } from '@shared/schemas';
+import { runEventDraft } from '@shared/session/agentTrace';
 import type { DatabaseReadFailed } from '@shared/session/database';
 import { measureMessages } from '@shared/session/historyTurns';
 import type { AcceptedOperation } from '@shared/session/inFlight';
@@ -284,28 +285,38 @@ export class ModelInvoker extends Context.Service<
           const calls = turn.content
             .filter((part) => part.kind === 'local-call')
             .map((part) => dispatchFact(part.name, registry));
-          const next = yield* cell.append([
-            {
-              type: 'model.message',
-              aggregateId: runId,
-              payload: {
-                kind: 'response',
-                responseId,
-                invocation,
-                turn,
-                calls,
-                usage,
+          const { contextWindow } = bound.config;
+          const next = yield* cell.append(
+            [
+              {
+                type: 'model.message',
+                aggregateId: runId,
+                payload: {
+                  kind: 'response',
+                  responseId,
+                  invocation,
+                  turn,
+                  calls,
+                  usage,
+                },
               },
+            ],
+            // The gauge's reading of the context the response leaves.
+            (after) => {
+              const inputTokens = contextTokens(after);
+              return Effect.succeed(
+                inputTokens > 0 && contextWindow > 0
+                  ? [
+                      runEventDraft(runId, {
+                        type: 'context.state',
+                        inputTokens,
+                        contextWindow,
+                      }),
+                    ]
+                  : [],
+              );
             },
-          ]);
-          const contextSize = contextTokens(next);
-          if (contextSize > 0 && bound.config.contextWindow > 0) {
-            yield* logger.emit({
-              type: 'context.state',
-              inputTokens: contextSize,
-              contextWindow: bound.config.contextWindow,
-            });
-          }
+          );
           yield* report(turn.usage);
           return { kind: 'response', state: next, usage };
         });

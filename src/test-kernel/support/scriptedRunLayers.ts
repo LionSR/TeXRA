@@ -234,7 +234,7 @@ const testEntry = (
     provenance: null,
   },
   opening: resume ? { kind: 'activate' } : { kind: 'register', rows: [] },
-  enter: (commit) => Effect.uninterruptible(commit(Effect.succeed([]))),
+  enter: (commit) => Effect.uninterruptible(commit(() => Effect.succeed([]))),
 });
 
 /**

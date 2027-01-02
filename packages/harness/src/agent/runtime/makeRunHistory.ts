@@ -200,11 +200,9 @@ const commit = Effect.fn('RunCell.commit')(function* (
     : Effect.succeed(yield* prepare(run, input));
   const job = Effect.fnUntraced(function* (append: Append) {
     const rows = yield* ready;
-    const beside = yield* alongside;
     const written = yield* runStateAppend(append)(
       registration === undefined ? rows : [...registration, ...rows],
     );
-    yield* append(beside);
     // The state the run continues from. A batch `load` cannot apply fails the
     // job, so nothing is written that no run could read again. A delivery its
     // results do not match is the writer's own batch: a defect.
@@ -228,8 +226,9 @@ const commit = Effect.fn('RunCell.commit')(function* (
       const rejection = unprepared(run, after.messages, kept);
       if (rejection !== null) return yield* rejection;
     }
+    yield* append(yield* alongside(after));
     return after;
-  }, Effect.scoped);
+  });
   return yield* sessionLog.transact(job).pipe(notOwner(run));
 });
 
@@ -292,7 +291,7 @@ export function makeRunHistory(
       opened: seeded,
       // A SynchronizedRef: parallel calls finish on sibling fibers, and each
       // call's result must apply on top of the one before.
-      append: (rows, alongside = Effect.succeed([])) =>
+      append: (rows, alongside = () => Effect.succeed([])) =>
         SynchronizedRef.updateAndGetEffect(ref, (state) =>
           commit(
             sessionLog,
