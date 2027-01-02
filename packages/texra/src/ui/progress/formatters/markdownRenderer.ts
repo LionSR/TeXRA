@@ -8,13 +8,16 @@ import { createKatexHtmlProcessor } from '@ui/markdown/katexHtmlProcessor';
 // The element the processor writes for a picture named by a path.
 import '@ui/progress/components/ProjectImage';
 
-let cachedProcess: ((content: string) => string) | null = null;
-let cachedAnswerProcess: ((content: string) => string) | null = null;
+type HtmlProcessor = ReturnType<typeof createKatexHtmlProcessor>;
 
-/** Render markdown (with KaTeX math) to HTML, protecting LaTeX references. */
-export function renderMarkdownHtml(content: string): string {
+let cachedProcess: HtmlProcessor | null = null;
+let cachedAnswerProcess: HtmlProcessor | null = null;
+
+/** Render markdown (with KaTeX math) to HTML, protecting LaTeX references.
+ *  `growing` is a text still streaming in, whose HTML is not kept. */
+export function renderMarkdownHtml(content: string, growing = false): string {
   cachedProcess ??= createKatexHtmlProcessor();
-  return cachedProcess(content);
+  return cachedProcess(content, growing);
 }
 
 /** Render an answer the assistant finished, whose web pages are drawn. */

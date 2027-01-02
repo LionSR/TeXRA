@@ -22,7 +22,6 @@ import {
   MARKDOWN_CACHE_LIMITS,
   createMarkdownProcessor,
   latexRestorersOf,
-  type MarkdownProcessor,
 } from './createMarkdownProcessor';
 import {
   createMarkdownRenderer,
@@ -54,6 +53,50 @@ const PARAGRAPH_INTERRUPTION_CHAINS = Object.freeze([
   'list',
 ]);
 
+const PROJECT_MACROS = Object.entries(katexMacros);
+
+/** Whether `macros` still holds the project set and nothing else. KaTeX
+ *  leaves the tag of the last `\tag` there and clears it before each
+ *  formula, so it changes none. */
+const holdsProjectMacros = (macros: Readonly<Record<string, unknown>>) =>
+  PROJECT_MACROS.every(([name, value]) => macros[name] === value) &&
+  Object.keys(macros).every(
+    (name) => Object.hasOwn(katexMacros, name) || name === '\\df@tag',
+  );
+
+/** The formulas typeset with the project's macros, by display mode and
+ *  source: text that streams in is rendered again as it grows, and only its
+ *  last formula can be new. */
+const typeset = new LRUCache<string, string>(MARKDOWN_CACHE_LIMITS);
+/** The macros of each document that defined one of its own: a formula after
+ *  the definition may mean something else there. */
+const redefined = new WeakSet<object>();
+
+/** KaTeX as texmath calls it. texmath keeps the first engine it is given for
+ *  every processor of the page, so they share this one. KaTeX hides its
+ *  visual glyphs from screen readers. Give each formula its TeX source
+ *  instead of building a hidden second tree. */
+const engine = {
+  renderToString(
+    tex: string,
+    options: KatexOptions & { readonly macros: Record<string, string> },
+  ): string {
+    const { macros, displayMode } = options;
+    const key = `${displayMode === true}\0${tex}`;
+    const held = redefined.has(macros) ? undefined : typeset.get(key);
+    if (held !== undefined) return held;
+    // texmath inserts the result as a String.replace replacement.
+    const label = escapeAttr(tex).replaceAll('$', '&#36;');
+    const html = `<span role="math" aria-label="${label}">${katex.renderToString(tex, options)}</span>`;
+    if (!redefined.has(macros)) {
+      if (holdsProjectMacros(macros))
+        typeset.set(key, html, { size: key.length + html.length });
+      else redefined.add(macros);
+    }
+    return html;
+  },
+};
+
 /** Allow the display-math rules to interrupt an adjacent paragraph. */
 function addDisplayMathParagraphInterruptions(md: MarkdownItInstance): void {
   const blockRules = [
@@ -73,10 +116,14 @@ function addDisplayMathParagraphInterruptions(md: MarkdownItInstance): void {
 }
 
 /** `livePages` draws the web pages a text holds or names, which run their
- *  code as they are shown: for the assistant's finished answers only. */
-export function createKatexHtmlProcessor({
-  livePages = false,
-} = {}): MarkdownProcessor {
+ *  code as they are shown: for the assistant's finished answers only. The
+ *  processor keeps what it renders, but for a text still `growing`: nothing
+ *  asks for that one again, and keeping each of its lengths would drop every
+ *  finished text. */
+export function createKatexHtmlProcessor({ livePages = false } = {}): (
+  content: string,
+  growing?: boolean,
+) => string {
   // texmath hands this one object to every KaTeX call, and KaTeX writes a
   // `\gdef` into its `macros`. Each document starts from a fresh copy of the
   // project set, so a definition lasts for the document that makes it.
@@ -90,15 +137,7 @@ export function createKatexHtmlProcessor({
     highlight: highlightCode,
     configure: (md) => {
       md.use(texmath, {
-        // KaTeX hides its visual glyphs from screen readers. Give each
-        // formula its TeX source instead of building a hidden second tree.
-        engine: {
-          renderToString(tex: string, options: KatexOptions) {
-            // texmath inserts the result as a String.replace replacement.
-            const label = escapeAttr(tex).replaceAll('$', '&#36;');
-            return `<span role="math" aria-label="${label}">${katex.renderToString(tex, options)}</span>`;
-          },
-        },
+        engine,
         delimiters: [...DELIMITERS],
         katexOptions,
       });
@@ -163,11 +202,12 @@ export function createKatexHtmlProcessor({
   });
   const render = createMarkdownProcessor({ renderer });
   const cache = new LRUCache<string, string>(MARKDOWN_CACHE_LIMITS);
-  return (source) => {
+  return (source, growing = false) => {
     const cached = cache.get(source);
     if (cached !== undefined) return cached;
     const html = render(source);
-    if (html) cache.set(source, html, { size: source.length + html.length });
+    if (html && !growing)
+      cache.set(source, html, { size: source.length + html.length });
     return html;
   };
 }

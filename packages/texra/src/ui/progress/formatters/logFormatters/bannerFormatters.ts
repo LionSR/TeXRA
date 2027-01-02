@@ -94,7 +94,7 @@ export function formatBannerContentTemplate(
       >
         <div class="markdown-content">
           ${guard([prior], () => (prior ? unsafeHTML(renderMarkdownHtml(prior)) : nothing))}
-          ${guard([current], () => unsafeHTML(renderMarkdownHtml(current)))}
+          ${guard([current], () => unsafeHTML(renderMarkdownHtml(current, true)))}
         </div>
       </div>`;
     }

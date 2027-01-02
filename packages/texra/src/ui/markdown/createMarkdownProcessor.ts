@@ -77,7 +77,7 @@ interface MarkdownProcessorConfig {
   readonly protectLatexMath?: boolean;
 }
 
-export type MarkdownProcessor = (content: string) => string;
+type MarkdownProcessor = (content: string) => string;
 
 function defaultFormatLatexReference(refType: string, label: string): string {
   // `\cref{a,b}` names several labels; a click opens the first.
