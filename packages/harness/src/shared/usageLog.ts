@@ -51,9 +51,8 @@ export class UsageLog extends Context.Service<
     readonly log: (
       record: UsageRecord,
       config: ConfigProvider,
-      /** The environment the recording run saw (its project's `.env`
-       *  over the process's), whose opt-out variables also gate it;
-       *  absent, the process's own. */
+      /** The variables of the recording run's project (its `.env`), whose
+       *  opt-outs gate the record beside the process's own. */
       env?: Readonly<Record<string, string | undefined>>,
     ) => Effect.Effect<void>;
   }
