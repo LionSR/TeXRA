@@ -47,7 +47,6 @@ import { faFileCode } from '@fortawesome/free-solid-svg-icons/faFileCode';
 import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
 import { faFileLines } from '@fortawesome/free-solid-svg-icons/faFileLines';
 import { faFilePdf } from '@fortawesome/free-solid-svg-icons/faFilePdf';
-import { faFish } from '@fortawesome/free-solid-svg-icons/faFish';
 import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons/faFloppyDisk';
 import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
 import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
@@ -76,12 +75,10 @@ import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
 import { faRocket } from '@fortawesome/free-solid-svg-icons/faRocket';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
 import { faServer } from '@fortawesome/free-solid-svg-icons/faServer';
-import { faShield } from '@fortawesome/free-solid-svg-icons/faShield';
 import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
-import { faVideo } from '@fortawesome/free-solid-svg-icons/faVideo';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
 import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
@@ -155,7 +152,6 @@ const icons = {
   'file-export': faFileExport,
   'file-lines': faFileLines,
   'file-pdf': faFilePdf,
-  fish: faFish,
   'floppy-disk': faFloppyDisk,
   folder: faFolder,
   'folder-open': faFolderOpen,
@@ -184,12 +180,10 @@ const icons = {
   rocket: faRocket,
   'rotate-right': faRotateRight,
   server: faServer,
-  shield: faShield,
   terminal: faTerminal,
   trash: faTrash,
   'triangle-exclamation': faTriangleExclamation,
   user: faUser,
-  video: faVideo,
   'wand-magic-sparkles': faWandMagicSparkles,
   'table-columns': faTableColumns,
   wrench: faWrench,

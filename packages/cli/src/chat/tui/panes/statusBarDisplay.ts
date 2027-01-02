@@ -10,8 +10,8 @@ import {
 import {
   keyHintsText,
   LEFT_RIGHT_KEYS,
+  NAVIGATE_HINT,
   TRANSCRIPT_HINT,
-  UP_DOWN_KEYS,
   type KeyHint,
 } from '@cli/tui/ui/KeyHints';
 import { loadingFrameAt } from '@cli/tui/ui/LoadingIndicator';
@@ -398,12 +398,12 @@ function childListKeyHints(
   };
   const expand = { key: LEFT_RIGHT_KEYS, action: 'collapse/expand' };
   const stop = selectionStoppable ? { key: 'x', action: 'stop' } : undefined;
-  const select = { key: UP_DOWN_KEYS, action: 'select' };
   const input = { key: 'Tab/Esc', action: 'input' };
   return fittingKeyHints(
     [
-      [select, enter, expand, stop, input, ctrlC],
-      selectionStoppable && [select, stop, input, ctrlC],
+      [NAVIGATE_HINT, enter, expand, stop, input, ctrlC],
+      [NAVIGATE_HINT, enter, stop, input, ctrlC],
+      selectionStoppable && [NAVIGATE_HINT, stop, input, ctrlC],
       [enter, input, ctrlC],
       // The narrow row keeps the way back to input; Esc alone still fits.
       [enter, { key: 'Esc', action: 'input' }, ctrlC],

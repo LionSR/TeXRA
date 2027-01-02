@@ -177,8 +177,9 @@ const DESKTOP_COMMAND_ICONS = {
   IconName
 >;
 
-/** Opening Bot is a project message, not a palette command. */
-export const BOT_ICON: IconName = 'comments';
+/** Bot's mark wherever it is named. Opening Bot is a project message, not a
+ *  palette command. */
+export const BOT_ICON: IconName = 'robot';
 export const BOT_NAME = 'Bot';
 
 /** Command `id`'s icon, on the palette and on every button that runs it. */

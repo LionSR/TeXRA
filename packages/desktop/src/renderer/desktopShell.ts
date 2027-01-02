@@ -278,7 +278,7 @@ export function shellSidebarTemplate(
           bot
             ? html` <div class="shell-project-item shell-bot">
                 <span class="shell-status-button"
-                  >${projectMark(12, waIcon('robot'))}</span
+                  >${projectMark(12, waIcon(BOT_ICON))}</span
                 >
                 ${renderLabeledActionButton({
                   id: 'shellBot',
