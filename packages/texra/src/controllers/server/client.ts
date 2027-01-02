@@ -707,17 +707,18 @@ interface Connected {
   readonly lost: Effect.Effect<void>;
 }
 
-/** What a link holds: the client it is connected through, or none and why,
- *  as a window says it. `lasting`: waiting on the link does not bring the
- *  service back (a newer service stays until it exits; a link that gave up
- *  starts no more), so whoever waits is told `away` instead. */
-export type Linked =
-  | Connected
-  | {
-      readonly client: null;
-      readonly away: string;
-      readonly lasting: boolean;
-    };
+/** Nothing is held through the service, and why, as a window says it.
+ *  `lasting`: waiting does not bring it back (a newer service stays until it
+ *  exits; a link that gave up starts no more), so whoever waits is told
+ *  `away` instead. */
+export interface ServiceAway {
+  readonly client: null;
+  readonly away: string;
+  readonly lasting: boolean;
+}
+
+/** What a link holds: the client it is connected through, or none. */
+export type Linked = Connected | ServiceAway;
 
 /** A window's lasting hold on the service, which goes away while the service
  *  is and comes back as the link reaches it again. */
