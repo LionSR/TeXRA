@@ -144,22 +144,20 @@ const STDERR_TAIL_LIMIT = 2000;
 
 /** One line of `--json` output. The CLI's events have no schema but the SDK's
  *  types, and the SDK reads its own CLI's lines unchecked too. */
+const EventLine = Schema.fromJsonString(
+  Schema.declare(
+    (event): event is ThreadEvent =>
+      Predicate.isObject(event) && Predicate.isString(event.type),
+  ),
+);
+
 const decodeEvent = (line: string) =>
-  Effect.try({
-    try: (): unknown => JSON.parse(line),
-    catch: (cause) =>
-      new ToolError(
-        `The Codex CLI printed a line that is not an event: ${headExcerpt(line, 200)}`,
-        { cause },
-      ),
-  }).pipe(
-    Effect.filterOrFail(
-      // cast: the SDK's own reading of the same line.
-      (event): event is ThreadEvent =>
-        Predicate.isObject(event) && Predicate.isString(event.type),
-      () =>
+  Schema.decodeEffect(EventLine)(line).pipe(
+    Effect.mapError(
+      (cause) =>
         new ToolError(
           `The Codex CLI printed a line that is not an event: ${headExcerpt(line, 200)}`,
+          { cause },
         ),
     ),
   );
