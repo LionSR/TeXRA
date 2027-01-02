@@ -36,6 +36,7 @@ import {
   optionalInput,
   ToolError,
   type ToolEnv,
+  withLogChannel,
 } from '@texra-ai/worldline/plugins';
 import { headExcerpt } from '@texra-ai/worldline/schemas';
 
@@ -186,7 +187,16 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
     )
     .pipe(Effect.mapError(asToolError));
   const stderr = yield* keepStderrTail(handle.stderr, STDERR_TAIL_LIMIT);
-  yield* Effect.forkScoped(Stream.runDrain(stderr.stream));
+  yield* Effect.forkScoped(
+    stderr.stream.pipe(
+      Stream.runDrain,
+      Effect.ignore({
+        log: 'Warn',
+        message: "The Codex CLI's stderr could not be read; its tail ends here",
+      }),
+      withLogChannel(CODEX_CLOUD_AGENT_NAME),
+    ),
+  );
   // A lost connection or a missing sign-in prints no event, only this.
   const exited = Effect.gen(function* () {
     const code = yield* handle.exitCode;
