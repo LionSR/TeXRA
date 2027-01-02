@@ -235,15 +235,47 @@ const HARNESS_LAYERS = [
   'effect',
 ];
 
-const LAYER_ZONES: Zone<ImportBan>[] = HARNESS_LAYERS.map((layer, rank) => ({
-  in: [`packages/harness/src/${layer}`],
-  bans: HARNESS_LAYERS.slice(rank + 1).flatMap((dir) =>
-    importsOf(
-      [`packages/harness/src/${dir}`],
-      'The harness imports from a lower layer only (HARNESS_LAYERS in oxlint.config.mts).',
+/** The app's source directories, lowest first, under the same rule. */
+const APP_LAYERS = [
+  'types',
+  'shared',
+  'common',
+  'hosts',
+  'utils',
+  'platform',
+  'telemetry',
+  'model',
+  'latex',
+  'ui',
+  'tools',
+  'agent',
+  'controllers',
+];
+
+const LAYER_ZONES: Zone<ImportBan>[] = [
+  ...HARNESS_LAYERS.map((layer, rank) => ({
+    in: [`packages/harness/src/${layer}`],
+    bans: HARNESS_LAYERS.slice(rank + 1).flatMap((dir) =>
+      importsOf(
+        [`packages/harness/src/${dir}`],
+        'The harness imports from a lower layer only (HARNESS_LAYERS in oxlint.config.mts).',
+      ),
     ),
-  ),
-}));
+  })),
+  ...APP_LAYERS.map((layer, rank) => {
+    const message =
+      'The app imports from a lower layer only (APP_LAYERS in oxlint.config.mts).';
+    const above = APP_LAYERS.slice(rank + 1);
+    return {
+      in: [`packages/texra/src/${layer}`],
+      bans: above.flatMap((dir) => [
+        ...importsOf([`packages/texra/src/${dir}`], message),
+        // One alias covers the whole package, so `importsOf` finds none here.
+        { group: [`@texra/${dir}/**`], message },
+      ]),
+    };
+  }),
+];
 
 /** Code bundled for a webview or a browser page. */
 const BROWSER_BUNDLES = [
