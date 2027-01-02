@@ -15,7 +15,7 @@ import {
 } from '@shared/schemas';
 import type { UsageLog } from '@shared/usageLog';
 import type { WorkspaceRoots } from '@platform/workspaceRoots';
-import { environment } from '@utils/system/nodeWorkspace';
+import { ProjectEnvironment } from '@utils/system/nodeWorkspace';
 
 /**
  * The priced usage of one turn, or `null` when the provider reported none.
@@ -76,7 +76,6 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
   { config }: Pick<WorkspaceRoots, 'config'>,
 ): Effect.fn.Return<void> {
   if (usage === null) return;
-  const env = yield* environment;
   const cachedInputTokens = usage.cachedInputTokens ?? 0;
   yield* usageLog.log(
     {
@@ -97,6 +96,6 @@ export const reportUsage = Effect.fn('pricing.reportUsage')(function* (
       ...(attribution.runId === null ? {} : { runId: attribution.runId }),
     },
     config,
-    env,
+    yield* ProjectEnvironment,
   );
 });

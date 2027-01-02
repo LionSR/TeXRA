@@ -5,7 +5,7 @@
  * exhaustive event readers, including the NDJSON projection. Renderers read
  * the session view, which reads that state and the rows in one step.
  */
-import { Context, type Effect, type Scope, type Stream } from 'effect';
+import { Context, type Effect, type Stream } from 'effect';
 
 import {
   listingTypeOf,
@@ -22,7 +22,7 @@ import type {
   DatabaseWriteFailed,
 } from './database';
 import type { LiveText, StreamedText } from './liveText';
-import type { RunStateRowType } from './runState';
+import type { RunState, RunStateRowType } from './runState';
 import type { WithBlobs } from './historyTurns';
 
 /** Every view follows the listing and the spend, even with no run open. */
@@ -66,18 +66,17 @@ export type NonStateDraft = WithBlobs<
   >
 >;
 
-/** Rows another owner decides inside a job, appended with the job's own
- *  batch so both commit or neither. */
-export type Alongside = Effect.Effect<
-  readonly NonStateDraft[],
-  never,
-  Scope.Scope
->;
+/** Rows another owner decides inside a job from the state its own batch
+ *  leaves, appended with that batch so both commit or neither. */
+export type Alongside = (
+  after: RunState,
+) => Effect.Effect<readonly NonStateDraft[]>;
 
-/** One ordered append to the log, as the publisher hands it to a job: a
- *  savepoint of the job's one transaction. A row that is part of a run's
- *  state goes through `runStateAppend` instead, which only the run's cell
- *  (`RunCell.append`), a run's end and the session's requests hold. */
+/** One ordered append to the log, as the publisher hands it to a job, in the
+ *  job's one transaction: a job cannot go on from one that failed. A row that
+ *  is part of a run's state goes through `runStateAppend` instead, which only
+ *  the run's cell (`RunCell.append`), a run's end and the session's requests
+ *  hold. */
 export type Append = (
   events: readonly NonStateDraft[],
 ) => Effect.Effect<

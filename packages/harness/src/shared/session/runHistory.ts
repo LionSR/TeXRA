@@ -191,9 +191,9 @@ export interface RunCell {
    * one uninterruptible region under the cell's lock, the wait for the lock
    * included: a tool result queued behind a sibling when the run stops
    * belongs to a tool that already ran, and committing it keeps a resume
-   * from running it again. `alongside` decides another aggregate's rows,
-   * appended after the batch's in its one append: a child turn's delivery
-   * to its parent. Failure of any member commits none.
+   * from running it again. `alongside` decides rows outside the run's
+   * state from the state the batch leaves, appended after the batch in its
+   * one transaction. Failure of any member commits none.
    *
    * Preconditions, checked before anything commits; a violation is a
    * defect:

@@ -611,9 +611,11 @@ export const stepFor = Effect.fn('Step.for')(function* <E = never>(
   );
   const { tools } = step;
   const roots = yield* SessionRoots;
-  const delegation = yield* readDelegationTargets(step.agents, roots.config);
   const offered = [...tools.registry.keys()];
-  const sections = yield* step.sections;
+  const [delegation, sections] = yield* Effect.all(
+    [readDelegationTargets(step.agents, roots.config), step.sections],
+    { concurrency: 'unbounded' },
+  );
   const deadline = subscriptionDeadline(
     yield* ScopedRef.get(run.model),
     state.turnStartedAt,

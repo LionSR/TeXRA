@@ -333,11 +333,12 @@ export class Database extends Context.Service<
   {
     readonly reads: RunReads;
     /**
-     * Append an ordered batch across aggregates, whole or not at all, in
-     * the caller's {@link job} or its own transaction; `seq` and `commit`
-     * follow batch order and the writer is this process. A closed target
-     * refuses the batch as `DatabaseAggregateClosed`; any other rollback is
-     * `DatabaseWriteFailed`.
+     * Append an ordered batch across aggregates; `seq` and `commit` follow
+     * batch order and the writer is this process. A closed target refuses
+     * the batch as `DatabaseAggregateClosed`; any other failure is
+     * `DatabaseWriteFailed`. Outside a {@link job} the batch is a
+     * transaction of its own. Inside one it is part of the job's, so a job
+     * whose append failed must fail too: the batch can be partly written.
      */
     readonly appendAll: (
       drafts: readonly WithBlobs<SessionRowDraft>[],
