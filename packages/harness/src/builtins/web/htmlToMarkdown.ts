@@ -28,7 +28,7 @@ const isSecondDrawing = (node: HTMLElement): boolean =>
  *  array's preamble has no other name and stays. */
 const withNamedBars = (tex: string): string =>
   tex.replaceAll(
-    /\\begin\{array\}\{[^}]*\}|\\[^]|\|/g,
+    /\\begin\{array\}\{(?:[^{}]|\{[^{}]*\})*\}|\\[^]|\|/g,
     (token) =>
       ({ '|': String.raw`\vert `, '\\|': String.raw`\Vert ` })[token] ?? token,
   );
