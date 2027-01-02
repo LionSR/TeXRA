@@ -28,8 +28,8 @@ import {
   CLOSE_HINT,
   KeyHints,
   LEFT_RIGHT_KEYS,
+  NAVIGATE_HINT,
   TRANSCRIPT_HINT,
-  UP_DOWN_KEYS,
   type KeyHint,
 } from '@cli/tui/ui/KeyHints';
 import {
@@ -178,7 +178,7 @@ export function ScriptStagePopup({
   else if (call?.talkable === true) enterAction = TALK_TO_AGENT.toLowerCase();
   const hints: KeyHint[] = [
     ...(stages.length > 1 ? [{ key: LEFT_RIGHT_KEYS, action: 'script' }] : []),
-    { key: UP_DOWN_KEYS, action: 'select' },
+    NAVIGATE_HINT,
     ...(target !== undefined
       ? [
           {
