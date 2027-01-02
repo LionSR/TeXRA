@@ -1,0 +1,1 @@
+import{V as e,et as t,mt as n,tt as r}from"./chunks/framework.Clz3amnl.js";var i=JSON.parse(`{"title":"Changelog","description":"","frontmatter":{},"headers":[],"relativePath":"changelog.md","filePath":"changelog.md"}`),a={name:`changelog.md`};function o(e,i,a,o,s,c){return n(),t(`div`,null,[...i[0]||=[r("",27)]])}var s=e(a,[[`render`,o]]);export{i as __pageData,s as default};
