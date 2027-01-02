@@ -70,6 +70,7 @@ import {
   threadIdInput,
   type AgentCliAccess,
 } from './agentCliShared';
+import { cliVersion } from './availabilityProbes';
 import { runAgy } from './cliAccounts';
 import { executableOnPath } from './vendorPackages';
 import type { AgentMcp } from './agentMcp';
@@ -683,12 +684,12 @@ const readAccountQuota = Effect.fn('antigravity.readAccountQuota')(function* (
   binary: string,
 ): Effect.fn.Return<AgentQuota, never, ChildProcessSpawner> {
   const stated = yield* runAgy(binary, ['--version'], 5000);
-  const version = SemVer.parse(/\d+\.\d+\.\d+/.exec(stated.stdout)?.[0] ?? '');
-  if (!stated.success || Result.isFailure(version))
+  const version = cliVersion(stated.stdout);
+  if (!stated.success || version === undefined)
     return { unknown: 'The Antigravity CLI did not state its version.' };
-  if (SemVer.isLessThan(version.success, USAGE_MIN_VERSION))
+  if (SemVer.isLessThan(version, USAGE_MIN_VERSION))
     return {
-      unknown: `Antigravity CLI ${SemVer.format(version.success)} cannot report its quota; ${SemVer.format(USAGE_MIN_VERSION)} or later can.`,
+      unknown: `Antigravity CLI ${SemVer.format(version)} cannot report its quota; ${SemVer.format(USAGE_MIN_VERSION)} or later can.`,
     };
   const result = yield* runAgy(
     binary,

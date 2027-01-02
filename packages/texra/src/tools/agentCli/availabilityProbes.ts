@@ -5,7 +5,7 @@
  */
 
 // Third-party imports
-import { Effect, type FileSystem } from 'effect';
+import { Effect, Result, SemVer, type FileSystem } from 'effect';
 
 // Local imports
 import { CommandDirs, IS_WINDOWS, isWsl } from '@texra-ai/worldline/node';
@@ -39,6 +39,16 @@ export function installCommandLines(commands: InstallCommands): string {
     .map(([command, place]) => `  ${command.padEnd(width)}  (${place})`)
     .join('\n');
 }
+
+/**
+ * The semver a CLI states in its `--version` output, nothing when the output
+ * names none. The output may carry text around the version, so the first
+ * `major.minor.patch` it holds is the version.
+ */
+export const cliVersion = (stdout: string): SemVer.SemVer | undefined => {
+  const parsed = SemVer.parse(/\d+\.\d+\.\d+/.exec(stdout)?.[0] ?? '');
+  return Result.isSuccess(parsed) ? parsed.success : undefined;
+};
 
 /**
  * The availability check shared by the CLI integrations: resolve the native
