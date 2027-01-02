@@ -10,23 +10,14 @@ import {
   type EnableableModelRow,
 } from '@texra/controllers/settingsView/modelSelection';
 import { BACK_HINT } from '@cli/tui/ui/KeyHints';
-import { AsyncListForm } from './_shared/ListForm';
+import { AsyncListForm, type WritingFormProps } from './_shared/ListForm';
 import { enabledLabel } from '@ui/copy/format';
 import { useChatProcess } from '../chatProcess';
 
 /** What `/config` calls the list. */
 export const MODEL_LIST_LABEL = 'Model list';
 
-interface EnabledModelsFormProps {
-  readonly availableRows: number;
-  readonly onClose: () => void;
-  /** Told why a toggle could not be saved. */
-  readonly onError: (error: unknown) => void;
-}
-
-export function EnabledModelsForm(
-  props: EnabledModelsFormProps,
-): React.JSX.Element {
+export function EnabledModelsForm(props: WritingFormProps): React.JSX.Element {
   const { roots } = useChatProcess();
   return (
     <AsyncListForm<readonly EnableableModelRow[], EnableableModelRow>
