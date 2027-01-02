@@ -23,6 +23,16 @@ const isSecondDrawing = (node: HTMLElement): boolean =>
   /\b(katex-html|mwe-math-fallback-image)/.test(node.className) &&
   node.previousElementSibling?.querySelector('math') != null;
 
+/** TeX with its bars named, for a table cell: the table plugin writes every
+ *  `|` there as `\|`, which in TeX turns |G| into a norm. A column rule in an
+ *  array's preamble has no other name and stays. */
+const withNamedBars = (tex: string): string =>
+  tex.replaceAll(
+    /\\begin\{array\}\{(?:[^{}]|\{[^{}]*\})*\}|\\[^]|\|/g,
+    (token) =>
+      ({ '|': String.raw`\vert `, '\\|': String.raw`\Vert ` })[token] ?? token,
+  );
+
 /**
  * HTML as Markdown for model-facing context, one configuration for every
  * caller. The converter and the DOM it parses into load with the first page.
@@ -87,6 +97,7 @@ export const htmlToMarkdown = (
             if (content.trim()) unread.push('The MathML converted to nothing');
             return content;
           }
+          if (math.closest('td, th')) tex = withNamedBars(tex);
           return math.getAttribute('display') === 'block'
             ? `$$${tex}$$`
             : `$${tex}$`;
@@ -107,7 +118,10 @@ export const htmlToMarkdown = (
           );
         },
       });
-      return { markdown: service.turndown(html), unread };
+      // XML writes MathML under a prefix (`<mml:math>`), which an HTML parser
+      // takes for unknown elements.
+      const unprefixed = html.replaceAll(/(<\/?)mml:/gi, '$1');
+      return { markdown: service.turndown(unprefixed), unread };
     },
     catch: (cause) =>
       new HtmlUnconverted({
