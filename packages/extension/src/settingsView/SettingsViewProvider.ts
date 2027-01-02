@@ -9,7 +9,7 @@ import { signInWithSubscription } from '@frontend/auth/subscriptionSignIn';
 import { fromHost } from '@texra/controllers/session/hostCallFailure';
 import type { SubscriptionProviderId } from '@texra/controllers/modelAccess/subscriptionProviders';
 import type { SettingsTarget } from '@texra/shared/settingsView/settingsTarget';
-import { openDirectory, openFile } from '../progressView/openFile';
+import { openDirectory, openFile } from '@frontend/vscode/openFile';
 import { BundledViewContentProvider } from '../common/webview/BundledViewContentProvider';
 import { SettingsClientEnvelopeSchema } from '@texra/shared/settingsView/settingsViewMessages';
 import { makeSettingsViewBody } from '@texra/controllers/settingsView/settingsViewBody';

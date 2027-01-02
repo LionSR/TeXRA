@@ -34,7 +34,7 @@ import {
   MODEL_SWITCH_WHILE_STARTING,
   type CliModelPick,
 } from '../commands/handlers/modelCommands';
-import { CHAT_KEY_RECOVERY } from '../commands/handlers/slashContext';
+import { CHAT_KEY_RECOVERY } from '../modelConnection';
 import { useSignal } from '../state/useSignal';
 import { AsyncListForm } from './_shared/ListForm';
 

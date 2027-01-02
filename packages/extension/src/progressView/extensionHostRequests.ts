@@ -23,7 +23,7 @@ import type { GuiWindowHost } from '@texra/controllers/session/openGuiWindow';
 
 // Local file imports
 import type { SettingsViewProvider } from '../settingsView/SettingsViewProvider';
-import { openDirectory, openFile } from './openFile';
+import { openDirectory, openFile } from '@frontend/vscode/openFile';
 
 export interface ExtensionHostRequestsOptions {
   readonly roots: WorkspaceRoots;

@@ -15,7 +15,6 @@ import {
 } from '@texra-ai/worldline/host';
 import { ToolRegistry, ToolCatalog } from '@texra-ai/worldline/plugins';
 import { EditorIntegration } from '@texra/hosts/editorIntegration';
-import type { CliAgent } from '@texra/shared/pickerOptions';
 import type {
   PluginRow,
   ToolCommandKind,
@@ -23,7 +22,6 @@ import type {
   ToolInstallAction,
 } from '@texra/shared/settingsView/settingsViewMessages';
 import { preferredInstallCommand } from '@texra/tools/agentCli/availabilityProbes';
-import { codingAgent } from '@texra/tools/agentCli/externalAgents';
 import type { PluginCard, TexraPlugin } from '@texra/tools/texraPlugin';
 
 import { SettingsRequestFailed } from './settingsHostBindings';
@@ -119,36 +117,6 @@ const buildToolDashboardItems = Effect.fn('buildToolDashboardItems')(function* (
     });
   }
   return [...builtin, ...probed];
-});
-
-/**
- * The coding-agent CLIs found on this machine: the plugins that run an
- * external agent a new task can start (`codingAgent`), whose availability
- * probe found their CLI.
- */
-export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
-  results: readonly ExternalToolCheckResult[],
-) {
-  const resultById = new Map(results.map((result) => [result.id, result]));
-  const disabled = yield* (yield* ToolCatalog).disabled;
-  const plugins: readonly TexraPlugin[] = [
-    ...(yield* ToolRegistry).entries.values(),
-  ];
-  return plugins.flatMap((plugin): CliAgent[] => {
-    const launchesAgent = Object.keys(plugin.externalAgents ?? {}).some(
-      (name) => codingAgent(name) !== undefined,
-    );
-    const result = resultById.get(plugin.id);
-    if (!launchesAgent || result?.status !== 'available') return [];
-    return [
-      {
-        id: plugin.id,
-        name: plugin.dashboard?.name ?? plugin.id,
-        detail: result.statusDetail ?? '',
-        enabled: !disabled.has(plugin.id),
-      },
-    ];
-  });
 });
 
 /** The roots a plugins page reads: the user's `mcp.json` under its storage

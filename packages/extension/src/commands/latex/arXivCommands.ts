@@ -22,7 +22,7 @@ import {
 } from '@texra/latex/arxivProcessor';
 import { LatexProgress } from '@texra/latex/progress';
 import type { WorkspaceRoots } from '@texra-ai/worldline';
-import { openDirectory } from '@progressView/openFile';
+import { openDirectory } from '@frontend/vscode/openFile';
 
 const CHANNEL = 'arXivCommands';
 

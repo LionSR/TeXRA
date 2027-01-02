@@ -34,11 +34,14 @@ import {
 } from '@texra-ai/worldline/schemas';
 
 import { modelRefOf } from '@texra-ai/llm';
-import { DEFAULT_AGENT_MODEL } from '@texra/model/curatedModels';
+import { DEFAULT_AGENT_MODEL } from '@texra/shared/model/curatedModels';
 
 import type { BridgeError } from './bridgeErrors';
 import { UserQuestionEntrySchema } from './userQuestionAnswer';
-import { imageChips, renumberImageChips } from '../utils/pastedImageName';
+import {
+  imageChips,
+  renumberImageChips,
+} from '@texra/shared/utils/pastedImageName';
 import {
   changedRunIds,
   type CommitOrdinal,

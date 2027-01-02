@@ -1,16 +1,11 @@
 import { type CliContext } from '@cli/runtime/platform/cliContext';
-import { selectCliRunnableModel } from '@cli/runtime/models/modelAccess';
 import { type CliSignInProgress } from '@cli/runtime/models/subscriptionLogin';
 import { setTransientNotice } from '@cli/chat/tui/state/cliState';
 import { type TuiSession } from '@cli/chat/tui/state/sessionRunState';
 import { appendLocalNotice } from '@cli/chat/tui/state/transcript';
 import type { RunId } from '@texra-ai/worldline/schemas';
 import type { Session } from '@texra-ai/worldline';
-import type {
-  ProcessServices,
-  RunModelCandidate,
-} from '@texra-ai/worldline/host';
-import type { ConfigProvider } from '@texra-ai/worldline/plugins';
+import type { ProcessServices } from '@texra-ai/worldline/host';
 import type { Effect } from 'effect';
 import type { RequestRejection } from '@texra/controllers/session/hostCallFailure';
 import type { ChatSessionController } from '../../../chatSessionController';
@@ -74,16 +69,3 @@ export const transcriptSlashCommandOutput: SlashCommandOutput = {
       ? appendLocalNotice(message)
       : setTransientNotice(message),
 };
-
-/** What a chat says to do about a model that cannot run. */
-export const CHAT_KEY_RECOVERY = 'Sign in or add an API key with /login.';
-
-/** The model a chat run takes, worded in the chat's terms when none can. */
-export const selectChatModel = (
-  config: ConfigProvider,
-  candidate: RunModelCandidate,
-) =>
-  selectCliRunnableModel([candidate], {
-    config,
-    recovery: CHAT_KEY_RECOVERY,
-  });

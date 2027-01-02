@@ -12,7 +12,7 @@ import { HELPER_MODEL_SETTING } from '@texra-ai/worldline/schemas';
 import {
   CLI_CHEAP_START_MODEL,
   CURATED_MODELS,
-} from '@texra/model/curatedModels';
+} from '@texra/shared/model/curatedModels';
 import { CLAUDE_AGENT_DEFAULT_MODEL } from '@texra/tools/agentCli/claudeAgent';
 import { CODEX_DEFAULT_MODEL } from '@texra/tools/agentCli/codexConfig';
 import { TEXRA_SETTINGS } from '@texra/shared/settings/texraSettings';

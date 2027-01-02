@@ -9,6 +9,7 @@ import { Effect, Latch, Stream } from 'effect';
 
 import {
   type ProcessServices,
+  type RunModelCandidate,
   type RunModelDecisionReason,
   subscribeModelAccessChanges,
 } from '@texra-ai/worldline/host';
@@ -18,6 +19,7 @@ import {
 } from '@texra-ai/worldline/plugins';
 import { toErrorMessage } from '@texra-ai/worldline/schemas';
 import { SETUP_AGENT_NAME } from '@texra/agent/entryAgent';
+import { selectCliRunnableModel } from '@cli/runtime/models/modelAccess';
 import { resolveSetupLaunchModel } from '@texra/model/setupCredentialAccess';
 
 import {
@@ -30,8 +32,20 @@ import {
   appendLocalErrorTranscript,
   appendLocalNotice,
 } from './state/transcript';
-import { selectChatModel } from './commands/handlers/slashContext';
 import type { ChatSessionController } from '../chatSessionController';
+
+/** What a chat says to do about a model that cannot run. */
+export const CHAT_KEY_RECOVERY = 'Sign in or add an API key with /login.';
+
+/** The model a chat run takes, worded in the chat's terms when none can. */
+export const selectChatModel = (
+  config: ConfigProvider,
+  candidate: RunModelCandidate,
+) =>
+  selectCliRunnableModel([candidate], {
+    config,
+    recovery: CHAT_KEY_RECOVERY,
+  });
 
 /**
  * No model route is usable yet: the chat opened without a credential, so the

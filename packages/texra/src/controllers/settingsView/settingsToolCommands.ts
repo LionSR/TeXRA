@@ -30,13 +30,13 @@ import {
   DEFAULT_LATEX_SETTINGS_STATUS,
   type LatexSettingsStatus,
 } from '@texra/shared/settingsView/settingsViewMessages';
+import { detectedAgentClis } from '@texra/tools/agentCli/externalAgents';
 import {
   platformManagerInstalled,
   toolReport,
 } from '@texra/utils/system/toolChecks';
 import {
   buildPluginRows,
-  detectedAgentClis,
   toolTerminalCommand,
   type PluginPageRoots,
 } from '@texra/controllers/settingsView/pluginRows';
