@@ -12,10 +12,11 @@ import {
   Result,
   Schedule,
   Schema,
+  Struct,
 } from 'effect';
 import { HttpClient, HttpClientError, HttpClientRequest } from 'effect/http';
 
-import { UsageLog } from '@texra-ai/worldline/host';
+import { UsageLog, UsageRecordSchema } from '@texra-ai/worldline/host';
 import {
   cappedBackoff,
   randomizedExponentialBackoff,
@@ -34,13 +35,24 @@ import {
 import { CLOUD_FUNCTIONS, readOrCreateInstallId } from '@texra/cloud';
 import { TELEMETRY_ENABLED_SETTING } from '@texra/shared/settings/texraSettings';
 import {
-  UsageLogEntrySchema,
+  UsageStampSchema,
   type UsageLogEntry,
 } from '@texra/shared/usageLogEntry';
 
 const CHANNEL = 'UsageLogService';
 
 const USAGE_LOG_ENDPOINT = `${CLOUD_FUNCTIONS}/log-usage-v2`;
+
+/**
+ * One entry of the batch: the harness's record of a call, its run id as
+ * `streamId`, and what this host stamps. Each entry is checked against it
+ * before queueing, and the edge function must accept everything this schema
+ * accepts.
+ */
+const UsageLogEntrySchema: Schema.Codec<UsageLogEntry, unknown> =
+  UsageRecordSchema.mapFields(Struct.omit(['runId'])).mapFields(
+    Struct.assign(UsageStampSchema.fields),
+  );
 
 /** The edge function's answer to a batch. */
 const UsageLogResponseSchema = Schema.Union([

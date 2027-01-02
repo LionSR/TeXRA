@@ -9,6 +9,9 @@ Bot has one saved model (`BOT_MODEL`, `packages/texra/src/model/modelOptions.ts`
   project is Bot's, no coding agent is chosen, and the run is a top-level agent's,
   or the form `launchesBot`. It then sends `setBotModel` in place of `run.model`
   (`renderModelPicker`, `packages/texra/src/ui/progress/components/SessionComposer.ts`).
+- **The launch form** starts on it: `reconcileLaunch`
+  (`packages/texra/src/shared/session/surface.ts`) fills in the saved model whenever
+  `launchesBot` holds and the host sends one, which it does only for Bot's project.
 - **The window** checks only that the project is Bot's, then switches the run and
   saves the model (`setBotModel`, `packages/texra/src/controllers/session/openGuiWindow.ts`).
 - **Slack** reads the saved model, or saves a first one, and moves an open run to it

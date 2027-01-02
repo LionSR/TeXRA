@@ -371,6 +371,11 @@ const IMPORT_ZONES: Zone<ImportBan>[] = [
   ...LAYER_ZONES,
   { bans: HARNESS_INTERNALS, in: HARNESS_CONSUMERS },
   { bans: BROWSER_BUNDLE, in: BROWSER_BUNDLES },
+  {
+    // The browser loads `shared/` too; a type leaves nothing in the bundle.
+    bans: BROWSER_BUNDLE.map((ban) => ({ ...ban, allowTypeImports: true })),
+    in: ['packages/texra/src/shared'],
+  },
   { bans: VSCODE_OR_ELECTRON, in: ['packages/cli/src'] },
   { bans: REPO_MODULES, in: ['packages/llm/src'] },
   { bans: VENDOR_SDKS, in: ['packages/llm/src'], except: LLM_PROTOCOLS },
