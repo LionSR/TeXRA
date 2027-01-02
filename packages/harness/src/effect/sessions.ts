@@ -214,9 +214,9 @@ export interface Session<
    * Continue a stored run from where its history stops, with the same kind
    * of handle {@link start} gives. Pass the custom `runTools` it was started
    * with unless this session has them from before. Tools are checked before
-   * the session opens or joins the requested run. Concurrent callers receive handles for the same activation. A run
-   * that cannot continue fails with {@link ResumeRefused}, whose `reason`
-   * says why.
+   * the session opens or joins the requested run. Concurrent callers receive
+   * handles for the same activation. A run that cannot continue fails with
+   * {@link ResumeRefused}, whose `reason` says why.
    */
   readonly resume: (
     runId: RunId,

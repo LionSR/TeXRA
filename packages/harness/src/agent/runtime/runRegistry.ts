@@ -322,9 +322,9 @@ interface SessionRuns {
   /** A client started or continued `id`, bringing what no row can hold: the
    *  provider API-key variables of its environment (`StartInput.apiKeys`)
    *  and its own tools (`StartInput.runTools`). Each replaces the one the run
-   *  had from its next opening or model binding on. A client whose
-   *  environment holds no keys, or a caller that gives none or no tools,
-   *  leaves those. */
+   *  had from its next opening or model binding on. Keys that are absent or
+   *  empty leave the run's; absent tools leave the run's, and an empty list
+   *  clears them. */
   readonly useClient: (id: RunId, client: RunClient) => void;
   /** The tools the client that last gave any brought to `id`. */
   readonly clientTools: (id: RunId) => NonNullable<RunClient['runTools']>;
