@@ -4,7 +4,7 @@
  */
 // Third-party imports
 import { it } from '@effect/vitest';
-import { Effect, Layer, type Scope } from 'effect';
+import { Effect, Layer, Schema, type Scope } from 'effect';
 import { expect } from 'vitest';
 
 // Package imports
@@ -12,6 +12,7 @@ import { ReasoningEffort } from '@texra-ai/llm';
 import { ModelFetch, type LocalSession, Sessions } from '@texra-ai/worldline';
 import { harnessBuiltins } from '@texra-ai/worldline/builtins';
 import { setReasoningLevel } from '@texra-ai/worldline/host';
+import { defineTool, executed } from '@texra-ai/worldline/plugins';
 import { runViewOf } from '@texra-ai/worldline/schemas';
 
 // Local imports
@@ -177,6 +178,48 @@ it.live('a continued run keeps the effort it started at', () => {
         yield* session.request({ kind: 'followUp.send', runId, text: 'On.' });
         yield* session.view.rest(runId);
         expect(sent.at(-1)).toBe('max');
+      }),
+  );
+});
+
+// A message opens a stopped run with nobody passing its tools again. It once
+// answered without them.
+it.live('a continued run keeps the tools its client gave it', () => {
+  const offered: string[][] = [];
+  return withModel(
+    async (body) => {
+      if (body.includes('Go.'))
+        offered.push(
+          JSON.parse(body).tools.map(({ name }: { name: string }) => name),
+        );
+      return { text: 'done' };
+    },
+    (session, model) =>
+      Effect.gen(function* () {
+        const run = yield* session.start({
+          label: 'chat',
+          system: 'Answer.',
+          tools: ['read_file'],
+          runTools: [
+            defineTool({
+              name: 'lab_reading',
+              description: 'Read the instrument.',
+              schema: Schema.Struct({}),
+              execute: () => Effect.succeed(executed('42')),
+            }),
+          ],
+          instruction: 'Go.',
+          model,
+          interactive: true,
+        });
+        const { runId } = run;
+        yield* session.view.rest(runId);
+        yield* session.request({ kind: 'run.stop', runId });
+        yield* run.result;
+        yield* session.request({ kind: 'followUp.send', runId, text: 'More.' });
+        yield* session.view.rest(runId);
+        expect(offered.at(-1)).toContain('lab_reading');
+        expect(offered.at(-1)).toEqual(offered[0]);
       }),
   );
 });

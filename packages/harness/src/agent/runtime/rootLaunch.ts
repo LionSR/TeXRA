@@ -10,11 +10,7 @@ import {
   type RunHistory,
   type SessionLog,
 } from '@shared/session/runHistory';
-import {
-  type AgentOpeningError,
-  executeAgent,
-  type ExecuteAgentOptions,
-} from './executeAgent';
+import { type AgentOpeningError, executeAgent } from './executeAgent';
 import { externalAgentRun } from './processRun';
 import { type LaunchRejection, RunRegistry } from './runRegistry';
 import type { SecretsFailed } from '@texra-ai/llm';
@@ -44,13 +40,12 @@ export type SessionServices =
   | SessionRoots;
 
 /** A root launch as `session.start` hands it over: the configuration it
- *  resolved, the run id it minted, the start's options in its own words
- *  (`StartOptionsSchema`), and the run's own tools. */
-type RootLaunch = typeof StartOptionsSchema.Type &
-  Pick<ExecuteAgentOptions, 'tools'> & {
-    readonly config: AgentConfig;
-    readonly runId: RunId;
-  };
+ *  resolved, the run id it minted, and the start's options in its own words
+ *  (`StartOptionsSchema`). */
+type RootLaunch = typeof StartOptionsSchema.Type & {
+  readonly config: AgentConfig;
+  readonly runId: RunId;
+};
 
 /**
  * START HERE: a root launch, what `session.start` runs. It forks the run
@@ -101,7 +96,6 @@ export const rootRun = Effect.fn('rootRun')(function* (
     runId,
     executeAgent(runId, launch.config, {
       stopAfterCycle: launch.interactive !== true,
-      tools: launch.tools,
       entry: { kind: 'fresh', registration },
     }),
   );

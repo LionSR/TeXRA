@@ -85,12 +85,11 @@ const start = Effect.fn('start')(function* (
     return yield* new LaunchRefused({
       message: `Run ${runId} already exists in this session.`,
     });
-  (yield* RunRegistry).useKeys(runId, input.apiKeys);
+  (yield* RunRegistry).useClient(runId, input);
   // A caller interrupted before the handle comes back gives up only the
   // wait: the run is its own fiber's, and a stop is how it ends.
   return yield* rootRun({
     ...input,
-    tools: input.runTools,
     config,
     runId,
   }).pipe(
@@ -108,12 +107,11 @@ type ResumeError = ResumeRefused | LaunchRefused | RunFailure;
  */
 const resume = Effect.fn('resume')(function* (
   runId: RunId,
-  { runTools, interactive, apiKeys }: ResumeInput = {},
+  input: ResumeInput = {},
 ): Effect.fn.Return<Run, ResumeError, SessionServices> {
-  (yield* RunRegistry).useKeys(runId, apiKeys);
+  (yield* RunRegistry).useClient(runId, input);
   const resumed = yield* resumeRun(runId, {
-    stopAfterCycle: interactive !== true,
-    tools: runTools,
+    stopAfterCycle: input.interactive !== true,
   }).pipe(Effect.mapError(launchFailure));
   if ('failed' in resumed)
     return yield* new ResumeRefused({

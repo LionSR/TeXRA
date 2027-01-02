@@ -36,8 +36,8 @@ import { ProjectTools } from './loop/step';
 import { ModelInvoker } from './ModelInvoker';
 import {
   AgentRun,
-  type AgentRunLayerInput,
   type RunLaunch,
+  type SubagentProgressNotify,
 } from './run/AgentRun';
 import { LabelsRootRuns, withSessionDescription } from './sessionDescription';
 import { type Launch, openedRun, RunRegistry } from './runRegistry';
@@ -46,7 +46,7 @@ import { launchEnv, validateLaunch } from './AgentLaunchContext';
 const CHANNEL = 'executeAgent';
 
 /** Options for {@link executeAgent}. */
-export interface ExecuteAgentOptions extends AgentRunLayerInput {
+export interface ExecuteAgentOptions {
   /** How the run is entered: fresh, with the registration its opening
    *  batch commits (the run is born with its opening or not at all), or
    *  resumed, from the `run.start` its resume read, less a parent the
@@ -70,6 +70,7 @@ export interface ExecuteAgentOptions extends AgentRunLayerInput {
    *  script and a root launched to run once end after it whatever this
    *  says. */
   readonly stopAfterCycle?: boolean;
+  readonly onProgress?: SubagentProgressNotify;
 }
 
 /** What a run this program drives is (`run.start.identity`), read from its
@@ -188,7 +189,7 @@ const openAgent = Effect.fn('executeAgent.open')(function* (
     );
   const services = yield* Layer.build(
     ModelInvoker.layer().pipe(
-      Layer.provideMerge(AgentRun.layer(launch, options)),
+      Layer.provideMerge(AgentRun.layer(launch, options.onProgress)),
     ),
   );
   const opening = yield* openToolUse().pipe(Effect.provide(services));
