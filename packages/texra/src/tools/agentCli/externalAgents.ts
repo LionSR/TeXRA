@@ -1,6 +1,12 @@
 // Third-party imports
-import { Schema } from 'effect';
+import { Effect, Schema } from 'effect';
+
+// Local imports
+import type { ExternalToolCheckResult } from '@texra-ai/worldline/host';
+import { ToolCatalog, ToolRegistry } from '@texra-ai/worldline/plugins';
 import { externalAgentOf, type RunIdentity } from '@texra-ai/worldline/schemas';
+import type { CliAgent } from '@texra/shared/pickerOptions';
+import type { TexraPlugin } from '@texra/tools/texraPlugin';
 
 // Local imports - coding agent plugins
 import { antigravity } from './antigravityPlugin';
@@ -56,6 +62,36 @@ export const CodingAgentName = Schema.Literals(
 /** The coding agent registered as `name`, if there is one. */
 export const codingAgent = (name: string) =>
   Object.hasOwn(agents, name) ? agents[name] : undefined;
+
+/**
+ * The coding-agent CLIs found on this machine: the plugins that run an
+ * external agent a new task can start (`codingAgent`), whose availability
+ * probe found their CLI.
+ */
+export const detectedAgentClis = Effect.fn('detectedAgentClis')(function* (
+  results: readonly ExternalToolCheckResult[],
+) {
+  const resultById = new Map(results.map((result) => [result.id, result]));
+  const disabled = yield* (yield* ToolCatalog).disabled;
+  const plugins: readonly TexraPlugin[] = [
+    ...(yield* ToolRegistry).entries.values(),
+  ];
+  return plugins.flatMap((plugin): CliAgent[] => {
+    const launchesAgent = Object.keys(plugin.externalAgents ?? {}).some(
+      (name) => codingAgent(name) !== undefined,
+    );
+    const result = resultById.get(plugin.id);
+    if (!launchesAgent || result?.status !== 'available') return [];
+    return [
+      {
+        id: plugin.id,
+        name: plugin.dashboard?.name ?? plugin.id,
+        detail: result.statusDetail ?? '',
+        enabled: !disabled.has(plugin.id),
+      },
+    ];
+  });
+});
 
 /** Only a conversation names its plugin in the stored identity.
  * A tool's child names the agent alone and cannot resume its thread. */

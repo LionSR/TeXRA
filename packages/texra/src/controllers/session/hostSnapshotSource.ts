@@ -84,7 +84,7 @@ import {
   setOnboardingDeclined,
 } from '@texra/controllers/onboarding/onboardingFunnel';
 import { subscriptionAuthStatus } from '@texra/controllers/modelAccess/subscriptionProviders';
-import { detectedAgentClis } from '@texra/controllers/settingsView/pluginRows';
+import { detectedAgentClis } from '@texra/tools/agentCli/externalAgents';
 import { findAgentHistoryProjects } from '@texra/controllers/onboarding/agentHistoryProjects';
 import type { Watched } from '@texra/controllers/server/serviceSession';
 import {
