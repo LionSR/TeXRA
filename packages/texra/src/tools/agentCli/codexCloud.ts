@@ -19,15 +19,7 @@
 import { tmpdir } from 'node:os';
 
 // Third-party imports
-import {
-  Effect,
-  Fiber,
-  Predicate,
-  Result,
-  Schema,
-  SemVer,
-  Stream,
-} from 'effect';
+import { Effect, Predicate, Result, Schema, SemVer, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -35,6 +27,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { ModelRef } from '@texra-ai/llm';
 import {
   inheritedProjectEnv,
+  keepStderrTail,
   machineGit,
   probeVersion,
 } from '@texra-ai/worldline/node';
@@ -44,7 +37,7 @@ import {
   ToolError,
   type ToolEnv,
 } from '@texra-ai/worldline/plugins';
-import { headExcerpt, tailOf } from '@texra-ai/worldline/schemas';
+import { headExcerpt } from '@texra-ai/worldline/schemas';
 
 // Local file imports
 import { CodexCloudThreads } from './agentCliSessionStores';
@@ -194,19 +187,14 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
       }),
     )
     .pipe(Effect.mapError(asToolError));
-  const stderr = yield* handle.stderr.pipe(
-    Stream.decodeText(),
-    Stream.runFold(
-      () => '',
-      (tail, text) => tailOf(tail + text, STDERR_TAIL_LIMIT),
-    ),
-    Effect.forkScoped,
-  );
+  const stderr = yield* keepStderrTail(handle.stderr, STDERR_TAIL_LIMIT);
+  yield* Effect.forkScoped(Stream.runDrain(stderr.stream));
   // A lost connection or a missing sign-in prints no event, only this.
   const exited = Effect.gen(function* () {
     const code = yield* handle.exitCode;
     if (code === 0) return;
-    const said = (yield* Fiber.join(stderr)).trim();
+    yield* stderr.ended;
+    const said = (yield* stderr.tail).trim();
     return yield* new ToolError(
       [
         `The Codex CLI ended with exit code ${code}.`,
