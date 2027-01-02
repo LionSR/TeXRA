@@ -57,8 +57,7 @@ function generateExportFilename(
 function sanitizeFilename(name: string): string {
   return name
     .toLowerCase()
-    .replaceAll(/[^a-z0-9-]/g, '-')
-    .replaceAll(/-+/g, '-')
+    .replaceAll(/[^a-z0-9]+/g, '-')
     .replaceAll(/^-|-$/g, '');
 }
 

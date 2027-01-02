@@ -19,7 +19,7 @@
 import { tmpdir } from 'node:os';
 
 // Third-party imports
-import { Effect, Fiber, Predicate, Schema, SemVer, Stream } from 'effect';
+import { Effect, Predicate, Schema, SemVer, Stream } from 'effect';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
@@ -27,6 +27,7 @@ import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import type { ModelRef } from '@texra-ai/llm';
 import {
   inheritedProjectEnv,
+  keepStderrTail,
   machineGit,
   probeVersion,
 } from '@texra-ai/worldline/node';
@@ -35,8 +36,9 @@ import {
   optionalInput,
   ToolError,
   type ToolEnv,
+  withLogChannel,
 } from '@texra-ai/worldline/plugins';
-import { headExcerpt, tailOf } from '@texra-ai/worldline/schemas';
+import { headExcerpt } from '@texra-ai/worldline/schemas';
 
 // Local file imports
 import { CodexCloudThreads } from './agentCliSessionStores';
@@ -144,22 +146,20 @@ const STDERR_TAIL_LIMIT = 2000;
 
 /** One line of `--json` output. The CLI's events have no schema but the SDK's
  *  types, and the SDK reads its own CLI's lines unchecked too. */
+const EventLine = Schema.fromJsonString(
+  Schema.declare(
+    (event): event is ThreadEvent =>
+      Predicate.isObject(event) && Predicate.isString(event.type),
+  ),
+);
+
 const decodeEvent = (line: string) =>
-  Effect.try({
-    try: (): unknown => JSON.parse(line),
-    catch: (cause) =>
-      new ToolError(
-        `The Codex CLI printed a line that is not an event: ${headExcerpt(line, 200)}`,
-        { cause },
-      ),
-  }).pipe(
-    Effect.filterOrFail(
-      // cast: the SDK's own reading of the same line.
-      (event): event is ThreadEvent =>
-        Predicate.isObject(event) && Predicate.isString(event.type),
-      () =>
+  Schema.decodeEffect(EventLine)(line).pipe(
+    Effect.mapError(
+      (cause) =>
         new ToolError(
           `The Codex CLI printed a line that is not an event: ${headExcerpt(line, 200)}`,
+          { cause },
         ),
     ),
   );
@@ -187,19 +187,23 @@ const openCloudThread = Effect.fn('codexCloud.openThread')(function* (launch: {
       }),
     )
     .pipe(Effect.mapError(asToolError));
-  const stderr = yield* handle.stderr.pipe(
-    Stream.decodeText(),
-    Stream.runFold(
-      () => '',
-      (tail, text) => tailOf(tail + text, STDERR_TAIL_LIMIT),
+  const stderr = yield* keepStderrTail(handle.stderr, STDERR_TAIL_LIMIT);
+  yield* Effect.forkScoped(
+    stderr.stream.pipe(
+      Stream.runDrain,
+      Effect.ignore({
+        log: 'Warn',
+        message: "The Codex CLI's stderr could not be read; its tail ends here",
+      }),
+      withLogChannel(CODEX_CLOUD_AGENT_NAME),
     ),
-    Effect.forkScoped,
   );
   // A lost connection or a missing sign-in prints no event, only this.
   const exited = Effect.gen(function* () {
     const code = yield* handle.exitCode;
     if (code === 0) return;
-    const said = (yield* Fiber.join(stderr)).trim();
+    yield* stderr.ended;
+    const said = (yield* stderr.tail).trim();
     return yield* new ToolError(
       [
         `The Codex CLI ended with exit code ${code}.`,

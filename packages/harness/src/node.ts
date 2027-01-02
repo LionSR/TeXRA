@@ -65,10 +65,11 @@ export {
   resolveWorkspaceStoragePath,
 } from '@platform/defaults/workspaceStorage';
 // Running a program on this machine: run it, in the project or outside it,
-// and probe a tool's version.
+// probe a tool's version, and keep the end of a long-lived child's stderr.
 export {
   executeCommand,
   executeOutsideProject,
+  keepStderrTail,
   probeVersion,
   type Command,
   type CommandOutput,
